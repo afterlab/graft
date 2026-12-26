@@ -19,6 +19,7 @@ pub mod recipes;
 pub mod reply;
 pub mod results;
 pub mod statics;
+pub mod tidy;
 pub mod tools;
 pub mod wait;
 
@@ -38,6 +39,7 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "open_template",
     "get_graph",
     "edit_graph",
+    "tidy_workflow",
     "set_selection",
     "validate_graph",
     "save_graph",
@@ -105,6 +107,7 @@ pub async fn call_tool(
         "open_template" => statics::open_template(c, args).await,
         "get_graph" => statics::get_graph(c, args).await,
         "edit_graph" => statics::edit_graph(c, args).await,
+        "tidy_workflow" => tidy::tidy_workflow(c, args).await,
         "set_selection" => statics::set_selection(c, args).await,
         "validate_graph" => statics::validate_graph(c, args).await,
         "save_graph" => statics::save_graph(c, args).await,

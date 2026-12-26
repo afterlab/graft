@@ -18,6 +18,7 @@ mod process;
 
 use graft_core::types::fs_util::size_label;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -190,6 +191,8 @@ pub enum Heard {
     /// It may do this only when the user says so. Dropped without an answer it is a no.
     Asks {
         what: Own,
+        /// The program's own reason for asking.
+        why: Option<String>,
         answer: Box<dyn FnOnce(bool) + Send>,
     },
     /// The answer is complete (`true`), or it was cut off by a limit of the program's own.
@@ -204,11 +207,24 @@ pub struct Own {
     /// The program's id of the call.
     pub id: String,
     pub kind: Option<Kind>,
-    /// What it works on, whole: the command, the file, the address.
+    /// What it works on, whole: the command, the file, the address; "server · tool" for a tool of an MCP server.
     pub title: Option<String>,
+    /// What it was called with, of a tool Graft has no kind for.
+    pub arguments: Option<Value>,
     /// What came of it.
     pub result: Option<String>,
     pub state: Option<OwnState>,
+}
+
+/// A tool of an MCP server, as its step is named.
+pub(crate) fn served(server: &str, tool: &str) -> String {
+    format!("{server} · {tool}")
+}
+
+/// Arguments that say something: `null` and `{}` do not.
+fn given(arguments: &Value) -> Option<Value> {
+    let empty = arguments.is_null() || arguments.as_object().is_some_and(serde_json::Map::is_empty);
+    (!empty).then(|| arguments.clone())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -153,6 +153,8 @@ fn whole_name(id: &str) -> Option<&'static str> {
         "pixal3d_encoder" => "Pixal3D encoder",
         "direct3d_v3" => "Direct3D-V3",
         "direct3d_v3_encoder" => "Direct3D-V3 image encoder",
+        "sharp" => "Apple Sharp",
+        "flito" => "Apple FLiTo",
         // Restoration.
         "seedvr2" | "seedvr2_vae" => "SeedVR2",
         "relayvsr" => "RelayVSR",
@@ -183,6 +185,7 @@ fn whole_name(id: &str) -> Option<&'static str> {
         "arcface" => "ArcFace",
         "yunet" => "YuNet",
         "florence2" => "Florence-2",
+        "unlimited_svg" => "Unlimited-SVG",
         "wd_tagger" => "WD tagger",
         _ => return None,
     })

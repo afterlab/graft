@@ -20,6 +20,10 @@ It is one native app: no browser tab, no server to start, no Python to install, 
 **0.1.0 is the first release that promises to stay compatible:** your workflows, plugins and scripts keep working in every 0.1.x
 ([the promise](#what-you-can-build-on)).
 
+**New in 0.1.4:** 3D Gaussian splats (Apple Sharp, Apple FLiTo, splat training and H3 Image to Splat) with their own viewer, PBR materials
+with Comfy Tatami, an SVG viewer and Unlimited-SVG, editable 3D models with Sand3D and Dust, remeshing to quads, display modes in the 3D
+viewer, and in the window chat threads, dockable panels and a tool that tidies a workflow ([changelog](CHANGELOG.md)).
+
 **New in 0.1.3:** video with sound and speech from SANA-Video 2.5, pictures made, edited and self-corrected by SenseNova U1.6, video
 upscaling with TaoMate-RefVSR and ObsSplat, replacing the person in a video with Loxi-Edit, sound effects from text with MOSS-SoundEffect,
 and repair of compressed audio with Overtone ([changelog](CHANGELOG.md)).
@@ -35,9 +39,9 @@ Code or Codex you already have. Ask it to install what a workflow needs, and it 
 
 | In the box | |
 |---|---|
-| **135 templates** | ready workflows, grouped by 47 model families; with the examples there are 326 |
-| **[515 nodes](docs/nodes.md)** in 16 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
-| **[31 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
+| **150 templates** | ready workflows, grouped by 55 model families; with the examples there are 348 |
+| **[558 nodes](docs/nodes.md)** in 17 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
+| **[32 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
 | **[34 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
 
 <p align="center">
@@ -77,7 +81,8 @@ Code or Codex you already have. Ask it to install what a workflow needs, and it 
 ## Why try it
 
 - **One app for all of it.** Draw a picture, turn it into a clip, give the clip a sound and a voice, or turn the picture
-  into a 3D model. Pictures, clips, sounds and meshes all open in the same window, with players and viewers made for them.
+  into a 3D model. Pictures, clips, sounds, meshes, splats, SVG drawings and materials all open in the same window, with players
+  and viewers made for them.
 - **No setup by hand.** Graft installs its own Python and PyTorch and leaves the ones on your system alone.
 - **It finds the models for you.** A workflow says which files it still needs, right on the node, and for many models
   offers the download there, with its size and licence.
@@ -119,6 +124,9 @@ These work out of the box: each one was run with a workflow that ships with Graf
 | **Stems** | BS-RoFormer · Mel-Band RoFormer · Demucs htdemucs, htdemucs_ft and htdemucs_6s |
 | **Sound effects and sound for video** | MOSS-SoundEffect v2.0 (from text, up to 30 s at 48 kHz) · MMAudio small 16 kHz and large 44.1 kHz<sup>NC</sup> |
 | **3D from a picture** | TRELLIS.2 · Pixal3D, from one picture or several views · Direct3D-V3, fine detail on a coarse mesh · Hunyuan3D 2.1, shape and textures<sup>R</sup> |
+| **3D Gaussian splats** | Apple Sharp<sup>NC</sup> and Apple FLiTo<sup>NC</sup> (from a photo) · splat training from an orbit video · H3 Image to Splat<sup>R</sup> (from one picture, hours per run) |
+| **Editable 3D** | Sand3D programs · Dust, from a photo, four views or a text<sup>NC</sup> · FLiTo also gives a mesh |
+| **Materials and SVG** | Comfy Tatami (picture or text to a PBR material) · Unlimited-SVG (picture to SVG) |
 | **Restoration** | Pictures and video: SeedVR2 3B and 7B · Pictures: Kandinsky ImageSR 2.0 and 2.0 Flash (x1, x2, x4) · Video: RelayVSR (2x, 4x) and Kandinsky VSR (2x, 2.25x, 4x), ObsSplat (2x to 8x, more frames) and TaoMate-RefVSR (2x, 3x; guided by reference pictures)<sup>NC R</sup> · Audio: Overtone · Faces: GFPGAN v1.4 and RestoreFormer++ |
 
 And around them:
@@ -127,7 +135,9 @@ And around them:
 - **ControlNet** for SD 1.5, SDXL, Z-Image Turbo, Qwen-Image, Qwen-Image 2.1, FLUX.2 dev, Anima and MiniMax H3.
 - **Keep a face:** InstantID (SDXL) and PuLID (SDXL and FLUX.1 dev)<sup>NC</sup>.
 - **Sound tools:** waveforms with zoom and regions, A/B compare, a stems player, and a lyrics and ABC score editor.
-- **3D tools:** a mesh viewer for GLB, glTF and OBJ, mesh clean-up, and export as GLB or OBJ.
+- **3D tools:** a mesh viewer for GLB, glTF and OBJ with wireframe and other display modes, a splat viewer for PLY and SPZ, mesh
+  clean-up, remeshing to quads or triangles, and export as GLB or OBJ.
+- **SVG and materials:** viewers for SVG drawings and PBR materials, and SVG to PNG.
 - **Select and cut out:** SAM 3, face and person detectors, BiRefNet background removal.
 - **Clean up old footage:** take out interlacing, grain, flicker, camera shake and black bars, and straighten a photographed
   page or a leaning building. These need no model.
@@ -269,7 +279,8 @@ Graft is licensed under the [Apache License 2.0](LICENSE). Models keep their own
 
 Parts of the `graft.utils` nodes come from [isekai-comfy-node](https://github.com/isekai-sh/isekai-comfy-node) (MIT,
 [notice](python/plugins/graft-utils/NOTICE)), and the sampler rules follow
-[k-diffusion](https://github.com/crowsonkb/k-diffusion) (MIT). The window is built with GPUI through
+[k-diffusion](https://github.com/crowsonkb/k-diffusion) (MIT). Remesh is adapted from
+[Instant Meshes](https://github.com/wjakob/instant-meshes) (BSD-style, [notice](crates/graft-mesh/src/instant/SOURCE.md)). The window is built with GPUI through
 [gpui-kit](https://crates.io/crates/gpui-kit), and upscalers load through
 [spandrel](https://github.com/chaiNNer-org/spandrel). Fonts and icons: [Inter](https://rsms.me/inter/),
 [Geist Mono](https://github.com/vercel/geist-font), [Phosphor](https://phosphoricons.com) and, in the banner,

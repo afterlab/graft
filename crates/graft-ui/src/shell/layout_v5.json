@@ -1,0 +1,215 @@
+{
+  "version": 5,
+  "wide": {
+    "version": 5,
+    "center": {
+      "panel_name": "StackPanel",
+      "children": [
+        {
+          "panel_name": "TabPanel",
+          "children": [
+            {
+              "panel_name": "graft.graph",
+              "children": [],
+              "info": {
+                "panel": null
+              }
+            }
+          ],
+          "info": {
+            "tabs": {
+              "active_index": 0
+            }
+          }
+        }
+      ],
+      "info": {
+        "stack": {
+          "sizes": [
+            1600
+          ],
+          "axis": 0
+        }
+      }
+    },
+    "left_dock": {
+      "panel": {
+        "panel_name": "TabPanel",
+        "children": [
+          {
+            "panel_name": "graft.workflows",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          },
+          {
+            "panel_name": "graft.templates",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          }
+        ],
+        "info": {
+          "tabs": {
+            "active_index": 1
+          }
+        }
+      },
+      "placement": "left",
+      "size": 318,
+      "open": true
+    },
+    "right_dock": {
+      "panel": {
+        "panel_name": "TabPanel",
+        "children": [
+          {
+            "panel_name": "graft.outputs",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          },
+          {
+            "panel_name": "graft.models",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          }
+        ],
+        "info": {
+          "tabs": {
+            "active_index": 1
+          }
+        }
+      },
+      "placement": "right",
+      "size": 404,
+      "open": true
+    },
+    "bottom_dock": {
+      "panel": {
+        "panel_name": "TabPanel",
+        "children": [
+          {
+            "panel_name": "graft.queue",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          },
+          {
+            "panel_name": "graft.log",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          }
+        ],
+        "info": {
+          "tabs": {
+            "active_index": 1
+          }
+        }
+      },
+      "placement": "bottom",
+      "size": 241,
+      "open": false
+    }
+  },
+  "medium": {
+    "version": 5,
+    "center": {
+      "panel_name": "StackPanel",
+      "children": [
+        {
+          "panel_name": "TabPanel",
+          "children": [
+            {
+              "panel_name": "graft.graph",
+              "children": [],
+              "info": {
+                "panel": null
+              }
+            }
+          ],
+          "info": {
+            "tabs": {
+              "active_index": 0
+            }
+          }
+        }
+      ],
+      "info": {
+        "stack": {
+          "sizes": [
+            1200
+          ],
+          "axis": 0
+        }
+      }
+    },
+    "left_dock": {
+      "panel": {
+        "panel_name": "TabPanel",
+        "children": [
+          {
+            "panel_name": "graft.workflows",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          },
+          {
+            "panel_name": "graft.templates",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          }
+        ],
+        "info": {
+          "tabs": {
+            "active_index": 0
+          }
+        }
+      },
+      "placement": "left",
+      "size": 262,
+      "open": false
+    },
+    "right_dock": {
+      "panel": {
+        "panel_name": "TabPanel",
+        "children": [
+          {
+            "panel_name": "graft.outputs",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          },
+          {
+            "panel_name": "graft.models",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          }
+        ],
+        "info": {
+          "tabs": {
+            "active_index": 0
+          }
+        }
+      },
+      "placement": "right",
+      "size": 336,
+      "open": true
+    }
+  },
+  "outputs_shown": true
+}

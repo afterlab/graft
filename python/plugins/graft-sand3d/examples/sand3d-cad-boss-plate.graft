@@ -1,0 +1,124 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194a3d3-5a3d-7b07-8c41-2e6f1d9b7a12",
+  "meta": {
+    "title": "Sand3D CAD: a plate with a boss",
+    "description": "A mechanical part written as a flat Sand3D program: a plate with a centre hole, a boss joined on top and chamfered sides. From Sandflow's sand3d-cad dataset (huggingface.co/datasets/Sandflow/sand3d-cad, row zero-to-cad-3c1b0aab-e852-7a62-2f99-56e260777159, CC BY 4.0, credit: Sandflow; Zero-To-CAD (ADSKAILab/Zero-To-CAD-1m), sample 3c1b0aab-e852-7a62-2f99-56e260777159, Apache-2.0; modified: rewritten as a sand3d program). Runs with Run Sand3D program; Save Sand3D model writes the GLB, the OpenUSD layer and the program.",
+    "tags": [
+      "sand3d",
+      "3d",
+      "example",
+      "sand3d-cad"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.sand3d": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_program": {
+      "type": "graft.std@1.0/String",
+      "title": "Program",
+      "inputs": {
+        "value": {
+          "value": "import sand3d as s3d\n\nPLATE_WIDTH = 100.0\nPLATE_LENGTH = 80.0\nPLATE_THICKNESS = 5.0\nBOSS_DIAMETER = 30.0\nBOSS_HEIGHT = 8.0\nBASE_HOLE_RADIUS = 12\n\nplate = s3d.box(\"plate\", PLATE_WIDTH, PLATE_LENGTH, PLATE_THICKNESS)\ns3d.hole(plate, BASE_HOLE_RADIUS * 2)\nboss = s3d.at(s3d.cylinder(\"boss\", BOSS_DIAMETER, BOSS_HEIGHT), z=PLATE_THICKNESS)\ns3d.join(plate, boss)\ns3d.chamfer(plate, 0.5, edges=\"side\", angle=45)"
+        }
+      }
+    },
+    "n_run": {
+      "type": "graft.sand3d@1.0/RunSand3DProgram",
+      "title": "Run Sand3D program",
+      "inputs": {
+        "program": {
+          "from": "n_program:value"
+        },
+        "form": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.sand3d@1.0/SaveSand3DModel",
+      "title": "Save Sand3D model",
+      "inputs": {
+        "glb": {
+          "from": "n_run:glb"
+        },
+        "usd": {
+          "from": "n_run:usd"
+        },
+        "program": {
+          "from": "n_program:value"
+        },
+        "filename_prefix": {
+          "value": "sand3d/cad-boss-plate"
+        }
+      }
+    },
+    "n_log": {
+      "type": "graft.std@1.0/PreviewText",
+      "title": "Log",
+      "inputs": {
+        "text": {
+          "from": "n_run:log"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "program",
+        "type": "String",
+        "label": "Program",
+        "group": "Input",
+        "bind": [
+          "n_program:value"
+        ],
+        "widget": {
+          "text": {}
+        },
+        "constraints": {
+          "multiline": true
+        }
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_program": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 460
+        },
+        "n_run": {
+          "pos": [
+            535,
+            0
+          ],
+          "width": 340
+        },
+        "n_save": {
+          "pos": [
+            950,
+            0
+          ],
+          "width": 300
+        },
+        "n_log": {
+          "pos": [
+            950,
+            330
+          ],
+          "width": 340
+        }
+      }
+    }
+  }
+}

@@ -30,15 +30,25 @@ impl Agent {
 
     /// `prepare` runs once the agent's folder is there and empty, before the engine starts in it.
     async fn connect_with(name: &str, prepare: impl FnOnce()) -> Self {
+        Self::connect_set(name, prepare, |_| {}).await
+    }
+
+    /// `set` changes the engine's settings before it starts.
+    async fn connect_set(
+        name: &str,
+        prepare: impl FnOnce(),
+        set: impl FnOnce(&mut Config),
+    ) -> Self {
         let dir = std::env::temp_dir().join(format!("graft-agent-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         prepare();
-        let config = Config {
+        let mut config = Config {
             data_dir: dir.join("data"),
             outputs_dir: dir.join("outputs"),
             ..Config::defaults()
         };
+        set(&mut config);
         let engine = LocalEngine::start(config, true).unwrap();
         let (ours, theirs) = tokio::io::duplex(1 << 20);
         tokio::spawn(async move {
@@ -312,6 +322,10 @@ async fn the_node_type_is_called_type_everywhere() {
     let calls: Vec<(&str, Value)> = vec![
         ("open_graph", json!({"new_title": "words"})),
         ("edit_graph", json!({"ops": ops})),
+        (
+            "tidy_workflow",
+            json!({"layout": {}, "name": "words tidied"}),
+        ),
         ("search_nodes", json!({"query": "sampler"})),
         ("search_nodes", json!({"produces": "Image", "limit": 5})),
         ("describe_node", json!({"type": "Sampler"})),
@@ -599,4 +613,211 @@ async fn old_names_still_work() {
     for old in ["OrderClips", "\"by\"", "left_to_right", "one:clips"] {
         assert!(!text.contains(old), "{old} in {text}");
     }
+}
+
+/// A template of 23 nodes laid out in three named stages and its tab renamed, by an agent with
+/// nothing but the tool list to go by. Only the arrangement changes; a saved workflow's file is renamed only after the
+/// user's yes (headless and not allowed: refused, the file stays).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_tidies_a_template_into_three_named_stages() {
+    let mut agent = Agent::connect_set(
+        "tidy",
+        || {},
+        |c| {
+            c.approvals.agent_actions = graft_core::ApprovalMode::Ask;
+        },
+    )
+    .await;
+    agent
+        .ok("open_template", json!({"name": "h3-regenerate-2k"}))
+        .await;
+    let before = agent.ok("get_graph", json!({"include_layout": true})).await;
+    let nodes = before["graph"]["nodes"].as_object().unwrap().clone();
+    assert_eq!(nodes.len(), 23);
+    let stage = |name: &str, ids: &[&str]| json!({"name": name, "nodes": ids});
+    let stages = json!([
+        stage(
+            "First pass",
+            &[
+                "n_model", "n_te", "n_seed", "n_latent", "n_pos", "n_lora", "n_keep", "n_shift",
+                "n_sample"
+            ]
+        ),
+        stage(
+            "Upscale",
+            &[
+                "n_vae", "n_split1", "n_clip1", "n_up", "n_upclip", "n_encode", "n_join"
+            ]
+        ),
+        stage(
+            "Refine and save",
+            &[
+                "n_avae",
+                "n_refine",
+                "n_split",
+                "n_decode",
+                "n_adecode",
+                "n_clip",
+                "n_save"
+            ]
+        ),
+    ]);
+    let tidied = agent
+        .ok(
+            "tidy_workflow",
+            json!({"layout": {"stages": stages}, "name": "Regenerate tidied"}),
+        )
+        .await;
+    let laid = tidied["stages"].as_array().unwrap();
+    let names: Vec<&str> = laid.iter().map(|s| s["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["First pass", "Upscale", "Refine and save"]);
+    assert_eq!(
+        laid.iter()
+            .map(|s| s["nodes"].as_array().unwrap().len())
+            .sum::<usize>(),
+        23
+    );
+    assert_eq!(
+        tidied["title"], "Regenerate tidied",
+        "no file: the tab's name is the title"
+    );
+    let after = agent.ok("get_graph", json!({"include_layout": true})).await;
+    let graph = &after["graph"];
+    assert_eq!(
+        graph["nodes"].as_object().unwrap(),
+        &nodes,
+        "links, inputs, modes and titles stay"
+    );
+    assert_eq!(graph["interface"], before["graph"]["interface"]);
+    let root = &graph["layout"]["root"];
+    let frames = root["frames"].as_object().unwrap();
+    let titles: Vec<&str> = laid
+        .iter()
+        .map(|s| {
+            frames[s["frame"].as_str().unwrap()]["title"]
+                .as_str()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(titles, names);
+    // By default the stages stand side by side, left to right; inside each, every link runs left to right.
+    let rects = |root: &Value| -> Vec<[f64; 4]> {
+        laid.iter()
+            .map(|s| {
+                let r = &root["frames"][s["frame"].as_str().unwrap()]["rect"];
+                [0, 1, 2, 3].map(|k| r[k].as_f64().unwrap())
+            })
+            .collect()
+    };
+    for pair in rects(root).windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        assert!(
+            a[0] + a[2] < b[0],
+            "the next stage right of the one before: {a:?} {b:?}"
+        );
+        assert_eq!(a[1], b[1], "the stages start at one top");
+    }
+    let pos = |id: &str, k: usize| root["nodes"][id]["pos"][k].as_f64().unwrap();
+    let ids = |s: &Value| -> Vec<String> {
+        s["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n.as_str().unwrap().to_owned())
+            .collect()
+    };
+    let mut inside = 0;
+    for s in laid {
+        let ids = ids(s);
+        for to in &ids {
+            let inputs = graph["nodes"][to]["inputs"].as_object().unwrap();
+            for input in inputs.values() {
+                let Some(from) = input["from"].as_str().and_then(|f| f.split(':').next()) else {
+                    continue;
+                };
+                if ids.iter().any(|n| n == from) {
+                    inside += 1;
+                    assert!(
+                        pos(from, 0) < pos(to, 0),
+                        "{from} -> {to} runs right to left"
+                    );
+                }
+            }
+        }
+    }
+    assert!(inside > 10, "only {inside} links inside the stages");
+    assert_eq!(graph["meta"]["title"], "Regenerate tidied");
+    // Asked for rows, the stages stand top to bottom, each frame moved with its stage.
+    agent
+        .ok(
+            "tidy_workflow",
+            json!({"layout": {"stages": stages, "stages_as": "rows"}}),
+        )
+        .await;
+    let rows = agent.ok("get_graph", json!({"include_layout": true})).await;
+    for pair in rects(&rows["graph"]["layout"]["root"]).windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        assert!(
+            a[1] + a[3] < b[1],
+            "the next stage below the one before: {a:?} {b:?}"
+        );
+        assert_eq!(a[0], b[0], "the stages start at one edge");
+    }
+
+    // A saved workflow: its file is renamed only with the user's yes. Headless, nobody can say it.
+    let saved = agent.dir.join("mine.graft");
+    agent.ok("save_graph", json!({"path": saved})).await;
+    let refused = agent.ok("tidy_workflow", json!({"name": "Yours"})).await;
+    assert!(
+        refused["not_renamed"]
+            .as_str()
+            .unwrap()
+            .contains("not approved"),
+        "{refused}"
+    );
+    assert!(saved.is_file() && !agent.dir.join("Yours.graft").exists());
+    let (error, said) = agent.call("tidy_workflow", json!({"name": "a/b"})).await;
+    assert!(
+        error && said[0].as_str().unwrap().contains("cannot hold"),
+        "{said:?}"
+    );
+    let (error, said) = agent.call("tidy_workflow", json!({})).await;
+    assert!(
+        error && said[0].as_str().unwrap().starts_with("nothing to tidy"),
+        "{said:?}"
+    );
+}
+
+/// With agent actions allowed in Preferences, the rename goes through as the tab's does: the file moves in its folder.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_allowed_rename_moves_the_file_in_its_folder() {
+    let mut agent = Agent::connect_set(
+        "tidy-allowed",
+        || {},
+        |c| {
+            c.approvals.agent_actions = graft_core::ApprovalMode::Allow;
+        },
+    )
+    .await;
+    agent
+        .ok("open_template", json!({"name": "h3-regenerate-2k"}))
+        .await;
+    let saved = agent.dir.join("mine.graft");
+    agent.ok("save_graph", json!({"path": saved})).await;
+    let done = agent
+        .ok("tidy_workflow", json!({"layout": {}, "name": "Yours"}))
+        .await;
+    let renamed = agent.dir.join("Yours.graft");
+    let got = std::path::PathBuf::from(done["renamed"].as_str().unwrap());
+    assert_eq!(got.file_name().unwrap(), "Yours.graft");
+    assert!(renamed.is_file() && !saved.exists());
+    let docs = agent.ok("list_documents", json!({})).await;
+    assert!(
+        docs[0]["path"].as_str().unwrap().ends_with("Yours.graft"),
+        "{docs}"
+    );
+    assert!(
+        done["moved"].as_u64().unwrap() > 0,
+        "the layout too, from the links"
+    );
 }

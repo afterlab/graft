@@ -469,11 +469,18 @@ def _host_for(plugin_dir: Path):
 
     from graft_core_dev.tools.node_harness import NodeHost
 
+    from graft_core_dev.tiny import chain
+
     repo = Path(__file__).resolve().parents[6]
     host = NodeHost(repo / "python/plugins/graft-core-nodes")
-    for root in (Path(plugin_dir).resolve(), repo / "python/plugins/graft-media"):  # graft-media: the audio file and audio VAE nodes
+    roots = (Path(plugin_dir).resolve(), (repo / "python/plugins/graft-media").resolve())  # graft-media: the audio file and audio VAE nodes
+    for root in roots:
         manifest = json.loads((root / "graft-plugin.json").read_text(encoding="utf-8"))
         host.plugins.load(p.PluginLoad(name=manifest["name"], version=manifest["version"], root=str(root), manifest_hash=manifest["manifest_hash"]))
+    # This replaces every harness's host_for in the process: the packs another harness names beside its own (`WITH`) are loaded too.
+    for other in chain.BESIDE.get(roots[0], ()):
+        if Path(other).resolve() not in (*roots, (repo / "python/plugins/graft-core-nodes").resolve()):
+            chain._load_beside(host, other)
     return host
 
 

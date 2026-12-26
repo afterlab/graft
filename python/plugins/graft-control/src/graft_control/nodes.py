@@ -6,7 +6,7 @@ from graft_control import apply, loaders, sampling  # noqa: F401  (ApplyControlN
 from graft_control.loaders import rules  # noqa: F401  (header rules of the SD 1.x control files)
 from graft_control.ipadapter import extension, node  # noqa: F401  (ApplyIPAdapter and the ip_adapter extension)
 from graft_control.preprocess import (  # noqa: F401
-    anime, canny, depth, depth3, lineart, mlsd, normal, openpose, scribble, seg, softedge, switch, tile,
+    anime, canny, depth, depth3, lineart, mlsd, normal, openpose, scribble, seg, softedge, solve_cameras, switch, tile,
 )
 from graft_control.keypoints import nodes as _keypoints  # noqa: F401  (Pose editor, Render pose)
 from graft_control.face import nodes as _face  # noqa: F401  (Face similarity)

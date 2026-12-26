@@ -2,7 +2,7 @@
   "graft.control": {
     "archs": {},
     "model_kinds": ["annotator", "clip_vision", "controlnet", "identity_adapter", "ipadapter", "style_model"],
-    "types": ["graft.control.clip_vision", "graft.control.clip_vision_output", "graft.control.style_model"],
+    "types": ["graft.control.clip_vision", "graft.control.clip_vision_output", "graft.control.style_model", "graft.core.cameras"],
     "model_rules": [
       {"kind": "controlnet", "arch": "sd15", "subtype": "sd15", "prefixes": ["", "control_model.", "controlnet."], "tensors": [{"name": "controlnet_cond_embedding.conv_in.weight"}, {"name": "down_blocks.0.attentions.0.transformer_blocks.0.attn2.to_k.weight", "shape": [320, 768]}]},
       {"kind": "controlnet", "arch": "sd15", "subtype": "sd15", "prefixes": ["", "control_model.", "controlnet."], "tensors": [{"name": "input_hint_block.0.weight"}, {"name": "zero_convs.0.0.weight"}, {"name": "input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight", "shape": [320, 768]}]},
@@ -23,7 +23,8 @@
     ],
     "downloads": {
       "controlnet-sd15-canny": {"kind": "controlnet", "arch": "sd15", "files": "08d427085526ac53"},
-      "depth-anything-v2-small": {"kind": "annotator", "arch": "depth_anything_v2", "files": "6139aad777d2fffa"}
+      "depth-anything-v2-small": {"kind": "annotator", "arch": "depth_anything_v2", "files": "6139aad777d2fffa"},
+      "depth-anything-3-large-1.1": {"kind": "annotator", "arch": "depth_anything_3", "files": "a122b5120b80ad3d"}
     }
   },
   "graft.core": {
@@ -87,6 +88,7 @@
         "latent": {"channels": 4, "downscale": 8}
       },
       "sensenova_u16": {},
+      "unlimited_svg": {},
       "wan21": {
         "latent": {"channels": 16, "downscale": 8, "size_step": 16, "kind": "video", "temporal": 4, "frames_rule": "4n+1"}
       },
@@ -111,8 +113,8 @@
         "latent": {"channels": 16, "downscale": 8, "size_step": 16}
       }
     },
-    "model_kinds": ["annotator", "audio_encoder", "checkpoint", "clip_vision", "diffusion_model", "lora", "lut", "model_patch", "sam", "text_encoder", "upscale", "vae"],
-    "types": ["graft.core.crop", "graft.core.frame_guides", "graft.core.h3_references", "graft.core.llm", "graft.core.upscale_model"],
+    "model_kinds": ["annotator", "audio_encoder", "checkpoint", "clip_vision", "diffusion_model", "lora", "lut", "model_patch", "sam", "text_encoder", "upscale", "vae", "captioner", "embedding"],
+    "types": ["graft.core.crop", "graft.core.frame_guides", "graft.core.h3_references", "graft.core.llm", "graft.core.upscale_model", "graft.core.cameras", "graft.core.unlimited_svg"],
     "model_rules": [
       {"kind": "vae", "arch": "qwen_image", "capabilities": ["encoder"], "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 16, 3, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [3, null, 3, 3, 3]}, {"name": "conv2.weight", "shape": [16, 16, 1, 1, 1]}, {"name": "encoder.conv1.weight", "shape": [null, 3, 3, 3, 3]}, {"name": "conv1.weight", "shape": [32, 32, 1, 1, 1]}]},
       {"kind": "vae", "arch": "qwen_image", "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 16, 3, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [3, null, 3, 3, 3]}, {"name": "conv2.weight", "shape": [16, 16, 1, 1, 1]}]},
@@ -260,9 +262,17 @@
       {"kind": "diffusion_model", "arch": "sensenova_u16", "prefixes": ["", "diffusion_model.", "model.diffusion_model."], "tensors": [{"name": "language_model.model.layers.0.self_attn.q_proj_mot_gen.weight", "shape": [null, null]}, {"name": "language_model.model.norm_mot_gen.weight", "shape": [null]}, {"name": "fm_modules.fm_head.conv1.weight", "shape": [null, null, 3, 3]}, {"name": "vision_model.embeddings.patch_embedding.weight", "shape": [null, 3, 16, 16]}]},
       {"kind": "diffusion_model", "arch": "sensenova_u16", "tensors": [{"name": "language_model.model.layers.0.self_attn.q_proj_mot_gen.weight", "shape": [null, null]}, {"name": "language_model.model.norm_mot_gen.weight", "shape": [null]}, {"name": "fm_modules.fm_head.conv1.weight", "shape": [null, null, 3, 3]}, {"name": "vision_model.embeddings.patch_embedding.weight", "shape": [null, 3, 16, 16]}], "folder": true, "config": {"model_type": "neo_chat"}, "files": ["config.json", "vocab.json"]},
       {"kind": "diffusion_model", "arch": "loxi_edit", "tensors": [{"name": "high_noise_model/patch_embedding.weight", "shape": [null, 16, 1, 2, 2]}, {"name": "low_noise_model/patch_embedding.weight", "shape": [null, 16, 1, 2, 2]}, {"name": "high_noise_model/blocks.29.ffn.2.weight"}, {"name": "low_noise_model/blocks.29.ffn.2.weight"}], "folder": true, "files": ["high_noise_model/*", "low_noise_model/*", "replace.npz"]},
-      {"kind": "text_encoder", "subtype": "qwen3_1.7b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [151936, 2048]}, {"name": "layers.27.input_layernorm.weight", "shape": [2048]}, {"name": "layers.0.self_attn.q_norm.weight"}]}
+      {"kind": "text_encoder", "subtype": "qwen3_1.7b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [151936, 2048]}, {"name": "layers.27.input_layernorm.weight", "shape": [2048]}, {"name": "layers.0.self_attn.q_norm.weight"}]},
+      {"kind": "embedding", "arch": "qwen_image", "tensors": [{"name": "conditioning", "shape": [1, null, 3584]}]},
+      {"kind": "captioner", "arch": "unlimited_svg", "tensors": [{"name": "model.sam_model.blocks.0.attn.rel_pos_h"}, {"name": "model.sam_model.net_3.weight"}, {"name": "model.vision_model.embeddings.class_embedding"}, {"name": "model.projector.layers.weight"}, {"name": "model.image_newline"}, {"name": "model.view_seperator"}, {"name": "model.layers.0.self_attn.q_proj.weight"}, {"name": "lm_head.weight"}], "folder": true, "config": {"architectures": "UnlimitedSVGForCausalLM"}, "files": ["config.json", "tokenizer.json"]}
     ],
     "downloads": {
+      "dust-9b-int8": {"kind": "text_encoder", "files": "dc0d779c34ad7e3d"},
+      "dust-9b-w4a8": {"kind": "text_encoder", "files": "ccd283a6f20b12fb"},
+      "dust-9b-bf16": {"kind": "text_encoder", "files": "7891dbff7ae06d50"},
+      "dust-4b-int8": {"kind": "text_encoder", "files": "8f4683c862fe68af"},
+      "dust-4b-bf16": {"kind": "text_encoder", "files": "1d19e9529d3da08f"},
+      "dust-2b-bf16": {"kind": "text_encoder", "files": "044f5f67c635d7f3"},
       "sd15": {"kind": "checkpoint", "arch": "sd15", "files": "06f71fade9172284"},
       "sdxl-base": {"kind": "checkpoint", "arch": "sdxl", "files": "acb5b3b3ccf16477"},
       "flux1-dev-q8": {"kind": "diffusion_model", "arch": "flux1.dev", "files": "b09af16d7e4dc60a"},
@@ -289,6 +299,19 @@
       "qwen-image-edit-2511-q8": {"kind": "diffusion_model", "arch": "qwen_image", "files": "4a66216a1f42e9c0"},
       "qwen-image-edit-2511-q4": {"kind": "diffusion_model", "arch": "qwen_image", "files": "2253d09ec8314ec1"},
       "qwen-image-edit-2511-q3": {"kind": "diffusion_model", "arch": "qwen_image", "files": "e8fd04f75b32bfb7"},
+      "qwen-image-edit-2509-int8": {"kind": "diffusion_model", "arch": "qwen_image", "files": "3a352971cda30c78"},
+      "tatami-basecolor-lora": {"kind": "lora", "arch": "qwen_image", "files": "59ef7b98a638b93c"},
+      "tatami-normal-lora": {"kind": "lora", "arch": "qwen_image", "files": "762cf99f5d406642"},
+      "tatami-height-lora": {"kind": "lora", "arch": "qwen_image", "files": "910654ad05e79451"},
+      "tatami-roughness-lora": {"kind": "lora", "arch": "qwen_image", "files": "5b4330b9421e1e34"},
+      "tatami-ao-lora": {"kind": "lora", "arch": "qwen_image", "files": "7553fb30cbba84d9"},
+      "marigold-v2-albedo-vae": {"kind": "vae", "arch": "qwen_image", "files": "386f32d711b5567b"},
+      "marigold-v2-depth-vae": {"kind": "vae", "arch": "qwen_image", "files": "e2136718b42c2e97"},
+      "marigold-v2-normals-vae": {"kind": "vae", "arch": "qwen_image", "files": "660605d99a1e84aa"},
+      "marigold-v2-albedo-conditioning": {"kind": "embedding", "arch": "qwen_image", "files": "f9297bc3a9d263d9"},
+      "marigold-v2-depth-conditioning": {"kind": "embedding", "arch": "qwen_image", "files": "25f88e85e289fedd"},
+      "marigold-v2-normals-conditioning": {"kind": "embedding", "arch": "qwen_image", "files": "f7a9ede7e52db9e0"},
+      "qwen-image-edit-2509-q4": {"kind": "diffusion_model", "arch": "qwen_image", "files": "743ee83d498b639e"},
       "qwen-image-layered-fp8": {"kind": "diffusion_model", "arch": "qwen_image.layered", "files": "9129eca7db461a68"},
       "qwen-image-layered-vae": {"kind": "vae", "arch": "qwen_image.layered", "files": "cc2c6461546a4ac9"},
       "qwen-image-layered-q4": {"kind": "diffusion_model", "arch": "qwen_image.layered", "files": "73a8debe1a1d0e95"},
@@ -371,6 +394,7 @@
       "wav2vec2-base-chinese": {"kind": "audio_encoder", "arch": "wav2vec2_base", "files": "616eecdaf36248c9"},
       "ideogram-4.6-dmd2-2step-lora": {"kind": "lora", "arch": "ideogram46", "files": "221a8856df8c7380"},
       "sensenova-u1.6-tokenizer": {"kind": "diffusion_model", "folder": true, "files": "f0f171e395a55f3a"},
+      "unlimited-svg": {"kind": "captioner", "arch": "unlimited_svg", "folder": true, "files": "38b7ceb53490be89"},
       "qwen3vl-8b-int8": {"kind": "text_encoder", "arch": "qwen3vl_8b", "files": "3ae28b7988d11330"},
       "qwen3vl-4b-int8": {"kind": "text_encoder", "arch": "qwen3vl_4b", "files": "aef0eca733c30fab"},
       "qwen3-4b": {"kind": "text_encoder", "arch": "qwen3_4b", "files": "cf4baf4ea83a5b0d"}
@@ -522,7 +546,7 @@
   "graft.media": {
     "archs": {},
     "model_kinds": ["frame_interp"],
-    "types": [],
+    "types": ["graft.media.material"],
     "model_rules": [
       {"kind": "frame_interp", "subtype": "rife", "prefixes": ["module."], "tensors": [{"name": "blocks.0.conv0.*"}, {"name": "encode.cnn*"}]},
       {"kind": "frame_interp", "subtype": "film", "prefixes": ["module."], "tensors": [{"name": "extract.extract_sublevels.*"}]}
@@ -537,6 +561,7 @@
         "latent": {"channels": 1024, "downscale": 16}
       },
       "direct3d_v3": {},
+      "flito": {},
       "hunyuan3d": {
         "latent": {"channels": 64, "downscale": 1}
       },
@@ -555,12 +580,13 @@
       "pixal3d_encoder": {
         "latent": {"channels": 1024, "downscale": 16}
       },
+      "sharp": {},
       "trellis2": {
         "latent": {"channels": 32, "downscale": 16}
       }
     },
     "model_kinds": ["image_encoder", "mesh_model"],
-    "types": ["graft.mesh3d.hunyuan3d_cond", "graft.mesh3d.hunyuan3d_latent", "graft.mesh3d.hunyuan3d_paint_views", "graft.mesh3d.mesh", "graft.mesh3d.ovoxel", "graft.mesh3d.pixal3d_prompt", "graft.mesh3d.trellis2_cond", "graft.mesh3d.trellis2_latent", "graft.mesh3d.voxels"],
+    "types": ["graft.mesh3d.hunyuan3d_cond", "graft.mesh3d.hunyuan3d_latent", "graft.mesh3d.hunyuan3d_paint_views", "graft.mesh3d.mesh", "graft.mesh3d.ovoxel", "graft.mesh3d.pixal3d_prompt", "graft.mesh3d.trellis2_cond", "graft.mesh3d.trellis2_latent", "graft.mesh3d.voxels", "graft.core.cameras", "graft.mesh3d.splat"],
     "model_rules": [
       {"kind": "mesh_model", "arch": "trellis2", "subtype": "ss_flow", "tensors": [{"name": "t_embedder.mlp.0.weight", "shape": [null, 256]}, {"name": "blocks.0.self_attn.to_qkv.weight"}, {"name": "blocks.0.cross_attn.to_kv.weight"}, {"name": "input_layer.weight", "shape": [null, 8]}, {"name": "out_layer.weight", "shape": [8, null]}]},
       {"kind": "mesh_model", "arch": "trellis2", "subtype": "shape_flow", "tensors": [{"name": "t_embedder.mlp.0.weight", "shape": [null, 256]}, {"name": "blocks.0.self_attn.to_qkv.weight"}, {"name": "blocks.0.cross_attn.to_kv.weight"}, {"name": "input_layer.weight", "shape": [null, 32]}, {"name": "out_layer.weight", "shape": [32, null]}]},
@@ -577,7 +603,8 @@
       {"kind": "mesh_model", "arch": "pixal3d", "subtype": "shape_flow", "tensors": [{"name": "t_embedder.mlp.0.weight", "shape": [null, 256]}, {"name": "blocks.0.cross_attn.proj_linear.weight"}, {"name": "blocks.0.cross_attn.cross_attn_block.to_kv.weight"}, {"name": "input_layer.weight", "shape": [null, 32]}]},
       {"kind": "mesh_model", "arch": "pixal3d", "subtype": "tex_flow", "tensors": [{"name": "t_embedder.mlp.0.weight", "shape": [null, 256]}, {"name": "blocks.0.cross_attn.proj_linear.weight"}, {"name": "blocks.0.cross_attn.cross_attn_block.to_kv.weight"}, {"name": "input_layer.weight", "shape": [null, 64]}]},
       {"kind": "mesh_model", "arch": "pixal3d", "subtype": "all_stages", "tensors": [{"name": "model.structure_model.blocks.0.cross_attn.proj_linear.weight"}, {"name": "model.shape2txt.input_layer.weight", "shape": [null, 64]}, {"name": "model.img2shape_512.input_layer.weight"}]},
-      {"kind": "mesh_model", "arch": "direct3d_v3", "tensors": [{"name": "x_embedder.weight"}, {"name": "blocks.0.attn2.to_k.weight"}, {"name": "decoder.res_blocks.0.compact_proj.weight"}, {"name": "decoder.input_proj.weight"}]}
+      {"kind": "mesh_model", "arch": "direct3d_v3", "tensors": [{"name": "x_embedder.weight"}, {"name": "blocks.0.attn2.to_k.weight"}, {"name": "decoder.res_blocks.0.compact_proj.weight"}, {"name": "decoder.input_proj.weight"}]},
+      {"kind": "mesh_model", "arch": "flito", "folder": true, "files": ["modular_model_index.json", "transformer/config.json", "transformer/*.safetensors", "image_encoder/*.safetensors", "image_adapter/*.safetensors", "voxel_decoder/*.safetensors", "occupancy_decoder/*.safetensors", "gaussian_decoder/*.safetensors"]}
     ],
     "downloads": {
       "trellis2-ss-flow": {"kind": "mesh_model", "arch": "trellis2", "files": "52a76081265d132b"},
@@ -594,12 +621,16 @@
       "direct3d-v3-1.1-1024": {"kind": "mesh_model", "arch": "direct3d_v3", "files": "9b61661ab2aa532c"},
       "direct3d-v3-1.1-1536": {"kind": "mesh_model", "arch": "direct3d_v3", "files": "7f999287b6ff2b96"},
       "direct3d-v3-dinov3-vith16plus": {"kind": "image_encoder", "arch": "dinov3", "files": "7cb6b8a01e3237a8"},
+      "minimax-h3-dmad-4step-lora": {"kind": "lora", "arch": "h3", "files": "1b89974978fbcfc1"},
+      "realesrgan-x2plus": {"kind": "upscale", "files": "00ef2b1d8a3360c6"},
+      "flito_1step_diffusers": {"kind": "mesh_model", "arch": "flito", "folder": true, "files": "622f1551d963eaa0"},
       "dinov2-giant": {"kind": "image_encoder", "arch": "dinov2", "folder": true, "files": "fff6999e87db8305"},
       "hunyuan3d-paintpbr-v2-1": {"kind": "mesh_model", "arch": "hunyuan3d_paint", "folder": true, "files": "a6a0cfeec141f7a3"},
       "realesrgan-x4plus": {"kind": "upscale", "files": "099ff6c63af20f32"},
       "pixal3d-bf16": {"kind": "mesh_model", "arch": "pixal3d", "files": "236a6bfcd602af47"},
       "pixal3d-multiview-bf16": {"kind": "mesh_model", "arch": "pixal3d", "files": "10cd620cf62ec686"},
-      "pixal3d-dinov3-naf": {"kind": "image_encoder", "arch": "dinov3", "files": "81880cb85184e652"}
+      "pixal3d-dinov3-naf": {"kind": "image_encoder", "arch": "dinov3", "files": "81880cb85184e652"},
+      "apple-sharp": {"kind": "mesh_model", "arch": "sharp", "files": "6be944f7b314da1e"}
     }
   },
   "graft.mmaudio": {
@@ -751,7 +782,8 @@
       "taomate-refvsr": {"kind": "diffusion_model", "arch": "taomate_refvsr", "folder": true, "files": "b807b0b2d4654dfe"}
     }
   },
-  "graft.std": {"archs": {}, "model_kinds": [], "types": ["graft.secret"]},
+  "graft.sand3d": {"archs": {}, "model_kinds": [], "types": []},
+  "graft.std": {"archs": {}, "model_kinds": [], "types": ["graft.secret", "graft.mesh3d.mesh"]},
   "graft.stems": {
     "archs": {"bs_roformer": {}, "demucs": {}, "mel_band_roformer": {}, "roformer": {}},
     "model_kinds": ["stems"],

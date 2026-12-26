@@ -1,0 +1,291 @@
+{
+  "version": 6,
+  "wide": {
+    "version": 6,
+    "center": {
+      "panel_name": "StackPanel",
+      "children": [
+        {
+          "panel_name": "TabPanel",
+          "children": [
+            {
+              "panel_name": "graft.graph",
+              "children": [],
+              "info": {
+                "panel": null
+              }
+            }
+          ],
+          "info": {
+            "tabs": {
+              "active_index": 0
+            }
+          }
+        }
+      ],
+      "info": {
+        "stack": {
+          "sizes": [
+            1600
+          ],
+          "axis": 0
+        }
+      }
+    },
+    "left_dock": {
+      "panel": {
+        "panel_name": "TabPanel",
+        "children": [
+          {
+            "panel_name": "graft.workflows",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          },
+          {
+            "panel_name": "graft.templates",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          }
+        ],
+        "info": {
+          "tabs": {
+            "active_index": 0
+          }
+        }
+      },
+      "placement": "left",
+      "size": 296,
+      "open": false
+    },
+    "right_dock": {
+      "panel": {
+        "panel_name": "TabPanel",
+        "children": [
+          {
+            "panel_name": "graft.outputs",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          },
+          {
+            "panel_name": "graft.models",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          },
+          {
+            "panel_name": "graft.assistant",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          }
+        ],
+        "info": {
+          "tabs": {
+            "active_index": 2
+          }
+        }
+      },
+      "placement": "right",
+      "size": 452,
+      "open": true
+    },
+    "bottom_dock": {
+      "panel": {
+        "panel_name": "TabPanel",
+        "children": [
+          {
+            "panel_name": "graft.queue",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          },
+          {
+            "panel_name": "graft.log",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          }
+        ],
+        "info": {
+          "tabs": {
+            "active_index": 0
+          }
+        }
+      },
+      "placement": "bottom",
+      "size": 228,
+      "open": true
+    }
+  },
+  "medium": {
+    "version": 6,
+    "center": {
+      "panel_name": "StackPanel",
+      "children": [
+        {
+          "panel_name": "TabPanel",
+          "children": [
+            {
+              "panel_name": "graft.graph",
+              "children": [],
+              "info": {
+                "panel": null
+              }
+            }
+          ],
+          "info": {
+            "tabs": {
+              "active_index": 0
+            }
+          }
+        }
+      ],
+      "info": {
+        "stack": {
+          "sizes": [
+            1200
+          ],
+          "axis": 0
+        }
+      }
+    },
+    "right_dock": {
+      "panel": {
+        "panel_name": "TabPanel",
+        "children": [
+          {
+            "panel_name": "graft.outputs",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          },
+          {
+            "panel_name": "graft.models",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          },
+          {
+            "panel_name": "graft.assistant",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          }
+        ],
+        "info": {
+          "tabs": {
+            "active_index": 1
+          }
+        }
+      },
+      "placement": "right",
+      "size": 371,
+      "open": true
+    },
+    "bottom_dock": {
+      "panel": {
+        "panel_name": "TabPanel",
+        "children": [
+          {
+            "panel_name": "graft.queue",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          },
+          {
+            "panel_name": "graft.log",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          }
+        ],
+        "info": {
+          "tabs": {
+            "active_index": 1
+          }
+        }
+      },
+      "placement": "bottom",
+      "size": 210,
+      "open": false
+    }
+  },
+  "narrow": {
+    "version": 6,
+    "center": {
+      "panel_name": "StackPanel",
+      "children": [
+        {
+          "panel_name": "TabPanel",
+          "children": [
+            {
+              "panel_name": "graft.graph",
+              "children": [],
+              "info": {
+                "panel": null
+              }
+            }
+          ],
+          "info": {
+            "tabs": {
+              "active_index": 0
+            }
+          }
+        }
+      ],
+      "info": {
+        "stack": {
+          "sizes": [
+            1000
+          ],
+          "axis": 0
+        }
+      }
+    },
+    "left_dock": {
+      "panel": {
+        "panel_name": "TabPanel",
+        "children": [
+          {
+            "panel_name": "graft.workflows",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          },
+          {
+            "panel_name": "graft.templates",
+            "children": [],
+            "info": {
+              "panel": null
+            }
+          }
+        ],
+        "info": {
+          "tabs": {
+            "active_index": 1
+          }
+        }
+      },
+      "placement": "left",
+      "size": 244,
+      "open": true
+    }
+  },
+  "outputs_shown": true
+}

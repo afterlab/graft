@@ -199,6 +199,8 @@ struct Part {
     needs: Vec<Need>,
     requires_python: String,
     torch_indexes: Vec<String>,
+    /// Built only on demand, after a question about this package ([`graft_types::OnDemand`]).
+    on_demand: Option<graft_types::OnDemand>,
     /// The Python plugins it requires, directly or through plugins without a Python side.
     builds_on: Vec<String>,
     /// Its `pyproject.toml` cannot be read.
@@ -239,6 +241,7 @@ impl Part {
                 .as_ref()
                 .map(|t| t.indexes.clone())
                 .unwrap_or_default(),
+            on_demand: spec.on_demand.clone(),
             builds_on: Vec::new(),
             unread: None,
             python,
@@ -686,6 +689,8 @@ fn finish(mut d: Draft, data_dir: &Path) -> EnvInfo {
     d.parts.sort_by_key(|p| (!p.own, p.name().to_string()));
     let mut pins = Pins::default();
     let mut torch_indexes = Vec::new();
+    // One plugin built on demand makes its whole environment so (a plugin that builds on it shares it).
+    let on_demand = d.parts.iter().find_map(|p| p.on_demand.clone());
     for p in &d.parts {
         for pin in &p.pins {
             let chosen = d.pins.get(&pin.name).is_some_and(|h| {
@@ -724,6 +729,7 @@ fn finish(mut d: Draft, data_dir: &Path) -> EnvInfo {
         torch_index: None,
         lock_hash: String::new(),
         notes: d.notes,
+        on_demand,
         state: EnvState::Missing,
     }
 }

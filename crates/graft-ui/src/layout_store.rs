@@ -1,9 +1,12 @@
-//! The persisted window layout: one saved `DockAreaState` per window size class, in a JSON
-//! file under the data directory. A layout from another schema version is ignored, never an error.
+//! The persisted window layout: which region holds each panel and in what order (one [`Arrangement`] for every
+//! window size class), and one saved `DockAreaState` per window size class (sizes, what is open, the shown tabs),
+//! in a JSON file under the data directory. A layout from another schema version is ignored, never an error.
 //! A layout that names a panel this app does not have is dropped, so the default arrangement is
 //! used instead of empty "Unnamed" panels.
 
+use crate::arrangement::Arrangement;
 use crate::panels::PanelKind;
+use gpui_kit::Axis;
 use gpui_kit::component::dock::{DockAreaState, DockState, PanelInfo, PanelState};
 use graft_tokens::breakpoints::Breakpoint;
 use serde::{Deserialize, Serialize};
@@ -11,10 +14,12 @@ use std::path::{Path, PathBuf};
 
 /// Bump when panel names or the arrangement structure change. 4: the sidebars hold Workflows, Frames and
 /// Outputs, and the bottom panel the Queue and the Log. 5: Models is in the right sidebar, and Templates
-/// takes the place of Frames. 6: the Assistant is in the right sidebar.
-pub const LAYOUT_VERSION: usize = 6;
+/// takes the place of Frames. 6: the Assistant is in the right sidebar. 7: every panel can be in any region;
+/// `arrangement` says which and in what order.
+pub const LAYOUT_VERSION: usize = 7;
 
-/// The oldest version whose regions are the same: its layouts only get the panels that are new.
+/// The oldest version whose regions are the same: every panel of its layouts stays where it was (at its home,
+/// the only place a panel could be before 7), and the panels that are new go to theirs.
 const SAME_REGIONS: usize = 4;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -27,9 +32,12 @@ pub struct SavedLayouts {
     pub medium: Option<DockAreaState>,
     #[serde(default)]
     pub narrow: Option<DockAreaState>,
-    /// The right sidebar has been open: it no longer opens by itself at an output.
+    /// Outputs has been shown: its region no longer opens by itself at an output.
     #[serde(default)]
     pub outputs_shown: bool,
+    /// Where each panel is, for every size class. Layouts before 7 have none: every panel was at its home.
+    #[serde(default)]
+    pub arrangement: Arrangement,
 }
 
 impl SavedLayouts {
@@ -76,14 +84,9 @@ impl LayoutStore {
         };
         match serde_json::from_str::<SavedLayouts>(&text) {
             Ok(saved) if (SAME_REGIONS..=LAYOUT_VERSION).contains(&saved.version) => {
+                let arrangement = saved.arrangement;
                 let read = |state: Option<DockAreaState>, which| {
-                    let state = state?;
-                    // The same when the assistant was turned on or off since.
-                    let state = match saved.version == LAYOUT_VERSION && holds_its_panels(&state) {
-                        true => state,
-                        false => upgrade(state),
-                    };
-                    self.usable(state, which)
+                    self.usable(conform(state?, &arrangement), which)
                 };
                 SavedLayouts {
                     version: LAYOUT_VERSION,
@@ -91,6 +94,7 @@ impl LayoutStore {
                     medium: read(saved.medium, "medium"),
                     narrow: read(saved.narrow, "narrow"),
                     outputs_shown: saved.outputs_shown,
+                    arrangement,
                 }
             }
             Ok(_) => SavedLayouts::default(),
@@ -131,8 +135,10 @@ impl LayoutStore {
     }
 }
 
-/// An older layout with the panels its regions hold now: sizes, what is open and the shown panel stay.
-fn upgrade(mut state: DockAreaState) -> DockAreaState {
+/// A saved layout with the tabs the arrangement gives each region, in its order: sizes, what is open and the shown
+/// panel (while it is still there) stay. The same for a layout of an earlier version, a size class the window was
+/// not in while panels moved, and the Assistant turned on or off since. A region left with no tab is closed.
+pub fn conform(mut state: DockAreaState, places: &Arrangement) -> DockAreaState {
     state.version = Some(LAYOUT_VERSION);
     for dock in [
         &mut state.left_dock,
@@ -141,40 +147,24 @@ fn upgrade(mut state: DockAreaState) -> DockAreaState {
     ] {
         let Some(old) = dock.take() else { continue };
         let shown = shown_in(old.panel());
-        let kinds: Vec<PanelKind> = PanelKind::of(old.placement()).collect();
+        let kinds: Vec<_> = places.tabs(old.placement()).collect();
         let active = kinds.iter().position(|k| Some(k.name()) == shown);
-        let tabs = PanelState {
-            panel_name: "TabPanel".into(),
-            children: kinds.iter().map(|k| PanelState::new(k.name())).collect(),
-            info: PanelInfo::tabs(active.unwrap_or(0)),
+        let panel = match kinds.is_empty() {
+            true => PanelState {
+                panel_name: "StackPanel".into(),
+                children: Vec::new(),
+                info: PanelInfo::stack(Vec::new(), Axis::Horizontal),
+            },
+            false => PanelState {
+                panel_name: "TabPanel".into(),
+                children: kinds.iter().map(|k| PanelState::new(k.name())).collect(),
+                info: PanelInfo::tabs(active.unwrap_or(0)),
+            },
         };
-        *dock = Some(DockState::new(
-            tabs,
-            old.placement(),
-            old.size(),
-            old.open(),
-        ));
+        let open = old.open() && !kinds.is_empty();
+        *dock = Some(DockState::new(panel, old.placement(), old.size(), open));
     }
     state
-}
-
-/// Whether each region of the layout has the panels it has now, no more and no less.
-fn holds_its_panels(state: &DockAreaState) -> bool {
-    fn names<'a>(panel: &'a PanelState, out: &mut Vec<&'a str>) {
-        if !CONTAINERS.contains(&panel.panel_name.as_str()) {
-            out.push(&panel.panel_name);
-        }
-        panel.children.iter().for_each(|p| names(p, out));
-    }
-    let docks = [&state.left_dock, &state.right_dock, &state.bottom_dock];
-    docks.into_iter().flatten().all(|dock| {
-        let mut there = Vec::new();
-        names(dock.panel(), &mut there);
-        let kinds: Vec<&str> = PanelKind::of(dock.placement())
-            .map(PanelKind::name)
-            .collect();
-        there.len() == kinds.len() && kinds.iter().all(|k| there.contains(k))
-    })
 }
 
 /// The name of the panel a region shows.

@@ -1,0 +1,237 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194a3d3-0c2e-7d3a-9e71-6b2f4c8a1e06",
+  "meta": {
+    "title": "Unlimited-SVG picture to editable SVG",
+    "description": "Redraws a picture as an editable SVG with Baidu's Unlimited-SVG: the picture is padded to a 2048 x 2048 square and the model writes the SVG, shown on its node as it grows. Preview SVG shows the drawing (zoom, its source, Save as SVG or PNG), Save SVG writes it to the output folder, and SVG to PNG draws it so Compare shows it beside the picture. Temperature 0 writes the same SVG every run; for photos the authors advise 0.5 to 0.8. Pick another picture on the Picture node; the model folder is found by name, and Graft offers it when it is missing.",
+    "tags": [
+      "unlimited-svg",
+      "svg",
+      "image to svg",
+      "vectorize"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_image": {
+      "type": "graft.core@1.1/LoadImage",
+      "title": "Picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/diagram.png"
+          }
+        }
+      }
+    },
+    "n_model": {
+      "type": "graft.core@1.0/LoadUnlimitedSVG",
+      "title": "Unlimited-SVG",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*unlimited-svg*",
+            "kind": "captioner",
+            "arch": "unlimited_svg",
+            "folder": true
+          }
+        }
+      }
+    },
+    "n_svg": {
+      "type": "graft.core@1.0/UnlimitedSVGImageToSVG",
+      "title": "Image to SVG",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_image:mask"
+        },
+        "temperature": {
+          "value": 0
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        "max_new_tokens": {
+          "value": 30000
+        }
+      }
+    },
+    "n_preview": {
+      "type": "graft.media@1.0/PreviewSVG",
+      "title": "Preview SVG",
+      "inputs": {
+        "file": {
+          "from": "n_svg:file"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveSVG",
+      "title": "Save SVG",
+      "inputs": {
+        "file": {
+          "from": "n_svg:file"
+        },
+        "filename_prefix": {
+          "value": "unlimited-svg/drawing"
+        }
+      }
+    },
+    "n_png": {
+      "type": "graft.std@1.0/SvgToPng",
+      "title": "SVG to PNG",
+      "inputs": {
+        "file": {
+          "from": "n_svg:file"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 0
+        },
+        "background": {
+          "value": "#ffffff"
+        }
+      }
+    },
+    "n_drawn": {
+      "type": "graft.core@1.1/LoadImage",
+      "title": "Drawn SVG",
+      "inputs": {
+        "file": {
+          "from": "n_png:image"
+        }
+      }
+    },
+    "n_compare": {
+      "type": "graft.media@1.0/CompareImages",
+      "title": "Picture and SVG",
+      "inputs": {
+        "a": {
+          "from": "n_image:image"
+        },
+        "b": {
+          "from": "n_drawn:image"
+        },
+        "mode": {
+          "value": "side_by_side"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Picture",
+        "group": "Input",
+        "bind": [
+          "n_image:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "temperature",
+        "type": "Float",
+        "label": "Temperature",
+        "group": "Settings",
+        "bind": [
+          "n_svg:temperature"
+        ],
+        "default": 0,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 2,
+          "step": 0.05
+        }
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_image": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_model": {
+          "pos": [
+            0,
+            450
+          ],
+          "width": 300
+        },
+        "n_svg": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 340
+        },
+        "n_preview": {
+          "pos": [
+            790,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            790,
+            400
+          ],
+          "width": 300
+        },
+        "n_png": {
+          "pos": [
+            790,
+            650
+          ],
+          "width": 300
+        },
+        "n_drawn": {
+          "pos": [
+            1165,
+            650
+          ],
+          "width": 300
+        },
+        "n_compare": {
+          "pos": [
+            1540,
+            0
+          ],
+          "width": 420
+        }
+      }
+    }
+  }
+}

@@ -31,13 +31,13 @@ SIZE = 64  # pixels: a 4 x 4 latent, 2 x 2 rows
 INPUT: dict[str, Path] = {}
 
 _IMAGE = {"scale.image": (1, SIZE, SIZE, 3)}
-SHAPES = {name: _IMAGE for name in ("t2i", "lora0", "lora1", "lora_musubi", "w4a8", "full", "edit")}
+SHAPES = {name: _IMAGE for name in ("t2i", "lora0", "lora1", "lora_musubi", "w4a8", "full", "edit", "edit4")}
 SHAPES["img2img"] = {"decode2.image": (1, SIZE, SIZE, 3)}
 SHAPES["hires"] = {"decode2.image": (1, SIZE * 3 // 2, SIZE * 3 // 2, 3)}
 EQUAL = [("t2i", "scale.image", "lora0", "scale.image")]
 DIFFERENT = [("t2i", "scale.image", "lora1", "scale.image"), ("t2i", "scale.image", "lora_musubi", "scale.image"),
              ("t2i", "scale.image", "w4a8", "scale.image"), ("t2i", "scale.image", "edit", "scale.image"),
-             ("t2i", "scale.image", "full", "scale.image")]
+             ("t2i", "scale.image", "full", "scale.image"), ("edit", "scale.image", "edit4", "scale.image")]
 
 # Widths of 256 (the w4a8 rotation group), 128-wide heads (the DiffSynth row maps assume them), a 96-wide patch row.
 TINY = dict(layers=2, hidden=256, heads=2, head_dim=128, mlp_hidden=256, refiner_layers=2, patch_dim=96, text_dim=64, out_heads=6,
@@ -254,6 +254,9 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
             {"id": "edit", "node": "TextEncodeMiniMaxH3ImageEdit", "inputs": {"clip": {"$from": "te.clip"}, "vae": {"$from": "vae.vae"},
                                                                              "text": "put the fox from Picture 1 on the texture of Picture 2",
                                                                              "image_1": {"$from": "pic.image"}, "image_2": {"$from": "pic2.image"}}}]
+    # Four pictures, as the H3 Image to Splat anchors use (three views and a guide still).
+    pics4 = [*pics[:2], {**pics[2], "inputs": {**pics[2]["inputs"], "text": "Picture 1, Picture 2 and Picture 3 show the fox; redraw Picture 4",
+                                               "image_3": {"$from": "pic.image"}, "image_4": {"$from": "pic2.image"}}}]
     second = [{"id": "enc", "node": "VAEEncode", "inputs": {"vae": {"$from": "vae.vae"}, "image": {"$from": "decode.image"}, "tiled": False,
                                                             "tile_size": 512}},
               sample("sample2", "load.model", "enc.latent", denoise=0.6, seed=8), decode("decode2", "sample2.latent")]
@@ -268,6 +271,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "w4a8": [*load("w4a8"), *plain],
         "full": [*load("full"), *plain],
         "edit": [*load(), *pics, sample("sample", "load.model", "canvas.latent", cond="edit.conditioning"), decode("decode", "sample.latent"), scale],
+        "edit4": [*load(), *pics4, sample("sample", "load.model", "canvas.latent", cond="edit.conditioning"), decode("decode", "sample.latent"), scale],
         "img2img": [*load(), *plain, *second],
         "hires": [*load(), *plain, *hires],
     }

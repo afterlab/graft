@@ -28,6 +28,7 @@ mod run;
 mod setup;
 mod step;
 
+pub use docs::Renamer;
 pub use folders::FolderProblems;
 pub(crate) use install::{link_dir, remove_link};
 pub use portable::{FileTarget, file_name};
@@ -96,6 +97,8 @@ pub struct LocalEngine {
     pub(crate) me: Weak<LocalEngine>,
     /// The engine's own runtime (`None` after shutdown). Never dropped inside an async context.
     owned: Mutex<Option<tokio::runtime::Runtime>>,
+    /// Who renames a workflow's file when an agent asks (the app's tabs), else the engine itself.
+    pub(crate) renamer: Mutex<Option<Renamer>>,
 }
 
 /// An approval raised in the app and waiting for the user.
@@ -198,6 +201,7 @@ impl LocalEngine {
             policy: Mutex::new(config.approvals),
             agents: Arc::new(crate::AgentPresence::new(config.agents.allow_attach)),
             owned: Mutex::new(owned.0.take()),
+            renamer: Mutex::default(),
             headless,
             handle: handle.clone(),
             runtime,

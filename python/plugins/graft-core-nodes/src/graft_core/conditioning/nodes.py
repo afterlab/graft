@@ -9,7 +9,7 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.conditioning import references
+from graft_core.conditioning import load, references  # noqa: F401  (load: registers Load conditioning)
 from graft_core.conditioning.sdxl_text import WEIGHTINGS, encode_sdxl
 from graft_core.family.registry import find_family
 from graft_core.loras.engine import use_model

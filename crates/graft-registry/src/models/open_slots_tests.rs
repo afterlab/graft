@@ -144,6 +144,13 @@ fn vaes_and_encoders(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         wan_vae(16, 4, 3),
     );
     vae("a/vae/wan_2.1_vae.safetensors", wan_vae(16, 3, 3));
+    // Marigold v2 (Comfy Tatami): the Qwen-Image layout with other weights, never the picture VAE of a workflow
+    for map in ["albedo", "depth_log_stage2", "normals"] {
+        vae(
+            &format!("a/vae/marigold_v2_{map}_vae.safetensors"),
+            wan_vae(16, 3, 3),
+        );
+    }
     vae(
         "a/vae/qwen_image_vae_decoder.safetensors",
         wan_vae(16, 3, 3)[..3].to_vec(),
@@ -216,6 +223,8 @@ fn vaes_and_encoders(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         "text_encoder - qwen35_9b z/text_encoders/qwen3.5_9b.safetensors",
         "text_encoder - qwen35_9b a/text_encoders/qwen3.5_9b_qwen_image_2.1_pe_t2i.safetensors",
         "text_encoder - qwen35_9b a/text_encoders/flux-3-image-klein-pup-Q4_K_M.gguf",
+        // Dust (a Qwen3.5-9B fine-tune): only the slots that name it take it, never MOSS-Image's
+        "text_encoder - qwen35_9b a/text_encoders/dust-research-v1-9b_int8_convrot.safetensors",
         "text_encoder - qwen35_9b_mmproj z/text_encoders/mmproj-BF16.gguf",
         "text_encoder - mistral3_24b z/text_encoders/mistral_3_small_flux2.safetensors",
         "text_encoder - gemma3_12b a/text_encoders/gemma_3_12b.safetensors",
@@ -236,7 +245,8 @@ fn others(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         "diffusion_model moss - z/moss_image_sft.safetensors",
         "diffusion_model moss - z/moss_kromoss_v1.safetensors",
         "diffusion_model qwen_image - z/qwen-image-2512.safetensors",
-        "diffusion_model qwen_image - a/qwen-image-edit-2511.safetensors",
+        "diffusion_model qwen_image - z/qwen-image-edit-2511.safetensors",
+        "diffusion_model qwen_image - a/qwen_image_edit_2509_int8_convrot.safetensors",
         "diffusion_model qwen_image.layered - a/qwen-image-layered.safetensors",
         "diffusion_model qwen_image21 - z/qwen_image_2.1.safetensors",
         "diffusion_model qwen_image21 - a/qwen_image_2.1_turbo.safetensors",
@@ -294,6 +304,11 @@ fn others(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         "lora krea2 - a/krea2-style.safetensors",
         "lora moss - z/moss_image_edit_lora.safetensors",
         "lora moss - z/8-steps-dmd-lora.safetensors",
+        "lora qwen_image - z/comfy_tatami_ao.safetensors",
+        "lora qwen_image - z/comfy_tatami_basecolor.safetensors",
+        "lora qwen_image - z/comfy_tatami_height.safetensors",
+        "lora qwen_image - z/comfy_tatami_normal.safetensors",
+        "lora qwen_image - z/comfy_tatami_roughness.safetensors",
         "lora qwen_image21 - z/qwen_image_2.1_turbo_lora.safetensors",
         "lora qwen_image21 - a/qwen_image_2.1-style.safetensors",
         "lora ideogram46 - z/ideogram-4.6-dev-dmd2-2steps.safetensors",
@@ -327,6 +342,13 @@ fn others(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     scan("z/clip_vision/EVA02_CLIP_L_336_psz14_s6B.pt", &[]);
     scan("a/clip_vision/EVA02_CLIP_B_psz16_s8B.pt", &[]);
     scan("a/clip_vision/EVA02_CLIP_L_psz14_224to336.pt", &[]);
+    // Comfy Tatami's stored prompts, by the core pack's rule
+    for (map, tokens) in [("albedo", 359), ("depth", 338), ("normals", 354)] {
+        scan(
+            &format!("z/embeddings/marigold_v2_{map}_conditioning.safetensors"),
+            &[("conditioning", &[1, tokens, 3584])],
+        );
+    }
     let lightning = "transformer_blocks.0.img_mlp.net.2.lora_down.weight";
     scan(
         "z/loras/Qwen-Image-Lightning-8steps-V2.0.safetensors",
@@ -707,6 +729,10 @@ fn video_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     scan("z/loras/minimax_h3_fl2v_turbo_8step.safetensors", h3);
     scan("z/loras/minimax_h3_ref2v_turbo_4step.safetensors", h3);
     scan("z/loras/minimax_h3_regenerate_2k.safetensors", h3);
+    scan(
+        "z/loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors",
+        h3,
+    );
     let speech = |width: u64| {
         [
             (
@@ -747,6 +773,7 @@ fn video_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
             "text_encoder - gemma4u_12b z/text_encoders/gemma4-12b-ltx-2.5.safetensors",
             "diffusion_model h3 - z/minimax_h3_t2va.safetensors",
             "diffusion_model h3 - z/minimax_h3_ref2va.safetensors",
+            "diffusion_model h3 - z/minimax_h3_fl2va_pruned-Q4_K.gguf",
             "diffusion_model h3_image - z/minimax_h3_image.safetensors",
             "vae h3_image - z/vae/minimax_h3_image_vae.safetensors",
             "vae h3 - z/vae/minimax_h3_video_vae.safetensors",
@@ -989,7 +1016,7 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     files
 }
 
-/// The 3D files of alpha.7 (TRELLIS.2, Pixal3D, Hunyuan3D 2.1) and the face restoration pickles, as the registry names them
+/// The 3D files of alpha.7 (TRELLIS.2, Pixal3D, Hunyuan3D 2.1, later Apple Sharp and Apple FLiTo) and the face restoration pickles, as the registry names them
 /// once downloaded or placed by hand: the kinds and architectures the open slots of the templates ask for.
 fn mesh_and_face_files() -> Vec<ModelEntry> {
     let files = [
@@ -1009,18 +1036,23 @@ fn mesh_and_face_files() -> Vec<ModelEntry> {
         "image_encoder dinov3 - z/image_encoders/dino_v3_vit_h_bf16.safetensors",
         "image_encoder dinov3 - z/image_encoders/dino_v3_L_naf_fp32.safetensors",
         "mesh_model hunyuan3d - z/mesh_models/hunyuan_3d_v2.1.safetensors",
+        "mesh_model sharp - z/mesh_models/sharp_2572gikvuh.pt",
         "diffusion_model seedvr2 3b z/diffusion_models/seedvr2_3b_fp8_e4m3fn.safetensors",
         "vae seedvr2 - z/vae/ema_vae_fp16.safetensors",
         "face_restore - - z/facerestore_models/GFPGANv1.4.pth",
         "face_restore - - z/facerestore_models/RestoreFormer++.ckpt",
         "annotator - - z/annotators/face_detection_yunet_2023mar.onnx",
         "upscale - - z/upscale_models/RealESRGAN_x4plus.pth",
+        "upscale - - z/upscale_models/RealESRGAN_x2plus.pth",
         "matting birefnet - z/matting/BiRefNet.safetensors",
     ];
     let folders = [
         "image_encoder dinov3 - z/image_encoders/dinov3-vitl16",
         "image_encoder dinov2 - z/image_encoders/dinov2-giant",
         "mesh_model hunyuan3d_paint - z/mesh_models/hunyuan3d-paintpbr-v2-1",
+        // where the download Unlimited-SVG (bf16) puts the release's folder
+        "captioner unlimited_svg - z/captioner/graft.core/unlimited-svg",
+        "mesh_model flito - z/mesh_models/flito_1step_diffusers",
     ];
     let mut all: Vec<ModelEntry> = files.into_iter().map(given).collect();
     for line in folders {
@@ -1074,7 +1106,7 @@ fn every_example_and_template_takes_the_files_of_its_family() {
                     && m.detected.kind == file.detected.kind
                     && m.detected.arch == file.detected.arch
                     && m.detected.subtype == file.detected.subtype
-                    && glob(&want.name, &m.name)
+                    && name_fits(&want.name, &m.name)
             });
             let exact = want.arch.as_ref().is_none_or(|a| {
                 file.detected.arch.as_ref() == Some(a)

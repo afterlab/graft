@@ -85,11 +85,21 @@ pub enum FileKind {
     Video,
     Audio,
     Text,
+    /// A vector drawing (`image/svg+xml`): its own preview.
+    Svg,
+    /// A saved material (`material.json`): its own preview.
+    Material,
 }
 
 impl FileKind {
     /// The kind a MIME type (`image/png`, `video/*`) or a file extension implies.
     pub fn of_mime(mime: &str) -> Self {
+        if mime == crate::media::svg::MIME {
+            return FileKind::Svg;
+        }
+        if mime == crate::media::material::MIME {
+            return FileKind::Material;
+        }
         match mime.split('/').next().unwrap_or_default() {
             "image" => FileKind::Image,
             "video" => FileKind::Video,
@@ -103,6 +113,8 @@ impl FileKind {
         let is = |set: &[&str]| extensions.iter().any(|e| set.contains(&e.trim_start_matches('.').to_ascii_lowercase().as_str()));
         if is(&["png", "jpg", "jpeg", "webp", "bmp", "gif", "tiff"]) {
             FileKind::Image
+        } else if is(&["svg"]) {
+            FileKind::Svg
         } else if is(&["mp4", "mov", "mkv", "webm", "avi"]) {
             FileKind::Video
         } else if is(&["wav", "mp3", "flac", "ogg", "m4a"]) {

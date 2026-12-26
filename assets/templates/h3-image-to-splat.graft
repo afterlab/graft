@@ -1,0 +1,3161 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194a5e1-6c2f-7d31-9b47-3a1f5c8e2d01",
+  "meta": {
+    "title": "H3 Image to Splat full-sphere base from one picture",
+    "description": "Stage 1 of the H3 Image to Splat workflow (tazmannner, MIT): one picture to a full-sphere 3D Gaussian splat, from 45 degrees under the subject to straight above it. MiniMax H3-Image redraws the subject on a floorless, shadowless grey void; MiniMax H3 FL2VA films an eye-level 360 orbit that starts and ends on that picture; BiRefNet mattes it; a 6,000-step coarse splat of it gives depth-clay camera guides (high +45, overhead +65 to +84, under -42) and four reference views; H3-Image redraws each guide orbit's first frame as an anchor; MiniMax H3 Ref2VA films the three guided orbits (the four views as Pictures 1-4, the guide as Video 1, the anchor held at the first and last frame); RelayVSR doubles them; Solve cameras finds all four orbits' cameras (124 of their frames; the authors solve 170, which a 24 GB card does not hold here; lower its max_frames to 72 on 12 GB or 36 on 8 GB) and Train splat fits MCMC Gaussians (SH 1, up to 450,000) in 3,000 steps, where the authors use 30,000. It saves the base splat, its cameras, the clean picture and the face crop, head grid and body sheet for stage 2. Long: an estimated 2.2 hours, of which the H3 runs take over an hour, the coarse splat about half an hour and the 3,000 training steps about 20 minutes. Raise Training steps for a longer training; this one was only run with 3,000.",
+    "tags": [
+      "h3_image_to_splat",
+      "3d",
+      "gaussian-splat",
+      "image-to-3d"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.restore": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.media": "^0.1",
+      "graft.control": "^0.1",
+      "graft.mesh3d": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_te_image": {
+      "type": "graft.core@1.2/LoadTextEncoder",
+      "title": "Qwen3-VL-32B text encoder (H3-Image)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_32b_h3"
+          }
+        },
+        "family": {
+          "value": "h3_image"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.2/LoadTextEncoder",
+      "title": "Qwen3-VL-32B text encoder (H3 video)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_32b_h3"
+          }
+        },
+        "family": {
+          "value": "h3"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_imodel": {
+      "type": "graft.core@1.1/LoadMiniMaxH3ImageModel",
+      "title": "MiniMax H3-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "h3_image"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ivae": {
+      "type": "graft.core@1.1/LoadVAE",
+      "title": "H3-Image VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "h3_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_fl2va": {
+      "type": "graft.core@1.1/LoadMiniMaxH3Model",
+      "title": "MiniMax H3 model (FL2VA, eye orbit)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*fl2va*",
+            "kind": "diffusion_model",
+            "arch": "h3"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ref2va": {
+      "type": "graft.core@1.1/LoadMiniMaxH3Model",
+      "title": "MiniMax H3 model (Ref2VA, guided orbits)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*ref2va*",
+            "kind": "diffusion_model",
+            "arch": "h3"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.1/LoadVAE",
+      "title": "H3 video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.1/LoadVAE",
+      "title": "H3 audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_vsr": {
+      "type": "graft.restore@1.0/LoadRelayVSRModel",
+      "title": "RelayVSR x2 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*relayvsr_x2*",
+            "kind": "diffusion_model",
+            "arch": "wan22.relayvsr"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vsr_decoder": {
+      "type": "graft.restore@1.0/LoadRelayVSRDecoder",
+      "title": "RelayVSR x2 decoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*relayvsr_flash_vae_x2*",
+            "kind": "vae",
+            "arch": "relayvsr_decoder"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_sigmas": {
+      "type": "graft.core@1.0/CustomSigmas",
+      "title": "beta57 schedule, 20 steps",
+      "inputs": {
+        "text": {
+          "value": "1, 0.997341, 0.992709, 0.986396, 0.978456, 0.96861, 0.956329, 0.941531, 0.923077, 0.900157, 0.871939, 0.835905, 0.7903, 0.732764, 0.657665, 0.563135, 0.446545, 0.309456, 0.171862, 0.056872, 0"
+        }
+      }
+    },
+    "n_picture": {
+      "type": "graft.core@1.1/LoadImage",
+      "title": "Subject picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/character.jpg"
+          }
+        }
+      }
+    },
+    "n_picture_2mp": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Picture at 2 MP",
+      "inputs": {
+        "image": {
+          "from": "n_picture:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 2
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "none"
+        },
+        "divisible_by": {
+          "value": 32
+        },
+        "round": {
+          "value": "nearest"
+        }
+      }
+    },
+    "n_size_2mp": {
+      "type": "graft.core@1.0/ImageInfo",
+      "title": "Size at 2 MP",
+      "inputs": {
+        "image": {
+          "from": "n_picture_2mp:image"
+        }
+      }
+    },
+    "n_void_canvas": {
+      "type": "graft.core@1.0/MiniMaxH3ImageCanvas",
+      "title": "Canvas (2 MP)",
+      "inputs": {
+        "width": {
+          "from": "n_size_2mp:width"
+        },
+        "height": {
+          "from": "n_size_2mp:height"
+        },
+        "min_megapixels": {
+          "value": 0.001
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_void_edit": {
+      "type": "graft.core@1.2/TextEncodeMiniMaxH3ImageEdit",
+      "title": "Floorless grey void redraw",
+      "inputs": {
+        "clip": {
+          "from": "n_te_image:clip"
+        },
+        "vae": {
+          "from": "n_ivae:vae"
+        },
+        "text": {
+          "value": "<Picture 1> is a photo. The target image is the exact same subject kept completely intact — the same face, expression, hair, pose, body, clothes, accessories, shoes, and anything they hold, at the same position, size, and framing. Everything else is replaced by a completely empty, featureless, flat, evenly lit plain mid-grey void with NO floor, NO ground plane, NO horizon line, and NO cast shadows — the subject floats suspended in flat mid-grey space under soft, even, diffuse shadowless studio lighting. Any objects that blocked the subject are removed and the covered parts are shown complete."
+        },
+        "image_1": {
+          "from": "n_picture_2mp:image"
+        }
+      }
+    },
+    "n_void_sample": {
+      "type": "graft.core@1.5/Sampler",
+      "title": "Sampler (6 steps)",
+      "inputs": {
+        "model": {
+          "from": "n_imodel:model"
+        },
+        "positive": {
+          "from": "n_void_edit:conditioning"
+        },
+        "latent": {
+          "from": "n_void_canvas:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "steps": {
+          "value": 6
+        },
+        "scheduler": {
+          "value": "simple"
+        }
+      }
+    },
+    "n_clean": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "Clean opening picture",
+      "inputs": {
+        "vae": {
+          "from": "n_ivae:vae"
+        },
+        "latent": {
+          "from": "n_void_sample:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save_clean": {
+      "type": "graft.core@1.2/SaveImage",
+      "title": "Save clean picture",
+      "inputs": {
+        "images": {
+          "from": "n_clean:image"
+        },
+        "filename_prefix": {
+          "value": "h3splat/clean_void"
+        }
+      }
+    },
+    "n_clean_1mp": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Clean picture at 1 MP",
+      "inputs": {
+        "image": {
+          "from": "n_clean:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 1
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "none"
+        },
+        "divisible_by": {
+          "value": 32
+        },
+        "round": {
+          "value": "nearest"
+        }
+      }
+    },
+    "n_size_1mp": {
+      "type": "graft.core@1.0/ImageInfo",
+      "title": "Eye orbit size (1 MP)",
+      "inputs": {
+        "image": {
+          "from": "n_clean_1mp:image"
+        }
+      }
+    },
+    "n_clean_05mp": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Clean picture at 0.5 MP",
+      "inputs": {
+        "image": {
+          "from": "n_clean:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 0.5
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "none"
+        },
+        "divisible_by": {
+          "value": 32
+        },
+        "round": {
+          "value": "nearest"
+        }
+      }
+    },
+    "n_size_05mp": {
+      "type": "graft.core@1.0/ImageInfo",
+      "title": "Guided orbit size (0.5 MP)",
+      "inputs": {
+        "image": {
+          "from": "n_clean_05mp:image"
+        }
+      }
+    },
+    "n_eye_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "title": "Eye orbit latent (124 frames)",
+      "inputs": {
+        "width": {
+          "from": "n_size_1mp:width"
+        },
+        "height": {
+          "from": "n_size_1mp:height"
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_eye_first": {
+      "type": "graft.core@1.0/FrameGuide",
+      "title": "Opens on the picture",
+      "inputs": {
+        "image": {
+          "from": "n_clean_1mp:image"
+        },
+        "frame_index": {
+          "value": 0
+        },
+        "strength": {
+          "value": 1
+        },
+        "role": {
+          "value": "keyframe"
+        }
+      }
+    },
+    "n_eye_last": {
+      "type": "graft.core@1.0/FrameGuide",
+      "title": "Ends on the picture",
+      "inputs": {
+        "guides": {
+          "from": "n_eye_first:guides"
+        },
+        "image": {
+          "from": "n_clean_1mp:image"
+        },
+        "frame_index": {
+          "value": -1
+        },
+        "strength": {
+          "value": 1
+        },
+        "role": {
+          "value": "keyframe"
+        }
+      }
+    },
+    "n_eye_cond": {
+      "type": "graft.core@1.0/TextEncodeMiniMaxH3Keyframes",
+      "title": "Eye-level 360 orbit (FL2VA)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_eye_latent:latent"
+        },
+        "guides": {
+          "from": "n_eye_last:guides"
+        },
+        "text": {
+          "value": "integrated_multimodal_description: [Shot 1] One continuous unbroken camera move, filmed in exactly the same visual style, colours, and soft shadowless lighting as the opening frame. The subject of the opening frame is frozen in time like a museum statue, suspended motionless in an empty, featureless flat mid-grey void with no floor, no horizon, and no shadows. Only the camera moves: starting at the opening front view, it circles smoothly 360 degrees around the subject at steady eye level — passing their right side, their back, their left side, and arriving cleanly back at the exact opening view. Sharp focus throughout.\n\noverall_soundscape: Quiet, still studio air.\n\nnon_diegetic_music: None."
+        }
+      }
+    },
+    "n_eye_sample": {
+      "type": "graft.core@1.5/Sampler",
+      "title": "Sampler (beta57, 20 steps)",
+      "inputs": {
+        "model": {
+          "from": "n_fl2va:model"
+        },
+        "positive": {
+          "from": "n_eye_cond:conditioning"
+        },
+        "latent": {
+          "from": "n_eye_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "steps": {
+          "value": 20
+        },
+        "scheduler": {
+          "value": "beta"
+        },
+        "sigmas": {
+          "from": "n_sigmas:sigmas"
+        }
+      }
+    },
+    "n_eye_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_eye_sample:latent"
+        }
+      }
+    },
+    "n_eye_frames": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "Eye orbit",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_eye_split:video"
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_eye_matte": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "BiRefNet mattes (eye)",
+      "inputs": {
+        "image": {
+          "from": "n_eye_frames:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_eye_video": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_eye_frames:image"
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_save_eye": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save eye orbit",
+      "inputs": {
+        "video": {
+          "from": "n_eye_video:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "h3splat/ring1_eye"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 95
+        }
+      }
+    },
+    "n_proxy_solve": {
+      "type": "graft.control@1.0/SolveCamerasDA3",
+      "title": "Solve cameras (eye orbit)",
+      "inputs": {
+        "frames": {
+          "from": "n_eye_frames:image"
+        },
+        "matte": {
+          "from": "n_eye_matte:mask"
+        },
+        "model": {
+          "value": {
+            "name": "*da3*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
+          }
+        },
+        "max_frames": {
+          "value": 124
+        },
+        "resolution": {
+          "value": 504
+        }
+      }
+    },
+    "n_proxy": {
+      "type": "graft.mesh3d@1.0/TrainSplat",
+      "title": "Coarse proxy splat (6,000 steps)",
+      "inputs": {
+        "cameras": {
+          "from": "n_proxy_solve:cameras"
+        },
+        "frames": {
+          "from": "n_proxy_solve:frames"
+        },
+        "mattes": {
+          "from": "n_proxy_solve:mattes"
+        },
+        "steps": {
+          "value": 6000
+        },
+        "sh_degree": {
+          "value": 1
+        },
+        "cap_max": {
+          "value": 200000
+        },
+        "alpha_weight": {
+          "value": 0.15
+        },
+        "pose_refine": {
+          "value": true
+        },
+        "antialiased": {
+          "value": true
+        },
+        "all_frames": {
+          "value": false
+        },
+        "seed": {
+          "value": 0
+        }
+      }
+    },
+    "n_guides": {
+      "type": "graft.mesh3d@1.0/RenderSplatGuides",
+      "title": "Depth-clay camera guides",
+      "inputs": {
+        "splat": {
+          "from": "n_proxy:splat"
+        },
+        "cameras": {
+          "from": "n_proxy:cameras"
+        },
+        "length": {
+          "value": 124
+        },
+        "mode": {
+          "value": "depth_clay"
+        },
+        "high_elevation": {
+          "value": 45
+        },
+        "overhead_peak": {
+          "value": 84
+        },
+        "low_elevation": {
+          "value": -42
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_refs": {
+      "type": "graft.mesh3d@1.0/SplatReferenceViews",
+      "title": "Four views, face crop, head grid, body sheet",
+      "inputs": {
+        "cameras": {
+          "from": "n_proxy:cameras"
+        },
+        "frames": {
+          "from": "n_proxy_solve:frames"
+        },
+        "mattes": {
+          "from": "n_proxy_solve:mattes"
+        },
+        "picture": {
+          "from": "n_clean:image"
+        },
+        "head_size": {
+          "value": 0.34
+        }
+      }
+    },
+    "n_high_edit": {
+      "type": "graft.core@1.2/TextEncodeMiniMaxH3ImageEdit",
+      "title": "Anchor redraw (High +45 degrees)",
+      "inputs": {
+        "clip": {
+          "from": "n_te_image:clip"
+        },
+        "vae": {
+          "from": "n_ivae:vae"
+        },
+        "text": {
+          "value": "<Picture 1> (front), <Picture 2> (right side), and <Picture 3> (back) show the subject. <Picture 4> is a 3D preview showing the EXACT steep 45-degree high-angle framing looking DOWN at the subject. Redraw <Picture 4> as a razor-sharp photograph with the EXACT same camera angle, framing, and pose as <Picture 4>, using the exact appearance, face, hair, outfit, and details from <Picture 1>, <Picture 2>, and <Picture 3>. Suspended in empty flat mid-grey space with no floor and no shadows, soft even diffuse studio lighting."
+        },
+        "image_1": {
+          "from": "n_refs:front"
+        },
+        "image_2": {
+          "from": "n_refs:right"
+        },
+        "image_3": {
+          "from": "n_refs:back"
+        },
+        "image_4": {
+          "from": "n_guides:high_f0"
+        }
+      }
+    },
+    "n_high_canvas": {
+      "type": "graft.core@1.0/MiniMaxH3ImageCanvas",
+      "title": "Canvas (1 MP)",
+      "inputs": {
+        "width": {
+          "from": "n_size_1mp:width"
+        },
+        "height": {
+          "from": "n_size_1mp:height"
+        },
+        "min_megapixels": {
+          "value": 0.001
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_high_anchor_sample": {
+      "type": "graft.core@1.5/Sampler",
+      "title": "Sampler (6 steps)",
+      "inputs": {
+        "model": {
+          "from": "n_imodel:model"
+        },
+        "positive": {
+          "from": "n_high_edit:conditioning"
+        },
+        "latent": {
+          "from": "n_high_canvas:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "steps": {
+          "value": 6
+        },
+        "scheduler": {
+          "value": "simple"
+        }
+      }
+    },
+    "n_high_anchor": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "Anchor (High +45 degrees)",
+      "inputs": {
+        "vae": {
+          "from": "n_ivae:vae"
+        },
+        "latent": {
+          "from": "n_high_anchor_sample:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_high_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "title": "Orbit latent (0.5 MP, 124 frames)",
+      "inputs": {
+        "width": {
+          "from": "n_size_05mp:width"
+        },
+        "height": {
+          "from": "n_size_05mp:height"
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_high_p1": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 1 (front)",
+      "inputs": {
+        "image": {
+          "from": "n_refs:front"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_high_p2": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 2 (right)",
+      "inputs": {
+        "references": {
+          "from": "n_high_p1:references"
+        },
+        "image": {
+          "from": "n_refs:right"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_high_p3": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 3 (back)",
+      "inputs": {
+        "references": {
+          "from": "n_high_p2:references"
+        },
+        "image": {
+          "from": "n_refs:back"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_high_p4": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 4 (left)",
+      "inputs": {
+        "references": {
+          "from": "n_high_p3:references"
+        },
+        "image": {
+          "from": "n_refs:left"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_high_v1": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Video 1 (depth-clay guide)",
+      "inputs": {
+        "references": {
+          "from": "n_high_p4:references"
+        },
+        "video": {
+          "from": "n_guides:high_guide"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_high_first": {
+      "type": "graft.core@1.0/FrameGuide",
+      "title": "Opens on the anchor",
+      "inputs": {
+        "image": {
+          "from": "n_high_anchor:image"
+        },
+        "frame_index": {
+          "value": 0
+        },
+        "strength": {
+          "value": 1
+        },
+        "role": {
+          "value": "keyframe"
+        }
+      }
+    },
+    "n_high_last": {
+      "type": "graft.core@1.0/FrameGuide",
+      "title": "Ends on the anchor",
+      "inputs": {
+        "guides": {
+          "from": "n_high_first:guides"
+        },
+        "image": {
+          "from": "n_high_anchor:image"
+        },
+        "frame_index": {
+          "value": -1
+        },
+        "strength": {
+          "value": 1
+        },
+        "role": {
+          "value": "keyframe"
+        }
+      }
+    },
+    "n_high_cond": {
+      "type": "graft.core@1.1/TextEncodeMiniMaxH3References",
+      "title": "High +45 degrees orbit (Ref2VA)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio_vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_high_latent:latent"
+        },
+        "references": {
+          "from": "n_high_v1:references"
+        },
+        "text": {
+          "value": "subject_definitions:\n<Subject 1> is the exact subject shown in <Picture 1> (front), <Picture 2> (right), <Picture 3> (back), and <Picture 4> (left).\n\nsummary:\n[reference generation] One continuous unbroken 360-degree high-angle (+45 deg looking down) camera orbit around <Subject 1>, frozen motionless in an empty flat mid-grey void (no floor, no shadows). <Video 1> is a grey depth-clay stand-in defining ONLY the exact 3D camera trajectory and pose placement; ignore its clay shading completely.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact face, hair, pose, outfit, and details from <Picture 1> through <Picture 4>.\n\ndetailed_description:\nRazor-sharp studio photography, bright even diffuse shadowless lighting, empty flat mid-grey void.\n[Shot 1] One continuous unbroken camera move. <Subject 1> stays 100 percent frozen like a statue. Following the exact 45-degree high-angle 360-degree orbit of <Video 1>, the camera glides smoothly around <Subject 1> at constant +45 deg looking down, starting and ending on the anchored opening frame.\n\noverall_soundscape:\nQuiet studio air.\n\nnon_diegetic_music:\nN/A"
+        },
+        "guides": {
+          "from": "n_high_last:guides"
+        },
+        "picture_size": {
+          "value": "match clip"
+        }
+      }
+    },
+    "n_high_sample": {
+      "type": "graft.core@1.5/Sampler",
+      "title": "Sampler (beta57, 20 steps)",
+      "inputs": {
+        "model": {
+          "from": "n_ref2va:model"
+        },
+        "positive": {
+          "from": "n_high_cond:conditioning"
+        },
+        "latent": {
+          "from": "n_high_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "steps": {
+          "value": 20
+        },
+        "scheduler": {
+          "value": "beta"
+        },
+        "sigmas": {
+          "from": "n_sigmas:sigmas"
+        }
+      }
+    },
+    "n_high_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_high_sample:latent"
+        }
+      }
+    },
+    "n_high_decode": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "High +45 degrees orbit (0.5 MP)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_high_split:video"
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_high_video": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_high_decode:image"
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_high_x2": {
+      "type": "graft.restore@1.2/RelayVSRUpscaleVideo",
+      "title": "RelayVSR x2",
+      "inputs": {
+        "model": {
+          "from": "n_vsr:model"
+        },
+        "decoder": {
+          "from": "n_vsr_decoder:decoder"
+        },
+        "video": {
+          "from": "n_high_video:video"
+        },
+        "window": {
+          "value": 16
+        },
+        "blend_frames": {
+          "value": 4
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "scale": {
+          "value": 0
+        },
+        "detail": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_save_high": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save High +45 degrees orbit",
+      "inputs": {
+        "video": {
+          "from": "n_high_x2:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "h3splat/ring2_high"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 95
+        }
+      }
+    },
+    "n_high_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_high_x2:video"
+        }
+      }
+    },
+    "n_high_fit": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "To the eye orbit size (the solve joins the orbits at it)",
+      "inputs": {
+        "image": {
+          "from": "n_high_frames:images"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "from": "n_size_1mp:width"
+        },
+        "height": {
+          "from": "n_size_1mp:height"
+        },
+        "method": {
+          "value": "area"
+        },
+        "crop": {
+          "value": "none"
+        }
+      }
+    },
+    "n_high_matte": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "BiRefNet mattes (high)",
+      "inputs": {
+        "image": {
+          "from": "n_high_fit:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_overhead_edit": {
+      "type": "graft.core@1.2/TextEncodeMiniMaxH3ImageEdit",
+      "title": "Anchor redraw (Overhead +65 to +84 degrees)",
+      "inputs": {
+        "clip": {
+          "from": "n_te_image:clip"
+        },
+        "vae": {
+          "from": "n_ivae:vae"
+        },
+        "text": {
+          "value": "<Picture 1> (front), <Picture 2> (right side), and <Picture 3> (back) show the subject. <Picture 4> is a 3D preview showing the EXACT steep 65-degree bird's-eye top-down framing looking straight DOWN on the subject. Redraw <Picture 4> as a razor-sharp photograph with the EXACT same steep top-down camera angle, framing, and pose as <Picture 4>, using the exact appearance, hair, shoulders, outfit, and details from <Picture 1>, <Picture 2>, and <Picture 3>. Suspended in empty flat mid-grey space with no floor and no shadows, soft even diffuse studio lighting."
+        },
+        "image_1": {
+          "from": "n_refs:front"
+        },
+        "image_2": {
+          "from": "n_refs:right"
+        },
+        "image_3": {
+          "from": "n_refs:back"
+        },
+        "image_4": {
+          "from": "n_guides:overhead_f0"
+        }
+      }
+    },
+    "n_overhead_canvas": {
+      "type": "graft.core@1.0/MiniMaxH3ImageCanvas",
+      "title": "Canvas (1 MP)",
+      "inputs": {
+        "width": {
+          "from": "n_size_1mp:width"
+        },
+        "height": {
+          "from": "n_size_1mp:height"
+        },
+        "min_megapixels": {
+          "value": 0.001
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_overhead_anchor_sample": {
+      "type": "graft.core@1.5/Sampler",
+      "title": "Sampler (6 steps)",
+      "inputs": {
+        "model": {
+          "from": "n_imodel:model"
+        },
+        "positive": {
+          "from": "n_overhead_edit:conditioning"
+        },
+        "latent": {
+          "from": "n_overhead_canvas:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "steps": {
+          "value": 6
+        },
+        "scheduler": {
+          "value": "simple"
+        }
+      }
+    },
+    "n_overhead_anchor": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "Anchor (Overhead +65 to +84 degrees)",
+      "inputs": {
+        "vae": {
+          "from": "n_ivae:vae"
+        },
+        "latent": {
+          "from": "n_overhead_anchor_sample:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_overhead_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "title": "Orbit latent (0.5 MP, 124 frames)",
+      "inputs": {
+        "width": {
+          "from": "n_size_05mp:width"
+        },
+        "height": {
+          "from": "n_size_05mp:height"
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_overhead_p1": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 1 (front)",
+      "inputs": {
+        "image": {
+          "from": "n_refs:front"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_overhead_p2": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 2 (right)",
+      "inputs": {
+        "references": {
+          "from": "n_overhead_p1:references"
+        },
+        "image": {
+          "from": "n_refs:right"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_overhead_p3": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 3 (back)",
+      "inputs": {
+        "references": {
+          "from": "n_overhead_p2:references"
+        },
+        "image": {
+          "from": "n_refs:back"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_overhead_p4": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 4 (left)",
+      "inputs": {
+        "references": {
+          "from": "n_overhead_p3:references"
+        },
+        "image": {
+          "from": "n_refs:left"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_overhead_v1": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Video 1 (depth-clay guide)",
+      "inputs": {
+        "references": {
+          "from": "n_overhead_p4:references"
+        },
+        "video": {
+          "from": "n_guides:overhead_guide"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_overhead_first": {
+      "type": "graft.core@1.0/FrameGuide",
+      "title": "Opens on the anchor",
+      "inputs": {
+        "image": {
+          "from": "n_overhead_anchor:image"
+        },
+        "frame_index": {
+          "value": 0
+        },
+        "strength": {
+          "value": 1
+        },
+        "role": {
+          "value": "keyframe"
+        }
+      }
+    },
+    "n_overhead_last": {
+      "type": "graft.core@1.0/FrameGuide",
+      "title": "Ends on the anchor",
+      "inputs": {
+        "guides": {
+          "from": "n_overhead_first:guides"
+        },
+        "image": {
+          "from": "n_overhead_anchor:image"
+        },
+        "frame_index": {
+          "value": -1
+        },
+        "strength": {
+          "value": 1
+        },
+        "role": {
+          "value": "keyframe"
+        }
+      }
+    },
+    "n_overhead_cond": {
+      "type": "graft.core@1.1/TextEncodeMiniMaxH3References",
+      "title": "Overhead +65 to +84 degrees orbit (Ref2VA)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio_vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_overhead_latent:latent"
+        },
+        "references": {
+          "from": "n_overhead_v1:references"
+        },
+        "text": {
+          "value": "subject_definitions:\n<Subject 1> is the exact subject shown in <Picture 1> (front), <Picture 2> (right), <Picture 3> (back), and <Picture 4> (left).\n\nsummary:\n[reference generation] One continuous unbroken steep bird's-eye overhead (+65 to +85 deg zenith) 360-degree camera orbit around <Subject 1>, frozen motionless in an empty flat mid-grey void (no floor, no shadows). <Video 1> is a grey depth-clay stand-in defining ONLY the exact 3D camera trajectory; ignore its clay shading completely.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact hair crown, shoulders, pose, outfit, and details from <Picture 1> through <Picture 4>.\n\ndetailed_description:\nRazor-sharp studio photography, bright even diffuse shadowless lighting, empty flat mid-grey void.\n[Shot 1] One continuous unbroken camera move. <Subject 1> stays 100 percent frozen like a statue. Following the exact steep overhead bird's-eye dome orbit of <Video 1>, the camera stays high overhead (+65 deg rising to +85 deg straight down) as it circles 360 degrees around <Subject 1>.\n\noverall_soundscape:\nQuiet studio air.\n\nnon_diegetic_music:\nN/A"
+        },
+        "guides": {
+          "from": "n_overhead_last:guides"
+        },
+        "picture_size": {
+          "value": "match clip"
+        }
+      }
+    },
+    "n_overhead_sample": {
+      "type": "graft.core@1.5/Sampler",
+      "title": "Sampler (beta57, 20 steps)",
+      "inputs": {
+        "model": {
+          "from": "n_ref2va:model"
+        },
+        "positive": {
+          "from": "n_overhead_cond:conditioning"
+        },
+        "latent": {
+          "from": "n_overhead_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "steps": {
+          "value": 20
+        },
+        "scheduler": {
+          "value": "beta"
+        },
+        "sigmas": {
+          "from": "n_sigmas:sigmas"
+        }
+      }
+    },
+    "n_overhead_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_overhead_sample:latent"
+        }
+      }
+    },
+    "n_overhead_decode": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "Overhead +65 to +84 degrees orbit (0.5 MP)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_overhead_split:video"
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_overhead_video": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_overhead_decode:image"
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_overhead_x2": {
+      "type": "graft.restore@1.2/RelayVSRUpscaleVideo",
+      "title": "RelayVSR x2",
+      "inputs": {
+        "model": {
+          "from": "n_vsr:model"
+        },
+        "decoder": {
+          "from": "n_vsr_decoder:decoder"
+        },
+        "video": {
+          "from": "n_overhead_video:video"
+        },
+        "window": {
+          "value": 16
+        },
+        "blend_frames": {
+          "value": 4
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "scale": {
+          "value": 0
+        },
+        "detail": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_save_overhead": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save Overhead +65 to +84 degrees orbit",
+      "inputs": {
+        "video": {
+          "from": "n_overhead_x2:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "h3splat/ring3_overhead"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 95
+        }
+      }
+    },
+    "n_overhead_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_overhead_x2:video"
+        }
+      }
+    },
+    "n_overhead_fit": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "To the eye orbit size (the solve joins the orbits at it)",
+      "inputs": {
+        "image": {
+          "from": "n_overhead_frames:images"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "from": "n_size_1mp:width"
+        },
+        "height": {
+          "from": "n_size_1mp:height"
+        },
+        "method": {
+          "value": "area"
+        },
+        "crop": {
+          "value": "none"
+        }
+      }
+    },
+    "n_overhead_matte": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "BiRefNet mattes (overhead)",
+      "inputs": {
+        "image": {
+          "from": "n_overhead_fit:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_low_edit": {
+      "type": "graft.core@1.2/TextEncodeMiniMaxH3ImageEdit",
+      "title": "Anchor redraw (Floorless under -42 degrees)",
+      "inputs": {
+        "clip": {
+          "from": "n_te_image:clip"
+        },
+        "vae": {
+          "from": "n_ivae:vae"
+        },
+        "text": {
+          "value": "<Picture 1> (front), <Picture 2> (right side), and <Picture 3> (back) show the subject. <Picture 4> is a 3D preview showing the EXACT steep 42-degree underneath framing looking UP at the subject in empty flat mid-grey space. Redraw <Picture 4> as a razor-sharp photograph with the EXACT same underneath camera angle, framing, and pose as <Picture 4>, using the exact appearance, smooth skin, outfit, shoe soles, and face from <Picture 1>, <Picture 2>, and <Picture 3>. Suspended in empty flat mid-grey space with NO floor, NO ground, and NO shadows, bright soft even shadowless lighting from all sides including below."
+        },
+        "image_1": {
+          "from": "n_refs:front"
+        },
+        "image_2": {
+          "from": "n_refs:right"
+        },
+        "image_3": {
+          "from": "n_refs:back"
+        },
+        "image_4": {
+          "from": "n_guides:low_f0"
+        }
+      }
+    },
+    "n_low_canvas": {
+      "type": "graft.core@1.0/MiniMaxH3ImageCanvas",
+      "title": "Canvas (1 MP)",
+      "inputs": {
+        "width": {
+          "from": "n_size_1mp:width"
+        },
+        "height": {
+          "from": "n_size_1mp:height"
+        },
+        "min_megapixels": {
+          "value": 0.001
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_low_anchor_sample": {
+      "type": "graft.core@1.5/Sampler",
+      "title": "Sampler (6 steps)",
+      "inputs": {
+        "model": {
+          "from": "n_imodel:model"
+        },
+        "positive": {
+          "from": "n_low_edit:conditioning"
+        },
+        "latent": {
+          "from": "n_low_canvas:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "steps": {
+          "value": 6
+        },
+        "scheduler": {
+          "value": "simple"
+        }
+      }
+    },
+    "n_low_anchor": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "Anchor (Floorless under -42 degrees)",
+      "inputs": {
+        "vae": {
+          "from": "n_ivae:vae"
+        },
+        "latent": {
+          "from": "n_low_anchor_sample:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_low_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "title": "Orbit latent (0.5 MP, 124 frames)",
+      "inputs": {
+        "width": {
+          "from": "n_size_05mp:width"
+        },
+        "height": {
+          "from": "n_size_05mp:height"
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_low_p1": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 1 (front)",
+      "inputs": {
+        "image": {
+          "from": "n_refs:front"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_low_p2": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 2 (right)",
+      "inputs": {
+        "references": {
+          "from": "n_low_p1:references"
+        },
+        "image": {
+          "from": "n_refs:right"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_low_p3": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 3 (back)",
+      "inputs": {
+        "references": {
+          "from": "n_low_p2:references"
+        },
+        "image": {
+          "from": "n_refs:back"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_low_p4": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 4 (left)",
+      "inputs": {
+        "references": {
+          "from": "n_low_p3:references"
+        },
+        "image": {
+          "from": "n_refs:left"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_low_v1": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Video 1 (depth-clay guide)",
+      "inputs": {
+        "references": {
+          "from": "n_low_p4:references"
+        },
+        "video": {
+          "from": "n_guides:low_guide"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_low_first": {
+      "type": "graft.core@1.0/FrameGuide",
+      "title": "Opens on the anchor",
+      "inputs": {
+        "image": {
+          "from": "n_low_anchor:image"
+        },
+        "frame_index": {
+          "value": 0
+        },
+        "strength": {
+          "value": 1
+        },
+        "role": {
+          "value": "keyframe"
+        }
+      }
+    },
+    "n_low_last": {
+      "type": "graft.core@1.0/FrameGuide",
+      "title": "Ends on the anchor",
+      "inputs": {
+        "guides": {
+          "from": "n_low_first:guides"
+        },
+        "image": {
+          "from": "n_low_anchor:image"
+        },
+        "frame_index": {
+          "value": -1
+        },
+        "strength": {
+          "value": 1
+        },
+        "role": {
+          "value": "keyframe"
+        }
+      }
+    },
+    "n_low_cond": {
+      "type": "graft.core@1.1/TextEncodeMiniMaxH3References",
+      "title": "Floorless under -42 degrees orbit (Ref2VA)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio_vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_low_latent:latent"
+        },
+        "references": {
+          "from": "n_low_v1:references"
+        },
+        "text": {
+          "value": "subject_definitions:\n<Subject 1> is the exact subject shown in <Picture 1> (front), <Picture 2> (right), <Picture 3> (back), and <Picture 4> (left).\n\nsummary:\n[reference generation] One continuous unbroken 360-degree underneath (-42 deg looking UP) camera orbit around <Subject 1>, suspended frozen motionless in an empty flat mid-grey void with NO floor, NO ground, and NO shadows. <Video 1> is a grey depth-clay stand-in defining ONLY the exact 3D camera trajectory; ignore its clay shading completely.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - clean smooth skin, shoe soles, underside of outfit, hands, chin, and face from <Picture 1> through <Picture 4>.\n\ndetailed_description:\nRazor-sharp studio photography, bright soft even shadowless lighting illuminating cleanly from all directions including below, empty flat mid-grey void (no floor, no shadows).\n[Shot 1] One continuous unbroken camera move. <Subject 1> stays 100 percent frozen suspended in empty flat mid-grey space. Following the exact underneath 360-degree camera path of <Video 1>, the camera stays steeply below <Subject 1> looking UP for the entire 360-degree circle, starting and ending on the anchored opening frame.\n\noverall_soundscape:\nQuiet studio air.\n\nnon_diegetic_music:\nN/A"
+        },
+        "guides": {
+          "from": "n_low_last:guides"
+        },
+        "picture_size": {
+          "value": "match clip"
+        }
+      }
+    },
+    "n_low_sample": {
+      "type": "graft.core@1.5/Sampler",
+      "title": "Sampler (beta57, 20 steps)",
+      "inputs": {
+        "model": {
+          "from": "n_ref2va:model"
+        },
+        "positive": {
+          "from": "n_low_cond:conditioning"
+        },
+        "latent": {
+          "from": "n_low_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "steps": {
+          "value": 20
+        },
+        "scheduler": {
+          "value": "beta"
+        },
+        "sigmas": {
+          "from": "n_sigmas:sigmas"
+        }
+      }
+    },
+    "n_low_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_low_sample:latent"
+        }
+      }
+    },
+    "n_low_decode": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "Floorless under -42 degrees orbit (0.5 MP)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_low_split:video"
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_low_video": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_low_decode:image"
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_low_x2": {
+      "type": "graft.restore@1.2/RelayVSRUpscaleVideo",
+      "title": "RelayVSR x2",
+      "inputs": {
+        "model": {
+          "from": "n_vsr:model"
+        },
+        "decoder": {
+          "from": "n_vsr_decoder:decoder"
+        },
+        "video": {
+          "from": "n_low_video:video"
+        },
+        "window": {
+          "value": 16
+        },
+        "blend_frames": {
+          "value": 4
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "scale": {
+          "value": 0
+        },
+        "detail": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_save_low": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save Floorless under -42 degrees orbit",
+      "inputs": {
+        "video": {
+          "from": "n_low_x2:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "h3splat/ring4_low"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 95
+        }
+      }
+    },
+    "n_low_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_low_x2:video"
+        }
+      }
+    },
+    "n_low_fit": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "To the eye orbit size (the solve joins the orbits at it)",
+      "inputs": {
+        "image": {
+          "from": "n_low_frames:images"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "from": "n_size_1mp:width"
+        },
+        "height": {
+          "from": "n_size_1mp:height"
+        },
+        "method": {
+          "value": "area"
+        },
+        "crop": {
+          "value": "none"
+        }
+      }
+    },
+    "n_low_matte": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "BiRefNet mattes (low)",
+      "inputs": {
+        "image": {
+          "from": "n_low_fit:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_solve": {
+      "type": "graft.control@1.0/SolveCamerasDA3",
+      "title": "Solve cameras (four orbits)",
+      "inputs": {
+        "frames": {
+          "from": "n_eye_frames:image"
+        },
+        "matte": {
+          "from": "n_eye_matte:mask"
+        },
+        "frames_2": {
+          "from": "n_high_fit:image"
+        },
+        "matte_2": {
+          "from": "n_high_matte:mask"
+        },
+        "frames_3": {
+          "from": "n_overhead_fit:image"
+        },
+        "matte_3": {
+          "from": "n_overhead_matte:mask"
+        },
+        "frames_4": {
+          "from": "n_low_fit:image"
+        },
+        "matte_4": {
+          "from": "n_low_matte:mask"
+        },
+        "model": {
+          "value": {
+            "name": "*da3*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
+          }
+        },
+        "max_frames": {
+          "value": 124
+        },
+        "resolution": {
+          "value": 504
+        }
+      }
+    },
+    "n_train": {
+      "type": "graft.mesh3d@1.0/TrainSplat",
+      "title": "Full-sphere splat (MCMC, 3,000 steps)",
+      "inputs": {
+        "cameras": {
+          "from": "n_solve:cameras"
+        },
+        "frames": {
+          "from": "n_solve:frames"
+        },
+        "mattes": {
+          "from": "n_solve:mattes"
+        },
+        "steps": {
+          "value": 3000
+        },
+        "sh_degree": {
+          "value": 1
+        },
+        "cap_max": {
+          "value": 450000
+        },
+        "alpha_weight": {
+          "value": 0.15
+        },
+        "pose_refine": {
+          "value": true
+        },
+        "antialiased": {
+          "value": true
+        },
+        "all_frames": {
+          "value": false
+        },
+        "seed": {
+          "value": 0
+        }
+      }
+    },
+    "n_preview": {
+      "type": "graft.mesh3d@1.0/PreviewSplat",
+      "title": "Base splat",
+      "inputs": {
+        "splat": {
+          "from": "n_train:splat"
+        }
+      }
+    },
+    "n_save_splat": {
+      "type": "graft.mesh3d@1.0/SaveSplat",
+      "title": "Save base splat",
+      "inputs": {
+        "splat": {
+          "from": "n_train:splat"
+        },
+        "filename_prefix": {
+          "value": "h3splat/base"
+        },
+        "format": {
+          "value": "ply"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    },
+    "n_save_cameras": {
+      "type": "graft.mesh3d@1.0/SaveCameras",
+      "title": "Save its cameras",
+      "inputs": {
+        "cameras": {
+          "from": "n_train:cameras"
+        },
+        "filename_prefix": {
+          "value": "h3splat/base"
+        }
+      }
+    },
+    "n_views": {
+      "type": "graft.core@1.0/PreviewImage",
+      "title": "Base splat from six sides at five heights",
+      "inputs": {
+        "images": {
+          "from": "n_train:views"
+        }
+      }
+    },
+    "n_turn": {
+      "type": "graft.mesh3d@1.0/RenderSplat",
+      "title": "Turn around the base splat",
+      "inputs": {
+        "splat": {
+          "from": "n_train:splat"
+        },
+        "frames": {
+          "value": 120
+        },
+        "width": {
+          "value": 720
+        },
+        "height": {
+          "value": 1080
+        },
+        "yaw": {
+          "value": 0
+        },
+        "pitch": {
+          "value": 10
+        },
+        "turn": {
+          "value": 360
+        },
+        "fov": {
+          "value": 35
+        },
+        "zoom": {
+          "value": 1
+        },
+        "background": {
+          "value": "#9a9a9a"
+        },
+        "fps": {
+          "value": 30
+        }
+      }
+    },
+    "n_save_turn": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save turn",
+      "inputs": {
+        "video": {
+          "from": "n_turn:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "h3splat/base-turn"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    },
+    "n_save_face": {
+      "type": "graft.core@1.2/SaveImage",
+      "title": "Save face crop",
+      "inputs": {
+        "images": {
+          "from": "n_refs:face_front"
+        },
+        "filename_prefix": {
+          "value": "h3splat/face-front"
+        }
+      }
+    },
+    "n_save_grid": {
+      "type": "graft.core@1.2/SaveImage",
+      "title": "Save head grid",
+      "inputs": {
+        "images": {
+          "from": "n_refs:face_grid"
+        },
+        "filename_prefix": {
+          "value": "h3splat/face-grid"
+        }
+      }
+    },
+    "n_save_sheet": {
+      "type": "graft.core@1.2/SaveImage",
+      "title": "Save body sheet",
+      "inputs": {
+        "images": {
+          "from": "n_refs:body_sheet"
+        },
+        "filename_prefix": {
+          "value": "h3splat/body-sheet"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "picture",
+        "type": "File<image/*>",
+        "label": "Subject picture",
+        "group": "Input",
+        "bind": [
+          "n_picture:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "train_steps",
+        "type": "Int",
+        "label": "Training steps",
+        "group": "Settings",
+        "bind": [
+          "n_train:steps"
+        ],
+        "default": 3000,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1000,
+          "max": 60000,
+          "step": 1000
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "splat",
+        "from": "n_save_splat:file",
+        "label": "Base splat"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te_image": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_te": {
+          "pos": [
+            3000,
+            0
+          ],
+          "width": 300
+        },
+        "n_imodel": {
+          "pos": [
+            1125,
+            0
+          ],
+          "width": 300
+        },
+        "n_ivae": {
+          "pos": [
+            750,
+            434
+          ],
+          "width": 300
+        },
+        "n_fl2va": {
+          "pos": [
+            3375,
+            0
+          ],
+          "width": 300
+        },
+        "n_ref2va": {
+          "pos": [
+            8250,
+            0
+          ],
+          "width": 300
+        },
+        "n_vae": {
+          "pos": [
+            3000,
+            434
+          ],
+          "width": 300
+        },
+        "n_avae": {
+          "pos": [
+            7875,
+            0
+          ],
+          "width": 300
+        },
+        "n_vsr": {
+          "pos": [
+            9750,
+            0
+          ],
+          "width": 300
+        },
+        "n_vsr_decoder": {
+          "pos": [
+            9750,
+            373
+          ],
+          "width": 300
+        },
+        "n_sigmas": {
+          "pos": [
+            3375,
+            373
+          ],
+          "width": 300
+        },
+        "n_picture": {
+          "pos": [
+            0,
+            1316
+          ],
+          "width": 300
+        },
+        "n_picture_2mp": {
+          "pos": [
+            375,
+            1316
+          ],
+          "width": 300
+        },
+        "n_size_2mp": {
+          "pos": [
+            750,
+            1316
+          ],
+          "width": 300
+        },
+        "n_void_canvas": {
+          "pos": [
+            1125,
+            1316
+          ],
+          "width": 300
+        },
+        "n_void_edit": {
+          "pos": [
+            1125,
+            1920
+          ],
+          "width": 300
+        },
+        "n_void_sample": {
+          "pos": [
+            1500,
+            1316
+          ],
+          "width": 300
+        },
+        "n_clean": {
+          "pos": [
+            1875,
+            1316
+          ],
+          "width": 300
+        },
+        "n_save_clean": {
+          "pos": [
+            2250,
+            1316
+          ],
+          "width": 300
+        },
+        "n_clean_1mp": {
+          "pos": [
+            2250,
+            1934
+          ],
+          "width": 300
+        },
+        "n_size_1mp": {
+          "pos": [
+            2625,
+            1316
+          ],
+          "width": 300
+        },
+        "n_clean_05mp": {
+          "pos": [
+            7125,
+            1316
+          ],
+          "width": 300
+        },
+        "n_size_05mp": {
+          "pos": [
+            7500,
+            1316
+          ],
+          "width": 300
+        },
+        "n_eye_latent": {
+          "pos": [
+            3000,
+            3788
+          ],
+          "width": 300
+        },
+        "n_eye_first": {
+          "pos": [
+            2625,
+            3788
+          ],
+          "width": 300
+        },
+        "n_eye_last": {
+          "pos": [
+            3000,
+            4399
+          ],
+          "width": 300
+        },
+        "n_eye_cond": {
+          "pos": [
+            3375,
+            3788
+          ],
+          "width": 300
+        },
+        "n_eye_sample": {
+          "pos": [
+            3750,
+            3788
+          ],
+          "width": 300
+        },
+        "n_eye_split": {
+          "pos": [
+            4125,
+            3788
+          ],
+          "width": 300
+        },
+        "n_eye_frames": {
+          "pos": [
+            4500,
+            3788
+          ],
+          "width": 300
+        },
+        "n_eye_matte": {
+          "pos": [
+            4875,
+            3788
+          ],
+          "width": 300
+        },
+        "n_eye_video": {
+          "pos": [
+            4875,
+            4460
+          ],
+          "width": 300
+        },
+        "n_save_eye": {
+          "pos": [
+            5250,
+            3788
+          ],
+          "width": 300
+        },
+        "n_proxy_solve": {
+          "pos": [
+            5250,
+            5317
+          ],
+          "width": 300
+        },
+        "n_proxy": {
+          "pos": [
+            5625,
+            5317
+          ],
+          "width": 300
+        },
+        "n_guides": {
+          "pos": [
+            6000,
+            5317
+          ],
+          "width": 300
+        },
+        "n_refs": {
+          "pos": [
+            6000,
+            6381
+          ],
+          "width": 300
+        },
+        "n_high_edit": {
+          "pos": [
+            6375,
+            7623
+          ],
+          "width": 300
+        },
+        "n_high_canvas": {
+          "pos": [
+            6375,
+            8633
+          ],
+          "width": 300
+        },
+        "n_high_anchor_sample": {
+          "pos": [
+            6750,
+            7623
+          ],
+          "width": 300
+        },
+        "n_high_anchor": {
+          "pos": [
+            7125,
+            7623
+          ],
+          "width": 300
+        },
+        "n_high_latent": {
+          "pos": [
+            7875,
+            7623
+          ],
+          "width": 300
+        },
+        "n_high_p1": {
+          "pos": [
+            6375,
+            9237
+          ],
+          "width": 300
+        },
+        "n_high_p2": {
+          "pos": [
+            6750,
+            8547
+          ],
+          "width": 300
+        },
+        "n_high_p3": {
+          "pos": [
+            7125,
+            8119
+          ],
+          "width": 300
+        },
+        "n_high_p4": {
+          "pos": [
+            7500,
+            7623
+          ],
+          "width": 300
+        },
+        "n_high_v1": {
+          "pos": [
+            7875,
+            8234
+          ],
+          "width": 300
+        },
+        "n_high_first": {
+          "pos": [
+            7500,
+            8295
+          ],
+          "width": 300
+        },
+        "n_high_last": {
+          "pos": [
+            7875,
+            8906
+          ],
+          "width": 300
+        },
+        "n_high_cond": {
+          "pos": [
+            8250,
+            7623
+          ],
+          "width": 300
+        },
+        "n_high_sample": {
+          "pos": [
+            8625,
+            7623
+          ],
+          "width": 300
+        },
+        "n_high_split": {
+          "pos": [
+            9000,
+            7623
+          ],
+          "width": 300
+        },
+        "n_high_decode": {
+          "pos": [
+            9375,
+            7623
+          ],
+          "width": 300
+        },
+        "n_high_video": {
+          "pos": [
+            9750,
+            7623
+          ],
+          "width": 300
+        },
+        "n_high_x2": {
+          "pos": [
+            10125,
+            7623
+          ],
+          "width": 300
+        },
+        "n_save_high": {
+          "pos": [
+            10500,
+            7623
+          ],
+          "width": 300
+        },
+        "n_high_frames": {
+          "pos": [
+            10500,
+            8425
+          ],
+          "width": 300
+        },
+        "n_high_fit": {
+          "pos": [
+            10875,
+            7623
+          ],
+          "width": 300
+        },
+        "n_high_matte": {
+          "pos": [
+            11250,
+            7623
+          ],
+          "width": 300
+        },
+        "n_overhead_edit": {
+          "pos": [
+            6375,
+            10209
+          ],
+          "width": 300
+        },
+        "n_overhead_canvas": {
+          "pos": [
+            6375,
+            11219
+          ],
+          "width": 300
+        },
+        "n_overhead_anchor_sample": {
+          "pos": [
+            6750,
+            10209
+          ],
+          "width": 300
+        },
+        "n_overhead_anchor": {
+          "pos": [
+            7125,
+            10209
+          ],
+          "width": 300
+        },
+        "n_overhead_latent": {
+          "pos": [
+            7875,
+            10209
+          ],
+          "width": 300
+        },
+        "n_overhead_p1": {
+          "pos": [
+            6375,
+            11823
+          ],
+          "width": 300
+        },
+        "n_overhead_p2": {
+          "pos": [
+            6750,
+            11133
+          ],
+          "width": 300
+        },
+        "n_overhead_p3": {
+          "pos": [
+            7125,
+            10705
+          ],
+          "width": 300
+        },
+        "n_overhead_p4": {
+          "pos": [
+            7500,
+            10209
+          ],
+          "width": 300
+        },
+        "n_overhead_v1": {
+          "pos": [
+            7875,
+            10820
+          ],
+          "width": 300
+        },
+        "n_overhead_first": {
+          "pos": [
+            7500,
+            10881
+          ],
+          "width": 300
+        },
+        "n_overhead_last": {
+          "pos": [
+            7875,
+            11492
+          ],
+          "width": 300
+        },
+        "n_overhead_cond": {
+          "pos": [
+            8250,
+            10209
+          ],
+          "width": 300
+        },
+        "n_overhead_sample": {
+          "pos": [
+            8625,
+            10209
+          ],
+          "width": 300
+        },
+        "n_overhead_split": {
+          "pos": [
+            9000,
+            10209
+          ],
+          "width": 300
+        },
+        "n_overhead_decode": {
+          "pos": [
+            9375,
+            10209
+          ],
+          "width": 300
+        },
+        "n_overhead_video": {
+          "pos": [
+            9750,
+            10209
+          ],
+          "width": 300
+        },
+        "n_overhead_x2": {
+          "pos": [
+            10125,
+            10209
+          ],
+          "width": 300
+        },
+        "n_save_overhead": {
+          "pos": [
+            10500,
+            10209
+          ],
+          "width": 300
+        },
+        "n_overhead_frames": {
+          "pos": [
+            10500,
+            11011
+          ],
+          "width": 300
+        },
+        "n_overhead_fit": {
+          "pos": [
+            10875,
+            10209
+          ],
+          "width": 300
+        },
+        "n_overhead_matte": {
+          "pos": [
+            11250,
+            10209
+          ],
+          "width": 300
+        },
+        "n_low_edit": {
+          "pos": [
+            6375,
+            12795
+          ],
+          "width": 300
+        },
+        "n_low_canvas": {
+          "pos": [
+            6375,
+            13805
+          ],
+          "width": 300
+        },
+        "n_low_anchor_sample": {
+          "pos": [
+            6750,
+            12795
+          ],
+          "width": 300
+        },
+        "n_low_anchor": {
+          "pos": [
+            7125,
+            12795
+          ],
+          "width": 300
+        },
+        "n_low_latent": {
+          "pos": [
+            7875,
+            12795
+          ],
+          "width": 300
+        },
+        "n_low_p1": {
+          "pos": [
+            6375,
+            14409
+          ],
+          "width": 300
+        },
+        "n_low_p2": {
+          "pos": [
+            6750,
+            13719
+          ],
+          "width": 300
+        },
+        "n_low_p3": {
+          "pos": [
+            7125,
+            13291
+          ],
+          "width": 300
+        },
+        "n_low_p4": {
+          "pos": [
+            7500,
+            12795
+          ],
+          "width": 300
+        },
+        "n_low_v1": {
+          "pos": [
+            7875,
+            13406
+          ],
+          "width": 300
+        },
+        "n_low_first": {
+          "pos": [
+            7500,
+            13467
+          ],
+          "width": 300
+        },
+        "n_low_last": {
+          "pos": [
+            7875,
+            14078
+          ],
+          "width": 300
+        },
+        "n_low_cond": {
+          "pos": [
+            8250,
+            12795
+          ],
+          "width": 300
+        },
+        "n_low_sample": {
+          "pos": [
+            8625,
+            12795
+          ],
+          "width": 300
+        },
+        "n_low_split": {
+          "pos": [
+            9000,
+            12795
+          ],
+          "width": 300
+        },
+        "n_low_decode": {
+          "pos": [
+            9375,
+            12795
+          ],
+          "width": 300
+        },
+        "n_low_video": {
+          "pos": [
+            9750,
+            12795
+          ],
+          "width": 300
+        },
+        "n_low_x2": {
+          "pos": [
+            10125,
+            12795
+          ],
+          "width": 300
+        },
+        "n_save_low": {
+          "pos": [
+            10500,
+            12795
+          ],
+          "width": 300
+        },
+        "n_low_frames": {
+          "pos": [
+            10500,
+            13597
+          ],
+          "width": 300
+        },
+        "n_low_fit": {
+          "pos": [
+            10875,
+            12795
+          ],
+          "width": 300
+        },
+        "n_low_matte": {
+          "pos": [
+            11250,
+            12795
+          ],
+          "width": 300
+        },
+        "n_solve": {
+          "pos": [
+            11625,
+            15381
+          ],
+          "width": 300
+        },
+        "n_train": {
+          "pos": [
+            12000,
+            15381
+          ],
+          "width": 300
+        },
+        "n_preview": {
+          "pos": [
+            12375,
+            15381
+          ],
+          "width": 300
+        },
+        "n_save_splat": {
+          "pos": [
+            12375,
+            15754
+          ],
+          "width": 300
+        },
+        "n_save_cameras": {
+          "pos": [
+            12375,
+            16372
+          ],
+          "width": 300
+        },
+        "n_views": {
+          "pos": [
+            12375,
+            16868
+          ],
+          "width": 300
+        },
+        "n_turn": {
+          "pos": [
+            12375,
+            17302
+          ],
+          "width": 300
+        },
+        "n_save_turn": {
+          "pos": [
+            12750,
+            15381
+          ],
+          "width": 300
+        },
+        "n_save_face": {
+          "pos": [
+            6375,
+            15381
+          ],
+          "width": 300
+        },
+        "n_save_grid": {
+          "pos": [
+            6375,
+            15999
+          ],
+          "width": 300
+        },
+        "n_save_sheet": {
+          "pos": [
+            6375,
+            16617
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

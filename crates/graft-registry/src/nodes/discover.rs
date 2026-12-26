@@ -102,6 +102,9 @@ fn take_environment(dir: &Path, manifest: &mut PluginManifest) {
     if let Some(python) = given("python").and_then(toml::Value::as_str) {
         env.python = Some(python.to_owned());
     }
+    if let Some(on_demand) = given("on_demand") {
+        env.on_demand = on_demand.clone().try_into().ok();
+    }
     if let Some(indexes) = given("torch_indexes").and_then(toml::Value::as_array) {
         let indexes = indexes.iter().filter_map(|i| Some(i.as_str()?.to_owned()));
         env.torch = Some(graft_types::TorchSpec {

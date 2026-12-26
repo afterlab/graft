@@ -96,3 +96,30 @@ pub fn bundle_doc_in(dir: &Path) -> PathBuf {
         .find(|p| p.exists())
         .unwrap_or_else(|| dir.join(BUNDLE_DOC))
 }
+
+/// Why `name` cannot name a workflow file or folder, on any of the systems a workflow may be opened on (the tab's
+/// Rename, the Workflows panel and the `tidy_workflow` tool ask the same).
+pub fn name_problem(name: &str) -> Option<String> {
+    if name.is_empty() {
+        return Some("It needs a name.".into());
+    }
+    let bad = name.chars().find(|c| {
+        c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+    });
+    if let Some(c) = bad {
+        return Some(format!("A file name cannot hold “{}”.", c.escape_default()));
+    }
+    (name.starts_with('.') || name.ends_with('.'))
+        .then(|| "A name cannot start or end with a dot.".into())
+}
+
+/// The path of workflow file `old` under another name in its folder, with the ending it has.
+pub fn renamed(old: &Path, name: &str) -> PathBuf {
+    let file = old
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let stem = stem(old).unwrap_or_default();
+    let ending = file.get(stem.len()..).unwrap_or(SUFFIX);
+    old.with_file_name(format!("{name}{ending}"))
+}

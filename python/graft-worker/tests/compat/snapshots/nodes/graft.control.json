@@ -415,6 +415,39 @@
       "map": {"type": "Image"}
     }
   },
+  "SolveCamerasDA3@1": {
+    "version": "1.0",
+    "inputs": {
+      "frames": {"type": "Image"},
+      "matte": {"type": "Mask", "optional": true},
+      "frames_2": {"type": "Image", "optional": true},
+      "matte_2": {"type": "Mask", "optional": true},
+      "frames_3": {"type": "Image", "optional": true},
+      "matte_3": {"type": "Mask", "optional": true},
+      "frames_4": {"type": "Image", "optional": true},
+      "matte_4": {"type": "Mask", "optional": true},
+      "frames_5": {"type": "Image", "optional": true},
+      "matte_5": {"type": "Mask", "optional": true},
+      "frames_6": {"type": "Image", "optional": true},
+      "matte_6": {"type": "Mask", "optional": true},
+      "model": {"type": "ModelFile<annotator>"},
+      "max_frames": {"type": "Int", "default": 170, "min": 2.0, "max": 1000.0},
+      "resolution": {"type": "Int", "default": 504, "min": 56.0, "max": 1022.0},
+      "pose": {"type": "String", "default": "rays", "choices": ["camera", "rays"]},
+      "reference": {"type": "String", "default": "saddle_balanced", "choices": ["saddle_balanced", "first", "middle", "saddle_sim_range"]},
+      "confidence": {"type": "Float", "default": 55.0, "min": 0.0, "max": 99.0},
+      "max_points": {"type": "Int", "default": 150000, "min": 1000.0, "max": 5000000.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "cameras": {"type": "Opaque<graft.core.cameras>"},
+      "frames": {"type": "Image"},
+      "mattes": {"type": "Mask"},
+      "depth": {"type": "Image"},
+      "info": {"type": "String"}
+    }
+  },
   "TileResample@1": {
     "version": "1.0",
     "inputs": {

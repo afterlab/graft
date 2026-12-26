@@ -28,7 +28,9 @@ _RANGE = re.compile(rf"\*|(?:=|>=|<=|>|<|~|\^)?\s*{_NUMBER}(?:\.(?:{_NUMBER}|[*x
 
 TOOL_KEYS = frozenset({"name", "title", "license", "sdk", "requires", "modules", "environment", "archs", "opaque_types", "subgraph_nodes",
                        "unprefixed", "category_labels", "model_rules", "models"})
-ENVIRONMENT_KEYS = frozenset({"group", "python", "torch_indexes"})
+ENVIRONMENT_KEYS = frozenset({"group", "python", "torch_indexes", "on_demand"})
+# environment.on_demand (0.1.4): the package its question names, the package's licence and what it is.
+ON_DEMAND_KEYS = ("package", "license", "why")
 # The fields of an entry: those it must have, and the others.
 ENTRIES = {
     "archs": ("id", "title"), "opaque_types": ("kind", "title"), "subgraph_nodes": ("id", "version", "file"),
@@ -173,6 +175,18 @@ def _unknown_keys(where: str, keys: Iterable[str], known: Iterable[str]) -> Iter
             yield f"{where} has the key {key!r}, which Graft does not know" + (f": did you mean {near[0]!r}?" if near else f" (it knows {', '.join(sorted(known))})")
 
 
+def _on_demand_problems(on_demand: Any) -> Iterator[str]:
+    """An environment built on demand names the package its question is about, its licence and what it is, in words."""
+    where = "[tool.graft].environment.on_demand"
+    if not isinstance(on_demand, dict):
+        yield f"{where} is a table, as in on_demand = {{ package = \"bpy\", license = \"GPL-3.0\", why = \"Blender as a Python module\" }}"
+        return
+    yield from _unknown_keys(where, on_demand, ON_DEMAND_KEYS)
+    for key in ON_DEMAND_KEYS:
+        if not isinstance(on_demand.get(key), str) or not on_demand[key].strip():
+            yield f"{where} has no {key}, which its question names"
+
+
 def malformed_entries(tool: dict[str, Any]) -> list[str]:
     """Lists in `[tool.graft]` whose entries are no tables; nothing else can be read then."""
     return [f"[tool.graft].{key} is a list of tables, as in {key} = [{{ {', '.join(f'{f} = ...' for f in needed)} }}]"
@@ -186,6 +200,8 @@ def table_problems(project: dict[str, Any], tool: dict[str, Any]) -> Iterator[st
         yield f"[project].version {project['version']!r} is not major.minor.patch (\"1.0.0\"), so the app cannot read the manifest"
     yield from _unknown_keys("[tool.graft]", tool, TOOL_KEYS)
     yield from _unknown_keys("[tool.graft].environment", tool.get("environment", {}), ENVIRONMENT_KEYS)
+    if (on_demand := tool.get("environment", {}).get("on_demand")) is not None:
+        yield from _on_demand_problems(on_demand)
     ranges = {"sdk": tool.get("sdk", "*"), **{f"requires[{name!r}]": r for name, r in tool.get("requires", {}).items()}}
     for what, text in ranges.items():
         if not isinstance(text, str) or not all(_RANGE.fullmatch(part.strip()) for part in text.split(",")):

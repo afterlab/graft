@@ -31,7 +31,7 @@ no worker. Rust plugins (`graft.std`, `graft.flow`) are described by the same st
 | `name` | plugin name, the prefix of node type ids (`graft.core`) |
 | `version`, `title`, `license`, `sdk` | semver version; the range of SDK versions the plugin works with. Without a range in `[tool.graft]`, `build-manifest` writes `>=<the SDK it runs with>, <0.2`, so an older Graft turns the plugin off with the reason instead of failing inside it |
 | `requires` | other plugins this one needs, `{plugin name: semver range}` (`graft.detect` → `{"graft.core": "^0.1"}`; for a plugin outside Graft, `build-manifest` writes the version of a `graft.*` pack it is built beside into a range without a patch number, `^0.1` → `^0.1.3`); the registry disables a plugin whose requirements are missing or out of range (diagnostic in the UI), so unbundling a plugin never leaves a dependent node half-working. A plugin runs in the environment of the Python plugins it requires (python-sdk.md §6) |
-| `environment` | `{kind, python, group, lock, torch: {indexes}, launch}`; plugins that require no other plugin share one environment by `group` when their locked versions agree, else the conflicting plugin gets its own (reported in the UI); for the others `requires` decides; one worker per environment |
+| `environment` | `{kind, python, group, lock, torch: {indexes}, launch, on_demand?}` (`on_demand: {package, license, why}`, added in 0.1.4: the environment is built only for a user who wants it, never by the first-run setup, and always after a question that names this package, its size and its licence); plugins that require no other plugin share one environment by `group` when their locked versions agree, else the conflicting plugin gets its own (reported in the UI); for the others `requires` decides; one worker per environment |
 | `archs` | `{id, parent?, title, latent?: {channels, downscale, size_step?, max_pixels?}, text_encoder?, vae?, sampling?}`; `text_encoder` and `vae` offer the family in Load text encoder (the detected sub-type its text slot reads) and in Load VAE. `sampling` (provisional): `{steps, cfg, sampler, scheduler, variants?: [{name, words?, pattern?, steps, cfg, sampler, scheduler}]}`, what a Sampler fed by a model of the architecture is set to when the model is wired in (an architecture without one has its parent's); the variants are tried in order: the one the loader's `variant` input names, else the first whose `words` (each entry: space-separated words that must all be in the file name, read in lower case with `-` as `_` and without its extension) or `pattern` (a regular expression searched in that name) the file has |
 | `opaque_types` | `{kind, title, description, handle?}`. `handle: true`: the value is a `ModelHandle`, which needs no class; a GPU node that takes one lists that input under `resources.models` like any model |
 | `nodes` | `NodeSpec`s (§3) |
@@ -80,14 +80,14 @@ another label for a path in it. `diagnostics` is in development builds only, `ex
 
 | Path and label | Below it |
 |---|---|
-| `3d` 3D | `direct3d` Direct3D-V3, `hunyuan3d` Hunyuan3D, `mesh` Mesh, `pixal3d` Pixal3D, `trellis2` TRELLIS.2 |
+| `3d` 3D | `direct3d` Direct3D-V3, `dust` Dust, `hunyuan3d` Hunyuan3D, `mesh` Mesh, `pixal3d` Pixal3D, `sand3d` Sand3D, `splat` Splats, `trellis2` TRELLIS.2 |
 | `audio` Audio | `edit` Edit, `latent` Latent time, `speech` Speech, `stems` Stems, `video` Sound for video |
 | `conditioning` Conditioning | `combine` Combine and Concat, `controlnet` ControlNet, `guidance` Guidance, `identity` Identity, `image` Image, `ip-adapter` IP-Adapter, `style` Style, `text-encode` Text Encode, `video` Video |
 | `control` Control | `pose` Pose, `preprocessors` Preprocessors |
 | `detail` Detail and Restore | `crop-stitch` Crop and Stitch, `detect` Detect and Segment |
 | `diagnostics` Diagnostics | `faults` Faults and Timing, `models` Fake Models, `probes` Probes |
 | `examples` Examples | `image` Image, `toy` Toy denoiser, `video` Video |
-| `image` Image | `adjust` Adjust, `batch` Batch and List, `blend` Blend and Composite, `effects` Effects, `info` Info, `io` Load and Save, `sensenova` SenseNova U1.6, `size` Size, `transform` Transform, `upscale` Upscale |
+| `image` Image | `adjust` Adjust, `batch` Batch and List, `blend` Blend and Composite, `effects` Effects, `info` Info, `io` Load and Save, `sensenova` SenseNova U1.6, `size` Size, `transform` Transform, `unlimited-svg` Unlimited-SVG, `upscale` Upscale |
 | `latent` Latent | `av` Audio and Video, `batch` Batch, `empty` Empty Latent, `info` Info, `inpaint` Inpaint, `upscale` Upscale, `vae` VAE Encode and Decode, `video` Video |
 | `loaders` Loaders | `3d` 3D models, `checkpoint` Checkpoint, `clip-vision` CLIP Vision, `diffusion-model` Diffusion Model, `llm` Language Model, `lora` LoRA, `patches` Patches, `restore` Restoration models, `style-model` Style Model, `text-encoders` Text Encoders, `upscale-model` Upscale Model, `vae` VAE |
 | `mask` Mask | `info` Info |

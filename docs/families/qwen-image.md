@@ -24,6 +24,8 @@ the file's names are the live names.
   2511, the same Edit-Plus pipeline) and 2512 from the file name; base and 2512 sample the same way, edit_2511 builds the
   network with `zero_cond_t` (the reference tokens modulated at t = 0). `budget_gb` (advanced, 0 = no cap) keeps that many GB
   of the model on the card and streams the rest block by block.
+- **Seamless tiling** and **Seamless tiling (VAE)**: pictures whose edges join, for a texture that tiles. [Comfy Tatami](tatami.md) turns
+  a picture of a surface into the maps of a material with Edit 2509.
 - **Load text encoder** with `family: qwen_image`, **Load VAE** (auto detects the Qwen-Image VAE).
 - **Text encode (Qwen-Image)**: the release's template and system turn, the last hidden state (after the final norm), the
   template's first 34 tokens dropped, at most 1024 prompt tokens, each prompt at its own length; an empty prompt is a single

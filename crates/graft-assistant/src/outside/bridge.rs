@@ -203,3 +203,18 @@ pub async fn pipe() -> std::io::Result<()> {
     };
     stdout.flush().await
 }
+
+#[cfg(test)]
+mod tests {
+    /// A program of another vendor is given the tools the local model has, the tidy one included.
+    #[test]
+    fn the_bridge_lists_graft_s_tools() {
+        let names: Vec<String> = super::tools().iter().map(|t| t.name.to_string()).collect();
+        assert_eq!(names, crate::agent::TOOLS);
+        let tidy = super::tools()
+            .into_iter()
+            .find(|t| t.name == "tidy_workflow")
+            .unwrap();
+        assert!(tidy.input_schema.contains_key("properties"));
+    }
+}

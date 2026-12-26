@@ -67,6 +67,12 @@ impl Shell {
     }
 
     /// A menu bar row's state: whether its action would do anything now, and its check for a toggle.
+    /// View > Left Sidebar, Right Sidebar, Bottom Panel: checked while open, off while the region holds no tab.
+    fn region_item(&self, region: DockPlacement, cx: &App) -> (bool, Option<bool>) {
+        let tabs = self.arrangement().holds_tabs(region);
+        (tabs, Some(self.region_open(region, cx)))
+    }
+
     pub(crate) fn menu_state(&self, action: &dyn Action, cx: &App) -> (bool, Option<bool>) {
         let is = |other: &dyn Action| action.partial_eq(other);
         let engine = self.bridge.read(cx).engine().is_some();
@@ -106,15 +112,10 @@ impl Shell {
                 self.panels.graph().read(cx).current_file().0.is_some(),
                 None,
             ),
-            _ if is(&actions::ToggleBottomPanel) => {
-                (true, Some(self.region_open(DockPlacement::Bottom, cx)))
-            }
-            _ if is(&actions::ToggleLeftSidebar) => {
-                (true, Some(self.region_open(DockPlacement::Left, cx)))
-            }
-            _ if is(&actions::ToggleRightSidebar) => {
-                (true, Some(self.region_open(DockPlacement::Right, cx)))
-            }
+            // A region without tabs has nothing to open.
+            _ if is(&actions::ToggleBottomPanel) => self.region_item(DockPlacement::Bottom, cx),
+            _ if is(&actions::ToggleLeftSidebar) => self.region_item(DockPlacement::Left, cx),
+            _ if is(&actions::ToggleRightSidebar) => self.region_item(DockPlacement::Right, cx),
             _ => {
                 let canvas = self.panels.graph().read(cx);
                 (canvas.menu_enabled(action, cx), canvas.menu_checked(action))
@@ -155,7 +156,7 @@ impl Shell {
 /// `start_window_move` panics. A press that drifts over a menu name (the way a hand clicks) must open the menu and
 /// never reach it; one that drifts beside the names must reach it. Both come from the same hit test (an
 /// `.occlude()` element hides the bar under it), so they show the names are cut out of the drag area. They do not
-/// show that Windows then delivers the press: that is the owner's check on a real Windows machine.
+/// show that Windows then delivers the press: that takes a real Windows machine.
 #[cfg(test)]
 mod tests {
     use super::window_title_bar;

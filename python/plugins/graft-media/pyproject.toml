@@ -1,6 +1,6 @@
 [project]
 name = "graft-media-nodes"
-version = "0.1.3"
+version = "0.1.4"
 description = "Graft media nodes: video and audio load, save and preview on top of a user-installed ffmpeg."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
@@ -38,10 +38,16 @@ modules = ["graft_media.nodes", "graft_media.subtitles.nodes"]
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 
+opaque_types = [
+    { kind = "graft.media.material", title = "Material", description = "A PBR material: base colour, normal, height, roughness, ambient occlusion and, optionally, metallic maps, its normal convention and tiling." },
+]
+
 [tool.graft.category_labels]
 "audio" = "Audio"
 "audio/edit" = "Edit"
 "audio/latent" = "Latent time"
+"image" = "Image"
+"image/io" = "Load and Save"
 "preview" = "Preview and Compare"
 "preview/compare" = "Compare"
 "text" = "Text and Prompts"

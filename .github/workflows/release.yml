@@ -372,6 +372,7 @@ jobs:
       # - core: folder junctions for linked plugins (Windows), project files, the config file.
       # - engine: the result cache's limits (bytes, entries, the memory the system has left), on both systems
       #   because each asks for its RAM in its own way.
+      # - meshes: the remesher on small shapes, the same bits on both systems, the mesh readers and writers.
       # - graph and built-in nodes: documents and their edits, and what the nodes give; workflows of every alpha compile to the
       #   recorded plan (crates/graft-std/tests/fixtures/alphas).
       # - compiler: the size that is sampled and the crop, for every template and way to ask.
@@ -382,7 +383,7 @@ jobs:
       # - the app's windows: GPUI's test platform lays them out and drives them in memory, so no display, GPU,
       #   audio device or font of the runner is used.
       - name: Engine, graph and windows
-        run: cargo test --locked -p graft -p graft-core -p graft-engine -p graft-graph -p graft-compile -p graft-ipc -p graft-mcp -p graft-assistant -p graft-std -p graft-publish -p graft-ui --tests
+        run: cargo test --locked -p graft -p graft-core -p graft-mesh -p graft-engine -p graft-graph -p graft-compile -p graft-ipc -p graft-mcp -p graft-assistant -p graft-std -p graft-publish -p graft-ui --tests
 
       # Upload to Object Storage against a real server: SeaweedFS in a throwaway Docker container of its own
       # (tools/s3-test.sh starts it, runs crates/graft-publish/tests/docker_s3.rs and removes it). Pictures, a

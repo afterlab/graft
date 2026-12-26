@@ -322,6 +322,37 @@
       "groups": {"type": "List<String>"}
     }
   },
+  "Remesh@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>", "optional": true, "link_only": true},
+      "file": {"type": "File<model/*>", "optional": true},
+      "output": {"type": "String", "default": "quads", "choices": ["quads", "quad-dominant", "triangles"]},
+      "target": {"type": "String", "default": "vertices", "choices": ["vertices", "faces", "edge length"]},
+      "count": {"type": "Int", "default": 0, "min": 0.0, "max": 4000000.0},
+      "edge_length": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1000000.0},
+      "crease_angle": {"type": "Float", "default": 0.0, "min": 0.0, "max": 180.0},
+      "align_to_boundaries": {"type": "Bool", "default": false},
+      "carry_colours": {"type": "Bool", "default": false},
+      "save": {"type": "Bool", "default": true},
+      "filename_prefix": {"type": "String", "default": "remesh"},
+      "folder": {"type": "String", "default": ""},
+      "smoothness": {"type": "String", "default": "extrinsic", "choices": ["extrinsic", "intrinsic"]},
+      "smooth_iterations": {"type": "Int", "default": 2, "min": 0.0, "max": 100.0},
+      "min_part_area": {"type": "Float", "default": 1e-05, "min": 0.0, "max": 0.5},
+      "deterministic": {"type": "Bool", "default": false},
+      "seed": {"type": "Int", "default": 0, "min": 0.0}
+    },
+    "outputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "glb": {"type": "File<model/gltf-binary>"},
+      "obj": {"type": "File<model/obj>"},
+      "vertices": {"type": "Int"},
+      "faces": {"type": "Int"}
+    },
+    "require_any": [["mesh", "file"]]
+  },
   "Seed@1": {
     "version": "1.0",
     "inputs": {
@@ -392,6 +423,18 @@
     },
     "outputs": {
       "text": {"type": "String"}
+    }
+  },
+  "SvgToPng@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<image/svg+xml>"},
+      "width": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "background": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "image": {"type": "File<image/png>"}
     }
   },
   "Switch@1": {

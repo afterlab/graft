@@ -4,7 +4,7 @@
 
 use crate::{
     call::Call,
-    jobs::{mcp_request, report},
+    jobs::{mcp_request, report, start},
     outputs::outputs_reply,
     reply::{Reply, ToolResult, bad_args},
     tools::schema_object,
@@ -389,10 +389,7 @@ pub async fn call(c: &Call<'_>, slug: &str, args: Option<Map<String, Value>>) ->
         RunTargets::Interface
     };
     let events = c.engine.subscribe();
-    let jobs = c
-        .engine
-        .run(mcp_request(c, r.source.clone(), inputs, targets, 1))
-        .await?;
+    let jobs = start(c, mcp_request(c, r.source.clone(), inputs, targets, 1)).await?;
     let outcome = wait_for(c, events, &jobs, None).await?;
     if outcome
         .snapshots

@@ -54,8 +54,15 @@ pub(crate) fn parse_picks(text: &str, count: usize) -> Result<Vec<usize>, String
     Ok(picks)
 }
 
-/// The image batch on the host: a disk-cache bundle as it is, a worker's resident image exported.
-async fn host_images(inst: &Instance, v: &Value, path: &str) -> Result<Arc<HostValue>, Fail> {
+/// A tensor value on the host: a disk-cache bundle as it is, a worker's resident value exported. `what` names it
+/// ("the candidates"), `wrong` says what the input takes.
+pub(super) async fn host_value(
+    inst: &Instance,
+    v: &Value,
+    path: &str,
+    what: &str,
+    wrong: &str,
+) -> Result<Arc<HostValue>, Fail> {
     let job = &inst.job;
     match &v.v {
         Val::Host(h) => Ok(h.clone()),
@@ -69,30 +76,26 @@ async fn host_images(inst: &Instance, v: &Value, path: &str) -> Result<Arc<HostV
                         Fail::error(
                             path,
                             "internal",
-                            "the worker that made the candidates stopped",
+                            format!("the worker that made {what} stopped"),
                         )
                     })?;
                 let (host, _) = h.export_auto(*id).await.map_err(|e| {
-                    Fail::error(
-                        path,
-                        "internal",
-                        format!("could not read the candidates: {e}"),
-                    )
+                    Fail::error(path, "internal", format!("could not read {what}: {e}"))
                 })?;
                 Ok(Arc::new(host))
             }
-            _ => Err(Fail::error(
-                path,
-                "invalid_input",
-                "Pick reads an image batch; this input is not one",
-            )),
+            _ => Err(Fail::error(path, "invalid_input", wrong)),
         },
-        _ => Err(Fail::error(
-            path,
-            "invalid_input",
-            "Pick reads an image batch; wire one into its images input",
-        )),
+        _ => Err(Fail::error(path, "invalid_input", wrong)),
     }
+}
+
+/// A node's path as part of a file name.
+pub(super) fn file_name(path: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    path.chars()
+        .map(|c| if plain(c) { c } else { '_' })
+        .collect()
 }
 
 /// The batch layout of an image tensor: (batch, height, width, channels, bytes per element).
@@ -210,7 +213,8 @@ pub(crate) async fn run(
         Some(ConstValue::Int(i)) => i.to_string(),
         _ => String::new(),
     };
-    let host = host_images(inst, images, path).await?;
+    let wrong = "Pick reads an image batch; wire one into its images input";
+    let host = host_value(inst, images, path, "the candidates", wrong).await?;
     let HostData::Bundle(bundle) = &host.data else {
         return Err(Fail::error(
             path,
@@ -229,16 +233,7 @@ pub(crate) async fn run(
 
     // The candidates as preview files in the job's folder, one per frame.
     let dir = job.temp_dir();
-    let safe: String = path
-        .chars()
-        .map(|ch| {
-            if ch.is_ascii_alphanumeric() || ch == '-' {
-                ch
-            } else {
-                '_'
-            }
-        })
-        .collect();
+    let safe = file_name(path);
     let files: Vec<PathBuf> = (0..count)
         .map(|i| dir.join(format!("pick-{safe}-{:02}.png", i + 1)))
         .collect();

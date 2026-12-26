@@ -37,6 +37,10 @@ const EARLIER: usize = 30_000;
 const RESULT: usize = 4_000;
 const GO_ON: &str = "Go on from where you stopped.";
 
+/// Sessions kept waiting for the next message of their chat: switching back to one of them goes on in it. An older one
+/// ends.
+pub(super) const LIVE: usize = 3;
+
 /// A session that waits for the next message of its chat.
 pub(super) struct Live {
     // The session goes first, and the tools after it.
@@ -46,6 +50,12 @@ pub(super) struct Live {
     chat: String,
     /// The turns it took part in. A chat that has others, or lacks one, gets a new session and is told as text.
     seen: Vec<String>,
+}
+
+impl Live {
+    pub(super) fn chat(&self) -> &str {
+        &self.chat
+    }
 }
 
 /// Why the turn ends before the program has said so.
@@ -91,7 +101,12 @@ async fn answer(run: &mut Run<'_>, agent: Agent) -> Step<End> {
     let with_this: Vec<String> = before.iter().cloned().chain([run.id.to_owned()]).collect();
     let knows =
         |l: &Live| l.agent == agent && l.chat == chat && (l.seen == before || l.seen == with_this);
-    let live = lock(&shared.live).take().filter(knows);
+    let live = {
+        let mut all = lock(&shared.live);
+        let mine = all.iter().position(|l| l.chat == chat);
+        mine.map(|at| all.remove(at))
+    };
+    let live = live.filter(knows);
     let goes_on = with_turn(run.talk, run.id, |t| !t.parts.is_empty()).unwrap_or_default();
     let message = match &live {
         // It heard the message already and goes on; or it stopped before it heard it.
@@ -113,7 +128,11 @@ async fn answer(run: &mut Run<'_>, agent: Agent) -> Step<End> {
     let chosen = *lock(&shared.choice) == Choice::Outside(agent);
     let well = matches!(end, Ok((_, true)));
     if well && chosen {
-        *lock(&shared.live) = Some(live);
+        let mut all = lock(&shared.live);
+        all.push(live);
+        if all.len() > LIVE {
+            all.remove(0);
+        }
     }
     end.map(|(end, _)| end)
 }
@@ -247,10 +266,10 @@ async fn talk(
                 Heard::Text { thinking, text } => run.write(thinking, text),
                 Heard::Calls(name) => told.push(name),
                 Heard::Own(what) => own.show(run, &what),
-                Heard::Asks { what, answer } => {
+                Heard::Asks { what, why, answer } => {
                     own.show(run, &what);
                     let kind = what.kind.unwrap_or(crate::outside::Kind::Other);
-                    let detail = what.title.unwrap_or_default();
+                    let detail = asked_about(what, why);
                     let summary = format!("{} wants to {}", agent.title(), kind.wants());
                     let question = ApprovalKind::AgentTool {
                         agent: agent.title().into(),
@@ -273,6 +292,16 @@ async fn talk(
             () = tokio::time::sleep_until(until), if first.is_some() => {}
         }
     }
+}
+
+/// What a question shows: what would be done, with what, and the program's own reason.
+fn asked_about(what: Own, why: Option<String>) -> String {
+    let arguments = what
+        .arguments
+        .and_then(|a| serde_json::to_string_pretty(&a).ok());
+    let parts = [what.title, arguments, why];
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    parts.join("\n")
 }
 
 /// Tells the program to stop. `false`: it does not listen, and is ended.
@@ -364,6 +393,9 @@ impl Lines {
             } else if u.title.is_empty() {
                 // Never empty: that is how it is told from Graft's tools.
                 "a tool".clone_into(&mut u.title);
+            }
+            if let Some(arguments) = &what.arguments {
+                u.arguments.clone_from(arguments);
             }
             if let Some(result) = &what.result {
                 let skip = result.chars().count().saturating_sub(RESULT);

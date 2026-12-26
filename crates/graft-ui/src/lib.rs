@@ -232,6 +232,8 @@ pub fn run_with(launch: Launch) {
             let canvas = canvas.with_settings_in(&data_dir);
             // The saved interface scale and contrast, before the first window draws.
             prefs::appearance::init(&data_dir, cx);
+            // The 3D viewer's display mode and toggles, as last chosen.
+            media::mesh::look::init(&data_dir);
             let events = match &engine {
                 Some(e) => Some(e.subscribe()),
                 None => events,

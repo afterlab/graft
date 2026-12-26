@@ -109,9 +109,12 @@ LoRAs come with licences of their own.
 
 ### 3D
 
-Each template starts from an ordinary photo of one object: BiRefNet cuts the object out first. The result is a GLB file that
-opens in [Outputs](window.md#outputs), where you can turn it. On a 24 GB card the TRELLIS.2 template took 14 seconds, the Pixal3D one 23
-and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([times and memory](#times-and-memory)).
+Each mesh template starts from an ordinary photo of one object: BiRefNet cuts the object out first. The result is a GLB file that
+opens in [Outputs](window.md#outputs), where you can turn it. Apple Sharp's template turns a whole photo, background included, into
+a [Gaussian splat](gaussian-splats.md) that opens in the splat viewer; Apple FLiTo makes a splat or a GLB of the cut-out object;
+[splat training](families/splat-training.md) fits a splat to the frames of a video that circles a subject. On a 24 GB card the
+TRELLIS.2 template took 14 seconds, the Pixal3D one 23 and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB
+([times and memory](#times-and-memory)).
 
 | Model | Workflows to start with | Licence |
 |---|---|---|
@@ -119,6 +122,34 @@ and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([tim
 | [Pixal3D](https://huggingface.co/TencentARC/Pixal3D) | [photo to 3D](../assets/templates/pixal3d-image-to-3d.graft), [from four views](../python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft) | MIT; DINOv3 as above |
 | [Direct3D-V3](https://huggingface.co/Comfy-Org/Direct3D-v3) (refines a coarse mesh with a picture) | [photo to detailed 3D](../assets/templates/direct3d-v3-image-to-3d.graft), [from a clay render](../python/plugins/graft-3d/examples/direct3d-v3-clay-render.graft) | MIT; DINOv3 as above; the clay-render example uses Qwen-Image 2.1 Turbo (Qwen Research License<sup>NC</sup>) |
 | [Hunyuan3D 2.1](https://huggingface.co/tencent/Hunyuan3D-2.1) (shape and textures) | [photo to 3D](../assets/templates/hunyuan3d-image-to-3d.graft), [the shape alone](../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | Tencent Hunyuan 3D 2.1 Community License<sup>R</sup>: not for the EU, the UK or South Korea; permission needed above 1 million monthly users; its output may not be used to improve other AI models |
+| [Apple Sharp](https://huggingface.co/apple/Sharp) (a photo to a 3D Gaussian splat in metres) | [photo to 3D splat](../assets/templates/sharp-image-to-splat.graft), [the release's camera move](../python/plugins/graft-3d/examples/sharp-camera-move.graft) | Apple Machine Learning Research Model License<sup>NC</sup>: research only, outputs included |
+| [Apple FLiTo](https://huggingface.co/OzzyGT/flito_1step_diffusers) (a photo to a 3D Gaussian splat or a coloured 3D model in one step) | [photo to 3D splat](../assets/templates/flito-image-to-splat.graft), [photo to 3D model](../assets/templates/flito-image-to-mesh.graft), [a cut-out PNG to both](../python/plugins/graft-3d/examples/flito-cut-out-png.graft) | Apple Machine Learning Research Model License<sup>NC</sup>: research only, outputs included; DINOv2 Apache-2.0 |
+| Splat training with [Depth Anything 3](https://huggingface.co/depth-anything/DA3-LARGE-1.1) cameras (an orbit video to a 3D Gaussian splat) | [an orbit video to a splat](../assets/templates/splat-orbit-video-to-splat.graft), [camera guides and reference views](../assets/templates/splat-camera-guides.graft), [polish on camera rings](../python/plugins/graft-3d/examples/splat-polish-from-rings.graft) | Apache-2.0 (DA3-LARGE-1.1); the training itself needs no weights |
+| [H3 Image to Splat](https://github.com/tazmannner/H3-Image-to-Splat) (one picture to a full-sphere 3D Gaussian splat, on MiniMax H3-Image, MiniMax H3, RelayVSR x2, BiRefNet and Depth Anything 3) | [a base splat from one picture](../assets/templates/h3-image-to-splat.graft), [polish on redrawn rings](../assets/templates/h3-splat-polish.graft), [both in one click](../assets/templates/h3-image-to-splat-one-click.graft) | MiniMax H3 and H3-Image Community Licenses<sup>R</sup>: not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue (H3-Image) or 20 million (H3); the DMAD 4-step LoRA states no licence and is made from MiniMax H3; Real-ESRGAN x2plus BSD-3-Clause; the workflows MIT |
+| [Sand3D](https://github.com/Sandflow-ai/sand3d) (3D models and jointed objects from programs; no weights) | [program to 3D model](../assets/templates/sand3d-program.graft), [from Sandflow's datasets](../python/plugins/graft-sand3d/examples/sand3d-articraft-yaw-module.graft) | Sand3D Apache-2.0; it runs on bpy (Blender as a Python module), **GPL-3.0**, downloaded only for Sand3D after a question; the dataset programs CC BY 4.0, credit Sandflow |
+| [Dust](https://huggingface.co/Sandflow/dust-research-v1-9b) (Sandflow: a photo, four views or a text to an editable Sand3D program, run in Sand3D) | [photo to 3D program](../assets/templates/dust-image-to-3d.graft), [four views](../assets/templates/dust-views-to-3d.graft), [text](../assets/templates/dust-text-to-3d.graft) | CC BY-NC 4.0<sup>NC</sup>, not gated; its programs run on bpy (GPL-3.0) in Sand3D's environment, downloaded after a question |
+
+#### Even quads or triangles (remeshing)
+
+The meshes of these models are hundreds of thousands of uneven triangles. **Remesh (Instant Meshes)** makes a new, light mesh of
+the same shape from quads or triangles of one size that follow its features: better to edit, sculpt or animate. It needs no model
+file, no graphics card and no Python.
+
+1. Wire the `mesh` of any 3D node into it, or pick a GLB, glTF, OBJ or PLY file. Doubled vertices, broken faces, edges
+   with too many faces and loose specks are taken care of; each piece is remeshed on its own.
+2. Choose **Faces**: `quads` (nothing else), `quad-dominant` (a few triangles and pentagons, closer to even squares) or `triangles`.
+3. Set the size: **Count** in vertices or faces, or an **Edge length**. With 0 it makes a sixteenth of the vertices.
+4. For machines, furniture and other hard surfaces set **Crease angle** to about 30, so edges stay sharp. For an open sheet turn on
+   **Align to boundaries**.
+
+It saves a GLB and an OBJ (turn **Save** off when the mesh only goes on to another node). You see the result on the node and in Outputs, where the
+wireframe draws the quads. The OBJ keeps quads as quads for modelling programs; so
+does Save mesh with the format `obj`. The GLB holds triangles, as every GLB does, with a mark that Blender's glTF add-on and Graft read to
+put the quads together again.
+
+The new mesh has no UVs, so it cannot keep a texture. **Carry colours** puts the texture's base colour on the vertices instead: the more vertices,
+the finer the picture. A mesh that is open inside, as those of TRELLIS.2 are, keeps open edges. Very thin parts can lose detail or get small holes at a low count; ask for more faces then. Turn on
+**Deterministic** (under Advanced) when the same input must give the very same mesh again, on any computer.
 
 ### Restoration
 
@@ -151,6 +182,8 @@ such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other
 | Merge and bake | two checkpoints of one family, LoRAs | [merge two and bake a LoRA](../examples/model-merge.graft) |
 | Smoother video | RIFE, FILM | [interpolate](../python/plugins/graft-media/examples/video-interpolate.graft) |
 | Captions and prompts | Florence-2, WD tagger, Qwen language and vision models | [describe and tag](../examples/image-captions.graft) |
+| Picture or text to PBR material | [Comfy Tatami](https://huggingface.co/Comfy-Org/Comfy-Tatami) (Apache 2.0, not gated): base colour, normal, height, roughness and AO from one picture of a surface; the text template draws the texture with MiniMax H3-Image<sup>R</sup> (licence as above) | [picture to material](../assets/templates/tatami-image-to-material.graft), [text to material](../assets/templates/tatami-text-to-material.graft) |
+| Picture to editable SVG | [Unlimited-SVG](https://huggingface.co/baidu/Unlimited-SVG) (MIT, not gated): drawings, diagrams, charts and photos redrawn as SVG code | [picture to SVG](../assets/templates/unlimited-svg-image-to-svg.graft) |
 
 ## Times and memory
 
@@ -187,6 +220,10 @@ model is listed here; the [family pages](families/) have the others and say whic
 | [TRELLIS.2 photo to textured 3D model](../assets/templates/trellis2-image-to-3d.graft) | GLB | 13 s (4.6 s) | 12.4 GB | 13 s, 9.9 GB | 19 s, 5.9 GB |
 | [Hunyuan3D 2.1 photo to textured 3D model](../assets/templates/hunyuan3d-image-to-3d.graft) | GLB | 62 s (26 s) | 16.3 GB | 62 s, 8.0 GB | – |
 | [Pixal3D photo to textured 3D model](../assets/templates/pixal3d-image-to-3d.graft) | GLB | 24 s (7.5 s) | 17.9 GB | 24 s, 8.7 GB | – |
+| [Splat training from an orbit video](../assets/templates/splat-orbit-video-to-splat.graft) | 177,000 Gaussians after 3,000 steps | – | 14.6 GB | ran, solving 9.4 GB | 36 frames only, 7.3 GB |
+| [Apple Sharp photo to 3D splat](../assets/templates/sharp-image-to-splat.graft) | 1.2 million Gaussians | – | 6.9 GB | 6.9 GB | 6.9 GB |
+| [Apple FLiTo photo to 3D splat](../assets/templates/flito-image-to-splat.graft) | 850,000 Gaussians | – | 5.6 GB | 5.6 GB | 5.6 GB |
+| [Apple FLiTo photo to 3D model](../assets/templates/flito-image-to-mesh.graft) | GLB, 940,000 faces | – | 8.2 GB | 8.2 GB | 6.8 GB |
 | [SeedVR2 restore and upscale a picture](../assets/templates/seedvr2-upscale.graft) | 1280x720 | 2.1 s | – | 2.1 s | 2.1 s |
 | [RelayVSR video upscale](../assets/templates/relayvsr-video-upscale.graft) | 2560x1536, 81 frames | 40 s | 13.9 GB | 42 s, 12.0 GB | 54 s, 7.8 GB, 36 dB |
 
@@ -200,6 +237,9 @@ model is listed here; the [family pages](families/) have the others and say whic
 - **\*** The prompt was encoded in an earlier run and came from [Graft's cache](text-encoder-cache.md), so the text encoder's time and memory
   are not in the row. The first run with a new prompt takes longer. A text encoder that does not fit the card is streamed from system
   memory; on the limited card that step was checked for SD 1.5, SDXL and Anima only.
+
+The splat rows were measured for 0.1.4; their limits were set on PyTorch, not by filling the card. Splat training ran at 12 and 8 GB with
+1,000 training steps.
 
 Speech, music, sound for video, video upscaling, Pixal3D and the other Wan models have their earlier measurements on their family pages.
 
@@ -232,6 +272,13 @@ Speech, music, sound for video, video upscaling, Pixal3D and the other Wan model
 - The prompt upsampler of FLUX 3 needs the `system_prompts.json` of its release beside its file; Graft may not ship it.
 - The words "film grain" make FLUX.1 draw dark film edges at the sides of the picture.
 - v-prediction anime checkpoints made for tags stay very saturated on short prompts in plain language.
+- H3 Image to Splat takes about 3.5 hours as shipped (an estimate). Its two trainings are set to 3,000 steps where the authors use
+  30,000, which anyone can raise: 3,000 and 10,000 looked almost the same in our test of the final training, the first training was only
+  run with 3,000, and 30,000 was never run. It solves 124 frames where the authors solve 170, is softer than the authors' result, and has
+  never run from start to end in one go at full size ([family page](families/h3-image-to-splat.md)).
+- Tatami draws the corrugation of corrugated metal flatter than the authors' maps show ([family page](families/tatami.md)).
+- Remesh leaves open edges on meshes that are open inside, as those of TRELLIS.2 are.
+- Sand3D programs are not sandboxed on macOS (there is no macOS release).
 - On Windows this release was tested by automated tests only.
 - MMAudio's 16 kHz model gives about 4 seconds of sound and then silence on a slideshow of still pictures; use the 44.1 kHz
   model there, or a clip with movement. Its sound is mono.
@@ -248,7 +295,7 @@ download. Graft has starter sets for SD 1.5, SDXL, Z-Image Turbo, FLUX.1 Krea de
 each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link.
 
 When a workflow needs a file you do not have, its node says so in the field ("needs Qwen3-VL-8B text encoder"). Open the list there:
-for 218 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
+for 243 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
 the size and the licence. Where a model comes in several sizes, it is the largest that fits your graphics card. The Models tab offers the
 same one. The node takes the file as soon as it has arrived. For the other models,
 download the files from the model's page; its page in [families](families/) says which ones and where they go.
@@ -269,9 +316,11 @@ This table says which files the loaders read. It names more variants than the li
 | Z-Image (Turbo, Base) | diffusion models as bf16, fp8, int8, NVFP4 or GGUF, the Qwen3-4B text encoder and the FLUX autoencoder; [family page](families/zimage.md) |
 | Qwen-Image 2.1 (and Turbo) | transformers in the quantised formats or GGUF, the Qwen3-VL-8B text encoder, the RGBA VAE; edit and multi-reference input; [family page](families/qwen-image-21.md) |
 | SenseNova U1.6 | the 8B-MoT as the ComfyUI int8 ConvRot or bf16 single file, the release's bf16 folder or its GGUF files (the bf16 and GGUF files are checked by their headers; the runs used int8), its tokenizer, the 8-step and 4-step LoRAs; text to image, editing with one or more pictures and self-correction in its own nodes; [family page](families/sensenova-u1.6.md) |
+| Unlimited-SVG | the release's folder (its bf16 file with the index, config and tokenizer), read by its header; GGUF, MLX and fp8 copies are refused; a picture to an SVG in its own nodes; [family page](families/unlimited-svg.md) |
 | Ideogram 4.6 dev | the int8 ConvRot or bf16 transformer, the Qwen3-VL-8B text encoder, the FLUX.2 VAE, the step, outpaint and restore LoRAs and the magic prompt LoRA; edits with references; [family page](families/ideogram-4.6.md) |
 | Krea 2 (Turbo, Raw) | transformers and the Qwen3-VL-4B text encoder, with reference editing; [family page](families/krea-2.md) |
 | Qwen-Image (20B, 2512) | transformers in the quantised formats or GGUF, the Qwen2.5-VL-7B text encoder and the Wan 2.1 / Qwen-Image VAE; Edit 2509 and 2511 (pictures as references) and Layered (RGBA layers, with PSD export and import); [family page](families/qwen-image.md) |
+| Comfy Tatami | five map LoRAs, three Marigold v2 VAEs and three stored prompts on Qwen-Image-Edit 2509 (int8 ConvRot or Q4_K_M GGUF); one picture to base colour, normal, height, roughness and AO in its own node; [family page](families/tatami.md) |
 | Anima | the Cosmos-Predict2 2B anime model (its LLM adapter is inside the file), the Qwen3 0.6B text encoder and the Qwen-Image VAE; [family page](families/anima.md) |
 | MOSS-Image | the 5B DiT (Base, SFT and fine-tunes), the Qwen3.5-9B text encoder and the FLUX.2 VAE, with edit LoRAs; [family page](families/moss.md) |
 | FLUX.2 (klein 4B and 9B, dev) | transformers as bf16, fp8 or GGUF, the Qwen3 or Mistral-Small-3 text encoder and the FLUX.2 VAE (and its small decoder), with reference editing; [family page](families/flux2.md) |
@@ -300,6 +349,12 @@ This table says which files the loaders read. It names more variants than the li
 | TRELLIS.2 | the sparse-structure, shape and texture flows (512 and 1024 cascade), the SC-VAE decoders and the DINOv3 image encoder; image to a game-ready GLB; pack `graft-3d`; [family page](families/trellis2.md) |
 | Pixal3D | pixel-aligned image to 3D from one picture or several views, through the 1024 cascade, with the TRELLIS.2 decoders; pack `graft-3d`; [family page](families/pixal3d.md) |
 | Direct3D-V3 | the 512, 1024 and 1536 stages (1.1 and 1.0; bf16, fp16 or float32) and the DINOv3 ViT-H+/16 image encoder; a coarse mesh and a picture to a detailed mesh; pack `graft-3d`; [family page](families/direct3d-v3.md) |
+| Apple Sharp | the release's checkpoint (a weights-only PyTorch pickle); a photo to a 3D Gaussian splat in metres, and the release's camera moves; pack `graft-3d`; [family page](families/sharp.md) |
+| Apple FLiTo | the 1-step diffusers folder (bf16 or fp32 as stored; Apple's Lightning checkpoints are refused); a cut-out photo to a 3D Gaussian splat or a coloured mesh in one step; pack `graft-3d`; [family page](families/flito.md) |
+| Splat training | the multi-view Depth Anything 3 checkpoints (DA3-LARGE-1.1, DA3-BASE, DA3-SMALL) for the cameras of an orbit video; MCMC 3DGS training to a 3D Gaussian splat, camera rings, camera guides, reference views and fine-tuning, on a pure PyTorch rasteriser; packs `graft-control` and `graft-3d`; [family page](families/splat-training.md) |
+| H3 Image to Splat | one picture to a full-sphere splat: a floorless redraw, an eye-level orbit, guided orbits from a coarse splat's depth-clay guides, RelayVSR, training, and a second stage of 2 MP relay-hires rings with the DMAD 4-step LoRA and Real-ESRGAN x2plus before a fine-tune; packs `graft-core-nodes`, `graft-restore` and `graft-3d`; [family page](families/h3-image-to-splat.md) |
+| Sand3D | no model files: Sand3D programs (Python text) to GLB and OpenUSD (`.usda`) with parts and joints, run confined in an environment of their own with bpy (GPL-3.0); pack `graft-sand3d`; [family page](families/sand3d.md) |
+| Dust | the 9B, 4B and 2B ComfyUI single files (int8 ConvRot, w4a8 and bf16; the language model, the vision tower and lm_head in one file), read by Load LLM as Qwen3.5 (the header checked for all six; the runs used the 9B int8); a photo, four views or a text to a Sand3D program; [family page](families/dust.md) |
 | SeedVR2 | the 3B and 7B one-step restoration transformers (fp8 or fp16) and the video VAE, for image and video upscaling; pack `graft-restore`; [family page](families/seedvr2.md) |
 | RelayVSR | the reference model and the streaming decoder for 4x and 2x video super-resolution; pack `graft-restore`; [family page](families/relayvsr.md) |
 | ObsSplat | the space-time video super-resolution file (RAFT flow, RVRT-128 encoder, float32 splatting) and its LoRA adapters; x2 to x8 in space and x1 to x8 in time; pack `graft-restore`; [family page](families/obssplat.md) |
@@ -316,6 +371,7 @@ This table says which files the loaders read. It names more variants than the li
 | Upscalers | ESRGAN, SwinIR and the other architectures [spandrel](https://github.com/chaiNNer-org/spandrel) reads |
 | Detection | ultralytics box and segmentation detectors, Segment Anything, SAM 3 (text prompts, exemplars, video tracking) and BiRefNet background removal |
 | Language and caption models | GGUF or safetensors LLM and vision-language models for prompt enhancing, Describe, Florence-2 captions and the WD tagger; see [Captions and prompt enhancers](captioning.md) |
+| Remeshing | no model files: Instant Meshes (field-aligned quads and triangles), adapted to Rust from [wjakob/instant-meshes](https://github.com/wjakob/instant-meshes) under its BSD-style licence ([notice](../crates/graft-mesh/src/instant/SOURCE.md)); [how to use it](#even-quads-or-triangles-remeshing) |
 | Colour | `.cube` LUTs |
 
 Other families (for example other diffusion transformers saved as checkpoints) are indexed and listed as
@@ -416,7 +472,7 @@ hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder:
 folder, Change… beside "Downloads to" in the Models panel, or `download_dir` under `[models]`; a folder set in the app is used
 and searched at once, and the models in the one before it stay listed). For gated Hugging Face repositories,
 `graft models token set` stores your token in the OS keychain (`graft models token remove` takes it out); it is sent to huggingface.co only. The built-in
-packs declare 218 models this way; `graft models declared` lists them.
+packs declare 243 models this way; `graft models declared` lists them.
 
 ## Gated models
 

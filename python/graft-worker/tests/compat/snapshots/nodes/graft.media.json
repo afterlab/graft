@@ -439,6 +439,24 @@
       "missing": {"type": "String"}
     }
   },
+  "LoadMaterial@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<application/vnd.graft.material+json>", "extensions": ["json"]}
+    },
+    "outputs": {
+      "material": {"type": "Opaque<graft.media.material>"}
+    }
+  },
+  "LoadSVG@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<image/svg+xml>", "extensions": ["svg"]}
+    },
+    "outputs": {
+      "file": {"type": "File<image/svg+xml>"}
+    }
+  },
   "LoadSubtitles@1": {
     "version": "1.0",
     "inputs": {
@@ -509,6 +527,22 @@
     },
     "outputs": {
       "video": {"type": "Video"}
+    }
+  },
+  "MakeMaterial@1": {
+    "version": "1.0",
+    "inputs": {
+      "base_color": {"type": "Image"},
+      "normal": {"type": "Image", "optional": true},
+      "height": {"type": "Image", "optional": true},
+      "roughness": {"type": "Image", "optional": true},
+      "ao": {"type": "Image", "optional": true},
+      "metallic": {"type": "Image", "optional": true},
+      "normal_convention": {"type": "String", "default": "opengl", "choices": ["opengl", "directx"]},
+      "tiling": {"type": "Int", "default": 1, "min": 1.0, "max": 16.0}
+    },
+    "outputs": {
+      "material": {"type": "Opaque<graft.media.material>"}
     }
   },
   "MeasureLoudness@1": {
@@ -664,6 +698,26 @@
       "files": {"type": "List<File<image/png>>"}
     }
   },
+  "PreviewMaterial@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "material": {"type": "Opaque<graft.media.material>"}
+    },
+    "outputs": {
+      "file": {"type": "File<application/vnd.graft.material+json>"}
+    }
+  },
+  "PreviewSVG@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "file": {"type": "File<image/svg+xml>"}
+    },
+    "outputs": {
+      "file": {"type": "File<image/svg+xml>"}
+    }
+  },
   "PreviewVideo@1": {
     "version": "1.0",
     "deprecated": true,
@@ -736,6 +790,15 @@
       "video": {"type": "Video"}
     }
   },
+  "SVGFromText@1": {
+    "version": "1.0",
+    "inputs": {
+      "text": {"type": "String"}
+    },
+    "outputs": {
+      "file": {"type": "File<image/svg+xml>"}
+    }
+  },
   "SaveAudio@1": {
     "version": "1.1",
     "deprecated": true,
@@ -796,6 +859,30 @@
       "frame_count": {"type": "Int"},
       "first_number": {"type": "Int"},
       "last_number": {"type": "Int"}
+    }
+  },
+  "SaveMaterial@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "material": {"type": "Opaque<graft.media.material>"},
+      "filename_prefix": {"type": "String", "default": "graft"},
+      "folder": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "file": {"type": "File<application/vnd.graft.material+json>"}
+    }
+  },
+  "SaveSVG@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "file": {"type": "File<image/svg+xml>"},
+      "filename_prefix": {"type": "String", "default": "graft"},
+      "folder": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "file": {"type": "File<image/svg+xml>"}
     }
   },
   "SaveSubtitles@1": {
@@ -918,6 +1005,22 @@
     "outputs": {
       "left": {"type": "Audio"},
       "right": {"type": "Audio"}
+    }
+  },
+  "SplitMaterial@1": {
+    "version": "1.0",
+    "inputs": {
+      "material": {"type": "Opaque<graft.media.material>"}
+    },
+    "outputs": {
+      "base_color": {"type": "Image"},
+      "normal": {"type": "Image"},
+      "height": {"type": "Image"},
+      "roughness": {"type": "Image"},
+      "ao": {"type": "Image"},
+      "metallic": {"type": "Image"},
+      "normal_convention": {"type": "String"},
+      "tiling": {"type": "Int"}
     }
   },
   "SplitScenes@1": {

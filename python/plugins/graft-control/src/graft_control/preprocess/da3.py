@@ -1,11 +1,14 @@
-"""Depth Anything 3 network (single-view path), written for the published weight layout.
+"""Depth Anything 3 network, written for the published weight layout: one picture (depth maps) or many views of one scene
+(depth per view and the cameras, in one frame of reference).
 
 Backbone: a DINOv2 ViT with the Depth Anything 3 changes (a learnt camera token that replaces the class token at the
 start of the alternating stage, per-head query/key LayerNorm, 2D rotary position embedding, and for the multi-view
 variants the local and the global features concatenated). Head: a DPT (the mono and metric variants, with a sky
-output) or a dual DPT (depth and confidence; the ray branch that predicts the camera is not built). Only the
-single-image path runs here, so the global (cross-view) blocks see the same tokens as the local ones and differ from
-them only through their rotary positions, as in the official code.
+output) or a dual DPT (depth and confidence, and its ray branch). With one picture the global (cross-view) blocks see
+the same tokens as the local ones and differ from them only through their rotary positions, as in the official code.
+With several views (`DepthAnything3.views`) the global blocks attend across all of them; from three views on, the
+reference view (the one the world frame is taken from) is chosen by the release's rules and put first while the alternating
+blocks run. The cameras come from the camera decoder (the release's default) or from the ray branch (da3_cameras.py).
 
 The module and parameter names are the checkpoint's after the leading `model.` (`backbone.pretrained.blocks.0.attn.qkv`,
 `head.scratch.refinenet1.out_conv`, ...), so a state dict loads without renaming. Written for this plugin from the
@@ -31,9 +34,17 @@ UV_RATIO = 0.1
 
 # Layers whose features feed the head, by (dual head, block count).
 OUT_LAYERS = {(True, 12): (5, 7, 9, 11), (True, 24): (11, 15, 19, 23), (False, 24): (4, 11, 17, 23)}
-# Keys of a checkpoint this single-image network leaves unread: the camera encoder/decoder and the ray branch.
+# Keys of a checkpoint the single-image network leaves unread: the camera encoder/decoder and the ray branch. The multi-view
+# network (`views=True`) reads all but the camera encoder (cameras given as input are not offered).
 UNUSED_PREFIXES = ("cam_enc.", "cam_dec.")
 UNUSED_PARTS = ("_aux",)
+VIEWS_UNUSED_PREFIXES = ("cam_enc.",)
+# The release stores the shared LayerNorm of the ray branch's four output stacks once, under the first one.
+SHARED_AUX_NORM = "head.scratch.output_conv2_aux.0.2."
+# Reference-view rules of the release (model/reference_view_selector.py); used from REF_MIN_VIEWS views on.
+REF_STRATEGIES = ("saddle_balanced", "first", "middle", "saddle_sim_range")
+REF_MIN_VIEWS = 3
+POS_OFFSET = 0.1  # the DINOv2 position-table interpolation offset
 
 
 @dataclass(frozen=True)
@@ -82,8 +93,9 @@ class Attention(nn.Module):
         self.qkv = nn.Linear(dim, dim * 3)
         self.proj = nn.Linear(dim, dim)
         if qk_norm:
-            self.q_norm = nn.LayerNorm(dim // heads, eps=1e-6)
-            self.k_norm = nn.LayerNorm(dim // heads, eps=1e-6)
+            # The release's default LayerNorm (eps 1e-5), as dinov2/layers/attention.py builds it.
+            self.q_norm = nn.LayerNorm(dim // heads)
+            self.k_norm = nn.LayerNorm(dim // heads)
         else:
             self.q_norm = self.k_norm = None
 
@@ -162,16 +174,21 @@ class Backbone(nn.Module):
         if cfg.dual:
             self.camera_token = nn.Parameter(torch.zeros(1, 2, cfg.dim))
         self.blocks = nn.ModuleList(Block(cfg.dim, cfg.heads, cfg.dual and i >= cfg.alt_start) for i in range(cfg.depth))
-        self.norm = nn.LayerNorm(cfg.dim, eps=1e-6)
+        self.norm = nn.LayerNorm(cfg.dim)  # eps 1e-5, as the release's vision_transformer.py builds it
 
     def embed(self, x: torch.Tensor) -> tuple[torch.Tensor, int, int]:
         gh, gw = x.shape[-2] // PATCH, x.shape[-1] // PATCH
         t = self.patch_embed.proj(x).flatten(2).transpose(1, 2)
         pe = self.pos_embed
-        patch_pe = pe[:, 1:].reshape(1, POS_GRID, POS_GRID, -1).permute(0, 3, 1, 2)
-        if (gh, gw) != (POS_GRID, POS_GRID):
-            patch_pe = F.interpolate(patch_pe, size=(gh, gw), mode="bicubic", align_corners=False)
-        patch_pe = patch_pe.permute(0, 2, 3, 1).flatten(1, 2)
+        if (gh, gw) != (POS_GRID, POS_GRID) or x.shape[-2] != x.shape[-1]:
+            # As the release interpolates the table: bicubic by the scale factor (cells + 0.1) / 37 in float32, which samples a
+            # little differently from interpolating to the size.
+            patch_pe = pe[:, 1:].float().reshape(1, POS_GRID, POS_GRID, -1).permute(0, 3, 1, 2)
+            patch_pe = F.interpolate(patch_pe, mode="bicubic", antialias=False,
+                                     scale_factor=((gh + POS_OFFSET) / POS_GRID, (gw + POS_OFFSET) / POS_GRID))
+            patch_pe = patch_pe.permute(0, 2, 3, 1).flatten(1, 2).to(pe.dtype)
+        else:
+            patch_pe = pe[:, 1:]
         t = torch.cat((self.cls_token.expand(t.shape[0], -1, -1), t), dim=1)
         return t + torch.cat((pe[:, :1], patch_pe), dim=1), gh, gw
 
@@ -197,6 +214,76 @@ class Backbone(nn.Module):
             if i in cfg.out_layers:
                 outs.append(torch.cat((local, self.norm(x)), dim=-1) if cfg.dual else self.norm(x))
         return [o[:, 1:] for o in outs]
+
+    def views(self, x: torch.Tensor, strategy: str = "saddle_balanced") -> tuple[list[torch.Tensor], torch.Tensor]:
+        """Several views of one scene `[B, S, 3, H, W]` -> the patch tokens `[B, S, gh*gw, 2C]` of every output layer (the
+        local half as it is, the global half normalised) and the camera tokens `[B, S, 2C]` of the last one, as the release's
+        _get_intermediate_layers_not_chunked and get_intermediate_layers give them: the global blocks attend across all views,
+        the first view (after the reference is put first) gets the reference camera token, the others the source one."""
+        cfg = self.cfg
+        if not cfg.dual:
+            raise ValueError("this Depth Anything 3 variant sees one picture at a time (no multi-view blocks)")
+        if strategy not in REF_STRATEGIES:
+            raise ValueError(f"reference view rule must be one of {list(REF_STRATEGIES)}, got {strategy!r}")
+        b, s = x.shape[:2]
+        t, gh, gw = self.embed(x.flatten(0, 1))
+        n, c = t.shape[1], t.shape[2]
+        t = t.reshape(b, s, n, c)
+        yy, xx = torch.meshgrid(torch.arange(gh, device=x.device), torch.arange(gw, device=x.device), indexing="ij")
+        grid = torch.stack((yy, xx), dim=-1).reshape(-1, 2) + 1
+        zero = torch.zeros(1, 2, dtype=grid.dtype, device=x.device)
+        pos_local, pos_global = torch.cat((zero, grid)), torch.cat((zero, torch.ones_like(grid))).repeat(s, 1)
+        order, outs, local = None, [], t
+        for i, blk in enumerate(self.blocks):
+            alt = i >= cfg.alt_start
+            if i == cfg.alt_start - 1 and s >= REF_MIN_VIEWS:
+                order = reference_order(t, strategy)
+                t, local = take_views(t, order), take_views(local, order)
+            if i == cfg.alt_start:
+                cam = torch.cat((self.camera_token[:, :1].expand(b, 1, -1), self.camera_token[:, 1:].expand(b, s - 1, -1)), dim=1)
+                t = torch.cat((cam[:, :, None].to(t.dtype), t[:, :, 1:]), dim=2)
+            if alt and i % 2 == 1:
+                t = blk(t.reshape(b, s * n, c), pos_global).reshape(b, s, n, c)
+            else:
+                t = blk(t.reshape(b * s, n, c), pos_local if alt else None).reshape(b, s, n, c)
+                local = t
+            if i in cfg.out_layers:
+                o = torch.cat((local, t), dim=-1)
+                outs.append(o if order is None else take_views(o, torch.argsort(order, dim=1)))
+        cam_token = outs[-1][:, :, 0]
+        return [torch.cat((o[..., :c], self.norm(o[..., c:])), dim=-1)[:, :, 1:] for o in outs], cam_token
+
+
+def reference_order(x: torch.Tensor, strategy: str) -> torch.Tensor:
+    """The view order `[B, S]` that puts the reference view first and keeps the others in order (the release's
+    select_reference_view and reorder_by_reference), from the class tokens `x[:, :, 0]` before the alternating blocks."""
+    b, s = x.shape[:2]
+    if strategy == "first":
+        ref = torch.zeros(b, dtype=torch.long, device=x.device)
+    elif strategy == "middle":
+        ref = torch.full((b,), s // 2, dtype=torch.long, device=x.device)
+    else:
+        cls = x[:, :, 0]
+        unit = cls / cls.norm(dim=-1, keepdim=True)
+        sim = unit @ unit.transpose(1, 2) - torch.eye(s, device=x.device)[None]
+        if strategy == "saddle_sim_range":
+            ref = (sim.max(dim=-1).values - sim.min(dim=-1).values).argmax(dim=1)
+        else:  # saddle_balanced: closest to the middle of every measure at once
+            def spread(m: torch.Tensor) -> torch.Tensor:
+                lo, hi = m.min(dim=1, keepdim=True).values, m.max(dim=1, keepdim=True).values
+                return (m - lo) / (hi - lo + 1e-8)
+
+            score = ((spread(sim.sum(dim=-1) / (s - 1)) - 0.5).abs() + (spread(cls.norm(dim=-1)) - 0.5).abs()
+                     + (spread(unit.var(dim=-1)) - 0.5).abs())
+            ref = score.argmin(dim=1)
+    pos = torch.arange(s, device=x.device)[None].expand(b, -1)
+    order = torch.where((pos > 0) & (pos <= ref[:, None]), pos - 1, pos)
+    order[:, 0] = ref
+    return order
+
+
+def take_views(x: torch.Tensor, order: torch.Tensor) -> torch.Tensor:
+    return x[torch.arange(x.shape[0], device=x.device)[:, None], order]
 
 
 class Pretrained(nn.Module):
@@ -256,8 +343,21 @@ class Fusion(nn.Module):
         return self.out_conv(x)
 
 
+class Permute(nn.Module):
+    def __init__(self, *dims: int) -> None:
+        super().__init__()
+        self.dims = dims
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return x.permute(*self.dims)
+
+
+AUX_LEVELS = 4
+RAY_CHANNELS = 32
+
+
 class Scratch(nn.Module):
-    def __init__(self, cfg: Config) -> None:
+    def __init__(self, cfg: Config, rays: bool = False) -> None:
         super().__init__()
         f = cfg.features
         for i, c in enumerate(cfg.out_channels, 1):
@@ -268,6 +368,17 @@ class Scratch(nn.Module):
         self.output_conv2 = self.final(f // 2, 2 if cfg.dual else 1)
         if not cfg.dual:
             self.sky_output_conv2 = self.final(f // 2, 1)
+        if rays:
+            # The ray branch of the dual DPT (dualdpt.py): its own fusion chain; of its per-level heads only the last one is used,
+            # as in the release (all four are built so the checkpoint's names load).
+            self.refinenet1_aux, self.refinenet2_aux, self.refinenet3_aux = Fusion(f), Fusion(f), Fusion(f)
+            self.refinenet4_aux = Fusion(f, skip=False)
+            self.output_conv1_aux = nn.ModuleList(nn.Sequential(
+                nn.Conv2d(f, f // 2, 3, padding=1), nn.Conv2d(f // 2, f, 3, padding=1), nn.Conv2d(f, f // 2, 3, padding=1),
+                nn.Conv2d(f // 2, f, 3, padding=1), nn.Conv2d(f, f // 2, 3, padding=1)) for _ in range(AUX_LEVELS))
+            self.output_conv2_aux = nn.ModuleList(nn.Sequential(
+                nn.Conv2d(f // 2, RAY_CHANNELS, 3, padding=1), Permute(0, 2, 3, 1), nn.LayerNorm(RAY_CHANNELS), Permute(0, 3, 1, 2),
+                nn.ReLU(), nn.Conv2d(RAY_CHANNELS, 7, 1)) for _ in range(AUX_LEVELS))
 
     @staticmethod
     def final(c: int, out: int) -> nn.Sequential:
@@ -275,7 +386,7 @@ class Scratch(nn.Module):
 
 
 class Head(nn.Module):
-    def __init__(self, cfg: Config) -> None:
+    def __init__(self, cfg: Config, rays: bool = False) -> None:
         super().__init__()
         self.cfg = cfg
         if cfg.dual:
@@ -285,7 +396,8 @@ class Head(nn.Module):
         self.resize_layers = nn.ModuleList([
             nn.ConvTranspose2d(oc[0], oc[0], 4, stride=4), nn.ConvTranspose2d(oc[1], oc[1], 2, stride=2),
             nn.Identity(), nn.Conv2d(oc[3], oc[3], 3, stride=2, padding=1)])
-        self.scratch = Scratch(cfg)
+        self.scratch = Scratch(cfg, rays)
+        self.rays = rays
 
     def forward(self, feats: list[torch.Tensor], height: int, width: int) -> dict[str, torch.Tensor]:
         cfg, s = self.cfg, self.scratch
@@ -312,19 +424,78 @@ class Head(nn.Module):
             out["confidence"] = logits[:, 1].exp() + 1.0
         else:
             out["sky"] = F.relu(s.sky_output_conv2(x))[:, 0]
+        if self.rays:
+            a = s.refinenet4_aux(l4, size=l3.shape[-2:])
+            a = s.refinenet3_aux(a, l3, size=l2.shape[-2:])
+            a = s.refinenet2_aux(a, l2, size=l1.shape[-2:])
+            a = add_uv(s.output_conv1_aux[-1](s.refinenet1_aux(a, l1)), width / height)
+            r = s.output_conv2_aux[-1](a).permute(0, 2, 3, 1)
+            out["ray"], out["ray_confidence"] = r[..., :6], r[..., 6].exp() + 1.0
         return out
 
 
+class CameraDec(nn.Module):
+    """The camera decoder (cam_dec.py): the last layer's camera token -> translation, x y z w quaternion and two fields of view."""
+
+    def __init__(self, dim: int) -> None:
+        super().__init__()
+        self.backbone = nn.Sequential(nn.Linear(dim, dim), nn.ReLU(), nn.Linear(dim, dim), nn.ReLU())
+        self.fc_t = nn.Linear(dim, 3)
+        self.fc_qvec = nn.Linear(dim, 4)
+        self.fc_fov = nn.Sequential(nn.Linear(dim, 2), nn.ReLU())
+
+    def forward(self, token: torch.Tensor) -> torch.Tensor:
+        b, s = token.shape[:2]
+        f = self.backbone(token.reshape(b * s, -1)).float()
+        return torch.cat((self.fc_t(f), self.fc_qvec(f), self.fc_fov(f)), dim=-1).reshape(b, s, 9)
+
+
+HEAD_CHUNK = 8  # views per head run, as the release's DualDPT chunks them
+
+
 class DepthAnything3(nn.Module):
-    def __init__(self, cfg: Config) -> None:
+    def __init__(self, cfg: Config, views: bool = False) -> None:
         super().__init__()
         self.cfg = cfg
+        if views and not cfg.dual:
+            raise ValueError("only the multi-view variants (dual head) solve cameras")
         self.backbone = Pretrained(cfg)
-        self.head = Head(cfg)
+        self.head = Head(cfg, rays=views)
+        if views:
+            self.cam_dec = CameraDec(cfg.head_in)
 
     def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
         """`x`: `[B, 3, H, W]` ImageNet-normalised, H and W multiples of 14 -> depth (and confidence or sky) `[B, H, W]`."""
         return self.head(self.backbone.pretrained.features(x), x.shape[-2], x.shape[-1])
+
+    def views(self, x: torch.Tensor, *, reference: str = "saddle_balanced", pose: str = "camera", autocast: torch.dtype | None = None,
+              check=None) -> dict[str, torch.Tensor]:
+        """Views of one scene `[B, S, 3, H, W]` (ImageNet-normalised, H and W multiples of 14) -> per view `depth` and `confidence`
+        `[B, S, H, W]`, `extrinsics` world to camera `[B, S, 3, 4]` and `intrinsics` `[B, S, 3, 3]` in pixels of the input,
+        in the reference view's frame. `pose` "camera" reads the camera decoder (the release's default), "rays" solves the
+        cameras from the ray branch. `autocast`: the backbone's reduced precision on CUDA (the release uses bfloat16); the heads run
+        in float32, as there."""
+        from graft_control.preprocess import da3_cameras
+
+        if not hasattr(self, "cam_dec"):
+            raise ValueError("this network was built for single pictures (views=False)")
+        if pose not in ("camera", "rays"):
+            raise ValueError(f"pose must be 'camera' or 'rays', got {pose!r}")
+        b, s, _, h, w = x.shape
+        with torch.autocast(device_type=x.device.type, dtype=autocast or torch.bfloat16, enabled=autocast is not None):
+            feats, token = self.backbone.pretrained.views(x, reference)
+        feats, token = [f.float().flatten(0, 1) for f in feats], token.float()
+        outs = []
+        for i in range(0, b * s, HEAD_CHUNK):
+            if check is not None:
+                check()
+            outs.append(self.head([f[i:i + HEAD_CHUNK] for f in feats], h, w))
+        out = {k: torch.cat([o[k] for o in outs]).reshape(b, s, *outs[0][k].shape[1:]) for k in outs[0]}
+        if pose == "camera":
+            out["extrinsics"], out["intrinsics"] = da3_cameras.pose_encoding_to_cameras(self.cam_dec(token), h, w)
+        else:
+            out["extrinsics"], out["intrinsics"] = da3_cameras.rays_to_cameras(out["ray"], out["ray_confidence"], h, w)
+        return out
 
 
 def strip_prefix(keys):
@@ -332,6 +503,18 @@ def strip_prefix(keys):
     return {(k[6:] if k.startswith("model.") else k): k for k in keys}
 
 
-def is_unused(key: str) -> bool:
-    """Camera encoder/decoder and ray-branch tensors, which the single-image network does not build."""
+def is_unused(key: str, views: bool = False) -> bool:
+    """Tensors the network does not build: for single pictures the camera encoder/decoder and the ray branch, for views the camera
+    encoder (cameras given as input are not offered)."""
+    if views:
+        return key.startswith(VIEWS_UNUSED_PREFIXES)
     return key.startswith(UNUSED_PREFIXES) or any(p in key for p in UNUSED_PARTS)
+
+
+def fill_shared(state: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+    """The ray branch's shared LayerNorm under each of its four names (the release's file keeps it once)."""
+    out = dict(state)
+    for key in [k for k in state if k.startswith(SHARED_AUX_NORM)]:
+        for level in range(1, AUX_LEVELS):
+            out.setdefault(key.replace(".output_conv2_aux.0.", f".output_conv2_aux.{level}."), state[key])
+    return out

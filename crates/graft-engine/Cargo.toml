@@ -15,6 +15,7 @@ graft-types.workspace = true
 graft-graph.workspace = true
 graft-compile.workspace = true
 graft-std.workspace = true
+graft-mesh.workspace = true
 graft-registry.workspace = true
 graft-protocol.workspace = true
 graft-workers.workspace = true

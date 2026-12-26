@@ -211,8 +211,9 @@ fn turn(turn: &Turn, now: Option<&str>) -> Vec<Value> {
                 }
                 said.push_str(text);
             }
-            // A call that was cut off while it was written has no arguments to repeat.
-            Part::Tool(t) if t.arguments.is_null() => {}
+            // A call that was cut off while it was written has no arguments to repeat. A tool of another program's own
+            // (it has a title) was never a call of the model's.
+            Part::Tool(t) if t.arguments.is_null() || !t.title.is_empty() => {}
             Part::Tool(t) => {
                 if calls.last().is_some_and(|c| c.step != t.step) {
                     close(&mut said, &mut thought, &mut calls);

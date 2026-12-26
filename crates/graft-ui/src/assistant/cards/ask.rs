@@ -143,6 +143,24 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
             refused: "Nothing was sent".into(),
             remember: false,
         },
+        ApprovalKind::RenameFile { from, to } => {
+            let name = |p: &str| graft_types::docfile::stem(p).unwrap_or_else(|| p.to_owned());
+            Asked {
+                glyph: Icon::Edit,
+                title: format!("Rename “{}” to “{}”?", name(from), name(to)),
+                facts: vec![("File", from.clone()), ("New name", to.clone())],
+                note: Some(
+                    "The file gets another name in its folder; Undo does not take that back."
+                        .into(),
+                ),
+                page: None,
+                yes: "Rename",
+                no: "Not now",
+                allowed: format!("You allowed the rename to “{}”", name(to)),
+                refused: "The file keeps its name".into(),
+                remember: false,
+            }
+        }
     }
 }
 
@@ -263,6 +281,22 @@ mod tests {
         assert_eq!(asked.yes, "Agree");
         assert!(asked.note.is_some_and(|n| n.contains("Anthropic")));
         assert!(!asked.remember);
+    }
+
+    #[test]
+    fn a_rename_names_the_file_and_its_new_name() {
+        let kind = ApprovalKind::RenameFile {
+            from: "/work/poster.graft".into(),
+            to: "/work/Poster final.graft".into(),
+        };
+        let asked = self::asked(&request(kind, ""), None);
+        assert_eq!(asked.title, "Rename “poster” to “Poster final”?");
+        assert_eq!(
+            asked.facts[1],
+            ("New name", "/work/Poster final.graft".to_owned())
+        );
+        assert_eq!((asked.yes, asked.remember), ("Rename", false));
+        assert!(asked.note.is_some_and(|n| n.contains("Undo does not")));
     }
 
     #[test]

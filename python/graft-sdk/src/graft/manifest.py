@@ -2,7 +2,8 @@
 
 Plugin metadata lives in the plugin's pyproject.toml under [tool.graft]:
     name, title, license, sdk and requires {plugin: semver range} (see `with_lower_bounds`: without `sdk` the manifest asks for the SDK
-    that built it, or a later 0.1.x), modules (imported to collect declarations), environment {group, python, torch_indexes}, archs [{id, parent, title, latent}],
+    that built it, or a later 0.1.x), modules (imported to collect declarations), environment {group, python, torch_indexes, on_demand {package, license, why}: built only
+    for a user who wants it, after a question naming the package}, archs [{id, parent, title, latent}],
     opaque_types [{kind, title, description}], subgraph_nodes [{id, version, file}],
     modules may be globs: `*` one module name part, `**` any number of parts (`"graft_core.**.nodes"` imports every
     `nodes` module under graft_core, so a new folder needs no pyproject edit),
@@ -165,6 +166,7 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
             "group": env.get("group", "torch"),
             "lock": "uv.lock",
             "torch": {"indexes": env.get("torch_indexes", [])} if env.get("torch_indexes") else None,
+            **({"on_demand": dict(env["on_demand"])} if env.get("on_demand") else {}),
         },
         "archs": tool.get("archs", []),
         "opaque_types": tool.get("opaque_types", []),

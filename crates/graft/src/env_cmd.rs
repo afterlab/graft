@@ -71,7 +71,11 @@ pub async fn run(cmd: EnvCmd) -> CliResult {
             local.shutdown().await;
             Ok(exit::OK)
         }
-        EnvCmd::Sync { plugin, verbose } => sync(config, plugin, verbose).await,
+        EnvCmd::Sync {
+            plugin,
+            verbose,
+            yes,
+        } => sync(config, plugin, verbose, yes).await,
         EnvCmd::Gc { yes } => gc(config, yes).await,
     }
 }
@@ -361,9 +365,15 @@ impl Printer {
     }
 }
 
-/// Naming an environment on the command line is consent for what building it downloads. The engine
-/// lock is taken (headless), so this never races the app's own environment builds.
-async fn sync(config: graft_core::Config, plugin: Option<String>, verbose: bool) -> CliResult {
+/// Naming an environment on the command line is consent for what building it downloads, except for one built on demand:
+/// that one asks its question first (`--yes` answers it). The engine lock is taken (headless), so this never races the
+/// app's own environment builds.
+async fn sync(
+    config: graft_core::Config,
+    plugin: Option<String>,
+    verbose: bool,
+    yes: bool,
+) -> CliResult {
     let session = engine::open(Mode::Headless, true, "graft env sync", config).await?;
     let local = session
         .local
@@ -393,6 +403,11 @@ async fn sync(config: graft_core::Config, plugin: Option<String>, verbose: bool)
     };
     let plan = envs.setup_plan(true, targets.as_deref()).await;
     print_plan(&plan);
+    let asks = !plan.is_ready() && (targets.iter().flatten()).any(|id| envs.is_on_demand(id));
+    if asks && !confirm("Build it?", yes) {
+        session.close().await;
+        return Ok(exit::OK);
+    }
     let mut progress = envs.subscribe_progress();
     let printer = tokio::spawn(async move {
         let mut printer = Printer::default();

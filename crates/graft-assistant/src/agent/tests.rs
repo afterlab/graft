@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::{
-    chats::{Draft, End, Entry, Help, Part, ToolState, ToolUse},
+    chats::{Chats, Draft, End, Entry, Help, Part, ToolState, ToolUse},
     fake::{Fails, Step},
 };
 use graft_core::{Config, DocSource, JobStatus, graph::TurnEdits};
@@ -733,7 +733,8 @@ async fn chats_survive_a_restart_and_can_be_opened_renamed_and_deleted() {
     let talk = app.talk();
     ask(&talk, "First chat").await;
     let first = talk.chat_id();
-    assert!(talk.new_chat());
+    let talk = app.assistant.new_chat(&app.doc).unwrap();
+    assert_eq!(app.talk(), talk, "the new chat is the one shown");
     ask(&talk, "Second chat").await;
     let second = talk.chat_id();
     let graph = talk.snapshot().chat.head.graph;
@@ -741,15 +742,20 @@ async fn chats_survive_a_restart_and_can_be_opened_renamed_and_deleted() {
     let again = Assistant::scripted(app.engine.clone(), Fake::default());
     let titles = || -> Vec<String> { again.chats(&graph).into_iter().map(|h| h.title).collect() };
     assert_eq!(titles(), ["Second chat", "First chat"]);
-    let talk = again.talk(&app.doc).unwrap();
-    assert_eq!(talk.chat_id(), second);
-    assert!(talk.open_chat(&first).unwrap());
+    assert_eq!(again.talk(&app.doc).unwrap().chat_id(), second);
+    let talk = again.open_chat(&app.doc, &first).unwrap();
+    assert_eq!(again.talk(&app.doc).unwrap(), talk);
     assert_eq!(text(&talk.snapshot()), "One.");
     again.rename_chat(&first, "Better").unwrap();
     assert_eq!(talk.snapshot().chat.head.title, "Better");
     again.delete_chat(&first).unwrap();
-    assert!(talk.snapshot().chat.entries.is_empty());
+    // The workflow shows its newest other chat.
+    assert_eq!(again.talk(&app.doc).unwrap().chat_id(), second);
     assert_eq!(titles(), ["Second chat"]);
+    again.delete_chat(&second).unwrap();
+    let empty = again.talk(&app.doc).unwrap();
+    assert!(empty.snapshot().chat.entries.is_empty());
+    assert_eq!(titles(), [""; 0]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -841,10 +847,17 @@ async fn a_chat_deleted_while_it_answers_stays_deleted() {
     until(&talk, "writing", |s| s.state == State::Writing).await;
     let (id, graph) = (talk.chat_id(), talk.snapshot().chat.head.graph);
     app.assistant.delete_chat(&id).unwrap();
-    let s = until(&talk, "a new chat", |s| s.chat.head.id != id).await;
-    assert!(s.chat.entries.is_empty() && !talk.is_running());
+    // A new chat takes its place at once; the deleted one is stopped and never written again.
+    let new = app.talk();
+    assert_ne!(new.chat_id(), id);
+    assert!(new.snapshot().chat.entries.is_empty());
+    ended(&talk).await;
+    assert_eq!(last(&talk.snapshot()).end, Some(End::Stopped));
     assert_eq!(app.assistant.chats(&graph), []);
-    assert_eq!(text(&ask(&talk, "Again").await), "New.");
+    assert!(app.assistant.answering().is_empty());
+    talk.send("Not here".into());
+    assert!(!talk.is_running(), "a deleted chat does not go on");
+    assert_eq!(text(&ask(&new, "Again").await), "New.");
     assert_eq!(app.assistant.chats(&graph).len(), 1);
 }
 
@@ -995,4 +1008,357 @@ async fn many_calls_at_once_stay_within_the_limit() {
         24,
         "every call has its answer"
     );
+}
+
+/// A template of 23 nodes laid out in three named stages and its tab named, in one turn that one
+/// Undo takes back. Nothing but the arrangement and the title changes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_tidies_a_template_into_three_named_stages() {
+    let stage = |name: &str, ids: &[&str]| json!({"name": name, "nodes": ids});
+    let stages = json!([
+        stage(
+            "First pass",
+            &[
+                "n_model", "n_te", "n_seed", "n_latent", "n_pos", "n_lora", "n_keep", "n_shift",
+                "n_sample"
+            ]
+        ),
+        stage(
+            "Upscale",
+            &[
+                "n_vae", "n_split1", "n_clip1", "n_up", "n_upclip", "n_encode", "n_join"
+            ]
+        ),
+        stage(
+            "Refine and save",
+            &[
+                "n_avae",
+                "n_refine",
+                "n_split",
+                "n_decode",
+                "n_adecode",
+                "n_clip",
+                "n_save"
+            ]
+        ),
+    ]);
+    let steps = vec![
+        Step::call("open_template", json!({"name": "h3-regenerate-2k"})),
+        Step::call(
+            "tidy_workflow",
+            json!({"stages": stages, "name": "Regenerate tidied"}),
+        ),
+        Step::say("It is tidy now."),
+    ];
+    let app = app("tidy", steps).await;
+    let talk = app.talk();
+    let s = ask(&talk, "Put it in three stages").await;
+    let tidy = tools(&s)[1];
+    assert_eq!(tidy.state, ToolState::Done, "{}", tidy.result);
+    assert!(
+        tidy.result
+            .starts_with("Tidied the workflow: 23 nodes in 3 stages.\n- First pass: n_"),
+        "{}",
+        tidy.result
+    );
+    assert!(
+        tidy.result.contains("\n- Refine and save: "),
+        "{}",
+        tidy.result
+    );
+    assert!(
+        tidy.result
+            .ends_with("Renamed the tab to \"Regenerate tidied\"."),
+        "{}",
+        tidy.result
+    );
+    let (_, after) = app.engine.get_graph(s.doc.clone()).await.unwrap();
+    let frames = &after
+        .scope_layout(&graft_core::graph::Scope::Root)
+        .unwrap()
+        .frames;
+    let mut titles: Vec<&str> = frames.values().map(|f| f.title.as_str()).collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["First pass", "Refine and save", "Upscale"]);
+    // Not asked for rows, the stages stand side by side, left to right, in the order named.
+    let rect = |title: &str| frames.values().find(|f| f.title == title).unwrap().rect;
+    let order = [rect("First pass"), rect("Upscale"), rect("Refine and save")];
+    for pair in order.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        assert!(a[0] + a[2] < b[0], "columns: {a:?} then {b:?}");
+        assert_eq!(a[1], b[1], "the stages start at one top");
+    }
+    assert_eq!(after.meta.title, "Regenerate tidied");
+    talk.undo(&last(&s).id);
+    let (_, back) = app.engine.get_graph(s.doc.clone()).await.unwrap();
+    assert_eq!(
+        back.nodes, after.nodes,
+        "links, inputs, modes and titles were never touched"
+    );
+    assert!(
+        back.scope_layout(&graft_core::graph::Scope::Root)
+            .unwrap()
+            .frames
+            .is_empty()
+    );
+    assert_ne!(back.meta.title, "Regenerate tidied");
+    assert_ne!(back.layout, after.layout, "every place back");
+}
+
+/// A saved workflow's file is renamed after a question in the chat, as the tab's Rename does.
+#[tokio::test(flavor = "multi_thread")]
+async fn renaming_a_saved_workflow_asks_in_the_chat_first() {
+    let steps = vec![
+        Step::call("tidy_workflow", json!({"name": "Mine"})),
+        Step::call("tidy_workflow", json!({"name": "Yours"})),
+        Step::say("Renamed."),
+    ];
+    let app = app("tidy-saved", steps).await;
+    let saved = app.dir.join("first.graft");
+    app.engine
+        .save_document(app.doc.clone(), Some(saved.clone()))
+        .await
+        .unwrap();
+    let talk = app.talk();
+    talk.send("Call it Mine".into());
+    let mut answered = String::new();
+    for yes in [true, false] {
+        // The chat shows an answered question until the engine's word that it is resolved arrives: wait for the next one.
+        let s = until(
+            &talk,
+            "question",
+            |s| matches!(&s.state, State::Question(q) if q.id != answered),
+        )
+        .await;
+        let State::Question(q) = s.state else {
+            unreachable!()
+        };
+        assert!(
+            matches!(q.kind, graft_core::ApprovalKind::RenameFile { .. }),
+            "{q:?}"
+        );
+        talk.answer(&q.id, yes, false);
+        answered = q.id.clone();
+        if yes {
+            until(&talk, "renamed", |s| {
+                tools(s).first().is_some_and(|t| t.state == ToolState::Done)
+            })
+            .await;
+        }
+    }
+    let s = ended(&talk).await;
+    let (first, second) = (tools(&s)[0], tools(&s)[1]);
+    assert_eq!(first.result, "Renamed the tab to \"Mine\".");
+    assert!(app.dir.join("Mine.graft").is_file() && !saved.exists());
+    assert!(
+        second.result.starts_with("The file was not renamed: "),
+        "{}",
+        second.result
+    );
+    assert!(!app.dir.join("Yours.graft").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_chat_can_be_shown_while_an_answer_goes_on_in_its_own() {
+    let first_step = Step {
+        text: "word ".repeat(12),
+        ..slow(add("kept"))
+    };
+    let app = app("switch", vec![first_step, Step::say("Done.")]).await;
+    let first = app.talk();
+    first.send("Add one".into());
+    until(&first, "writing", |s| s.state == State::Writing).await;
+    // New chat: shown at once, empty, and the answer goes on.
+    let second = app.assistant.new_chat(&app.doc).unwrap();
+    assert_eq!(app.talk(), second);
+    assert!(second.snapshot().chat.entries.is_empty());
+    assert_eq!(second.snapshot().state, State::Idle);
+    assert!(first.is_running());
+    let busy: Vec<String> = app
+        .assistant
+        .answering()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(busy, [first.chat_id()]);
+    // Back while it answers: the same talk, still at work; it ends as it would have.
+    let back = app.assistant.open_chat(&app.doc, &first.chat_id()).unwrap();
+    assert_eq!(back, first);
+    assert_eq!(app.talk(), first);
+    let s = ended(&first).await;
+    assert_eq!(last(&s).end, Some(End::Answered));
+    assert!(text(&s).ends_with("Done."), "{}", text(&s));
+    assert_eq!(app.nodes(&app.doc).await, ["kept"]);
+    // Read again from its file after another chat was shown: its Undo is still there.
+    app.assistant.new_chat(&app.doc).unwrap();
+    let again = app.assistant.open_chat(&app.doc, &first.chat_id()).unwrap();
+    assert_ne!(again, first, "read from its file");
+    let turn = last(&s).id.clone();
+    assert_eq!(text(&again.snapshot()), text(&s));
+    assert_eq!(again.edits(&turn), TurnEdits::Newest);
+    again.undo(&turn);
+    assert!(app.nodes(&app.doc).await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_in_another_chat_waits_for_the_model_and_is_answered_after() {
+    let steps = vec![
+        slow(Step::say("one two three four five")),
+        Step::say("second"),
+    ];
+    let app = app("waits", steps).await;
+    let first = app.talk();
+    first.send("a".into());
+    until(&first, "writing", |s| s.state == State::Writing).await;
+    let second = app.assistant.new_chat(&app.doc).unwrap();
+    second.send("b".into());
+    assert_eq!(second.snapshot().state, State::Queued);
+    let busy = app.assistant.answering();
+    assert!(
+        busy.contains(&(second.chat_id(), State::Queued)),
+        "{busy:?}"
+    );
+    assert_eq!(app.assistant.at_work(), Some(first.clone()));
+    let s = ended(&second).await;
+    assert_eq!(text(&s), "second");
+    let s = first.snapshot();
+    assert_eq!(last(&s).end, Some(End::Answered));
+    assert_eq!(text(&s), "one two three four five");
+    assert_ne!(first.chat_id(), second.chat_id());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_of_a_workflow_that_is_not_open_is_read_only_until_it_goes_on_here() {
+    let steps = vec![Step::say("There."), Step::say("Here.")];
+    let app = app("gone", steps).await;
+    // A chat about a workflow that was never saved, and is closed now.
+    let other = open(&app.engine, "elsewhere").await;
+    let there = app.assistant.talk(&other).unwrap();
+    ask(&there, "About the other").await;
+    let id = there.chat_id();
+    assert_eq!(there.head().path, None);
+    app.engine.close_document(&other).unwrap();
+    let file = app.dir.join("mine.graft");
+    let file = app
+        .engine
+        .save_document(app.doc.clone(), Some(file))
+        .await
+        .unwrap();
+    let shown = app.assistant.open_chat(&app.doc, &id).unwrap();
+    let s = shown.snapshot();
+    assert!(s.read_only);
+    assert_eq!(text(&s), "There.");
+    shown.send("Not sent".into());
+    assert!(!shown.is_running());
+    assert_eq!(shown.snapshot().chat.turns().count(), 1, "nothing is sent");
+    assert!(!shown.edit(&last(&s).id, "Not sent".into()));
+    // "Continue in this workflow": linked to the one on screen, and written so.
+    shown.continue_here().unwrap();
+    let mine = app.engine.get_graph(app.doc.clone()).await.unwrap().1;
+    let s = shown.snapshot();
+    assert!(!s.read_only);
+    assert_eq!(s.chat.head.graph, mine.id);
+    assert_eq!(s.chat.head.path.as_deref(), Some(file.as_path()));
+    assert_eq!(
+        s.chat.head.workflow, "mine",
+        "named as its tab: by its file"
+    );
+    let stored = &app.assistant.chats(&mine.id)[0];
+    assert_eq!(
+        (stored.id.as_str(), stored.graph.as_str()),
+        (id.as_str(), mine.id.as_str())
+    );
+    let again = Chats::new(&app.engine.config.data_dir).load(&id).unwrap();
+    assert_eq!(again.head.path.as_deref(), Some(file.as_path()));
+    assert_eq!(text(&ask(&shown, "Go on").await), "Here.");
+}
+
+/// A chat as v0.1.3 wrote it (version 1); GRAPH and ID are filled in.
+const V013_CHAT: &str = concat!(
+    r#"{"version":1,"id":"ID","graph":"GRAPH","workflow":"migrate","title":"Make it wider","created":"2026-12-20T10:00:00Z","updated":"2026-12-20T10:05:00Z"}"#,
+    "\n",
+    r#"{"entry":"turn","id":"0193e6a0-0000-7000-8000-00000000000a","draft":{"text":"Make it wider","pictures":[],"nodes":[]},"model":"Qwen3.5 9B","parts":[{"part":"thinking","text":"The width."},{"part":"tool","name":"edit_graph","step":0,"arguments":{"ops":[{"op":"set_input","to":"n:width","value":1536}]},"state":"done","result":"Changed n.width.","pictures":[],"jobs":[],"seconds":0.25},{"part":"text","text":"It is **1536** wide now."}],"end":{"end":"answered"},"changes":1,"tokens":42,"writing_seconds":1.5}"#,
+    "\n",
+    r#"{"entry":"switched","model":"Qwen3.5 4B"}"#,
+    "\n",
+    r#"{"entry":"turn","id":"0193e6a0-0000-7000-8000-00000000000b","draft":{"text":"And taller?","pictures":["/p/a.png"],"nodes":["n"]},"model":"Qwen3.5 4B","parts":[{"part":"text","text":"Stopped here"}],"end":{"end":"stopped"},"changes":0,"tokens":3,"writing_seconds":0.5}"#,
+    "\n"
+);
+
+/// The head of a chat as v0.1.3 reads it: a file v0.1.4 writes must still be read there.
+#[derive(serde::Deserialize)]
+struct V013Head {
+    version: u32,
+    id: String,
+    graph: String,
+    #[allow(dead_code)]
+    workflow: String,
+    #[serde(default)]
+    #[allow(dead_code)]
+    path: Option<PathBuf>,
+    #[serde(default)]
+    title: String,
+    #[allow(dead_code)]
+    created: String,
+    #[allow(dead_code)]
+    updated: String,
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_of_v013_is_listed_opens_goes_on_renames_and_deletes() {
+    let app = app("migrate", vec![Step::say("Wider still.")]).await;
+    let graph = app.engine.get_graph(app.doc.clone()).await.unwrap().1.id;
+    let id = uuid::Uuid::now_v7().to_string();
+    let folder = app.engine.config.data_dir.join("assistant/chats");
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join(format!("{id}.jsonl"));
+    let old = V013_CHAT.replace("ID", &id).replace("GRAPH", &graph);
+    std::fs::write(&path, &old).unwrap();
+    let heads = app.assistant.chats(&graph);
+    assert_eq!(heads.len(), 1);
+    assert_eq!(
+        (heads[0].id.as_str(), heads[0].title.as_str()),
+        (id.as_str(), "Make it wider")
+    );
+    // It is the chat the workflow opens with, as it was.
+    let talk = app.talk();
+    let s = talk.snapshot();
+    assert_eq!(
+        (s.chat.head.id.as_str(), s.chat.entries.len()),
+        (id.as_str(), 3)
+    );
+    assert!(!s.read_only);
+    assert_eq!(
+        talk.edits("0193e6a0-0000-7000-8000-00000000000a"),
+        TurnEdits::None
+    );
+    // A turn added: what was there stays byte for byte.
+    assert_eq!(text(&ask(&talk, "Wider?").await), "Wider still.");
+    let new = std::fs::read_to_string(&path).unwrap();
+    let (old_lines, new_lines): (Vec<&str>, Vec<&str>) =
+        (old.lines().collect(), new.lines().collect());
+    assert_eq!(new_lines.len(), 5);
+    assert_eq!(new_lines[1..4], old_lines[1..4]);
+    // v0.1.3 reads what v0.1.4 wrote.
+    let head: V013Head = serde_json::from_str(new_lines[0]).unwrap();
+    assert_eq!(
+        (head.version, head.id.as_str(), head.graph.as_str()),
+        (1, id.as_str(), graph.as_str())
+    );
+    for line in &new_lines[1..] {
+        serde_json::from_str::<Entry>(line).unwrap();
+    }
+    app.assistant.rename_chat(&id, "Wider").unwrap();
+    let head: V013Head = serde_json::from_str(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .lines()
+            .next()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(head.title, "Wider");
+    app.assistant.delete_chat(&id).unwrap();
+    assert!(!path.exists());
+    assert_eq!(app.assistant.chats(&graph), []);
 }

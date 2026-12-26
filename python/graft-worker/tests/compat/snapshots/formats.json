@@ -300,6 +300,7 @@
         "kind": {"type": "WorkerKind", "required": true},
         "launch": {"type": "any"},
         "lock": {"type": "string | null"},
+        "on_demand": {"type": "OnDemand | null"},
         "python": {"type": "string | null"},
         "torch": {"type": "TorchSpec | null"}
       }
@@ -571,6 +572,13 @@
         "color": {"type": "string", "required": true},
         "rect": {"type": "[number, number, number, number]", "required": true},
         "text": {"type": "string", "required": true}
+      }
+    },
+    "OnDemand": {
+      "fields": {
+        "license": {"type": "string", "required": true},
+        "package": {"type": "string", "required": true},
+        "why": {"type": "string", "required": true}
       }
     },
     "OpaqueTypeSpec": {

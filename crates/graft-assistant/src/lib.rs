@@ -1,7 +1,7 @@
 //! Graft's built-in assistant without its window: the models it offers, the loop over Graft's tools, the chats. A window
 //! needs [`Assistant`], [`Talk`], [`Event`], [`Snapshot`] and what is in [`chats`] and [`models`]; nothing here knows gpui.
 //!
-//! # One assistant, a talk per workflow
+//! # One assistant, a talk per chat
 //!
 //! ```no_run
 //! # use graft_assistant::{Assistant, Event, State, models::Choice};
@@ -9,7 +9,7 @@
 //! # async fn f(engine: Arc<graft_core::LocalEngine>, doc: graft_core::DocId) {
 //! let choice = Choice::from(&engine.config.assistant);
 //! let assistant = Assistant::new(engine, choice); // once, kept by the app
-//! let talk = assistant.talk(&doc).expect("an open document"); // the same one every time
+//! let talk = assistant.talk(&doc).expect("an open document"); // the chat this workflow shows
 //! let events = talk.events(); // first the events, then the snapshot: nothing is missed
 //! let shown = talk.snapshot();
 //! talk.send("Make the picture wider".into());
@@ -25,8 +25,17 @@
 //! ```
 //!
 //! No call waits, so all of them are fine on the window's thread but these, which read many or large files or start a
-//! program: [`Assistant::chats`], [`Talk::open_chat`], [`models::found`], [`models::Pc::look`]. [`Assistant::talk`] reads the
-//! first lines of the stored chats, and one chat, the first time it is asked for a workflow.
+//! program: [`Assistant::chats`], [`Assistant::open_chat`], [`models::found`], [`models::Pc::look`]. [`Assistant::talk`] reads
+//! the first lines of the stored chats, and one chat, the first time it is asked for a workflow.
+//!
+//! # Chats
+//!
+//! A workflow shows one chat at a time: [`Assistant::talk`] gives it, [`Assistant::new_chat`] and [`Assistant::open_chat`]
+//! show another one, and the window takes the talk they give (its events, its snapshot). Nothing is stopped by that: a chat
+//! whose turn goes on keeps it and answers on its own, and [`Assistant::answering`] says which chats do. There is one model,
+//! so a message sent in another chat meanwhile waits as `Queued`. A chat of a workflow that is not open is
+//! [`Snapshot::read_only`] until [`Talk::continue_here`]; [`Assistant::delete_chat`] stops a chat that answers, and its
+//! workflow shows its newest other chat.
 //!
 //! # A turn
 //!
@@ -36,7 +45,7 @@
 //! | [`State`] | Shown as | What the user can do |
 //! |---|---|---|
 //! | `Idle` | nothing; the last turn's `end` says how it went | write ([`Talk::prepare`] at the first letter), [`Talk::send`], [`Talk::edit`], [`Talk::undo`] |
-//! | `Queued` | a chat of another workflow goes first ([`Assistant::at_work`]) | [`Talk::stop`] |
+//! | `Queued` | another chat goes first ([`Assistant::at_work`]) | [`Talk::stop`] |
 //! | `WaitingForRun` | "Waiting for the run to finish" | stop |
 //! | `Loading`, `Reading` | the model is loaded, the conversation is read; with numbers when known | stop |
 //! | `Thinking`, `Writing` | text comes as [`Event::Text`] | stop; [`Talk::send`] holds one message as `next` |

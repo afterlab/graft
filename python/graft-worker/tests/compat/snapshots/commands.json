@@ -102,7 +102,8 @@
   "graft env sync": {
     "args": {
       "<PLUGIN>": {"place": 1, "value": true},
-      "--verbose": {"short": "-v", "value": false}
+      "--verbose": {"short": "-v", "value": false},
+      "--yes": {"short": "-y", "value": false}
     }
   },
   "graft env gc": {

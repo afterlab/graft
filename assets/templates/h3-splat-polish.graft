@@ -1,0 +1,2196 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194a5e1-6c2f-7d31-9b47-3a1f5c8e2d02",
+  "meta": {
+    "title": "H3 Image to Splat polish on redrawn rings",
+    "description": "Stage 2 of the H3 Image to Splat workflow (tazmannner, MIT): a base splat and its cameras from stage 1 are rendered along the four orbits and a close, waving ring of the head and upper body; MiniMax H3 Ref2VA with the DMAD 4-step LoRA redraws every ring at 2 MP (Relay hires: Real-ESRGAN x2, then three steps from sigma 0.82, 0.85 for the head ring, in temporal windows), BiRefNet re-mattes the redrawn rings and Fine-tune splat trains the splat on them (3,000 steps, where the authors use 30,000; up to 650,000 Gaussians). The example inputs are a small splat of the example turntable figure; connect stage 1's saved splat, cameras, clean picture, face crop, head grid and body sheet. Long: the redrawn rings take about 45 minutes and the 3,000 fine-tune steps an estimated 25 to 30 minutes. Raise Fine-tune steps for a longer training: 10,000 take about 2 hours and looked almost the same in our test; 30,000 were never run.",
+    "tags": [
+      "h3_image_to_splat",
+      "3d",
+      "gaussian-splat",
+      "image-to-3d"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.mesh3d": "^0.1",
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.detect": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_splat": {
+      "type": "graft.mesh3d@1.0/LoadSplat",
+      "title": "Base splat (stage 1)",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/h3-splat-base.spz"
+          }
+        }
+      }
+    },
+    "n_cameras": {
+      "type": "graft.mesh3d@1.0/LoadCameras",
+      "title": "Its cameras (stage 1)",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/h3-splat-base.cameras.safetensors"
+          }
+        }
+      }
+    },
+    "n_clean": {
+      "type": "graft.core@1.1/LoadImage",
+      "title": "Clean opening picture (stage 1)",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/h3-splat-clean.png"
+          }
+        }
+      }
+    },
+    "n_face": {
+      "type": "graft.core@1.1/LoadImage",
+      "title": "Face crop (stage 1)",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/h3-splat-face-front.jpg"
+          }
+        }
+      }
+    },
+    "n_grid": {
+      "type": "graft.core@1.1/LoadImage",
+      "title": "Head grid (stage 1)",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/h3-splat-face-grid.jpg"
+          }
+        }
+      }
+    },
+    "n_sheet": {
+      "type": "graft.core@1.1/LoadImage",
+      "title": "Body sheet (stage 1)",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/h3-splat-body-sheet.jpg"
+          }
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.2/LoadTextEncoder",
+      "title": "Qwen3-VL-32B text encoder (H3 video)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_32b_h3"
+          }
+        },
+        "family": {
+          "value": "h3"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_ref2va": {
+      "type": "graft.core@1.1/LoadMiniMaxH3Model",
+      "title": "MiniMax H3 model (Ref2VA)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*ref2va*",
+            "kind": "diffusion_model",
+            "arch": "h3"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.1/LoadVAE",
+      "title": "H3 video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.1/LoadVAE",
+      "title": "H3 audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_dmad": {
+      "type": "graft.core@1.1/LoadLoRA",
+      "title": "DMAD 4-step LoRA (0.8)",
+      "inputs": {
+        "model": {
+          "from": "n_ref2va:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*DMAD*",
+            "kind": "lora",
+            "arch": "h3"
+          }
+        },
+        "strength_model": {
+          "value": 0.8
+        },
+        "strength_clip": {
+          "value": 0
+        }
+      }
+    },
+    "n_upscaler": {
+      "type": "graft.core@1.0/LoadUpscaleModel",
+      "title": "Real-ESRGAN x2",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*RealESRGAN_x2*",
+            "kind": "upscale"
+          }
+        }
+      }
+    },
+    "n_clean_09mp": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Clean picture at 0.9 MP",
+      "inputs": {
+        "image": {
+          "from": "n_clean:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 0.9
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "none"
+        },
+        "divisible_by": {
+          "value": 32
+        },
+        "round": {
+          "value": "nearest"
+        }
+      }
+    },
+    "n_size_09mp": {
+      "type": "graft.core@1.0/ImageInfo",
+      "title": "Ring size (0.9 MP)",
+      "inputs": {
+        "image": {
+          "from": "n_clean_09mp:image"
+        }
+      }
+    },
+    "n_clean_2mp": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Clean picture at 2 MP",
+      "inputs": {
+        "image": {
+          "from": "n_clean:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 2
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "none"
+        },
+        "divisible_by": {
+          "value": 32
+        },
+        "round": {
+          "value": "nearest"
+        }
+      }
+    },
+    "n_size_2mp_hires": {
+      "type": "graft.core@1.0/ImageInfo",
+      "title": "Redraw size (2 MP)",
+      "inputs": {
+        "image": {
+          "from": "n_clean_2mp:image"
+        }
+      }
+    },
+    "n_rings": {
+      "type": "graft.mesh3d@1.0/RenderSplatRings",
+      "title": "Camera rings and the waving head ring",
+      "inputs": {
+        "splat": {
+          "from": "n_splat:splat"
+        },
+        "cameras": {
+          "from": "n_cameras:cameras"
+        },
+        "width": {
+          "from": "n_size_09mp:width"
+        },
+        "height": {
+          "from": "n_size_09mp:height"
+        },
+        "ring_length": {
+          "value": 124
+        },
+        "head_ring": {
+          "value": true
+        }
+      }
+    },
+    "n_p1_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "title": "Ring 1 latent (eye)",
+      "inputs": {
+        "width": {
+          "from": "n_size_09mp:width"
+        },
+        "height": {
+          "from": "n_size_09mp:height"
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_p1_r1": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 1 (face crop)",
+      "inputs": {
+        "image": {
+          "from": "n_face:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p1_r2": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 2 (head grid)",
+      "inputs": {
+        "references": {
+          "from": "n_p1_r1:references"
+        },
+        "image": {
+          "from": "n_grid:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p1_r3": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 3 (body sheet)",
+      "inputs": {
+        "references": {
+          "from": "n_p1_r2:references"
+        },
+        "image": {
+          "from": "n_sheet:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p1_cond": {
+      "type": "graft.core@1.1/TextEncodeMiniMaxH3References",
+      "title": "Ring 1 prompt (eye)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio_vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_p1_latent:latent"
+        },
+        "references": {
+          "from": "n_p1_r3:references"
+        },
+        "text": {
+          "value": "subject_definitions:\n<Subject 1> is the exact subject shown in <Picture 1> (sharp face crop), <Picture 2> (6-angle head grid), and <Picture 3> (4-angle turnaround).\n\nsummary:\n[reference generation] Razor-sharp studio photography of one continuous smooth Eye-level 360 orbit around <Subject 1>, suspended frozen in an empty flat mid-grey void (no floor, no shadows).\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact face, eyes, hair, pose, outfit, and fine details from <Picture 1> through <Picture 3>.\n\ndetailed_description:\nUltra-clean photorealistic studio photography, bright even shadowless lighting, empty flat mid-grey void.\n[Shot 1] One continuous unbroken Eye-level 360 orbit. <Subject 1> stays 100 percent motionless. Razor-sharp focus throughout.\n\noverall_soundscape:\nQuiet studio air.\n\nnon_diegetic_music:\nN/A"
+        },
+        "picture_size": {
+          "value": "match clip"
+        }
+      }
+    },
+    "n_p1_relay": {
+      "type": "graft.core@1.0/MiniMaxH3RelayHires",
+      "title": "Relay hires 2 MP (eye)",
+      "inputs": {
+        "model": {
+          "from": "n_dmad:model"
+        },
+        "positive": {
+          "from": "n_p1_cond:conditioning"
+        },
+        "latent": {
+          "from": "n_p1_latent:latent"
+        },
+        "images": {
+          "from": "n_rings:ring_1"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "width": {
+          "from": "n_size_2mp_hires:width"
+        },
+        "height": {
+          "from": "n_size_2mp_hires:height"
+        },
+        "upscale_model": {
+          "from": "n_upscaler:upscale_model"
+        },
+        "sigma_start": {
+          "value": 0.82
+        },
+        "steps": {
+          "value": 3
+        },
+        "window": {
+          "value": 4
+        },
+        "anchor_stride": {
+          "value": 8
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 108
+          }
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_p1_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_p1_relay:latent"
+        }
+      }
+    },
+    "n_p1_decode": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "Polished ring 1 (eye)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_p1_split:video"
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_p1_video": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_p1_decode:image"
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_save_p1": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save polished ring 1",
+      "inputs": {
+        "video": {
+          "from": "n_p1_video:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "h3splat/polished_1_eye"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 95
+        }
+      }
+    },
+    "n_p1_small": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Back to the ring size",
+      "inputs": {
+        "image": {
+          "from": "n_p1_decode:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "from": "n_size_09mp:width"
+        },
+        "height": {
+          "from": "n_size_09mp:height"
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "none"
+        }
+      }
+    },
+    "n_p2_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "title": "Ring 2 latent (high45)",
+      "inputs": {
+        "width": {
+          "from": "n_size_09mp:width"
+        },
+        "height": {
+          "from": "n_size_09mp:height"
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_p2_r1": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 1 (face crop)",
+      "inputs": {
+        "image": {
+          "from": "n_face:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p2_r2": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 2 (head grid)",
+      "inputs": {
+        "references": {
+          "from": "n_p2_r1:references"
+        },
+        "image": {
+          "from": "n_grid:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p2_r3": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 3 (body sheet)",
+      "inputs": {
+        "references": {
+          "from": "n_p2_r2:references"
+        },
+        "image": {
+          "from": "n_sheet:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p2_cond": {
+      "type": "graft.core@1.1/TextEncodeMiniMaxH3References",
+      "title": "Ring 2 prompt (high45)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio_vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_p2_latent:latent"
+        },
+        "references": {
+          "from": "n_p2_r3:references"
+        },
+        "text": {
+          "value": "subject_definitions:\n<Subject 1> is the exact subject shown in <Picture 1> (sharp face crop), <Picture 2> (6-angle head grid), and <Picture 3> (4-angle turnaround).\n\nsummary:\n[reference generation] Razor-sharp studio photography of one continuous smooth High +45 deg 360 orbit around <Subject 1>, suspended frozen in an empty flat mid-grey void (no floor, no shadows).\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact face, eyes, hair, pose, outfit, and fine details from <Picture 1> through <Picture 3>.\n\ndetailed_description:\nUltra-clean photorealistic studio photography, bright even shadowless lighting, empty flat mid-grey void.\n[Shot 1] One continuous unbroken High +45 deg 360 orbit. <Subject 1> stays 100 percent motionless. Razor-sharp focus throughout.\n\noverall_soundscape:\nQuiet studio air.\n\nnon_diegetic_music:\nN/A"
+        },
+        "picture_size": {
+          "value": "match clip"
+        }
+      }
+    },
+    "n_p2_relay": {
+      "type": "graft.core@1.0/MiniMaxH3RelayHires",
+      "title": "Relay hires 2 MP (high45)",
+      "inputs": {
+        "model": {
+          "from": "n_dmad:model"
+        },
+        "positive": {
+          "from": "n_p2_cond:conditioning"
+        },
+        "latent": {
+          "from": "n_p2_latent:latent"
+        },
+        "images": {
+          "from": "n_rings:ring_2"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "width": {
+          "from": "n_size_2mp_hires:width"
+        },
+        "height": {
+          "from": "n_size_2mp_hires:height"
+        },
+        "upscale_model": {
+          "from": "n_upscaler:upscale_model"
+        },
+        "sigma_start": {
+          "value": 0.82
+        },
+        "steps": {
+          "value": 3
+        },
+        "window": {
+          "value": 4
+        },
+        "anchor_stride": {
+          "value": 8
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 108
+          }
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_p2_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_p2_relay:latent"
+        }
+      }
+    },
+    "n_p2_decode": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "Polished ring 2 (high45)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_p2_split:video"
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_p2_video": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_p2_decode:image"
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_save_p2": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save polished ring 2",
+      "inputs": {
+        "video": {
+          "from": "n_p2_video:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "h3splat/polished_2_high45"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 95
+        }
+      }
+    },
+    "n_p2_small": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Back to the ring size",
+      "inputs": {
+        "image": {
+          "from": "n_p2_decode:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "from": "n_size_09mp:width"
+        },
+        "height": {
+          "from": "n_size_09mp:height"
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "none"
+        }
+      }
+    },
+    "n_p3_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "title": "Ring 3 latent (overhead)",
+      "inputs": {
+        "width": {
+          "from": "n_size_09mp:width"
+        },
+        "height": {
+          "from": "n_size_09mp:height"
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_p3_r1": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 1 (face crop)",
+      "inputs": {
+        "image": {
+          "from": "n_face:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p3_r2": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 2 (head grid)",
+      "inputs": {
+        "references": {
+          "from": "n_p3_r1:references"
+        },
+        "image": {
+          "from": "n_grid:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p3_r3": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 3 (body sheet)",
+      "inputs": {
+        "references": {
+          "from": "n_p3_r2:references"
+        },
+        "image": {
+          "from": "n_sheet:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p3_cond": {
+      "type": "graft.core@1.1/TextEncodeMiniMaxH3References",
+      "title": "Ring 3 prompt (overhead)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio_vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_p3_latent:latent"
+        },
+        "references": {
+          "from": "n_p3_r3:references"
+        },
+        "text": {
+          "value": "subject_definitions:\n<Subject 1> is the exact subject shown in <Picture 1> (sharp face crop), <Picture 2> (6-angle head grid), and <Picture 3> (4-angle turnaround).\n\nsummary:\n[reference generation] Razor-sharp studio photography of one continuous smooth Steep overhead +75 deg 360 orbit around <Subject 1>, suspended frozen in an empty flat mid-grey void (no floor, no shadows).\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact face, eyes, hair, pose, outfit, and fine details from <Picture 1> through <Picture 3>.\n\ndetailed_description:\nUltra-clean photorealistic studio photography, bright even shadowless lighting, empty flat mid-grey void.\n[Shot 1] One continuous unbroken Steep overhead +75 deg 360 orbit. <Subject 1> stays 100 percent motionless. Razor-sharp focus throughout.\n\noverall_soundscape:\nQuiet studio air.\n\nnon_diegetic_music:\nN/A"
+        },
+        "picture_size": {
+          "value": "match clip"
+        }
+      }
+    },
+    "n_p3_relay": {
+      "type": "graft.core@1.0/MiniMaxH3RelayHires",
+      "title": "Relay hires 2 MP (overhead)",
+      "inputs": {
+        "model": {
+          "from": "n_dmad:model"
+        },
+        "positive": {
+          "from": "n_p3_cond:conditioning"
+        },
+        "latent": {
+          "from": "n_p3_latent:latent"
+        },
+        "images": {
+          "from": "n_rings:ring_3"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "width": {
+          "from": "n_size_2mp_hires:width"
+        },
+        "height": {
+          "from": "n_size_2mp_hires:height"
+        },
+        "upscale_model": {
+          "from": "n_upscaler:upscale_model"
+        },
+        "sigma_start": {
+          "value": 0.82
+        },
+        "steps": {
+          "value": 3
+        },
+        "window": {
+          "value": 4
+        },
+        "anchor_stride": {
+          "value": 8
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 108
+          }
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_p3_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_p3_relay:latent"
+        }
+      }
+    },
+    "n_p3_decode": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "Polished ring 3 (overhead)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_p3_split:video"
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_p3_video": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_p3_decode:image"
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_save_p3": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save polished ring 3",
+      "inputs": {
+        "video": {
+          "from": "n_p3_video:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "h3splat/polished_3_overhead"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 95
+        }
+      }
+    },
+    "n_p3_small": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Back to the ring size",
+      "inputs": {
+        "image": {
+          "from": "n_p3_decode:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "from": "n_size_09mp:width"
+        },
+        "height": {
+          "from": "n_size_09mp:height"
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "none"
+        }
+      }
+    },
+    "n_p4_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "title": "Ring 4 latent (low_under)",
+      "inputs": {
+        "width": {
+          "from": "n_size_09mp:width"
+        },
+        "height": {
+          "from": "n_size_09mp:height"
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_p4_r1": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 1 (face crop)",
+      "inputs": {
+        "image": {
+          "from": "n_face:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p4_r2": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 2 (head grid)",
+      "inputs": {
+        "references": {
+          "from": "n_p4_r1:references"
+        },
+        "image": {
+          "from": "n_grid:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p4_r3": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 3 (body sheet)",
+      "inputs": {
+        "references": {
+          "from": "n_p4_r2:references"
+        },
+        "image": {
+          "from": "n_sheet:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p4_cond": {
+      "type": "graft.core@1.1/TextEncodeMiniMaxH3References",
+      "title": "Ring 4 prompt (low_under)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio_vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_p4_latent:latent"
+        },
+        "references": {
+          "from": "n_p4_r3:references"
+        },
+        "text": {
+          "value": "subject_definitions:\n<Subject 1> is the exact subject shown in <Picture 1> (sharp face crop), <Picture 2> (6-angle head grid), and <Picture 3> (4-angle turnaround).\n\nsummary:\n[reference generation] Razor-sharp studio photography of one continuous smooth Floorless underneath -42 deg 360 orbit around <Subject 1>, suspended frozen in an empty flat mid-grey void (no floor, no shadows).\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact face, eyes, hair, pose, outfit, and fine details from <Picture 1> through <Picture 3>.\n\ndetailed_description:\nUltra-clean photorealistic studio photography, bright even shadowless lighting, empty flat mid-grey void.\n[Shot 1] One continuous unbroken Floorless underneath -42 deg 360 orbit. <Subject 1> stays 100 percent motionless. Razor-sharp focus throughout.\n\noverall_soundscape:\nQuiet studio air.\n\nnon_diegetic_music:\nN/A"
+        },
+        "picture_size": {
+          "value": "match clip"
+        }
+      }
+    },
+    "n_p4_relay": {
+      "type": "graft.core@1.0/MiniMaxH3RelayHires",
+      "title": "Relay hires 2 MP (low_under)",
+      "inputs": {
+        "model": {
+          "from": "n_dmad:model"
+        },
+        "positive": {
+          "from": "n_p4_cond:conditioning"
+        },
+        "latent": {
+          "from": "n_p4_latent:latent"
+        },
+        "images": {
+          "from": "n_rings:ring_4"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "width": {
+          "from": "n_size_2mp_hires:width"
+        },
+        "height": {
+          "from": "n_size_2mp_hires:height"
+        },
+        "upscale_model": {
+          "from": "n_upscaler:upscale_model"
+        },
+        "sigma_start": {
+          "value": 0.82
+        },
+        "steps": {
+          "value": 3
+        },
+        "window": {
+          "value": 4
+        },
+        "anchor_stride": {
+          "value": 8
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 108
+          }
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_p4_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_p4_relay:latent"
+        }
+      }
+    },
+    "n_p4_decode": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "Polished ring 4 (low_under)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_p4_split:video"
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_p4_video": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_p4_decode:image"
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_save_p4": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save polished ring 4",
+      "inputs": {
+        "video": {
+          "from": "n_p4_video:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "h3splat/polished_4_low_under"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 95
+        }
+      }
+    },
+    "n_p4_small": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Back to the ring size",
+      "inputs": {
+        "image": {
+          "from": "n_p4_decode:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "from": "n_size_09mp:width"
+        },
+        "height": {
+          "from": "n_size_09mp:height"
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "none"
+        }
+      }
+    },
+    "n_p5_latent": {
+      "type": "graft.core@1.0/EmptyMiniMaxH3Latent",
+      "title": "Ring 5 latent (head_wave)",
+      "inputs": {
+        "width": {
+          "from": "n_size_09mp:width"
+        },
+        "height": {
+          "from": "n_size_09mp:height"
+        },
+        "frames": {
+          "value": 124
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_p5_r1": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 1 (face crop)",
+      "inputs": {
+        "image": {
+          "from": "n_face:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p5_r2": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 2 (head grid)",
+      "inputs": {
+        "references": {
+          "from": "n_p5_r1:references"
+        },
+        "image": {
+          "from": "n_grid:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p5_r3": {
+      "type": "graft.core@1.0/MiniMaxH3Reference",
+      "title": "Picture 3 (body sheet)",
+      "inputs": {
+        "references": {
+          "from": "n_p5_r2:references"
+        },
+        "image": {
+          "from": "n_sheet:image"
+        },
+        "video_sound": {
+          "value": false
+        }
+      }
+    },
+    "n_p5_cond": {
+      "type": "graft.core@1.1/TextEncodeMiniMaxH3References",
+      "title": "Ring 5 prompt (head_wave)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio_vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_p5_latent:latent"
+        },
+        "references": {
+          "from": "n_p5_r3:references"
+        },
+        "text": {
+          "value": "subject_definitions:\n<Subject 1> is the exact subject shown in <Picture 1> (sharp face crop), <Picture 2> (6-angle head grid), and <Picture 3> (4-angle turnaround).\n\nsummary:\n[reference generation] Razor-sharp studio photography of one continuous smooth Close-up head, face, and upper-body waving (-15 to +25 deg) 360 orbit around <Subject 1>, suspended frozen in an empty flat mid-grey void (no floor, no shadows).\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact face, eyes, hair, pose, outfit, and fine details from <Picture 1> through <Picture 3>.\n\ndetailed_description:\nUltra-clean photorealistic studio photography, bright even shadowless lighting, empty flat mid-grey void.\n[Shot 1] One continuous unbroken Close-up head, face, and upper-body waving (-15 to +25 deg) 360 orbit. <Subject 1> stays 100 percent motionless. Razor-sharp focus throughout.\n\noverall_soundscape:\nQuiet studio air.\n\nnon_diegetic_music:\nN/A"
+        },
+        "picture_size": {
+          "value": "match clip"
+        }
+      }
+    },
+    "n_p5_relay": {
+      "type": "graft.core@1.0/MiniMaxH3RelayHires",
+      "title": "Relay hires 2 MP (head_wave)",
+      "inputs": {
+        "model": {
+          "from": "n_dmad:model"
+        },
+        "positive": {
+          "from": "n_p5_cond:conditioning"
+        },
+        "latent": {
+          "from": "n_p5_latent:latent"
+        },
+        "images": {
+          "from": "n_rings:ring_5"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "width": {
+          "from": "n_size_2mp_hires:width"
+        },
+        "height": {
+          "from": "n_size_2mp_hires:height"
+        },
+        "upscale_model": {
+          "from": "n_upscaler:upscale_model"
+        },
+        "sigma_start": {
+          "value": 0.85
+        },
+        "steps": {
+          "value": 3
+        },
+        "window": {
+          "value": 4
+        },
+        "anchor_stride": {
+          "value": 8
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 108
+          }
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_p5_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_p5_relay:latent"
+        }
+      }
+    },
+    "n_p5_decode": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "Polished ring 5 (head_wave)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_p5_split:video"
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_p5_video": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_p5_decode:image"
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_save_p5": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save polished ring 5",
+      "inputs": {
+        "video": {
+          "from": "n_p5_video:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "h3splat/polished_5_head_wave"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 95
+        }
+      }
+    },
+    "n_p5_small": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Back to the ring size",
+      "inputs": {
+        "image": {
+          "from": "n_p5_decode:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "from": "n_size_09mp:width"
+        },
+        "height": {
+          "from": "n_size_09mp:height"
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "none"
+        }
+      }
+    },
+    "n_polished": {
+      "type": "graft.core@1.0/ImageBatch",
+      "title": "Polished rings, in ring order",
+      "inputs": {
+        "items.0": {
+          "from": "n_p1_small:image"
+        },
+        "items.1": {
+          "from": "n_p2_small:image"
+        },
+        "items.2": {
+          "from": "n_p3_small:image"
+        },
+        "items.3": {
+          "from": "n_p4_small:image"
+        },
+        "items.4": {
+          "from": "n_p5_small:image"
+        }
+      }
+    },
+    "n_polished_matte": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "BiRefNet re-matte",
+      "inputs": {
+        "image": {
+          "from": "n_polished:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_finetune": {
+      "type": "graft.mesh3d@1.0/FinetuneSplat",
+      "title": "Fine-tune splat (MCMC 650k, 3,000 steps)",
+      "inputs": {
+        "splat": {
+          "from": "n_splat:splat"
+        },
+        "cameras": {
+          "from": "n_rings:cameras"
+        },
+        "frames": {
+          "from": "n_polished:image"
+        },
+        "mattes": {
+          "from": "n_polished_matte:mask"
+        },
+        "steps": {
+          "value": 3000
+        },
+        "sh_degree": {
+          "value": 1
+        },
+        "cap_max": {
+          "value": 650000
+        },
+        "pose_refine": {
+          "value": false
+        },
+        "seed": {
+          "value": 0
+        }
+      }
+    },
+    "n_final": {
+      "type": "graft.mesh3d@1.0/PreviewSplat",
+      "title": "Polished splat",
+      "inputs": {
+        "splat": {
+          "from": "n_finetune:splat"
+        }
+      }
+    },
+    "n_save_final": {
+      "type": "graft.mesh3d@1.0/SaveSplat",
+      "title": "Save polished splat",
+      "inputs": {
+        "splat": {
+          "from": "n_finetune:splat"
+        },
+        "filename_prefix": {
+          "value": "h3splat/polished"
+        },
+        "format": {
+          "value": "ply"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    },
+    "n_final_views": {
+      "type": "graft.core@1.0/PreviewImage",
+      "title": "Polished splat from six sides at five heights",
+      "inputs": {
+        "images": {
+          "from": "n_finetune:views"
+        }
+      }
+    },
+    "n_final_turn": {
+      "type": "graft.mesh3d@1.0/RenderSplat",
+      "title": "Turn around the polished splat",
+      "inputs": {
+        "splat": {
+          "from": "n_finetune:splat"
+        },
+        "frames": {
+          "value": 120
+        },
+        "width": {
+          "value": 720
+        },
+        "height": {
+          "value": 1080
+        },
+        "yaw": {
+          "value": 0
+        },
+        "pitch": {
+          "value": 10
+        },
+        "turn": {
+          "value": 360
+        },
+        "fov": {
+          "value": 35
+        },
+        "zoom": {
+          "value": 1
+        },
+        "background": {
+          "value": "#9a9a9a"
+        },
+        "fps": {
+          "value": 30
+        }
+      }
+    },
+    "n_save_final_turn": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save turn",
+      "inputs": {
+        "video": {
+          "from": "n_final_turn:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "h3splat/polished-turn"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "splat",
+        "type": "File<model/x-gaussian-splat>",
+        "label": "Base splat",
+        "group": "Input",
+        "bind": [
+          "n_splat:file"
+        ],
+        "widget": {
+          "file": {}
+        }
+      },
+      {
+        "name": "cameras",
+        "type": "File<application/vnd.graft.cameras+safetensors>",
+        "label": "Its cameras",
+        "group": "Input",
+        "bind": [
+          "n_cameras:file"
+        ],
+        "widget": {
+          "file": {}
+        }
+      },
+      {
+        "name": "picture",
+        "type": "File<image/*>",
+        "label": "Clean opening picture",
+        "group": "Input",
+        "bind": [
+          "n_clean:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "finetune_steps",
+        "type": "Int",
+        "label": "Fine-tune steps",
+        "group": "Settings",
+        "bind": [
+          "n_finetune:steps"
+        ],
+        "default": 3000,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1000,
+          "max": 60000,
+          "step": 1000
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "splat",
+        "from": "n_save_final:file",
+        "label": "Polished splat"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            1125,
+            0
+          ],
+          "width": 300
+        },
+        "n_ref2va": {
+          "pos": [
+            1125,
+            434
+          ],
+          "width": 300
+        },
+        "n_vae": {
+          "pos": [
+            1125,
+            807
+          ],
+          "width": 300
+        },
+        "n_avae": {
+          "pos": [
+            1125,
+            1241
+          ],
+          "width": 300
+        },
+        "n_dmad": {
+          "pos": [
+            1500,
+            0
+          ],
+          "width": 300
+        },
+        "n_upscaler": {
+          "pos": [
+            1500,
+            672
+          ],
+          "width": 300
+        },
+        "n_splat": {
+          "pos": [
+            1125,
+            1975
+          ],
+          "width": 300
+        },
+        "n_cameras": {
+          "pos": [
+            1125,
+            2402
+          ],
+          "width": 300
+        },
+        "n_face": {
+          "pos": [
+            0,
+            1975
+          ],
+          "width": 300
+        },
+        "n_grid": {
+          "pos": [
+            375,
+            1975
+          ],
+          "width": 300
+        },
+        "n_sheet": {
+          "pos": [
+            750,
+            1975
+          ],
+          "width": 300
+        },
+        "n_clean": {
+          "pos": [
+            0,
+            3129
+          ],
+          "width": 300
+        },
+        "n_clean_09mp": {
+          "pos": [
+            375,
+            3917
+          ],
+          "width": 300
+        },
+        "n_size_09mp": {
+          "pos": [
+            750,
+            3917
+          ],
+          "width": 300
+        },
+        "n_clean_2mp": {
+          "pos": [
+            1125,
+            3917
+          ],
+          "width": 300
+        },
+        "n_size_2mp_hires": {
+          "pos": [
+            1500,
+            3917
+          ],
+          "width": 300
+        },
+        "n_rings": {
+          "pos": [
+            1500,
+            4452
+          ],
+          "width": 300
+        },
+        "n_p1_latent": {
+          "pos": [
+            1125,
+            5809
+          ],
+          "width": 300
+        },
+        "n_p1_r1": {
+          "pos": [
+            375,
+            5809
+          ],
+          "width": 300
+        },
+        "n_p1_r2": {
+          "pos": [
+            750,
+            5809
+          ],
+          "width": 300
+        },
+        "n_p1_r3": {
+          "pos": [
+            1125,
+            6420
+          ],
+          "width": 300
+        },
+        "n_p1_cond": {
+          "pos": [
+            1500,
+            5809
+          ],
+          "width": 300
+        },
+        "n_p1_relay": {
+          "pos": [
+            1875,
+            5809
+          ],
+          "width": 300
+        },
+        "n_p1_split": {
+          "pos": [
+            2250,
+            5809
+          ],
+          "width": 300
+        },
+        "n_p1_decode": {
+          "pos": [
+            2625,
+            5809
+          ],
+          "width": 300
+        },
+        "n_p1_video": {
+          "pos": [
+            3000,
+            5809
+          ],
+          "width": 300
+        },
+        "n_save_p1": {
+          "pos": [
+            3375,
+            5809
+          ],
+          "width": 300
+        },
+        "n_p1_small": {
+          "pos": [
+            3000,
+            6305
+          ],
+          "width": 300
+        },
+        "n_p2_latent": {
+          "pos": [
+            1125,
+            8159
+          ],
+          "width": 300
+        },
+        "n_p2_r1": {
+          "pos": [
+            375,
+            8159
+          ],
+          "width": 300
+        },
+        "n_p2_r2": {
+          "pos": [
+            750,
+            8159
+          ],
+          "width": 300
+        },
+        "n_p2_r3": {
+          "pos": [
+            1125,
+            8770
+          ],
+          "width": 300
+        },
+        "n_p2_cond": {
+          "pos": [
+            1500,
+            8159
+          ],
+          "width": 300
+        },
+        "n_p2_relay": {
+          "pos": [
+            1875,
+            8159
+          ],
+          "width": 300
+        },
+        "n_p2_split": {
+          "pos": [
+            2250,
+            8159
+          ],
+          "width": 300
+        },
+        "n_p2_decode": {
+          "pos": [
+            2625,
+            8159
+          ],
+          "width": 300
+        },
+        "n_p2_video": {
+          "pos": [
+            3000,
+            8159
+          ],
+          "width": 300
+        },
+        "n_save_p2": {
+          "pos": [
+            3375,
+            8159
+          ],
+          "width": 300
+        },
+        "n_p2_small": {
+          "pos": [
+            3000,
+            8655
+          ],
+          "width": 300
+        },
+        "n_p3_latent": {
+          "pos": [
+            1125,
+            10509
+          ],
+          "width": 300
+        },
+        "n_p3_r1": {
+          "pos": [
+            375,
+            10509
+          ],
+          "width": 300
+        },
+        "n_p3_r2": {
+          "pos": [
+            750,
+            10509
+          ],
+          "width": 300
+        },
+        "n_p3_r3": {
+          "pos": [
+            1125,
+            11120
+          ],
+          "width": 300
+        },
+        "n_p3_cond": {
+          "pos": [
+            1500,
+            10509
+          ],
+          "width": 300
+        },
+        "n_p3_relay": {
+          "pos": [
+            1875,
+            10509
+          ],
+          "width": 300
+        },
+        "n_p3_split": {
+          "pos": [
+            2250,
+            10509
+          ],
+          "width": 300
+        },
+        "n_p3_decode": {
+          "pos": [
+            2625,
+            10509
+          ],
+          "width": 300
+        },
+        "n_p3_video": {
+          "pos": [
+            3000,
+            10509
+          ],
+          "width": 300
+        },
+        "n_save_p3": {
+          "pos": [
+            3375,
+            10509
+          ],
+          "width": 300
+        },
+        "n_p3_small": {
+          "pos": [
+            3000,
+            11005
+          ],
+          "width": 300
+        },
+        "n_p4_latent": {
+          "pos": [
+            1125,
+            12859
+          ],
+          "width": 300
+        },
+        "n_p4_r1": {
+          "pos": [
+            375,
+            12859
+          ],
+          "width": 300
+        },
+        "n_p4_r2": {
+          "pos": [
+            750,
+            12859
+          ],
+          "width": 300
+        },
+        "n_p4_r3": {
+          "pos": [
+            1125,
+            13470
+          ],
+          "width": 300
+        },
+        "n_p4_cond": {
+          "pos": [
+            1500,
+            12859
+          ],
+          "width": 300
+        },
+        "n_p4_relay": {
+          "pos": [
+            1875,
+            12859
+          ],
+          "width": 300
+        },
+        "n_p4_split": {
+          "pos": [
+            2250,
+            12859
+          ],
+          "width": 300
+        },
+        "n_p4_decode": {
+          "pos": [
+            2625,
+            12859
+          ],
+          "width": 300
+        },
+        "n_p4_video": {
+          "pos": [
+            3000,
+            12859
+          ],
+          "width": 300
+        },
+        "n_save_p4": {
+          "pos": [
+            3375,
+            12859
+          ],
+          "width": 300
+        },
+        "n_p4_small": {
+          "pos": [
+            3000,
+            13355
+          ],
+          "width": 300
+        },
+        "n_p5_latent": {
+          "pos": [
+            1125,
+            15209
+          ],
+          "width": 300
+        },
+        "n_p5_r1": {
+          "pos": [
+            375,
+            15209
+          ],
+          "width": 300
+        },
+        "n_p5_r2": {
+          "pos": [
+            750,
+            15209
+          ],
+          "width": 300
+        },
+        "n_p5_r3": {
+          "pos": [
+            1125,
+            15820
+          ],
+          "width": 300
+        },
+        "n_p5_cond": {
+          "pos": [
+            1500,
+            15209
+          ],
+          "width": 300
+        },
+        "n_p5_relay": {
+          "pos": [
+            1875,
+            15209
+          ],
+          "width": 300
+        },
+        "n_p5_split": {
+          "pos": [
+            2250,
+            15209
+          ],
+          "width": 300
+        },
+        "n_p5_decode": {
+          "pos": [
+            2625,
+            15209
+          ],
+          "width": 300
+        },
+        "n_p5_video": {
+          "pos": [
+            3000,
+            15209
+          ],
+          "width": 300
+        },
+        "n_save_p5": {
+          "pos": [
+            3375,
+            15209
+          ],
+          "width": 300
+        },
+        "n_p5_small": {
+          "pos": [
+            3000,
+            15705
+          ],
+          "width": 300
+        },
+        "n_polished": {
+          "pos": [
+            3375,
+            17559
+          ],
+          "width": 300
+        },
+        "n_polished_matte": {
+          "pos": [
+            3750,
+            17559
+          ],
+          "width": 300
+        },
+        "n_finetune": {
+          "pos": [
+            4125,
+            17559
+          ],
+          "width": 300
+        },
+        "n_final": {
+          "pos": [
+            4500,
+            17559
+          ],
+          "width": 300
+        },
+        "n_save_final": {
+          "pos": [
+            4500,
+            17932
+          ],
+          "width": 300
+        },
+        "n_final_views": {
+          "pos": [
+            4500,
+            18550
+          ],
+          "width": 300
+        },
+        "n_final_turn": {
+          "pos": [
+            4500,
+            18984
+          ],
+          "width": 300
+        },
+        "n_save_final_turn": {
+          "pos": [
+            4875,
+            17559
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

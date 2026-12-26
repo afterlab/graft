@@ -129,6 +129,31 @@ pub struct Edited {
     pub fitting: Vec<Fitting>,
 }
 
+/// What `tidy_workflow` did.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Tidied {
+    pub doc: DocId,
+    pub revision: Revision,
+    /// How many nodes changed place.
+    pub moved: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stages: Vec<graft_core::graph::arrange::Laid>,
+    /// Asked to move but locked: they stayed where they were.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub locked: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub locked_frames: Vec<String>,
+    /// The tab's new name: the title of a workflow with no file, set in the same step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// A saved workflow's file under its new name (not in Undo).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub renamed: Option<std::path::PathBuf>,
+    /// Why the file was not renamed: the user said no.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_renamed: Option<String>,
+}
+
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Selected {
     pub selection: Selection,
@@ -397,6 +422,7 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("open_template", schema::<Opened>()),
         ("get_graph", schema::<GraphAnswer>()),
         ("edit_graph", schema::<Edited>()),
+        ("tidy_workflow", schema::<Tidied>()),
         ("set_selection", schema::<Selected>()),
         ("validate_graph", schema::<Validated>()),
         ("save_graph", schema::<Saved>()),

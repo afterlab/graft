@@ -26,7 +26,9 @@ their LoRAs use): `video_patch_proj`, `condition_proj`, `token_refiner.blocks.N`
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
@@ -37,6 +39,7 @@ from torch import nn
 from graft_core import patches
 from graft_core.components.attention import attention
 from graft_core.families.minimax_dit import adaln
+from graft_core.seamless import wrap
 
 PATCH_NAME = "minimax_dit"
 IMAGE_TAG, TEXT_TAG, AUDIO_TAG = 0, 1, 2
@@ -101,10 +104,21 @@ def config_from(shapes: dict[str, tuple[int, ...]]) -> NetConfig:
 # itself sees every row. The length alone decides, never the free memory, so a result does not depend on the card: in pieces it differs by rounding.
 LONG_ROWS = 102400
 PIECE_ROWS = 16384
+_ANY_LENGTH: ContextVar[bool] = ContextVar("minimax_dit_pieces", default=False)
+
+
+@contextmanager
+def in_pieces(on: bool = True) -> Iterator[None]:
+    """Sequences of any length go through the wide layers in pieces (relay hires: 77,000 rows with a LoRA beside the layers)."""
+    token = _ANY_LENGTH.set(on)
+    try:
+        yield
+    finally:
+        _ANY_LENGTH.reset(token)
 
 
 def pieces(rows: int) -> list[tuple[int, int]]:
-    return [(0, rows)] if rows <= LONG_ROWS else [(a, min(a + PIECE_ROWS, rows)) for a in range(0, rows, PIECE_ROWS)]
+    return [(0, rows)] if rows <= (PIECE_ROWS if _ANY_LENGTH.get() else LONG_ROWS) else [(a, min(a + PIECE_ROWS, rows)) for a in range(0, rows, PIECE_ROWS)]
 
 
 def by_rows(fn: Callable[..., tuple[torch.Tensor, ...]], rows: int) -> tuple[torch.Tensor, ...]:
@@ -152,6 +166,14 @@ def apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.T
     return torch.cat((rot * c + torch.cat((-x2, x1), dim=-1) * s, rest), dim=-1)
 
 
+@dataclass(frozen=True)
+class Seamless:
+    """A picture that tiles: where it lies in the packed sequence, and the distance of two of its rows on the rotary clock."""
+
+    grids: wrap.Grids
+    step: float
+
+
 class Attention(nn.Module):
     def __init__(self, hidden: int, heads: int, head_dim: int, eps: float):
         super().__init__()
@@ -169,8 +191,12 @@ class Attention(nn.Module):
             q, k = apply_rope(q, *rope), apply_rope(k, *rope)
         return q, k, v
 
-    def forward(self, x: torch.Tensor, rope: tuple[torch.Tensor, torch.Tensor] | None) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, rope: tuple[Any, ...] | None) -> torch.Tensor:
+        """`rope`: (cos, sin), None, or what `wrap.attend` takes for a picture that tiles."""
         rows = x.shape[1]
+        if rope is not None and len(rope) == 3:
+            out = wrap.attend(*self._qkv(x, None), *rope, apply_rope).flatten(2, 3)
+            return by_rows(lambda a, b: (self.out_proj(out[:, a:b]),), rows)[0]
         q, k, v = by_rows(lambda a, b: self._qkv(x[:, a:b], None if rope is None else tuple(r[a:b] for r in rope)), rows)
         out = attention(q, k, v, layout="bshd").flatten(2, 3).type_as(q)
         del q, k, v
@@ -295,13 +321,13 @@ class MiniMaxDiT(nn.Module):
 
     def forward(self, rows: torch.Tensor, text: torch.Tensor, timesteps: torch.Tensor, timestep_index: torch.Tensor, tags: torch.Tensor,
                 positions: torch.Tensor, *, out_rows: int, head: int = 0, patch_ctx: patches.PatchContext | None = None,
-                audio: torch.Tensor | None = None, condition_rows: int = 0) -> Any:
+                audio: torch.Tensor | None = None, condition_rows: int = 0, seamless: Seamless | None = None) -> Any:
         """`rows` [B, N, patch_dim] latent rows (references / conditioning first, generated last), `text` [B, L, text_dim];
         the packed sequence is [text | rows] (S = L + N), or with `audio` [B, A, audio_dim] (H3) [text | the first
         `condition_rows` rows | audio | the other rows] (S = L + N + A). `timesteps` [T] the distinct t = 1 - sigma
         values, `timestep_index` and `tags` [S] per row, `positions` [S, 3], all in that packed order. Returns the
         data-ward velocity of the last `out_rows` rows, float32 [B, out_rows, patch_dim] (x0 = x + sigma * v); with
-        `audio` the pair (that, the audio rows' velocity float32 [B, A, audio_dim])."""
+        `audio` the pair (that, the audio rows' velocity float32 [B, A, audio_dim]). `seamless`: the picture tiles."""
         length = text.shape[1]
         dev = rows.device
         dtype = self.compute_dtype
@@ -327,7 +353,14 @@ class MiniMaxDiT(nn.Module):
         pctx = patch_ctx or patches.PatchContext()
         pctx.extras.update(text_tokens=length, image_rows=int(rows.shape[1]), audio_rows=n_audio)
         x = patches.point(f"{PATCH_NAME}.pre_blocks", x, pctx)
-        x = patches.run_blocks(PATCH_NAME, x, pctx, self.blocks, lambda block, h, _i: block(h, features, index, rope))
+
+        def rope_of(i: int) -> tuple[Any, ...]:
+            if seamless is None:
+                return rope
+            return rope, seamless.grids.rest(dev), [(rows_, self.rope(positions.to(dev) + F.pad(move * seamless.step, (1, 0))))
+                                                    for rows_, move in seamless.grids.blocks(i, dev)]
+
+        x = patches.run_blocks(PATCH_NAME, x, pctx, self.blocks, lambda block, h, i: block(h, features, index, rope_of(i)))
         shift, scale = adaln.final_params(self.final_layer.adaln_proj, features)
         steps = timestep_index.to(dev)
 

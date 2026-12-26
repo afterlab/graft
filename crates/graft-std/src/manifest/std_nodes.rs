@@ -187,6 +187,36 @@ pub(super) fn nodes() -> Vec<Value> {
             ],
             vec![output("text", "String")],
         ),
+        {
+            let mut n = node(
+                "SvgToPng",
+                "SVG to PNG",
+                "image/io",
+                "Draws an SVG file into a PNG picture for the picture nodes. Width and height 0 take the drawing's size; give one and the other keeps its shape; give both and the drawing is centred in the picture. The background fills what the drawing leaves; empty keeps it transparent. Scripts are not run and nothing outside the file is loaded.",
+                "std.svg_to_png",
+                vec![
+                    with(
+                        input("file", "File<image/svg+xml>"),
+                        json!({"widget": {"file": {"extensions": [".svg"]}}}),
+                    ),
+                    with(
+                        input("width", "Int"),
+                        json!({"default": 0, "constraints": {"min": 0, "max": 16384}, "widget": {"number": {}}}),
+                    ),
+                    with(
+                        input("height", "Int"),
+                        json!({"default": 0, "constraints": {"min": 0, "max": 16384}, "widget": {"number": {}}}),
+                    ),
+                    with(
+                        input("background", "String"),
+                        json!({"default": "", "description": "#RRGGBB or #RRGGBBAA; empty keeps it transparent."}),
+                    ),
+                ],
+                vec![output("image", "File<image/png>")],
+            );
+            n["pure"] = json!(false);
+            n
+        },
         node(
             "Wildcard",
             "Wildcard",

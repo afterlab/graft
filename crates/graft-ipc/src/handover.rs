@@ -91,8 +91,8 @@ pub(crate) async fn request_at(
     loop {
         // Not there, refused, reset, closed without a word, no token: all of it happens while an engine ends.
         let problem = match handshake_at(endpoint, data_dir, client, None).await {
-            Ok(Some((_, false))) => return Ok(Takeover::AppRunning),
-            Ok(Some((stream, true))) => {
+            Ok(Some((_, false, _))) => return Ok(Takeover::AppRunning),
+            Ok(Some((stream, true, _))) => {
                 let mut tx = &*stream;
                 match write_frame_async(&mut tx, &ClientMsg::Handover).await {
                     Ok(()) => return handed_over(&stream, data_dir, wait).await,

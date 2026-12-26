@@ -35,28 +35,9 @@ fn is_blank(editor: &Editor) -> bool {
     editor.path().is_none() && !editor.is_dirty() && editor.doc().nodes.is_empty()
 }
 
-/// Why `name` cannot name a file or a folder, on any of the systems a workflow may be opened on.
-pub(crate) fn name_problem(name: &str) -> Option<String> {
-    if name.is_empty() {
-        return Some("It needs a name.".into());
-    }
-    let bad = name
-        .chars()
-        .find(|c| c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'));
-    if let Some(c) = bad {
-        return Some(format!("A file name cannot hold “{}”.", c.escape_default()));
-    }
-    (name.starts_with('.') || name.ends_with('.'))
-        .then(|| "A name cannot start or end with a dot.".into())
-}
-
-/// The path of workflow file `old` under another name, with the ending it has.
-pub(crate) fn renamed(old: &Path, name: &str) -> PathBuf {
-    let file = old.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let stem = docfile::stem(old).unwrap_or_default();
-    let ending = file.get(stem.len()..).unwrap_or(docfile::SUFFIX);
-    old.with_file_name(format!("{name}{ending}"))
-}
+/// Why a name cannot name a file or a folder, and the path of a workflow file under another name: the same rules
+/// for the tab's Rename, the Workflows panel and the assistant's `tidy_workflow`.
+pub(crate) use graft_types::docfile::{name_problem, renamed};
 
 /// The first of "Poster copy", "Poster copy 2", "Poster copy 3"... that `taken` does not hold.
 pub(crate) fn copy_title(title: &str, taken: &HashSet<String>) -> String {
@@ -446,7 +427,7 @@ impl CanvasView {
             return Err(why);
         }
         if editor.path().as_deref().is_some_and(crate::start::templates::is_shipped) {
-            return Err("A shipped example keeps its file. Duplicate it, then save the copy under your own name.".into());
+            return Err(graft_core::templates::SHIPPED_KEEPS_ITS_FILE.into());
         }
         let Some(old) = editor.path() else {
             let mut meta = editor.doc().meta.clone();
@@ -465,6 +446,40 @@ impl CanvasView {
         cx.emit(CanvasEvent::PathUsed { path: new, title });
         self.changed(cx);
         Ok(())
+    }
+
+    /// An agent's rename of a workflow's file (`tidy_workflow`) comes here when this window holds the workflow, and goes
+    /// as the tab's Rename does; the engine renames it itself only when no window holds it.
+    pub(super) fn take_renames(&self, engine: &std::sync::Arc<graft_core::LocalEngine>, cx: &mut Context<Self>) {
+        type Done = Option<Result<PathBuf, String>>;
+        let (tx, asks) = async_channel::unbounded::<(graft_core::DocId, String, async_channel::Sender<Done>)>();
+        engine.set_renamer(std::sync::Arc::new(move |doc, name| {
+            let tx = tx.clone();
+            Box::pin(async move {
+                let (answer, done) = async_channel::bounded(1);
+                tx.send((doc, name, answer)).await.ok()?;
+                done.recv().await.ok()?
+            })
+        }));
+        cx.spawn(async move |this, cx| {
+            while let Ok((doc, name, answer)) = asks.recv().await {
+                let done = this.update(cx, |c, cx| c.rename_document(&doc, &name, cx));
+                let gone = done.is_err();
+                let _ = answer.send(done.ok().flatten()).await;
+                if gone {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Renames the file of the workflow whose engine document is `doc` as its tab's Rename does, and gives its new
+    /// path; `None` when this window does not hold it.
+    pub fn rename_document(&mut self, doc: &graft_core::DocId, name: &str, cx: &mut Context<Self>) -> Option<Result<PathBuf, String>> {
+        let uid = self.uid_of_doc(doc)?;
+        let done = self.rename_workflow(uid, name, cx);
+        Some(done.and_then(|()| self.editor_of(uid).and_then(Editor::path).ok_or_else(|| "The workflow has no file.".to_owned())))
     }
 
     /// A copy of workflow `uid` as it is now, unsaved changes included, in a tab of its own beside it. It is in

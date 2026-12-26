@@ -194,6 +194,24 @@ fn each_step_is_one_message_and_only_the_newest_has_the_workflow() {
 }
 
 #[test]
+fn a_step_of_another_program_is_never_a_call_of_the_models() {
+    let own = Part::Tool(ToolUse {
+        name: "own_tool".into(),
+        title: "node_repl · js".into(),
+        arguments: json!({"code": "1 + 1"}),
+        result: "2".into(),
+        ..ToolUse::default()
+    });
+    let text = |t: &str| Part::Text { text: t.into() };
+    let turn = said("one", vec![text("Two."), own, text(" Done.")]);
+    let m = messages(&chat(vec![turn]), None, 0, 10_000);
+    let roles: Vec<&str> = m.list.iter().map(|m| m["role"].as_str().unwrap()).collect();
+    assert_eq!(roles, ["system", "user", "assistant"]);
+    assert_eq!(m.list[2]["text"], "Two. Done.");
+    assert_eq!(m.list[2]["calls"], json!([]));
+}
+
+#[test]
 fn a_long_chat_loses_its_oldest_turns_and_stays_put_then() {
     let long = "word ".repeat(600);
     let turns = |n: usize| {

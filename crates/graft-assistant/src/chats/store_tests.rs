@@ -113,6 +113,38 @@ fn a_damaged_or_newer_file_is_left_alone_and_hides_nothing() {
     assert!(chats.load("../../config").is_err());
 }
 
+/// A chat with steps of a program's own tools, as v0.1.3 wrote it: their arguments are null.
+pub(crate) const V013_OWN_STEPS: &str = concat!(
+    r#"{"version":1,"id":"ID","graph":"g","workflow":"w","title":"ran","created":"2026-12-21T10:00:00Z","updated":"2026-12-21T10:00:00Z"}"#,
+    "\n",
+    r#"{"entry":"turn","id":"t","draft":{"text":"ran","pictures":[],"nodes":[]},"model":"Codex","parts":["#,
+    r#"{"part":"tool","name":"own_tool","title":"node_repl: js","step":0,"arguments":null,"state":"done","result":"","pictures":[],"jobs":[],"seconds":1.0},"#,
+    r#"{"part":"tool","name":"own_command","title":"ls -la","step":0,"arguments":null,"state":"done","result":"a","pictures":[],"jobs":[],"seconds":1.0}"#,
+    r#"],"end":{"end":"answered"},"changes":0,"tokens":0,"writing_seconds":0.0}"#,
+    "\n"
+);
+
+#[test]
+fn a_v013_chat_with_steps_of_a_programs_own_tools_opens() {
+    let (dir, chats) = store("v013-own");
+    let id = uuid::Uuid::now_v7().to_string();
+    let folder = dir.0.join("assistant/chats");
+    std::fs::create_dir_all(&folder).unwrap();
+    let text = V013_OWN_STEPS.replace("ID", &id);
+    std::fs::write(folder.join(format!("{id}.jsonl")), &text).unwrap();
+    let chat = chats.load(&id).unwrap();
+    let turn = chat.turns().next().unwrap();
+    let titles: Vec<&str> = turn
+        .parts
+        .iter()
+        .filter_map(|p| match p {
+            Part::Tool(u) if u.arguments.is_null() => Some(u.title.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(titles, ["node_repl: js", "ls -la"]);
+}
+
 #[test]
 fn a_long_first_message_names_the_chat_by_its_first_words() {
     let long =

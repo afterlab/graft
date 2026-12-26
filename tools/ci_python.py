@@ -2,7 +2,9 @@
 
     python tools/ci_python.py requirements   third-party requirements of every pack, sample plugin and the worker, one per line,
                                              without torch (installed from the CPU index first) and without Graft's own packages;
-                                             the GPU builds of onnxruntime become the CPU one and bitsandbytes is left out
+                                             the GPU builds of onnxruntime become the CPU one and bitsandbytes is left out. A pack
+                                             with an environment of its own (graft-sand3d: bpy) is left out: CI builds that one
+                                             from its own lock
     python tools/ci_python.py torch          the versions of torch and torchvision that Graft's lock installs, for the CPU index
     python tools/ci_python.py pythonpath     the source folders of the SDK, the worker, the packs and the samples, as a PYTHONPATH
     python tools/ci_python.py plugins        the pack folders, as GRAFT_PLUGIN_DIRS
@@ -33,9 +35,15 @@ def dependencies(folder: Path) -> list[str]:
     return tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))["project"].get("dependencies", [])
 
 
+def own_environment(folder: Path) -> bool:
+    """A pack that is not in the shared torch environment (`[tool.graft].environment.group`), as graft.sand3d with bpy."""
+    tool = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8")).get("tool", {}).get("graft", {})
+    return tool.get("environment", {}).get("group", "torch") != "torch"
+
+
 def requirements() -> list[str]:
     out: list[str] = []
-    for folder in [WORKER, *PACKS, *SAMPLES]:
+    for folder in [WORKER, *(p for p in PACKS if not own_environment(p)), *SAMPLES]:
         for line in dependencies(folder):
             name = NAME.match(line).group(0).lower().replace("_", "-")  # type: ignore[union-attr]
             if name in TORCH or name.startswith("graft-"):

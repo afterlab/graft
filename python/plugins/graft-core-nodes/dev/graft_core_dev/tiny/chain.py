@@ -65,8 +65,20 @@ def _tensors(value: Any) -> list[tuple[str, torch.Tensor]]:
     return []
 
 
+def _files_by_content(value: Any) -> Any:
+    """A file a node made as its mime, meta and bytes: its path is a new temporary one every run."""
+    if isinstance(value, g.FileValue) or type(value).__name__ == "ValueReprFile":  # made in-process, or as the worker hands it on
+        path = Path(value.path)
+        data = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+        return {"mime": getattr(value, "mime", None), "meta": value.meta, "sha256": data}
+    if isinstance(value, (list, tuple)):
+        return [_files_by_content(v) for v in value]
+    return value
+
+
 def content_hash(value: Any) -> str:
-    """sha256 over the value's tensors (dtype, shape and bytes), else over its JSON form; model handles hash their key."""
+    """sha256 over the value's tensors (dtype, shape and bytes), else over its JSON form (files by their bytes); model handles hash
+    their key."""
     h = hashlib.sha256()
     tensors = _tensors(value)
     if tensors:
@@ -77,7 +89,7 @@ def content_hash(value: Any) -> str:
     elif isinstance(value, g.ModelHandle):
         h.update(value.key.encode())
     else:
-        h.update(json.dumps(value, sort_keys=True, default=str).encode())
+        h.update(json.dumps(_files_by_content(value), sort_keys=True, default=str).encode())
     return h.hexdigest()[:16]
 
 

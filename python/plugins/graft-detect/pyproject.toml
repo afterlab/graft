@@ -1,6 +1,6 @@
 [project]
 name = "graft-detect-nodes"
-version = "0.1.3"
+version = "0.1.4"
 description = "Graft detection nodes: ultralytics bbox/segm detectors and SAM segmentation. Separate plugin to keep the AGPL-3.0 ultralytics dependency explicit."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"

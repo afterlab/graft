@@ -8,6 +8,7 @@ mod math;
 mod preview;
 mod prim;
 mod strings;
+mod svg;
 mod text;
 
 use crate::args::Args;
@@ -53,6 +54,7 @@ const IMPLS: &[(&str, RunFn, Option<WantFn>)] = &[
     ("std.preview_text", preview::preview_text, None),
     ("std.preview_any", preview::preview_any, None),
     ("std.json_value", json::json_value, None),
+    ("std.svg_to_png", svg::svg_to_png, None),
 ];
 
 static TABLE: LazyLock<BTreeMap<&'static str, RustNode>> = LazyLock::new(|| {

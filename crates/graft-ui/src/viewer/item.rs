@@ -91,7 +91,14 @@ pub struct Loaded {
     pub rgba: Arc<RgbaImage>,
 }
 
+/// The mime of the file at `path` by its extension; a `.ply` or `.spz` is a splat only when its header is one (it is read).
 pub fn mime_for(path: &Path) -> &'static str {
+    if crate::media::material::load::is_material(path) {
+        return crate::media::material::MIME;
+    }
+    if let Some(mime) = crate::media::splat::mime_of(path) {
+        return mime;
+    }
     match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
@@ -99,6 +106,7 @@ pub fn mime_for(path: &Path) -> &'static str {
         Some("gif") => "image/gif",
         Some("bmp") => "image/bmp",
         Some("tif" | "tiff") => "image/tiff",
+        Some("svg") => "image/svg+xml",
         Some("wav") => "audio/wav",
         Some("mp3") => "audio/mpeg",
         Some("flac") => "audio/flac",
@@ -125,7 +133,7 @@ pub fn sidecar_of(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// The preview Save Mesh writes beside a mesh: `cup.glb.png`.
+/// The preview Save Mesh writes beside a mesh, and Save splat beside a splat: `cup.glb.png`, `scan.ply.png`.
 fn poster_of(mesh: &Path) -> PathBuf {
     let mut name = mesh.as_os_str().to_owned();
     name.push(".png");
@@ -135,10 +143,16 @@ fn poster_of(mesh: &Path) -> PathBuf {
 /// The texture maps Save Mesh writes beside an OBJ, as `cup_base_color.png`.
 const MESH_MAPS: [&str; 5] = ["base_color", "metallic_roughness", "normal", "occlusion", "emissive"];
 
-/// The files Save Mesh writes beside a mesh: its poster, and the material and the maps of an OBJ. None for other outputs.
+/// Whether files of this mime get a poster beside them (meshes and splats).
+fn has_poster(mime: &str) -> bool {
+    crate::media::mesh::MIMES.contains(&mime) || mime == crate::media::splat::MIME
+}
+
+/// The files Save Mesh writes beside a mesh (its poster, and the material and the maps of an OBJ) and Save splat beside a
+/// splat (its poster). None for other outputs.
 pub fn mesh_files(path: &Path) -> Vec<PathBuf> {
     let mime = mime_for(path);
-    if !crate::media::mesh::MIMES.contains(&mime) {
+    if !has_poster(mime) {
         return Vec::new();
     }
     let mut files = vec![poster_of(path)];
@@ -150,11 +164,23 @@ pub fn mesh_files(path: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// The files that go with an output when it is deleted: what Save Mesh or Save material wrote beside it.
+pub fn output_files(path: &Path) -> Vec<PathBuf> {
+    if crate::media::material::load::is_material(path) {
+        crate::media::material::load::map_files(path)
+    } else {
+        mesh_files(path)
+    }
+}
+
 /// Whether the picture `path` belongs to a mesh beside it, so it is no output of its own.
 fn belongs_to_mesh(path: &Path) -> bool {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let Some(stem) = name.strip_suffix(".png") else { return false };
-    let mesh = |name: &str| crate::media::mesh::MIMES.contains(&mime_for(Path::new(name))) && path.with_file_name(name).exists();
+    let mesh = |name: &str| {
+        let beside = path.with_file_name(name);
+        beside.exists() && has_poster(mime_for(&beside))
+    };
     mesh(stem)
         || MESH_MAPS
             .iter()
@@ -292,10 +318,16 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
         item.has_alpha = rgba.pixels().any(|p| p.0[3] < 255);
         item.thumb = Some(thumbnail(&rgba));
     }
+    if item.media() == super::route::MediaKind::Svg {
+        svg_thumb(&mut item);
+    }
+    if item.media() == super::route::MediaKind::Material {
+        material_thumb(&mut item);
+    }
     if item.media() == super::route::MediaKind::Video {
         video_poster(&mut item);
     }
-    if item.media() == super::route::MediaKind::Mesh {
+    if matches!(item.media(), super::route::MediaKind::Mesh | super::route::MediaKind::Splat) {
         item.thumb = decode_rgba(&poster_of(&item.path)).ok().map(|rgba| thumbnail(&rgba));
     }
     if item.media().readable() {
@@ -306,26 +338,93 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
     item
 }
 
+/// A material's size and thumbnail, the sphere wearing it; it is named with its folder, as they are all
+/// `material.json`.
+fn material_thumb(item: &mut OutputItem) {
+    if let Some(folder) = item.path.parent().and_then(Path::file_name)
+        && item.name == "material.json"
+    {
+        item.name = format!("{}/material.json", folder.to_string_lossy());
+    }
+    let Ok(material) = crate::media::material::load::load(&item.path) else {
+        return;
+    };
+    let base = material.map(crate::media::material::load::Map::BaseColor);
+    item.width = base.map(|t| t.width);
+    item.height = base.map(|t| t.height);
+    item.thumb = Some(render_image(&crate::media::material::still(&material, THUMB_SIDE)));
+}
+
+/// A drawing's size and thumbnail, drawn small. A file that cannot be read keeps neither and says why; one that takes
+/// too much work even this small keeps its size, and the viewer, which may take longer, says the rest.
+fn svg_thumb(item: &mut OutputItem) {
+    let svg = match graft_std::svg::Svg::load(&item.path) {
+        Ok(svg) => svg,
+        Err(e) => {
+            item.problem = Some(e);
+            return;
+        }
+    };
+    item.width = Some(svg.width.round() as u32);
+    item.height = Some(svg.height.round() as u32);
+    let side = SVG_THUMB as f32;
+    let scale = side / svg.width.max(svg.height);
+    let size = ((svg.width * scale).round().max(1.0) as u32, (svg.height * scale).round().max(1.0) as u32);
+    let drawn = match svg.render(size, scale, (0.0, 0.0), graft_std::svg::THUMB_SECONDS) {
+        Ok(drawn) => drawn,
+        Err(e) => {
+            tracing::info!(target: "graft_ui::media", "{} has no thumbnail: {e}", item.name);
+            return;
+        }
+    };
+    let pixels = drawn.pixels().iter().flat_map(|p| {
+        let c = p.demultiply();
+        [c.red(), c.green(), c.blue(), c.alpha()]
+    });
+    if let Some(rgba) = image::RgbaImage::from_raw(size.0, size.1, pixels.collect()) {
+        item.has_alpha = true;
+        item.thumb = Some(thumbnail(&crate::media::still::image::over_checkerboard(&rgba)));
+    }
+}
+
+/// The long side a drawing is drawn at for its thumbnail.
+const SVG_THUMB: u32 = 256;
+
 /// The thumbnail of the file at `path`, or none (a sound, a file that is gone). Call it off the UI thread.
 pub fn thumb_of(path: PathBuf) -> Option<Arc<RenderImage>> {
     load_item(0, path, None).thumb
 }
 
-/// The output files in `dir` (not below it), newest first: every image, clip, sound and mesh, and any other file
-/// that has a sidecar manifest. Sidecars themselves, a mesh's poster and textures, and mask folders are skipped.
+/// The output files in `dir` (not below it, but for a material's folder), newest first: every image, clip, sound and
+/// mesh, and any other file that has a sidecar manifest. Sidecars themselves, a mesh's poster and textures, and mask
+/// folders are skipped.
 pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
     let mut found: Vec<(std::time::SystemTime, PathBuf)> = dirs
         .iter()
         .filter_map(|(dir, ours)| Some((fs::read_dir(dir).ok()?, *ours)))
         .flat_map(|(files, ours)| files.map(move |f| (f, ours)))
         .filter_map(|(f, ours)| Some((f.ok()?, ours)))
-        .filter(|(e, _)| e.file_type().is_ok_and(|t| t.is_file()))
-        .map(|(e, ours)| (e.path(), ours))
+        .filter_map(|(e, ours)| {
+            let kind = e.file_type().ok()?;
+            if kind.is_file() {
+                Some((e.path(), ours))
+            } else {
+                // Save material writes a folder; its `material.json` is the output.
+                let json = e.path().join("material.json");
+                (kind.is_dir() && json.is_file()).then_some((json, ours))
+            }
+        })
         .filter(|(p, ours)| {
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let media = matches!(
                 super::route::MediaKind::for_mime(mime_for(p)),
-                super::route::MediaKind::Image | super::route::MediaKind::Video | super::route::MediaKind::Audio | super::route::MediaKind::Mesh
+                super::route::MediaKind::Image
+                    | super::route::MediaKind::Svg
+                    | super::route::MediaKind::Video
+                    | super::route::MediaKind::Audio
+                    | super::route::MediaKind::Mesh
+                    | super::route::MediaKind::Splat
+                    | super::route::MediaKind::Material
             );
             !name.ends_with(SIDECAR_SUFFIX) && ((media && !ours && !belongs_to_mesh(p)) || sidecar_of(p).exists())
         })
@@ -367,6 +466,68 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A drawing is listed with the pictures, with its size and a thumbnail; a broken one is listed too.
+    #[test]
+    fn a_drawing_is_listed_with_its_size_and_a_thumbnail() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-svg-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("mark.svg"), r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="20" height="20" fill="#f00"/></svg>"##).unwrap();
+        fs::write(dir.join("broken.svg"), "<p>").unwrap();
+        assert_eq!(scan_dirs(&[(dir.clone(), false)]).len(), 2);
+        let item = load_item(1, dir.join("mark.svg"), None);
+        assert_eq!(Group::of(item.media()), Group::Images);
+        assert_eq!((item.width, item.height), (Some(40), Some(20)));
+        assert!(item.thumb.is_some() && item.problem.is_none() && !item.viewable());
+        let broken = load_item(2, dir.join("broken.svg"), None);
+        assert!(broken.thumb.is_none() && broken.problem.is_some());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A drawing made to overflow the stack is listed as one that cannot be drawn: before, one in Outputs ended Graft at
+    /// every start. One that would be drawn for hours is listed at once without a thumbnail; its viewer says why.
+    #[test]
+    fn a_hostile_drawing_is_listed_at_once() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-hostile-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let svg = |body: &str| format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">{body}</svg>"#);
+        let chain: String = (0..20_000)
+            .map(|i| format!(r##"<pattern id="p{i}" width="1" height="1"><rect width="9" height="9" fill="url(#p{})"/></pattern>"##, i + 1))
+            .collect();
+        let blurs = r#"<feGaussianBlur stdDeviation="9"/>"#.repeat(900);
+        let blurred = r##"<rect width="40" height="20" filter="url(#f)"/>"##.repeat(900);
+        for (name, body, says) in [
+            ("chain.svg", chain + r##"<rect width="9" height="9" fill="url(#p0)"/>"##, Some("deep")),
+            ("blurs.svg", format!(r#"<filter id="f">{blurs}</filter>{blurred}"#), None),
+        ] {
+            fs::write(dir.join(name), svg(&body)).unwrap();
+            let began = std::time::Instant::now();
+            let item = load_item(1, dir.join(name), None);
+            assert!(began.elapsed().as_secs() < 10, "{name}");
+            assert!(item.thumb.is_none(), "{name}");
+            match says {
+                Some(says) => assert!(item.problem.is_some_and(|e| e.contains(says)), "{name}"),
+                None => assert_eq!((item.problem, item.width), (None, Some(40))),
+            }
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A saved material's folder is one output, named with its folder, with its size and the sphere as thumbnail;
+    /// its maps are not outputs, and deleting it takes them and the folder.
+    #[test]
+    fn a_material_folder_is_listed_once() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-material-{}", std::process::id()));
+        let json = crate::media::material::load::tests::material(&dir.join("brick_00001"), "opengl", &[("normal", [128, 128, 255])]);
+        assert_eq!(scan_dirs(&[(dir.clone(), false)]), [json.clone()]);
+        let item = load_item(1, json.clone(), None);
+        assert_eq!(item.name, "brick_00001/material.json");
+        assert_eq!(Group::of(item.media()), Group::Images);
+        assert_eq!((item.width, item.height), (Some(4), Some(4)));
+        assert!(item.thumb.is_some() && !item.viewable());
+        assert_eq!(super::output_files(&json).len(), 2);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// A saved mesh is one output with its poster as the thumbnail: neither the poster nor the textures of an OBJ
     /// are listed. A picture of the person's own stays.
     #[test]
@@ -390,6 +551,23 @@ mod tests {
             assert_eq!(Group::of(item.media()), Group::Mesh, "{name} is under 3D");
             assert_eq!(item.thumb.is_some(), poster, "{name}");
         }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A saved splat is one output under 3D with its poster as the thumbnail; a mesh PLY beside it is no output (no sidecar).
+    #[test]
+    fn a_splat_is_listed_once_with_its_poster() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-splat-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("scan.ply"), include_bytes!("../media/splat/fixtures/scene.ply")).unwrap();
+        fs::write(dir.join("bunny.ply"), "ply\nformat binary_little_endian 1.0\nelement vertex 0\nproperty float x\nend_header\n").unwrap();
+        image::RgbImage::new(8, 8).save(dir.join("scan.ply.png")).unwrap();
+        let names: Vec<_> = scan_dirs(&[(dir.clone(), false)]).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, ["scan.ply"]);
+        let item = load_item(1, dir.join("scan.ply"), None);
+        assert_eq!((item.mime.as_str(), Group::of(item.media())), (crate::media::splat::MIME, Group::Mesh));
+        assert!(item.thumb.is_some());
+        assert_eq!(super::mesh_files(&dir.join("scan.ply")), [dir.join("scan.ply.png")]);
         fs::remove_dir_all(&dir).unwrap();
     }
 }

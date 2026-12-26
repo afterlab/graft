@@ -1,0 +1,416 @@
+{
+ "format": "graft.graph",
+ "version": 1,
+ "id": "0194a3d4-1d05-7a51-8e2c-3b7f0c9d2e11",
+ "meta": {
+  "title": "Dust photo to 3D program",
+  "description": "Turns one photo of an object into a 3D program. Dust 9B (Sandflow, weights CC BY-NC 4.0: non-commercial use) writes a Sand3D program, editable Python with named parts and sizes in millimetres; Run Sand3D program builds it confined and the mesh viewer shows it, Save Sand3D model writes the GLB, the OpenUSD layer and the program. The first attempt is greedy (the same program every run); when its program does not run, the Retry node tries again at temperature 0.2, 0.4 and 0.6 (Attempts). The first run sets up the Sand3D environment after a question (it downloads bpy, Blender as a Python module, GPL-3.0); Graft offers the model file when it is missing. The photo: one whole object, centred, on a plain light background, seen from three-quarters above.",
+  "tags": [
+   "dust",
+   "sand3d",
+   "3d",
+   "image to 3d",
+   "program"
+  ]
+ },
+ "requires": {
+  "plugins": {
+   "graft.core": "^0.1",
+   "graft.flow": "^0.1",
+   "graft.sand3d": "^0.1",
+   "graft.std": "^0.1"
+  }
+ },
+ "nodes": {
+  "n_image_a": {
+   "type": "graft.core@1.1/LoadImage",
+   "title": "Photo",
+   "inputs": {
+    "file": {
+     "value": {
+      "path": "input/boot.jpg"
+     }
+    }
+   }
+  },
+  "n_prompt": {
+   "type": "graft.core@1.0/DustPrompt",
+   "title": "Dust prompt",
+   "inputs": {
+    "text": {
+     "value": ""
+    },
+    "form": {
+     "value": "parts"
+    },
+    "joints": {
+     "value": false
+    },
+    "largest_dimension": {
+     "value": 0
+    },
+    "bbox": {
+     "value": ""
+    },
+    "image_a": {
+     "from": "n_image_a:image"
+    },
+    "alpha_a": {
+     "from": "n_image_a:mask"
+    }
+   }
+  },
+  "n_llm": {
+   "type": "graft.core@1.1/LoadLLM",
+   "title": "Dust 9B",
+   "inputs": {
+    "file": {
+     "value": {
+      "name": "*dust-research-v1-9b_int8_convrot*",
+      "kind": "text_encoder"
+     }
+    }
+   }
+  },
+  "n_retry": {
+   "type": "graft.flow@1.0/Retry",
+   "title": "Until the program runs",
+   "inputs": {
+    "max_attempts": {
+     "value": 4
+    },
+    "seed": {
+     "value": {
+      "mode": "fixed",
+      "value": 0
+     }
+    },
+    "llm": {
+     "from": "n_llm:llm"
+    },
+    "prompt": {
+     "from": "n_prompt:prompt"
+    },
+    "views": {
+     "from": "n_prompt:views"
+    }
+   },
+   "props": {
+    "body": "sg_attempt",
+    "on_exhausted": "last"
+   }
+  },
+  "n_run": {
+   "type": "graft.sand3d@1.0/RunSand3DProgram",
+   "title": "Run Sand3D program",
+   "inputs": {
+    "program": {
+     "from": "n_retry:program"
+    },
+    "form": {
+     "value": "auto"
+    }
+   }
+  },
+  "n_save": {
+   "type": "graft.sand3d@1.0/SaveSand3DModel",
+   "title": "Save Sand3D model",
+   "inputs": {
+    "glb": {
+     "from": "n_run:glb"
+    },
+    "usd": {
+     "from": "n_run:usd"
+    },
+    "program": {
+     "from": "n_retry:program"
+    },
+    "filename_prefix": {
+     "value": "dust/photo"
+    }
+   }
+  },
+  "n_attempt": {
+   "type": "graft.std@1.0/PreviewText",
+   "title": "Attempt",
+   "inputs": {
+    "text": {
+     "from": "n_retry:log"
+    }
+   }
+  },
+  "n_log": {
+   "type": "graft.std@1.0/PreviewText",
+   "title": "Built",
+   "inputs": {
+    "text": {
+     "from": "n_run:log"
+    }
+   }
+  }
+ },
+ "subgraphs": {
+  "sg_attempt": {
+   "title": "One attempt: write a program, check that it runs",
+   "inputs": [
+    {
+     "name": "attempt",
+     "type": "Int"
+    },
+    {
+     "name": "seed",
+     "type": "Seed"
+    },
+    {
+     "name": "llm",
+     "type": "Opaque<graft.core.llm>"
+    },
+    {
+     "name": "prompt",
+     "type": "String"
+    },
+    {
+     "name": "views",
+     "type": "List<Image>"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "accept",
+     "type": "Bool",
+     "from": "n_check:runs"
+    },
+    {
+     "name": "program",
+     "type": "String",
+     "from": "n_write:program"
+    },
+    {
+     "name": "log",
+     "type": "String",
+     "from": "n_write:log"
+    },
+    {
+     "name": "check",
+     "type": "String",
+     "from": "n_check:message"
+    }
+   ],
+   "nodes": {
+    "n_write": {
+     "type": "graft.core@1.0/WriteSand3DProgram",
+     "title": "Write Sand3D program",
+     "inputs": {
+      "llm": {
+       "from": "$in:llm"
+      },
+      "prompt": {
+       "from": "$in:prompt"
+      },
+      "views": {
+       "from": "$in:views"
+      },
+      "attempt": {
+       "from": "$in:attempt"
+      },
+      "seed": {
+       "from": "$in:seed"
+      },
+      "max_tokens": {
+       "value": 15000
+      }
+     }
+    },
+    "n_check": {
+     "type": "graft.sand3d@1.0/CheckSand3DProgram",
+     "title": "Does it run?",
+     "inputs": {
+      "program": {
+       "from": "n_write:program"
+      },
+      "form": {
+       "value": "auto"
+      }
+     }
+    }
+   }
+  }
+ },
+ "interface": {
+  "inputs": [
+   {
+    "name": "image",
+    "type": "File<image/*>",
+    "label": "Photo",
+    "group": "Input",
+    "bind": [
+     "n_image_a:file"
+    ],
+    "widget": {
+     "image": {}
+    }
+   },
+   {
+    "name": "form",
+    "type": "String",
+    "label": "Form",
+    "group": "Settings",
+    "bind": [
+     "n_prompt:form"
+    ],
+    "default": "parts",
+    "constraints": {
+     "choices": [
+      "parts",
+      "flat"
+     ]
+    }
+   },
+   {
+    "name": "joints",
+    "type": "Bool",
+    "label": "Joints",
+    "group": "Settings",
+    "bind": [
+     "n_prompt:joints"
+    ],
+    "default": false,
+    "widget": {
+     "toggle": {}
+    }
+   },
+   {
+    "name": "largest_dimension",
+    "type": "Float",
+    "label": "Largest dimension (mm, 0: Dust chooses)",
+    "group": "Settings",
+    "bind": [
+     "n_prompt:largest_dimension"
+    ],
+    "default": 0,
+    "constraints": {
+     "min": 0,
+     "max": 10000000,
+     "step": 1
+    }
+   },
+   {
+    "name": "attempts",
+    "type": "Int",
+    "label": "Attempts",
+    "group": "Settings",
+    "bind": [
+     "n_retry:max_attempts"
+    ],
+    "default": 4,
+    "widget": {
+     "slider": {
+      "log": false
+     }
+    },
+    "constraints": {
+     "min": 1,
+     "max": 8,
+     "step": 1
+    }
+   }
+  ],
+  "outputs": [
+   {
+    "name": "glb",
+    "from": "n_run:glb",
+    "label": "3D model"
+   },
+   {
+    "name": "program",
+    "from": "n_retry:program",
+    "label": "Program"
+   },
+   {
+    "name": "attempts",
+    "from": "n_retry:attempts",
+    "label": "Attempts used"
+   }
+  ]
+ },
+ "layout": {
+  "root": {
+   "nodes": {
+    "n_image_a": {
+     "pos": [
+      0,
+      0
+     ],
+     "width": 300
+    },
+    "n_prompt": {
+     "pos": [
+      375,
+      0
+     ],
+     "width": 340
+    },
+    "n_llm": {
+     "pos": [
+      375,
+      560
+     ],
+     "width": 340
+    },
+    "n_retry": {
+     "pos": [
+      790,
+      0
+     ],
+     "width": 340
+    },
+    "n_run": {
+     "pos": [
+      1205,
+      0
+     ],
+     "width": 340
+    },
+    "n_attempt": {
+     "pos": [
+      1205,
+      420
+     ],
+     "width": 340
+    },
+    "n_save": {
+     "pos": [
+      1620,
+      0
+     ],
+     "width": 300
+    },
+    "n_log": {
+     "pos": [
+      1620,
+      330
+     ],
+     "width": 340
+    }
+   }
+  },
+  "sg_attempt": {
+   "nodes": {
+    "n_write": {
+     "pos": [
+      0,
+      0
+     ],
+     "width": 340
+    },
+    "n_check": {
+     "pos": [
+      415,
+      0
+     ],
+     "width": 340
+    }
+   }
+  }
+ }
+}

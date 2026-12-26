@@ -2,14 +2,12 @@
 one picture per property, so glTF's packed metallic-roughness texture becomes two grey ones.
 
 Vertex colours are written as the common `v x y z r g b` extension; UVs flip to OBJ's bottom-left origin. The mesh is
-written y-up. Returns every written path (the OBJ first).
+written y-up, and a polygon mesh keeps its polygons (quads stay quads). Returns every written path (the OBJ first).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-
-import numpy as np
 
 from graft_3d.mesh.glb import png_bytes
 from graft_3d.mesh.mesh import Mesh
@@ -38,8 +36,8 @@ def write_obj(mesh: Mesh, path: Path) -> list[Path]:
     mtl.write_text("\n".join(mtl_lines) + "\n", encoding="utf-8")
     written.insert(1, mtl)
 
-    v = mesh.vertices.numpy()
-    lines = [f"# {mesh.num_vertices} vertices, {mesh.num_faces} faces", f"mtllib {mtl.name}", f"o {mesh.name}"]
+    v, faces = mesh.vertices.numpy(), mesh.polygon_faces()
+    lines = [f"# {mesh.num_vertices} vertices, {len(faces)} faces", f"mtllib {mtl.name}", f"o {mesh.name}"]
     if mesh.colors is not None:
         c = mesh.colors.clamp(0, 1).numpy()
         lines += [f"v {x:.6f} {y:.6f} {z:.6f} {cr:.4f} {cg:.4f} {cb:.4f}" for (x, y, z), (cr, cg, cb, _a) in zip(v, c)]
@@ -50,14 +48,9 @@ def write_obj(mesh: Mesh, path: Path) -> list[Path]:
     if mesh.normals is not None:
         lines += [f"vn {x:.6f} {y:.6f} {z:.6f}" for x, y, z in mesh.normals.numpy()]
     lines.append(f"usemtl {stem}_material")
-    f = mesh.faces.numpy().astype(np.int64) + 1
-    if mesh.uvs is not None and mesh.normals is not None:
-        lines += [f"f {a}/{a}/{a} {b}/{b}/{b} {c}/{c}/{c}" for a, b, c in f]
-    elif mesh.uvs is not None:
-        lines += [f"f {a}/{a} {b}/{b} {c}/{c}" for a, b, c in f]
-    elif mesh.normals is not None:
-        lines += [f"f {a}//{a} {b}//{b} {c}//{c}" for a, b, c in f]
-    else:
-        lines += [f"f {a} {b} {c}" for a, b, c in f]
+    corner = "{0}/{0}/{0}" if mesh.uvs is not None and mesh.normals is not None else \
+        "{0}/{0}" if mesh.uvs is not None else "{0}//{0}" if mesh.normals is not None else "{0}"
+    corners = [corner.format(i + 1) for i in range(mesh.num_vertices)]
+    lines += ["f " + " ".join(corners[i] for i in f) for f in faces]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return written

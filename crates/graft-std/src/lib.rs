@@ -12,6 +12,7 @@ mod fold;
 mod manifest;
 mod nodes;
 mod rng;
+pub mod svg;
 mod value;
 mod wildcard;
 
@@ -24,6 +25,8 @@ pub use manifest::memory::{FREE_VRAM, UNLOAD_MODEL};
 pub use manifest::pick::PICK;
 /// Entry ids of the publishing nodes the app implements (`graft-publish`): they read variables and the network.
 pub use manifest::publish::{HTTP_REQUEST, OBJECT_UPLOAD, VARIABLE};
+/// Entry id of the Remesh node the engine runs itself (it reads the mesh from its worker, shows progress and stops).
+pub use manifest::remesh::REMESH;
 pub use manifest::{flow_manifest, std_manifest};
 pub use nodes::node;
 pub use value::{HandleId, NodeError, RValue, RunFn, RustCtx, RustNode, WantFn};

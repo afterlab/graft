@@ -605,6 +605,7 @@ const PROPER_NAMES: &[&str] = &[
     "Anima",
     "Animate",
     "Anything",
+    "Apple",
     "Audio",
     "Demucs",
     "Depth",
@@ -618,7 +619,9 @@ const PROPER_NAMES: &[&str] = &[
     "Overtone",
     "Qwen",
     "Redux",
+    "Sharp",
     "Stable",
+    "Tatami",
     "Wan",
 ];
 

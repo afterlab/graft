@@ -16,6 +16,7 @@ Code: `crates/graft-types` (`types.rs`, `value.rs`).
 | `List<T>` | a sequence of separate values (sizes may differ) |
 | `Opaque<pkg.kind>` | plugin value crossing processes only as a tensor bundle |
 | `Opaque<graft.secret>` | a Secret: a variable's name, whose value the app reads from the system keychain only when a request is sent (`docs/variables.md`); fits Secret inputs only (§3). Reserved for Graft's own nodes: a plugin's node would get the name, and `python -m graft check` refuses it |
+| `Opaque<graft.media.material>` | a PBR material: base colour (sRGB), normal (OpenGL or DirectX green, recorded), height, roughness, AO, optional metallic, tiling; saved as a folder of maps with `material.json`, `File<application/vnd.graft.material+json>` ([control-media.md §10](control-media.md)) |
 | `File<mime>` | a file on disk; previewed when a viewer exists, otherwise opened with the system default app |
 | `ModelFile<kind>` | a model file reference by SHA-256 + friendly name (`ModelRef`) |
 | `ModelDir<kind>` | a model folder reference (a Hugging Face or diffusers-style repo: `config.json`, sharded safetensors, tokenizer files, sub-models) by its content hash + friendly name (`ModelRef` with `folder: true`); nodes receive the folder path |
@@ -24,6 +25,23 @@ Code: `crates/graft-types` (`types.rs`, `value.rs`).
 
 **Alpha convention:** there is no RGBA image type. Transparency is an `Image` (straight RGB, not premultiplied) plus a
 `Mask` (alpha, 1 = opaque); RGBA VAEs encode `Image + Mask?` and decode to `Image + Mask`.
+
+**Gaussian splats** (`graft.mesh3d`, since 0.1.4). `Opaque<graft.mesh3d.splat>` holds N 3D Gaussians as 3DGS stores them, all float32:
+`means [N,3]`, `scales [N,3]` (log of the standard deviations), `quats [N,4]` (unit quaternions w x y z), `opacities [N]` (logit),
+`sh0 [N,3]` and `shN [N,K,3]` (spherical harmonics, K = 0, 3, 8 or 15 for degree 0 to 3, colour innermost), and in its metadata the axis
+convention (`opencv`: x right, y down, z forward; `opengl`: x right, y up, z back), the up vector, the antialiasing flag and a name. As
+a file it is `File<model/x-gaussian-splat>`, one mime for both formats: the standard 3DGS binary PLY (INRIA property names, little
+endian, with Graft's `comment graft axes=… up=… antialiased=…` line) and SPZ (OpenGL axes); the format is told by the header. The
+splat viewer takes that mime, and a dropped or opened `.ply` or `.spz` whose header is a splat's (control-media.md §10).
+
+**Cameras** (`graft.core`, since 0.1.4). `Opaque<graft.core.cameras>` holds the pinhole cameras of F frames in one frame of reference,
+float32: `viewmats [F,4,4]` (world to camera, OpenCV axes), `intrinsics [F,3,3]` (pixels of the frames' `width` x `height`), which
+frames were solved (`solved [F]`; the others lie between) and how many frames each video has (`groups`), and optionally the solved
+depth and confidence `[F,h,w]` and seed points `[N,3]` with their colours `[N,3]`. Solve cameras (`graft.control`) makes it; the
+splat nodes of `graft.mesh3d` read and give it. Packs reach it through `graft_core.toolkit.cameras` (provisional). As a file (Save cameras
+and Load cameras, `graft.mesh3d`, since 0.1.4) it is `File<application/vnd.graft.cameras+safetensors>`: a safetensors file with `viewmats`,
+`intrinsics` and `solved` (uint8), and the size, groups and name as JSON in the header entry `cameras`, beside `format` =
+`graft.core.cameras`; the depth, confidence and seed points are not written.
 
 **An Image that is not quite one.** The worker looks at the shape of every `Image` a node returns. One with another number of channels is
 passed on as it is, because workflows with such nodes ran before 0.1.0, and the node gets a warning that names the output; `graft_core.toolkit.images.rgb_of`

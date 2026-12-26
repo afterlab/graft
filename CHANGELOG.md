@@ -5,6 +5,86 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-26
+
+### Added
+
+- **Gaussian splats:** Load, Save, Preview and Render splat nodes for 3DGS PLY and SPZ files, and a splat viewer in node bodies and Outputs
+  (orbit, pan, zoom, up axis, Save as PLY or SPZ) that also opens dropped `.ply` and `.spz` splats ([Gaussian splats](docs/gaussian-splats.md)).
+- **Apple Sharp:** one photo to about 1.2 million 3D Gaussians in metres in one pass, with the focal length read from the photo and the
+  release's camera moves filmed by real distances (3D pack, template "Apple Sharp photo to 3D splat"). The weights are under Apple's Machine
+  Learning Research Model License: research only, not for commercial use.
+- **Apple FLiTo:** one cut-out picture to about 850,000 view-dependent 3D Gaussians, or to a coloured mesh saved as GLB, in one step (3D pack,
+  templates "Apple FLiTo photo to 3D splat" and "Apple FLiTo photo to 3D model"). The same research-only licence as Sharp.
+- **Splat training:** an orbit video of one subject to a 3D Gaussian splat, as the ComfyUI-H3-Splat workflow does: Solve cameras (Depth
+  Anything 3, multi-view) finds every frame's camera and depth, Train splat fits MCMC 3DGS Gaussians, and camera rings, camera guide videos,
+  reference views and Fine-tune splat give the next stage (templates "Splat training from an orbit video" and "Splat training camera guides
+  and reference views"; DA3-LARGE-1.1, Apache-2.0).
+- **H3 Image to Splat:** one picture to a Gaussian splat seen from every side, after tazmannner's workflows (templates for the base, the polish
+  and both in one click). MiniMax H3 Ref2VA takes frame guides, H3-Image edit a fourth picture, Relay hires redraws a take at 2 MP, RelayVSR
+  has a detail setting, and cameras can be saved and loaded. The MiniMax H3 licences leave out some countries. It is slow and has limits, see below.
+- **PBR materials:** the nodes Make material, Split material, Save material, Load material and Preview material, and a material viewer (sphere,
+  plane, cube; turn the object or the light; 1 to 3 times tiling; one map alone; Save maps) for outputs, `material.json` files and node bodies.
+- **Comfy Tatami:** one picture of a surface, or a text, to a PBR material (base colour, normal, height, roughness, AO) with five LoRAs on
+  Qwen-Image-Edit 2509, one step each (core pack, Apache-2.0; the text template draws with MiniMax H3-Image, whose licence has limits). New
+  nodes Image to material (Tatami), Load conditioning, Seamless tiling, Seamless tiling (VAE) and Offset image.
+- **SVG:** outputs and `.svg` files open in an SVG viewer (sharp at every zoom, pan, fit, background, source, Save as SVG or PNG); new nodes
+  Load SVG, SVG from text, Preview SVG, Save SVG and SVG to PNG. Scripts never run and nothing outside a file is loaded. The provisional
+  toolkit module `graft_core.toolkit.svg` is for plugins.
+- **Unlimited-SVG:** a picture (drawing, diagram, chart or photo) redrawn as an editable SVG, shown while it is written (core pack, template
+  "Unlimited-SVG picture to editable SVG", MIT). It reads the release's bf16 folder; GGUF, MLX and fp8 copies are refused.
+- **Sand3D:** Run Sand3D program turns a Sand3D program (Sandflow, Apache-2.0) into a GLB and OpenUSD (`.usda`) with the part tree and joints,
+  in a new pack `graft.sand3d`; Save Sand3D model keeps GLB, USD and program together. The program runs confined (static check, guard and
+  limits; bubblewrap on Linux when installed, a Job Object on Windows). Its environment (bpy 5.2.5, **GPL-3.0**) is built only for workflows
+  that use it, after a question. Template "Sand3D program to 3D model"; three examples from Sandflow's datasets (CC BY 4.0).
+- **Dust:** Sandflow's Dust writes an editable Sand3D program from one photo, four views or a text: Dust prompt lays out the model card's
+  prompt, Write Sand3D program writes it (greedy first, then temperature 0.2 to 0.6), and the templates retry until Check Sand3D program says
+  it runs. See the limits for what was run. The Dust weights are **CC BY-NC 4.0: non-commercial use**.
+- **Remesh (Instant Meshes):** a light mesh of even quads or triangles from any mesh, by vertex count, face count or edge length, with sharp
+  creases, aligned boundaries and the old colours on the new vertices. It runs in Graft itself: no Python, no graphics card, no model file.
+  It saves a GLB and an OBJ with real quads. 3D meshes of the packs keep polygon faces, and Save mesh writes them.
+- **3D viewer display modes:** Textured, Solid, Wireframe, Solid + wireframe, Colours, Normals, Parts (name under the pointer) or a UV checker,
+  from a mode menu or keys 1 to 8 (Z: next). Display has flat shading, back faces shown, culled or tinted, ground grid, axes, bounding box with
+  its size, studio or flat lights and a dark, light or checker background; a stats line counts vertices, triangles, polygons, parts, materials,
+  textures and the size. The choice holds for the next model and the next start.
+- **Chat threads in the Assistant:** a list of chats beside a wide panel (or from the header in a narrow one) to switch, start, rename and
+  delete. Switching or New chat never stops an answer, a message in another chat waits its turn, each chat keeps its draft, and a chat whose
+  workflow is gone opens read-only with "Continue in this workflow". Chats of 0.1.1 to 0.1.3 are listed and go on.
+- **Tidy a workflow:** the Assistant and MCP clients have one tool, `tidy_workflow`: move nodes, lay the graph or a selection out in stages
+  with a frame per named stage, and name the tab, as one Undo. The stages stand side by side from left to right (rows when asked), and each
+  stage reads left to right.
+- **Dockable panels:** every panel tab (Workflows, Templates, Outputs, Models, Assistant, Queue, Log) can be dragged to the left or right
+  sidebar or the bottom panel in any order, or moved with its menu (right click, or the menu key on a header), and Graft remembers where.
+- Graft now offers downloads for 243 models instead of 218.
+
+### Changed
+
+- The 0.1.x freeze has the new nodes, types, tools and downloads added; nothing that 0.1.3 promised changed.
+
+### Fixed
+
+- Steps of Claude Agent's and Codex's own tools are named and open to what they did; a tool of your own MCP server shows as "server · tool"
+  with its arguments and its result or error.
+- Stop (also Ctrl-C and MCP cancel) ends a run that waits for the Python setup question, and the setup plan and question name what will
+  really be downloaded.
+
+### Known limits
+
+- **H3 Image to Splat** takes about 3.5 hours as shipped, an estimate. Its two trainings are set to 3,000 steps where the authors use 30,000;
+  anyone can raise them. In our test of the final training 3,000 and 10,000 steps looked almost the same; the first training was only run
+  with 3,000, and 30,000 was never run. It solves 124 frames where the authors solve 170, and its splat is softer than theirs. It has never
+  run from start to end in one go at full size.
+- **Tatami** draws the corrugation of corrugated metal flatter than the authors' maps show.
+- **Remesh** leaves open edges on meshes that are open inside, as those of TRELLIS.2 are.
+- **Dust:** of the three templates only the text one was run whole with the model, its Retry node included, and its first program ran. The photo
+  and four-view templates were not run whole; their nodes were run one after another. That a later attempt mends a program that does not run
+  has not been seen: with answers cut short on purpose all three attempts were rejected and the run ended with the reason.
+- **SVG:** a drawing whose patterns, masks, clip paths, filters, markers or uses refer to one another more than 512 deep, in a loop or without
+  end, or that would take too much work to draw (about 2 s for a thumbnail, 20 s in the viewer, 2 min for SVG to PNG), is refused with the reason.
+- **Sand3D** programs are not sandboxed on macOS (there is no macOS release).
+- **Licences:** Apple Sharp and FLiTo are for research only, Dust is for non-commercial use, and the MiniMax licences behind H3 Image to Splat
+  leave out the EU, the UK, South Korea and the US.
+
 ## [0.1.3] - 2026-12-22
 
 ### Added
@@ -1034,7 +1114,8 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/afterlab/graft/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/afterlab/graft/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/afterlab/graft/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/afterlab/graft/compare/v0.1.0...v0.1.1

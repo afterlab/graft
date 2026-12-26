@@ -1,4 +1,4 @@
-//! Media for the UI (contract control-media.md §7, §10): ffmpeg discovery, bounded probes and the
+//! Media for the UI (contract control-media.md §7, §9, §10): ffmpeg discovery, bounded probes and the
 //! video player. Decoding runs in child processes and threads, never on the UI thread; frames are
 //! decoded at display size and shown as `RenderImage`s that are released with `drop_image`.
 
@@ -8,12 +8,15 @@ pub mod compare;
 pub mod event;
 pub mod ffmpeg;
 pub mod kind;
+pub mod material;
 pub mod mesh;
 pub mod node;
 pub mod pool;
 pub mod probe;
+pub mod splat;
 pub mod stems;
 pub mod still;
+pub mod svg;
 pub mod video;
 pub(crate) mod widgets;
 pub use widgets::{RowExtra, dock_width};

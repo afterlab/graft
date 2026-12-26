@@ -1,0 +1,368 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194b2c7-3f1a-7a52-8c6e-2d9b4e7f1a30",
+  "meta": {
+    "title": "Splat training from an orbit video",
+    "description": "Trains a 3D Gaussian splat from a video that circles one subject: BiRefNet makes a matte of every frame, Depth Anything 3 (DA3-LARGE-1.1) solves the cameras of the frames in one frame of reference with seed points from their depth, and Train splat fits MCMC Gaussians to the frames (a silhouette loss against the mattes, refined cameras, every 12th frame held out for the PSNR). Preview splat shows the result, Save splat writes a PLY, Check views shows it from six sides at five heights and Render splat films a turn around it. The example video is a turntable of a toy figure of our own; use an orbit of your subject (a generated orbit video works). 30,000 steps take hours on the pure PyTorch rasteriser: 6,000 give a coarse proxy.",
+    "tags": [
+      "splat_training",
+      "3d",
+      "splat",
+      "gaussian splat training",
+      "depth anything 3"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.control": "^0.1",
+      "graft.mesh3d": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_video": {
+      "type": "graft.media@1.1/LoadVideoClip",
+      "title": "Orbit video",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/turntable.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "title": "Frames",
+      "inputs": {
+        "video": {
+          "from": "n_video:video"
+        }
+      }
+    },
+    "n_cut": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "Mattes",
+      "inputs": {
+        "image": {
+          "from": "n_frames:images"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_solve": {
+      "type": "graft.control@1.0/SolveCamerasDA3",
+      "title": "Solve cameras",
+      "inputs": {
+        "frames": {
+          "from": "n_frames:images"
+        },
+        "matte": {
+          "from": "n_cut:mask"
+        },
+        "model": {
+          "value": {
+            "name": "*da3*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
+          }
+        },
+        "max_frames": {
+          "value": 170
+        },
+        "resolution": {
+          "value": 504
+        }
+      }
+    },
+    "n_train": {
+      "type": "graft.mesh3d@1.0/TrainSplat",
+      "title": "Train splat",
+      "inputs": {
+        "cameras": {
+          "from": "n_solve:cameras"
+        },
+        "frames": {
+          "from": "n_solve:frames"
+        },
+        "mattes": {
+          "from": "n_solve:mattes"
+        },
+        "steps": {
+          "value": 30000
+        },
+        "sh_degree": {
+          "value": 1
+        },
+        "cap_max": {
+          "value": 450000
+        },
+        "alpha_weight": {
+          "value": 0.15
+        },
+        "pose_refine": {
+          "value": true
+        },
+        "antialiased": {
+          "value": true
+        },
+        "all_frames": {
+          "value": false
+        },
+        "seed": {
+          "value": 0
+        }
+      }
+    },
+    "n_preview": {
+      "type": "graft.mesh3d@1.0/PreviewSplat",
+      "title": "Preview splat",
+      "inputs": {
+        "splat": {
+          "from": "n_train:splat"
+        }
+      }
+    },
+    "n_save_splat": {
+      "type": "graft.mesh3d@1.0/SaveSplat",
+      "title": "Save splat",
+      "inputs": {
+        "splat": {
+          "from": "n_train:splat"
+        },
+        "filename_prefix": {
+          "value": "splat/trained"
+        },
+        "format": {
+          "value": "ply"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    },
+    "n_views": {
+      "type": "graft.core@1.0/PreviewImage",
+      "title": "Check views",
+      "inputs": {
+        "images": {
+          "from": "n_train:views"
+        }
+      }
+    },
+    "n_render": {
+      "type": "graft.mesh3d@1.0/RenderSplat",
+      "title": "Turn around",
+      "inputs": {
+        "splat": {
+          "from": "n_train:splat"
+        },
+        "frames": {
+          "value": 120
+        },
+        "width": {
+          "value": 720
+        },
+        "height": {
+          "value": 720
+        },
+        "yaw": {
+          "value": 0
+        },
+        "pitch": {
+          "value": 15
+        },
+        "turn": {
+          "value": 360
+        },
+        "fov": {
+          "value": 35
+        },
+        "zoom": {
+          "value": 1
+        },
+        "background": {
+          "value": "#0e1018"
+        },
+        "fps": {
+          "value": 30
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save turn",
+      "inputs": {
+        "video": {
+          "from": "n_render:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "splat/turn"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "video",
+        "type": "File<video/*>",
+        "label": "Orbit video",
+        "group": "Input",
+        "bind": [
+          "n_video:file"
+        ],
+        "widget": {
+          "video": {}
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Training steps",
+        "group": "Settings",
+        "bind": [
+          "n_train:steps"
+        ],
+        "default": 30000,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 100,
+          "max": 60000,
+          "step": 100
+        }
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_video": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_frames": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_cut": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_solve": {
+          "pos": [
+            1125,
+            0
+          ],
+          "width": 300
+        },
+        "n_train": {
+          "pos": [
+            1500,
+            0
+          ],
+          "width": 300
+        },
+        "n_preview": {
+          "pos": [
+            1875,
+            0
+          ],
+          "width": 300
+        },
+        "n_save_splat": {
+          "pos": [
+            1875,
+            600
+          ],
+          "width": 300
+        },
+        "n_views": {
+          "pos": [
+            1875,
+            1200
+          ],
+          "width": 300
+        },
+        "n_render": {
+          "pos": [
+            2250,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            2625,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

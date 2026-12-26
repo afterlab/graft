@@ -12,6 +12,35 @@
     "lookup_loader": {"def": {"name": "str"}, "returns": "Callable[[dict[str, Any]], Any]"},
     "model_folders": {"def": {}, "returns": "tuple[Path, ...]"}
   },
+  "graft_core.toolkit.cameras": {
+    "CAMERAS": {"value": "graft.core.cameras"},
+    "Cameras": {
+      "class": [],
+      "new": {
+        "viewmats": "Any",
+        "intrinsics": "Any",
+        "width": "int",
+        "height": "int",
+        "*": "",
+        "groups": "list[int] | None = None",
+        "solved": "Any = None",
+        "depth": "Any = None",
+        "confidence": "Any = None",
+        "points": "Any = None",
+        "colors": "Any = None",
+        "name": "str = 'cameras'"
+      },
+      "members": {
+        "centres": {"def": {}, "returns": "torch.Tensor"},
+        "count": {"type": "int"},
+        "from_bundle": {"def": {"tensors": "dict[str, Any]", "meta": "dict[str, Any]"}, "returns": "Cameras", "bound": "classmethod"},
+        "group_of": {"def": {}, "returns": "torch.Tensor"},
+        "scaled": {"def": {"width": "int", "height": "int"}, "returns": "torch.Tensor"},
+        "summary": {"def": {}, "returns": "str"},
+        "to_bundle": {"def": {}, "returns": "tuple[dict[str, torch.Tensor], dict[str, Any]]"}
+      }
+    }
+  },
   "graft_core.toolkit.descriptors": {
     "auto_dtype": {
       "def": {
@@ -285,6 +314,11 @@
     },
     "with_hook": {"def": {"descriptor": "dict[str, Any]", "hook_id": "str", "**params": "Any"}, "returns": "dict[str, Any]"},
     "with_inputs": {"def": {"entry": "g.CondEntry", "title": "str", "extras": "dict[str, Any]", "*keys": "str"}, "returns": "g.CondEntry"}
+  },
+  "graft_core.toolkit.svg": {
+    "check_svg": {"def": {"data": "bytes", "what": "str = 'the SVG'"}, "returns": "tuple[float | None, float | None]"},
+    "extract_svg": {"def": {"text": "str"}, "returns": "str | None"},
+    "svg_document": {"def": {"text": "str"}, "returns": "str"}
   },
   "graft_core.toolkit.text": {
     "detect_image_encoder": {"def": {"header": "dict[str, Any]"}, "returns": "ImageEncoderInfo"},

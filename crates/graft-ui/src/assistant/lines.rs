@@ -33,14 +33,15 @@ const VALUE: usize = 32;
 
 pub fn icon(tool: &str) -> Icon {
     match tool {
-        "search_nodes" | "describe_node" => Icon::Search,
-        "get_graph" => Icon::Eye,
-        "edit_graph" => Icon::Edit,
+        "search_nodes" | "describe_node" | "own_search" => Icon::Search,
+        "get_graph" | "own_read" => Icon::Eye,
+        "edit_graph" | "own_change" => Icon::Edit,
         "validate_graph" => Icon::Check,
         "set_selection" => Icon::Frame,
         "list_models" | "download_models" | "prepare_workflow" => Icon::Cube,
         "run" => Icon::Play,
         "open_template" => Icon::Star,
+        "tidy_workflow" => Icon::Grid,
         _ => Icon::Bolt,
     }
 }
@@ -60,12 +61,89 @@ pub fn line(tool: &ToolUse, names: &dyn Titles, again: bool) -> String {
             _ => failed(tool, names),
         };
     }
+    if !tool.title.is_empty() {
+        return own(tool, again);
+    }
     match tool.state {
         ToolState::Writing | ToolState::Running => running(tool, names),
         ToolState::Done => done(tool, names),
         ToolState::Stopped => format!("{}, stopped", running(tool, names)),
         ToolState::Failed if again => format!("{}, trying again", failed(tool, names)),
         ToolState::Failed => failed(tool, names),
+    }
+}
+
+/// The line of a step a program took with a tool of its own: what it worked on, short, and how that went.
+fn own(tool: &ToolUse, again: bool) -> String {
+    let title = tool.title.trim();
+    let first = title.lines().next().unwrap_or_default();
+    let what = match tool.name.as_str() {
+        // "server · tool" is what it is called: never cut.
+        "own_tool" => first.to_owned(),
+        "own_read" => file(first),
+        "own_change" => match title.lines().count() {
+            0 | 1 => file(first),
+            more => format!("{} and {} more", file(first), more - 1),
+        },
+        "own_search" => format!("“{}”", short(first)),
+        _ => short(first),
+    };
+    let (running, done, not) = match tool.name.as_str() {
+        "own_command" => ("Running ", "Ran ", "Could not run "),
+        "own_read" => ("Reading ", "Read ", "Could not read "),
+        "own_change" => ("Changing ", "Changed ", "Could not change "),
+        "own_web" => ("Opening ", "Opened ", "Could not open "),
+        "own_search" => ("Searching for ", "Searched for ", "Could not search for "),
+        _ => ("Running ", "", ""),
+    };
+    let failed = match tool.name.as_str() {
+        "own_tool" => format!("{what} did not work"),
+        _ => format!("{not}{what}"),
+    };
+    match tool.state {
+        ToolState::Writing | ToolState::Running => format!("{running}{what}"),
+        ToolState::Done => format!("{done}{what}"),
+        ToolState::Stopped => format!("{running}{what}, stopped"),
+        ToolState::Failed if again => format!("{failed}, trying again"),
+        ToolState::Failed => failed,
+    }
+}
+
+/// A file by its name and the folder it is in, when the whole path is long.
+fn file(path: &str) -> String {
+    if path.chars().count() <= VALUE {
+        return path.to_owned();
+    }
+    let parts: Vec<&str> = path.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    match parts.as_slice() {
+        [.., folder, name] => format!("…/{folder}/{name}"),
+        _ => short(path),
+    }
+}
+
+/// The rows of a step a program took itself: what it was called with, whole.
+fn own_sent(tool: &ToolUse) -> Vec<(String, String)> {
+    let whole = |v: &Value| match v {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    };
+    match &tool.arguments {
+        Value::Object(args) => args
+            .iter()
+            .map(|(name, v)| (display::words(name), whole(v)))
+            .collect(),
+        Value::Null => {
+            let label = match tool.name.as_str() {
+                "own_command" => "Command",
+                "own_read" | "own_change" => "File",
+                "own_web" => "Address",
+                "own_search" => "Query",
+                // Its title is its name, which the line shows.
+                _ => return Vec::new(),
+            };
+            vec![(label.to_owned(), tool.title.clone())]
+        }
+        other => vec![("Arguments".to_owned(), whole(other))],
     }
 }
 
@@ -89,6 +167,7 @@ fn running(tool: &ToolUse, names: &dyn Titles) -> String {
         "prepare_workflow" => "Looking at what the workflow needs".into(),
         "run" => "Running the workflow".into(),
         "open_template" => "Opening a template".into(),
+        "tidy_workflow" => "Tidying the workflow".into(),
         other => display::words(other),
     }
 }
@@ -128,6 +207,7 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
             Some(title) => format!("Opened {title}"),
             None => "Looked at the templates".into(),
         },
+        "tidy_workflow" => tidied(tool),
         other => display::words(other),
     }
 }
@@ -163,6 +243,7 @@ fn failed(tool: &ToolUse, names: &dyn Titles) -> String {
         "prepare_workflow" => "Could not look at what the workflow needs".into(),
         "run" => "The run did not finish".into(),
         "open_template" => "Found no such template".into(),
+        "tidy_workflow" => "Could not tidy the workflow".into(),
         other => format!("{} did not work", display::words(other)),
     }
 }
@@ -373,6 +454,105 @@ fn quoted(text: &str) -> Option<&str> {
     rest.split_once('"').map(|(inside, _)| inside)
 }
 
+/// The tab's new name in a tidy's answer.
+const RENAMED: &str = "Renamed the tab to ";
+
+/// "Tidied the workflow: 23 nodes in 3 stages", "Renamed the tab to “Poster”", or both in one line.
+fn tidied(tool: &ToolUse) -> String {
+    let mut lines = tool.result.lines().map(|l| l.trim().trim_end_matches('.'));
+    let first = lines.next().unwrap_or_default();
+    let tab = lines
+        .chain(std::iter::once(first))
+        .find_map(|l| l.strip_prefix(RENAMED))
+        .map(|name| format!("“{}”", name.trim_matches('"')));
+    match tab {
+        Some(tab) if first.starts_with(RENAMED) => format!("{RENAMED}{tab}"),
+        Some(tab) => format!("{first}, {}{tab}", lower(RENAMED)),
+        None if first.is_empty() => "Tidied the workflow".into(),
+        None => first.to_owned(),
+    }
+}
+
+/// A tidy's rows: each stage with the titles of its nodes, top to bottom (as laid out once it is done, as asked
+/// before), the moves and the tab's name.
+fn tidy_rows(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
+    let titles = |ids: &mut dyn Iterator<Item = &str>| {
+        ids.filter(|id| !id.is_empty())
+            .map(|id| title(id.trim(), names))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut rows = Vec::new();
+    let laid: Vec<&str> = match tool.state {
+        ToolState::Done => tool
+            .result
+            .lines()
+            .filter_map(|l| l.strip_prefix("- "))
+            .collect(),
+        _ => Vec::new(),
+    };
+    for stage in &laid {
+        let (name, ids) = stage.split_once(": ").unwrap_or((stage, ""));
+        rows.push((name.to_owned(), titles(&mut ids.split(", "))));
+    }
+    let asked = tool.arguments["stages"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    for (i, stage) in asked.iter().enumerate().filter(|_| laid.is_empty()) {
+        let name = match stage["name"].as_str().unwrap_or_default() {
+            "" => format!("Stage {}", i + 1),
+            name => name.to_owned(),
+        };
+        let ids = stage["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
+        rows.push((name, titles(&mut ids.into_iter())));
+    }
+    for m in tool.arguments["moves"].as_array().into_iter().flatten() {
+        let ids = m["ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
+        let point = |v: &Value| {
+            let n = |i: usize| {
+                v[i].as_f64()
+                    .map_or(String::new(), |f| value(&serde_json::json!(f)))
+            };
+            format!("{}, {}", n(0), n(1))
+        };
+        let how = match (m.get("to"), m.get("by")) {
+            (Some(to), _) => format!("to {}", point(to)),
+            (_, Some(by)) => format!("by {}", point(by)),
+            _ => String::new(),
+        };
+        rows.push((
+            "Moved".into(),
+            format!("{} {how}", titles(&mut ids.into_iter()))
+                .trim()
+                .to_owned(),
+        ));
+    }
+    for line in tool
+        .result
+        .lines()
+        .filter(|_| tool.state == ToolState::Done)
+    {
+        if let Some(ids) = line.strip_prefix("Locked, left where they were: ") {
+            rows.push((
+                "Locked".into(),
+                titles(&mut ids.trim_end_matches('.').split(", ")),
+            ));
+        }
+    }
+    if let Some(name) = tool.arguments["name"].as_str() {
+        rows.push(("Tab".into(), name.to_owned()));
+    }
+    rows
+}
+
 /// "Made 2 pictures in 8 s", from the files a run names.
 fn ran(tool: &ToolUse) -> String {
     let made = |line: &str| line.contains(" made \"");
@@ -403,11 +583,17 @@ pub fn seconds(s: f64) -> String {
 
 /// The rows behind a line: what was sent, in words, then what came back.
 pub fn sent(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
+    if !tool.title.is_empty() {
+        return own_sent(tool);
+    }
     if tool.name == "edit_graph" {
         return ops(tool)
             .iter()
             .flat_map(|op| step_rows(op, names))
             .collect();
+    }
+    if tool.name == "tidy_workflow" {
+        return tidy_rows(tool, names);
     }
     let Some(args) = tool.arguments.as_object() else {
         return Vec::new();
@@ -726,6 +912,87 @@ mod tests {
         );
     }
 
+    fn step_of(name: &str, title: &str, arguments: Value, state: ToolState) -> ToolUse {
+        ToolUse {
+            title: title.into(),
+            ..tool(name, arguments, state, "")
+        }
+    }
+
+    #[test]
+    fn a_step_of_another_programs_own_tool_is_named_and_opens_to_what_it_did() {
+        let code = "const rows = await page.evaluate(() => document.title);";
+        let args = json!({"code": code, "timeout_ms": 30000, "tags": ["a"]});
+        let say = |state| {
+            let t = step_of("own_tool", "node_repl · js", args.clone(), state);
+            line(&t, &Sdxl, false)
+        };
+        assert_eq!(say(ToolState::Running), "Running node_repl · js");
+        assert_eq!(say(ToolState::Done), "node_repl · js");
+        assert_eq!(say(ToolState::Failed), "node_repl · js did not work");
+        assert_eq!(say(ToolState::Stopped), "Running node_repl · js, stopped");
+        let t = step_of("own_tool", "node_repl · js", args, ToolState::Done);
+        let mut rows = sent(&t, &Sdxl);
+        rows.sort();
+        let row = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+        assert_eq!(
+            rows,
+            [
+                row("Code", code),
+                row("Tags", r#"["a"]"#),
+                row("Timeout Ms", "30000")
+            ]
+        );
+    }
+
+    #[test]
+    fn the_other_own_steps_show_what_they_worked_on() {
+        let path = "/projects/a-long-project-name/src/canvas/view.rs";
+        for (name, title, state, said) in [
+            ("own_command", "ls -la", ToolState::Done, "Ran ls -la"),
+            ("own_command", "ls", ToolState::Running, "Running ls"),
+            (
+                "own_command",
+                "rm x",
+                ToolState::Failed,
+                "Could not run rm x",
+            ),
+            ("own_read", path, ToolState::Done, "Read …/canvas/view.rs"),
+            (
+                "own_change",
+                "a.rs\nb.rs\nc.rs",
+                ToolState::Done,
+                "Changed a.rs and 2 more",
+            ),
+            (
+                "own_web",
+                "example.org",
+                ToolState::Stopped,
+                "Opening example.org, stopped",
+            ),
+            (
+                "own_search",
+                "gpui tabs",
+                ToolState::Done,
+                "Searched for “gpui tabs”",
+            ),
+            // A chat of v0.1.3.
+            (
+                "own_tool",
+                "node_repl: js",
+                ToolState::Done,
+                "node_repl: js",
+            ),
+        ] {
+            let t = step_of(name, title, Value::Null, state);
+            assert_eq!(line(&t, &Sdxl, false), said);
+        }
+        let t = step_of("own_read", path, Value::Null, ToolState::Done);
+        assert_eq!(sent(&t, &Sdxl), [("File".to_owned(), path.to_owned())]);
+        let old = step_of("own_tool", "node_repl: js", Value::Null, ToolState::Done);
+        assert_eq!(sent(&old, &Sdxl), []);
+    }
+
     #[test]
     fn values_and_times_read_as_people_write_them() {
         assert_eq!(value(&json!(7.5)), "7.5");
@@ -758,5 +1025,50 @@ mod tests {
             "1 node removed"
         );
         assert_eq!(changed(&doc(20, true), &doc(20, true), &Sdxl), "");
+    }
+
+    #[test]
+    fn a_tidy_says_how_many_nodes_went_into_how_many_stages_and_the_tabs_name() {
+        let args = json!({"stages": [{"name": "Models", "nodes": ["n_pos"]}, {"name": "Output", "nodes": ["n_decode"]}], "name": "Portrait"});
+        let result = "Tidied the workflow: 2 nodes in 2 stages.\n- Models: n_pos\n- Output: n_decode\nRenamed the tab to \"Portrait\".";
+        let t = tool("tidy_workflow", args.clone(), ToolState::Done, result);
+        assert_eq!(
+            line(&t, &Sdxl, false),
+            "Tidied the workflow: 2 nodes in 2 stages, renamed the tab to “Portrait”"
+        );
+        let row = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+        assert_eq!(
+            sent(&t, &Sdxl),
+            [
+                row("Models", "Prompt"),
+                row("Output", "VAE Decode"),
+                row("Tab", "Portrait")
+            ]
+        );
+        let running = tool("tidy_workflow", args, ToolState::Running, "");
+        assert_eq!(line(&running, &Sdxl, false), "Tidying the workflow");
+        assert_eq!(sent(&running, &Sdxl)[0], row("Models", "Prompt"));
+        let named = tool(
+            "tidy_workflow",
+            json!({"name": "Portrait"}),
+            ToolState::Done,
+            "Renamed the tab to \"Portrait\".",
+        );
+        assert_eq!(line(&named, &Sdxl, false), "Renamed the tab to “Portrait”");
+        let failed = tool(
+            "tidy_workflow",
+            json!({}),
+            ToolState::Failed,
+            "there is no node x in root",
+        );
+        assert_eq!(line(&failed, &Sdxl, false), "Could not tidy the workflow");
+        let moved = tool(
+            "tidy_workflow",
+            json!({"moves": [{"ids": ["n_base"], "by": [100, 0]}]}),
+            ToolState::Done,
+            "Moved 1 node.",
+        );
+        assert_eq!(line(&moved, &Sdxl, false), "Moved 1 node");
+        assert_eq!(sent(&moved, &Sdxl), [row("Moved", "Sampler by 100, 0")]);
     }
 }

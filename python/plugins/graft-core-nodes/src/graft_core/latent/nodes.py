@@ -18,6 +18,7 @@ from graft_core.family.registry import families, find_family
 from graft_core.latent.masks import mask_for
 from graft_core.latent.size import DOWNSCALE, crop_input, crop_to as crop_back, layout_of, pixel_multiple
 from graft_core.latent.value import joined_index, main_mask, one_part, with_samples
+from graft_core.seamless.vae import padded_shape
 
 # EmptyLatent's arch choices: the families with an image latent that a VAE decodes, in registration order (sdxl, flux1, then the
 # rest; a family that makes pixels in its own nodes, SenseNova U1.6, has none). The app adds the families of installed plugins
@@ -193,6 +194,8 @@ def vae_encode(ctx: g.Context, *, vae: g.ModelHandle, image: g.ImageValue, tiled
         raise g.UserError(f"the image ({w}x{h}) is smaller than the VAE's {mult}-pixel step")
     if (ch, cw) != (h, w):
         ctx.log.info("image %dx%d cropped to %dx%d (multiple of %d)", w, h, cw, ch, mult)
+        if vae.descriptor.get("seamless"):
+            ctx.log.warning("the picture is %dx%d, not a multiple of %d: what is cropped off is missing where the edges join. Resize it first", w, h, mult)
     nchw = pixels[:, :ch, :cw, :3].permute(0, 3, 1, 2).contiguous()
     entry = ctx.models.materialize(vae)
     with ctx.models.use(entry):
@@ -229,10 +232,11 @@ def vae_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, til
     _check_vae(vae, latent.samples.shape[1])
     entry = ctx.models.materialize(vae)
     shape = tuple(int(n) for n in latent.samples.shape)
+    planned = padded_shape(vae.descriptor, shape)  # what the VAE works on: a picture that tiles is decoded with a border
     down = _spatial(vae.arch)
     vae_impl = vae_for(vae.descriptor)
     own = vae_impl.workspace  # a VAE that says what it needs also keeps to it (it works in chunks or tiles of its own)
-    workspace = own(shape, entry.module) if own is not None else decode_workspace(shape, down, entry.module)
+    workspace = own(shape, entry.module) if own is not None else decode_workspace(planned, down, entry.module)
     fits = getattr(ctx.models, "fits", None)
     if not tiled and vae_impl.tile is None and fits is not None and not fits(workspace, entry):
         # A whole-image decode needs more activation memory than the card has beside the VAE: decode in tiles
@@ -242,7 +246,7 @@ def vae_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, til
                      shape[-1] * down, shape[-2] * down, workspace / 1e9, tile_size)
     if own is None and (tiled or vae_impl.tile is not None):
         side = max(1, min(tile_size if tiled else vae_impl.tile, vae_impl.tile or tile_size) // down)
-        workspace = decode_workspace((1, shape[1], min(side, shape[-2]), min(side, shape[-1])), down, entry.module)
+        workspace = decode_workspace((1, shape[1], min(side, planned[-2]), min(side, planned[-1])), down, entry.module)
     with ctx.models.use(entry, workspace=workspace):
         nchw = vae_impl.decode(entry.module, latent.samples, tile=tile_size if tiled else None, overlap=overlap,
                                check=ctx.check_cancelled)

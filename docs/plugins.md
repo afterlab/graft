@@ -4,7 +4,7 @@ A Graft plugin is a folder with a Python package and a generated manifest. The m
 (ports, types, defaults, widgets), so the app, the CLI and MCP can list, search, type-check and draw them without
 starting Python. The node bodies run in a worker process Graft starts in the plugin's environment. Plugins never
 ship UI code: they choose from the app's widget kinds and viewers. The built-in node packs
-(`python/plugins/graft-core-nodes`, `graft-flux2`, `graft-utils`, `graft-detect`, `graft-control`, `graft-media`, `graft-ltx`, `graft-hunyuan-video`, `graft-music`, `graft-stems`, `graft-mmaudio`, `graft-tts`, `graft-3d`, `graft-restore`) are ordinary plugins written
+(`python/plugins/graft-core-nodes`, `graft-flux2`, `graft-utils`, `graft-detect`, `graft-control`, `graft-media`, `graft-ltx`, `graft-hunyuan-video`, `graft-music`, `graft-stems`, `graft-mmaudio`, `graft-tts`, `graft-3d`, `graft-sand3d`, `graft-restore`) are ordinary plugins written
 with the same SDK and are the best reference.
 
 **The plugin SDK is stable in 0.1.x.** A plugin that uses only the promised names of `graft` and `graft_core.toolkit` (see
@@ -129,6 +129,7 @@ One module of the toolkit per subject. Importing one does not import the others.
 | `sampling` | what a network adapter is written with (`run_blocks`, `PatchContext`, `expand_batch`, `compute_dtype`), and naming settings your sampler does not read (`unread_settings`, [below](#settings-on-a-model-or-a-prompt)) | a sampler of your own in the Sampler's list: `register_sampler` ([below](#a-sampler-of-your-own)); acting inside a run: `register_hook`, `with_hook`, `with_inputs`, `register_extension`, `Extension`, `SampleInfo`, `GuideStep`, `ModelSampling`, `PartState`, `Region`, `main_of`, `point`, `size_ids`; the Sampler's update rules and CFG formula for a node that samples by itself: `SAMPLERS`, `FLOW`, `cfg_mix` |
 | `video` | a latent made from another (`with_samples`), tiles (`tiles`, `spans`), the ffmpeg program (`find_ffmpeg`) | reading a video of any length piece by piece (`open_video`, `VideoReader`, [example](#worked-example-4-a-video-of-any-length)), frame guides (`FrameGuides`, `map_guides`, `register_guide_mapper`, `GuideMap`, `MappedGuide`, `FRAME_GUIDES`) and blending tiles and chunks (`Canvas`, `tile_weight`, `temporal_run`) |
 | `references` | reference images and videos a conditioning carries | all of it: `sequence`, `latents`, `box` |
+| `svg` | SVG text as a model writes it | all of it: `extract_svg` (the first `<svg>…</svg>` of a text), `check_svg` (well-formed, no entity declarations, within limits), `svg_document` (the drawing as a file of its own, namespaces declared) |
 | `onnx` | ONNX graphs as models of the model manager | all of it: `OnnxModel`, `nbytes`, `provider_for` |
 
 To use it, require the core pack in the plugin's `[tool.graft]`. The plugin then always runs in the core pack's environment

@@ -225,6 +225,10 @@ impl EngineApi for LocalEngine {
         self.sync_plugins_req(req).await
     }
 
+    async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf> {
+        self.rename_doc(&doc, &name).await
+    }
+
     async fn export_workflow_with(
         &self,
         doc: DocId,

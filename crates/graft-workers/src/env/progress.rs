@@ -165,12 +165,16 @@ impl<'a> Tracker<'a> {
             python.to_string(),
             self.mgr.cache_dir.clone(),
         );
+        let python_dir = self.mgr.data_dir.join("py");
         let packages = tokio::task::spawn_blocking(move || {
-            let mut have = sizes::installed(&dir, &py);
-            have.extend(sizes::cached(&cache));
+            let have = sizes::installed(&dir, &py, &python_dir);
+            let cached = sizes::cached(&cache, &py);
             let mut todo: Vec<sizes::Package> = sizes::lock_packages(&lock, &py)
                 .into_iter()
-                .filter(|p| !have.contains(&(p.name.clone(), p.version.clone())))
+                .filter(|p| {
+                    let key = (p.name.clone(), p.version.clone());
+                    !have.contains(&key) && !cached.contains(&(key.0, key.1, p.torch_index))
+                })
                 .collect();
             let cuda = todo.iter().any(|p| p.name.starts_with("nvidia-"));
             let exact = sizes::fill_sizes(&mut todo, true, cuda);

@@ -23,9 +23,38 @@ thinking did not solve more and is off.
 
 No NVIDIA card? The Assistant can answer with your own Claude Code or Codex instead ([Claude Agent and Codex](outside-agents.md)).
 
+## Chats
+
+Each workflow has its own chats. The clock button in the panel's header shows the list: this workflow's chats first, then the others, by
+day, each with its title, its workflow and when it was last written. In a wide panel the list stands at the panel's left side and stays;
+fold it away with its arrow and drag its edge to make it wider or narrower (both are kept). In a narrow panel it opens over the chat and
+closes after you pick one.
+
+Pick a chat to switch to it. Switching never stops an answer: a chat that answers goes on by itself, and its row says "Answering". New
+chat (the plus button) opens an empty chat at the top of the list at once, also while an answer goes on. There is one model, so a message
+you send in another chat meanwhile waits ("Waiting") and is answered next. Each chat keeps what you wrote and did not send yet, with its
+pictures and the nodes you named, and with Claude Agent or Codex each chat keeps its own conversation.
+
+A chat of another workflow opens that workflow's tab, and the chat in it. A chat whose workflow file is gone, or was never saved, opens
+read-only in the workflow on screen; "Continue in this workflow" makes it a chat of that workflow, and you can go on in it.
+
+The pencil renames a chat in place (Enter keeps the name, Escape leaves it as it was). The bin removes it after one question; a chat that
+answers is stopped first, and the question says so. When the chat on screen is removed, the newest other chat of the workflow comes, or a
+new empty one. Chats written by Graft 0.1.1 to 0.1.3 are listed and go on as before.
+
+## Tidy a workflow
+
+Ask "tidy this workflow into three stages" or "lay it out and call it Portrait". The Assistant moves the nodes, puts each stage in a
+band of its own, the stages side by side from left to right (or one below the other, if you ask for rows), lays out each stage's nodes so they read left
+to right, every node right of the nodes it takes from, kept close to its links, puts a frame titled with the stage's name round each named
+stage, and names the tab. Links, settings, modes and node titles stay as they are; locked nodes and locked frames stay where they are, and
+the step says which. The whole tidy is one Undo. A workflow that is not saved yet gets the name as its title in the same Undo; a saved
+one gets its file renamed in its folder, as the tab's Rename does, after a question in the chat (that is not undone). A shipped example
+keeps its file. Its line reads "Tidied the workflow: 23 nodes in 3 stages", and it opens to the stages and their nodes.
+
 ## What it asks first
 
-Downloads, the Python setup and runs that send something out are questions in the chat, with the size, the source and the licence.
+Downloads, the Python setup, renaming a saved workflow's file and runs that send something out are questions in the chat, with the size, the source and the licence.
 Nothing is fetched or sent without your answer.
 
 ## Install what a workflow needs
@@ -37,5 +66,4 @@ press Run.
 ## Other ways in
 
 Ask the Assistant from a node's menu, about a failed node or run, from the start screen or from the Help menu: the question is written
-into the message box for you, and nothing is sent until you press Enter. Earlier chats are under the clock button, by workflow and day,
-and can be renamed and deleted.
+into the message box for you, and nothing is sent until you press Enter.

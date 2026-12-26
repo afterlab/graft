@@ -6,7 +6,9 @@
 use super::{
     Backend, Heard, Kind, Message, Own, OwnState, Session, Start, Trouble,
     bridge::NAME,
+    given,
     process::{self, Program},
+    served,
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -73,6 +75,7 @@ impl Backend for Codex {
             starting: None,
             stop: false,
             titles: HashMap::new(),
+            served: Vec::new(),
             said: None,
         };
         Ok(Box::new(Running {
@@ -243,6 +246,8 @@ struct Link {
     stop: bool,
     /// What its own tools work on, by item: a question names the item only.
     titles: HashMap<String, String>,
+    /// Calls of other MCP servers that run, oldest first. A question about one names its server only.
+    served: Vec<Served>,
     /// The message the last text belonged to.
     said: Option<String>,
 }
@@ -380,6 +385,9 @@ impl Link {
     fn item(&mut self, item: &Value, over: bool) {
         let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
         let id = text(&item["id"]);
+        let mut arguments = None;
+        let mut result = item["aggregatedOutput"].as_str().map(str::to_owned);
+        let mut failed = false;
         let (kind, title) = match item["type"].as_str() {
             Some("commandExecution") => (Kind::Command, text(&item["command"])),
             Some("fileChange") => {
@@ -396,7 +404,20 @@ impl Link {
                 return;
             }
             Some("mcpToolCall") => {
-                let name = format!("{}: {}", text(&item["server"]), text(&item["tool"]));
+                let server = text(&item["server"]);
+                let name = served(&server, &text(&item["tool"]));
+                arguments = given(&item["arguments"]);
+                (result, failed) = outcome(item);
+                self.served.retain(|s| s.item != id);
+                if !over {
+                    self.served.push(Served {
+                        server,
+                        item: id.clone(),
+                        title: name.clone(),
+                        arguments: arguments.clone(),
+                        asked: false,
+                    });
+                }
                 (Kind::Other, name)
             }
             _ => return,
@@ -406,13 +427,15 @@ impl Link {
         let state = match (over, item["status"].as_str()) {
             (false, _) => OwnState::Running,
             (true, Some("failed" | "declined")) => OwnState::Failed,
+            (true, _) if failed => OwnState::Failed,
             (true, _) => OwnState::Done,
         };
         self.hear(Heard::Own(Own {
             id,
             kind: Some(kind),
             title: Some(title),
-            result: item["aggregatedOutput"].as_str().map(str::to_owned),
+            arguments,
+            result,
             state: Some(state),
         }));
     }
@@ -420,7 +443,8 @@ impl Link {
     /// Codex asks. `accept` is once; "for the session" is never said.
     async fn asked(&mut self, method: &str, id: &Value, params: &Value) -> bool {
         let text = |name: &str| params[name].as_str().map(str::to_owned);
-        let item = text("itemId").unwrap_or_default();
+        let mut item = text("itemId").unwrap_or_default();
+        let mut arguments = None;
         let because = text("reason").filter(|r| !r.is_empty());
         let (yes, no) = (
             json!({"decision": "accept"}),
@@ -459,7 +483,20 @@ impl Link {
                 if !of_tool {
                     return self.reply(id, reply("cancel")).await;
                 }
-                let title = text("message").unwrap_or_default();
+                let server = params["serverName"].as_str().unwrap_or_default();
+                let call = self
+                    .served
+                    .iter_mut()
+                    .find(|s| !s.asked && s.server == server);
+                let title = match call {
+                    Some(call) => {
+                        call.asked = true;
+                        item.clone_from(&call.item);
+                        arguments.clone_from(&call.arguments);
+                        call.title.clone()
+                    }
+                    None => text("message").unwrap_or_default(),
+                };
                 (Kind::Other, title, reply("accept"), reply("decline"))
             }
             "item/tool/requestUserInput" => return self.reply(id, json!({"answers": {}})).await,
@@ -468,11 +505,6 @@ impl Link {
                 let error = json!({"code": -32601, "message": "Graft does not offer this"});
                 return self.wire.send(json!({"id": id, "error": error})).await;
             }
-        };
-        let title = match because {
-            Some(why) if !title.is_empty() => format!("{title}\n{why}"),
-            Some(why) => why,
-            None => title,
         };
         let answer = Answer {
             orders: self.orders.clone(),
@@ -484,8 +516,10 @@ impl Link {
                 id: item,
                 kind: Some(kind),
                 title: Some(title),
+                arguments,
                 ..Own::default()
             },
+            why: because,
             answer: Box::new(move |allowed| answer.give(allowed.then_some(yes))),
         });
         true
@@ -494,6 +528,31 @@ impl Link {
     async fn reply(&mut self, id: &Value, result: Value) -> bool {
         self.wire.send(json!({"id": id, "result": result})).await
     }
+}
+
+/// A running call of an MCP server that is not Graft.
+struct Served {
+    server: String,
+    item: String,
+    title: String,
+    arguments: Option<Value>,
+    asked: bool,
+}
+
+/// What came of an MCP call: the text of its result, else its structured content, else the error's sentence; and
+/// whether the server calls it an error.
+fn outcome(item: &Value) -> (Option<String>, bool) {
+    let (result, error) = (&item["result"], &item["error"]);
+    let failed = !error.is_null() || result["isError"] == true;
+    let parts = result["content"].as_array().into_iter().flatten();
+    let text: Vec<&str> = parts.filter_map(|c| c["text"].as_str()).collect();
+    let structured = &result["structuredContent"];
+    let text = match (error["message"].as_str(), text.is_empty()) {
+        (Some(message), _) => Some(message.to_owned()),
+        (None, false) => Some(text.join("\n")),
+        (None, true) => (!structured.is_null()).then(|| structured.to_string()),
+    };
+    (text, failed)
 }
 
 /// A question that is dropped, with the turn it came in, is answered with no.

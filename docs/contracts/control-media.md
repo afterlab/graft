@@ -9,9 +9,9 @@ preview nodes for every media kind, image and video compare nodes, and the video
 | Plugin | Runs in | Contents | Requires |
 |---|---|---|---|
 | `graft.control` | Python worker, environment group `torch` | preprocessors, ApplyControlNet, ApplyIPAdapter, the sampling extensions that run them | `graft.core ^0.1` |
-| `graft.media` | Python worker, group `torch` | video/audio/text load and save, media previews, compare nodes, ffmpeg layer | `graft.core ^0.1` (preview matrices, image helpers) |
+| `graft.media` | Python worker, group `torch` | video/audio/text load and save, SVG and material nodes, media previews, compare nodes, ffmpeg layer | `graft.core ^0.1` (preview matrices, image helpers) |
 | `graft.std` | Rust, in-process | `PreviewText`, `PreviewAny` (§4.4) | — |
-| app (`graft-ui::media`) | UI process | viewers by mime (video player, audio waveform + playback, text/JSON/value), compare elements, node-body media slot API | — |
+| app (`graft-ui::media`) | UI process | viewers by mime (video player, audio waveform + playback, mesh, splat, SVG, material, text/JSON/value), compare elements, node-body media slot API | — |
 
 Both Python plugins share the core pack's environment group so `Image`, `Latent` and `Conditioning`
 values never cross environments. Removing `graft.control` or `graft.media` removes only their own
@@ -199,6 +199,16 @@ workflows and are hidden from Add Node.
 | media/SaveAudio, deprecated | `audio: File<audio/*>`, `filename_prefix: String`, `format: flac\|wav\|mp3\|opus`, `quality: Int = 80` | `file: File<audio/*>` | output node |
 | media/PreviewAudio, deprecated | `audio: File<audio/*>` | `file: File<audio/*>` | temp copy (wav, flac, mp3, ogg vorbis kept; anything else to FLAC so the app can decode it) |
 | media/LoadText | `file: File<text/*>` (optional, widget `text_file`, extensions txt md json csv), `text: String` (optional, multiline: pasted text), `skip_empty: Bool = true`, `comment_prefix: String = "#"`, `encoding: auto\|utf-8\|utf-16\|latin-1` (advanced) | `text: String`, `lines: List<String>` | file text, then pasted text after a newline; at least one must be set (`input.required` names both); `lines` drops empty lines and comment lines per the options |
+| media/LoadSVG (Load SVG) | `file: File<image/svg+xml>` | `file` | checked to be well-formed SVG; entity declarations, over 16 MB or 100,000 elements are refused |
+| media/SVGFromText (SVG from text) | `text: String` | `file` | the first `<svg>…</svg>` of the text (as a model writes it), with the SVG namespaces added when missing |
+| media/PreviewSVG (Preview SVG) | `file` | `file` | output node: a copy in the session folder |
+| media/SaveSVG (Save SVG) | `file`, `filename_prefix`, `folder` | `file` | output node: `<prefix>_NNNNN.svg`; an invalid file is refused |
+| std/SvgToPng (SVG to PNG) | `file`, `width: Int`, `height: Int` (0 = from the drawing), `background: String` | `image: File<image/png>` | Rust, resvg; [std-nodes.md](std-nodes.md) |
+| media/MakeMaterial (Make material) | `base_color: Image`, `normal`, `height`, `roughness`, `ao`, `metallic: Image` (optional), `normal_convention: opengl\|directx`, `tiling: Int = 1` (1-16) | `material: Opaque<graft.media.material>` | a map not given is flat, roughness 0.5, AO 1, height 0.5, no metal; maps are resized to the base colour's size; grey maps are the mean of the channels |
+| media/SplitMaterial (Split material) | `material` | `base_color`, `normal`, `height`, `roughness`, `ao`, `metallic: Image`, `normal_convention: String`, `tiling: Int` | metallic is black where the material has none |
+| media/SaveMaterial (Save material) | `material`, `filename_prefix`, `folder` | `file: File<application/vnd.graft.material+json>` | output node: a folder `<prefix>_NNNNN/` with the maps and `material.json` |
+| media/LoadMaterial (Load material) | `file: File<application/vnd.graft.material+json>` | `material` | the `material.json` and the maps beside it (plain file names only) |
+| media/PreviewMaterial (Preview material) | `material` | `file` | output node: the folder in the session folder |
 | media/PreviewMask | `mask: Mask`, `image: Image` (optional), `mode: mask\|overlay`, `color: String = "#FF3B30AA"` (color widget) | `files: List<File<image/png>>` | mask = 8-bit grayscale (white = 1); overlay = the image with the mask tinted on top |
 | media/PreviewLatent | `latent: Latent<A>` | `files: List<File<image/png>>` | fast approximate decode: the core pack's per-arch preview map (`preview_matrices.json`: linear, or the convolution map for SDXL), bilinear ×8 to pixel size; no VAE |
 | std/PreviewText | `text: String` | `file: File<text/plain>` | Rust, in-process: graphs of primitives never start Python |
@@ -461,7 +471,7 @@ def register_hook(hook_id: str, factory: Callable[[SampleInfo, dict[str, Any]], 
 ## 9. UI media module (`crates/graft-ui/src/media/`)
 
 ```rust
-pub enum MediaKind { Image, Mask, LatentPreview, Video, Audio, Text, Json, Value, Unknown }
+pub enum MediaKind { Image, Mask, LatentPreview, Video, Audio, Mesh, Svg, Material, Splat, Text, Json, Value, Unknown }
 pub fn kind_for(mime: &str, meta: &serde_json::Value) -> MediaKind;
 pub struct MediaSource { pub path: PathBuf, pub mime: String, pub meta: serde_json::Value }
 pub enum CompareMedia { Image, Video }
@@ -482,6 +492,59 @@ hidden; at most four decoders run at once (others show posters); frames are deco
 shown as `RenderImage`s and released with `drop_image`; audio output goes to the default device, or
 to a null sink when `GRAFT_AUDIO_OUT=null` (evidence runs never play sound); no raw design values
 (`cargo xtask check-tokens`).
+
+Mesh (`model/gltf-binary`, `model/gltf+json`, `model/obj`, `media/mesh/`): one triangle list (scene transforms applied), drawn on
+the CPU. Parts are the glTF nodes that hold a mesh (named by the node, else the mesh, else "Part N") and the OBJ `o` / `g` groups;
+an OBJ face of more than three corners keeps its own edges, so the wireframe draws polygons, not their triangulation. The dock draws
+in a display mode (textured, solid, wireframe, solid + wireframe, colours, normals in the model's space as a normal map stores them,
+parts, UV checker) with toggles (flat shading; back faces shown, culled or tinted; ground grid; axes; bounding box and its size, metres
+for glTF; studio or flat lights; dark, light or checker background), picked from its toolbar or by keys while it has the keyboard, and
+kept in `<data dir>/ui/mesh-view.json` (unknown or damaged: the defaults). The wireframe draws at most 2,000,000 edges (400,000 while
+dragging) and says when it shows an even share. Node-body stills stay textured; textured pictures are those of 0.1.3, byte for byte.
+
+SVG (`image/svg+xml`, dropped `.svg` files, `media/svg/`): its own viewer (`graft_std::svg`, resvg), never the picture decoder. It
+renders at the screen's resolution at every zoom (wheel, drag, fit, 1:1), over a checkerboard, white or black, shows the source and
+the size, element count and file size, and saves as SVG or as PNG (the drawing's size, 2×, 4×, 2048 or 4096 wide; over white or
+black when that background is chosen, else transparent). A node body shows the whole drawing as a still. Scripts never run; only
+raster data inside the file is drawn (no file or URL is read, nested SVG data is not drawn) and the viewer says when a file names
+something outside it. Limits: 16 MB, 100,000 elements, 128 levels, 64 megapixels for an embedded or saved picture.
+
+Material (`application/vnd.graft.material+json`, `media/material/`): a saved material's `material.json` (also a dropped or opened
+`.json` file whose start says `"format": "graft.material"`; other JSON stays a text file). Its viewer draws the material on a
+sphere, a plane or a cube with the mesh viewer's rasteriser and two lights plus a GGX highlight: the normal map (its green read by
+the recorded convention), roughness, ambient occlusion and metallic; a flat, fully rough, non-metal material looks as the same
+texture does in the mesh viewer. Drag turns the object, right-drag or Shift+drag the key light, the wheel zooms; 1×, 2× or 3×
+tiling; one map alone; **Save…** copies all maps with a new `material.json`, or one map, byte for byte. A node body shows the
+material on the sphere as a still. Outputs lists a material's folder once, under Images, and deleting it deletes its maps.
+
+**A material on disk** (`material.json`, version 1): `format: "graft.material"` (first in the file), `version`, `name`,
+`normal_convention: "opengl" | "directx"`, `tiling` (how often it repeats across a surface), `color_space: {"basecolor": "srgb"}`
+and `maps`: `basecolor`, `normal`, `height` (16-bit grey), `roughness`, `ao` and, optionally, `metallic`, each a PNG file name
+beside it (`<name>_<map>.png`); the grey maps and the normal map are linear.
+
+## 10. Which viewer a file gets
+
+`media::kind::kind_for` (node bodies, the Outputs dock's media slot) and `viewer::route::MediaKind::for_mime` (the Outputs list) read
+the concrete mime of a record, parameters and case ignored; a dropped or opened file gets its mime from its extension
+(`MediaSource::from_path`, `viewer::item::mime_for`), except that a `.ply` or `.spz` is read for its header first, and a `.json` for a material's format line.
+
+| mime | viewer | notes |
+|---|---|---|
+| `image/*` | picture viewer (PNG drawn by the Outputs viewer itself) | `meta.role` `mask` or `latent_preview` picks the mask or latent look |
+| `video/*`, `audio/*` | video player, audio player | |
+| `model/gltf-binary`, `model/gltf+json`, `model/obj` | mesh viewer (`media/mesh`) | |
+| `model/x-gaussian-splat` | splat viewer (`media/splat`) | 3DGS binary PLY or SPZ; also a dropped or opened `.ply`/`.spz` whose header is a splat's. A mesh or point-cloud PLY stays a plain file |
+| `image/svg+xml` | SVG viewer (`media/svg`) | |
+| `application/vnd.graft.material+json` | material viewer (`media/material`) | also a `.json` file that says `graft.material` |
+| `application/vnd.graft.value+json` | value summary | §5.3 |
+| `application/json`, `*+json`, `text/*` | text view | first lines |
+| anything else | the file's name and "Open with system app" | |
+
+The splat viewer draws on the CPU by the rules of `graft_3d.splat.rasterize` (gsplat's projection and compositing; a pixel takes a
+Gaussian only inside its 3-sigma box), off the UI thread; while the pointer drags it draws a smaller picture, and from a splat of more
+than 1,000,000 Gaussians every n-th of them (the row says "1 in n while moving"); at rest the whole picture. Its row shows the count,
+the SH degree and the file size, the up axis (+Y, −Y, +Z, −Z; the file's own at the start), and Save as PLY / SPZ. Meshes and splats
+saved by Save Mesh and Save splat have a poster beside them (`<file>.png`), the Outputs list's thumbnail.
 
 ## 11. Security
 

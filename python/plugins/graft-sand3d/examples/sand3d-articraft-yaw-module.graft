@@ -1,0 +1,124 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194a3d3-5a3d-7b07-8c41-2e6f1d9b7a13",
+  "meta": {
+    "title": "Sand3D Articraft: a rotary yaw module with its joint",
+    "description": "An articulated object written as a Sand3D program: a frame of supports and bearing caps and a head (shaft, hub, faceplate, clamp) that turns on one revolute joint, frame_to_head, kept in the GLB and the OpenUSD layer. From Sandflow's sand3d-articraft dataset (huggingface.co/datasets/Sandflow/sand3d-articraft, row articraft-rec_single_yaw_axis_module_152cfae7d0494b56843f3de34d50aa34, CC BY 4.0, credit: Sandflow; Articraft Data, Matt Zhou et al., record rec_single_yaw_axis_module_152cfae7d0494b56843f3de34d50aa34, CC BY 4.0; modified: rewritten as a sand3d program). Runs with Run Sand3D program; Save Sand3D model writes the GLB, the OpenUSD layer and the program.",
+    "tags": [
+      "sand3d",
+      "3d",
+      "example",
+      "sand3d-articraft"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.sand3d": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_program": {
+      "type": "graft.std@1.0/String",
+      "title": "Program",
+      "inputs": {
+        "value": {
+          "value": "import sand3d as s3d\n\n\ndef vertical_axis_rotary_module():\n    frame = frame_part()\n    head = head_part()\n    f = s3d.local(frame, z=18)\n    head = s3d.at(head, on=f)\n    s3d.joint(\"frame_to_head\", head, f, kind=\"revolute\", axis=\"+Z\", range=(-180, 180))\n    return s3d.assembly(\"vertical_axis_rotary_module\", frame, head)\n\n\ndef frame_part():\n    base = s3d.material(\n        s3d.at(s3d.extrude(\"base_plate\", s3d.rect(280, 180), 18, both=True), z=9),\n        \"painted_metal\",\n        color=\"#2e363d\",\n    )\n    pieces = [base]\n\n    def box(name, size, x, y, z, material):\n        ob = s3d.at(\n            s3d.extrude(name, s3d.rect(size[0], size[1]), size[2], both=True), x=x, y=y, z=z\n        )\n        return s3d.material(\n            ob,\n            \"aluminium\" if material == \"bearing_cap\" else \"painted_metal\",\n            color=\"#8c9499\" if material == \"bearing_cap\" else \"#2e363d\",\n        )\n\n    pieces += [\n        box(\"left_support\", (24, 70, 192), -103, 0, 114, \"frame_paint\"),\n        box(\"right_support\", (24, 70, 192), 103, 0, 114, \"frame_paint\"),\n    ]\n    pieces += [\n        box(\"front_bridge\", (230, 16, 18), 0, 26, 201, \"frame_paint\"),\n        box(\"rear_bridge\", (230, 16, 18), 0, -26, 201, \"frame_paint\"),\n    ]\n    arm_len = 62\n    for side, x in ((\"left\", -60), (\"right\", 60)):\n        for fore, y in ((\"front\", 28), (\"rear\", -28)):\n            pieces.append(\n                box(f\"lower_arm_{side}_{fore}\", (arm_len, 40, 26), x, y, 31, \"bearing_cap\")\n            )\n            pieces.append(\n                box(f\"lower_cap_{side}_{fore}\", (arm_len, 48, 8), x, y, 40, \"bearing_cap\")\n            )\n            pieces.append(\n                box(f\"upper_arm_{side}_{fore}\", (arm_len, 36, 24), x, y, 172, \"bearing_cap\")\n            )\n            pieces.append(\n                box(f\"upper_cap_{side}_{fore}\", (arm_len, 43.2, 8), x, y, 188, \"bearing_cap\")\n            )\n    return s3d.group(\"frame\", *pieces)\n\n\ndef head_part():\n    steel = \"#a8adb5\"\n\n    def cyl(name, r, length, z):\n        ob = s3d.extrude(name, s3d.circle(2 * r), length, both=True)\n        return s3d.material(s3d.at(ob, z=z), \"steel\", color=steel)\n\n    shaft = cyl(\"shaft\", 14, 180, 90)\n    lower = cyl(\"lower_collar\", 24, 10, 45)\n    upper = cyl(\"upper_collar\", 23, 10, 136)\n    hub = cyl(\"hub\", 30, 24, 90)\n    face = cyl(\"faceplate\", 48, 12, 105)\n    pad = s3d.material(\n        s3d.at(s3d.extrude(\"clamp_pad\", s3d.rect(46, 26), 14, both=True), x=56, z=105),\n        \"steel\",\n        color=steel,\n    )\n    knob = s3d.at(cyl(\"clamp_knob\", 8, 16, 105), x=76)\n    cap = cyl(\"top_cap\", 18, 10, 118)\n    return s3d.group(\"head\", shaft, lower, upper, hub, face, pad, knob, cap)\n"
+        }
+      }
+    },
+    "n_run": {
+      "type": "graft.sand3d@1.0/RunSand3DProgram",
+      "title": "Run Sand3D program",
+      "inputs": {
+        "program": {
+          "from": "n_program:value"
+        },
+        "form": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.sand3d@1.0/SaveSand3DModel",
+      "title": "Save Sand3D model",
+      "inputs": {
+        "glb": {
+          "from": "n_run:glb"
+        },
+        "usd": {
+          "from": "n_run:usd"
+        },
+        "program": {
+          "from": "n_program:value"
+        },
+        "filename_prefix": {
+          "value": "sand3d/articraft-yaw-module"
+        }
+      }
+    },
+    "n_log": {
+      "type": "graft.std@1.0/PreviewText",
+      "title": "Log",
+      "inputs": {
+        "text": {
+          "from": "n_run:log"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "program",
+        "type": "String",
+        "label": "Program",
+        "group": "Input",
+        "bind": [
+          "n_program:value"
+        ],
+        "widget": {
+          "text": {}
+        },
+        "constraints": {
+          "multiline": true
+        }
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_program": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 460
+        },
+        "n_run": {
+          "pos": [
+            535,
+            0
+          ],
+          "width": 340
+        },
+        "n_save": {
+          "pos": [
+            950,
+            0
+          ],
+          "width": 300
+        },
+        "n_log": {
+          "pos": [
+            950,
+            330
+          ],
+          "width": 340
+        }
+      }
+    }
+  }
+}
