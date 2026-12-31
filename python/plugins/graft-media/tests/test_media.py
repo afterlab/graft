@@ -1,10 +1,13 @@
-"""Media helpers that need neither ffmpeg nor a file: subtitle text and cues, the plan of a chunked render and the mux command.
+"""Media helpers, all but one without ffmpeg or a file: subtitle text and cues, the plan of a chunked render and the mux command.
 
 Run in a worker environment: `python -m unittest discover -s python/plugins/graft-media/tests`."""
 
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -12,7 +15,7 @@ from unittest import mock
 import graft as g
 import torch
 
-from graft_media import chunks, video_io
+from graft_media import chunks, video_formats, video_io
 from graft_media.subtitles import formats, nodes
 
 SRT = """1
@@ -91,6 +94,20 @@ class Frames(unittest.TestCase):
         as_bytes = video_io.to_uint8(floats)
         self.assertEqual(as_bytes[0, :, :, 0].tolist(), [[0, 1], [128, 255]])
         self.assertTrue((video_io.to_uint8(torch.from_numpy(as_bytes)) == as_bytes).all())
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_an_odd_side_gets_a_copy_of_its_last_line_not_a_black_one(self):
+        ctx = mock.Mock(check_cancelled=lambda: None, cancelled=False)
+        clip = torch.full((2, 33, 47, 3), 0.8)
+        with tempfile.TemporaryDirectory() as tmp:
+            mp4, mov = Path(tmp) / "clip.mp4", Path(tmp) / "clip.mov"
+            video_io.encode(ctx, clip, 8.0, mp4, chosen=video_io.choose("mp4", "auto"), crf=10)
+            video_formats.encode_ext(ctx, clip, 8.0, mov, video_formats.Options(format="prores", prores_profile="hq"))
+            for path, size in ((mp4, (34, 48)), (mov, (33, 48))):
+                raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                                     capture_output=True, check=True).stdout
+                picture = torch.frombuffer(bytearray(raw), dtype=torch.uint8).reshape(size).int()
+                self.assertLess(int(picture.max() - picture.min()), 6, path.name)
 
 
 class Chunks(unittest.TestCase):
