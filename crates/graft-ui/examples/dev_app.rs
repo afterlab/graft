@@ -40,7 +40,8 @@
 //! - `--demo-script FILE`: with `--no-engine`, play a JSON script of run events over the open graph, to check
 //!   the media views that need a run without a worker: `{"steps": [...]}`, each step one of
 //!   `{"wait_ms": N}`, `{"running": "NODE"}` (with `"total": 0` for a node that
-//!   counts no steps), `{"done": "NODE"}`, `{"cached": "NODE"}`,
+//!   counts no steps; `"step"` says how far it is), `{"done": "NODE"}`, `{"cached": "NODE"}`, `{"queued": "NODE"}`,
+//!   `{"failed": "NODE", "message": "…"}` (the job ends with it),
 //!   `{"stream": {"node", "port", "raw", "rate", "channels", "chunk_ms", "every_ms", "seconds"}}` (sends `raw`, a
 //!   file of little-endian f32 samples, as `node_audio` chunks) and `{"outputs": {"node", "records": [{"port",
 //!   "path", "mime"}]}}` (a `node_outputs` event), and `{"finish": {"node", "records": [...]}}` (the job ends with
@@ -325,7 +326,7 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
                 send(state(
                     node.into(),
                     NodeRunState::Running {
-                        step: 0,
+                        step: step.get("step").and_then(Value::as_u64).unwrap_or(0) as _,
                         total: step.get("total").and_then(Value::as_u64).unwrap_or(1) as _,
                         activity: "generating".into(),
                     },
@@ -336,6 +337,30 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
             }
             if let Some(node) = step.get("cached").and_then(Value::as_str) {
                 send(state(node.into(), NodeRunState::Cached));
+            }
+            if let Some(node) = step.get("queued").and_then(Value::as_str) {
+                send(state(node.into(), NodeRunState::Queued));
+            }
+            if let Some(node) = step.get("failed").and_then(Value::as_str) {
+                let message = text(step, "message");
+                send(state(
+                    node.into(),
+                    NodeRunState::Failed {
+                        message: message.clone(),
+                    },
+                ));
+                send(RunEvent::JobFinished {
+                    job: job.clone(),
+                    status: graft_engine::JobStatus::Failed,
+                    outputs: Vec::new(),
+                    error: Some(graft_engine::ErrorSummary {
+                        node: Some(node.into()),
+                        kind: "worker_error".into(),
+                        message,
+                        detail: None,
+                        fix: None,
+                    }),
+                });
             }
             if let Some(s) = step.get("stream") {
                 let bytes = std::fs::read(text(s, "raw")).unwrap_or_default();
