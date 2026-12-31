@@ -341,6 +341,8 @@ fn run_until_cancelled_alerts_once_at_its_end(cx: &mut TestAppContext) {
     assert_eq!(alerts(), 0, "it goes on");
     s.act(|s, _, cx| s.cancel_run(cx));
     s.wait("it ends", |s, cx| live(s, cx) == 0 && !s.stoppable(cx));
+    // The engine's last news of the batch may come after the runs have ended.
+    s.wait("it says so", |_, _| alerts() > 0);
     s.cx.run_until_parked();
     assert_eq!(alerts(), 1);
 }
