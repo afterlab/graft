@@ -1,0 +1,186 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "nodes": {
+    "n_audio": {
+      "type": "graft.media@1.0/LoadAudioClip",
+      "title": "The radio",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/radio.ogg"
+          }
+        }
+      }
+    },
+    "n_stt": {
+      "type": "graft.tts@1.0/WhisperTranscribe",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "stt",
+            "arch": "whisper_stt",
+            "folder": true
+          }
+        },
+        "audio": {
+          "from": "n_audio:audio"
+        },
+        "language": {
+          "value": "en"
+        },
+        "timestamps": {
+          "value": "segment"
+        }
+      }
+    },
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "The listener",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/listener.webp"
+          }
+        }
+      }
+    },
+    "n_text": {
+      "type": "graft.media@1.0/TextImage",
+      "title": "What Whisper heard",
+      "inputs": {
+        "text": {
+          "from": "n_stt:text"
+        },
+        "width": {
+          "value": 1472
+        },
+        "height": {
+          "value": 800
+        },
+        "anchor": {
+          "value": "bottom-center"
+        },
+        "margin": {
+          "value": 15
+        },
+        "size": {
+          "value": 6
+        },
+        "max_width": {
+          "value": 72
+        }
+      }
+    },
+    "n_over": {
+      "type": "graft.core@1.0/ImageComposite",
+      "inputs": {
+        "destination": {
+          "from": "n_image:image"
+        },
+        "source": {
+          "from": "n_text:image"
+        },
+        "mask": {
+          "from": "n_text:mask"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "title": "Save the subtitled frame",
+      "inputs": {
+        "images": {
+          "from": "n_over:image"
+        },
+        "format": {
+          "value": "png"
+        },
+        "filename_prefix": {
+          "value": "storm-thieves/whisper"
+        }
+      }
+    },
+    "n_srt": {
+      "type": "graft.media@1.0/SaveSubtitles",
+      "inputs": {
+        "cues": {
+          "from": "n_stt:cues"
+        },
+        "format": {
+          "value": "srt"
+        },
+        "filename_prefix": {
+          "value": "storm-thieves/whisper"
+        }
+      }
+    }
+  },
+  "meta": {
+    "title": "What the radio said",
+    "description": "The boy catches a call on the radio; Whisper writes down every word and the words become the subtitle. Load a recording of your own.",
+    "tags": [
+      "storm-thieves",
+      "whisper",
+      "speech-to-text",
+      "subtitles"
+    ]
+  },
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000516",
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.tts": "^0.1"
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_audio": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_stt": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_image": {
+          "pos": [
+            0,
+            204
+          ]
+        },
+        "n_text": {
+          "pos": [
+            800,
+            0
+          ]
+        },
+        "n_over": {
+          "pos": [
+            1200,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1600,
+            0
+          ]
+        },
+        "n_srt": {
+          "pos": [
+            800,
+            408
+          ]
+        }
+      }
+    }
+  }
+}

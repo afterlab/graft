@@ -1,0 +1,445 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000507",
+  "meta": {
+    "title": "The rain",
+    "description": "The street before the rain is one picture; one sentence makes it pour. Qwen-Image-Edit keeps the people and the place: write another sentence, or load your own picture.",
+    "tags": [
+      "storm-thieves",
+      "qwen",
+      "edit"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1",
+      "graft.utils": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.1/LoadQwenImageModel",
+      "title": "Qwen-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*edit*",
+            "kind": "diffusion_model",
+            "arch": "qwen_image"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.1/LoadTextEncoder",
+      "title": "Text encoder (Qwen2.5-VL-7B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen25vl_7b"
+          }
+        },
+        "family": {
+          "value": "qwen_image"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 1
+          }
+        }
+      }
+    },
+    "n_img1": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/street.webp"
+          }
+        }
+      }
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_img1:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 1.05
+        },
+        "divisible_by": {
+          "value": 32
+        },
+        "method": {
+          "value": "lanczos"
+        }
+      }
+    },
+    "n_size": {
+      "type": "graft.core@1.0/VAEEncode",
+      "title": "Output size (the first picture at about 1 MP)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_scale:image"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeQwenImageEdit",
+      "title": "Edit instruction",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "It has started to pour with rain, the first rain in forty years. Same people, same places, same camera. Everyone is soaked to the skin, wet hair stuck to their faces, clothes dark and dripping, they laugh and shout with joy, mouths open to the rain; the shaving foam is running down the man's neck; the bride's pot is overflowing with rainwater. Heavy rain streaks and splashes everywhere, the ground has become a brown stream full of rings, water runs off the umbrella. The sky is dark blue-grey storm cloud with one blue-white lightning bolt, cold blue light replaces the sun."
+        },
+        "image_1": {
+          "from": "n_img1:image"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeQwenImageEdit",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        },
+        "image_1": {
+          "from": "n_img1:image"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_size:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 40
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "storm-thieves/qwen-image-edit"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_before": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_img1:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 1376
+        },
+        "height": {
+          "value": 768
+        },
+        "method": {
+          "value": "lanczos"
+        }
+      }
+    },
+    "n_left": {
+      "type": "graft.core@1.0/ImageCrop",
+      "inputs": {
+        "image": {
+          "from": "n_before:image"
+        },
+        "x": {
+          "value": 0
+        },
+        "y": {
+          "value": 0
+        },
+        "width": {
+          "value": 588
+        },
+        "height": {
+          "value": 768
+        }
+      }
+    },
+    "n_right": {
+      "type": "graft.core@1.0/ImageCrop",
+      "inputs": {
+        "image": {
+          "from": "n_decode:image"
+        },
+        "x": {
+          "value": 588
+        },
+        "y": {
+          "value": 0
+        },
+        "width": {
+          "value": 788
+        },
+        "height": {
+          "value": 768
+        }
+      }
+    },
+    "n_list": {
+      "type": "graft.std@1.0/MakeList",
+      "inputs": {
+        "items.0": {
+          "from": "n_left:image"
+        },
+        "items.1": {
+          "from": "n_right:image"
+        }
+      }
+    },
+    "n_join": {
+      "type": "graft.utils@1.0/ImageConcat",
+      "title": "Before and after",
+      "inputs": {
+        "images": {
+          "from": "n_list:list"
+        },
+        "direction": {
+          "value": "right"
+        },
+        "spacing": {
+          "value": 4
+        },
+        "background": {
+          "value": "#e8e2d4"
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/SaveImage",
+      "title": "Save before and after",
+      "inputs": {
+        "images": {
+          "from": "n_join:image"
+        },
+        "format": {
+          "value": "png"
+        },
+        "filename_prefix": {
+          "value": "storm-thieves/qwen-image-edit-split"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            238
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            510
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            0,
+            748
+          ]
+        },
+        "n_img1": {
+          "pos": [
+            0,
+            952
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_size": {
+          "pos": [
+            800,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            340
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            400,
+            816
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1200,
+            0
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1600,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2000,
+            0
+          ]
+        },
+        "n_before": {
+          "pos": [
+            400,
+            1122
+          ]
+        },
+        "n_left": {
+          "pos": [
+            800,
+            238
+          ]
+        },
+        "n_right": {
+          "pos": [
+            2000,
+            532
+          ]
+        },
+        "n_list": {
+          "pos": [
+            2400,
+            0
+          ]
+        },
+        "n_join": {
+          "pos": [
+            2800,
+            0
+          ]
+        },
+        "n_split": {
+          "pos": [
+            3200,
+            0
+          ]
+        }
+      }
+    }
+  }
+}
