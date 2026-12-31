@@ -267,7 +267,9 @@ impl CanvasView {
     /// beside, above or below what is in the way.
     fn open_left(&self, content: Bounds<f32>, canvas: Bounds<Pixels>) -> Viewport {
         let areas = std::iter::once(self.open_area(canvas)).chain(self.clear_areas(canvas));
-        let views: Vec<Viewport> = areas.map(|area| left_end(content, area, canvas)).collect();
+        let mut views: Vec<Viewport> = areas.map(|area| left_end(content, area, canvas)).collect();
+        // The farther to the left it starts, the more of it shows.
+        views.sort_by(|a, b| a.center.x.total_cmp(&b.center.x).reverse());
         let first = |views: &[Viewport]| views.iter().map(|v| (self.covered(v, canvas), *v)).min_by_key(|v| v.0);
         let Some((mut fewest, mut best)) = first(&views) else { return self.viewport };
         // Up and down in small steps, as long as its top and, when it is low enough, its foot stay in the canvas.
