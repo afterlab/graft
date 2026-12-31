@@ -60,6 +60,8 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `job_status` | The Queue panel (Window > Queue) and the status bar's running segment; node badges on the canvas. |
 | `cancel_job` | Cancel in the Queue panel or Run > Cancel This Run for one job, Cancel Batch for a batch; the Run widget's Stop (Ctrl+.) for the workflow on screen, Run > Cancel All Runs for all. |
 | `get_outputs` | The Outputs panel (Window > Outputs) and the image in Save and Preview nodes. |
+| `list_outputs` | The Outputs panel, with its filters by kind and by mark. |
+| `mark_outputs` | Keep (K) and Reject (X) in the Outputs panel and its full view; U takes a mark away. |
 | `close_document` | The tab's close button, File > Close Workflow (Ctrl+W); several at once with File > Close Several or a tab's menu. |
 | `set_active_document` | Clicking a tab, Ctrl+Tab (last used first), Ctrl+PageDown and Ctrl+PageUp, Alt+1 to Alt+9. |
 | `export_workflow` | File > Export Workflow… and Export Workflow with Plugin Sources…. |

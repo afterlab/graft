@@ -592,7 +592,8 @@ impl EngineBridge {
             }
             // The runtime logs a pause itself.
             EngineEvent::Storage { state, .. } => self.storage = Some(state.clone()),
-            EngineEvent::SelectionChanged { .. } => {}
+            // The Outputs panel shows them.
+            EngineEvent::SelectionChanged { .. } | EngineEvent::OutputsMarked { .. } => {}
         }
         cx.emit(BridgeEvent(Arc::new(event), image));
         cx.notify();

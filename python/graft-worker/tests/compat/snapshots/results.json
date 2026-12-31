@@ -461,6 +461,10 @@
             "state": {"type": "StorageState", "required": true},
             "removed": {"type": "list<string>"}
           },
+          "outputs_marked": {
+            "paths": {"type": "list<string>", "required": true},
+            "mark": {"type": "OutputMark | null", "required": true}
+          },
           "preparation": {
             "preparation": {"type": "Preparation", "required": true}
           },
@@ -880,6 +884,7 @@
         }
       },
       "OutputKind": {"values": ["saved", "preview"]},
+      "OutputMark": {"values": ["keep", "reject"]},
       "OutputRecord": {
         "fields": {
           "job": {"type": "string", "required": true},
@@ -1405,9 +1410,11 @@
       "list_documents": "list<DocInfo>",
       "list_downloads": "list<Preparation>",
       "list_models": "list<ModelRow>",
+      "list_outputs": "OutputsPage",
       "list_plugins": "list<PluginInfo>",
       "list_templates": "list<TemplateRow>",
       "list_variables": "list<VariableName>",
+      "mark_outputs": "Marked",
       "open_graph": "Opened",
       "open_template": "Opened",
       "plugin_capabilities": "Capabilities",
@@ -2178,6 +2185,19 @@
         }
       },
       "LicenseTerms": {"values": ["free", "non_commercial", "limits"]},
+      "ListedOutput": {
+        "fields": {
+          "path": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "modified": {"type": "string", "required": true},
+          "mark": {"type": "OutputMark | null"}
+        }
+      },
+      "Marked": {
+        "fields": {
+          "marked": {"type": "integer", "required": true, "min": 0}
+        }
+      },
       "Migration": {
         "fields": {
           "from": {"type": "integer", "required": true, "min": 0, "max": 65535},
@@ -2443,6 +2463,7 @@
         }
       },
       "OutputKind": {"values": ["saved", "preview"]},
+      "OutputMark": {"values": ["keep", "reject"]},
       "OutputRecord": {
         "fields": {
           "job": {"type": "string", "required": true},
@@ -2467,6 +2488,15 @@
           "job_id": {"type": "string", "required": true},
           "max_side": {"type": "integer", "required": true, "min": 0},
           "outputs": {"type": "list<Output>", "required": true}
+        }
+      },
+      "OutputsPage": {
+        "fields": {
+          "outputs": {"type": "list<ListedOutput>", "required": true},
+          "total": {"type": "integer", "required": true, "min": 0},
+          "kept": {"type": "integer", "required": true, "min": 0},
+          "rejected": {"type": "integer", "required": true, "min": 0},
+          "unmarked": {"type": "integer", "required": true, "min": 0}
         }
       },
       "Platform": {"values": ["windows", "linux", "macos"]},

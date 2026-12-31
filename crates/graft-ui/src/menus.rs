@@ -211,6 +211,8 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                     ],
                 )),
                 sep(),
+                item("Full View of the Output", ToggleFullView),
+                sep(),
                 item("Left Sidebar", ToggleLeftSidebar),
                 item("Right Sidebar", ToggleRightSidebar),
                 item("Bottom Panel", ToggleBottomPanel),

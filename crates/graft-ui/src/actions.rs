@@ -81,6 +81,8 @@ actions!(
         ShowWorkflows,
         ShowTemplates,
         ShowOutputs,
+        // The selected output over the whole window; again: back.
+        ToggleFullView,
         ShowQueue,
         ShowModels,
         // The Assistant panel, with the cursor in its box; from there it closes the panel.
@@ -310,6 +312,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-1", Some(ctx::SHELL), "Show graph", ShowGraph),
     shortcut!("secondary-2", Some(ctx::SHELL), "Show queue", ShowQueue),
     shortcut!("secondary-3", Some(ctx::SHELL), "Show outputs", ShowOutputs),
+    shortcut!("f11", Some(ctx::SHELL), "Full view of the output", ToggleFullView),
     shortcut!("secondary-4", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
     shortcut!("secondary-i", Some(ctx::SHELL), "Show assistant", ShowAssistant),

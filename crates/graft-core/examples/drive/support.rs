@@ -114,6 +114,9 @@ pub fn print_events(engine: &LocalEngine) -> tokio::task::JoinHandle<()> {
                     removed.len(),
                     state.paused.is_some()
                 )),
+                EngineEvent::OutputsMarked { paths, mark } => {
+                    say(format!("event {} output(s) marked: {mark:?}", paths.len()))
+                }
                 EngineEvent::Memory { state } => say(format!(
                     "event memory: vram {:?}, {} model(s) resident, pinned host {} MiB",
                     state.vram.map(|v| (v.used >> 20, v.total >> 20)),

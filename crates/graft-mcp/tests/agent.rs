@@ -369,6 +369,12 @@ async fn the_node_type_is_called_type_everywhere() {
         ("sync_plugins", json!({})),
         ("list_models", json!({})),
         ("list_variables", json!({})),
+        ("list_outputs", json!({"mark": "unmarked", "limit": 5})),
+        ("mark_outputs", json!({"paths": [], "mark": "keep"})),
+        (
+            "mark_outputs",
+            json!({"paths": ["/no/such.png"], "mark": "reject"}),
+        ),
         ("list_declared_models", json!({})),
         ("download_models", json!({"plugin": "no.such"})),
         ("prepare_workflow", json!({})),

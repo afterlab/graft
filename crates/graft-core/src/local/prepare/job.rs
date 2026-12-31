@@ -22,12 +22,18 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
+    pin::Pin,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
+    task::{Context, Poll, Waker},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+use tokio::sync::OwnedMutexGuard;
+
+/// A place in a line of downloads; its value is held for as long as the turn lasts.
+pub(super) type Turn = Pin<Box<dyn Future<Output = OwnedMutexGuard<()>> + Send>>;
 
 const FILE: &str = "prepare.json";
 /// Finished ones the list keeps over a restart.
@@ -589,6 +595,8 @@ impl LocalEngine {
         let stop = Arc::new(AtomicBool::new(false));
         job.stop = stop.clone();
         let before = job.task.take();
+        // Now, not in the task: the tasks of two downloads begin in any order.
+        let turn = job.kept.line.as_ref().map(|name| self.stand_in_line(name));
         let (me, id) = (self.me.clone(), id.to_owned());
         job.task = Some(self.handle.spawn(async move {
             if let Some(t) = before {
@@ -596,7 +604,7 @@ impl LocalEngine {
             }
             let Some(engine) = me.upgrade() else { return };
             tokio::join!(
-                engine.fetch_files(&id, &stop),
+                engine.fetch_files(&id, &stop, turn),
                 engine.fetch_python(&id, &stop)
             );
             if !stop.load(Ordering::Relaxed) {
@@ -605,11 +613,25 @@ impl LocalEngine {
         }));
     }
 
+    /// The turn in the line `name`, asked for in the order of the calls.
+    pub(super) fn stand_in_line(&self, name: &str) -> Turn {
+        let line = lock(&self.preparing.lines)
+            .entry(name.to_owned())
+            .or_default()
+            .clone();
+        let mut turn: Turn = Box::pin(line.lock_owned());
+        // The first poll takes the place.
+        match turn.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(held) => Box::pin(std::future::ready(held)),
+            Poll::Pending => turn,
+        }
+    }
+
     fn on_file(&self, id: &str, at: usize, save: bool, f: impl FnOnce(&mut PrepareFile)) {
         self.change(id, save, |k| f(&mut k.shown.files[at]));
     }
 
-    async fn fetch_files(&self, id: &str, stop: &Arc<AtomicBool>) {
+    async fn fetch_files(&self, id: &str, stop: &Arc<AtomicBool>, turn: Option<Turn>) {
         let kept = {
             let jobs = lock(&self.preparing.jobs);
             let Some(job) = jobs.iter().find(|j| j.kept.shown.id == id) else {
@@ -618,14 +640,10 @@ impl LocalEngine {
             job.kept.clone()
         };
         // Its turn in the line, held until the last file.
-        let line = kept.line.as_ref().map(|name| {
-            let mut lines = lock(&self.preparing.lines);
-            lines.entry(name.clone()).or_default().clone()
-        });
-        let _turn = match &line {
+        let _turn = match turn {
             None => None,
-            Some(line) => tokio::select! {
-                turn = line.lock() => Some(turn),
+            Some(turn) => tokio::select! {
+                turn = turn => Some(turn),
                 () = until_stopped(stop) => return,
             },
         };

@@ -76,6 +76,8 @@ pub struct LocalEngine {
     pub(crate) hub: Arc<EventHub>,
     pub(crate) docs: Mutex<DocTable>,
     pub(crate) remembered: RememberedStore,
+    /// Keep and Reject marks on outputs.
+    pub(crate) marks: Arc<crate::OutputMarks>,
     pub(crate) pending: Mutex<HashMap<String, Pending>>,
     pub(crate) consents: Arc<Mutex<HashMap<JobId, RunConsent>>>,
     /// What the jobs that did not succeed were made of, to make them again.
@@ -196,6 +198,7 @@ impl LocalEngine {
             me: me.clone(),
             resolver: Arc::new(RegistryModels(models.clone())),
             remembered: RememberedStore::new(&config.data_dir),
+            marks: Arc::new(crate::OutputMarks::open(&config.ui_folder())),
             recipes: Arc::new(recipes::RecipeBook::new(config.recipes_folder())),
             consents: Arc::default(),
             runs: Arc::default(),
