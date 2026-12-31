@@ -98,5 +98,5 @@ press Run.
 
 ## Other ways in
 
-Ask the Assistant from a node's menu, about a failed node or run, from the start screen or from the Help menu: the question is written
+Ask the Assistant from a node's menu, about a failed node or run, from the Start page or from the Help menu: the question is written
 into the message box for you, and nothing is sent until you press Enter.

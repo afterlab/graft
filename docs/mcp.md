@@ -90,7 +90,7 @@ set changes. `examples/sdxl-vpred-basic.graft` is set up this way (prompt, negat
 cp examples/sdxl-vpred-basic.graft "${GRAFT_DATA_DIR:-$HOME/.local/share/graft}/recipes/"
 ```
 
-Graph > Interface and Recipe (Ctrl+Alt+I) edits the interface and the recipe settings in the app.
+Workflow > Interface and Recipe (Ctrl+Alt+I) edits the interface and the recipe settings in the app.
 
 ## Agents that write plugins
 

@@ -7,6 +7,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A new Start page.** Someone who comes back finds the last workflows first, each with its last picture. At the first start a card gets
+  the first picture ready: it names the model that fits your graphics card, downloads it with Python in one go, shows how far it is and opens the
+  workflow. Below are good first choices and all templates by kind, with a search by name, model or task, and all of it works with the
+  keyboard ([The window](docs/window.md#start-page)).
+- **Find an Action (Ctrl+K)** finds every menu item, recent workflow and setting by typing a part of its name.
+- **The tour points at what it is about:** the prompt, Run, Outputs, Models and the Assistant, on a real workflow. It goes back too, and works
+  with the keyboard.
+- **Memory limits in Preferences > Performance:** how models use the graphics card, and how much RAM models, results and other programs get.
+- File > Import… opens workflows made in ComfyUI and pictures that carry one.
 - **One list for every download:** the Models panel, the list of a node, "Needed by this workflow", the Assistant's models and agents all
   start and show the same downloads. A button turns into its progress, with Pause, Resume, Retry and Cancel, and time left. Downloads go on after
   a restart from where they were ([Models](docs/models.md#downloads)).
@@ -80,6 +89,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Python setup no longer covers the window at every start.** Later is remembered, and a run that needs Python offers it. It says what is
+  downloaded and what it takes on the disk.
+- **Problems are said in plain words**, with one button that helps (Network Settings… or Open Log). The words of a program or a library go to the Log.
+- "Workflow" is the one word for what you open, edit and run; the Graph menu is now the Workflow menu. The panels stand in the Window menu in the
+  order of their shortcuts.
+- The template search finds names and tasks instead of whole groups, and Esc clears it.
+- A ComfyUI workflow opens in full view with its note, and no node lies on another one.
+- Plugins whose Python is not set up yet say so, instead of "missing".
 - Graft asks before a download only when there is something to know: a licence with limits or one it does not know, a model that needs your own
   access, or a disk that is too full. Cancel asks before it deletes what has arrived.
 - **In the Assistant's model list only the Download button starts a download**, not a click or Enter on the row.

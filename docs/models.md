@@ -507,7 +507,8 @@ waited for it goes on. If a download is refused, see
 
 ## Memory
 
-`[workers]` in the config file controls how models use GPU memory:
+Preferences > Performance > Memory has the limits below: how models use the graphics card, how much RAM models and results may keep, and how much stays
+free for other programs. **Automatic** is right for most computers and shows what it comes to. The same settings are in the config file:
 
 ```toml
 [workers]
