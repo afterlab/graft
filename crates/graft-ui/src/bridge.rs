@@ -347,6 +347,14 @@ impl EngineBridge {
         cx.notify();
     }
 
+    /// A run ended by itself before the engine could stop it: it was not cancelled, so it does not come back.
+    fn not_cancelled(&mut self, job: &JobId) {
+        for press in &mut self.cancelled {
+            press.runs.retain(|r| r.job != *job);
+        }
+        self.cancelled.retain(|press| !press.runs.is_empty());
+    }
+
     /// How many runs Bring Back would queue again: those the last press cancelled.
     pub fn cancelled(&self) -> usize {
         self.cancelled.last().map_or(0, |c| c.runs.len())
@@ -616,6 +624,11 @@ impl EngineBridge {
 
     fn ingest_run(&mut self, run: &RunEvent) {
         self.board.apply(run);
+        if let RunEvent::JobFinished { job, status, .. } = run
+            && *status != graft_engine::JobStatus::Cancelled
+        {
+            self.not_cancelled(job);
+        }
         match run {
             RunEvent::JobFinished {
                 job,
@@ -680,6 +693,28 @@ mod tests {
     use super::*;
     use core::prelude::v1::test;
     use gpui_kit::TestAppContext;
+
+    #[gpui_kit::test]
+    fn a_run_that_ended_before_it_was_stopped_does_not_come_back(cx: &mut TestAppContext) {
+        use graft_engine::JobStatus::{Cancelled, Failed, Succeeded};
+        let bridge = cx.new(|cx| EngineBridge::new(None, None, cx));
+        bridge.update(cx, |b, cx| {
+            let job = |n: usize| JobId(format!("j{n}"));
+            b.remember_cancelled((0..4).map(|n| (job(n), None)).collect(), cx);
+            for (n, status) in [Failed, Succeeded, Cancelled, Cancelled]
+                .into_iter()
+                .enumerate()
+            {
+                b.ingest_run(&RunEvent::JobFinished {
+                    job: job(n),
+                    status,
+                    outputs: Vec::new(),
+                    error: None,
+                });
+            }
+            assert_eq!(b.cancelled(), 2);
+        });
+    }
 
     #[gpui_kit::test]
     fn an_error_stays_in_the_log_and_names_its_run(cx: &mut TestAppContext) {

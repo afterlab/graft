@@ -257,6 +257,28 @@ fn failed_runs_go_again_after_a_restart(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_new_run_counts_from_the_start_in_the_status_bar(cx: &mut TestAppContext) {
+    let dir = Dir::new("batch-count-anew");
+    let mut s = open(&dir, cx);
+    let came_to = |s: &Shell, cx: &gpui_kit::App| {
+        let summary = s.panels.queue().read(cx).summary();
+        summary.map(|q| (q.tally.ok, q.tally.failed))
+    };
+    s.answer.store(500, Ordering::SeqCst);
+    s.act(|s, _, cx| {
+        s.set_run_count(3, cx);
+        trust(s, cx);
+        s.run_graph(cx);
+    });
+    s.wait("three failed", |s, cx| came_to(s, cx) == Some((0, 3)));
+    s.answer.store(200, Ordering::SeqCst);
+    s.act(|s, _, cx| s.run_graph(cx));
+    s.wait("the new batch alone", |s, cx| {
+        came_to(s, cx) == Some((3, 0))
+    });
+}
+
+#[gpui_kit::test]
 fn a_click_into_the_run_count_replaces_it(cx: &mut TestAppContext) {
     let dir = Dir::new("batch-count");
     let mut s = open(&dir, cx);
