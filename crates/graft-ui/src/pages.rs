@@ -1,4 +1,4 @@
-//! Pages: screens that are a tab of the window beside the workflow tabs, over the canvas (the Model library). A page
+//! Pages: screens that are a tab of the window beside the workflow tabs, over the canvas (the Model library, Assets). A page
 //! keeps its state while its tab is open and is not opened again by the next session.
 //!
 //! A new page is a variant of [`PageKind`] and a view made in [`Page::new`]; the tab, its keys and menus, the switcher,
@@ -6,6 +6,7 @@
 
 use gpui_kit::*;
 
+use crate::assets_tab::{self, AssetsView};
 use crate::canvas::{CloseTabs, TabActivity, WorkflowInfo};
 use crate::icons::Icon;
 use crate::models::library::{LibraryView, Place};
@@ -18,14 +19,16 @@ const FIRST: u64 = 1 << 62;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PageKind {
     Models,
+    Assets,
 }
 
 impl PageKind {
-    pub const ALL: [Self; 1] = [Self::Models];
+    pub const ALL: [Self; 2] = [Self::Models, Self::Assets];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Models => "Model library",
+            Self::Assets => "Assets",
         }
     }
 
@@ -33,12 +36,14 @@ impl PageKind {
     pub fn menu_title(self) -> &'static str {
         match self {
             Self::Models => "Model Library",
+            Self::Assets => "Assets",
         }
     }
 
     pub fn icon(self) -> Icon {
         match self {
             Self::Models => Icon::Stack,
+            Self::Assets => Icon::Bookmark,
         }
     }
 
@@ -46,6 +51,7 @@ impl PageKind {
     pub fn action(self) -> Box<dyn Action> {
         match self {
             Self::Models => Box::new(crate::actions::ShowModelLibrary),
+            Self::Assets => Box::new(crate::actions::ShowAssets),
         }
     }
 
@@ -70,6 +76,14 @@ impl Page {
         match kind {
             PageKind::Models => {
                 let view = cx.new(|cx| LibraryView::new(shell.bridge.clone(), window, cx));
+                Self {
+                    kind,
+                    focus: view.read(cx).focus.clone(),
+                    view: view.into(),
+                }
+            }
+            PageKind::Assets => {
+                let view = cx.new(|cx| AssetsView::new(shell.bridge.clone(), window, cx));
                 Self {
                     kind,
                     focus: view.read(cx).focus.clone(),
@@ -241,6 +255,22 @@ impl Shell {
             view.update(cx, |view, cx| view.go(place, window, cx));
         }
     }
+
+    /// The assets, at one of their places.
+    pub(crate) fn show_assets(
+        &mut self,
+        place: Option<assets_tab::Place>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.picker = None;
+        self.show_page(PageKind::Assets, window, cx);
+        let page = self.pages.get(PageKind::Assets);
+        let view = page.and_then(|p| p.view.clone().downcast::<AssetsView>().ok());
+        if let (Some(view), Some(place)) = (view, place) {
+            view.update(cx, |view, cx| view.go(place, window, cx));
+        }
+    }
 }
 
 #[cfg(any(test, feature = "dev"))]
@@ -248,6 +278,24 @@ impl Shell {
     pub(crate) fn library(&self) -> Option<Entity<LibraryView>> {
         let page = self.pages.get(PageKind::Models)?;
         page.view.clone().downcast().ok()
+    }
+
+    pub(crate) fn assets(&self) -> Option<Entity<AssetsView>> {
+        let page = self.pages.get(PageKind::Assets)?;
+        page.view.clone().downcast().ok()
+    }
+
+    #[cfg(feature = "dev")]
+    pub(crate) fn preset_assets(
+        &mut self,
+        what: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_assets(None, window, cx);
+        if let Some(view) = self.assets() {
+            view.update(cx, |v, cx| v.preset(what, window, cx));
+        }
     }
 
     #[cfg(feature = "dev")]

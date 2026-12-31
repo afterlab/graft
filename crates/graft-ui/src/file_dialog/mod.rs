@@ -45,7 +45,22 @@ pub(crate) enum Purpose {
     SaveSplat { spz: bool },
     /// A copy of a result, whatever kind of file it is.
     SaveCopy,
+    /// The files of an asset: any kind.
+    AddAssetFiles,
+    /// The same file of an asset, moved somewhere else ("Find file…").
+    FindAssetFile,
+    /// Assets somebody exported, or the card of a character.
+    OpenAssets,
+    /// Export of assets: `<name>.assets.zip`.
+    SaveAssets,
 }
+
+/// The files most assets are made of; everything else is under All files.
+const ASSET_FILES: &[&str] = &[
+    "*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif", "*.bmp", "*.tif", "*.tiff", "*.wav", "*.flac",
+    "*.mp3", "*.ogg", "*.opus", "*.m4a", "*.mp4", "*.m4v", "*.webm", "*.mkv", "*.mov", "*.txt",
+    "*.md",
+];
 
 /// What the Assistant's dialog lists first; other text files are under All files.
 const ATTACHED: &[&str] = &[
@@ -136,7 +151,21 @@ impl Purpose {
                 vec![filter("Gaussian splat PLY (*.ply)", &["*.ply"])]
             }
             Self::SaveSplat { spz: true } => vec![filter("Gaussian splat SPZ (*.spz)", &["*.spz"])],
-            Self::SaveCopy => vec![all],
+            Self::SaveCopy | Self::FindAssetFile => vec![all],
+            Self::AddAssetFiles => {
+                let mut known = filter("Pictures, sounds, videos and texts", ASSET_FILES);
+                let loud = ASSET_FILES.iter().map(|g| g.to_uppercase());
+                known.globs.extend(loud);
+                vec![known, all]
+            }
+            Self::OpenAssets => vec![
+                filter(
+                    "Assets (*.assets.zip, character.json)",
+                    &["*.assets.zip", "character.json"],
+                ),
+                all,
+            ],
+            Self::SaveAssets => vec![filter("Assets (*.assets.zip)", &["*.assets.zip"])],
             Self::OpenAttachments => {
                 let mut read = filter("Pictures and text", ATTACHED);
                 read.globs.extend(ATTACHED.iter().map(|g| g.to_uppercase()));
@@ -171,6 +200,10 @@ impl Purpose {
             Self::OpenAttachments => "Attach Files",
             Self::SaveSplat { .. } => "Save Splat As",
             Self::SaveCopy => "Save a Copy",
+            Self::AddAssetFiles => "Choose Files",
+            Self::FindAssetFile => "Find the File",
+            Self::OpenAssets => "Import Assets",
+            Self::SaveAssets => "Export Assets",
         }
     }
 
@@ -185,7 +218,11 @@ impl Purpose {
             | Self::OpenLanguageModel
             | Self::OpenAttachments
             | Self::Import
+            | Self::AddAssetFiles
+            | Self::FindAssetFile
+            | Self::OpenAssets
             | Self::SaveCopy => "",
+            Self::SaveAssets => "assets.zip",
             Self::SaveSplat { spz } => {
                 if spz {
                     "spz"

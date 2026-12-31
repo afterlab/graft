@@ -607,6 +607,7 @@ impl LibraryView {
             "Model library",
             &items,
             &foot,
+            None,
             on,
             narrow,
             &self.side_focus,

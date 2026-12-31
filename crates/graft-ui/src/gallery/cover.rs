@@ -88,6 +88,21 @@ pub fn paint_wave(
     }
 }
 
+/// Bars of one width across `width`, from peaks of any number; the loudest fills the height.
+pub fn fitted(peaks: &[f32], width: Pixels) -> Vec<f32> {
+    let step = f32::from(theme::scaled(tk::assets::WAVE_STEP));
+    let count = (f32::from(width) / step).floor().max(1.0) as usize;
+    let loudest = peaks.iter().copied().fold(f32::EPSILON, f32::max);
+    (0..count)
+        .map(|ix| {
+            let from = ix * peaks.len() / count;
+            let to = ((ix + 1) * peaks.len() / count).max(from + 1);
+            let part = &peaks[from.min(peaks.len())..to.min(peaks.len())];
+            part.iter().copied().fold(0.0, f32::max) / loudest
+        })
+        .collect()
+}
+
 /// A sound over the picture: whether it plays, and what a press does.
 pub struct Sound<'a> {
     pub path: &'a Path,

@@ -18,8 +18,7 @@ dev_pub!(actions, assets, canvas, media, prefs, start, theme, viewer);
 mod about;
 mod approvals;
 mod arrangement;
-#[allow(dead_code)]
-mod assets_tab;
+pub mod assets_tab;
 mod assistant;
 #[allow(dead_code)]
 mod awake;

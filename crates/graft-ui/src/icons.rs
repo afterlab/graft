@@ -103,7 +103,6 @@ icons! {
     Person => "user",
     File => "file",
     Asterisk => "asterisk",
-    TextAa => "text-aa",
 }
 
 impl Icon {

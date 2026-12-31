@@ -4,7 +4,7 @@
 use graft_types::asset_names::{check_label, check_name, free_name, name_key};
 use graft_types::{
     Asset, AssetEdit, AssetFile, AssetKind, AssetLora, FileInput, FileKind, FileSource,
-    LINK_FROM_BYTES, NewAsset, Sha256,
+    LINK_FROM_BYTES, NewAsset,
 };
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
@@ -186,6 +186,7 @@ impl Draft {
         }
     }
 
+    #[cfg(test)]
     pub fn row(&self, key: u64) -> Option<&Row> {
         self.rows.iter().find(|r| r.key == key)
     }

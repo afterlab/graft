@@ -9,7 +9,7 @@
 
 pub(crate) mod info;
 mod loaded;
-mod loader;
+pub(crate) mod loader;
 pub(crate) mod manage;
 mod panel;
 pub(crate) mod picker;

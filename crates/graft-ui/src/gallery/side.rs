@@ -12,7 +12,7 @@ use crate::theme::{self, StyledExt};
 
 /// One place.
 pub struct Item {
-    pub id: &'static str,
+    pub id: SharedString,
     pub icon: Icon,
     pub label: SharedString,
     pub count: Option<usize>,
@@ -20,17 +20,20 @@ pub struct Item {
     pub sub: bool,
     /// A line above it.
     pub apart: bool,
+    /// A quiet title above it, for those from here on.
+    pub title: Option<SharedString>,
 }
 
 impl Item {
-    pub fn new(id: &'static str, icon: Icon, label: impl Into<SharedString>) -> Self {
+    pub fn new(id: impl Into<SharedString>, icon: Icon, label: impl Into<SharedString>) -> Self {
         Self {
-            id,
+            id: id.into(),
             icon,
             label: label.into(),
             count: None,
             sub: false,
             apart: false,
+            title: None,
         }
     }
 
@@ -48,6 +51,11 @@ impl Item {
         self.apart = true;
         self
     }
+
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
 }
 
 fn line(item: &Item, on: bool, ringed: bool, narrow: bool) -> Stateful<Div> {
@@ -61,9 +69,9 @@ fn line(item: &Item, on: bool, ringed: bool, narrow: bool) -> Stateful<Div> {
         None => label.to_string(),
     };
     let tip = label.clone();
-    let id = item.id;
+    let id = item.id.clone();
     div()
-        .id(id)
+        .id(id.clone())
         .debug_selector(move || format!("side-{id}"))
         .aria_label(said)
         .h(theme::scaled(tk::library::SIDE_ROW))
@@ -101,25 +109,28 @@ fn line(item: &Item, on: bool, ringed: bool, narrow: bool) -> Stateful<Div> {
         })
 }
 
-/// The places, the one called `on` in use; `foot` stands at the bottom, each a button of its own. `go` is told where to.
+/// The places, the one called `on` in use; `foot` stands at the bottom, each a button of its own, over a quiet `note`. `go`
+/// is told where to.
+#[allow(clippy::too_many_arguments)]
 pub fn side(
     name: &'static str,
     items: &[Item],
     foot: &[Item],
+    note: Option<SharedString>,
     on: &str,
     narrow: bool,
     focus: &FocusHandle,
     window: &Window,
-    go: impl Fn(&'static str, &mut Window, &mut App) + 'static,
+    go: impl Fn(&str, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let go: Rc<dyn Fn(&'static str, &mut Window, &mut App)> = Rc::new(go);
-    let press = |id: &'static str| {
-        let go = go.clone();
-        move |_: &ClickEvent, window: &mut Window, cx: &mut App| go(id, window, cx)
+    let go: Rc<dyn Fn(&str, &mut Window, &mut App)> = Rc::new(go);
+    let press = |id: &SharedString| {
+        let (go, id) = (go.clone(), id.clone());
+        move |_: &ClickEvent, window: &mut Window, cx: &mut App| go(&id, window, cx)
     };
     let ringed = focus.is_focused(window) && window.last_input_was_keyboard();
-    let ids: Vec<&'static str> = items.iter().map(|i| i.id).collect();
-    let at = ids.iter().position(|id| *id == on);
+    let ids: Vec<SharedString> = items.iter().map(|i| i.id.clone()).collect();
+    let at = ids.iter().position(|id| id.as_ref() == on);
     let count = items.len();
     let rule = || {
         div()
@@ -139,13 +150,21 @@ pub fn side(
         .flex_col();
     for (ix, item) in items.iter().enumerate() {
         let on = at == Some(ix);
-        list = list.children(item.apart.then(rule)).child(
+        let title = item.title.clone().filter(|_| !narrow).map(|title| {
+            div()
+                .px(theme::px_space(tk::Space::S))
+                .py(theme::px_space(tk::Space::Xs))
+                .type_role(tk::TypeRole::UiSmallStrong)
+                .text_color(theme::color(tk::ColorRole::Muted))
+                .child(title)
+        });
+        list = list.children(item.apart.then(rule)).children(title).child(
             line(item, on, on && ringed, narrow)
                 .role(Role::Tab)
                 .aria_selected(on)
                 .aria_position_in_set(ix + 1)
                 .aria_size_of_set(count)
-                .on_click(press(item.id)),
+                .on_click(press(&item.id)),
         );
     }
     let step = go.clone();
@@ -164,11 +183,20 @@ pub fn side(
         }
     });
     let foot = foot.iter().map(|item| {
-        line(item, false, false, narrow)
+        let on = item.id.as_ref() == on;
+        line(item, on, false, narrow)
             .role(Role::Button)
+            .aria_selected(on)
             .tab_index(0)
             .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)))
-            .on_click(press(item.id))
+            .on_click(press(&item.id))
+    });
+    let note = note.filter(|_| !narrow).map(|note| {
+        div()
+            .p(theme::px_space(tk::Space::S))
+            .type_role(tk::TypeRole::UiSmall)
+            .text_color(theme::color(tk::ColorRole::Muted))
+            .child(note)
     });
     let width = match narrow {
         true => tk::library::SIDE_ICONS,
@@ -195,6 +223,7 @@ pub fn side(
                 .pt(theme::px_space(tk::Space::M))
                 .flex()
                 .flex_col()
-                .children(foot),
+                .children(foot)
+                .children(note),
         )
 }

@@ -122,6 +122,19 @@ impl<H: Clone + PartialEq> Grid<H> {
         self.cursor.as_ref()
     }
 
+    /// How many rows are in view, one less so that one stays.
+    fn page(&self) -> usize {
+        let high = self.list.viewport_bounds().size.height;
+        let one = self
+            .list
+            .bounds_for_item(self.list.logical_scroll_top().item_ix);
+        let one = one.map_or(Pixels::ZERO, |b| b.size.height);
+        match one > Pixels::ZERO {
+            true => ((high / one).floor() as usize).saturating_sub(1).max(1),
+            false => 1,
+        }
+    }
+
     /// The card a key leads to from the one the keyboard is on; none for another key and at the edge.
     pub fn step(&self, key: &str) -> Option<SharedString> {
         let at = self.cursor.as_ref()?;
@@ -140,6 +153,23 @@ impl<H: Clone + PartialEq> Grid<H> {
             "down" => self.rows[row + 1..].iter().find_map(beside),
             "home" => all.first().map(|id| (*id).clone()),
             "end" => all.last().map(|id| (*id).clone()),
+            "pageup" | "pagedown" => {
+                let down = key == "pagedown";
+                let page = self.page();
+                let to = match down {
+                    true => (row + page).min(self.rows.len() - 1),
+                    false => row.saturating_sub(page),
+                };
+                // The row it lands on may be a heading; past the last cards the edge counts.
+                match down {
+                    true => (self.rows[row + 1..=to].iter().rev())
+                        .find_map(beside)
+                        .or_else(|| self.rows[to..].iter().find_map(beside)),
+                    false => (self.rows[to..row].iter())
+                        .find_map(beside)
+                        .or_else(|| self.rows[..to].iter().rev().find_map(beside)),
+                }
+            }
             _ => None,
         }
         .filter(|id| id != at)
@@ -211,6 +241,11 @@ mod tests {
             (None, None, None)
         );
         assert_eq!((go("e", "home"), go("a", "end")), (some("a"), some("h")));
+        assert_eq!(
+            (go("a", "pagedown"), go("h", "pageup")),
+            (some("d"), some("e"))
+        );
+        assert_eq!((go("h", "pagedown"), go("b", "pageup")), (None, None));
         assert_eq!(go("a", "x"), None);
     }
 

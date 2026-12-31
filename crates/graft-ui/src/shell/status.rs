@@ -2,6 +2,7 @@ use super::*;
 use crate::chrome::status_note;
 use crate::frame;
 use crate::models::Status;
+use crate::pages::PageKind;
 use crate::queue::{span, tally_text};
 use gpui_kit::component::tooltip::Tooltip;
 use graft_engine::{PauseReason, QueuePause};
@@ -101,11 +102,30 @@ impl Shell {
                     .children(self.agent_badge(cx))
                     .child(self.approvals_badge(cx)),
             )
-            .child(group().children(right.into_iter().map(|k| match k {
-                PanelKind::Models => self.models_button(cx),
-                PanelKind::Assistant => self.assistant_button(cx),
-                _ => self.panel_button(k, cx),
+            .child(group().children(right.into_iter().flat_map(|k| {
+                let assets = (k == PanelKind::Models).then(|| self.assets_button(cx));
+                let button = match k {
+                    PanelKind::Models => self.models_button(cx),
+                    PanelKind::Assistant => self.assistant_button(cx),
+                    _ => self.panel_button(k, cx),
+                };
+                assets.into_iter().chain([button])
             })))
+    }
+
+    /// The button of the Assets tab, beside the one of the models.
+    fn assets_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let shown = self
+            .pages
+            .shown()
+            .is_some_and(|p| p.kind == PageKind::Assets);
+        let hint = frame::hint("Assets", &actions::ShowAssets);
+        chrome::panel_button("assets-button", Icon::Bookmark, shown)
+            .debug_selector(|| "assets-button".into())
+            .aria_label("Assets")
+            .aria_toggled(if shown { Toggled::True } else { Toggled::False })
+            .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+            .on_click(cx.listener(|this, _, window, cx| this.show_assets(None, window, cx)))
     }
 
     /// A panel's button: bright on a neutral fill while its region shows it, muted otherwise.

@@ -24,6 +24,7 @@ graft-std.workspace = true
 graft-tokens.workspace = true
 graft-core.workspace = true
 graft-assistant.workspace = true
+graft-assets.workspace = true
 graft-engine.workspace = true
 graft-mesh.workspace = true
 async-channel.workspace = true

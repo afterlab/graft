@@ -16,7 +16,7 @@
 //! | `entry` | the ways into the chat from elsewhere: a node, an error, "install what this needs" |
 //! | `models` | the model picker, the first screen, the sentences of a failure, the choice in the config (what the first four slots show) |
 
-mod attach;
+pub(crate) mod attach;
 mod cards;
 mod composer;
 mod entry;

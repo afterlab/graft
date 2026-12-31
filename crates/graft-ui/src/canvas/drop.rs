@@ -411,7 +411,7 @@ pub(super) fn copy_into(src: &Path, dir: &Path) -> std::io::Result<PathBuf> {
 }
 
 /// Bytes written into 'dir' as a new file "<stem>-<n>.<ext>".
-pub(super) fn write_new(
+pub(crate) fn write_new(
     bytes: &[u8],
     dir: &Path,
     stem: &str,

@@ -89,6 +89,8 @@ actions!(
         ShowModels,
         // The Model library, a tab beside the workflows.
         ShowModelLibrary,
+        // The user's own files under a name, a tab too.
+        ShowAssets,
         // The Assistant panel, with the cursor in its box; from there it closes the panel.
         ShowAssistant,
         ShowPlugins,
@@ -341,6 +343,13 @@ pub struct OpenModelLibrary {
     pub place: crate::models::library::Place,
 }
 
+/// The Assets tab at one of its places: a type, a tag, what is deleted, an asset.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct OpenAssets {
+    pub place: crate::assets_tab::Place,
+}
+
 /// Show a workflow file in the preview tab (a single click in the Workflows panel).
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = graft, no_json)]
@@ -397,6 +406,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-4", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
     shortcut!("", Some(ctx::SHELL), "Model library", ShowModelLibrary),
+        shortcut!("", Some(ctx::SHELL), "Assets", ShowAssets),
     shortcut!("secondary-i", Some(ctx::SHELL), "Show assistant", ShowAssistant),
     shortcut!("secondary-6", Some(ctx::SHELL), "Show workflows", ShowWorkflows),
     shortcut!("secondary-8", Some(ctx::SHELL), "Show templates", ShowTemplates),

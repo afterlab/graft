@@ -161,6 +161,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Self {
         let panels = PanelSet::new(&bridge, canvas, cx);
+        crate::assets_tab::attach(panels.graph(), cx);
         for kind in PanelKind::ALL {
             let set = panels.clone();
             register_panel(cx, kind.name(), move |_, _, _| set.handle(kind));
@@ -910,6 +911,12 @@ impl Render for Shell {
                     );
                 }),
             )
+            // On a panel or a bar: the asset goes to the workflow on screen.
+            .on_drop(
+                cx.listener(|_, drag: &crate::assets_tab::AssetDrag, window, cx| {
+                    crate::assets_tab::use_in_workflow(drag.0.id.clone(), window, cx);
+                }),
+            )
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                 this.drop_paths(paths.paths(), window, cx)
             }))
@@ -1029,6 +1036,12 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|this, _: &actions::ShowModelLibrary, w, cx| {
                 this.show_library(None, w, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &actions::ShowAssets, w, cx| this.show_assets(None, w, cx)),
+            )
+            .on_action(cx.listener(|this, a: &actions::OpenAssets, w, cx| {
+                this.show_assets(Some(a.place.clone()), w, cx)
             }))
             .on_action(cx.listener(|this, a: &actions::OpenModelLibrary, w, cx| {
                 this.show_library(Some(a.place.clone()), w, cx)

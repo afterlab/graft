@@ -928,6 +928,7 @@ pub fn dropdown(
         items,
         pick: Rc::new(pick),
         tall: false,
+        wide: false,
     }
 }
 
@@ -937,11 +938,18 @@ impl Dropdown {
         self.tall = true;
         self
     }
+
+    /// As wide as its place and as high as the fields of a dialog.
+    pub fn wide(mut self) -> Self {
+        self.wide = true;
+        self
+    }
 }
 
 #[derive(IntoElement)]
 pub struct Dropdown {
     tall: bool,
+    wide: bool,
     id: ElementId,
     title: SharedString,
     items: Vec<Item>,
@@ -976,6 +984,12 @@ impl RenderOnce for Dropdown {
                     .bg(theme::color(ColorRole::Field))
                     .when(self.tall, |b| {
                         b.h(theme::px_size(Size::ListRow))
+                            .px(theme::px_space(Space::M))
+                            .type_role(TypeRole::Ui)
+                    })
+                    .when(self.wide, |b| {
+                        b.w_full()
+                            .h(theme::scaled(tk::assets::FIELD))
                             .px(theme::px_space(Space::M))
                             .type_role(TypeRole::Ui)
                     })
