@@ -221,14 +221,7 @@ fn forward(
         let mut warned = Vec::new();
         while let Some(ev) = rx.recv().await {
             match ev {
-                TaskEvent::Started => job.set_node(
-                    &path,
-                    NodeRunState::Running {
-                        step: 0,
-                        total: 0,
-                        activity: String::new(),
-                    },
-                ),
+                TaskEvent::Started => job.worker_started(&path),
                 TaskEvent::Progress(p) => {
                     job.progress(&path, p.step, p.total, p.activity, p.message)
                 }
@@ -335,6 +328,9 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
         };
         // The start runs in its own task: a cancel ends this task at once, and the worker still comes up
         // for the next one (a start is never dropped half-way).
+        if rt.pool.live(&call.env).is_none() {
+            job.starting_worker(path);
+        }
         let start = tokio::spawn({
             let (rt, env) = (rt.clone(), call.env.clone());
             async move { rt.handle(&env).await }

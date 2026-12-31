@@ -509,6 +509,30 @@ async fn a_run_in_mid_text_has_the_card_at_once_and_the_step_goes_on_from_the_sa
     b.card_was_free();
 }
 
+/// The first run after a start waits for its worker, and the node says so until its task begins.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_worker_that_has_to_start_is_said_on_its_node_and_only_then() {
+    let b = Bench::new("start", 1000);
+    let mut events = b.rt.subscribe();
+    for node in ["first", "second"] {
+        let job = b.run(node, "other", 0);
+        b.succeeds(&job).await;
+    }
+    let mut said: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    while let Ok(event) = events.try_recv() {
+        if let crate::RunEvent::NodeState {
+            node,
+            state: crate::NodeRunState::Running { activity, .. },
+            ..
+        } = event
+        {
+            said.entry(node).or_default().push(activity);
+        }
+    }
+    assert_eq!(said["first"], ["start", ""]);
+    assert_eq!(said["second"], [""]);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_load_is_given_up_for_a_run_and_started_again_after_it() {
     let b = Bench::new("load", 1000);

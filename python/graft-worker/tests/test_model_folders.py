@@ -3,6 +3,7 @@ Preferences; the worker's environment does not."""
 
 from __future__ import annotations
 
+import contextlib
 import os
 import tempfile
 import threading
@@ -49,7 +50,7 @@ class ModelFolders(unittest.TestCase):
 
     def run_task(self, fn, message: dict):
         node = SimpleNamespace(node_type="t@1/Node", spec={"inputs": [], "outputs": [], "type_params": []}, fn=fn)
-        models = SimpleNamespace(begin_call=lambda _s: None, begin_task=lambda *_a, **_k: None, end_task=lambda: None)
+        models = SimpleNamespace(begin_call=lambda _s: None, begin_task=lambda *_a, **_k: None, end_task=lambda: None, reporting=lambda _say: contextlib.nullcontext())
         ex = Executor(worker_id="w", send=self.sent.append, plugins=SimpleNamespace(by_entry={"e": node}, failed={}),
                       store=SimpleNamespace(next_id=lambda: 0, release=lambda _r: None, sizes=lambda _i: []), models=models,
                       settings=SimpleNamespace(memory_mode="auto", device_index=0, preview_method="latent_rgb"),

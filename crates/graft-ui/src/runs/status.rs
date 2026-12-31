@@ -30,6 +30,13 @@ pub fn packs_missing() -> Stateful<Div> {
 /// What a running node is doing: "decode 3/10" or "step 3/10" with a step count, else its activity,
 /// else "running" (a node that just started reports no activity yet).
 pub fn running_words(step: u32, total: u32, activity: &str) -> String {
+    // What a run does before its own work: the engine says "start" while a worker starts, the worker "load" (the
+    // Assistant also "place") while a model is read or moved to the card.
+    let activity = match activity {
+        "start" => return "Starting Python".to_owned(),
+        "load" | "place" => "loading",
+        other => other,
+    };
     match (total > 1, activity.is_empty()) {
         (true, true) => format!("step {step}/{total}"),
         (true, false) => format!("{activity} {step}/{total}"),

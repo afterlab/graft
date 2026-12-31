@@ -84,7 +84,8 @@ fn doing(step: u32, total: u32, activity: &str) -> Option<SharedString> {
     }
     match activity.as_str() {
         _ if plain => None,
-        "load" => Some("loading".into()),
+        "load" | "place" => Some("loading".into()),
+        "start" => Some("Starting Python".into()),
         _ => Some(activity.into()),
     }
 }
