@@ -209,6 +209,13 @@ async fn what_graft_keeps_never_moves() {
     assert_eq!(one.kept, Some(Kept::ComfyUi));
     let report = s.trash(&[&one.path], Origin::Ui).await.expect("an answer");
     assert!(report.moved.is_none() && one.path.exists());
+    // The folder of a ComfyUI is told by its name too, whatever the list says.
+    let theirs = ModelRoot {
+        path: s.home.dir.join("ComfyUI/models"),
+        layout: Default::default(),
+        read_only: false,
+    };
+    assert_eq!(crate::local::folder_kept(&theirs), Some(Kept::ComfyUi));
     // A path outside the model folders is nothing to delete.
     let other = s.home.dir.join("data/network.toml");
     let report = s.trash(&[&other], Origin::Ui).await.expect("an answer");

@@ -153,7 +153,11 @@ fn is_comfy(folder: &Path) -> bool {
             || dir.join("custom_nodes").is_dir()
             || dir.join("checkpoints/put_checkpoints_here").is_file()
     };
-    folder.ancestors().take(4).any(marks)
+    let named = |dir: &Path| {
+        let name = dir.file_name().and_then(|n| n.to_str());
+        name.is_some_and(|n| n.eq_ignore_ascii_case("ComfyUI"))
+    };
+    (folder.ancestors().take(4)).any(|dir| marks(dir) || named(dir))
 }
 
 /// Why nothing in this model folder is ever moved, if so. A ComfyUI folder stays closed whatever the list says.
