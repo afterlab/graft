@@ -186,8 +186,12 @@ Quitting or closing the window while runs wait or go asks first and says how man
 
 ## Preferences
 
-Edit > Preferences… (Ctrl+,) opens a window of its own with a search. Changes apply at once; a setting that needs Python started
-again says so and has the button for it.
+Edit > Preferences… (Ctrl+,) opens a window of its own. The field at the top searches every setting of every page.
+
+**If there is a Save button, you are in a dialog. Everywhere else it is already saved.** A switch, a choice and a shortcut are saved the
+moment you change them, and the row says "Saved". What you type (a folder, an address, a key, a variable) has a small dialog of its own
+with Save and Cancel. A changed setting has Reset, which puts the default back, and Reset Page… does that for a whole page. A setting
+that needs Python started again says so and has the button for it.
 
 <p align="center">
   <img src="images/preferences.jpg" alt="The Preferences window on the page General: the list of pages on the left, the folders for workflows and outputs on the right">
@@ -195,10 +199,11 @@ again says so and has the button for it.
 
 | Page | What is there |
 |---|---|
-| General | The folders for workflows, outputs, data and wildcards, what happens when a run finishes, update checks |
+| General | The folders for workflows, outputs and wildcards, what happens when the queue is done, Run on change, update checks |
 | Appearance | The size of text and controls, high contrast |
 | Canvas | Wires, the grid and living wires, the Run widget and the minimap, prompts and tabs |
 | Models | Model folders, the download folder, the Hugging Face token and the Civitai key |
+| Storage | How much room previews and kept results take, their limits, Clear, and the free space Graft leaves on the disk |
 | Performance | Attention, compiling, step previews |
 | Python and Media | Python setup and its environments, the logs, ffmpeg |
 | Plugins | What is installed, reloading |
@@ -207,5 +212,5 @@ again says so and has the button for it.
 | Network | Working offline, mirrors, the addresses Graft connects to |
 | Keyboard Shortcuts | Every shortcut, each can be changed |
 
-**Open config.toml** at the top opens the file with the settings that have no row, such as the
+**Open settings file** at the bottom of the list opens the file with the settings that have no row, such as the
 [memory limits](models.md#memory).

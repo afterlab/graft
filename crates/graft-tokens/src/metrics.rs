@@ -399,6 +399,10 @@ pub enum TypeRole {
     NodeLabel,
     /// Inter 13/400 on a 20 px line: text to read, the messages of the Assistant.
     Read,
+    /// Inter 20/600: the name of a page (Preferences, the Model library).
+    PageTitle,
+    /// Inter 12/600: the name of a row in a card.
+    RowTitle,
 }
 
 pub const FONT_UI: &str = "Inter";
@@ -422,6 +426,8 @@ pub fn font(role: TypeRole) -> Font {
         TypeRole::NodeTitle => (FONT_UI, 14.0, 600),
         TypeRole::NodeLabel => (FONT_UI, 13.0, 500),
         TypeRole::Read => (FONT_UI, 13.0, 400),
+        TypeRole::PageTitle => (FONT_UI, 20.0, 600),
+        TypeRole::RowTitle => (FONT_UI, 12.0, 600),
     };
     let leading = match role {
         TypeRole::Read => 1.55,
@@ -612,18 +618,30 @@ pub mod window {
     pub const MIN_HEIGHT: f32 = 600.0;
 }
 
+/// Dialogs: how wide a question, a form and a list are. A smaller window makes them narrower.
+pub mod dialog {
+    pub const SMALL: f32 = 440.0;
+    pub const MEDIUM: f32 = 560.0;
+    pub const LARGE: f32 = 760.0;
+}
+
 /// The Preferences window.
 pub mod prefs {
     pub const WIDTH: f32 = 1000.0;
     pub const HEIGHT: f32 = 760.0;
     pub const MIN_WIDTH: f32 = 560.0;
     pub const MIN_HEIGHT: f32 = 360.0;
-    /// The list of pages, and how far it can be dragged.
-    pub const SIDEBAR: f32 = 230.0;
-    pub const SIDEBAR_MIN: f32 = 170.0;
-    pub const SIDEBAR_MAX: f32 = 340.0;
-    /// Room for the button right of a page's title.
-    pub const HEADER_BUTTON: f32 = 160.0;
+    /// The list of pages, and the same with icons only in a narrow window.
+    pub const SIDEBAR: f32 = 216.0;
+    pub const SIDEBAR_ICONS: f32 = 48.0;
+    /// Under this width the list shows icons only.
+    pub const NARROW: f32 = 680.0;
+    /// Under this width of the page a row's controls stand under its text.
+    pub const STACKED: f32 = 520.0;
+    /// The widest a page gets.
+    pub const PAGE_MAX: f32 = 880.0;
+    /// The least height of a row.
+    pub const ROW: f32 = 48.0;
 }
 
 /// Throttles that are timing tokens.
@@ -631,6 +649,8 @@ pub mod timing {
     use std::time::Duration;
     pub const PREVIEW_MIN_INTERVAL: Duration = Duration::from_millis(250);
     pub const TOAST: Duration = Duration::from_millis(4000);
+    /// How long a setting says "Saved" after a change.
+    pub const SAVED_NOTE: Duration = Duration::from_millis(2500);
     /// How often the memory picture is asked for besides the engine's change events (RAM moves without them).
     pub const MEMORY_POLL: Duration = Duration::from_millis(2000);
     /// The engine's events reach the window in batches, one in this time at most: every second frame at 60 Hz, so a

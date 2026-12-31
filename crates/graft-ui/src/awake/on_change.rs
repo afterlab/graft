@@ -17,7 +17,8 @@ const QUIET: Duration = Duration::from_millis(1200);
 
 pub(super) fn install(cx: &mut App) {
     cx.on_action(|_: &ToggleRunOnChange, _| {
-        settings::update(|o| o.run_on_change = !o.run_on_change)
+        // A failure to save is in the log; the option holds until Graft quits.
+        let _ = settings::update(|o| o.run_on_change = !o.run_on_change);
     });
     // Every canvas follows its own edits.
     cx.observe_new(|view: &mut CanvasView, _, cx: &mut Context<CanvasView>| {

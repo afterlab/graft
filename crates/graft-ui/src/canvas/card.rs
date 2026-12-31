@@ -57,7 +57,7 @@ fn title_band(ix: u32, node: &CanvasNode, title: bool, fit: &super::header::Head
             .items_center()
             .justify_center()
             .child(icon_rem(Icon::Info, Size::Icon, ColorRole::Muted))
-            .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(summary.clone()).build(window, cx))
+            .tooltip(move |window, cx| crate::popup::tooltip(summary.clone(), window, cx))
     });
     div()
         .h(rem_size(Size::NodeTitleBand))
