@@ -260,7 +260,7 @@ pub(crate) fn open_files(
         match cx.update(|cx| cx.prompt_for_paths(options)).await {
             Ok(Ok(paths)) => paths,
             Ok(Err(e)) => {
-                tracing::warn!("no file dialog: {e:#}");
+                cx.update(|cx| say_none(&e, cx));
                 None
             }
             Err(_) => None,
@@ -290,12 +290,24 @@ pub(crate) fn save_file(
         {
             Ok(Ok(path)) => path.map(|p| with_extension(p, purpose)),
             Ok(Err(e)) => {
-                tracing::warn!("no file dialog: {e:#}");
+                cx.update(|cx| say_none(&e, cx));
                 None
             }
             Err(_) => None,
         }
     })
+}
+
+/// Neither dialog came up: without a word a button would seem to do nothing.
+fn say_none(why: &anyhow::Error, cx: &mut App) {
+    tracing::warn!("no file dialog: {why:#}");
+    let text = match cfg!(target_os = "linux") {
+        true => {
+            "The file dialog of your system did not open. Install or start its desktop portal (xdg-desktop-portal)."
+        }
+        false => "The file dialog of your system did not open.",
+    };
+    crate::snack::show(crate::bridge::Severity::Error, text, Vec::new(), cx);
 }
 
 fn with_extension(path: PathBuf, purpose: Purpose) -> PathBuf {
