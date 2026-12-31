@@ -45,6 +45,9 @@ pub const GLOW_BLUR: f32 = 26.0;
 pub const GLOW_SPREAD: f32 = 2.0;
 pub const GLOW_ALPHA_LOW: f32 = 0.28;
 pub const GLOW_ALPHA_HIGH: f32 = 0.7;
+/// What moves is redrawn this often: with each refresh of the display at 60 Hz, and with every second or fourth one of a
+/// display so fast that they fit in this time.
+pub const MOTION_PACE: Duration = Duration::from_micros(17_500);
 /// The share of the pulse a glow rests at with reduced motion.
 pub const GLOW_STILL: f32 = 0.6;
 /// A running node without a step count: the share of the progress bar that sweeps with the pulse, and the opacity

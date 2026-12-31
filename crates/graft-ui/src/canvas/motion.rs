@@ -8,7 +8,7 @@ use gpui_kit::*;
 use graft_engine::RunEvent;
 use graft_tokens as tk;
 use graft_tokens::activity as act;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::activity_paint;
 use super::borders::{self, Marks};
@@ -49,11 +49,93 @@ impl Next {
 pub struct Moving {
     canvas: WeakEntity<CanvasView>,
     alarm: Option<(Instant, Task<()>)>,
+    pace: Pace,
+    /// The display was asked to tell of its next refresh.
+    asked: bool,
+}
+
+/// How many refreshes of the display one redraw of what moves stays: one up to 60 Hz and a little above, more on a faster
+/// display, so that it never takes much more than 60 redraws a second.
+#[derive(Default)]
+struct Pace {
+    last: Option<Instant>,
+    /// Refreshes in a row that came fast enough to leave some out, and the longest time between two of them.
+    fast: u32,
+    refresh: Duration,
+    /// Refreshes since the last redraw, where the display tells of each one.
+    left_out: u32,
+}
+
+impl Pace {
+    /// So many fast refreshes in a row are no accident, such as one that follows a late one closely.
+    const SURE: u32 = 8;
+
+    /// Takes in the refresh at `now`, the next one after a redraw.
+    fn learn(&mut self, now: Instant) {
+        let gap = self.last.replace(now).map_or(Duration::MAX, |last| now - last);
+        if self.fast >= Self::SURE && gap < act::MOTION_PACE * 10 {
+            return;
+        }
+        if gap <= act::MOTION_PACE / 2 {
+            self.fast += 1;
+            self.refresh = self.refresh.max(gap);
+        } else {
+            (self.fast, self.refresh) = (0, Duration::ZERO);
+        }
+    }
+
+    /// How many refreshes one redraw stays.
+    fn stays(&self) -> u32 {
+        if self.fast < Self::SURE { 1 } else { act::MOTION_PACE.div_duration_f32(self.refresh) as u32 }
+    }
+
+    /// Whether to redraw at this refresh, where the display tells of each one.
+    fn due(&mut self) -> bool {
+        self.left_out += 1;
+        let due = self.left_out >= self.stays();
+        if due {
+            self.left_out = 0;
+        }
+        due
+    }
 }
 
 impl Moving {
     pub fn new(canvas: WeakEntity<CanvasView>, _: &mut Context<Self>) -> Self {
-        Self { canvas, alarm: None }
+        Self { canvas, alarm: None, pace: Pace::default(), asked: false }
+    }
+
+    /// Redraws with one of the display's next refreshes.
+    fn ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.asked, true) {
+            return;
+        }
+        let this = cx.weak_entity();
+        window.on_next_frame(move |window, cx| this.update(cx, |this, cx| this.refreshed(window, cx)).unwrap_or_default());
+    }
+
+    fn refreshed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.asked = false;
+        self.pace.learn(Instant::now());
+        // Wayland tells of a refresh only after a redraw: wait until the last one before the redraw has to be there.
+        let left_out = self.pace.stays() - 1;
+        if left_out > 0 && cx.compositor_name() == "Wayland" {
+            self.asked = true;
+            let wait = self.pace.refresh * left_out;
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(wait).await;
+                this.update(cx, |this, cx| {
+                    this.asked = false;
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
+        } else if self.pace.due() {
+            cx.notify();
+        } else {
+            self.ask(window, cx);
+        }
     }
 
     fn wake_at(&mut self, at: Instant, cx: &mut Context<Self>) {
@@ -337,10 +419,7 @@ impl CanvasView {
             self.next = Next::Never;
         }
         match self.next {
-            Next::Frame => {
-                let live = self.live.entity_id();
-                window.on_next_frame(move |_, cx| cx.notify(live));
-            }
+            Next::Frame => self.live.update(cx, |live, cx| live.ask(window, cx)),
             Next::At(at) => self.live.update(cx, |live, cx| live.wake_at(at, cx)),
             Next::Never => {}
         }
@@ -352,4 +431,48 @@ pub fn lit_socket(window: &mut Window, c: Point<Pixels>, d: f32, ink: tk::Rgba) 
     let h = px(d * act::FLOW_SOCKET_HALO);
     let halo = Bounds::new(point(c.x - h / 2.0, c.y - h / 2.0), size(h, h));
     window.paint_quad(quad(halo, Corners::all(h / 2.0), theme::hsla(ink.with_alpha(act::FLOW_SOCKET_ALPHA)), Edges::default(), transparent_black(), BorderStyle::Solid));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Pace;
+    use std::time::{Duration, Instant};
+
+    /// How many refreshes a redraw stays on a display at `hertz`.
+    fn stays(hertz: u32) -> u32 {
+        let (start, mut pace) = (Instant::now(), Pace::default());
+        (0..20).for_each(|i| pace.learn(start + Duration::from_secs(1) * i / hertz));
+        pace.stays()
+    }
+
+    #[test]
+    fn a_fast_display_leaves_refreshes_out() {
+        for (hertz, expected) in [(30, 1), (60, 1), (75, 1), (90, 1), (120, 2), (144, 2), (165, 2), (240, 4)] {
+            assert_eq!(stays(hertz), expected, "{hertz} Hz");
+        }
+    }
+
+    #[test]
+    fn a_redraw_comes_with_every_second_refresh_at_120_hertz() {
+        let mut pace = Pace { fast: Pace::SURE, refresh: Duration::from_micros(8_333), ..Pace::default() };
+        assert_eq!([0; 6].map(|_| pace.due()), [false, true, false, true, false, true]);
+    }
+
+    #[test]
+    fn a_late_refresh_costs_no_other_one() {
+        let (start, mut pace) = (Instant::now(), Pace::default());
+        for ms in [0, 16, 33, 50, 75, 83, 100, 116, 141, 150, 166] {
+            pace.learn(start + Duration::from_millis(ms));
+            assert!(pace.due(), "{ms} ms");
+        }
+    }
+
+    #[test]
+    fn another_display_is_learned_after_a_rest() {
+        let (start, mut pace) = (Instant::now(), Pace::default());
+        (0..20).for_each(|i| pace.learn(start + Duration::from_millis(8) * i));
+        assert_eq!(pace.stays(), 2);
+        pace.learn(start + Duration::from_secs(5));
+        assert_eq!(pace.stays(), 1);
+    }
 }
