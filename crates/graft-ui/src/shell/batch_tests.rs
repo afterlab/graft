@@ -262,7 +262,9 @@ fn a_click_into_the_run_count_replaces_it(cx: &mut TestAppContext) {
     let mut s = open(&dir, cx);
     s.act(|s, _, cx| s.set_run_count(70, cx));
     s.cx.run_until_parked();
-    let at = s.cx.debug_bounds("run-count").expect("the Run widget");
+    let at =
+        s.cx.debug_bounds("run-widget-count")
+            .expect("the Run widget");
     s.cx.simulate_click(at.center(), Default::default());
     s.cx.run_until_parked();
     s.cx.simulate_input("380");

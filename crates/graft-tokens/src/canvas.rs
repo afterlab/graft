@@ -193,40 +193,105 @@ pub mod socket {
     pub const MISSING_PULSE_GROWTH: f32 = 2.4;
 }
 
-/// The floating Run widget (screen px): a card with the node cards' radius and a drop shadow. Left to right (top to
-/// bottom on the left and right edges): the Run button, a divider, minus, the typed count, plus and the more button.
-/// `THICKNESS` is its size across, which is also the height of the zoom controls box under the minimap.
+/// The floating Run widget (screen px): a card with the node cards' radius and a drop shadow, made of the Run row
+/// (`LENGTH` long, `ROW` high: Run, minus, the typed count, plus, a divider and the more button) and, beyond it, the
+/// deck that says what goes on. On the left and right edges the row is a column (`COLUMN` wide) and the deck stands
+/// beside it. `THICKNESS` is the height of the zoom controls box under the minimap.
 pub mod run_pill {
+    use std::time::Duration;
+
+    /// The zoom controls beside the minimap: the box's height, the space around its buttons, a button and the
+    /// space between two.
     pub const THICKNESS: f32 = 44.0;
-    /// Space around the items.
     pub const PAD: f32 = 4.0;
-    /// Distance from the canvas edge.
-    pub const INSET: f32 = 12.0;
-    /// The Run (Stop) button, a square across the whole inner height.
-    pub const BUTTON: f32 = 36.0;
-    /// Minus, plus and more.
     pub const STEP: f32 = 32.0;
-    /// The count field's length along the axis (four digits fit).
-    pub const FIELD: f32 = 45.0;
-    /// The count field's length along the axis on the left and right edges.
-    pub const FIELD_TALL: f32 = 28.0;
-    /// Between the step items, and around the divider.
     pub const GAP: f32 = 2.0;
-    pub const SEPARATION: f32 = 4.0;
-    pub const DIVIDER: f32 = 1.0;
-    pub const ICON: f32 = 18.0;
-    /// The Run button with no engine attached.
+    /// Distance of the Run widget from the canvas edge.
+    pub const INSET: f32 = 12.0;
+
+    /// The card lying flat: its length, and the shorter one without the word on Run in a canvas narrower than
+    /// `NARROW`.
+    pub const LENGTH: f32 = 300.0;
+    pub const LENGTH_SHORT: f32 = 236.0;
+    pub const NARROW: f32 = 340.0;
+    /// The Run row between the card's hairlines.
+    pub const ROW: f32 = 44.0;
+    /// The column on the left and right edges: across and along, hairlines included.
+    pub const COLUMN: f32 = 46.0;
+    pub const COLUMN_LENGTH: f32 = 186.0;
+    pub const HAIRLINE: f32 = 1.0;
+
+    /// The Run button: lying flat, without its word, and in the column.
+    pub const RUN: f32 = 92.0;
+    pub const RUN_SHORT: f32 = 28.0;
+    pub const RUN_HEIGHT: f32 = 36.0;
+    pub const RUN_TALL: f32 = 52.0;
+    pub const RUN_GAP: f32 = 8.0;
+    pub const RUN_GAP_TALL: f32 = 3.0;
+    pub const RUN_LINE_TALL: f32 = 12.0;
+    /// White has no brighter hover: the Run button darkens this far towards the canvas instead.
+    pub const RUN_HOVER: f32 = 0.10;
+    pub const RUN_PRESSED: f32 = 0.24;
+    /// Between Run and what counts.
+    pub const APART: f32 = 6.0;
+    pub const APART_TALL: f32 = 4.0;
+
+    /// Minus and plus (square; as wide and `STEP_TALL` high in the column), the more button.
+    pub const COUNT_STEP: f32 = 36.0;
+    pub const STEP_TALL: f32 = 28.0;
+    pub const MORE: f32 = 28.0;
+    pub const ICON: f32 = 16.0;
+    pub const ICON_TALL: f32 = 14.0;
+    /// The count field takes the length that is left; its height, and its digits.
+    pub const FIELD_HEIGHT: f32 = 28.0;
+    pub const FIELD_TALL: f32 = 26.0;
+    pub const DIGITS: f32 = 13.0;
+    pub const DIVIDER: f32 = 18.0;
+    pub const DIVIDER_MARGIN: f32 = 3.0;
+
+    /// The deck with two lines and with one, the bar under it, and the deck beside the column.
+    pub const DECK: f32 = 47.0;
+    pub const DECK_SHORT: f32 = 33.0;
+    pub const BAR: f32 = 3.0;
+    pub const DECK_LENGTH: f32 = 290.0;
+    pub const BESIDE: f32 = 8.0;
+    /// The filled play, pause and stop, the close cross, and the square they are pressed in.
+    pub const GLYPH: f32 = 14.0;
+    pub const GLYPH_BUTTON: f32 = 28.0;
+    pub const GLYPH_SMALL: f32 = 12.0;
+    /// A button with a word in the deck: its height is `Size::Control`.
+    pub const WORD_PAD: f32 = 10.0;
+    pub const WORD_GAP: f32 = 6.0;
+    /// The bar that has no share to show: its length and where it rests, as shares of the track.
+    pub const SWEEP_LENGTH: f32 = 0.18;
+    pub const SWEEP_REST: f32 = 0.30;
+
+    /// The list of run counts: its distance from the card, its cells and its last row.
+    pub const LIST_GAP: f32 = 4.0;
+    pub const LIST_CELL: f32 = 28.0;
+    /// A hint stands this far off the card, centred on its button in a strip this long.
+    pub const HINT_GAP: f32 = 6.0;
+    pub const HINT_STRIP: f32 = 280.0;
+
     pub const DISABLED_ALPHA: f32 = 0.4;
     /// The empty places the widget can snap to while it is dragged.
     pub const TARGET_ALPHA: f32 = 0.35;
-    /// The most runs one press of Run queues.
+    /// The digits of the most runs one press of Run queues.
     pub const MAX_DIGITS: usize = 4;
 
-    /// The widget's length along its axis (it is as wide as the minimap when laid out flat).
-    pub const fn length(vertical: bool) -> f32 {
-        let field = if vertical { FIELD_TALL } else { FIELD };
-        2.0 * PAD + BUTTON + 2.0 * SEPARATION + DIVIDER + 3.0 * STEP + field + 3.0 * GAP
-    }
+    /// What the engine does reaches the widget at most this often.
+    pub const EVERY: Duration = Duration::from_millis(250);
+    /// The times it shows move this often.
+    pub const TICK: Duration = Duration::from_millis(1000);
+    /// A second press of Run this soon is the same press.
+    pub const DOUBLE_PRESS: Duration = Duration::from_millis(400);
+    /// Minus or plus held: the time to the second step and between the next ones.
+    pub const HOLD_DELAY: Duration = Duration::from_millis(400);
+    pub const HOLD_REPEAT: Duration = Duration::from_millis(250);
+    /// How long the choice of Stop and the note of added runs stay.
+    pub const CHOICE: Duration = Duration::from_millis(6000);
+    /// The pointer rests this long on a button without a word before its hint shows.
+    pub const HINT_DELAY: Duration = Duration::from_millis(500);
 }
 
 /// Sticky notes: the size a new note gets and the least a resize leaves (graph units), and how far

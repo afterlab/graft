@@ -208,7 +208,7 @@ impl Shell {
                 runs::RunSegment {
                     text,
                     fraction: now.total.map(|_| now.fraction()),
-                    left: now.left_ms.map(|ms| format!("~{} left", span(ms))),
+                    left: now.left_ms.map(crate::run_widget::left),
                     queued: board.waiting().saturating_sub(now.waiting),
                 }
             }

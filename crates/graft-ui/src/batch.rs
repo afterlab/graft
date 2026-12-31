@@ -43,6 +43,15 @@ impl Until {
         }
     }
 
+    pub(crate) fn uid(&self) -> u64 {
+        self.uid
+    }
+
+    pub(crate) fn batch(&self) -> u64 {
+        self.batch
+    }
+
+    #[cfg(test)]
     pub(crate) fn runs(&self) -> u32 {
         self.runs
     }
@@ -307,7 +316,7 @@ impl Shell {
         cx.notify();
     }
 
-    /// Cancel All Runs (Stop of the Run widget, Run > Cancel All Runs, Ctrl+.): every job that waits or goes,
+    /// Run > Cancel All Runs, and Stop with nothing of the workflow on screen to stop: every job that waits or goes,
     /// whoever queued it (an agent, the command line), Run Until Cancelled, and Runs still on their way.
     pub(crate) fn cancel_run(&mut self, cx: &mut Context<Self>) {
         self.until = None;
@@ -377,7 +386,7 @@ impl Shell {
     /// batch must not end by it. While runs go it says once what does stop them.
     pub(crate) fn escape_run(&mut self, cx: &mut Context<Self>) {
         if self.stoppable(cx) && !std::mem::replace(&mut self.escape_told, true) {
-            let how = crate::frame::hint("Cancel All Runs", &crate::actions::CancelRun);
+            let how = crate::frame::hint("Stop", &crate::actions::CancelRun);
             self.tell(format!("The runs go on. To stop them: {how}"), cx);
         }
     }
@@ -397,6 +406,11 @@ impl Shell {
         let tabs = back.iter().filter_map(|b| Some((b.new.clone(), b.tab?)));
         let tabs: Vec<(JobId, u64)> = tabs.collect();
         graph.update(cx, |c, _| c.own_jobs(tabs));
+        if let Some(widget) = self.run_widget.clone() {
+            let ids = back.iter().map(|b| (b.old.clone(), b.new.clone()));
+            let ids: Vec<(JobId, JobId)> = ids.collect();
+            widget.update(cx, |w, cx| w.came_back(ids, cx));
+        }
         let (old, new): (Vec<JobId>, Vec<JobId>) = back.into_iter().map(|b| (b.old, b.new)).unzip();
         let queue = self.panels.queue().clone();
         queue.update(cx, |q, cx| q.came_back(&old, cx));

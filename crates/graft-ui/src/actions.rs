@@ -100,8 +100,10 @@ actions!(
         RunGraph,
         RunUntilCancelled,
         RunToSelected,
-        // Every run that waits or goes, whoever queued it.
+        // Stop: the runs of the workflow on screen, with a question when there are several.
         CancelRun,
+        // Every run that waits or goes, whoever queued it.
+        CancelAllRuns,
         // The run that goes now, and all runs of its batch.
         CancelThisRun,
         CancelThisBatch,
@@ -350,7 +352,8 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-7", Some(ctx::SHELL), "Choose the model of the selected loader node", PickLoaderModel),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
     shortcut!("secondary-shift-enter", Some(ctx::SHELL), "Run to selected", RunToSelected),
-    shortcut!("secondary-.", Some(ctx::SHELL), "Cancel all runs", CancelRun),
+    shortcut!("secondary-.", Some(ctx::SHELL), "Stop", CancelRun),
+    shortcut!("", Some(ctx::SHELL), "Cancel all runs", CancelAllRuns),
     shortcut!("", Some(ctx::SHELL), "Cancel the run that goes now", CancelThisRun),
     shortcut!("", Some(ctx::SHELL), "Cancel the batch that goes now", CancelThisBatch),
     shortcut!("", Some(ctx::SHELL), "Bring back the cancelled runs", BringBackRuns),

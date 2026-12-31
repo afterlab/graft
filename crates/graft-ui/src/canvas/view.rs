@@ -141,7 +141,7 @@ pub struct CanvasView {
     /// Wire style and minimap, kept between sessions.
     pub(super) settings: CanvasSettings,
     /// The floating Run widget the shell made; the canvas places it in its dock.
-    pub(super) run_widget: Option<AnyView>,
+    pub(super) run_widget: Option<super::run_dock::RunSlot>,
     /// A press on the zoom controls box (it drags the minimap group), and the drag that ended ate its click.
     pub(super) group_press: Option<super::widgets::Press>,
     pub(super) group_eaten: bool,

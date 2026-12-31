@@ -590,7 +590,7 @@ pub(crate) fn progress_words(now: &Progress) -> Vec<String> {
         words.push(format!("{} cancelled", now.tally.cancelled));
     }
     words.extend(now.elapsed_ms.map(|ms| format!("{} so far", span(ms))));
-    words.extend(now.left_ms.map(|ms| format!("~{} left", span(ms))));
+    words.extend(now.left_ms.map(crate::run_widget::left));
     words
 }
 

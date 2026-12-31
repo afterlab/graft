@@ -64,8 +64,8 @@ pub struct Shell {
     /// The menu bar of the top row.
     pub(crate) menu_bar: Entity<crate::menubar::MenuBar>,
     /// The floating Run widget in the canvas (Run > Run Count… puts the keyboard in its count field).
-    run_widget: Option<Entity<crate::run_widget::RunWidget>>,
-    /// The jobs this app queued: what the Run widget counts.
+    pub(crate) run_widget: Option<Entity<crate::run_widget::RunWidget>>,
+    /// The jobs this app queued.
     pub(crate) jobs: Vec<graft_engine::JobId>,
     /// Run Until Cancelled, while it goes.
     pub(crate) until: Option<crate::batch::Until>,
@@ -104,7 +104,7 @@ pub struct Shell {
     pub(crate) memory: crate::memory::MemoryUi,
     /// The loader picker popover: its panel and the window position it opens at.
     picker: Option<(Entity<ModelsPanel>, Point<Pixels>)>,
-    /// The bottom panel has not been open yet: it opens at the first job or log error (the log lines seen
+    /// The bottom panel has not been open yet: it opens at the first log error (the log lines seen
     /// so far).
     pub(crate) bottom_waiting: Option<usize>,
     /// Outputs has not been shown yet: it opens by itself at the first output.
@@ -323,10 +323,11 @@ impl Shell {
         let (graph, bridge) = (shell.panels.graph().clone(), shell.bridge.clone());
         let widget = cx.new(|cx| crate::run_widget::RunWidget::new(&me, graph, bridge, window, cx));
         shell.run_widget = Some(widget.clone());
+        let extent = widget.read(cx).extent();
         shell
             .panels
             .graph()
-            .update(cx, |c, _| c.set_run_widget(widget.into()));
+            .update(cx, |c, _| c.set_run_widget(widget.into(), extent));
         shell
             .panels
             .workspace()
@@ -987,7 +988,7 @@ impl Render for Shell {
                     this.export_workflow_with(true, cx)
                 }),
             )
-            .on_action(cx.listener(|this, _: &actions::RunGraph, _, cx| this.run_graph(cx)))
+            .on_action(cx.listener(|this, _: &actions::RunGraph, w, cx| this.press_run(w, cx)))
             .on_action(
                 cx.listener(|this, _: &actions::RunToSelected, _, cx| this.run_to_selected(cx)),
             )
@@ -1010,7 +1011,8 @@ impl Render for Shell {
                 });
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &actions::CancelRun, _, cx| this.cancel_run(cx)))
+            .on_action(cx.listener(|this, _: &actions::CancelRun, w, cx| this.press_stop(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::CancelAllRuns, _, cx| this.cancel_run(cx)))
             .on_action(cx.listener(|this, _: &actions::CancelThisRun, _, cx| {
                 if let Some((job, _)) = this.this_run(cx) {
                     this.cancel_jobs(&[job], cx);
