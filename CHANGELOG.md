@@ -169,7 +169,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **The Models panel is small and to the point:** what this workflow needs with one Download all, the downloads that go on, the models you used last
   and two to try. The long list of downloads, the storage page and the details are in the Model library now; memory is in the Run menu.
 - **The list on a model field** shows what fits first, with the files you used last on top, and below what you could download for it, the best for your PC first.
-- Tabs of the Model library and other pages are there again after a restart, where you left them.
+- Tabs of the Model library and Assets are there again after a restart, where you left them.
+- **Panels leave the canvas its room:** the canvas keeps two fifths of the window. A panel made wide on a large screen is narrower in a smaller window and
+  has its width again on the large one. Where a panel has no room for the names of its tabs it shows their icons, with the name when you point at
+  one, and the search of the Log stays usable in a narrow panel.
 - An open Models panel no longer slows the window down while a workflow runs: in the same test a frame takes 2 to 3 ms to draw instead of 11 to 18, as without
   the panel.
 - Escape in the Models panel clears the search first.

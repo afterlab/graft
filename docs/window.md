@@ -26,7 +26,9 @@ Whatever shows a panel finds it where it is: the Window menu and its shortcuts, 
 status bar (those of the left area at its left end, those of the bottom and right areas at its right end), and Outputs opening
 by itself at the first output. The buttons at both ends of the status bar open the same tabs. Drag the line between two areas to
 resize them. Graft remembers where each tab is (the same for a wide, medium and narrow window), the sizes and what was open (for
-each of those widths); Window > Reset Layout brings the first layout back.
+each of those widths); Window > Reset Layout brings the first layout back. The canvas always keeps two fifths of the window: a
+panel that is wider than a smaller window can afford is shown narrower there and has its own width again in the large one. A tab
+without room for its name shows an icon; point at it for the name.
 
 ## Start page
 

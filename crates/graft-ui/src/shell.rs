@@ -82,6 +82,9 @@ pub struct Shell {
     finder: Option<Entity<crate::pick_list::PickList>>,
     pub(crate) breakpoint: Breakpoint,
     save_generation: u64,
+    /// How large the user wants the regions, and the interface scale they were fitted at.
+    wishes: arrangement::Wishes,
+    fitted_at: f32,
     pub(crate) focus: FocusHandle,
     /// The menu bar of the top row.
     pub(crate) menu_bar: Entity<crate::menubar::MenuBar>,
@@ -245,10 +248,7 @@ impl Shell {
             ),
             cx.subscribe(&area, |this, _, _: &DockEvent, cx| this.schedule_save(cx)),
             cx.observe(&area, |this, _, cx| this.regions_changed(cx)),
-            cx.observe_window_bounds(window, |this, window, cx| {
-                this.area
-                    .update(cx, |area, cx| arrangement::fit(area, window, cx))
-            }),
+            cx.observe_window_bounds(window, |this, window, cx| this.fit_regions(window, cx)),
             cx.subscribe_in(
                 &bridge,
                 window,
@@ -319,6 +319,8 @@ impl Shell {
             store,
             breakpoint: tk::breakpoints::classify(theme::logical_width(window)),
             save_generation: 0,
+            wishes: Default::default(),
+            fitted_at: theme::ui_scale(),
             focus: cx.focus_handle(),
             menu_bar,
             run_widget: None,
@@ -382,6 +384,7 @@ impl Shell {
     /// that crosses to another size class for the first time keeps what is open.
     /// Every size class has the same arrangement: one saved while panels moved in another class gets it here.
     fn install(&mut self, bp: Breakpoint, window: &mut Window, cx: &mut Context<Self>) {
+        self.wishes = Default::default();
         let restored = self
             .saved
             .get(bp)
@@ -398,8 +401,15 @@ impl Shell {
                 }
             });
         }
+        self.fit_regions(window, cx);
+    }
+
+    /// The regions as large as the user wants them, or as the window can afford.
+    fn fit_regions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.fitted_at = theme::ui_scale();
+        let wishes = &mut self.wishes;
         self.area
-            .update(cx, |area, cx| arrangement::fit(area, window, cx));
+            .update(cx, |area, cx| arrangement::fit(area, wishes, window, cx));
     }
 
     fn load_state(
@@ -443,7 +453,9 @@ impl Shell {
 
     /// Record the live layout for the current breakpoint.
     pub(crate) fn write_layout(&mut self, cx: &mut Context<Self>) {
-        let state = self.area.read(cx).dump(cx);
+        let area = self.area.read(cx);
+        self.wishes.follow(area);
+        let state = crate::layout_store::sized(area.dump(cx), |region| self.wishes.of(region));
         self.saved.set(self.breakpoint, state);
         self.saved.outputs_shown = !self.outputs_waiting;
         if let Err(e) = self.store.save(&self.saved) {
@@ -484,6 +496,7 @@ impl Shell {
         self.area.update(cx, |area, cx| {
             arrangement::set_open(area, region, open, &places, &panels, window, cx)
         });
+        self.fit_regions(window, cx);
         self.schedule_save(cx);
         cx.notify();
     }
@@ -537,6 +550,7 @@ impl Shell {
         self.area.update(cx, |area, cx| {
             arrangement::move_panel(area, kind, &old, &new, &panels, window, cx)
         });
+        self.fit_regions(window, cx);
         tracing::info!(panel = kind.name(), ?to, "panel moved");
         self.schedule_save(cx);
         cx.notify();
@@ -588,6 +602,7 @@ impl Shell {
         self.area.update(cx, |area, cx| {
             arrangement::show(area, kind, &places, &panels, window, cx)
         });
+        self.fit_regions(window, cx);
         // What is listed from disk is read again when its panel opens.
         match kind {
             PanelKind::Workflows => panels.workflows().update(cx, |w, cx| w.reload(cx)),
@@ -868,6 +883,8 @@ impl Render for Shell {
             cx.defer_in(window, move |this, window, cx| {
                 this.set_breakpoint(bp, window, cx)
             });
+        } else if self.fitted_at != theme::ui_scale() {
+            cx.defer_in(window, |this, window, cx| this.fit_regions(window, cx));
         }
         // A drag that ended anywhere (or was given up) leaves no drop places or lines behind.
         if !cx.has_active_drag() {

@@ -597,6 +597,10 @@ pub mod dock {
     pub const SIDEBAR_MIN: f32 = 220.0;
     /// The sidebars leave the workspace (workflow tabs and canvas) at least this much width.
     pub const WORKSPACE_MIN: f32 = 360.0;
+    /// And at least this share of the window's width; the bottom panel leaves it the same share of the height.
+    pub const WORKSPACE_SHARE: f32 = 0.4;
+    /// The search field in a panel's row of filters; with less room the filters go to a line of their own.
+    pub const SEARCH_MIN: f32 = 160.0;
     /// The width of the strip over a divider that takes the pointer.
     pub const DIVIDER_HIT: f32 = 7.0;
     /// A divider's width while the pointer is over it or drags it.

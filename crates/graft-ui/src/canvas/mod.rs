@@ -62,6 +62,7 @@ mod file_moves;
 mod find;
 mod finish;
 mod header;
+pub(crate) use header::measure;
 #[cfg(feature = "dev")]
 mod harness;
 mod frame_commands;
