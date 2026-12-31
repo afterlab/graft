@@ -7,7 +7,7 @@ use gpui_kit::*;
 use graft_tokens::activity::{self as act, ActivityPhase};
 use graft_tokens::{self as tk, ColorRole, Radius, Size};
 use std::sync::OnceLock;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::borders;
 use super::geometry::{self as geo, title_band};
@@ -17,14 +17,16 @@ use super::runinfo::Visual;
 use super::viewport::Viewport;
 use crate::theme;
 
-/// How much of the bar a running node without a step count fills.
-const SWEEP: f32 = 0.25;
+/// The time everything that moves goes by, so all of it keeps step.
+pub fn clock() -> Duration {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed()
+}
 
 /// The glow's pulse, 0..1 over one period (a cosine: it rests at the low point and swells smoothly).
 pub fn pulse() -> f32 {
-    static START: OnceLock<Instant> = OnceLock::new();
-    let t = START.get_or_init(Instant::now).elapsed().as_secs_f32() / act::PULSE_PERIOD.as_secs_f32();
-    0.5 - 0.5 * (t.fract() * std::f32::consts::TAU).cos()
+    let t = clock().as_secs_f64() / act::PULSE_PERIOD.as_secs_f64();
+    0.5 - 0.5 * (t.fract() as f32 * std::f32::consts::TAU).cos()
 }
 
 fn ink(phase: ActivityPhase) -> Hsla {
@@ -58,11 +60,12 @@ fn text_width(window: &mut Window, s: &SharedString, role: tk::TypeRole, size: P
 
 /// The wash, progress and header tag of a node's phase, painted over its card and under its border
 /// (`borders`, which shows the phase too).
-pub fn mark(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, vp: &Viewport, canvas: Bounds<Pixels>) {
+/// `moves`: `sweep` draws the bar of a node without a step count.
+pub fn mark(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, moves: bool, vp: &Viewport, canvas: Bounds<Pixels>) {
     let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
     header_tag(window, cx, node, v, r, vp);
     match v.phase {
-        ActivityPhase::Running => progress(window, cx, node, v, r, vp),
+        ActivityPhase::Running => progress(window, cx, node, v, moves, r, vp),
         ActivityPhase::Queued => wash(window, r, radius(vp.zoom)),
         // A waiting Pick keeps its candidates clear.
         ActivityPhase::Skipped if !v.waiting => wash(window, r, radius(vp.zoom)),
@@ -75,34 +78,51 @@ fn wash(window: &mut Window, r: Bounds<Pixels>, rad: Pixels) {
     window.paint_quad(quad(r, Corners::all(rad), theme::hsla(tk::color(ColorRole::Canvas).with_alpha(act::QUEUED_WASH)), Edges::default(), transparent_black(), BorderStyle::Solid));
 }
 
+/// The title band of a card at `r` and the height of the progress bar along its bottom.
+fn band(r: Bounds<Pixels>, zoom: f32) -> (Pixels, Pixels) {
+    let band = px(title_band() * zoom).min(r.size.height);
+    (band, px((act::PROGRESS_HEIGHT * zoom).max(2.0)).min(band))
+}
+
+/// The progress bar of a card at `r` between two shares of its width. On a collapsed card it follows the rounded
+/// bottom, inside the border.
+fn bar(window: &mut Window, node: &CanvasNode, r: Bounds<Pixels>, zoom: f32, (from, to): (f32, f32), ink: Hsla) {
+    let (band, h) = band(r, zoom);
+    let (left, right) = (r.origin.x + r.size.width * from, r.origin.x + r.size.width * to);
+    if !node.collapsed {
+        let bottom = r.origin.y + band;
+        return window.paint_quad(fill(Bounds::from_corners(point(left, bottom - h), point(right, bottom)), ink));
+    }
+    let h = h + borders::inside(window, ActivityPhase::Running, zoom);
+    let part = Bounds::from_corners(point(left, r.origin.y), point(right, r.bottom()));
+    window.with_content_mask(Some(ContentMask { bounds: part }), |window| {
+        let edges = Edges { bottom: h, ..Edges::default() };
+        window.paint_quad(quad(r, Corners::all(radius(zoom)), transparent_black(), edges, ink, BorderStyle::Solid));
+    });
+}
+
+/// Whether the bar of a node sweeps: it runs without a step count.
+pub fn sweeps(v: &Visual) -> bool {
+    v.phase == ActivityPhase::Running && v.frac.is_none()
+}
+
+/// The short bar that sweeps with the pulse over the track of a node without a step count: it is busy.
+pub fn sweep(window: &mut Window, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
+    let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
+    let from = (1.0 - act::PROGRESS_SWEEP) * pulse();
+    bar(window, node, r, vp.zoom, (from, from + act::PROGRESS_SWEEP), ink(ActivityPhase::Running));
+}
+
 /// The bar along the bottom of the title band, from side to side of the card, and the step count at its
-/// right end. On a collapsed card the bar follows the rounded bottom, inside the border.
-fn progress(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, r: Bounds<Pixels>, vp: &Viewport) {
-    let band = px(title_band() * vp.zoom).min(r.size.height);
-    let h = px((act::PROGRESS_HEIGHT * vp.zoom).max(2.0)).min(band);
-    let bottom = r.origin.y + band;
+/// right end.
+fn progress(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, moves: bool, r: Bounds<Pixels>, vp: &Viewport) {
+    let (band, h) = band(r, vp.zoom);
     let accent = ink(ActivityPhase::Running);
-    let bar = |window: &mut Window, from: f32, to: f32, ink: Hsla| {
-        let (left, right) = (r.origin.x + r.size.width * from, r.origin.x + r.size.width * to);
-        if !node.collapsed {
-            return window.paint_quad(fill(Bounds::from_corners(point(left, bottom - h), point(right, bottom)), ink));
-        }
-        let h = h + borders::inside(window, ActivityPhase::Running, vp.zoom);
-        let part = Bounds::from_corners(point(left, r.origin.y), point(right, r.bottom()));
-        window.with_content_mask(Some(ContentMask { bounds: part }), |window| {
-            let edges = Edges { bottom: h, ..Edges::default() };
-            window.paint_quad(quad(r, Corners::all(radius(vp.zoom)), transparent_black(), edges, ink, BorderStyle::Solid));
-        });
-    };
-    bar(window, 0.0, 1.0, accent.opacity(act::PROGRESS_TRACK_ALPHA));
+    bar(window, node, r, vp.zoom, (0.0, 1.0), accent.opacity(act::PROGRESS_TRACK_ALPHA));
     match v.frac {
-        Some(done) if done > 0.0 => bar(window, 0.0, done.min(1.0), accent),
-        Some(_) => {}
-        // No step count: a short bar that sweeps with the pulse tells the node is busy.
-        None => {
-            let from = (1.0 - SWEEP) * pulse();
-            bar(window, from, from + SWEEP, accent);
-        }
+        Some(done) if done > 0.0 => bar(window, node, r, vp.zoom, (0.0, done.min(1.0)), accent),
+        None if !moves => bar(window, node, r, vp.zoom, (0.0, 1.0), accent.opacity(act::PROGRESS_STILL_ALPHA)),
+        _ => {}
     }
     // "12/28" over the category text.
     if v.frac.is_some() && vp.zoom >= act::TAG_TEXT_MIN_ZOOM {

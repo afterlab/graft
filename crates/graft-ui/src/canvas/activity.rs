@@ -28,12 +28,16 @@ pub struct Activity {
 }
 
 impl Activity {
-    pub fn running(&self) -> bool {
-        self.nodes.values().any(|v| v.phase == ActivityPhase::Running)
+    pub fn is_running(&self, node: u32) -> bool {
+        self.nodes.get(&node).is_some_and(|v| v.phase == ActivityPhase::Running)
+    }
+
+    pub fn running(&self) -> impl Iterator<Item = u32> {
+        self.nodes.iter().filter(|(_, v)| v.phase == ActivityPhase::Running).map(|(ix, _)| *ix)
     }
 }
 
-fn join(prefix: &str, id: &str) -> String {
+pub(super) fn join(prefix: &str, id: &str) -> String {
     if prefix.is_empty() { id.to_owned() } else { format!("{prefix}/{id}") }
 }
 

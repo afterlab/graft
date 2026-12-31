@@ -649,16 +649,20 @@ async fn pause_keeps_what_is_here_and_resume_goes_on_from_there() {
         big.len() == 2 && big[0] == 0 && big[1] >= 1 << 20,
         "{asked:?}"
     );
-    // Everyone who listens heard of it, with the speed or without.
-    let mut seen = Vec::new();
-    while let Ok(e) = events.try_recv() {
-        if let EngineEvent::Preparation { preparation } = e
-            && seen.last() != Some(&preparation.state)
-        {
-            seen.push(preparation.state);
-        }
-    }
+    // Everyone who listens heard of it, with the speed or without. The last state is told just after it can be read.
     use PrepareState::{Done, Downloading, Finishing, Paused};
+    let mut seen = Vec::new();
+    until("the end to be told", || {
+        while let Ok(e) = events.try_recv() {
+            if let EngineEvent::Preparation { preparation } = e
+                && seen.last() != Some(&preparation.state)
+            {
+                seen.push(preparation.state);
+            }
+        }
+        (seen.last() == Some(&Done)).then_some(())
+    })
+    .await;
     assert_eq!(seen, [Downloading, Paused, Downloading, Finishing, Done]);
     engine.shutdown().await;
 }

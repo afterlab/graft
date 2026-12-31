@@ -35,6 +35,9 @@ each of those widths); Window > Reset Layout brings the first layout back.
 - A model wired into a Sampler gives it the steps, CFG, sampler and scheduler that fit that model (Z-Image Turbo 9 steps at CFG 1, SDXL 28 at CFG 6),
   in the same undo step; a value you typed stays. Right-click the Sampler and choose Use the Model's Settings to have them over your own values too.
 - F fits the view to the graph. The minimap and the zoom controls can sit in any corner (View menu).
+- While a workflow runs, the running node glows and dashes run along the wires that feed it, from the outputs its data comes from. When a
+  node finishes, a pulse travels along its wires to the nodes that read the result; a node served from the cache sends none. Preferences >
+  Canvas > Living wires turns this off. With `GRAFT_REDUCED_MOTION=1` set, nothing moves: the wires in use only show dashes that stand still.
 - Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph.
 - Sound has its own views inside nodes: a waveform that plays while a run is still making it, the stems of a separation node with
   solo, mute and gain on each (Apply adds the mix as nodes), a lyrics editor and a music caption form, and an ABC score you edit as text
@@ -195,7 +198,7 @@ again says so and has the button for it.
 |---|---|
 | General | The folders for workflows, outputs, data and wildcards, what happens when a run finishes, update checks |
 | Appearance | The size of text and controls, high contrast |
-| Canvas | Wires and grid, the Run widget and the minimap, prompts and tabs |
+| Canvas | Wires, the grid and living wires, the Run widget and the minimap, prompts and tabs |
 | Models | Model folders, the download folder, the Hugging Face token and the Civitai key |
 | Performance | Attention, compiling, step previews |
 | Python and Media | Python setup and its environments, the logs, ffmpeg |
