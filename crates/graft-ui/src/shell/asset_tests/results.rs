@@ -263,6 +263,31 @@ fn a_loader_takes_the_file_of_an_asset(cx: &mut TestAppContext) {
             .read_with(s.cx, |c, _| c.written_now())
             .contains("face.png")
     });
+    // The node's menu and the button on a file widget open the same picker.
+    let rows = canvas.update_in(lib.cx, |c, window, cx| c.node_menu_on("n_load", window, cx));
+    assert!(rows.contains(&"From Assets…".into()), "{rows:?}");
+    canvas.update_in(lib.cx, |c, window, cx| {
+        c.press_row("From Assets…", window, cx)
+    });
+    lib.wait("the picker again", |s| {
+        s.cx.update(|window, cx| picker::top(window, cx).is_some())
+    });
+}
+
+/// What was saved is a copy: deleting the output later does not touch the asset.
+#[gpui_kit::test]
+fn a_deleted_output_leaves_the_asset_whole(cx: &mut TestAppContext) {
+    let dir = Dir::new("asset-deleted");
+    let mut lib = Lib::start(&dir, &[], cx);
+    let shown = lib.preview("kept for good");
+    lib.show_in_outputs(&shown.path);
+    lib.keys("menu");
+    lib.menu("Save as Asset…");
+    lib.save_dialog();
+    lib.wait("saved", |s| s.there("text"));
+    std::fs::remove_file(&shown.path).expect("the output goes");
+    lib.clear_temporary();
+    assert_eq!(text_of(&lib, "text", 0), "kept for good");
 }
 
 impl Lib<'_> {

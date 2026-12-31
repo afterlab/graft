@@ -185,6 +185,11 @@ fn make(name: &str) -> Vec<Step> {
 fn what_was_made_has_a_card_and_what_goes_is_asked(cx: &mut TestAppContext) {
     let mut steps = make("harbour");
     steps.extend([
+        Step::call(
+            "edit_asset",
+            json!({"do": "set", "name": "tom", "tags": ["cast"]}),
+        ),
+        Step::say("Tagged."),
         Step::call("edit_asset", json!({"do": "delete", "name": "tom"})),
         Step::say("Gone."),
     ]);
@@ -207,6 +212,17 @@ fn what_was_made_has_a_card_and_what_goes_is_asked(cx: &mut TestAppContext) {
     w.cx.run_until_parked();
     w.cx.update(|window, cx| crate::dialog::close(window, cx));
     w.cx.run_until_parked();
+    // A change has its card too, and its Undo takes the tag off again.
+    w.act(|p, window, cx| p.focus_box(window, cx));
+    w.ask("Tag tom");
+    w.ended();
+    let tags = |w: &mut Window| w.engine().asset_library().find("tom").expect("tom").tags;
+    assert_eq!(tags(&mut w), ["cast"]);
+    w.settle_until("its card", |w| {
+        w.cx.debug_bounds("asset-card-tom").is_some()
+    });
+    w.click("asset-undo");
+    w.settle_until("taken back", |w| tags(w).is_empty());
     w.act(|p, window, cx| p.focus_box(window, cx));
     w.ask("Delete tom");
     w.until("the question", |p| p.asking().is_some());
