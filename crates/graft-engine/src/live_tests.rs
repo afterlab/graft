@@ -38,10 +38,7 @@ type Log = Arc<Mutex<Vec<String>>>;
 
 /// `take` plays until it is told to finish, or for `length` tenths of a second, and returns its last prompt. `again` and `other`
 /// return what they got with their name.
-fn serve(host: FakeWorker, log: Log, features: Option<Vec<&'static str>>) {
-    if let Some(f) = &features {
-        host.features(f);
-    }
+fn serve(host: FakeWorker, log: Log) {
     let note = |line: String| crate::lock(&log).push(line);
     while let Ok(msg) = host.host.recv() {
         let e = match msg {
@@ -129,7 +126,10 @@ impl Bench {
         let pool = Arc::new(WorkerPool::new(workers, Arc::new(envs)));
         let log = Log::default();
         let shared = log.clone();
-        let script = move |host| serve(host, shared.clone(), features.clone());
+        let script = move |host| serve(host, shared.clone());
+        if let Some(features) = features {
+            pool.fake_features.set(features).unwrap();
+        }
         assert!(pool.fake.set(Arc::new(script)).is_ok());
         let rt = Runtime::new(
             RuntimeConfig::new(&dir, dir.join("outputs")),

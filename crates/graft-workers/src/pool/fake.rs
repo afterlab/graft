@@ -33,11 +33,6 @@ impl FakeWorker {
     pub fn send(&self, msg: WorkerMsg) {
         self.conn.on_msg(msg);
     }
-
-    /// Says hello again with these features (it starts with every one).
-    pub fn features(&self, features: &[&str]) {
-        self.conn.on_hello(&hello(features));
-    }
 }
 
 fn hello(features: &[&str]) -> Hello {
@@ -57,8 +52,10 @@ fn hello(features: &[&str]) -> Hello {
 
 const POLL: Duration = Duration::from_millis(5);
 
+/// `features`: what its hello says it can do (none given: everything).
 pub(super) fn launch(
     script: Script,
+    features: Option<&Vec<&str>>,
     env: &EnvId,
     worker_id: String,
     shm_prefix: &str,
@@ -79,7 +76,7 @@ pub(super) fn launch(
         frames_tx,
         kill.clone(),
     ));
-    conn.on_hello(&hello(&[FEATURE_LIVE]));
+    conn.on_hello(&hello(features.map_or(&[FEATURE_LIVE], Vec::as_slice)));
     conn.on_ready();
     tokio::spawn(conn.clone().supervise());
     let (host_tx, host) = mpsc::channel();

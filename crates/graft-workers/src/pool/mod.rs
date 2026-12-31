@@ -52,6 +52,8 @@ pub struct WorkerPool {
     /// Stands in for every worker process (tests).
     #[cfg(feature = "fake")]
     pub fake: std::sync::OnceLock<fake::Script>,
+    #[cfg(feature = "fake")]
+    pub fake_features: std::sync::OnceLock<Vec<&'static str>>,
 }
 
 impl WorkerPool {
@@ -80,6 +82,8 @@ impl WorkerPool {
             seq: AtomicU64::new(0),
             #[cfg(feature = "fake")]
             fake: std::sync::OnceLock::new(),
+            #[cfg(feature = "fake")]
+            fake_features: std::sync::OnceLock::new(),
         }
     }
 
@@ -133,6 +137,7 @@ impl WorkerPool {
         if let Some(script) = self.fake.get() {
             let conn = fake::launch(
                 script.clone(),
+                self.fake_features.get(),
                 env,
                 worker_id,
                 &self.shm_prefix,
