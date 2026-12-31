@@ -7,6 +7,7 @@
 //! prompt's `<lora:name:w>` tags add the files they name to the rows that read that prompt. The
 //! LoRA picker (`lora`) shows previews, trigger words and base models from the sidecars.
 
+pub(crate) mod keys;
 pub(crate) mod lora;
 
 use gpui_kit::*;

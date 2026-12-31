@@ -8,11 +8,10 @@ use std::{
     rc::Rc,
 };
 
-use gpui_kit::component::input::Textarea;
 use gpui_kit::*;
 use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 
-use super::{Key, RowAct, RowCtx, WidgetState, focused, id};
+use super::{Key, RowCtx, WidgetState, focused, id};
 use crate::canvas::model::Value;
 use crate::icons::{Icon, icon_rem};
 use crate::media::still::abc::{self, Audition, score};
@@ -296,7 +295,6 @@ pub fn control(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     });
 
     // The text: the editable area while focused, the first lines otherwise.
-    let font = tk::font(TypeRole::Value);
     let border = if is_focused {
         ColorRole::Accent
     } else {
@@ -314,41 +312,13 @@ pub fn control(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     let source = if is_focused {
         frame
             .child(
-                Textarea::new(&state)
-                    .appearance(false)
-                    .bordered(false)
-                    .size_full()
-                    .px(rem_space(Space::Xs))
-                    .py(rem_space(Space::Xs))
-                    .font_family(font.family)
-                    .text_size(rem_of(font.size))
-                    .line_height(rem_of(font.line_height)),
+                super::rich::area_input(row, &state, TypeRole::Value),
             )
             .into_any_element()
     } else {
-        let act = row.actions.act.clone();
-        let body: AnyElement = if text.is_empty() {
-            div()
-                .text_color(theme::color(ColorRole::Faint))
-                .child("Type or paste ABC")
-                .into_any_element()
-        } else {
-            let shown: String = text
-                .lines()
-                .take(MAX_SOURCE_LINES)
-                .collect::<Vec<_>>()
-                .join("\n");
-            div().whitespace_nowrap().child(shown).into_any_element()
-        };
-        frame
-            .id(id("abc-source", key))
-            .px(rem_space(Space::Xs))
-            .py(rem_space(Space::Xs))
-            .type_role_rem(TypeRole::Value)
-            .cursor_text()
-            .child(body)
-            .on_click(move |_, window, cx| act(RowAct::EditPrompt(key), window, cx))
-            .into_any_element()
+        let shown: String = text.lines().take(MAX_SOURCE_LINES).collect::<Vec<_>>().join("\n");
+        let hint = text.is_empty().then_some("Type or paste ABC");
+        super::rich::area_rest(row, frame.whitespace_nowrap(), "abc-source", TypeRole::Value, StyledText::new(shown), hint)
     };
 
     div()

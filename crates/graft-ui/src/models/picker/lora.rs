@@ -51,6 +51,11 @@ fn grid(cx: &App) -> bool {
     cx.try_global::<LoraView>().is_some_and(|v| v.grid)
 }
 
+#[cfg(test)]
+pub(crate) fn set_grid(grid: bool, cx: &mut App) {
+    cx.set_global(LoraView { grid });
+}
+
 fn preview(path: &Path, side: tk::Size) -> Div {
     let frame = div()
         .size(theme::px_size(side))
@@ -104,6 +109,7 @@ fn list_row(panel: &ModelsPanel, ix: usize, cx: &mut Context<ModelsPanel>) -> St
     let entry = row.entry.clone();
     div()
         .id(("lora-row", ix))
+        .debug_selector(|| format!("pick-file-{ix}"))
         .w_full()
         .h(theme::px_size(tk::Size::ImageThumbnail))
         .px(theme::px_space(tk::Space::S))
@@ -114,6 +120,7 @@ fn list_row(panel: &ModelsPanel, ix: usize, cx: &mut Context<ModelsPanel>) -> St
         .when(selected(panel, row), |d| {
             d.bg(theme::hsla(tk::selection_wash()))
         })
+        .when_some(panel.lit_fill(ix), |d, fill| d.bg(fill))
         .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
         .tooltip(move |window, cx| {
             gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
@@ -179,6 +186,7 @@ fn grid_line(panel: &ModelsPanel, line: usize, cx: &mut Context<ModelsPanel>) ->
             .cloned();
         div()
             .id(("lora-card", ix))
+            .debug_selector(|| format!("pick-file-{ix}"))
             .flex_1()
             .min_w_0()
             .p(theme::px_space(tk::Space::Xxs))
@@ -191,6 +199,7 @@ fn grid_line(panel: &ModelsPanel, line: usize, cx: &mut Context<ModelsPanel>) ->
             .when(selected(panel, row), |d| {
                 d.bg(theme::hsla(tk::selection_wash()))
             })
+            .when_some(panel.lit_fill(ix), |d, fill| d.bg(fill))
             .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             .tooltip(move |window, cx| {
                 gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
@@ -242,6 +251,10 @@ fn switch(cx: &mut Context<ModelsPanel>) -> Div {
 /// The picker body for LoRA files: the view switch and the list or grid of the visible rows.
 pub(crate) fn body(panel: &mut ModelsPanel, cx: &mut Context<ModelsPanel>) -> AnyElement {
     let on = grid(cx);
+    let columns = if on { GRID_COLUMNS } else { 1 };
+    if std::mem::replace(&mut panel.columns, columns) != columns {
+        panel.show_lit(ScrollStrategy::Center);
+    }
     let lines = if on {
         panel.visible.len().div_ceil(GRID_COLUMNS)
     } else {
@@ -271,6 +284,6 @@ pub(crate) fn body(panel: &mut ModelsPanel, cx: &mut Context<ModelsPanel>) -> An
         .flex()
         .flex_col()
         .child(switch(cx))
-        .child(list)
+        .child(crate::pick_list::scrolling(list, &panel.scroll))
         .into_any_element()
 }

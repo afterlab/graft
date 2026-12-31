@@ -2,11 +2,6 @@
 //! the right. A change is saved at once: the row says "Saved" for a moment, and offers Reset while it differs from the
 //! default. What needs typing (a path, an address, a key) opens a dialog instead (`crate::dialog`).
 
-use gpui_kit::component::{
-    Sizable as _,
-    button::Button,
-    menu::{DropdownMenu as _, PopupMenuItem},
-};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
@@ -14,6 +9,7 @@ use std::rc::Rc;
 
 use super::PrefsWindow;
 use crate::icons::{Icon, icon};
+use crate::pick_list::{Item, dropdown};
 use crate::theme::{self, StyledExt};
 use crate::widgets::{self, ButtonKind, progress_bar};
 
@@ -135,24 +131,9 @@ impl Row {
     pub fn dropdown(self, choices: Vec<Choice>, set: impl Fn(&mut PrefsWindow, usize, &mut Context<PrefsWindow>) + 'static) -> Self {
         let (view, title, set, choices) = (self.view.clone(), self.title.clone(), Rc::new(set), Rc::new(choices));
         self.control(move |_, _| {
-            let now = choices.iter().find(|c| c.on).map(|c| c.label.clone()).unwrap_or_default();
-            let (view, set, choices) = (view.clone(), set.clone(), choices.clone());
-            Button::new("choice")
-                .accessibility_label(format!("{title}: {now}"))
-                .child(div().type_role(tk::TypeRole::Ui).child(now))
-                .dropdown_caret(true)
-                .outline()
-                .small()
-                .h(theme::px_size(tk::Size::Control))
-                .rounded(theme::px_radius(tk::Radius::Medium))
-                .bg(theme::color(tk::ColorRole::Field))
-                .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                    choices.iter().enumerate().fold(menu, |menu, (i, c)| {
-                        let (view, set) = (view.clone(), set.clone());
-                        menu.item(PopupMenuItem::new(c.label.clone()).checked(c.on).disabled(!c.offered).on_click(move |_, _, cx| view.update(cx, |this, cx| set(this, i, cx))))
-                    })
-                })
-                .into_any_element()
+            let (view, set) = (view.clone(), set.clone());
+            let items = choices.iter().map(|c| Item::new(c.label.clone()).on(c.on).enabled(c.offered)).collect();
+            dropdown("choice", title.clone(), items, move |i, _, cx| view.update(cx, |this, cx| set(this, i, cx))).into_any_element()
         })
     }
 

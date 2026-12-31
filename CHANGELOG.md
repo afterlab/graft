@@ -51,6 +51,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Text buttons can be reached with Tab and pressed with Enter or Space.
 - `tools/frame_times.py` starts Graft and prints the window's frame times every second, to look into stutter.
 
+- **Nodes by keyboard:** Enter goes into the selected node, Tab and Shift+Tab stay in it and reach its texts, numbers, switches, lists and models,
+  and Esc comes back to the canvas. Alt+Left and Alt+Right follow the wires to the next node.
+- **Download on the node:** a model that is not installed is named in the warning colour, its node has a mark in the header, and the field has a
+  Download button when Graft knows the file.
+
 ### Changed
 
 - **Preferences has one rule: a Save button means you are in a dialog, everywhere else it is already saved.** Switches, choices and shortcuts
@@ -64,6 +69,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
   Enter, Tab stays inside, the keyboard goes back to where it was, and what goes for good is never the answer Enter gives.
 - The Queue shows a workflow of a thousand nodes as fast as a small one, and the window is drawn again only when something it shows changed.
 - The Assistant's lines and its list of models no longer cut the names of model files.
+- **One list everywhere:** choices on nodes and in Preferences, prompt completions, the node search, the model and LoRA pickers and long menus share the
+  same behaviour: they stay inside the window, open up or down where there is room, scroll with the wheel and a visible bar, take the arrow
+  keys, Page Up, Page Down, Home and End, and filter as you type.
+- **Undo while typing** goes back by stretches instead of everything since you entered the field.
+- **Whole numbers and seeds are typed like slider numbers:** Enter keeps, Esc drops, and a value past a limit is held there with a message.
+- Ctrl+click on an input's name no longer resets its value: it selects the node like everywhere else. The button at the end of the row and the
+  right-click menu reset.
+- The description of a node opens from its info icon. Only a node with a problem or something to report opens its card by itself; the card
+  never lies over its own node, lets clicks through and closes on any key, press, pan or zoom.
+- The length of a prompt in tokens stands beside the input's name, and a prompt that is longer than its field ends in a fade and three dots.
 - **Run stays Run:** while runs go, Run in the Run widget reads Add, in the same place, and queues that many more. Stop is no longer under it
   but in a second part that opens above the row and says what goes on: which run, the time left, the node and its step, and how many failed.
 - **Stop and Cancel say what they stop:** Stop in the Run widget and Ctrl+. are for the workflow on screen and ask first when more runs are to
@@ -101,6 +116,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Long lists scroll:** a list longer than the window ran past its edge and could not be scrolled.
+- A click into a prompt puts the cursor where you clicked, and the text no longer jumps.
+- The wheel over a prompt you edit scrolls the prompt instead of zooming the canvas.
+- A prompt that grows no longer covers the node below it.
+- Esc leaves a text field on a node.
+- Duplicating hundreds of nodes takes a third of the time.
+- Pictures dropped on the canvas are read and copied in the background, and go to the workflow they were dropped on.
 - **A long batch no longer fills the disk with previews:** temporary files take at most 5 GB per session. The oldest runs' previews go first;
   what an open workflow shows, a viewer has open or a run still reads stays. The Queue, Outputs and MCP say "preview no longer kept" for one
   that went, and a cached result whose file went is computed again.
