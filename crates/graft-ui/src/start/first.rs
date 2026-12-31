@@ -12,9 +12,10 @@ use graft_graph::Origin;
 use graft_tokens as tk;
 use graft_types::fs_util::size_label;
 
-use super::cards::{Edge, link_text};
+use super::cards::{art_picture, inner_round, link_text};
 use super::screen::StartScreen;
 use super::sections::Section;
+use crate::gallery::cover::still;
 use crate::icons::{Icon, icon};
 use crate::models::controls::{bar, press_button, small};
 use crate::models::{downloads, words};
@@ -220,7 +221,7 @@ impl StartScreen {
         }
     }
 
-    pub(super) fn first_picture(&self, width: Pixels, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn first_picture(&self, width: Pixels, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
         let card = self.first_card()?;
         let version = card.versions.get(card.recommended)?;
         let getting = self.getting(card, cx);
@@ -360,7 +361,10 @@ impl StartScreen {
             .child(actions);
         let art = self.library.art.get(&card.id).filter(|_| width >= theme::scaled(tk::start::HERO));
         let picture = art.map(|art| {
-            div().relative().w(relative(5.0 / 11.0)).flex_none().overflow_hidden().child(self.face(&art.cover, &art.alt, Icon::Image, Edge::Left, cx))
+            // As tall as the words beside it.
+            let wide = width * 5.0 / 11.0;
+            let round = Corners { top_left: inner_round(), bottom_left: inner_round(), ..Corners::default() };
+            still(art_picture(art, size(wide, wide * tk::library::COVER_RATIO), round), window, cx).h_auto()
         });
         Some(crate::models::controls::card().flex_row().bg(theme::color(tk::ColorRole::Surface)).children(picture).child(text))
     }
@@ -372,7 +376,7 @@ impl StartScreen {
         let items = choices.iter().map(|c| {
             let version = c.versions.get(c.recommended);
             let left = version.map_or(0, |v| v.download_bytes);
-            let size = if c.ready { "Ready".to_owned() } else { size_label(left) };
+            let size = if c.ready { "Installed".to_owned() } else { size_label(left) };
             let slow = version.is_some_and(|v| v.fit == Fit::Slower);
             let detail = if slow { format!("{size}, slower on your card") } else { size };
             Item::new(c.title.clone()).detail(detail).words(c.summary.clone()).on(key_of(c) == key)

@@ -8,6 +8,11 @@ use graft_tokens as tk;
 use graft_types::{LicenseInfo, LicenseTerms, fs_util::size_label};
 use jiff::tz::TimeZone;
 
+/// What is not here yet: "28 GB to download".
+pub(crate) fn to_download(bytes: u64) -> String {
+    format!("{} to download", size_label(bytes))
+}
+
 /// "10 min left", "1 h 5 min left".
 pub(crate) fn time_left(seconds: u64) -> String {
     let minutes = seconds.div_ceil(60);

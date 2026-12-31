@@ -92,7 +92,9 @@ mod tests {
 
         let files = std::fs::read_to_string(&seen).unwrap();
         // SAFETY: the two descriptors made above.
-        ends.map(|fd| unsafe { libc::close(fd) });
+        for fd in ends {
+            unsafe { libc::close(fd) };
+        }
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(!files.contains(inode.to_str().unwrap()), "{files}");
     }
