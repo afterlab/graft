@@ -67,8 +67,9 @@ mod opener_tests;
 mod panels;
 #[allow(dead_code)]
 mod pick;
-mod plugins;
 #[allow(dead_code)]
+mod plain;
+mod plugins;
 mod popup;
 #[allow(dead_code)]
 mod queue;

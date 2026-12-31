@@ -62,7 +62,11 @@ pub(crate) enum Restart {
 }
 
 /// A line for the canvas notice (only for a check the user asked for).
-pub(crate) struct UpdateNotice(pub SharedString);
+pub(crate) enum UpdateNotice {
+    Said(SharedString),
+    /// The check did not work: what happened, and what helps.
+    Failed(crate::plain::Trouble),
+}
 
 pub(crate) struct Updates {
     manager: Option<UpdateManager>,
@@ -130,7 +134,7 @@ impl Updates {
         let Some(manager) = self.manager.clone() else {
             if asked {
                 let why = graft_core::program_folder::updates_off().unwrap_or(UNAVAILABLE);
-                cx.emit(UpdateNotice(why.into()));
+                cx.emit(UpdateNotice::Said(why.into()));
             }
             return;
         };
@@ -143,7 +147,7 @@ impl Updates {
             Phase::Downloading { version, percent } => {
                 if asked {
                     self.asked = true;
-                    cx.emit(UpdateNotice(
+                    cx.emit(UpdateNotice::Said(
                         format!("Downloading Graft {version}: {percent}%").into(),
                     ));
                 }
@@ -207,12 +211,15 @@ impl Updates {
             }
             Msg::Failed(e) => {
                 tracing::warn!(target: "graft", "update check failed: {e}");
-                self.phase = Phase::Failed(e.clone());
-                Some(format!("Could not check for updates: {e}"))
+                if self.asked {
+                    cx.emit(UpdateNotice::Failed(crate::plain::trouble(&e)));
+                }
+                self.phase = Phase::Failed(e);
+                None
             }
         };
         if let Some(said) = said.filter(|_| self.asked) {
-            cx.emit(UpdateNotice(said.into()));
+            cx.emit(UpdateNotice::Said(said.into()));
         }
         cx.notify();
     }

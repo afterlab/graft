@@ -681,6 +681,12 @@ impl Ask {
         }
     }
 
+    /// The word on the button that does nothing, when "Cancel" does not fit: something is only being said.
+    pub fn no(mut self, no: impl Into<SharedString>) -> Self {
+        self.no = no.into();
+        self
+    }
+
     /// A paragraph: what goes, and what stays.
     pub fn text(mut self, text: impl Into<SharedString>) -> Self {
         self.text.push(text.into());

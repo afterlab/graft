@@ -196,9 +196,16 @@ impl Shell {
             cx.observe_global::<crate::assistant::Working>(|_, cx| cx.notify()),
             cx.observe(&setup, |_, _, cx| cx.notify()),
             cx.observe(&updates, |_, _, cx| cx.notify()),
-            cx.subscribe(&updates, |this, _, n: &crate::updates::UpdateNotice, cx| {
-                this.tell(n.0.clone(), cx)
-            }),
+            cx.subscribe_in(
+                &updates,
+                window,
+                |this, _, notice: &crate::updates::UpdateNotice, window, cx| match notice {
+                    crate::updates::UpdateNotice::Said(text) => this.tell(text.clone(), cx),
+                    crate::updates::UpdateNotice::Failed(t) => {
+                        this.ask_help("Could not check for updates", t.clone(), window, cx)
+                    }
+                },
+            ),
             cx.subscribe_in(
                 &setup,
                 window,
@@ -971,9 +978,7 @@ impl Render for Shell {
             }))
             .map(|root| self.tab_actions(root, cx))
             .on_action(
-                cx.listener(|this, _: &actions::ImportWorkflowPng, _, cx| {
-                    this.import_png_dialog(cx)
-                }),
+                cx.listener(|this, _: &actions::ImportWorkflow, _, cx| this.import_dialog(cx)),
             )
             .on_action(
                 cx.listener(|this, _: &actions::ExportWorkflow, _, cx| this.export_workflow(cx)),
@@ -1049,6 +1054,16 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ClearResults, _, cx| this.clear_results(cx)))
             .on_action(
                 cx.listener(|this, _: &actions::ReloadPlugins, _, cx| this.reload_plugins(cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &crate::diagnostics::CopySystemInfo, _, cx| {
+                    this.tell(crate::diagnostics::copy(false, cx), cx)
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &crate::diagnostics::CopyErrorReport, _, cx| {
+                    this.tell(crate::diagnostics::copy(true, cx), cx)
+                }),
             )
             .child(self.render_menu_row())
             .child(content)
