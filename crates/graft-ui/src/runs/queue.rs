@@ -93,6 +93,7 @@ impl QueuePanel {
             let clean = async move { engine.forget_kept_runs(&in_use) };
             cx.background_executor().spawn(clean).detach();
         }
+        outputs.update(cx, |o, cx| o.learn_runs(history.items().to_vec(), cx));
         Self {
             history,
             _events: events,
@@ -163,6 +164,7 @@ impl QueuePanel {
             self.history.record(past);
         }
         self.batches_changed(cx);
+        self.tell_outputs(cx);
         if failed {
             self.keep_for_again(job.clone(), cx);
         }
@@ -213,6 +215,12 @@ impl QueuePanel {
             }
         })
         .detach();
+    }
+
+    /// The Outputs panel groups its files by the run that made them.
+    fn tell_outputs(&self, cx: &mut Context<Self>) {
+        let runs = self.history.items().to_vec();
+        self.outputs.update(cx, |o, cx| o.learn_runs(runs, cx));
     }
 
     /// Writes the history a moment from now, on another thread.

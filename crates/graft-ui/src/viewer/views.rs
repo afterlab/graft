@@ -2,6 +2,7 @@
 //! manifest diff has its own file (`table.rs`).
 
 use gpui_kit::{prelude::FluentBuilder, *};
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
 use graft_tokens as tk;
 use image::RgbaImage;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
@@ -13,6 +14,7 @@ use super::overlay;
 use super::pixels::{Picture, level_for};
 use super::surface::{Clip, Layer, PointerHandler, SurfacePaint, Tint, Xform, surface};
 use super::ui::{message, tag, text_button};
+use crate::chrome::icon_button;
 use crate::icons::Icon;
 use crate::media::compare::same_shape;
 use crate::popup;
@@ -243,7 +245,7 @@ impl OutputsPanel {
         if right { corner.right(theme::px_space(tk::Space::S)) } else { corner.left(theme::px_space(tk::Space::S)) }
     }
 
-    pub(super) fn body(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if self.items.is_empty() {
             return message(Icon::Gallery, if self.scanning { "Reading the outputs folder\u{2026}" } else { "Finished images, clips, sounds and 3D models appear here." }, tk::ColorRole::Faint)
                 .into_any_element();
@@ -259,7 +261,7 @@ impl OutputsPanel {
             // The onion skin is the media viewer's, above; without its pair there is nothing to lay over the output.
             ViewMode::Onion => self.single(cx),
             ViewMode::Manifest => self.manifest_table(),
-            ViewMode::Mask => self.mask_view(cx),
+            ViewMode::Mask => self.mask_view(window, cx),
         }
     }
 
@@ -281,7 +283,7 @@ impl OutputsPanel {
         let (a, b) = (self.slot(self.a), self.slot(self.b));
         let gap = theme::px_space(tk::Space::Gutter);
         let mut row = div().size_full().flex().gap(gap).bg(theme::color(tk::ColorRole::Background));
-        if self.compact {
+        if self.compact && self.full.is_none() {
             row = row.flex_col();
         }
         for (n, (slot, label, fill)) in [(a, "A", tk::ColorRole::Accent), (b, "B", tk::ColorRole::Label(3))].into_iter().enumerate() {
@@ -347,7 +349,7 @@ impl OutputsPanel {
         Self::fill(self.pane(0, spec, cx).children(guides).child(strip(text)))
     }
 
-    fn mask_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn mask_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Slot::Ready(l) = self.slot(self.a) else {
             let slot = self.slot(self.a);
             return self.slot_message(&slot, "Select a picture to paint a mask on.", cx).unwrap_or_else(|| div().into_any_element());
@@ -369,38 +371,54 @@ impl OutputsPanel {
         let mut spec = self.spec(dims, vec![full(&l)], l.has_alpha(), CursorStyle::Crosshair);
         spec.overlay = overlay.map(|(size, squares, more)| Tint { size, squares, more });
         spec.brush = self.hover.zip(radius_px).filter(|(at, _)| self.bounds.get().contains(at));
-        let toolbar = self.mask_toolbar(cx);
+        let toolbar = self.mask_toolbar(window, cx);
         let guides = self.guides(dims, cx);
         div().size_full().flex().flex_col().child(toolbar).child(self.pane(0, spec, cx).children(guides)).into_any_element()
     }
 
-    fn mask_toolbar(&self, cx: &mut Context<Self>) -> Div {
+    /// The brush size, made on first use; the keys [ and ] move it too.
+    fn brush_slider(&mut self, cx: &mut Context<Self>) -> Option<Entity<SliderState>> {
+        let share = self.mask()?.brush_share();
+        if self.brush.is_none() {
+            let state = cx.new(|_| SliderState::new().min(0.0).max(1.0).step(0.01).default_value(share));
+            let moved = cx.subscribe(&state, |this, _, event: &SliderEvent, cx| {
+                if let SliderEvent::Change(SliderValue::Single(share)) = event {
+                    this.mask_edit(|m| m.set_brush_share(*share), cx);
+                }
+            });
+            self.brush = Some((state, moved));
+        }
+        self.brush.as_ref().map(|(state, _)| state.clone())
+    }
+
+    /// Two short rows, so the picture keeps the room: the tool and its size, then the steps and what they came to.
+    fn mask_toolbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let Some(slider) = self.brush_slider(cx) else { return div() };
         let Some(mask) = self.mask() else { return div() };
         let (erase, radius, coverage) = (mask.erase, mask.radius, mask.coverage_percent());
-        let (can_undo, can_redo) = (mask.can_undo(), mask.can_redo());
-        let tip = |text: &'static str| move |window: &mut Window, cx: &mut App| popup::tooltip(text, window, cx);
-        div()
-            .w_full()
-            .flex_none()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(theme::px_space(tk::Space::Xs))
-            .px(crate::rows::inset())
-            .pb(theme::px_space(tk::Space::Xs))
-            .bg(theme::color(tk::ColorRole::Surface))
-            .child(self.button(text_button("mask-paint", "Paint", !erase, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = false, cx))))
-            .child(self.button(text_button("mask-erase", "Erase", erase, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = true, cx))))
-            .child(self.button(text_button("mask-smaller", "\u{2212}", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.resize_brush(false), cx))))
-            .child(div().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(format!("brush {radius:.0} px")))
-            .child(self.button(text_button("mask-larger", "+", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.resize_brush(true), cx))))
-            .child(self.button(text_button("mask-undo", "Undo", false, can_undo)).tooltip(tip("Undo the last stroke (Ctrl+Z)")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::undo, cx))))
-            .child(self.button(text_button("mask-redo", "Redo", false, can_redo)).tooltip(tip("Do it again (Ctrl+Shift+Z)")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::redo, cx))))
-            .child(self.button(text_button("mask-invert", "Invert", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::invert, cx))))
+        let (can_undo, can_redo, share) = (mask.can_undo(), mask.can_redo(), mask.brush_share());
+        if (slider.read(cx).value().end() - share).abs() > 0.005 {
+            slider.update(cx, |s, cx| s.set_value(share, window, cx));
+        }
+        let row = || div().w_full().flex().items_center().gap(theme::px_space(tk::Space::Xs)).px(theme::px_space(tk::Space::S)).pb(theme::px_space(tk::Space::Xs));
+        let note = |text: String| div().flex_none().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(text);
+        let act = |id: &'static str, glyph: Icon, on: bool, enabled: bool, said: &'static str| {
+            self.button(icon_button(id, glyph, on, enabled)).aria_label(said).tooltip(move |window, cx| popup::tooltip(said, window, cx))
+        };
+        let brush = row()
+            .child(act("mask-paint", Icon::Edit, !erase, true, "Paint (E)").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = false, cx))))
+            .child(act("mask-erase", Icon::Erase, erase, true, "Erase (E)").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = true, cx))))
+            .child(div().flex_1().min_w_0().px(theme::px_space(tk::Space::S)).child(Slider::new(&slider).accessibility_label("Brush size")))
+            .child(note(format!("{radius:.0} px")));
+        let steps = row()
+            .child(act("mask-undo", Icon::Undo, false, can_undo, "Undo the last stroke (Ctrl+Z)").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::undo, cx))))
+            .child(act("mask-redo", Icon::Redo, false, can_redo, "Do it again (Ctrl+Shift+Z)").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::redo, cx))))
+            .child(act("mask-invert", Icon::Swap, false, true, "Invert").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::invert, cx))))
             .child(self.button(text_button("mask-clear", "Clear", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::clear, cx))))
-            .child(div().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(format!("{coverage:.1} % masked")))
+            .child(note(format!("{coverage:.1} %")))
             .child(div().flex_1())
-            .child(self.button(text_button("mask-save", "Save mask", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_mask(cx))))
+            .child(self.button(text_button("mask-save", "Save Mask", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_mask(cx))));
+        div().debug_selector(|| "mask-toolbar".into()).w_full().flex_none().bg(theme::color(tk::ColorRole::Surface)).child(brush).child(steps)
     }
 }
 

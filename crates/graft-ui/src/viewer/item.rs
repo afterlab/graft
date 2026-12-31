@@ -5,7 +5,9 @@
 
 use gpui_kit::*;
 use image::{Frame, RgbaImage, imageops};
+use graft_core::OutputMark;
 use graft_engine::{OutputRecord, RunManifest};
+use graft_tokens as tk;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -83,6 +85,8 @@ pub struct OutputItem {
     pub modified: Option<std::time::SystemTime>,
     /// Why the pixels cannot be shown, when they cannot.
     pub problem: Option<String>,
+    /// What the person thinks of it.
+    pub mark: Option<OutputMark>,
 }
 
 impl OutputItem {
@@ -348,6 +352,7 @@ pub fn list_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
         seen: 0,
         modified: on_disk.and_then(|m| m.modified().ok()),
         problem: None,
+        mark: None,
         path,
     }
 }
@@ -398,6 +403,7 @@ pub fn read_thumb(path: &Path, mime: &str) -> Small {
         MediaKind::Svg => svg_thumb(path, &mut facts, &mut problem),
         MediaKind::Material => material_thumb(path, &mut facts),
         MediaKind::Video => video_poster(path, &mut facts),
+        MediaKind::Audio => waveform_thumb(path, &mut facts),
         // Its poster is a small PNG already, and can be written after the mesh: never kept in the store.
         MediaKind::Mesh | MediaKind::Splat => {
             let picture = decode_rgba(&poster_of(path)).ok().map(|rgba| render_image(&shrink(&rgba)));
@@ -409,6 +415,31 @@ pub fn read_thumb(path: &Path, mime: &str) -> Small {
         store.write(path, picture, &facts);
     }
     Small { picture: picture.map(|p| render_image(&p)), facts, problem }
+}
+
+/// A sound's length and its waveform, over the whole tile. None for a sound the player does not read either.
+fn waveform_thumb(path: &Path, facts: &mut Facts) -> Option<RgbaImage> {
+    let pcm = crate::media::audio::decode_file(path).ok()?;
+    facts.duration_ms = Some((pcm.duration_s() * 1000.0) as u64);
+    let side = THUMB_SIDE;
+    let peaks = crate::media::audio::Summary::build(&pcm).peaks(0.0..pcm.frames() as f64, side as usize, Some(&pcm));
+    let pixel = |role| {
+        let c = tk::color(role);
+        image::Rgba([c.r, c.g, c.b, 1.0].map(|v| (v * 255.0).round() as u8))
+    };
+    let (ground, wave) = (pixel(tk::ColorRole::SurfaceSunken), pixel(tk::ColorRole::Muted));
+    // A quiet sound fills the tile as a loud one does: its shape tells it from the others.
+    let loudest = peaks.iter().fold(0.05f32, |most, p| most.max(p.max.abs()).max(p.min.abs()));
+    let half = side as f32 / 2.0;
+    let y = |v: f32| (half - v / loudest * half * 0.8).clamp(0.0, side as f32 - 1.0) as u32;
+    let mut picture = RgbaImage::from_pixel(side, side, ground);
+    for (x, p) in peaks.iter().enumerate() {
+        // Two pixels at least, so silence is a line.
+        for y in y(p.max)..=(y(p.min) + 1).min(side - 1) {
+            picture.put_pixel(x as u32, y, wave);
+        }
+    }
+    Some(picture)
 }
 
 /// A material's size and thumbnail, the sphere wearing it.
@@ -531,6 +562,35 @@ mod tests {
             assert!(item.duration_ms.is_some_and(|ms| (900..=1100).contains(&ms)));
             assert!(item.modified.is_some());
         }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A sound's tile is its waveform with its length; one that cannot be read has none.
+    #[test]
+    fn a_sound_gets_its_waveform_and_its_length() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-sound-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        // Half a second of silence, then half a second of noise: 8 kHz, 16 bit, one channel.
+        let samples = (0..8000i32).map(|n| if n < 4000 { 0i16 } else { ((n * 7919) % 20_000 - 10_000) as i16 });
+        let data: Vec<u8> = samples.flat_map(i16::to_le_bytes).collect();
+        let mut wav = Vec::new();
+        wav.extend(b"RIFF");
+        wav.extend((36 + data.len() as u32).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        for field in [16u32, 0x0001_0001, 8000, 16_000, 0x0010_0002] {
+            wav.extend(field.to_le_bytes());
+        }
+        wav.extend(b"data");
+        wav.extend((data.len() as u32).to_le_bytes());
+        wav.extend(data);
+        fs::write(dir.join("one.wav"), wav).unwrap();
+        fs::write(dir.join("broken.wav"), b"x").unwrap();
+        let item = load_item(1, dir.join("one.wav"), None);
+        assert_eq!(item.duration_ms, Some(1000));
+        let tile = item.thumb.image().expect("a waveform").as_bytes(0).unwrap().to_vec();
+        let ink = |x: usize| (0..256).filter(|y| tile[(y * 256 + x) * 4..][..3] != tile[..3]).count();
+        assert!(ink(40) <= 3 && ink(200) > 60, "silence {}, sound {}", ink(40), ink(200));
+        assert!(load_item(2, dir.join("broken.wav"), None).thumb.image().is_none());
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -145,10 +145,10 @@ impl OutputsPanel {
         }
     }
 
-    /// Ctrl+Z: the last stroke while a mask is painted, else the last deletion. False when there is neither.
+    /// Ctrl+Z: the last stroke while a mask is painted, else the last change to the outputs. False when there is neither.
     pub(super) fn undo(&mut self, cx: &mut Context<Self>) -> bool {
         if self.mode != ViewMode::Mask {
-            return self.undo_delete(cx);
+            return self.undo_change(cx);
         }
         self.mask_edit(MaskEditor::undo, cx);
         true

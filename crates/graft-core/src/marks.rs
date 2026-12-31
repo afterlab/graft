@@ -65,6 +65,11 @@ impl OutputMarks {
         (modified.map(millis) == Some(entry.modified)).then_some(entry.mark)
     }
 
+    /// The mark given to `path`, whatever became of the file since.
+    pub fn given(&self, path: &Path) -> Option<OutputMark> {
+        lock(&self.marks).get(path).map(|e| e.mark)
+    }
+
     /// Marks these files (`None` takes their mark away), in memory: [`Self::save`] writes it. A file that is not there is
     /// left out.
     pub fn set(&self, paths: &[PathBuf], mark: Option<OutputMark>) {
@@ -139,6 +144,11 @@ impl LocalEngine {
     /// Marks outputs and tells everyone who shows them. It writes a small file: call it off the UI thread.
     pub fn set_marks(&self, paths: Vec<PathBuf>, mark: Option<OutputMark>) -> Result<()> {
         self.marks.set(&paths, mark);
+        self.marks_changed(paths, mark)
+    }
+
+    /// Writes marks that were set in [`Self::marks`] and tells the others. Off the UI thread too.
+    pub fn marks_changed(&self, paths: Vec<PathBuf>, mark: Option<OutputMark>) -> Result<()> {
         let saved = self.marks.save();
         self.hub.publish(EngineEvent::OutputsMarked { paths, mark });
         saved.map_err(|e| crate::util::io_err("the marks of outputs", e))

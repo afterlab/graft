@@ -140,6 +140,8 @@ pub enum Size {
     OutputViewMin,
     /// The least height the search and one row of thumbnails keep when the divider is dragged down.
     OutputGridMin,
+    /// A thumbnail of the strip under the full view of an output.
+    OutputStrip,
     SelectionEdge,
     Hairline,
     WireWidth,
@@ -312,6 +314,7 @@ pub fn size(s: Size) -> f32 {
         OutputThumbMin => 84.0,
         OutputViewMin => 180.0,
         OutputGridMin => 110.0,
+        OutputStrip => 72.0,
         SelectionEdge => 2.0,
         Hairline => 1.0,
         WireWidth => 1.0,

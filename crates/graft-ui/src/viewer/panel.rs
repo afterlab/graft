@@ -5,9 +5,11 @@
 
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::VirtualListScrollHandle;
 use gpui_kit::component::resizable::ResizableState;
+use gpui_kit::component::slider::SliderState;
 use gpui_kit::*;
-use graft_core::EngineEvent;
+use graft_core::{EngineEvent, MarkFilter, OutputMarks};
 use graft_engine::{OutputRecord, RunEvent};
 use graft_graph::GraphDoc;
 use std::{
@@ -18,13 +20,14 @@ use std::{
     sync::Arc,
 };
 
+use super::arrange::{Grouping, Runs};
+use super::full::FullView;
 use super::item::{self, ItemId, OutputItem};
 use super::mask::MaskEditor;
 use super::options::{self, ViewerOptions};
 use super::pixel_diff::{self, Gain};
 use super::pixels::{Loaded, PixelState};
 use super::route::{Group, MediaKind};
-use super::trash::Trashed;
 use crate::media::compare::same_shape;
 use crate::media::{CompareMode, MediaEvent, MediaViewer};
 use super::surface::{PointerEvent, Xform};
@@ -164,6 +167,20 @@ pub struct OutputsPanel {
     pub(super) query: String,
     search: Option<(Entity<InputState>, Subscription)>,
     pub(super) filter: Option<Group>,
+    /// Only the outputs with this mark, or without one.
+    pub(super) mark_filter: Option<MarkFilter>,
+    pub(super) grouping: Grouping,
+    pub(super) runs: Runs,
+    /// Keep and Reject, shared with the agents.
+    pub(super) marks: Arc<OutputMarks>,
+    /// More than one output is chosen, not to compare: at least two, A among them.
+    pub(super) chosen: HashSet<ItemId>,
+    /// Where a range of a Shift+click begins.
+    anchor: Option<ItemId>,
+    /// The view over the whole window, while it is open.
+    pub(super) full: Option<Entity<FullView>>,
+    /// The mask's brush size.
+    pub(super) brush: Option<(Entity<SliderState>, Subscription)>,
     /// The divider between the viewer and the thumbnails, and where the person left it (a share of the height).
     pub(super) split: Entity<ResizableState>,
     pub(super) split_at: Option<f32>,
@@ -171,8 +188,13 @@ pub struct OutputsPanel {
     pub(super) split_area: Rc<Cell<Bounds<Pixels>>>,
     /// The output Delete was asked for, until it is confirmed or cancelled.
     pub(super) confirm_delete: Option<ItemId>,
-    /// What was deleted here, newest last: Undo brings it back.
-    trashed: Vec<(Trashed, OutputItem)>,
+    /// The same question about several.
+    pub(super) confirm_many: Vec<ItemId>,
+    /// What was done to the outputs, newest last: Undo takes it back.
+    changes: Vec<(u64, changes::Change)>,
+    change_id: u64,
+    /// Files are being copied or moved.
+    pub(super) working: Option<String>,
     /// The output whose right-click menu is open, and which menu that is.
     pub(super) menu_for: Option<(ItemId, EntityId)>,
     /// The thumbnails: how many are being made, those on screen that wait, how many are held, and the paints so far.
@@ -180,7 +202,8 @@ pub struct OutputsPanel {
     wanted: VecDeque<ItemId>,
     held: usize,
     pub(super) paints: u64,
-    pub(super) grid_scroll: UniformListScrollHandle,
+    pub(super) grid_scroll: VirtualListScrollHandle,
+    pub(super) strip_scroll: VirtualListScrollHandle,
     /// Columns and whole rows on screen, from the last paint.
     pub(super) grid_shape: (usize, usize),
     /// Outputs whose details are being read.
@@ -217,6 +240,8 @@ pub struct OutputsPanel {
 impl EventEmitter<PanelEvent> for OutputsPanel {}
 impl EventEmitter<ViewerEvent> for OutputsPanel {}
 
+mod changes;
+mod choose;
 mod list;
 mod media_sync;
 mod sharpen;
@@ -241,6 +266,7 @@ impl OutputsPanel {
         let more = super::render::more_in_player(cx.weak_entity());
         media.update(cx, |m, cx| m.set_row_extra(Some(more), cx));
         let media_events = cx.subscribe(&media, |this, _, event: &MediaEvent, cx| this.on_media_event(event, cx));
+        let marks = bridge.read(cx).engine().map(|e| e.marks().clone()).unwrap_or_default();
         let mut panel = Self {
             focus: cx.focus_handle().tab_stop(true),
             items: Vec::new(),
@@ -267,17 +293,29 @@ impl OutputsPanel {
             query: String::new(),
             search: None,
             filter: None,
+            mark_filter: None,
+            grouping: Grouping::default(),
+            runs: Runs::default(),
+            marks,
+            chosen: HashSet::new(),
+            anchor: None,
+            full: None,
+            brush: None,
             split: cx.new(|_| ResizableState::default()),
             split_at: None,
             split_area: Rc::new(Cell::new(Bounds::default())),
             confirm_delete: None,
-            trashed: Vec::new(),
+            confirm_many: Vec::new(),
+            changes: Vec::new(),
+            change_id: 0,
+            working: None,
             menu_for: None,
             making: 0,
             wanted: VecDeque::new(),
             held: 0,
             paints: 0,
-            grid_scroll: UniformListScrollHandle::new(),
+            grid_scroll: VirtualListScrollHandle::new(),
+            strip_scroll: VirtualListScrollHandle::new(),
             grid_shape: (1, 1),
             reading: HashSet::new(),
             scanning: true,
@@ -299,6 +337,7 @@ impl OutputsPanel {
             _media_events: media_events,
         };
         panel.split_at = panel.ui_dir(cx).and_then(|dir| super::split::load(&dir));
+        panel.grouping = panel.ui_dir(cx).map(|dir| Grouping::load(&dir)).unwrap_or_default();
         // Listing the outputs folder stats every file: it runs off the UI thread, and counts as a
         // pending load so the preset selection waits for it.
         let (dir, ui_dir, files) = (panel.outputs_dir.clone(), panel.ui_dir(cx), startup.files.clone());
@@ -354,13 +393,6 @@ impl OutputsPanel {
     }
 
     // ---- the list ------------------------------------------------------------------------------
-
-    /// The outputs that pass the search and the kind filter, with their places in the list.
-    pub(super) fn visible(&self) -> impl Iterator<Item = (usize, &OutputItem)> {
-        self.items.iter().enumerate().filter(|(_, i)| {
-            self.filter.is_none_or(|g| Group::of(i.media()) == g) && self.query.split_whitespace().all(|w| i.key.contains(w))
-        })
-    }
 
     /// The kinds present, in a fixed order.
     pub(super) fn groups(&self) -> Vec<Group> {
@@ -419,6 +451,7 @@ impl OutputsPanel {
 
     fn insert_item(&mut self, mut new: OutputItem, seq: i64, after: After, cx: &mut Context<Self>) {
         new.seq = seq;
+        new.mark = self.marks.get(&new.path, new.modified);
         let id = match self.items.iter().position(|i| i.path == new.path) {
             Some(at) => {
                 (new.id, new.seq) = (self.items[at].id, self.items[at].seq);
@@ -479,7 +512,8 @@ impl OutputsPanel {
             || self.b.is_some()
             || self.xform != Xform::default()
             || self.drag.is_some()
-            || self.confirm_delete.is_some()
+            || self.asks()
+            || !self.chosen.is_empty()
             || self.media.read(cx).busy(cx)
     }
 
@@ -518,6 +552,10 @@ impl OutputsPanel {
         if matches!(event, EngineEvent::FoldersChanged) {
             self.outputs_dir = None;
             return self.refresh(cx);
+        }
+        if let EngineEvent::OutputsMarked { paths, .. } = event {
+            self.read_marks(paths);
+            return cx.notify();
         }
         if let EngineEvent::Storage { removed, .. } = event {
             for path in removed {
@@ -667,7 +705,16 @@ impl OutputsPanel {
         };
     }
 
+    /// Chooses one output, and nothing else but the one it is compared with.
     pub(super) fn select_a(&mut self, id: ItemId, cx: &mut Context<Self>) {
+        self.chosen.clear();
+        self.confirm_many.clear();
+        self.anchor = Some(id);
+        self.show(id, cx);
+    }
+
+    /// Shows an output, whatever is chosen.
+    fn show(&mut self, id: ItemId, cx: &mut Context<Self>) {
         if self.b == Some(id) {
             self.b = None;
         }
@@ -709,7 +756,8 @@ impl OutputsPanel {
             return;
         }
         self.b = if self.b == Some(id) { None } else { Some(id) };
-        self.confirm_delete = None;
+        self.chosen.clear();
+        self.keep_all(cx);
         // Picking B is asking to compare.
         if self.b.is_some() && self.mode == ViewMode::Single {
             self.mode = ViewMode::Wipe;
@@ -725,32 +773,6 @@ impl OutputsPanel {
         self.sync_media(cx);
         self.hold_selected(cx);
         cx.notify();
-    }
-
-    /// Moves the selection as a key asks, by `step` in the thumbnails, and brings it into view.
-    pub(super) fn step_selection(&mut self, step: Step, cx: &mut Context<Self>) {
-        let ids: Vec<ItemId> = self.visible().map(|(_, i)| i.id).collect();
-        let Some(last) = ids.len().checked_sub(1) else { return };
-        let (columns, rows) = self.grid_shape;
-        let at = self.a.and_then(|id| ids.iter().position(|i| *i == id));
-        let next = match (at, step) {
-            (_, Step::First) | (None, _) => 0,
-            (_, Step::Last) => last,
-            (Some(at), Step::By(by)) => at.saturating_add_signed(by).min(last),
-            // Above the first row and below the last there is nothing to go to.
-            (Some(at), Step::Rows(by)) => {
-                let by = by * columns as isize;
-                at.checked_add_signed(by).unwrap_or(at % columns).min(if at / columns == last / columns { at } else { last })
-            }
-            (Some(at), Step::Pages(by)) => {
-                let by = by * (columns * rows.max(1)) as isize;
-                at.checked_add_signed(by).unwrap_or(at % columns).min(last)
-            }
-        };
-        if Some(ids[next]) != self.a {
-            self.stepping = true;
-            self.select_a(ids[next], cx);
-        }
     }
 
     pub(super) fn set_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
@@ -775,15 +797,17 @@ impl OutputsPanel {
         self.set_mode(modes[(at + 1) % modes.len()], cx);
     }
 
-    /// Esc: the question whether to delete goes first, then what the view shows besides the output. False when there is
-    /// neither.
+    /// Esc: the question whether to delete goes first, then the choice of several, what the view shows besides the output,
+    /// and the full view. False when there is none of them.
     pub(super) fn escape(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.confirm_delete.take().is_some() {
-            cx.notify();
+        if self.asks() {
+            self.keep_all(cx);
+        } else if !self.chosen.is_empty() {
+            self.choose_none(cx);
         } else if self.mode != ViewMode::Single || self.b.is_some() {
             self.back_to_single(cx);
         } else {
-            return false;
+            return self.close_full(cx);
         }
         true
     }

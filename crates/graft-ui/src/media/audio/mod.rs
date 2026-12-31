@@ -19,8 +19,9 @@ mod summary;
 mod view;
 mod waveform;
 
-pub use decode::decode_track;
+pub use decode::{decode_file, decode_track};
 pub use output::{AudioOutput, DeliveryStats, Source};
 pub use pcm::Pcm;
+pub use summary::Summary;
 pub use player::{AudioLayout, AudioPlayer};
 pub use view::audio_transport_height;

@@ -2,10 +2,10 @@
 
 // By name: gpui's own `test` attribute comes with a glob import.
 use gpui_kit::{
-    AppContext as _, Bounds, Entity, Focusable as _, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point,
-    TestAppContext, VisualTestContext, point, px, size,
+    AppContext as _, Bounds, Context, Entity, Focusable as _, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point,
+    ParentElement as _, Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px, size,
 };
-use graft_core::EngineEvent;
+use graft_core::{EngineEvent, OutputMark};
 use graft_engine::{JobId, JobStatus, OutputRecord, RunEvent};
 use std::path::{Path, PathBuf};
 
@@ -50,6 +50,17 @@ impl Drop for Dir {
 
 type Feed = async_channel::Sender<EngineEvent>;
 
+/// The panel in a window that gives way to its full view, as the shell's does.
+struct Stage(Entity<OutputsPanel>);
+
+impl Render for Stage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let full = self.0.read(cx).full();
+        let panel = if full.is_none() { Some(self.0.clone()) } else { None };
+        div().size_full().children(full).children(panel)
+    }
+}
+
 /// The panel over `dir` in a window, its files listed.
 fn open(dir: &Path, cx: &mut TestAppContext) -> (Entity<OutputsPanel>, Feed, &'static mut VisualTestContext) {
     cx.update(|cx| {
@@ -60,10 +71,11 @@ fn open(dir: &Path, cx: &mut TestAppContext) -> (Entity<OutputsPanel>, Feed, &'s
     opener::launched();
     let (feed, events) = async_channel::unbounded();
     let outputs = dir.to_path_buf();
-    let (panel, cx) = cx.add_window_view(|_, cx| {
+    let (window, cx) = cx.add_window_view(|_, cx| {
         let bridge = cx.new(|cx| EngineBridge::new(None, Some(events), cx));
-        OutputsPanel::with(ViewerOptions { outputs_dir: Some(outputs), ..Default::default() }, bridge, cx)
+        Stage(cx.new(|cx| OutputsPanel::with(ViewerOptions { outputs_dir: Some(outputs), ..Default::default() }, bridge, cx)))
     });
+    let panel = window.read_with(cx, |w, _| w.0.clone());
     // A context that lives as long as the test.
     let cx: &'static mut VisualTestContext = Box::leak(Box::new(cx.clone()));
     cx.simulate_resize(size(px(420.0), px(900.0)));
@@ -326,6 +338,243 @@ fn the_switcher_lists_what_the_pair_can_show(cx: &mut TestAppContext) {
         p.select_a(clip, cx);
         assert_eq!(p.mode, Manifest);
     });
+}
+
+fn mark_of(panel: &Entity<OutputsPanel>, name: &str, cx: &mut VisualTestContext) -> Option<OutputMark> {
+    panel.read_with(cx, |p, _| p.items.iter().find(|i| i.name == name).unwrap().mark)
+}
+
+fn chosen(panel: &Entity<OutputsPanel>, cx: &mut VisualTestContext) -> Vec<String> {
+    panel.read_with(cx, |p, _| p.items.iter().filter(|i| p.chosen.contains(&i.id)).map(|i| i.name.clone()).collect())
+}
+
+fn click_with(at: Point<Pixels>, modifiers: Modifiers, cx: &mut VisualTestContext) {
+    cx.simulate_click(at, modifiers);
+    settle(cx);
+}
+
+fn ctrl_click(at: Point<Pixels>, cx: &mut VisualTestContext) {
+    let ctrl = cx.update(|_, cx| Modifiers::secondary_key(cx));
+    click_with(at, ctrl, cx);
+}
+
+/// A night's pictures, gone through with the keyboard alone: looked at large, kept or rejected, and only then the
+/// rejected ones deleted, after a question, with a way back.
+#[gpui_kit::test]
+fn a_night_of_pictures_is_reviewed_with_the_keyboard(cx: &mut TestAppContext) {
+    use OutputMark::{Keep, Reject};
+    let all: Vec<String> = (0..8).map(|n| format!("{n}.png")).collect();
+    let dir = Dir::new("review").pictures(&all.iter().map(String::as_str).collect::<Vec<_>>());
+    let (panel, _feed, cx) = open(&dir.0, cx);
+    let full = |cx: &mut VisualTestContext| panel.read_with(cx, |p, _| p.full().is_some());
+    cx.simulate_keystrokes("space");
+    settle(cx);
+    assert!(full(cx), "Space opens the picture over the window");
+    cx.simulate_keystrokes("k x x right k");
+    settle(cx);
+    let marks: Vec<_> = all.iter().map(|n| mark_of(&panel, n, cx)).collect();
+    assert_eq!(marks, [Some(Keep), Some(Reject), Some(Reject), None, Some(Keep), None, None, None]);
+    assert_eq!(selected(&panel, cx).as_deref(), Some("5.png"), "each goes on to the next");
+    assert_eq!(names(&panel, cx).len(), 8, "a rejected one is still there");
+    assert!(all.iter().all(|n| dir.0.join(n).exists()));
+
+    // One too many: back on it, without its mark.
+    cx.simulate_keystrokes("x ctrl-z");
+    settle(cx);
+    assert_eq!((selected(&panel, cx).as_deref(), mark_of(&panel, "5.png", cx)), (Some("5.png"), None));
+    // At the end it stays, and says so.
+    cx.simulate_keystrokes("end k k k");
+    settle(cx);
+    assert_eq!((selected(&panel, cx).as_deref(), mark_of(&panel, "7.png", cx)), (Some("7.png"), Some(Keep)));
+    panel.read_with(cx, |p, _| assert!(p.notice.as_ref().unwrap().text.contains("3 kept, 2 rejected, 3 to go")));
+
+    cx.simulate_keystrokes("space");
+    settle(cx);
+    assert!(!full(cx), "and Space closes it");
+    assert_eq!(selected(&panel, cx).as_deref(), Some("7.png"), "at the same picture");
+
+    let tab = place("mark-rejected".into(), cx).center();
+    clicks(tab, 1, cx);
+    let shown = panel.read_with(cx, |p, _| p.visible().map(|(_, i)| i.name.clone()).collect::<Vec<_>>());
+    assert_eq!(shown, ["1.png", "2.png"]);
+    assert_eq!(selected(&panel, cx).as_deref(), Some("1.png"), "the view shows one of them");
+    let clear = place("trash-rejected".into(), cx).center();
+    clicks(clear, 1, cx);
+    assert_eq!(names(&panel, cx).len(), 8, "it asks first");
+    cx.simulate_keystrokes("x k escape");
+    settle(cx);
+    assert_eq!((names(&panel, cx).len(), mark_of(&panel, "1.png", cx)), (8, Some(Reject)), "no key but Enter answers it");
+    clicks(clear, 1, cx);
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_eq!(names(&panel, cx), ["0.png", "3.png", "4.png", "5.png", "6.png", "7.png"]);
+    assert!(!dir.0.join("1.png").exists() && !dir.0.join("2.png").exists());
+    assert_eq!(cx.update(|_, cx| snack::shown(cx)).unwrap().0, "Moved 2 outputs to the trash.");
+    cx.simulate_keystrokes("ctrl-z");
+    settle(cx);
+    assert_eq!(names(&panel, cx), all, "all of them, where they were");
+    assert_eq!(mark_of(&panel, "2.png", cx), Some(Reject), "with their marks");
+}
+
+/// A run that ends meanwhile adds its picture and takes nothing away, and one that gets the name of a rejected picture
+/// is not rejected.
+#[gpui_kit::test]
+fn a_new_picture_does_not_disturb_the_review(cx: &mut TestAppContext) {
+    let dir = Dir::new("meanwhile").pictures(&["a.png", "b.png", "c.png"]);
+    let (panel, feed, cx) = open(&dir.0, cx);
+    cx.simulate_keystrokes("space right x");
+    settle(cx);
+    finish_run(&feed, "j1", &dir.picture("d.png", 64, 48, 0), cx);
+    assert_eq!(selected(&panel, cx).as_deref(), Some("c.png"));
+    assert!(panel.read_with(cx, |p, _| p.full().is_some() && p.new_output.is_some()));
+    std::fs::remove_file(dir.0.join("b.png")).unwrap();
+    finish_run(&feed, "j2", &dir.picture("b.png", 64, 48, 30), cx);
+    assert_eq!(mark_of(&panel, "b.png", cx), None);
+}
+
+#[gpui_kit::test]
+fn several_are_chosen_as_in_a_file_manager(cx: &mut TestAppContext) {
+    let all = ["a.png", "b.png", "c.png", "d.png", "e.png"];
+    let dir = Dir::new("several").pictures(&all);
+    let (panel, _feed, cx) = open(&dir.0, cx);
+    let at = |name: &str, cx: &mut VisualTestContext| tile(&panel, name, cx);
+    let (b, d) = (at("b.png", cx), at("d.png", cx));
+    clicks(b, 1, cx);
+    click_with(d, Modifiers::shift(), cx);
+    assert_eq!(chosen(&panel, cx), ["b.png", "c.png", "d.png"]);
+    assert_eq!(selected(&panel, cx).as_deref(), Some("d.png"));
+    assert!(cx.debug_bounds("choice-bar").is_some());
+    let c = at("c.png", cx);
+    ctrl_click(c, cx);
+    assert_eq!(chosen(&panel, cx), ["b.png", "d.png"]);
+    clicks(b, 1, cx);
+    assert!(chosen(&panel, cx).is_empty(), "a click is one again");
+
+    // Two by Ctrl+click are compared, as ever; the third makes it a choice.
+    ctrl_click(c, cx);
+    panel.read_with(cx, |p, _| assert_eq!((p.mode, p.b.is_some()), (ViewMode::Wipe, true)));
+    ctrl_click(d, cx);
+    panel.read_with(cx, |p, _| assert_eq!((p.mode, p.b), (ViewMode::Single, None)));
+    assert_eq!(chosen(&panel, cx), ["b.png", "c.png", "d.png"]);
+
+    cx.simulate_keystrokes("x");
+    settle(cx);
+    assert_eq!(all.map(|n| mark_of(&panel, n, cx).is_some()), [false, true, true, true, false]);
+    cx.simulate_keystrokes("ctrl-z escape");
+    settle(cx);
+    assert_eq!(all.map(|n| mark_of(&panel, n, cx).is_some()), [false; 5], "one step for all of them");
+    assert!(chosen(&panel, cx).is_empty());
+
+    cx.simulate_keystrokes("home shift-right shift-right");
+    settle(cx);
+    assert_eq!(chosen(&panel, cx), ["a.png", "b.png", "c.png"]);
+    cx.simulate_keystrokes("shift-left");
+    settle(cx);
+    assert_eq!(chosen(&panel, cx), ["a.png", "b.png"]);
+    cx.simulate_keystrokes("ctrl-a");
+    settle(cx);
+    assert_eq!(chosen(&panel, cx), all);
+    cx.simulate_keystrokes("ctrl-shift-c");
+    let copied = cx.update(|_, cx| cx.read_from_clipboard()).unwrap().text().unwrap();
+    assert_eq!(copied.lines().count(), 5);
+
+    // The menu of one of them is about all.
+    let at = at("c.png", cx);
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+    assert!(cx.update(|window, cx| popup::press("Delete 5…", window, cx)));
+    settle(cx);
+    assert!(cx.debug_bounds("delete-question").is_some());
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert_eq!((names(&panel, cx).len(), chosen(&panel, cx).len()), (5, 5), "no is no");
+}
+
+/// A pair is compared: the question names A, and both can go.
+#[gpui_kit::test]
+fn of_two_compared_the_question_says_which(cx: &mut TestAppContext) {
+    let dir = Dir::new("pair").pictures(&["a.png", "b.png", "c.png"]);
+    let (panel, _feed, cx) = open(&dir.0, cx);
+    let b = tile(&panel, "b.png", cx);
+    ctrl_click(b, cx);
+    cx.simulate_keystrokes("delete");
+    settle(cx);
+    let both = place("delete-both".into(), cx).center();
+    clicks(both, 1, cx);
+    assert_eq!(names(&panel, cx), ["c.png"]);
+    cx.simulate_keystrokes("ctrl-z");
+    settle(cx);
+    assert_eq!(names(&panel, cx), ["a.png", "b.png", "c.png"]);
+}
+
+#[gpui_kit::test]
+fn outputs_lie_under_their_days(cx: &mut TestAppContext) {
+    use crate::viewer::arrange::{Grouping, Row};
+    let dir = Dir::new("days").pictures(&["a.png", "b.png"]);
+    dir.picture("old1.png", 64, 48, 60 * 24 * 40);
+    dir.picture("old2.png", 64, 48, 60 * 24 * 40 + 1);
+    let (panel, _feed, cx) = open(&dir.0, cx);
+    panel.update(cx, |p, cx| p.set_grouping(Grouping::Day, cx));
+    settle(cx);
+    let heads = panel.update(cx, |p, _| p.shelf().rows.iter().filter(|r| matches!(r, Row::Head { .. })).count());
+    // Just after midnight the two new ones may be of two days.
+    assert!((2..=4).contains(&heads), "{heads}");
+    let old = id_of(&panel, "old1.png", cx);
+    let heading = place(format!("outputs-group-{old}"), cx).center();
+    clicks(heading, 1, cx);
+    assert_eq!(chosen(&panel, cx), ["old1.png", "old2.png"]);
+    cx.simulate_keystrokes("escape home down down down down");
+    settle(cx);
+    assert_eq!(selected(&panel, cx).as_deref(), Some("old1.png"), "down goes over the headings");
+}
+
+#[gpui_kit::test]
+fn outputs_move_to_a_folder_and_back(cx: &mut TestAppContext) {
+    let dir = Dir::new("move").pictures(&["a.png", "b.png", "c.png"]);
+    let there = Dir::new("move-to");
+    let (panel, _feed, cx) = open(&dir.0, cx);
+    cx.simulate_keystrokes("k home shift-right");
+    settle(cx);
+    let ids = panel.update(cx, |p, _| p.targets());
+    panel.update(cx, |p, cx| p.send(ids.clone(), there.0.clone(), false, cx));
+    settle(cx);
+    assert_eq!(names(&panel, cx).len(), 3, "a copy leaves them here");
+    assert!(there.0.join("a.png").exists() && there.0.join("b.png").exists());
+    panel.update(cx, |p, cx| p.send(ids, there.0.clone(), true, cx));
+    settle(cx);
+    assert_eq!((names(&panel, cx), selected(&panel, cx).as_deref()), (vec!["c.png".to_owned()], Some("c.png")));
+    assert!(there.0.join("a-2.png").exists() && !dir.0.join("a.png").exists());
+    panel.read_with(cx, |p, _| assert_eq!(p.marks.given(&there.0.join("a-2.png")), Some(OutputMark::Keep), "the mark goes along"));
+    cx.simulate_keystrokes("ctrl-z");
+    settle(cx);
+    assert_eq!(names(&panel, cx), ["a.png", "b.png", "c.png"]);
+    assert_eq!(mark_of(&panel, "a.png", cx), Some(OutputMark::Keep));
+    assert!(!there.0.join("a-2.png").exists());
+}
+
+/// The picture is copied without the workflow its file carries.
+#[gpui_kit::test]
+fn the_picture_goes_to_the_clipboard(cx: &mut TestAppContext) {
+    let dir = Dir::new("copy").pictures(&["a.png", "b.png"]);
+    let (_panel, _feed, cx) = open(&dir.0, cx);
+    cx.simulate_keystrokes("ctrl-c");
+    settle(cx);
+    let item = cx.update(|_, cx| cx.read_from_clipboard()).unwrap();
+    let Some(gpui_kit::ClipboardEntry::Image(copied)) = item.entries().first() else { panic!("no picture") };
+    let picture = image::load_from_memory(&copied.bytes).unwrap();
+    assert_eq!((picture.width(), picture.height()), (64, 48));
+}
+
+/// What an agent marks shows at once.
+#[gpui_kit::test]
+fn marks_from_elsewhere_show(cx: &mut TestAppContext) {
+    let dir = Dir::new("agent").pictures(&["a.png", "b.png"]);
+    let (panel, feed, cx) = open(&dir.0, cx);
+    let (paths, mark) = (vec![dir.0.join("b.png")], Some(OutputMark::Reject));
+    panel.read_with(cx, |p, _| p.marks.set(&paths, mark));
+    feed.send_blocking(EngineEvent::OutputsMarked { paths, mark }).unwrap();
+    settle(cx);
+    assert_eq!((mark_of(&panel, "a.png", cx), mark_of(&panel, "b.png", cx)), (None, mark));
 }
 
 /// A large picture is read at the size it is shown; its whole size only when the person zooms in, and the next one while

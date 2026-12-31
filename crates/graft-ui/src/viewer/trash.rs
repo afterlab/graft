@@ -12,8 +12,39 @@ pub const UNDO: bool = cfg!(not(target_os = "macos"));
 /// What went to the trash together, and when (seconds since 1970, as the trash writes it).
 #[derive(Clone, Debug)]
 pub struct Trashed {
-    paths: Vec<PathBuf>,
+    /// The files of each output, its own first.
+    outputs: Vec<Vec<PathBuf>>,
     since: i64,
+}
+
+/// What came of throwing several outputs away.
+#[derive(Debug, Default)]
+pub struct Thrown {
+    /// None when nothing went (they were all gone, or all failed).
+    pub trashed: Option<Trashed>,
+    /// Those that are not in their place any more.
+    pub gone: Vec<PathBuf>,
+    /// Those that stayed, each with the reason.
+    pub failed: Vec<(PathBuf, String)>,
+}
+
+/// Moves every output to the trash that lets itself be moved.
+pub fn discard_all(outputs: &[PathBuf]) -> Thrown {
+    let mut thrown = Thrown::default();
+    for path in outputs {
+        match discard(path) {
+            Ok(trashed) => {
+                thrown.gone.push(path.clone());
+                let Some(trashed) = trashed else { continue };
+                match &mut thrown.trashed {
+                    Some(all) => all.outputs.extend(trashed.outputs),
+                    none => *none = Some(trashed),
+                }
+            }
+            Err(e) => thrown.failed.push((path.clone(), e)),
+        }
+    }
+    thrown
 }
 
 /// The output at `path` and what goes with it: its manifest, and the poster, maps and textures Graft saved beside it. A
@@ -46,15 +77,18 @@ pub fn discard(path: &Path) -> Result<Option<Trashed>, String> {
     // The trash writes whole seconds, some systems rounded down.
     let since = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) - 2;
     bin::delete(&paths)?;
-    Ok(Some(Trashed { paths, since }))
+    Ok(Some(Trashed { outputs: vec![paths], since }))
 }
 
-/// Puts everything back where it was. Nothing is written over: a new file of the same name keeps its place.
+/// Puts everything back where it was. Nothing is written over: a new file of the same name keeps its place, and the output
+/// that was there stays in the trash. An error when none could come back.
 pub fn restore(trashed: &Trashed) -> Result<(), String> {
-    if let Some(taken) = trashed.paths.iter().find(|p| p.exists()) {
+    let taken = |files: &Vec<PathBuf>| files.iter().find(|p| p.exists()).cloned();
+    let free: Vec<Vec<PathBuf>> = trashed.outputs.iter().filter(|files| taken(files).is_none()).cloned().collect();
+    if let (true, Some(taken)) = (free.is_empty(), trashed.outputs.iter().find_map(taken)) {
         return Err(format!("there is a new {} in its place", taken.display()));
     }
-    bin::restore(trashed)
+    bin::restore(&Trashed { outputs: free, since: trashed.since })
 }
 
 #[cfg(not(test))]
@@ -75,27 +109,31 @@ mod system {
     #[cfg(not(target_os = "macos"))]
     pub fn restore(trashed: &Trashed) -> Result<(), String> {
         let list = trash::os_limited::list().map_err(|e| e.to_string())?;
-        // The newest of each: an older file of the same name can lie in the trash too.
-        let mut found: Vec<Option<trash::TrashItem>> = vec![None; trashed.paths.len()];
-        for item in list.into_iter().filter(|i| i.time_deleted >= trashed.since) {
-            let from = item.original_path();
-            if let Some(at) = trashed.paths.iter().position(|p| same(p, &from))
-                && found[at].as_ref().is_none_or(|f| f.time_deleted <= item.time_deleted)
-            {
-                found[at] = Some(item);
+        // The trash can name a folder by its real place where the output was found through a link.
+        let real = |p: &std::path::Path| Some(graft_types::fs_util::canonicalize(p.parent()?).ok()?.join(p.file_name()?));
+        let mut places: std::collections::HashMap<PathBuf, (usize, usize)> = Default::default();
+        for (output, files) in trashed.outputs.iter().enumerate() {
+            for (at, path) in files.iter().enumerate() {
+                places.extend(real(path).map(|p| (p, (output, at))));
+                places.insert(path.clone(), (output, at));
             }
         }
-        if found[0].is_none() {
+        // The newest of each: an older file of the same name can lie in the trash too.
+        let mut found: Vec<Vec<Option<trash::TrashItem>>> = trashed.outputs.iter().map(|files| vec![None; files.len()]).collect();
+        for item in list.into_iter().filter(|i| i.time_deleted >= trashed.since) {
+            let from = item.original_path();
+            if let Some((output, at)) = places.get(&from).or_else(|| places.get(&real(&from)?)).copied()
+                && found[output][at].as_ref().is_none_or(|f| f.time_deleted <= item.time_deleted)
+            {
+                found[output][at] = Some(item);
+            }
+        }
+        // What belongs to an output comes back only with it.
+        found.retain(|files| files[0].is_some());
+        if found.is_empty() {
             return Err("it is no longer in the trash".into());
         }
-        trash::os_limited::restore_all(found.into_iter().flatten()).map_err(|e| e.to_string())
-    }
-
-    /// The trash can name a folder by its real place where the output was found through a link.
-    #[cfg(not(target_os = "macos"))]
-    fn same(ours: &std::path::Path, theirs: &std::path::Path) -> bool {
-        let real = |p: &std::path::Path| Some(graft_types::fs_util::canonicalize(p.parent()?).ok()?.join(p.file_name()?));
-        ours == theirs || real(ours).is_some_and(|p| Some(p) == real(theirs))
+        trash::os_limited::restore_all(found.into_iter().flatten().flatten()).map_err(|e| e.to_string())
     }
 
     #[cfg(target_os = "macos")]
@@ -124,7 +162,7 @@ mod bin {
     }
 
     pub fn restore(trashed: &Trashed) -> Result<(), String> {
-        trashed.paths.iter().try_for_each(|p| std::fs::rename(place(p), p)).map_err(|e| e.to_string())
+        trashed.outputs.iter().flatten().try_for_each(|p| std::fs::rename(place(p), p)).map_err(|e| e.to_string())
     }
 }
 
@@ -160,6 +198,25 @@ mod tests {
         std::fs::remove_file(&file).unwrap();
         restore(&gone).unwrap();
         assert_eq!(left(&dir), ["a.png", "a.png.graft-manifest.json", "b.png"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Many at once, and back: a new file in the place of one keeps it, the others return.
+    #[test]
+    fn many_go_and_come_back_together() {
+        let dir = dir("many");
+        let files: Vec<PathBuf> = (0..5).map(|n| dir.join(format!("{n}.png"))).collect();
+        for path in &files[..4] {
+            std::fs::write(path, b"x").unwrap();
+            std::fs::write(item::sidecar_of(path), b"x").unwrap();
+        }
+        let thrown = discard_all(&files);
+        assert_eq!((thrown.gone.len(), thrown.failed.len(), left(&dir).len()), (5, 0, 0));
+        std::fs::write(&files[0], b"new").unwrap();
+        restore(&thrown.trashed.unwrap()).unwrap();
+        assert_eq!(std::fs::read(&files[0]).unwrap(), b"new");
+        assert!(!item::sidecar_of(&files[0]).exists(), "the settings of the old one are not those of the new one");
+        assert!(files[1..4].iter().all(|p| p.exists() && item::sidecar_of(p).exists()));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -224,8 +281,8 @@ mod tests {
             std::fs::write(path, b"x").unwrap();
         }
         let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64 - 2;
-        let trashed = Trashed { paths: together(&file), since };
-        system::delete(&trashed.paths).unwrap();
+        let trashed = Trashed { outputs: vec![together(&file)], since };
+        system::delete(&trashed.outputs[0]).unwrap();
         assert!(left(&dir).is_empty());
         system::restore(&trashed).unwrap();
         assert_eq!(left(&dir).len(), 2);
