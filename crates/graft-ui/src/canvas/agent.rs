@@ -41,15 +41,23 @@ impl AgentMarks {
         self.marks.retain(|_, at| at.elapsed() < act::AGENT_HOLD + act::AGENT_FADE);
     }
 
-    /// 1 while a mark is fresh, then fading to 0; none once it is gone.
-    pub fn strength(&self, scope: &Scope, id: &str) -> Option<f32> {
+    /// 1 while a mark is fresh, then fading to 0; none once it is gone. `still`: it stays fresh until it goes.
+    pub fn strength(&self, scope: &Scope, id: &str, still: bool) -> Option<f32> {
         let at = self.marks.get(&(scope.clone(), NodeId::new(id)))?;
         let age = at.elapsed();
-        if age < act::AGENT_HOLD {
+        if still {
+            (age < act::AGENT_HOLD + act::AGENT_FADE).then_some(1.0)
+        } else if age < act::AGENT_HOLD {
             Some(1.0)
         } else {
             let fade = (age - act::AGENT_HOLD).as_secs_f32() / act::AGENT_FADE.as_secs_f32();
             (fade < 1.0).then_some(1.0 - fade)
         }
+    }
+
+    /// When a mark looks different next (past: it is fading now).
+    pub fn changes_at(&self, scope: &Scope, id: &str, still: bool) -> Option<Instant> {
+        let at = self.marks.get(&(scope.clone(), NodeId::new(id)))?;
+        Some(*at + act::AGENT_HOLD + if still { act::AGENT_FADE } else { std::time::Duration::ZERO })
     }
 }

@@ -76,8 +76,11 @@ mod index;
 mod jobs;
 mod interface;
 mod labels;
+mod layers;
 mod live;
+mod living;
 mod loader;
+mod motion;
 pub mod locate;
 mod media_slots;
 mod menu_tree;
@@ -96,6 +99,8 @@ mod panes;
 mod borders;
 #[cfg(test)]
 mod borders_tests;
+#[cfg(test)]
+mod living_tests;
 #[cfg(test)]
 mod number_tests;
 #[cfg(test)]

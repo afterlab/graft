@@ -9,6 +9,7 @@ use gpui_kit::*;
 use std::{cell::Cell, rc::Rc};
 
 use crate::canvas::CanvasView;
+use crate::frame::header_height;
 use crate::panels::PanelKind;
 use crate::shell::Shell;
 
@@ -19,8 +20,27 @@ pub struct Workspace {
     /// Set once the shell exists: it owns the start screen and handles what the tabs ask for.
     shell: Option<(WeakEntity<Shell>, Subscription)>,
     tabs: tabs::TabRow,
+    /// The tab row and what lies over the canvas are views of their own: the canvas draws a frame of its own while
+    /// something moves on it, and they stand still.
+    parts: [Entity<Part>; 2],
     /// Where the canvas is in the window, from the last paint.
     canvas_bounds: Rc<Cell<Bounds<Pixels>>>,
+}
+
+/// A still part of the workspace, drawn again when the workspace changes.
+struct Part {
+    workspace: WeakEntity<Workspace>,
+    draw: fn(&mut Workspace, &mut Window, &mut Context<Workspace>) -> AnyElement,
+    _follow: Subscription,
+}
+
+impl Render for Part {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let draw = self.draw;
+        self.workspace
+            .update(cx, |workspace, cx| draw(workspace, window, cx))
+            .unwrap_or_else(|_| Empty.into_any_element())
+    }
 }
 
 impl Workspace {
@@ -28,12 +48,36 @@ impl Workspace {
         // A tab shows that the assistant works on its workflow.
         cx.observe_global::<crate::assistant::Working>(|_, cx| cx.notify())
             .detach();
+        let me = cx.entity();
+        let parts = [Self::draw_tabs, Self::draw_over].map(|draw| {
+            cx.new(|cx| Part {
+                workspace: me.downgrade(),
+                draw,
+                _follow: cx.observe(&me, |_, _, cx| cx.notify()),
+            })
+        });
         Self {
             canvas,
+            parts,
             shell: None,
             tabs: tabs::TabRow::new(cx),
             canvas_bounds: Rc::default(),
         }
+    }
+
+    fn draw_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.render_tabs(window, cx).into_any_element()
+    }
+
+    /// The start screen and its notices.
+    fn draw_over(&mut self, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let over = self
+            .shell
+            .as_ref()
+            .and_then(|(shell, _)| shell.upgrade())
+            .map(|shell| shell.read(cx).over_canvas())
+            .unwrap_or_default();
+        div().size_full().children(over).into_any_element()
     }
 
     pub fn attach(&mut self, shell: &Entity<Shell>, cx: &mut Context<Self>) {
@@ -74,13 +118,19 @@ impl Panel for Workspace {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let over = self
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let covered = self
             .shell
             .as_ref()
             .and_then(|(shell, _)| shell.upgrade())
-            .map(|shell| shell.read(cx).over_canvas())
-            .unwrap_or_default();
+            .is_some_and(|shell| shell.read(cx).start_covers());
+        self.canvas.update(cx, |canvas, _| canvas.covered = covered);
+        let [tabs, over] = &self.parts;
+        let row = StyleRefinement::default()
+            .w_full()
+            .h(header_height())
+            .flex_none();
+        let whole = StyleRefinement::default().absolute().size_full();
         let bounds = self.canvas_bounds.clone();
         div()
             .size_full()
@@ -99,7 +149,7 @@ impl Render for Workspace {
                     this.with_shell(cx, |shell, cx| shell.go_workflow(false, window, cx))
                 }),
             )
-            .child(self.render_tabs(window, cx))
+            .child(tabs.clone().cached(row))
             .child(
                 div()
                     .flex_1()
@@ -108,11 +158,8 @@ impl Render for Workspace {
                     .relative()
                     .overflow_hidden()
                     .on_prepaint(move |b, _, _| bounds.set(b))
-                    .child(
-                        AnyView::from(self.canvas.clone())
-                            .cached(StyleRefinement::default().absolute().size_full()),
-                    )
-                    .children(over),
+                    .child(self.canvas.clone())
+                    .child(over.clone().cached(whole)),
             )
     }
 }

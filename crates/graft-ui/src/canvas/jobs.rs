@@ -5,10 +5,11 @@
 
 use gpui_kit::*;
 use graft_core::{EngineApi, EngineEvent, GraphSource};
-use graft_engine::{JobId, JobStatus, RunEvent};
+use graft_engine::{JobId, JobStatus, NodeRunState, RunEvent};
 use graft_graph::Origin;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
+use std::time::Instant;
 
 use super::agent;
 use super::runpaths;
@@ -290,6 +291,13 @@ impl CanvasView {
             self.owners.end(job);
             self.fetch_run_info(job.clone(), uid, cx);
         }
+        if on_screen {
+            match event {
+                RunEvent::JobStarted { .. } => self.living.new_run(),
+                RunEvent::NodeState { node, state: NodeRunState::Done { .. }, .. } => self.living.finish(node, Instant::now()),
+                _ => {}
+            }
+        }
         // A failure or warning joins (or leaves) the node's issues (its title band and hover card).
         if on_screen && failed {
             self.refresh(cx);
@@ -384,10 +392,10 @@ impl CanvasView {
     }
 
     /// The nodes of the scope on screen an agent edited a moment ago, with how visible each still is.
-    pub(super) fn agent_marks(&self) -> HashMap<u32, f32> {
+    pub(super) fn agent_marks(&self, still: bool) -> HashMap<u32, f32> {
         let graph = self.shared.graph.borrow();
         let scope = self.editor.scope();
-        graph.nodes.iter().enumerate().filter_map(|(ix, n)| self.agent.strength(scope, &n.id).map(|s| (ix as u32, s))).collect()
+        graph.nodes.iter().enumerate().filter_map(|(ix, n)| self.agent.strength(scope, &n.id, still).map(|s| (ix as u32, s))).collect()
     }
 }
 

@@ -2,10 +2,9 @@
 //! the viewport, the widget cache and the gesture state; projects the current scope into the
 //! view-model after every edit, builds the live cards (every visible node at full detail; at compact
 //! detail the node under the pointer, holding focus or being dragged), the popups (option list,
-//! palette, context menu) and the chrome (tabs, history, notice), and hands drawing to
-//! `CanvasElement`. Pointer input lives in `gesture`/`finish`, edits in `commit`/`commands`.
+//! palette, context menu) and the chrome (tabs, history, notice); `layers` stacks what it draws and hands
+//! drawing to `element` and `motion`. Pointer input lives in `gesture`/`finish`, edits in `commit`/`commands`.
 
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_graph::{GraphDoc, NodeMode};
 use graft_tokens::{self as tk, zoom};
@@ -24,7 +23,7 @@ use super::controls::{Key, RowActions, WidgetCache, WidgetSet};
 use super::events::CanvasEvent;
 use super::runinfo::RunLog;
 use super::decor::Decor;
-use super::element::{CanvasElement, Shared};
+use super::element::Shared;
 use super::geometry;
 use super::gesture::Gesture;
 use super::index::GridIndex;
@@ -195,6 +194,26 @@ pub struct CanvasView {
     pub(super) pulse: Option<super::blocked::Pulse>,
     /// The media slots of the nodes on screen (previews, compares, loader files).
     pub(super) media_slots: super::media_slots::MediaSlots,
+    /// The still layers, bottom first, and the moving parts between them.
+    layers: [Entity<super::layers::Layer>; 3],
+    pub(super) live: Entity<super::motion::Moving>,
+    /// This frame's layers have what they draw (`layers::begin_frame`).
+    pub(super) frame_begun: bool,
+    pub(super) scene: super::layers::Scene,
+    pub(super) stamp: Option<super::layers::Stamp>,
+    /// Data on the move along the wires.
+    pub(super) living: super::living::Living,
+    /// The wires the moving parts draw instead of the back layer, and the nodes whose shadow and glow they draw.
+    pub(super) lifted: Rc<Vec<u32>>,
+    pub(super) glowing: Rc<HashSet<u32>>,
+    /// When the moving parts are drawn again.
+    pub(super) next: super::motion::Next,
+    /// A screen covers the whole canvas: nothing on it needs to move.
+    pub(crate) covered: bool,
+    pub(super) visibility: Option<Subscription>,
+    /// How often each still layer was drawn.
+    #[cfg(test)]
+    pub(super) drawn: [usize; 3],
     /// Up and Down in number fields.
     _number_keys: Subscription,
 }
@@ -298,11 +317,10 @@ impl CanvasView {
             #[cfg(feature = "dev")]
             stats: Rc::new(RefCell::new(super::overlay::FrameStats::new(options.widgets.name()))),
             bounds: Rc::new(Cell::new(None)),
-            resize_shift: Rc::new(Cell::new(point(0.0, 0.0))),
             drawn_wires: Rc::new(RefCell::new(Vec::new())),
             generation: Rc::new(Cell::new(0)),
             minimap: Rc::new(RefCell::new(None)),
-            tick: Rc::new(Cell::new(false)),
+            painted: Default::default(),
         };
         let seen = (editor.revision(), editor.scope().clone());
         let seen_key = seen.clone();
@@ -317,6 +335,7 @@ impl CanvasView {
             settings.wire_style = style;
         }
         actions.prompt.set_enabled(settings.prompt_complete);
+        let weak_self = cx.weak_entity();
         let mut view = Self {
             shared,
             viewport,
@@ -378,6 +397,19 @@ impl CanvasView {
             control: None,
             pressed_live: None,
             media_slots: Default::default(),
+            layers: super::layers::Layer::stack(&cx.entity(), cx),
+            live: cx.new(|cx| super::motion::Moving::new(weak_self, cx)),
+            frame_begun: false,
+            scene: Default::default(),
+            stamp: None,
+            living: Default::default(),
+            lifted: Default::default(),
+            glowing: Default::default(),
+            next: Default::default(),
+            covered: false,
+            visibility: None,
+            #[cfg(test)]
+            drawn: [0; 3],
             _number_keys: number_keys,
         };
         let uid = view.editor.uid();
@@ -472,7 +504,7 @@ impl CanvasView {
     }
 
     /// The live cards, and the media slots of painted (compact) nodes.
-    fn build_cards(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> (Vec<(u32, RemZoom)>, Vec<(u32, RemZoom)>) {
+    pub(super) fn build_cards(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> (Vec<(u32, RemZoom)>, Vec<(u32, RemZoom)>) {
         let lod = Lod::for_zoom(self.viewport.zoom);
         let vis = self.viewport.visible(bounds);
         self.cull_media(vis, lod, cx);
@@ -507,7 +539,7 @@ impl CanvasView {
     }
 
     /// Widget entities follow the last projection; what the user changed in one becomes a `SetInput` edit.
-    fn sync_widgets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn sync_widgets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(remap) = self.pending_rebind.take() {
             let graph = self.shared.graph.clone();
             self.widgets.rebind(remap, &graph.borrow(), window, cx);
@@ -531,7 +563,7 @@ impl CanvasView {
     }
 
     /// A notice stays for the toast duration, then clears (unless a newer one replaced it).
-    fn arm_notice_timer(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn arm_notice_timer(&mut self, cx: &mut Context<Self>) {
         if !std::mem::take(&mut self.notice_due) {
             return;
         }
@@ -552,7 +584,7 @@ impl CanvasView {
     }
 
     /// Editing state for the element: marquee, wire being drawn, dimmed sockets, insert target.
-    fn decor(&mut self, bounds: Option<Bounds<Pixels>>) -> Decor {
+    pub(super) fn decor(&mut self, bounds: Option<Bounds<Pixels>>) -> Decor {
         let mut d = Decor { selection: Rc::new(self.sel.clone()), lit: self.lit_socket(), ..Decor::default() };
         match &self.gesture {
             Gesture::Marquee { from, to, .. } => {
@@ -596,57 +628,12 @@ impl CanvasView {
 
 impl Render for CanvasView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.frame_begun = false;
         #[cfg(feature = "dev")]
-        let started = Instant::now();
-        if self.seen != (self.editor.revision(), self.editor.scope().clone()) {
-            self.refresh(cx);
+        {
+            self.harness.started = Some(Instant::now());
         }
-        self.follow_number(window, cx);
-        self.sync_widgets(window, cx);
-        self.poll_file_issues(cx);
-        self.sync_media(cx);
-        self.sync_previews();
-        self.track_dwell(cx);
-        self.update_palette(cx);
-        self.arm_notice_timer(cx);
-        let bounds = self.shared.bounds.get();
-        let shift = self.shared.resize_shift.replace(point(0.0, 0.0));
-        if let Some(b) = bounds {
-            self.follow_resize(shift, b);
-        }
-        #[cfg(feature = "dev")]
-        self.harness_frame(bounds);
-        // The option list follows no pan or zoom: any view change closes it.
-        if self.menu.as_ref().is_some_and(|m| m.viewport != self.viewport) {
-            self.close_menu(window, cx);
-        }
-        let (cards, media_cards) = bounds.map(|b| self.build_cards(b, window, cx)).unwrap_or_default();
-        let empty = self.is_empty();
-        let element = CanvasElement {
-            view: cx.entity(),
-            shared: self.shared.clone(),
-            viewport: self.viewport,
-            cards,
-            media_cards,
-            hovered_wire: self.hover.wire,
-            hovered_node: self.hover.node,
-            hovered_socket: self.hover.socket,
-            hovered_row: self.hover.row,
-            decor: self.decor(bounds),
-            wire_style: self.settings.wire_style,
-            minimap: bounds.and_then(|b| self.minimap_rect(b)),
-            grid: self.settings.show_grid,
-            #[cfg(feature = "dev")]
-            harness: self.options.harness.clone(),
-            activity: self.activity(),
-            agent: self.agent_marks(),
-            retired: self.take_retired_previews(),
-            #[cfg(feature = "dev")]
-            started,
-            cursor: self.resize_cursor(),
-            socket_pulse: self.socket_pulse(),
-            renaming: self.renaming(),
-        };
+        self.watch_visibility(window, cx);
         let root = div()
             .id("canvas-view")
             .key_context(ctx::CANVAS)
@@ -694,25 +681,8 @@ impl Render for CanvasView {
             }));
         #[cfg(feature = "dev")]
         let root = self.harness_actions(root, cx);
-        let history = self.history_element(cx);
-        self.node_actions(root, cx)
-            .child(element)
-            .children(self.notes_elements(cx))
-            .when(empty && self.palette.is_none() && self.context.is_none(), |d| d.child(super::empty_state()))
-            .children(self.tabs_element(cx))
-            .children(history)
-            .children(self.recovered_element(cx))
-            .children(self.notice_element())
-            .children(self.menu_element(cx))
-            .children(self.palette_element(cx))
-            .children(self.context_element(cx))
-            .children(self.hover_card_element(cx))
-            .children(self.edge_indicator_element(cx))
-            .children(self.zoom_controls_element(cx))
-            .children(self.run_widget_slot())
-            .children(self.rename_element(cx))
-            .children(self.question_element(cx))
-            .children(self.control_element(cx))
+        let [back, cards, chrome] = self.layers.clone().map(|layer| layer.cached(StyleRefinement::default().absolute().size_full()));
+        self.node_actions(root, cx).child(back).child(self.live.clone()).child(cards).child(self.moving_on_cards(cx)).child(chrome)
     }
 }
 

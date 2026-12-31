@@ -7,11 +7,8 @@ use graft_tokens as tk;
 use std::time::Instant;
 
 use super::controls::Key;
-use super::element::{CanvasElement, Prepaint};
 use super::geometry;
 use super::gesture::Gesture;
-use super::model::CanvasGraph;
-use super::overlay::Counts;
 use super::probe;
 use super::view::CanvasView;
 use super::viewport::{Lod, Viewport};
@@ -38,6 +35,8 @@ pub struct Harness {
 /// What the harness keeps between frames.
 #[derive(Default)]
 pub struct HarnessState {
+    /// When the canvas began this frame: the overlay's "canvas" time.
+    pub started: Option<Instant>,
     pan_origin: Option<(Instant, Point<f32>)>,
     probed: Option<(Bounds<Pixels>, Viewport, u64, u64)>,
     /// Preview images released from the atlas so far.
@@ -87,26 +86,29 @@ impl CanvasView {
             probe::focus(&self.shared.graph.borrow(), focused, before.flatten(), &self.widgets);
         }
     }
-}
 
-impl CanvasElement {
-    /// After painting: the overlay's readings, the overlay itself, the frame log and the automatic
+    /// After the canvas painted: the overlay's readings, the overlay itself, the frame log and the automatic
     /// pan's next frame.
-    pub(super) fn harness_frame(&self, graph: &CanvasGraph, state: &Prepaint, lod: Lod, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
-        let cards = if lod == Lod::Silhouette { 0 } else { state.nodes.iter().filter(|ix| self.cards.iter().any(|(c, _)| c == *ix)).count() };
+    pub(super) fn harness_painted(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let harness = &self.options.harness;
+        if harness.auto_pan {
+            let canvas = cx.entity_id();
+            window.on_next_frame(move |_, cx| cx.notify(canvas));
+        }
         let mut stats = self.shared.stats.borrow_mut();
-        stats.counts = Counts { nodes: state.nodes.len(), nodes_total: graph.nodes.len(), cards, wires: state.wires.len(), wires_total: graph.wires.len() };
+        let graph = self.shared.graph.borrow();
+        stats.counts.nodes = self.shared.painted.borrow().nodes.len();
+        stats.counts.nodes_total = graph.nodes.len();
+        stats.counts.wires = self.shared.drawn_wires.borrow().len();
+        stats.counts.wires_total = graph.wires.len();
         stats.zoom = self.viewport.zoom;
-        stats.lod = Some(lod);
-        if self.harness.overlay {
-            window.with_content_mask(Some(ContentMask { bounds }), |window| stats.paint(window, cx, bounds));
+        stats.lod = Some(Lod::for_zoom(self.viewport.zoom));
+        if harness.overlay {
+            stats.paint(window, cx, bounds);
         }
-        stats.record(self.started);
-        if self.harness.frame_log {
+        stats.record(self.harness.started.unwrap_or_else(Instant::now));
+        if harness.frame_log {
             stats.maybe_log();
-        }
-        if self.harness.auto_pan {
-            window.request_animation_frame();
         }
     }
 }

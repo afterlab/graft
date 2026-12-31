@@ -622,6 +622,11 @@ impl Shell {
             .update(cx, |panel, cx| panel.put(&ask, window, cx));
     }
 
+    /// Whether the start screen covers the whole canvas.
+    pub(crate) fn start_covers(&self) -> bool {
+        self.start_open
+    }
+
     /// What covers the canvas: the start screen, with its notices over it.
     pub(crate) fn over_canvas(&self) -> Vec<AnyElement> {
         self.start_open
