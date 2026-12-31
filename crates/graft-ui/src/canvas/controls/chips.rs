@@ -158,7 +158,7 @@ fn face(chip: &Chip, actions: &RowActions, window: &mut Window, cx: &mut App) ->
     let zoom = actions.zoom.get();
     let side = px(tk::canvas::CHIP_PICTURE * zoom);
     let glyph = if chip.sign == Sign::Stops { Icon::ErrorCircle } else { words::icon(chip.kind) };
-    let small = chip.face.as_ref().filter(|_| chip.sign != Sign::Stops).and_then(|f| thumbs::of(&chip.id, f, &actions.folder.borrow(), window, cx));
+    let small = chip.face.as_ref().filter(|_| chip.sign != Sign::Stops).and_then(|f| thumbs::of(&chip.id, f, window, cx));
     let corners = Corners::all(px(tk::radius(Radius::Small) * zoom));
     match &small {
         // One size for every zoom: it is not read again on the way.

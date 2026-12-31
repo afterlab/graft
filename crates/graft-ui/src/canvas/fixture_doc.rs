@@ -68,6 +68,8 @@ fn hint(kind: &WidgetKind) -> (Json, Json) {
         WidgetKind::Rows { .. } => (json!({"repeat_rows": {"columns": []}}), json!({})),
         WidgetKind::Variable => (json!({"variable": {}}), json!({})),
         WidgetKind::Fields => (json!({"fields": {}}), json!({})),
+        // No hint asks for it: the canvas knows the Asset node and the sockets for one.
+        WidgetKind::Asset { .. } => (json!({"text": {}}), json!({})),
     }
 }
 

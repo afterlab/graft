@@ -7,7 +7,8 @@ use graft_graph::assets::AssetTable;
 use graft_graph::{AssetInPrompt, AssetReport, AssetSent, PromptAssets, Scope};
 use graft_tokens::{self as tk, ColorRole, Size, Space, TypeRole};
 use graft_types::asset_names::{KnownNames, close_name, find_names, unknown_names};
-use graft_types::{AssetId, AssetKind, FileKind, InPortRef, Sha256};
+use graft_types::{AssetId, AssetKind, BoundFile, FileKind, InPortRef, Sha256};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use super::controls::NameAct;
@@ -97,8 +98,16 @@ impl Way {
 pub struct Face {
     pub sha256: Sha256,
     pub kind: FileKind,
-    /// Where the workflow has it, when the library does not.
-    pub path: Option<String>,
+    /// The copy the workflow brought along, when the library does not have it.
+    pub path: Option<PathBuf>,
+}
+
+impl Face {
+    /// `folder`: where the workflow is.
+    pub fn of(f: &BoundFile, folder: Option<&Path>) -> Self {
+        let path = f.path.as_ref().zip(folder).map(|(path, folder)| folder.join(path));
+        Self { sha256: f.sha256.clone(), kind: f.kind, path }
+    }
 }
 
 /// One name under a text.
@@ -167,6 +176,8 @@ pub struct Source<'a> {
     pub report: Option<&'a AssetReport>,
     /// The report is about the workflow as it is now.
     pub settled: bool,
+    /// Where the workflow is.
+    pub folder: Option<&'a Path>,
     /// The names of the library, for a word that is nearly one.
     pub library: Option<&'a KnownNames>,
 }
@@ -217,7 +228,7 @@ pub fn names_of(text: &str, scope: &Scope, at: &InPortRef, from: &Source, before
             id: b.id.clone(),
             version: b.version,
             kind: b.kind,
-            face: face.map(|f| Face { sha256: f.sha256.clone(), kind: f.kind, path: f.path.clone() }),
+            face: face.map(|f| Face::of(f, from.folder)),
             line: line.into(),
             sign,
             ways,

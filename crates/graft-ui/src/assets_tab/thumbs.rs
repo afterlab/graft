@@ -99,20 +99,15 @@ pub fn seen_as(
     None
 }
 
-/// The small picture of a file that a workflow names: from the library, or from the copy the workflow brought (in
-/// `folder`).
+/// The small picture of a file that a workflow names: from the library, or from the copy the workflow brought.
 pub fn of(
     id: &AssetId,
     face: &crate::canvas::names::Face,
-    folder: &Option<PathBuf>,
     window: &Window,
     cx: &mut App,
 ) -> Option<Small> {
-    if let Some(path) = &face.path
-        && face.kind == FileKind::Picture
-        && let Some(folder) = folder
-    {
-        return Some(Small::Picture(folder.join(path).into()));
+    if let (Some(path), FileKind::Picture) = (&face.path, face.kind) {
+        return Some(Small::Picture(path.as_path().into()));
     }
     seen_as(id, &face.sha256, face.kind, window, cx).map(|s| s.small.clone())
 }

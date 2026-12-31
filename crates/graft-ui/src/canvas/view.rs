@@ -324,7 +324,6 @@ impl CanvasView {
             curve_channel: Rc::new(RefCell::new(HashMap::new())),
             zoom: Rc::new(Cell::new(1.0)),
             step: Default::default(),
-            folder: Default::default(),
             prompt: Rc::new(super::prompt::Sources::new(engine.clone())),
             numbers: Default::default(),
             variables: Default::default(),

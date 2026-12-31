@@ -50,7 +50,7 @@ fn shown(text: &str, report: Option<&AssetReport>) -> Option<Rc<Names>> {
     let table = table();
     let known = graft_graph::assets::known(&table);
     let library = KnownNames::new([("mira", ["face"]), ("harbour", ["day"]), ("lantern", ["on"])]);
-    let from = Source { table: &table, known: &known, report, settled: true, library: Some(&library) };
+    let from = Source { table: &table, known: &known, report, settled: true, folder: None, library: Some(&library) };
     names_of(text, &Scope::Root, &at(), &from, None)
 }
 

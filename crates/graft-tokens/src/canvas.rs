@@ -234,6 +234,12 @@ pub const CURVE_GRAB: f32 = 8.0;
 pub const WEIGHT_UP: crate::ColorRole = crate::ColorRole::Accent;
 pub const WEIGHT_DOWN: crate::ColorRole = crate::ColorRole::Muted;
 
+/// The picture of an Asset node: its height for its width, how dark the plate of its label is, and the height of the box
+/// that says that the asset is not on this PC.
+pub const ASSET_PICTURE_ASPECT: f32 = 0.75;
+pub const ASSET_PLATE: f32 = 0.9;
+pub const ASSET_LOST_HEIGHT: f32 = 150.0;
+
 /// A chip under a prompt: its height, its small picture, and the words of the buttons under it.
 pub const CHIP_HEIGHT: f32 = 36.0;
 pub const CHIP_PICTURE: f32 = 28.0;

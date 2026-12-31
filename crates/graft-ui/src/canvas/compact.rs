@@ -155,6 +155,9 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
     let (label_role, value_role) = (tk::canvas::NODE_LABEL_TYPE, TypeRole::Value);
     let muted = theme::color(ColorRole::Muted);
     let gap = tk::space(Space::Xs);
+    if let (true, Some(WidgetKind::Asset { view: Some(view) })) = (row.bare, &row.widget) {
+        return asset(window, cx, node, i, view, pen);
+    }
     text(window, cx, &row.port.label, label_role, pen.font(label_role), pen.at(node, geo::row_inset(), label_y), muted, false);
     // The required mark and the changed dot follow the label, as on the live card's caption line.
     let mut x = node.pos.x + geo::row_inset() + super::header::measure(window, &row.port.label, label_role) + gap;
@@ -174,6 +177,10 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
         window.paint_quad(rounded(dot, scaled(tk::radius(Radius::Full), z), theme::color(ColorRole::Accent), None));
     }
     if !rows::captioned(row) {
+        if let Some(note) = &row.note {
+            let (role, y) = (TypeRole::UiSmall, label_y + (tk::size(Size::NodeRow) + tk::font(TypeRole::UiSmall).line_height) / 2.0);
+            text(window, cx, note, role, pen.font(role), pen.at(node, geo::row_inset(), y), muted, false);
+        }
         return;
     }
     let Some(kind) = row.widget.as_ref() else { return };
@@ -282,6 +289,7 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
                 WidgetKind::Model { .. } => (super::controls::rich::model_name(&value).to_owned().into(), row.unavailable),
                 WidgetKind::Folder { usual } if value.is_empty() => (usual.clone(), true),
                 WidgetKind::Folder { .. } => (value.clone(), false),
+                WidgetKind::Asset { .. } => ("Choose an asset…".into(), false),
                 _ if named => (super::controls::rich::leaf(&value).to_owned().into(), row.unavailable),
                 _ => (value.clone(), false),
             };
@@ -306,6 +314,40 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
                     text_fit(window, cx, &shown, value_role, pen.font(value_role), start, ink, false, Some(max));
                 }
             });
+        }
+    }
+}
+
+/// The picture and the words of an Asset node.
+fn asset(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, view: &super::asset_node::AssetView, pen: &Pen) {
+    use super::asset_node::{Part, layout};
+    let b = geo::control_rect(node, i);
+    let radius = scaled(tk::radius(Radius::Small), pen.vp.zoom);
+    let (parts, _) = layout(Some(view), b.size.width);
+    for (part, at) in parts {
+        let place = Bounds { origin: point(b.origin.x + at.origin.x, b.origin.y + at.origin.y), size: at.size };
+        let on = pen.rect(place);
+        let middle = pen.s(point(place.origin.x, place.center().y));
+        let line = |window: &mut Window, cx: &mut App, s: SharedString, ink: ColorRole| {
+            let role = TypeRole::UiSmall;
+            text_fit(window, cx, &s, role, pen.font(role), middle + point(scaled(tk::space(Space::Xs), pen.vp.zoom), Pixels::ZERO), theme::color(ink), false, Some(on.size.width));
+        };
+        match part {
+            Part::Picture => {
+                let edge = view.missing.then(|| theme::color(ColorRole::Error));
+                window.paint_quad(rounded(on, radius, theme::color(ColorRole::Field), edge));
+                if view.missing {
+                    line(window, cx, format!("@{} is not on this PC", view.name).into(), ColorRole::Foreground);
+                } else if let Some(picture) = super::controls::asset::picture(view, window, cx) {
+                    window.paint_image(on, on, Corners::all(radius), picture, 0, false).ok();
+                }
+            }
+            Part::About => line(window, cx, view.about().into(), ColorRole::Muted),
+            Part::Press(way) => {
+                window.paint_quad(rounded(on, radius, theme::color(ColorRole::SurfaceRaised), Some(theme::color(ColorRole::BorderHover))));
+                line(window, cx, way.label(), ColorRole::Foreground);
+            }
+            Part::Swap => {}
         }
     }
 }
