@@ -1003,7 +1003,11 @@
           "then_run": {"type": "boolean"},
           "jobs": {"type": "list<string>"},
           "origin": {"type": "Origin", "required": true},
-          "turn": {"type": "string | null"}
+          "turn": {"type": "string | null"},
+          "card": {"type": "string | null"},
+          "ended_ms": {"type": "integer | null", "min": 0},
+          "stopping": {"type": "boolean"},
+          "removed_bytes": {"type": "integer", "min": 0}
         }
       },
       "PrepareFile": {
@@ -1399,6 +1403,7 @@
       "job_status": "JobAnswer",
       "list_declared_models": "list<DeclaredModelRow>",
       "list_documents": "list<DocInfo>",
+      "list_downloads": "list<Preparation>",
       "list_models": "list<ModelRow>",
       "list_plugins": "list<PluginInfo>",
       "list_templates": "list<TemplateRow>",
@@ -2620,7 +2625,11 @@
           "then_run": {"type": "boolean"},
           "jobs": {"type": "list<string>"},
           "origin": {"type": "Origin", "required": true},
-          "turn": {"type": "string | null"}
+          "turn": {"type": "string | null"},
+          "card": {"type": "string | null"},
+          "ended_ms": {"type": "integer | null", "min": 0},
+          "stopping": {"type": "boolean"},
+          "removed_bytes": {"type": "integer", "min": 0}
         }
       },
       "PrepareDownload": {
@@ -2702,6 +2711,8 @@
           "download_bytes": {"type": "integer", "required": true, "min": 0},
           "folder": {"type": "string", "required": true},
           "free_bytes": {"type": "integer | null", "required": true, "min": 0},
+          "keep_free": {"type": "integer", "required": true, "min": 0, "default": 0},
+          "promised_bytes": {"type": "integer", "min": 0},
           "blocked": {"type": "PrepareProblem | null"},
           "ready": {"type": "boolean", "required": true},
           "running": {"type": "Preparation | null"}

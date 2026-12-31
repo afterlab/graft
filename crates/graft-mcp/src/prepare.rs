@@ -83,6 +83,12 @@ pub async fn prepare_workflow(c: &Call<'_>, a: Option<Map<String, Value>>) -> To
     .flag_error(failed))
 }
 
+/// Every download there is, whoever asked for it: a workflow's files, one model, a link of the user.
+pub async fn list_downloads(c: &Call<'_>, a: Option<Map<String, Value>>) -> ToolResult {
+    let _: args::NoArgs = parse("list_downloads", a)?;
+    Ok(Reply::json(&c.engine.list_preparations().await?))
+}
+
 /// The rows these model ids name, or `plugin/model` where two plugins use one id.
 fn rows(plan: &PreparePlan, ids: &[String]) -> Result<Vec<Row>, Reply> {
     let mut all: Vec<Row> = Vec::new();
