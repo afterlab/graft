@@ -20,6 +20,7 @@ mod panel;
 mod scopes;
 mod split;
 mod pixel_diff;
+mod pixels;
 pub mod png_meta;
 mod render;
 mod surface;

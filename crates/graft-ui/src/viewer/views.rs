@@ -6,11 +6,12 @@ use graft_tokens as tk;
 use image::RgbaImage;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-use super::item::{Loaded, OutputItem};
+use super::item::OutputItem;
 use super::panel::{OutputsPanel, ViewMode};
 use super::mask::MaskEditor;
 use super::overlay;
-use super::surface::{Clip, Layer, PointerHandler, SurfacePaint, Xform, surface};
+use super::pixels::{Picture, level_for};
+use super::surface::{Clip, Layer, PointerHandler, SurfacePaint, Tint, Xform, surface};
 use super::ui::{message, tag, text_button};
 use crate::icons::Icon;
 use crate::media::compare::same_shape;
@@ -24,7 +25,7 @@ enum Slot {
     Media(OutputItem),
     Loading,
     Failed(String),
-    Ready(Arc<Loaded>),
+    Ready(Picture),
 }
 
 /// Opacity of the mask tint.
@@ -76,8 +77,13 @@ fn video_overlay(frame: &Arc<RenderImage>, bounds: Bounds<Pixels>, hover: Option
 }
 
 /// A picture on its own, filling the rectangle of the view.
-fn full(image: &Arc<RenderImage>) -> Layer {
-    Layer { image: image.clone(), clip: Clip::Full, share: (1.0, 1.0) }
+fn full(picture: &Picture) -> Layer {
+    Layer { picture: picture.clone(), clip: Clip::Full, share: (1.0, 1.0) }
+}
+
+/// The pixels of a picture as far as they are read, for the readout.
+fn rgba_of(picture: &Picture) -> Arc<RgbaImage> {
+    picture.loaded.as_ref().map_or_else(|| Arc::new(RgbaImage::new(1, 1)), |l| l.rgba().clone())
 }
 
 /// What the view did about two pictures of different sizes; none when they are the same.
@@ -117,11 +123,10 @@ impl OutputsPanel {
         if !item.viewable() {
             return Slot::Media(item.clone());
         }
-        match self.pixels.get(&item.id) {
-            Some(super::panel::PixelState::Ready(l)) => Slot::Ready(l.clone()),
-            Some(super::panel::PixelState::Failed(e)) => Slot::Failed(e.clone()),
-            _ => Slot::Loading,
+        if let Some(problem) = self.pixels.get(&item.id).and_then(|p| p.failed.clone()) {
+            return Slot::Failed(problem);
         }
+        self.picture(item).map_or(Slot::Loading, Slot::Ready)
     }
 
     fn slot_message(&self, slot: &Slot, hint: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -228,7 +233,8 @@ impl OutputsPanel {
     }
 
     /// The frame guides alone (side by side, wipe, difference, mask): the scopes belong to the single view.
-    fn guides(&self, dims: (u32, u32), rgba: Arc<RgbaImage>, cx: &mut App) -> Option<AnyElement> {
+    fn guides(&self, dims: (u32, u32), cx: &mut App) -> Option<AnyElement> {
+        let rgba = Arc::new(RgbaImage::new(1, 1));
         super::guides::overlay(&overlay::OverlayCtx { dims, xform: self.xform, rgba, bounds: self.bounds.get(), hover: self.hover }, cx)
     }
 
@@ -260,9 +266,11 @@ impl OutputsPanel {
     fn single(&mut self, cx: &mut Context<Self>) -> AnyElement {
         match self.slot(self.a) {
             Slot::Ready(l) => {
-                let dims = l.rgba.dimensions();
-                let spec = self.spec(dims, vec![full(&l.render)], l.has_alpha, CursorStyle::OpenHand);
-                let overlays = overlay::collect(&overlay::OverlayCtx { dims, xform: self.xform, rgba: l.rgba.clone(), bounds: self.bounds.get(), hover: self.hover }, cx);
+                let dims = l.dims;
+                let spec = self.spec(dims, vec![full(&l)], l.has_alpha(), CursorStyle::OpenHand);
+                let ctx = overlay::OverlayCtx { dims, xform: self.xform, rgba: rgba_of(&l), bounds: self.bounds.get(), hover: self.hover };
+                // The scopes wait for pixels to count.
+                let overlays = if l.loaded.is_some() { overlay::collect(&ctx, cx) } else { super::guides::overlay(&ctx, cx).into_iter().collect() };
                 Self::fill(self.pane(0, spec, cx).children(overlays))
             }
             other => self.slot_message(&other, "Select an output below.", cx).unwrap_or_else(|| div().into_any_element()),
@@ -279,8 +287,8 @@ impl OutputsPanel {
         for (n, (slot, label, fill)) in [(a, "A", tk::ColorRole::Accent), (b, "B", tk::ColorRole::Label(3))].into_iter().enumerate() {
             let cell = match slot {
                 Slot::Ready(l) => {
-                    let spec = self.spec(l.rgba.dimensions(), vec![full(&l.render)], l.has_alpha, CursorStyle::OpenHand);
-                    let guides = self.guides(l.rgba.dimensions(), l.rgba.clone(), cx);
+                    let spec = self.spec(l.dims, vec![full(&l)], l.has_alpha(), CursorStyle::OpenHand);
+                    let guides = self.guides(l.dims, cx);
                     self.pane(n as u8, spec, cx).children(guides).child(Self::corner_tag(label, fill, false))
                 }
                 other => {
@@ -300,14 +308,14 @@ impl OutputsPanel {
             let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click another output to compare with it.") } else { (a, "Select an output below.") };
             return self.slot_message(&slot, hint, cx).unwrap_or_else(|| div().into_any_element());
         };
-        let (da, db) = (la.rgba.dimensions(), lb.rgba.dimensions());
+        let (da, db) = (la.dims, lb.dims);
         let layers = vec![
-            Layer { image: la.render.clone(), clip: Clip::LeftOf(self.wipe), share: (1.0, 1.0) },
-            Layer { image: lb.render.clone(), clip: Clip::RightOf(self.wipe), share: Self::share_of_b(da, db) },
+            Layer { picture: la.clone(), clip: Clip::LeftOf(self.wipe), share: (1.0, 1.0) },
+            Layer { picture: lb.clone(), clip: Clip::RightOf(self.wipe), share: Self::share_of_b(da, db) },
         ];
-        let mut spec = self.spec(da, layers, la.has_alpha, CursorStyle::ResizeLeftRight);
+        let mut spec = self.spec(da, layers, la.has_alpha(), CursorStyle::ResizeLeftRight);
         spec.divider = Some(self.wipe);
-        let guides = self.guides(la.rgba.dimensions(), la.rgba.clone(), cx);
+        let guides = self.guides(da, cx);
         let pane = self.pane(0, spec, cx).children(guides).child(Self::corner_tag("A", tk::ColorRole::Accent, false)).child(Self::corner_tag("B", tk::ColorRole::Label(3), true));
         Self::fill(pane.children(sizes_note(da, db).map(strip)))
     }
@@ -321,23 +329,20 @@ impl OutputsPanel {
         let Some(diff) = self.diff.as_ref().filter(|d| Some(d.a) == self.a && Some(d.b) == self.b && d.gain == self.gain) else {
             return message(Icon::Clock, "Computing the difference\u{2026}", tk::ColorRole::Faint).into_any_element();
         };
-        let result = diff.result.clone();
-        let spec = self.spec(result.size, vec![full(&result.image)], false, CursorStyle::OpenHand);
+        let size = diff.image.dims;
+        let spec = self.spec(size, vec![full(&Picture::of(&diff.image))], false, CursorStyle::OpenHand);
         let sizes = match (&a, &b) {
-            (Slot::Ready(a), Slot::Ready(b)) => sizes_note(a.rgba.dimensions(), b.rgba.dimensions()),
+            (Slot::Ready(a), Slot::Ready(b)) => sizes_note(a.dims, b.dims),
             _ => None,
         };
         let stats = format!(
             "mean \u{394} {:.2} / 255 \u{b7} max {} \u{b7} {:.1} % of pixels differ \u{b7} gain {}",
-            result.mean,
-            result.max,
-            result.changed_percent,
+            diff.mean,
+            diff.max,
+            diff.changed_percent,
             self.gain.label()
         );
-        let guides = match &a {
-            Slot::Ready(la) => self.guides(result.size, la.rgba.clone(), cx),
-            _ => None,
-        };
+        let guides = self.guides(size, cx);
         let text = sizes.into_iter().fold(stats, |stats, sizes| format!("{stats}\n{sizes}"));
         Self::fill(self.pane(0, spec, cx).children(guides).child(strip(text)))
     }
@@ -347,20 +352,25 @@ impl OutputsPanel {
             let slot = self.slot(self.a);
             return self.slot_message(&slot, "Select a picture to paint a mask on.", cx).unwrap_or_else(|| div().into_any_element());
         };
-        let dims = l.rgba.dimensions();
+        let dims = l.dims;
         let tint = tk::color(tk::ColorRole::Accent);
         let premultiplied = |c: f32| (c * MASK_ALPHA * 255.0).round() as u8;
         let tint = [premultiplied(tint.r), premultiplied(tint.g), premultiplied(tint.b), (MASK_ALPHA * 255.0).round() as u8];
-        let overlay = self.mask_mut().map(|m| m.overlay(tint));
-        let radius_px = self.mask().map(|m| {
-            let rect = self.xform.rect(self.bounds.get(), dims);
-            m.radius * f32::from(rect.size.width) / dims.0.max(1) as f32
-        });
-        let mut spec = self.spec(dims, vec![full(&l.render)], l.has_alpha, CursorStyle::Crosshair);
-        spec.overlay = overlay;
+        let view = self.bounds.get();
+        let scale = f32::from(self.xform.rect(view, dims).size.width) / dims.0.max(1) as f32;
+        let level = level_for(scale * self.scale);
+        let within = |(x, y): (f32, f32)| (x.clamp(0.0, dims.0 as f32 - 1.0) as u32, y.clamp(0.0, dims.1 as f32 - 1.0) as u32);
+        let (from, to) = (within(self.xform.to_image(view.origin, view, dims)), within(self.xform.to_image(view.bottom_right(), view, dims)));
+        let (overlay, gone) = self.mask_mut().map(|m| (m.overlay(level, (from.0, from.1, to.0, to.1), tint), m.take_gone())).unzip();
+        for image in gone.into_iter().flatten() {
+            cx.drop_image(image, None);
+        }
+        let radius_px = self.mask().map(|m| m.radius * scale);
+        let mut spec = self.spec(dims, vec![full(&l)], l.has_alpha(), CursorStyle::Crosshair);
+        spec.overlay = overlay.map(|(size, squares, more)| Tint { size, squares, more });
         spec.brush = self.hover.zip(radius_px).filter(|(at, _)| self.bounds.get().contains(at));
         let toolbar = self.mask_toolbar(cx);
-        let guides = self.guides(dims, l.rgba.clone(), cx);
+        let guides = self.guides(dims, cx);
         div().size_full().flex().flex_col().child(toolbar).child(self.pane(0, spec, cx).children(guides)).into_any_element()
     }
 

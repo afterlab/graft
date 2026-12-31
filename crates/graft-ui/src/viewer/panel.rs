@@ -18,10 +18,11 @@ use std::{
     sync::Arc,
 };
 
-use super::item::{self, ItemId, Loaded, OutputItem};
+use super::item::{self, ItemId, OutputItem};
 use super::mask::MaskEditor;
 use super::options::{self, ViewerOptions};
-use super::pixel_diff::{self, Gain, PixelDiff};
+use super::pixel_diff::{self, Gain};
+use super::pixels::{Loaded, PixelState};
 use super::route::{Group, MediaKind};
 use super::trash::Trashed;
 use crate::media::compare::same_shape;
@@ -85,18 +86,14 @@ pub enum ViewerEvent {
     MaskSaved { path: PathBuf },
 }
 
-#[derive(Clone)]
-pub(super) enum PixelState {
-    Loading,
-    Ready(Arc<Loaded>),
-    Failed(String),
-}
-
 pub(super) struct DiffState {
     pub a: ItemId,
     pub b: ItemId,
     pub gain: Gain,
-    pub result: Arc<PixelDiff>,
+    pub image: Rc<Loaded>,
+    pub mean: f32,
+    pub max: u8,
+    pub changed_percent: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -139,6 +136,12 @@ pub struct OutputsPanel {
     pub(super) a: Option<ItemId>,
     pub(super) b: Option<ItemId>,
     pub(super) pixels: HashMap<ItemId, PixelState>,
+    /// Pictures being decoded now.
+    decoding: usize,
+    /// The person goes through the outputs one by one: the next ones are read ahead.
+    stepping: bool,
+    /// Screen pixels per logical one, from the last paint.
+    pub(super) scale: f32,
     pub(super) mode: ViewMode,
     pub(super) xform: Xform,
     pub(super) wipe: f32,
@@ -216,6 +219,7 @@ impl EventEmitter<ViewerEvent> for OutputsPanel {}
 
 mod list;
 mod media_sync;
+mod sharpen;
 #[cfg(test)]
 mod tests;
 
@@ -243,6 +247,9 @@ impl OutputsPanel {
             a: None,
             b: None,
             pixels: HashMap::new(),
+            decoding: 0,
+            stepping: false,
+            scale: 1.0,
             mode: ViewMode::Single,
             xform: Xform::default(),
             wipe: startup.wipe.unwrap_or(0.5),
@@ -333,13 +340,6 @@ impl OutputsPanel {
         which.and_then(|id| self.item(id))
     }
 
-    pub(super) fn pixels_of(&self, which: Option<ItemId>) -> Option<Arc<Loaded>> {
-        match self.pixels.get(&which?) {
-            Some(PixelState::Ready(l)) => Some(l.clone()),
-            _ => None,
-        }
-    }
-
     /// The newest pictures, for a message to the Assistant: file and name.
     pub fn recent_pictures(&self, most: usize) -> Vec<(PathBuf, String)> {
         let pictures = self.items.iter().filter(|i| i.mime.starts_with("image/") && i.problem.is_none());
@@ -422,7 +422,7 @@ impl OutputsPanel {
         let id = match self.items.iter().position(|i| i.path == new.path) {
             Some(at) => {
                 (new.id, new.seq) = (self.items[at].id, self.items[at].seq);
-                self.pixels.remove(&new.id);
+                self.drop_pixels(new.id, cx);
                 let old = std::mem::replace(&mut self.items[at], new);
                 self.drop_thumb(old, cx);
                 self.items[at].id
@@ -435,7 +435,7 @@ impl OutputsPanel {
             }
         };
         if self.a == Some(id) || self.b == Some(id) {
-            self.ensure_pixels(id, cx);
+            self.sharpen(cx);
         }
         match after {
             After::Open => {
@@ -635,45 +635,6 @@ impl OutputsPanel {
         .detach();
     }
 
-    fn ensure_pixels(&mut self, id: ItemId, cx: &mut Context<Self>) {
-        let Some(item) = self.item(id).filter(|i| i.viewable()) else { return };
-        if self.pixels.contains_key(&id) {
-            return;
-        }
-        let path = item.path.clone();
-        self.pixels.insert(id, PixelState::Loading);
-        cx.spawn(async move |this, cx| {
-            let decoded = cx.background_executor().spawn(async move { item::decode_loaded(&path) }).await;
-            this.update(cx, |panel, cx| panel.pixels_ready(id, decoded, cx)).ok();
-        })
-        .detach();
-    }
-
-    fn pixels_ready(&mut self, id: ItemId, decoded: Result<Loaded, String>, cx: &mut Context<Self>) {
-        if self.a != Some(id) && self.b != Some(id) {
-            self.pixels.remove(&id);
-            return;
-        }
-        match decoded {
-            Ok(l) => {
-                self.pixels.insert(id, PixelState::Ready(Arc::new(l)));
-            }
-            Err(e) => {
-                self.pixels.insert(id, PixelState::Failed(e));
-            }
-        }
-        if self.mode == ViewMode::Mask && self.a == Some(id) {
-            self.start_mask(cx);
-        }
-        self.recompute_diff(cx);
-        cx.notify();
-    }
-
-    fn trim_pixels(&mut self) {
-        let keep = [self.a, self.b];
-        self.pixels.retain(|id, _| keep.contains(&Some(*id)));
-    }
-
     // ---- selection and modes ---------------------------------------------------------------
 
     /// The modes that show something for what is selected, in the order of the switcher.
@@ -719,11 +680,11 @@ impl OutputsPanel {
         self.new_output = self.new_output.filter(|new| *new != id);
         self.confirm_delete = None;
         self.settle_mode();
-        self.trim_pixels();
-        self.ensure_pixels(id, cx);
-        self.ensure_details(id, cx);
         self.xform = Xform::default();
-        self.diff = None;
+        self.trim_pixels(cx);
+        self.sharpen(cx);
+        self.ensure_details(id, cx);
+        self.drop_diff(cx);
         self.recompute_diff(cx);
         if self.mode == ViewMode::Mask {
             self.start_mask(cx);
@@ -754,12 +715,12 @@ impl OutputsPanel {
             self.mode = ViewMode::Wipe;
         }
         self.settle_mode();
-        self.trim_pixels();
+        self.trim_pixels(cx);
+        self.sharpen(cx);
         if let Some(b) = self.b {
-            self.ensure_pixels(b, cx);
             self.ensure_details(b, cx);
         }
-        self.diff = None;
+        self.drop_diff(cx);
         self.recompute_diff(cx);
         self.sync_media(cx);
         self.hold_selected(cx);
@@ -787,6 +748,7 @@ impl OutputsPanel {
             }
         };
         if Some(ids[next]) != self.a {
+            self.stepping = true;
             self.select_a(ids[next], cx);
         }
     }
@@ -846,7 +808,7 @@ impl OutputsPanel {
 
     /// The picture's scale on screen, in percent of its own pixels.
     pub(super) fn zoom_percent(&self) -> Option<u32> {
-        let dims = self.pixels_of(self.a)?.rgba.dimensions();
+        let dims = self.dims_of(self.a)?;
         let bounds = Some(self.bounds.get()).filter(|b| !b.is_empty())?;
         Some((Xform::fit_scale(bounds, dims) * self.xform.zoom * 100.0).round() as u32)
     }
@@ -897,8 +859,8 @@ impl OutputsPanel {
     }
 
     pub(super) fn actual_size(&mut self, cx: &mut Context<Self>) {
-        if let Some(l) = self.pixels_of(self.a) {
-            self.xform = Xform::actual(self.bounds.get(), l.rgba.dimensions());
+        if let Some(dims) = self.dims_of(self.a).filter(|_| self.shows_pixels()) {
+            self.xform = Xform::actual(self.bounds.get(), dims);
         } else {
             self.media.update(cx, |m, cx| m.actual_size(cx));
         }
@@ -913,15 +875,18 @@ impl OutputsPanel {
         if self.diff.as_ref().is_some_and(|d| d.a == a && d.b == b && d.gain == self.gain) {
             return;
         }
-        let (Some(pa), Some(pb)) = (self.pixels_of(Some(a)), self.pixels_of(Some(b))) else { return };
+        // Every pixel counts: the whole files are read first.
+        let whole = |id| self.pixels_of(Some(id)).filter(|l| l.level() == 0).map(|l| l.rgba().clone());
+        let (Some(pa), Some(pb)) = (whole(a), whole(b)) else { return };
         let gain = self.gain;
         self.diff_pending = true;
         cx.spawn(async move |this, cx| {
-            let result = cx.background_executor().spawn(async move { pixel_diff::compute(&pa.rgba, &pb.rgba, gain) }).await;
+            let result = cx.background_executor().spawn(async move { pixel_diff::compute(&pa, &pb, gain) }).await;
             this.update(cx, |panel, cx| {
                 panel.diff_pending = false;
                 if panel.a == Some(a) && panel.b == Some(b) && panel.gain == gain {
-                    panel.diff = Some(DiffState { a, b, gain, result: Arc::new(result) });
+                    let image = Rc::new(result.image);
+                    panel.diff = Some(DiffState { a, b, gain, image, mean: result.mean, max: result.max, changed_percent: result.changed_percent });
                 }
                 cx.notify();
             })
@@ -933,7 +898,7 @@ impl OutputsPanel {
     // ---- pointer ----------------------------------------------------------------------------
 
     pub(super) fn pointer(&mut self, surface: u8, event: PointerEvent, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let dims = self.pixels_of(self.a).map(|l| l.rgba.dimensions());
+        let dims = self.dims_of(self.a);
         match event {
             PointerEvent::Down { button, at, clicks, keys } => {
                 window.focus(&self.focus, cx);

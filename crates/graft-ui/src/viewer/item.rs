@@ -130,13 +130,6 @@ impl OutputItem {
     }
 }
 
-/// Decoded pixels of one output: what the canvas paints and what compare and the mask painter read.
-pub struct Loaded {
-    pub render: Arc<RenderImage>,
-    pub rgba: Arc<RgbaImage>,
-    pub has_alpha: bool,
-}
-
 /// What a file says of itself: read when it is selected.
 pub struct Details {
     pub facts: Facts,
@@ -275,12 +268,6 @@ pub fn decode_rgba(path: &Path) -> Result<RgbaImage, String> {
     reader.limits(limits);
     let reader = reader.with_guessed_format().map_err(|e| e.to_string())?;
     reader.decode().map_err(|e| e.to_string()).map(|img| img.into_rgba8())
-}
-
-pub fn decode_loaded(path: &Path) -> Result<Loaded, String> {
-    let rgba = decode_rgba(path)?;
-    let has_alpha = rgba.pixels().any(|p| p.0[3] < 255);
-    Ok(Loaded { render: render_image(&rgba), rgba: Arc::new(rgba), has_alpha })
 }
 
 fn read_manifest(path: &Path, embedded: Option<&str>) -> ManifestState {
@@ -664,8 +651,8 @@ mod tests {
             let item = load_item(1, path.clone(), None);
             assert!(item.viewable() && item.thumb.image().is_some(), "{name}: {:?}", item.problem);
             assert_eq!((item.width, item.height), (Some(60), Some(40)), "{name}");
-            let pixels = super::decode_loaded(&path).unwrap();
-            assert_eq!((pixels.rgba.dimensions(), pixels.has_alpha), ((60, 40), false), "{name}");
+            let pixels = crate::viewer::pixels::read(&path, crate::viewer::pixels::Need::Whole).unwrap();
+            assert_eq!((pixels.dims, pixels.has_alpha), ((60, 40), false), "{name}");
         }
         fs::write(dir.join("broken.jpg"), b"no picture").unwrap();
         assert!(!load_item(1, dir.join("broken.jpg"), None).viewable());

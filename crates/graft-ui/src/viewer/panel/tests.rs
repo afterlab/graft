@@ -328,6 +328,46 @@ fn the_switcher_lists_what_the_pair_can_show(cx: &mut TestAppContext) {
     });
 }
 
+/// A large picture is read at the size it is shown; its whole size only when the person zooms in, and the next one while
+/// they go through the list. Its thumbnail stands in until then.
+#[gpui_kit::test]
+fn a_large_picture_is_read_as_fine_as_it_is_shown(cx: &mut TestAppContext) {
+    let dir = Dir::new("sharp");
+    for (age, name) in ["a.png", "b.png", "c.png", "d.png"].iter().enumerate() {
+        dir.picture(name, 3000, 2000, age as u64);
+    }
+    let (panel, _feed, cx) = open(&dir.0, cx);
+    let level = |name: &str, cx: &mut VisualTestContext| {
+        let id = id_of(&panel, name, cx);
+        panel.read_with(cx, |p, _| p.pixels_of(Some(id)).map(|l| l.level()))
+    };
+    assert!(level("a.png", cx).is_some_and(|l| l > 0), "{:?}", level("a.png", cx));
+    assert_eq!(level("b.png", cx), None, "nobody asked for it");
+    panel.read_with(cx, |p, _| {
+        let held = p.pixels_of(p.a).unwrap().bytes();
+        assert!(held < 3000 * 2000 * 4 / 2, "{held} bytes");
+        assert_eq!(p.zoom_percent(), Some((f32::from(p.bounds.get().size.width) / 30.0).round() as u32), "of the file's own size");
+    });
+    cx.simulate_keystrokes("1");
+    settle(cx);
+    assert_eq!(level("a.png", cx), Some(0), "every pixel at 100 %");
+    let b = id_of(&panel, "b.png", cx);
+    // Before anything is read: the thumbnail, at the size of the file.
+    cx.update(|_, cx| {
+        panel.update(cx, |p, cx| {
+            p.step_selection(super::Step::By(1), cx);
+            let there = p.picture(p.item(b).unwrap()).unwrap();
+            assert_eq!((there.dims, there.loaded.is_none(), there.thumb.is_some()), ((3000, 2000), true, true));
+        })
+    });
+    settle(cx);
+    assert!(level("b.png", cx).is_some_and(|l| l > 0) && level("c.png", cx).is_some(), "and the next one ahead");
+    assert_eq!(level("d.png", cx), None);
+    cx.simulate_keystrokes("end");
+    settle(cx);
+    assert_eq!((level("a.png", cx), level("b.png", cx)), (None, None), "what is left behind is given back");
+}
+
 /// Every output is in the list; only the rows on screen get thumbnails; the keys walk through all of it.
 #[gpui_kit::test]
 fn a_long_list_is_whole_and_makes_only_the_thumbnails_on_screen(cx: &mut TestAppContext) {

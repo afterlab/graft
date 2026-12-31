@@ -3,18 +3,16 @@
 //! media layer's (`media::compare::diff`). A second picture of the same shape is scaled to the first; of another
 //! shape it keeps its size and the overlap from the top left corner is compared.
 
-use gpui_kit::RenderImage;
 use image::{RgbaImage, imageops};
-use std::sync::Arc;
 
-use super::item::render_image;
+use super::pixels::Loaded;
 use crate::media::compare::diff::{self, Pixels};
 use crate::media::compare::same_shape;
 
 pub use crate::media::compare::Gain;
 
 pub struct PixelDiff {
-    pub image: Arc<RenderImage>,
+    pub image: Loaded,
     /// The compared region (the overlap of the two pictures).
     pub size: (u32, u32),
     /// Mean absolute channel difference, 0..255.
@@ -32,7 +30,7 @@ pub fn compute(a: &RgbaImage, b: &RgbaImage, gain: Gain) -> PixelDiff {
     let result = diff::compute(Pixels { data: a.as_raw(), size: a.dimensions() }, Pixels { data: b.as_raw(), size: b.dimensions() }, gain);
     PixelDiff {
         size: result.image.dimensions(),
-        image: render_image(&result.image),
+        image: Loaded::new(result.image, 0),
         mean: result.stats.mean_all,
         max: result.stats.max,
         changed_percent: result.stats.changed_percent,

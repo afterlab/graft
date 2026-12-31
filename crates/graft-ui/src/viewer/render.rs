@@ -560,6 +560,9 @@ impl Render for OutputsPanel {
         )
         .absolute()
         .inset_0();
+        self.scale = window.scale_factor();
+        // The view grew, or zoomed in.
+        self.sharpen(cx);
         self.compact = self.frame.get().size.width
             < theme::px_size(tk::Size::PanelMinWidth) * COMPACT_PANEL_WIDTHS;
         let panel = rows::body(&self.focus)

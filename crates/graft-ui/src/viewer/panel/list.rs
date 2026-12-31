@@ -69,7 +69,7 @@ impl OutputsPanel {
     pub(super) fn forget(&mut self, path: &Path, cx: &mut Context<Self>) -> Option<OutputItem> {
         let at = self.items.iter().position(|i| i.path == path)?;
         let old = self.items.remove(at);
-        self.pixels.remove(&old.id);
+        self.drop_pixels(old.id, cx);
         self.new_output = self.new_output.filter(|id| *id != old.id);
         if self.b == Some(old.id) {
             self.select_b(old.id, cx);
@@ -108,6 +108,14 @@ impl OutputsPanel {
     pub(in crate::viewer) fn begin_paint(&mut self) {
         self.paints += 1;
         self.wanted.clear();
+    }
+
+    /// The picture shown large has its thumbnail made before the others: it stands in for its pixels.
+    pub(super) fn thumb_first(&mut self, id: ItemId, cx: &mut Context<Self>) {
+        if self.item(id).is_some_and(|i| matches!(i.thumb, Thumb::Unseen)) {
+            self.wanted.push_front(id);
+            self.make_thumbs(cx);
+        }
     }
 
     fn make_thumbs(&mut self, cx: &mut Context<Self>) {
