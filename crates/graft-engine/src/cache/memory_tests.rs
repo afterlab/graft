@@ -3,7 +3,7 @@ use crate::{
     hold::{Gone, Holder},
     value::{Val, digest},
 };
-use graft_protocol::{MemPart, ValueDesc, ValueMeta, ValueRepr};
+use graft_protocol::{MemPart, ValueDesc, ValueMeta, ValueRepr, ValueSize};
 use graft_types::{PortName, Type};
 use graft_workers::{EnvId, HostData, HostTensor, HostValue, TensorBundle};
 use tokio::sync::mpsc;
@@ -43,13 +43,21 @@ fn ram(storage: u64, mb: u64) -> MemPart {
     }
 }
 
+fn size(id: u64, parts: &[MemPart]) -> ValueSize {
+    ValueSize {
+        id,
+        parts: parts.to_vec(),
+        files: Vec::new(),
+    }
+}
+
 impl Rig {
     /// A worker's resident value with these storages (none: a model handle).
     fn value(&self, id: u64, parts: &[MemPart]) -> Value {
         let holder = Holder {
             env: EnvId("env".into()),
             worker: "w1".into(),
-            sizes: HashMap::from([(id, parts.to_vec())]),
+            sizes: HashMap::from([(id, size(id, parts))]),
             gone: self.sender.clone(),
         };
         let desc = ValueDesc {
@@ -217,10 +225,10 @@ fn a_value_that_grew_is_counted_again() {
     let Val::Worker { hold: Some(h), .. } = &clip.v else {
         panic!("a resident value has a hold")
     };
-    h.set_parts(vec![ram(50, 40)]);
+    h.measured(&size(1, &[ram(50, 40)]));
     r.cache.resized(h);
     assert_eq!(r.cache.usage().ram, 70 * MB);
-    h.set_parts(vec![ram(50, 5)]);
+    h.measured(&size(1, &[ram(50, 5)]));
     r.cache.resized(h);
     assert_eq!(r.cache.usage().ram, 35 * MB);
 }

@@ -71,6 +71,8 @@ async fn a_job_that_ended_before_anybody_waited_is_not_waited_for() {
         input_dir: None,
         outputs_dir: None,
         batch: None,
+        doc: None,
+        files: Vec::new(),
     });
     while rt.snapshot(&job).unwrap().status != JobStatus::Failed {
         tokio::time::sleep(Duration::from_millis(1)).await;
@@ -245,6 +247,8 @@ fn remesh_job(dir: &Path, inputs: serde_json::Value) -> JobSpec {
         input_dir: Some(dir.to_path_buf()),
         outputs_dir: None,
         batch: None,
+        doc: None,
+        files: Vec::new(),
     }
 }
 

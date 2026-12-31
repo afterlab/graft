@@ -311,8 +311,10 @@ impl History {
             let _ = std::fs::create_dir_all(dir);
         }
         let tmp = path.with_extension("json.tmp");
-        if std::fs::write(&tmp, text).is_ok() {
-            let _ = std::fs::rename(&tmp, path);
+        let written = std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, path));
+        if written.is_err() {
+            // A full disk: the file before stays, and no part of a new one is left.
+            let _ = std::fs::remove_file(&tmp);
         }
     }
 }

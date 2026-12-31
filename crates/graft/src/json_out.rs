@@ -2,7 +2,8 @@
 //! `tools/freeze.py` holds their schemas to the promise of 0.1.x: fields and values are added, never taken away.
 
 use graft_core::{
-    DeclaredModelInfo, EngineEvent, PluginInfo, PluginVersions, ReloadReport, VariableInfo,
+    DeclaredModelInfo, EngineEvent, PluginInfo, PluginVersions, ReloadReport, StorageState,
+    VariableInfo,
 };
 use graft_graph::Diagnostics;
 use graft_registry::{ModelEntry, NodeSummary, download::DownloadProgress};
@@ -47,6 +48,7 @@ outputs! {
     vars_list = "graft vars list --json", pretty<Vec<VariableInfo>>;
     env_status = "graft env status --json", pretty<EnvStatus>;
     env_plan = "graft env plan --json", pretty<EnvPlan>;
+    storage_status = "graft storage status --json", pretty<StorageState>;
     plugin_list = "graft plugin list --json", pretty<Vec<PluginInfo>>;
     plugin_versions = "graft plugin versions --json", pretty<PluginVersions>;
     plugin_reload = "graft plugin reload --json", pretty<ReloadReport>;

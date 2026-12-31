@@ -4,7 +4,7 @@
 //! panel (`details`); Up, Down and Enter work like a click.
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -57,6 +57,8 @@ pub struct QueuePanel {
     width: Rc<Cell<Pixels>>,
     /// Small pictures of result files; none while one is read and for a file without one.
     thumbs: HashMap<PathBuf, Option<Arc<RenderImage>>>,
+    /// Previews of the listed jobs that made room for newer ones.
+    pub(super) gone: HashSet<PathBuf>,
     _watch: Subscription,
     _events: Subscription,
 }
@@ -93,6 +95,7 @@ impl QueuePanel {
             split: cx.new(|_| ResizableState::default()),
             width: Rc::new(Cell::new(Pixels::ZERO)),
             thumbs: HashMap::new(),
+            gone: HashSet::new(),
             _watch: watch,
         }
     }
@@ -104,6 +107,19 @@ impl QueuePanel {
         event: &BridgeEvent,
         cx: &mut Context<Self>,
     ) {
+        if let graft_core::EngineEvent::Storage { removed, .. } = &*event.0
+            && !removed.is_empty()
+        {
+            self.gone.extend(removed.iter().cloned());
+            let listed: HashSet<&PathBuf> = self
+                .history
+                .items()
+                .iter()
+                .flat_map(|p| &p.previews)
+                .collect();
+            self.gone.retain(|p| listed.contains(p));
+            return cx.notify();
+        }
         let graft_core::EngineEvent::Run {
             run: RunEvent::JobFinished { job, outputs, .. },
         } = &*event.0
@@ -166,6 +182,9 @@ impl QueuePanel {
         path: &Path,
         cx: &mut Context<Self>,
     ) -> Option<Arc<RenderImage>> {
+        if self.gone.contains(path) {
+            return None;
+        }
         if let Some(thumb) = self.thumbs.get(path) {
             return thumb.clone();
         }
@@ -627,6 +646,9 @@ impl QueuePanel {
             .overflow_y_scroll()
             .flex()
             .flex_col();
+        if let Some(pause) = self.bridge.read(cx).queue_pause() {
+            list = list.child(paused_note(&pause.message));
+        }
         if !self.running.is_empty() {
             list = list.child(stage_heading("Running"));
             for id in &self.running {
@@ -652,6 +674,23 @@ impl QueuePanel {
                 .child(lines),
         )
     }
+}
+
+/// Why nothing starts, above the list.
+fn paused_note(why: &str) -> Div {
+    div()
+        .debug_selector(|| "queue-paused".into())
+        .flex_none()
+        .m(rows::inset())
+        .p(px_space(Space::S))
+        .flex()
+        .gap(px_space(Space::S))
+        .rounded(px_radius(Radius::Small))
+        .border_1()
+        .border_color(theme::color(ColorRole::Border))
+        .bg(theme::color(ColorRole::SurfaceSunken))
+        .child(icon(Icon::Warning, Size::Icon, ColorRole::Foreground))
+        .child(div().flex_1().min_w_0().child(why.to_owned()))
 }
 
 /// The heading of a stage: brighter than the days under it.

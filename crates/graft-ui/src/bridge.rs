@@ -8,12 +8,10 @@
 use async_channel::Receiver;
 use gpui_kit::*;
 use graft_core::{EngineEvent, LocalEngine};
-use graft_engine::{MemoryState, RunEvent};
+use graft_engine::{MemoryState, QueuePause, RunEvent, StorageState};
+use graft_types::log_file::LogFile;
 use std::{
     collections::VecDeque,
-    fs::File,
-    io::Write,
-    path::PathBuf,
     sync::{Arc, OnceLock},
 };
 
@@ -42,11 +40,11 @@ pub struct LogLine {
 }
 
 /// The app's log file (set once by the binary): every log line is also appended there.
-static LOG_FILE: OnceLock<(Arc<File>, PathBuf)> = OnceLock::new();
+static LOG_FILE: OnceLock<Arc<LogFile>> = OnceLock::new();
 
-/// Mirror the log console into `file` (at `path`, shown as the first line of the console).
-pub fn set_log_file(file: Arc<File>, path: PathBuf) {
-    let _ = LOG_FILE.set((file, path));
+/// Mirror the log console into `file` (its path is shown as the first line of the console).
+pub fn set_log_file(file: Arc<LogFile>) {
+    let _ = LOG_FILE.set(file);
 }
 
 /// Re-emitted so any view can react without owning a second channel.
@@ -63,6 +61,8 @@ pub struct EngineBridge {
     board: RunBoard,
     /// The VRAM and RAM picture and the resident models (status bar, resident-model card).
     memory: Option<MemoryState>,
+    /// What Graft holds on the disk, after the last change.
+    storage: Option<StorageState>,
     connected: bool,
     /// Declared model downloads asked for from this app, with their progress.
     downloads: crate::models::DownloadBoard,
@@ -131,6 +131,7 @@ impl EngineBridge {
             events_seen: 0,
             board: RunBoard::default(),
             memory: None,
+            storage: None,
             connected,
             downloads: Default::default(),
             _task: task,
@@ -142,11 +143,11 @@ impl EngineBridge {
             "No engine is attached"
         };
         bridge.push_log(Severity::Info, "ui", status);
-        if let Some((_, path)) = LOG_FILE.get() {
+        if let Some(file) = LOG_FILE.get() {
             bridge.push_log(
                 Severity::Info,
                 "ui",
-                format!("This log is also written to {}", path.display()),
+                format!("This log is also written to {}", file.path().display()),
             );
         }
         let problems = bridge.engine.as_ref().map(|e| e.folder_problems());
@@ -294,6 +295,11 @@ impl EngineBridge {
         self.memory.as_ref()
     }
 
+    /// Why the queue starts no job.
+    pub(crate) fn queue_pause(&self) -> Option<&QueuePause> {
+        self.storage.as_ref()?.paused.as_ref()
+    }
+
     pub(crate) fn set_memory(&mut self, state: MemoryState, cx: &mut Context<Self>) {
         if self.memory.as_ref() != Some(&state) {
             self.memory = Some(state);
@@ -366,18 +372,18 @@ impl EngineBridge {
             source,
             message: message.into(),
         };
-        if let Some((file, _)) = LOG_FILE.get() {
+        if let Some(file) = LOG_FILE.get() {
             let secs = line
                 .at
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs())
                 % 86_400;
             let stamp = format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60);
-            let _ = writeln!(
-                &**file,
-                "{stamp} UTC {:?} {}: {}",
+            let text = format!(
+                "{stamp} UTC {:?} {}: {}\n",
                 line.severity, line.source, line.message
             );
+            let _ = file.append(text.as_bytes());
         }
         self.log.push_back(line);
     }
@@ -448,6 +454,8 @@ impl EngineBridge {
             // The card of the assistant's chat draws it.
             EngineEvent::Preparation { .. } => {}
             EngineEvent::Memory { state } => self.memory = Some(state.clone()),
+            // The runtime logs a pause itself.
+            EngineEvent::Storage { state, .. } => self.storage = Some(state.clone()),
             EngineEvent::SelectionChanged { .. } => {}
         }
         cx.emit(BridgeEvent(Arc::new(event)));
@@ -462,9 +470,9 @@ impl EngineBridge {
         let id = job.clone();
         crate::rt::call(
             cx,
-            async move { graft_core::EngineApi::job_status(&*engine, job).await },
+            async move { engine.job_snapshot(&job) },
             move |bridge: &mut Self, answer, cx| {
-                if let Ok(snap) = answer
+                if let Some(snap) = answer
                     && !snap.graph_title.is_empty()
                 {
                     bridge.board.name_untitled(&id, &snap.graph_title);

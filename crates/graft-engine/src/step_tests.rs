@@ -315,6 +315,8 @@ impl Bench {
             input_dir: None,
             outputs_dir: None,
             batch: None,
+            doc: None,
+            files: Vec::new(),
         })
     }
 

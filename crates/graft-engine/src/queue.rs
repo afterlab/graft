@@ -41,6 +41,7 @@ pub(crate) fn finish_unstarted(
 ) {
     crate::lock(&state.snap).error = error.clone();
     set_status(inner, state, status);
+    inner.storage.forget(&state.id);
     inner.retire(state);
     inner.events.send(RunEvent::JobFinished {
         job: state.id.clone(),
@@ -50,10 +51,33 @@ pub(crate) fn finish_unstarted(
     });
 }
 
+fn first(q: &[Queued]) -> Option<usize> {
+    (0..q.len()).max_by_key(|&i| (q[i].state.priority, std::cmp::Reverse(q[i].seq)))
+}
+
 fn pop(inner: &Inner) -> Option<Queued> {
     let mut q = crate::lock(&inner.queue);
-    let best = (0..q.len()).max_by_key(|&i| (q[i].state.priority, std::cmp::Reverse(q[i].seq)))?;
+    let best = first(&q)?;
     Some(q.remove(best))
+}
+
+/// Where the first waiting job saves its files.
+fn next_outputs(inner: &Inner) -> Option<std::path::PathBuf> {
+    let q = crate::lock(&inner.queue);
+    let spec = &q[first(&q)?].spec;
+    Some(
+        spec.outputs_dir
+            .clone()
+            .unwrap_or_else(|| inner.outputs_dir()),
+    )
+}
+
+/// The disk has room for the next job (see `Inner::make_room`).
+async fn room(inner: &Arc<Inner>, outputs: Option<std::path::PathBuf>) -> bool {
+    let look = move |i: &Inner| i.make_room(outputs.as_deref());
+    crate::storage::off_thread(inner, look)
+        .await
+        .unwrap_or(true)
 }
 
 pub(crate) async fn dispatch(inner: Arc<Inner>) {
@@ -61,8 +85,22 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
         let wake = inner.queue_wake.notified();
         tokio::pin!(wake);
         wake.as_mut().enable();
-        let Some(Queued { spec, state, seq }) = pop(&inner) else {
+        let resumed = inner.storage.resumed.notified();
+        tokio::pin!(resumed);
+        resumed.as_mut().enable();
+        let outputs = next_outputs(&inner);
+        if outputs.is_none() && inner.storage.paused().is_none() {
             wake.await;
+            continue;
+        }
+        if !room(&inner, outputs).await {
+            tokio::select! {
+                () = wake => {}
+                () = resumed => {}
+            }
+            continue;
+        }
+        let Some(Queued { spec, state, seq }) = pop(&inner) else {
             continue;
         };
         if state.cancel.is_set() {
@@ -130,6 +168,7 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
             cache: spec.cache,
             input_dir: spec.input_dir,
             outputs_dir: spec.outputs_dir,
+            doc: spec.doc,
         };
         tokio::spawn(start_job(inner.clone(), state, plan, bits, seq, turn));
     }
@@ -197,6 +236,7 @@ pub(crate) struct Bits {
     cache: CacheMode,
     input_dir: Option<std::path::PathBuf>,
     outputs_dir: Option<std::path::PathBuf>,
+    doc: Option<String>,
 }
 
 fn walk<'a>(
@@ -289,6 +329,7 @@ async fn run_job(
         banks,
         input_dir: bits.input_dir,
         outputs_dir: bits.outputs_dir.unwrap_or_else(|| inner.outputs_dir()),
+        doc: bits.doc,
         graph_json: serde_json::to_string(&plan.resolved).unwrap_or_default(),
         manifest: Mutex::new(manifest),
         outputs: Mutex::default(),
@@ -326,6 +367,8 @@ async fn run_job(
     root.finish();
     drop(root);
     inner.results_changed();
+    // The next job starts only when there is room for it.
+    room(&inner, Some(job.outputs_dir.clone())).await;
     drop(job.slot.lock().await.take());
     let records = outputs::finish(&job);
     let error = crate::lock(&state.snap).error.clone();
@@ -380,6 +423,8 @@ async fn run_job(
         s.current = None;
         s.eta_ms = None;
     }
+    let (id, shown) = (state.id.clone(), records.clone());
+    crate::storage::off_thread(&inner, move |i| i.job_files_done(&id, &shown)).await;
     set_status(&inner, &state, status);
     inner.retire(&state);
     let error = crate::lock(&state.snap).error.clone();

@@ -297,6 +297,7 @@ async fn follow(session: &Session, request: RunRequest, args: &RunArgs) -> CliRe
         json: args.json,
         logs: args.logs,
         last_memory: None,
+        paused: false,
     };
     let mut tick = tokio::time::interval(Duration::from_millis(1500));
     let mut interrupts = 0u32;
@@ -483,6 +484,8 @@ struct Printer {
     logs: bool,
     /// The last memory line printed (the picture repeats after every worker report).
     last_memory: Option<String>,
+    /// The queue waits for disk space, and that was said.
+    paused: bool,
 }
 
 impl Printer {
@@ -496,6 +499,16 @@ impl Printer {
     }
 
     fn event(&mut self, event: &EngineEvent) {
+        // A pause is said once, and once more when it is over.
+        if let EngineEvent::Storage { state, .. } = event {
+            if std::mem::replace(&mut self.paused, state.paused.is_some()) == self.paused {
+                return;
+            }
+            if !self.json {
+                let on = "there is room on the disk again: the queue goes on";
+                return eprintln!("{}", state.paused.as_ref().map_or(on, |p| &p.message));
+            }
+        }
         if self.json {
             return self.json_line(event);
         }
@@ -581,7 +594,9 @@ impl Printer {
                 | RunEvent::NodeOutputs { job, .. }
                 | RunEvent::JobFinished { job, .. } => self.ids.contains(job),
             },
-            EngineEvent::ApprovalRequested { .. } | EngineEvent::ApprovalResolved { .. } => true,
+            EngineEvent::ApprovalRequested { .. }
+            | EngineEvent::ApprovalResolved { .. }
+            | EngineEvent::Storage { .. } => true,
             EngineEvent::Memory { .. } => self.logs,
             _ => false,
         };

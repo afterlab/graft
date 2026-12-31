@@ -107,6 +107,13 @@ pub fn print_events(engine: &LocalEngine) -> tokio::task::JoinHandle<()> {
                     "event preparation {}: {:?}, {} of {} bytes",
                     p.title, p.state, p.done_bytes, p.total_bytes
                 )),
+                EngineEvent::Storage { state, removed } => say(format!(
+                    "event storage: temp {} bytes, cache {} bytes, {} preview(s) removed, paused: {}",
+                    state.temp.bytes,
+                    state.cache.bytes,
+                    removed.len(),
+                    state.paused.is_some()
+                )),
                 EngineEvent::Memory { state } => say(format!(
                     "event memory: vram {:?}, {} model(s) resident, pinned host {} MiB",
                     state.vram.map(|v| (v.used >> 20, v.total >> 20)),

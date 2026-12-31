@@ -29,6 +29,11 @@ pub(crate) fn claim(own: &Path) -> Option<File> {
     Some(file)
 }
 
+/// An engine that runs now holds this session folder.
+pub(crate) fn held(dir: &Path) -> bool {
+    File::open(dir.join(LOCK)).is_ok_and(|f| f.try_lock().is_err())
+}
+
 fn stale(dir: &Path) -> bool {
     match File::open(dir.join(LOCK)) {
         Ok(f) => f.try_lock().is_ok(),

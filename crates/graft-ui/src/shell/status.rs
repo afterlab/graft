@@ -164,6 +164,20 @@ impl Shell {
         let board = bridge.board();
         let Some(running) = board.running() else {
             let live = board.live();
+            if let Some(pause) = bridge.queue_pause().filter(|_| live > 0) {
+                let why = SharedString::from(pause.message.clone());
+                let text = format!("Paused: disk space ({live} queued)");
+                return Some(
+                    chrome::status_item("status-paused")
+                        .debug_selector(|| "status-paused".into())
+                        .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.show_panel(PanelKind::Queue, window, cx)
+                        }))
+                        .child(status_note(Icon::Warning, text, true))
+                        .into_any_element(),
+                );
+            }
             if live > 0 {
                 return Some(chrome::status_text(format!("{live} queued")).into_any_element());
             }

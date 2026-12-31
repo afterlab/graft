@@ -411,6 +411,10 @@ pub struct TaskStats {
 pub struct ValueSize {
     pub id: ValueId,
     pub parts: Vec<MemPart>,
+    /// Files in the session's temporary folder it still reads from (a clip that stays in its file): the host keeps
+    /// them as long as the value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
 }
 
 /// One tensor storage or buffer. Values that share it name the same `storage`, so it counts once.

@@ -293,6 +293,14 @@ impl MemoryCache {
         crate::lock(&self.inner).usage()
     }
 
+    /// Every entry, with whether a running job needs it.
+    pub fn visit(&self, f: &mut dyn FnMut(bool, &Outs)) {
+        let g = crate::lock(&self.inner);
+        for (key, e) in &g.map {
+            f(g.busy(key, e), &e.outs);
+        }
+    }
+
     fn change(&self, f: impl FnOnce(&mut Inner, &mut Vec<Arc<Outs>>)) -> Usage {
         let mut out = Vec::new();
         let mut g = crate::lock(&self.inner);

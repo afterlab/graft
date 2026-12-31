@@ -344,6 +344,7 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
                             kind: OutputKind::Preview,
                             meta: Default::default(),
                             text: None,
+                            removed: false,
                         }
                     })
                     .collect();

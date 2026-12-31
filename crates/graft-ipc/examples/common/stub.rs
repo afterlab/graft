@@ -247,6 +247,7 @@ impl StubEngine {
             duration_ms: None,
             meta: serde_json::json!({"mime": "image/png", "width": w, "height": h}),
             kind: OutputKind::Saved,
+            removed: false,
         })
     }
 }
@@ -464,6 +465,7 @@ impl EngineApi for StubEngine {
                     error: None,
                     outputs: vec![],
                     info: Default::default(),
+                    paused: None,
                 };
                 st.jobs.insert(job.clone(), snap);
                 job
@@ -507,6 +509,12 @@ impl EngineApi for StubEngine {
     }
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>> {
         self.job_status(job).await.map(|j| j.outputs)
+    }
+    async fn storage(&self) -> Result<StorageState> {
+        Ok(StorageState::default())
+    }
+    async fn clear_storage(&self, _: StoragePart) -> Result<StorageCleared> {
+        Ok(StorageCleared::default())
     }
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
         Ok(stub_models()

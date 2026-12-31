@@ -72,6 +72,36 @@ pub enum Command {
         #[command(subcommand)]
         cmd: VarsCmd,
     },
+    /// The room Graft takes on the disk: temporary files (previews) and the disk cache, with their limits.
+    Storage {
+        #[command(subcommand)]
+        cmd: StorageCmd,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum StorageCmd {
+    /// Sizes, limits, the free space, and whether the queue is paused for it. The limits are `[storage]` and
+    /// `[cache] disk_gb` in the config file.
+    Status {
+        /// Print them as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Delete the temporary files nothing uses (old previews of the running Graft), or empty the disk cache, after
+    /// asking. Saved outputs are never touched.
+    Clear {
+        what: ClearWhat,
+        /// Do not ask (the command line is the consent).
+        #[arg(long, short)]
+        yes: bool,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum ClearWhat {
+    Previews,
+    Cache,
 }
 
 #[derive(Subcommand)]

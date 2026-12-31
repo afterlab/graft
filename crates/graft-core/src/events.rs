@@ -36,6 +36,13 @@ pub enum EngineEvent {
     Memory {
         state: graft_engine::MemoryState,
     },
+    /// What Graft holds on the disk changed, or the queue paused for disk space or goes on (`state.paused`).
+    Storage {
+        state: graft_engine::StorageState,
+        /// Previews that are no longer kept.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        removed: Vec<std::path::PathBuf>,
+    },
     /// Plugins were reloaded, installed, updated or removed: node specs, categories and environments may differ.
     PluginsChanged,
     RecipesChanged,

@@ -9,6 +9,23 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - **Streamed sound:** a node that plays while it generates (ACE-Step Flash, Qwen3-TTS, VoxCPM2 and others) no longer copies the whole
   sound for every new piece, which made long ones stutter and the window stall.
+### Added
+
+- **Disk space is looked after:** Graft leaves 10 GB of the disk free. Below that it deletes old previews, then the oldest results of the disk
+  cache; when that is not enough the queue pauses with one message in the status bar, the Queue, `graft run` and MCP, and goes on by itself
+  once there is room, instead of failing run after run.
+- `graft storage status` shows what previews and the disk cache take and their limits; `graft storage clear previews` or `cache` empties them.
+  The limits are `[storage] temp_gb`, `[storage] keep_free_gb` and `[cache] disk_gb` in the config file
+  ([Troubleshooting](docs/troubleshooting.md#common-problems)).
+
+### Fixed
+
+- **A long batch no longer fills the disk with previews:** temporary files take at most 5 GB per session. The oldest runs' previews go first;
+  what an open workflow shows, a viewer has open or a run still reads stays. The Queue, Outputs and MCP say "preview no longer kept" for one
+  that went, and a cached result whose file went is computed again.
+- Files that nodes only pass on to each other are deleted when their run ends, not when Graft closes.
+- The disk cache makes room before it writes a result, and leaves no half-written files behind on a full disk or after a crash.
+- The log of a long session stays under 10 MB, and a full disk no longer leaves an empty Queue history file behind.
 
 ## [0.1.4] - 2026-12-26
 

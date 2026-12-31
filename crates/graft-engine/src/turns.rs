@@ -35,6 +35,8 @@ struct State {
     steps: VecDeque<(u64, oneshot::Sender<StepSlot>)>,
     /// A job had the slot last.
     after_job: bool,
+    /// The queue is paused: jobs keep their places and none gets the slot.
+    held: bool,
 }
 
 enum Holder {
@@ -77,12 +79,16 @@ impl StepSlot {
 }
 
 impl State {
+    fn job_can_go(&self) -> bool {
+        !self.held && !self.waiting.is_empty()
+    }
+
     fn pause_step(&self) {
         if let Some(Holder::Step {
             pause,
             shares: false,
         }) = &self.holder
-            && !self.waiting.is_empty()
+            && self.job_can_go()
         {
             pause.cancel(CancelReason::User);
         }
@@ -104,6 +110,23 @@ impl Turns {
         drop(state);
         self.call_next();
         slot
+    }
+
+    /// Pauses the queue, or lets it go on.
+    pub fn hold(self: &Arc<Self>, held: bool) {
+        let mut state = crate::lock(&self.0);
+        state.held = held;
+        state.pause_step();
+        drop(state);
+        self.call_next();
+    }
+
+    pub fn jobs_wait(&self) -> bool {
+        !crate::lock(&self.0).waiting.is_empty()
+    }
+
+    pub fn job_runs(&self) -> bool {
+        matches!(crate::lock(&self.0).holder, Some(Holder::Job))
     }
 
     /// A job was cancelled while it waited.
@@ -128,7 +151,7 @@ impl Turns {
         if state.holder.is_some() {
             return;
         }
-        let jobs_wait = !state.waiting.is_empty();
+        let jobs_wait = state.job_can_go();
         if (!jobs_wait || state.after_job)
             && let Some((_, start)) = state.steps.pop_front()
         {
@@ -144,6 +167,9 @@ impl Turns {
                 pause,
                 shares: jobs_wait,
             }));
+            return;
+        }
+        if !jobs_wait {
             return;
         }
         let order = |&i: &usize| (Reverse(state.waiting[i].priority), state.waiting[i].seq);
@@ -247,5 +273,27 @@ mod tests {
         drop(c);
         drop(running);
         assert!(crate::lock(&turns.0).holder.is_none());
+    }
+
+    #[test]
+    fn a_paused_queue_keeps_its_places_and_lets_the_assistant_work() {
+        let turns = Arc::new(Turns::default());
+        turns.hold(true);
+        let mut second = turns.join(job("b"), 0, 2);
+        let mut first = turns.join(job("a"), 0, 1);
+        assert!(first.try_recv().is_err() && second.try_recv().is_err());
+        let mut step = turns.join_step(1);
+        let step = step.try_recv().expect("no job can go");
+        assert!(!step.shares && !step.pause.is_set());
+
+        turns.hold(false);
+        assert!(step.pause.is_set(), "a job wants the slot now");
+        drop(step);
+        let running = first.try_recv().expect("in the old order");
+        turns.hold(true);
+        drop(running);
+        assert!(second.try_recv().is_err());
+        turns.hold(false);
+        assert!(second.try_recv().is_ok());
     }
 }

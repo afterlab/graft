@@ -2084,6 +2084,13 @@
       "description": "The memory one resident value holds: every tensor storage and buffer it reaches. Models it refers to\nare not part of it (`ModelState` lists those).",
       "type": "object",
       "properties": {
+        "files": {
+          "description": "Files in the session's temporary folder it still reads from (a clip that stays in its file): the host keeps\nthem as long as the value.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "id": {
           "type": "integer",
           "format": "uint64",

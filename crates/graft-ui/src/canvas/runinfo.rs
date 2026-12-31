@@ -8,7 +8,7 @@ use image::{Frame, RgbaImage};
 use graft_engine::{JobId, NodeRunState, OutputRecord, RunEvent};
 use graft_tokens::activity::ActivityPhase;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::{collections::HashMap, rc::Rc, sync::Arc};
+use std::{collections::HashMap, path::PathBuf, rc::Rc, sync::Arc};
 
 /// Preview images made, and images the canvas dropped from the GPU atlas (`Window::drop_image`), over
 /// the life of the process: their difference is what the atlas holds for previews (`--probe` prints it).
@@ -126,6 +126,11 @@ pub struct RunLog {
 impl RunLog {
     pub fn generation(&self) -> u64 {
         self.generation
+    }
+
+    /// The files the nodes show now.
+    pub fn shown_files(&self) -> impl Iterator<Item = &PathBuf> {
+        self.files.values().flat_map(|f| &f.records).map(|r| &r.path)
     }
 
     /// The node being executed now (a path as the engine names it).

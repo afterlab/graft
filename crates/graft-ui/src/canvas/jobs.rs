@@ -4,7 +4,7 @@
 //! the command line) make to a workflow's engine document reach the canvas as `DocChanged`.
 
 use gpui_kit::*;
-use graft_core::{EngineApi, EngineEvent, GraphSource};
+use graft_core::{EngineEvent, GraphSource};
 use graft_engine::{JobId, JobStatus, RunEvent};
 use graft_graph::Origin;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -274,6 +274,7 @@ impl CanvasView {
         if let Some(Some(pending)) = pending {
             log.queue(pending);
         }
+        let shown = matches!(event, RunEvent::NodeOutputs { .. } | RunEvent::JobFinished { .. });
         let failed = told(log) != before || matches!(event, RunEvent::JobFinished { error: Some(_), .. });
         let retired = log.take_retired();
         self.parked_retired.extend(retired);
@@ -288,6 +289,9 @@ impl CanvasView {
             self.owners.end(job);
             self.fetch_run_info(job.clone(), uid, cx);
         }
+        if shown {
+            self.hold_shown();
+        }
         // A failure or warning joins (or leaves) the node's issues (its title band and hover card).
         if on_screen && failed {
             self.refresh(cx);
@@ -300,7 +304,7 @@ impl CanvasView {
     fn fetch_run_info(&mut self, job: JobId, uid: u64, cx: &mut Context<Self>) {
         let Some(engine) = self.engine.clone() else { return };
         let fetch = async move {
-            let snapshot = engine.job_status(job).await.ok()?;
+            let snapshot = engine.job_snapshot(&job)?;
             let seeds = snapshot.outputs.first().and_then(|r| run_seeds(&r.manifest)).unwrap_or_default();
             Some((snapshot.info, seeds))
         };

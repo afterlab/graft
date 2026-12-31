@@ -514,6 +514,11 @@ impl OutputsPanel {
             self.outputs_dir = None;
             return self.refresh(cx);
         }
+        if let EngineEvent::Storage { removed, .. } = event {
+            for path in removed {
+                self.forget(path, cx);
+            }
+        }
         let EngineEvent::Run { run } = event else { return };
         if matches!(run, RunEvent::JobStarted { .. }) {
             self.user_picked = false;
@@ -568,7 +573,13 @@ impl OutputsPanel {
             let seq = self.next_front;
             self.request(path, None, seq, After::Select, cx);
         } else {
-            self.say(Severity::Info, format!("{} is gone", path.display()), cx);
+            let engine = self._bridge.read(cx).engine();
+            let preview = engine.is_some_and(|e| path.starts_with(&e.runtime().config.temp_dir));
+            let text = match path.file_name().filter(|_| preview) {
+                Some(name) => format!("{}: {}", name.to_string_lossy(), graft_core::NO_LONGER_KEPT),
+                None => format!("{} is gone", path.display()),
+            };
+            self.say(Severity::Info, text, cx);
         }
     }
 
@@ -668,7 +679,17 @@ impl OutputsPanel {
             self.start_mask(cx);
         }
         self.sync_media(cx);
+        self.hold_selected(cx);
         cx.notify();
+    }
+
+    /// A preview that is open here stays on the disk.
+    fn hold_selected(&self, cx: &App) {
+        if let Some(engine) = self._bridge.read(cx).engine() {
+            let shown = [self.a, self.b].into_iter().filter_map(|i| self.selected(i));
+            let files: Vec<PathBuf> = shown.map(|i| i.path.clone()).collect();
+            engine.hold_files("outputs", &files);
+        }
     }
 
     pub(super) fn select_b(&mut self, id: ItemId, cx: &mut Context<Self>) {
@@ -693,6 +714,7 @@ impl OutputsPanel {
         self.diff = None;
         self.recompute_diff(cx);
         self.sync_media(cx);
+        self.hold_selected(cx);
         cx.notify();
     }
 

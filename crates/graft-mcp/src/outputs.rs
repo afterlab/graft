@@ -59,7 +59,12 @@ pub(crate) async fn outputs_reply(
     let mut images: Vec<String> = Vec::new();
     for rec in &records {
         let mut entry = Output::from(rec);
-        if thumbnails && rec.mime == "image/png" {
+        if rec.removed {
+            entry.thumbnail = Some(format!(
+                "{}; run the workflow again to make it",
+                graft_core::NO_LONGER_KEPT
+            ));
+        } else if thumbnails && rec.mime == "image/png" {
             if images.len() >= MAX_IMAGE_BLOCKS {
                 entry.thumbnail = Some(format!(
                     "skipped: more than {MAX_IMAGE_BLOCKS} images, open the path"

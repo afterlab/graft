@@ -224,6 +224,18 @@
     },
     "aliases": ["delete", "clear"]
   },
+  "graft storage": {"args": {}},
+  "graft storage status": {
+    "args": {
+      "--json": {"value": false}
+    }
+  },
+  "graft storage clear": {
+    "args": {
+      "<WHAT>": {"place": 1, "value": true, "required": true, "choices": ["previews", "cache"]},
+      "--yes": {"short": "-y", "value": false}
+    }
+  },
   "graft vars delete": {
     "args": {
       "<NAME>": {"place": 1, "value": true, "required": true}
