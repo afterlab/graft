@@ -602,7 +602,7 @@ impl PickList {
             .w(px_size(Size::IconSmall))
             .flex_none()
             .when(item.on, |d| {
-                d.child(icon(Icon::Check, Size::IconSmall, ColorRole::Accent))
+                d.child(icon(Icon::Check, Size::IconSmall, ColorRole::Foreground))
             });
         let side = self.row - px_space(Space::Xs) * 2.0;
         let lead = item.lead.as_ref().map(|draw| draw(window, cx));
@@ -953,14 +953,17 @@ impl RenderOnce for Dropdown {
             .child(
                 Button::new(self.id)
                     .accessibility_label(format!("{}: {now}", self.title))
-                    .label(now)
+                    .child(div().type_role(TypeRole::Ui).child(now))
                     .dropdown_caret(true)
                     .outline()
                     .small()
+                    // As tall as the buttons it stands beside.
+                    .h(theme::px_size(Size::Control))
+                    .rounded(theme::px_radius(Radius::Medium))
+                    .bg(theme::color(ColorRole::Field))
                     .when(self.tall, |b| {
                         b.h(theme::px_size(Size::ListRow))
                             .px(theme::px_space(Space::M))
-                            .rounded(theme::px_radius(Radius::Medium))
                             .type_role(TypeRole::Ui)
                     })
                     .on_click(move |_, window, cx| {

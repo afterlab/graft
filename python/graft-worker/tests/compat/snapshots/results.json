@@ -1409,6 +1409,7 @@
       "list_declared_models": "list<DeclaredModelRow>",
       "list_documents": "list<DocInfo>",
       "list_downloads": "list<Preparation>",
+      "list_model_cards": "list<ModelCardRow>",
       "list_models": "list<ModelRow>",
       "list_outputs": "OutputsPage",
       "list_plugins": "list<PluginInfo>",
@@ -1970,6 +1971,7 @@
           "fix": {"type": "Transaction | null"}
         }
       },
+      "Fit": {"values": ["fits", "slower", "no_card"]},
       "Fitting": {
         "fields": {
           "scope": {"type": "string", "required": true},
@@ -2258,6 +2260,26 @@
           "port": {
             "reason": {"type": "string", "required": true}
           }
+        }
+      },
+      "ModelCardRow": {
+        "fields": {
+          "plugin": {"type": "string", "required": true},
+          "card": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "maker": {"type": "string", "required": true},
+          "section": {"type": "string", "required": true},
+          "summary": {"type": "string", "required": true},
+          "tags": {"type": "list<string>", "required": true},
+          "pick": {"type": "boolean", "required": true},
+          "version": {"type": "string", "required": true},
+          "models": {"type": "list<string>", "required": true},
+          "fit": {"type": "Fit", "required": true},
+          "left_to_download": {"type": "integer", "required": true, "min": 0},
+          "ready": {"type": "boolean", "required": true},
+          "needs_token": {"type": "boolean", "required": true},
+          "license": {"type": "string | null", "required": true},
+          "template": {"type": "string | null", "required": true}
         }
       },
       "ModelDownloadReport": {

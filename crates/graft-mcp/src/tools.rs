@@ -475,15 +475,24 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "list_declared_models",
-            "Models the installed plugins declare for download: plugin, model id, title, kind, arch, folder, size, what is left to download, source, licence, gated, and whether it is installed. download_models gets one; prepare_workflow all a workflow needs.",
+            "Every model file plugins declare: id, title, kind, arch, size, what is left to download, source, licence, gated, installed. download_models gets one.",
             object(json!({}), &[]),
             true,
         ),
         tool(
-            "download_models",
-            "Download a model a plugin declares (or, without model, every missing one of the plugin) into Graft's model folder, resumable and hash-checked. The user is always asked first (size, source, licence); headless without a remembered approval the call is denied. Sends progress notifications; returns each model's outcome.",
+            "list_model_cards",
+            "The model library, to choose a model: use, version for this PC, fit, size, licence. Try one: open_template, then prepare_workflow.",
             object(
-                json!({"plugin": {"type": "string"}, "model": {"type": "string", "description": "A declared model id (list_declared_models)."}}),
+                json!({"section": {"type": "string", "description": "pictures, video, music, speech, language, upscale, control, 3d"}}),
+                &[],
+            ),
+            true,
+        ),
+        tool(
+            "download_models",
+            "Download a model a plugin declares (without model: every missing one of the plugin), resumable and hash-checked. The user is always asked first; headless without a remembered approval it is denied. Returns each model's outcome.",
+            object(
+                json!({"plugin": {"type": "string"}, "model": {"type": "string", "description": "An id of list_declared_models."}}),
                 &["plugin"],
             ),
             false,

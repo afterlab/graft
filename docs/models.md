@@ -1,5 +1,28 @@
 # Models
 
+## The Model library
+
+**Window > Model Library** opens a tab with every model Graft has a workflow for, by what you want to make: pictures, video, music and
+sound, speech, language, upscaling, masks and control, and 3D. The **Model library** button of the Models panel, the start page and an empty model
+list open it too.
+
+![The Model library with its first choices](images/model-library.jpg)
+
+- Each card shows a picture made with that model, or a drawing marked **Drawn**. Point at a video card to see it move; press the play button of a sound.
+  With reduced motion set, everything stays still.
+- **Fits your card** means the version Graft picked goes into your graphics card's memory. The two lists beside the search leave out what is slower on your
+  card or not free for every work, and say how many models that hides.
+- The search takes words such as "song", "upscale" or a maker's name, and a link to Hugging Face or Civitai.
+- The page of a model has its versions (the right one for your card is chosen), what is downloaded and what each file is for, the licence in plain
+  words, where it comes from, and what works well with it.
+
+**Try it** gets the files that are missing and then opens the workflow of the picture you saw in a new tab, ready to run. When the licence has limits, or
+a token is needed, it asks first. Downloads go on while you work, also with the library closed; the **Downloads** page of the library
+shows them. If you have gone on to another workflow when they are done, a message offers to open it.
+
+The arrow keys go from card to card, Enter opens a page, Esc and Alt+Left go back, and Ctrl+F goes to the search. Agents ask for the same list with
+`list_model_cards` ([MCP](mcp.md)).
+
 Every model under [What works](#what-works) was run with a workflow that ships with Graft, and the result was looked at.
 Open the workflow from **Templates** in the app, or the file linked here.
 

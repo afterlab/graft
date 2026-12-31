@@ -48,6 +48,9 @@
   "list_declared_models": {},
   "list_documents": {},
   "list_downloads": {},
+  "list_model_cards": {
+    "section": {"type": "string"}
+  },
   "list_models": {
     "kind": {"type": "string"},
     "arch": {"type": "string"},

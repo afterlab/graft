@@ -387,7 +387,7 @@ impl RunFeed {
             return failed;
         }
         if let Some(pause) = paused {
-            return paused_phase(&pause, 1, 0, None, Share::Unknown);
+            return paused_phase(&pause, (1, 0, 0), None, Share::Unknown);
         }
         if let Some(blocked) = self.unable(uid, &work, cx) {
             return blocked;
@@ -720,7 +720,7 @@ impl RunFeed {
         // The queue starts nothing now.
         if let Some(pause) = bridge.queue_pause().filter(|_| session.going() == 0) {
             let left = total.map_or(1, |t| t.saturating_sub(done).max(1));
-            return paused_phase(pause, at, left, added, share);
+            return paused_phase(pause, (at, left, runs.tally.failed), added, share);
         }
         let long = total != Some(1);
         Phase::Live(Live {
@@ -767,12 +767,18 @@ fn rough(runs: u32) -> u32 {
     }
 }
 
-fn paused_phase(pause: &QueuePause, at: u32, left: u32, added: Option<u32>, share: Share) -> Phase {
+fn paused_phase(
+    pause: &QueuePause,
+    (at, left, failed): (u32, u32, u32),
+    added: Option<u32>,
+    share: Share,
+) -> Phase {
     let disk = pause.reason == PauseReason::DiskSpace;
     Phase::Paused {
         at,
         left,
         added,
+        failed,
         agent: pause.reason == PauseReason::Agent,
         disk: disk.then(|| graft_types::fs_util::size_label(pause.free).into()),
         share,

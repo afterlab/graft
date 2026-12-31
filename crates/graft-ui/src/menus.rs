@@ -37,6 +37,8 @@ pub(crate) struct RunState {
     pub batch: usize,
     /// Cancelled runs that Bring Back would queue again.
     pub cancelled: usize,
+    /// They wait for Resume.
+    pub held: bool,
 }
 
 impl Default for RunState {
@@ -47,6 +49,7 @@ impl Default for RunState {
             all: 0,
             batch: 0,
             cancelled: 0,
+            held: false,
         }
     }
 }
@@ -109,11 +112,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
         0 => name.to_owned(),
         n => format!("{name} ({n})"),
     };
-    let bring_back = match run.cancelled {
-        0 => "Bring Back Stopped Runs".to_owned(),
-        1 => "Bring Back 1 Run".to_owned(),
-        n => format!("Bring Back {n} Runs"),
-    };
+    let bring_back = crate::runs::back_words(run.cancelled, run.held);
     let mut menus = vec![
         menu(
             "File",

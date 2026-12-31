@@ -337,7 +337,7 @@ impl CanvasView {
             .cancel("Cancel", cx.listener(|this, _: &(), window, cx| {
                 this.close_control(window, cx);
             }))
-            .main("Apply", notes.is_ok(), cx.listener(|this, _: &(), window, cx| this.apply_control(window, cx)));
+            .main("Save", notes.is_ok(), cx.listener(|this, _: &(), window, cx| this.apply_control(window, cx)));
         Some(super::sockets::over_canvas(dialog))
     }
 
