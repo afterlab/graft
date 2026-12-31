@@ -387,6 +387,7 @@ fn plan(node: &str, env: &str, device: Device, model_bytes: u64) -> Plan {
         )
         .unwrap(),
         seeds: BTreeMap::new(),
+        seeds_given: false,
         diagnostics: Default::default(),
         folded: Vec::new(),
     }

@@ -22,6 +22,8 @@ type Store = BTreeMap<String, BTreeMap<NodePath, Entry>>;
 /// the document's start value is unchanged. `commit` records the seeds a job ran with.
 pub struct JsonSeedState {
     path: Option<PathBuf>,
+    /// The seeds of a run that is made again: these nodes take them, whatever their mode (see [`Self::given`]).
+    given: BTreeMap<NodePath, u64>,
     inner: Mutex<(Store, BTreeMap<(String, NodePath), u64>)>,
 }
 
@@ -37,6 +39,7 @@ impl JsonSeedState {
         };
         Ok(Self {
             path: Some(path),
+            given: BTreeMap::new(),
             inner: Mutex::new((store, BTreeMap::new())),
         })
     }
@@ -45,8 +48,22 @@ impl JsonSeedState {
     pub fn in_memory() -> Self {
         Self {
             path: None,
+            given: BTreeMap::new(),
             inner: Mutex::new((Store::new(), BTreeMap::new())),
         }
+    }
+
+    /// The seeds of an earlier run (`Plan.seeds`), for the compile that makes this run again.
+    pub fn of_run(seeds: BTreeMap<NodePath, u64>) -> Self {
+        Self {
+            given: seeds,
+            ..Self::in_memory()
+        }
+    }
+
+    /// The seeds given to [`Self::of_run`].
+    pub fn given(&self) -> &BTreeMap<NodePath, u64> {
+        &self.given
     }
 
     fn save(&self, store: &Store) -> io::Result<()> {

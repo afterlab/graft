@@ -20,7 +20,7 @@ use graft_types::{PluginManifest, PluginName, fs_util::size_label};
 use graft_workers::fanout::Fanout;
 use graft_workers::{EnvId, WorkerError, WorkerHandle, WorkerLifecycle, WorkerPool};
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -30,8 +30,8 @@ use std::{
 };
 use tokio::sync::{Notify, Semaphore, broadcast, mpsc};
 
-/// Ended jobs whose run manifest (with its whole graph) stays in memory: as many as the queue's history
-/// shows.
+/// Ended jobs whose run manifest (with its whole graph) stays in memory. Jobs that never ran have none and do
+/// not count: cancelling a long queue does not push out the runs that did.
 const KEEP_MANIFESTS: usize = 200;
 /// Ended jobs whose snapshot can still be asked for.
 const KEEP_JOBS: usize = 1000;
@@ -146,6 +146,8 @@ pub(crate) struct Inner {
     pub jobs: Mutex<BTreeMap<JobId, Arc<JobState>>>,
     /// Jobs that ended, oldest first (see `retire`).
     ended: Mutex<VecDeque<JobId>>,
+    /// Those of them that have a manifest, oldest first.
+    with_manifest: Mutex<VecDeque<JobId>>,
     /// What nodes warned about when they made a result this session: said again when it comes from the cache.
     pub warned: Mutex<HashMap<graft_compile::CacheKey, Vec<String>>>,
     pub queue: Mutex<Vec<Queued>>,
@@ -232,10 +234,14 @@ impl Inner {
         let mut ended = crate::lock(&self.ended);
         ended.push_back(state.id.clone());
         let mut jobs = crate::lock(&self.jobs);
-        if let Some(old) = ended.len().checked_sub(KEEP_MANIFESTS + 1)
-            && let Some(job) = jobs.get(&ended[old])
-        {
-            *crate::lock(&job.manifest) = None;
+        if crate::lock(&state.manifest).is_some() {
+            let mut kept = crate::lock(&self.with_manifest);
+            kept.push_back(state.id.clone());
+            if kept.len() > KEEP_MANIFESTS
+                && let Some(job) = kept.pop_front().and_then(|old| jobs.get(&old))
+            {
+                *crate::lock(&job.manifest) = None;
+            }
         }
         while ended.len() > KEEP_JOBS {
             if let Some(id) = ended.pop_front() {
@@ -403,6 +409,7 @@ impl Runtime {
             assistant: Default::default(),
             jobs: Mutex::default(),
             ended: Mutex::default(),
+            with_manifest: Mutex::default(),
             warned: Mutex::default(),
             queue: Mutex::default(),
             queue_wake: Notify::new(),
@@ -563,17 +570,28 @@ impl Runtime {
     /// Queued tasks dropped; running worker tasks get `Cancel` (kill after grace); Rust tasks stop
     /// between items. Produced values stay cached.
     pub fn cancel(&self, job: &JobId) {
-        let Some(state) = crate::lock(&self.inner.jobs).get(job).cloned() else {
-            return;
+        self.cancel_all(std::slice::from_ref(job));
+    }
+
+    /// Cancels these jobs at once: none of them starts because one before it was cancelled first.
+    pub fn cancel_all(&self, jobs: &[JobId]) {
+        let states: Vec<Arc<JobState>> = {
+            let known = crate::lock(&self.inner.jobs);
+            jobs.iter().filter_map(|j| known.get(j).cloned()).collect()
         };
-        state.cancel.cancel(CancelReason::User);
-        let queued = {
-            let mut q = crate::lock(&self.inner.queue);
-            let before = q.len();
-            q.retain(|j| &j.state.id != job);
-            before != q.len()
-        };
-        if queued {
+        for state in &states {
+            state.cancel.cancel(CancelReason::User);
+        }
+        let gone: BTreeSet<&JobId> = states.iter().map(|s| &s.id).collect();
+        let mut waited = Vec::new();
+        crate::lock(&self.inner.queue).retain(|j| {
+            let stays = !gone.contains(&j.state.id);
+            if !stays {
+                waited.push(j.state.clone());
+            }
+            stays
+        });
+        for state in waited {
             crate::queue::finish_unstarted(&self.inner, &state, JobStatus::Cancelled, None);
         }
     }
