@@ -196,6 +196,15 @@ fn a_workflow_with_names_is_checked_and_exported() {
     // For scripts it is the list of problems alone, as before.
     assert_eq!(h.ok(&["validate", &graph, "--json"]), "[]");
 
+    // A run takes a name on the command line too.
+    let mut empty: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(h.0.join(&graph)).unwrap()).unwrap();
+    empty.as_object_mut().unwrap().remove("assets");
+    empty["nodes"]["hers"]["inputs"] = serde_json::json!({});
+    let empty = h.file("empty.graft", &empty.to_string());
+    let ran = h.ok(&["run", &empty, "--json", "--set", "hers:asset=mira"]);
+    assert!(ran.contains("She drives."), "{ran}");
+
     let (code, _, err) = h.graft(&["graph", "export", &graph, "no.zip"]);
     assert_eq!(code, 1);
     assert!(

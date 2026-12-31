@@ -8,8 +8,8 @@ use crate::{
 use graft_assets::{Library, Options, uses};
 use graft_registry::{FolderWatcher, ModelQuery, ModelRegistry};
 use graft_types::{
-    Asset, AssetBinding, AssetCall, AssetChange, AssetFile, AssetId, AssetLora, AssetReply, AssetUndo, AssetUse, FileState,
-    asset_names::KnownNames, docfile::canonical,
+    Asset, AssetBinding, AssetCall, AssetChange, AssetFile, AssetId, AssetLora, AssetReply,
+    AssetUndo, AssetUse, FileState, asset_names::KnownNames, docfile::canonical,
 };
 use std::{
     collections::BTreeSet,
