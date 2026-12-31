@@ -67,19 +67,17 @@ def _rules() -> None:
 
 _rules()
 
-# Text encoders Graft downloads for a family's slot: the starter files (starters.toml), pinned. A template's open slot
-# (`*` with the slot's sub-type) that no installed file fits names one of these and offers it.
+# Text encoders Graft downloads for a family's slot, pinned. A template's open slot (`*` with the slot's sub-type) that no installed
+# file fits names one of these and offers it. The licence is the language model's own, not that of the repository that packs it.
 _DOWNLOADS = (
     ("qwen3vl-8b-int8", "Qwen3-VL-8B text encoder (int8)", "qwen3vl_8b", "Comfy-Org/Qwen-Image-2.1",
      "aacf31a6d48e707f352ecba714cee0680da3479b", "text_encoders/qwen3vl_8b_int8_convrot.safetensors", 9350798360,
      "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
-     {"name": "qwen-research", "url": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE",
-      "note": "read the licence before commercial use"}),
+     {"name": "apache-2.0", "url": "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct"}),
     ("qwen3vl-4b-int8", "Qwen3-VL-4B text encoder (int8)", "qwen3vl_4b", "Comfy-Org/Krea-2",
      "588feaf955b08b9ac4723eeb751752ab045dba71", "text_encoders/qwen3vl_4b_int8_convrot.safetensors", 4858559240,
      "32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c",
-     {"name": "krea-2-community-license", "url": "https://huggingface.co/krea/Krea-2-Turbo/blob/main/LICENSE.pdf",
-      "note": "read the licence before commercial use"}),
+     {"name": "apache-2.0", "url": "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct"}),
     ("qwen3-4b", "Qwen3-4B text encoder", "qwen3_4b", "Comfy-Org/Z-Image-Turbo",
      "6fc90a3b1b653e935a0d175e260736de25b84df5", "split_files/text_encoders/qwen_3_4b.safetensors", 8044982048,
      "6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a",

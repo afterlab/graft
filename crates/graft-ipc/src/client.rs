@@ -512,6 +512,9 @@ impl EngineApi for IpcEngine {
     async fn list_declared_models(&self) -> Result<Vec<graft_core::DeclaredModelInfo>> {
         self.rpc(ApiCall::ListDeclaredModels).await
     }
+    async fn list_model_cards(&self) -> Result<Vec<graft_core::ModelCardInfo>> {
+        self.rpc(ApiCall::ListModelCards).await
+    }
     async fn download_models(
         &self,
         req: graft_core::ModelDownloadRequest,

@@ -12,7 +12,7 @@ use crate::dialog::form::{Field, Form, Problem};
 const HOSTS: [(&str, &str); 6] = [
     (
         "huggingface.co (or your mirror)",
-        "Model downloads you start: starter models, links you paste, models a plugin declares. Your Hugging Face token goes only to huggingface.co, only for gated or private models.",
+        "Model downloads you start: models a plugin declares, links you paste. Your Hugging Face token goes only to huggingface.co, only for gated or private models.",
     ),
     (
         "civitai.com",

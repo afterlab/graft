@@ -192,5 +192,6 @@ fn permissions(auth: &Auth, model_id: u64, page: &str) -> Option<LicenseInfo> {
         name: "Civitai creator permissions".into(),
         url: Some(page.to_owned()),
         note: note.join("; "),
+        ..Default::default()
     })
 }

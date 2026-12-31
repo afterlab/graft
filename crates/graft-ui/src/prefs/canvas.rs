@@ -34,6 +34,8 @@ impl PrefsWindow {
                 .dropdown(WireStyle::ALL.into_iter().map(|w| choice(w.label(), w == s.wire_style)).collect(), |this, i, cx| this.change_canvas("wire-style", cx, |s| s.wire_style = WireStyle::ALL[i]))
                 .reset(s.wire_style != default.wire_style, move |this, _, cx| this.change_canvas("wire-style", cx, |s| s.wire_style = default.wire_style)),
             self.canvas_switch("grid", "Show the grid", "Dots behind the nodes.", |s| s.show_grid, |s, on| s.show_grid = on, cx).words("dots background"),
+            self.canvas_switch("living-wires", "Living wires", "While a workflow runs, dashes show where a node gets its data from and a pulse shows where its result goes.", |s| s.living_wires, |s, on| s.living_wires = on, cx)
+                .words("animate animation motion flow connection noodle glow"),
             self.canvas_switch("snap", "Snap to the grid", "Nodes and frames land on the grid when you move them. Alt ignores it while dragging.", |s| s.snap_to_grid, |s, on| s.snap_to_grid = on, cx).words("align magnet"),
         ];
         let widgets = [

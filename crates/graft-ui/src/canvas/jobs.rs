@@ -5,9 +5,11 @@
 
 use gpui_kit::*;
 use graft_core::{EngineEvent, GraphSource};
-use graft_engine::{JobId, JobStatus, RunEvent};
+use graft_engine::{JobId, JobStatus, NodeRunState, RunEvent};
 use graft_graph::Origin;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
+use std::time::Instant;
 
 use super::agent;
 use super::runpaths;
@@ -55,6 +57,11 @@ impl JobOwners {
 
     pub fn owner(&self, job: &JobId) -> Option<u64> {
         self.owner.get(job).copied()
+    }
+
+    /// Runs of workflow `uid` the engine has not named yet.
+    pub fn claimed(&self, uid: u64) -> u32 {
+        self.claims.iter().filter(|c| c.uid == uid).count() as u32
     }
 
     /// The workflow a job runs, or ran when it ended a while ago.
@@ -269,7 +276,8 @@ impl CanvasView {
     }
 
     /// An engine run event: remembered per node, in the log of the workflow the job runs.
-    pub fn on_run_event(&mut self, event: &RunEvent, cx: &mut Context<Self>) {
+    /// `image`: the picture of a preview, made already.
+    pub fn on_run_event(&mut self, event: &RunEvent, image: Option<Arc<RenderImage>>, cx: &mut Context<Self>) {
         let Some(job) = job_of(event) else { return };
         let uid = self.run_owner(job, event);
         let pending = matches!(event, RunEvent::JobStarted { .. }).then(|| {
@@ -297,7 +305,11 @@ impl CanvasView {
         };
         let told = |log: &super::runinfo::RunLog| (log.failures().len(), log.warnings().values().map(Vec::len).sum::<usize>());
         let before = told(log);
-        log.apply(event);
+        let preview = match event {
+            RunEvent::NodePreview { node, .. } => log.preview_size(node),
+            _ => None,
+        };
+        log.take(event, image);
         if let Some(Some(pending)) = pending {
             log.queue(pending);
         }
@@ -319,9 +331,21 @@ impl CanvasView {
         if shown {
             self.hold_shown();
         }
+        if on_screen {
+            match event {
+                RunEvent::JobStarted { .. } => self.living.new_run(),
+                RunEvent::NodeState { node, state: NodeRunState::Done { .. }, .. } => self.living.finish(node, Instant::now()),
+                _ => {}
+            }
+        }
         // A failure or warning joins (or leaves) the node's issues (its title band and hover card).
         if on_screen && failed {
             self.refresh(cx);
+        }
+        if on_screen && self.only_moves(event, preview) {
+            self.stamp = self.stamp.map(|_| self.stamp_now());
+            self.live.update(cx, |_, cx| cx.notify());
+            return;
         }
         cx.notify();
     }
@@ -413,10 +437,10 @@ impl CanvasView {
     }
 
     /// The nodes of the scope on screen an agent edited a moment ago, with how visible each still is.
-    pub(super) fn agent_marks(&self) -> HashMap<u32, f32> {
+    pub(super) fn agent_marks(&self, still: bool) -> HashMap<u32, f32> {
         let graph = self.shared.graph.borrow();
         let scope = self.editor.scope();
-        graph.nodes.iter().enumerate().filter_map(|(ix, n)| self.agent.strength(scope, &n.id).map(|s| (ix as u32, s))).collect()
+        graph.nodes.iter().enumerate().filter_map(|(ix, n)| self.agent.strength(scope, &n.id, still).map(|s| (ix as u32, s))).collect()
     }
 }
 

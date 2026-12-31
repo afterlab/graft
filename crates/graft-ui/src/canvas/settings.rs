@@ -21,6 +21,9 @@ pub struct CanvasSettings {
     /// The dotted grid shows (View > Show Grid).
     #[serde(default = "shown")]
     pub show_grid: bool,
+    /// Wires show data on the move while a workflow runs (Preferences > Canvas).
+    #[serde(default = "on")]
+    pub living_wires: bool,
     /// Where the floating Run widget sits (dragged there, or View > Run Widget Position).
     #[serde(default)]
     pub run_widget: super::run_dock::RunDock,
@@ -55,7 +58,7 @@ fn on() -> bool {
 
 impl Default for CanvasSettings {
     fn default() -> Self {
-        Self { wire_style: WireStyle::default(), minimap: shown(), snap_to_grid: on(), show_grid: shown(), run_widget: Default::default(), run_widget_shown: shown(), minimap_place: corner(), controls_shown: shown(), prompt_complete: on(), preview_tabs: on() }
+        Self { wire_style: WireStyle::default(), minimap: shown(), snap_to_grid: on(), show_grid: shown(), living_wires: on(), run_widget: Default::default(), run_widget_shown: shown(), minimap_place: corner(), controls_shown: shown(), prompt_complete: on(), preview_tabs: on() }
     }
 }
 

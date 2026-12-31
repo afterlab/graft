@@ -2,7 +2,7 @@
 //! left sidebar, the right sidebar and the bottom panel. Every panel tab can be docked in any region in any order
 //! ([`Arrangement`]); a panel's home ([`PanelKind::home`]) is only where the first layout puts it.
 //! All three regions start closed; the region that holds Outputs opens by itself once, at the first output, and
-//! the one that holds the Queue at the first job or log error.
+//! the one that holds the Log at the first log error.
 //!
 //! Opening a region builds it when the layout has none, so a toggle or a Window menu item never depends
 //! on what a saved layout holds. A built region always holds the tabs the arrangement gives it, in its order.
@@ -428,31 +428,28 @@ pub fn fit(area: &mut DockArea, window: &mut Window, cx: &mut Context<DockArea>)
 }
 
 impl crate::shell::Shell {
-    /// The region of the Queue opens on it at the first job, or the region of the Log on it at the first error, when
-    /// the Queue's region has not been open yet.
+    /// The region of the Log opens on it at the first error, when the bottom panel has not been open yet. A run opens
+    /// nothing, not even when it fails or cannot start: the Run widget says so, and must not move away from the pointer.
     pub(crate) fn open_bottom_on_activity(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(seen) = self.bottom_waiting else {
             return;
         };
         let bridge = self.bridge.read(cx);
-        let jobs = bridge.board().jobs().next().is_some();
         let len = bridge.log_len();
         let error = (seen..len).any(|i| {
             bridge
                 .log_line(i)
-                .is_some_and(|l| l.severity == crate::bridge::Severity::Error)
+                .is_some_and(|l| l.severity == crate::bridge::Severity::Error && l.source != "run")
         });
         self.bottom_waiting = Some(len);
-        let panel = if jobs {
-            PanelKind::Queue
-        } else if error {
-            PanelKind::Log
-        } else {
+        let runs = bridge.board().jobs().next().is_some();
+        // What a run did wrong the widget says, with a button that shows it.
+        if !error || runs {
             return;
-        };
+        }
         self.bottom_waiting = None;
-        if !self.panel_region_open(panel, cx) {
-            self.show_panel(panel, window, cx);
+        if !self.panel_region_open(PanelKind::Log, cx) {
+            self.show_panel(PanelKind::Log, window, cx);
         }
     }
 

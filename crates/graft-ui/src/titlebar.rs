@@ -64,7 +64,6 @@ impl Shell {
             cancelled: bridge.cancelled(),
             live: self.live_jobs(cx),
             count: self.run_count(cx),
-            until: self.until.is_some(),
         }
     }
 
@@ -94,7 +93,9 @@ impl Shell {
         }
         match () {
             _ if is(&NoAction) => (false, None),
-            _ if is(&actions::CancelRun) => (self.stoppable(cx), None),
+            _ if is(&actions::CancelRun) || is(&actions::CancelAllRuns) => {
+                (self.stoppable(cx), None)
+            }
             _ if is(&actions::CancelThisRun) => (self.this_run(cx).is_some(), None),
             _ if is(&actions::CancelThisBatch) => (self.this_batch(cx).is_some(), None),
             _ if is(&actions::BringBackRuns) => (self.bridge.read(cx).cancelled() > 0, None),

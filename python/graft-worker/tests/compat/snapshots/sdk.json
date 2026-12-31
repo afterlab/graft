@@ -261,6 +261,7 @@
       "returns": "dict[str, Any]"
     },
     "category_label": {"def": {"path": "str", "label": "str"}, "returns": "None"},
+    "declare_card": {"def": {"**keys": "Any"}, "returns": "dict[str, Any]"},
     "declare_model": {"def": {"**keys": "Any"}, "returns": "dict[str, Any]"},
     "deprecated": {"def": {"old": "str", "new": "str"}, "returns": "None"},
     "is_out_of_memory": {"def": {"exc": "BaseException | None"}, "returns": "bool"},

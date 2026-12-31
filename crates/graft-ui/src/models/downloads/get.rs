@@ -1,6 +1,5 @@
-//! Get models, the end of the Models panel's list: the starter models per family that are not installed
-//! (`graft_core::sources::starters`), and install by Hugging Face repo or link, Civitai version or link,
-//! or any HTTPS link. A lookup asks the source first (name, size, source, licence, gated); clicking
+//! Get models, the end of the Models panel's list: install by Hugging Face repo or link, Civitai version or link, or any
+//! HTTPS link. A lookup asks the source first (name, size, source, licence, gated); clicking
 //! Download is the consent. Files go through Graft's downloader (`graft_core::download`) into Graft's
 //! model folder, then the registry is rescanned.
 
@@ -19,7 +18,6 @@ use graft_types::Sha256;
 use graft_types::fs_util::size_label;
 use std::{
     cell::RefCell,
-    collections::HashMap,
     rc::Rc,
     sync::{
         Arc,
@@ -56,12 +54,6 @@ pub(super) fn attach(bridge: &Entity<EngineBridge>, cx: &mut App) {
     BRIDGE.with(|b| *b.borrow_mut() = Some(bridge.clone()));
     cx.subscribe(bridge, |_, event: &BridgeEvent, cx| {
         if matches!(*event.0, EngineEvent::ModelsChanged) {
-            if let Some(view) = view() {
-                view.update(cx, |v, cx| {
-                    v.installed.borrow_mut().clear();
-                    cx.notify();
-                });
-            }
             super::needs::refresh(cx);
         }
     })
@@ -131,8 +123,6 @@ pub(crate) struct GetModels {
     folder: usize,
     lookup: Lookup,
     installs: Vec<Install>,
-    /// Starter id → every file is installed (cleared after each install and with another download folder).
-    installed: RefCell<HashMap<String, bool>>,
     /// What changing the download folder said.
     target_said: Option<(String, tk::ColorRole)>,
 }
@@ -230,7 +220,6 @@ impl GetModels {
                     },
                     |this, done, cx| {
                         this.target_said = done.err().map(|e| (e, tk::ColorRole::Error));
-                        this.installed.borrow_mut().clear();
                         cx.notify();
                     },
                 );
@@ -260,38 +249,6 @@ impl GetModels {
             self.query = query.to_owned();
             cx.notify();
         }
-    }
-
-    /// The starters on offer: not installed, and matching the search.
-    pub(in crate::models) fn offers(&self, cx: &App) -> Vec<&'static sources::starters::Starter> {
-        sources::starters()
-            .iter()
-            .filter(|s| {
-                let text = format!("{} {} {}", s.title, s.family, s.description).to_lowercase();
-                self.query.split_whitespace().all(|w| text.contains(w))
-            })
-            .filter(|s| !self.starter_installed(&s.id, cx))
-            .collect()
-    }
-
-    fn starter_installed(&self, id: &str, cx: &App) -> bool {
-        if let Some(v) = self.installed.borrow().get(id) {
-            return *v;
-        }
-        let Some(engine) = engine(cx) else {
-            return false;
-        };
-        let Some(s) = sources::starters().iter().find(|s| s.id == id) else {
-            return false;
-        };
-        let dir = engine.download_folder();
-        let models = engine.models();
-        let model = s.resolved(&NetworkSettings::default());
-        let all = model.files.iter().all(|f| {
-            installer::in_place(f, &dir) || installer::installed_anywhere(&models, f).is_some()
-        });
-        self.installed.borrow_mut().insert(id.to_owned(), all);
-        all
     }
 
     fn lookup_text(&mut self, cx: &mut Context<Self>) {
@@ -519,7 +476,6 @@ impl GetModels {
                     p.state = DownloadState::Done;
                     p.done_bytes = p.total_bytes;
                 }
-                self.installed.borrow_mut().clear();
             }
             Msg::Done(Err(e)) => {
                 item.failed = true;
@@ -575,67 +531,6 @@ impl GetModels {
         ));
         self.input = Some(state.clone());
         state
-    }
-
-    fn render_starters(&self, cx: &mut Context<Self>) -> Div {
-        let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::S));
-        for (ix, s) in self.offers(cx).into_iter().enumerate() {
-            let key = format!("starter:{}", s.id);
-            let busy = self
-                .installs
-                .iter()
-                .any(|i| i.model.key == key && !i.item.finished && !i.item.failed);
-            let licence = s
-                .license
-                .as_ref()
-                .map(|l| l.name.clone())
-                .unwrap_or_default();
-            let label = if busy { "Downloading" } else { "Download" };
-            let button =
-                text_button(("starter-get", ix), label, false, !busy).on_click(cx.listener(
-                    move |this, _, _, cx| this.start(s.resolved(&NetworkSettings::load()), cx),
-                ));
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::px_space(tk::Space::S))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(theme::px_space(tk::Space::Xxs))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .type_role(tk::TypeRole::Ui)
-                                    .child(s.title.clone()),
-                            )
-                            .child(
-                                div()
-                                    .type_role(tk::TypeRole::UiSmall)
-                                    .text_color(theme::color(tk::ColorRole::Muted))
-                                    .child(format!(
-                                        "{} · {} file{} · {licence}",
-                                        size_label(s.total_bytes()),
-                                        s.files.len(),
-                                        if s.files.len() == 1 { "" } else { "s" }
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .type_role(tk::TypeRole::UiSmall)
-                                    .text_color(theme::color(tk::ColorRole::Faint))
-                                    .child(s.description.clone()),
-                            ),
-                    )
-                    .child(div().flex_none().child(button)),
-            );
-        }
-        list
     }
 
     fn render_found(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -785,8 +680,7 @@ impl Render for GetModels {
             .gap(theme::px_space(tk::Space::M))
             .px(crate::rows::inset())
             .pb(theme::px_space(tk::Space::M))
-            .children(target)
-            .child(self.render_starters(cx));
+            .children(target);
         // A search looks for names; the link field is not one of them.
         if !self.query.trim().is_empty() {
             return body;

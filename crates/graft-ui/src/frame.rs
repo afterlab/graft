@@ -847,7 +847,13 @@ impl TabGroupRenderer for RegionFrame {
                         move_panel(&shell, &keys, drag.0, to, false, window, cx);
                     })
             })
-            .child(panel.cached(StyleRefinement::default().absolute().size_full()))
+            .child(match region {
+                Some(_) => panel
+                    .cached(StyleRefinement::default().absolute().size_full())
+                    .into_any_element(),
+                // The workspace keeps its own parts: a frame of what moves on the canvas must not draw all of it.
+                None => div().absolute().size_full().child(panel).into_any_element(),
+            })
             .into_any_element()
     }
 }

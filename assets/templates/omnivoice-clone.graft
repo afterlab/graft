@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000d03",
   "meta": {
     "title": "OmniVoice clone a voice",
-    "description": "Kokoro speaks a 7 second reference line; OmniVoice (600+ languages, 24 kHz) speaks a new line in that voice. Replace the reference with your own clip (LoadAudioClip) and type what it says in reference_text, word for word; the language can be left empty or named. Non-commercial use only: the OmniVoice weights are CC-BY-NC.",
+    "description": "OmniVoice (600+ languages, 24 kHz) speaks a new line in the voice of a short reference clip. Pick your own clip in the Reference voice node and type what it says in reference_text, word for word; the language can be left empty or named. Non-commercial use only: the OmniVoice weights are CC-BY-NC.",
     "tags": [
       "omnivoice",
       "audio",
@@ -22,30 +22,13 @@
   },
   "nodes": {
     "n_ref": {
-      "type": "graft.tts@1.0/KokoroSpeak",
-      "title": "Reference voice (Kokoro)",
+      "type": "graft.media@1.0/LoadAudioClip",
+      "title": "Reference voice",
       "inputs": {
-        "model": {
+        "file": {
           "value": {
-            "name": "*",
-            "kind": "tts",
-            "arch": "kokoro",
-            "folder": true
+            "path": "input/speech-two-lines.flac"
           }
-        },
-        "text_front_end": {
-          "value": {
-            "name": "*",
-            "kind": "g2p_model",
-            "arch": "spacy_en",
-            "folder": true
-          }
-        },
-        "text": {
-          "value": "The quick brown fox jumps over the lazy dog while the morning light spreads slowly across the quiet valley."
-        },
-        "voice": {
-          "value": "am_michael"
         }
       }
     },
@@ -71,7 +54,7 @@
           "from": "n_ref:audio"
         },
         "reference_text": {
-          "value": "The quick brown fox jumps over the lazy dog while the morning light spreads slowly across the quiet valley."
+          "value": "Graft turns a sentence into speech.\nA second line is read as a separate piece, with a short pause between them."
         },
         "steps": {
           "value": 32

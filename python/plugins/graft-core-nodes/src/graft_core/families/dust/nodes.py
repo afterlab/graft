@@ -24,7 +24,7 @@ g.category_label(CATEGORY, TITLE)
 # Sandflow/dust-research-v1-comfyui: Dust in ComfyUI's single-file form (the language model at model.language_model.*, the vision
 # tower at model.visual.*, lm_head), checksums in its SHA256SUMS. The 9B int8 file is the templates'; the others are offered by name.
 _REPO, _REVISION = "Sandflow/dust-research-v1-comfyui", "661eb1441408f8989e78e9b1c923aac6bd4bf538"
-_LICENSE = {"name": "cc-by-nc-4.0", "url": "https://huggingface.co/Sandflow/dust-research-v1-9b", "note": "non-commercial use only"}
+_LICENSE = {"name": "cc-by-nc-4.0", "url": "https://huggingface.co/Sandflow/dust-research-v1-9b"}
 _FILES = (
     ("dust-9b-int8", "Dust 9B (int8)", "dust-research-v1-9b_int8_convrot.safetensors", 9471072260,
      "19e74e3a53727f9990b9862d5996d6324ab6c84fcbd64ba7fa56a681ac5ba9cd", "the default; 12 GB of card memory or more"),

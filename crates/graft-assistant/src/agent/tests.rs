@@ -1173,7 +1173,7 @@ async fn another_chat_can_be_shown_while_an_answer_goes_on_in_its_own() {
         text: "word ".repeat(12),
         ..slow(add("kept"))
     };
-    let app = app("switch", vec![first_step, Step::say("Done.")]).await;
+    let app = app("other-chat", vec![first_step, Step::say("Done.")]).await;
     let first = app.talk();
     first.send("Add one".into());
     until(&first, "writing", |s| s.state == State::Writing).await;

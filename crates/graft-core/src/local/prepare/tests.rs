@@ -1,5 +1,8 @@
 //! Preparing a workflow from the question to "ready", with a file server on this PC and files of a few bytes.
 
+#[path = "cards_tests.rs"]
+mod cards;
+
 use super::*;
 use crate::{
     Config, DocId, DocSource, EngineApi, EngineEvent, GraphSource, PrepareAction, PrepareFileState,
@@ -1012,7 +1015,7 @@ async fn every_shipped_workflow_gets_a_whole_list() {
         assert!(plan.plugins.is_empty(), "{}: {:?}", t.name, plan.plugins);
     }
     assert!(rows > 250, "{rows} rows in {} workflows", templates.len());
-    assert_eq!(unknown.len(), 4, "{unknown:#?}");
+    assert_eq!(unknown.len(), 3, "{unknown:#?}");
     // Pictures, clips and sounds are the user's own.
     let own = |p: &String| p.ends_with(": nothing is chosen for file yet.");
     let other: Vec<&String> = problems.iter().filter(|p| !own(p)).collect();

@@ -1,0 +1,106 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "b73a92d3-c77f-50bc-ad02-1d667e855850",
+  "meta": {
+    "title": "Describe a picture (Qwen3-VL 8B)",
+    "description": "Qwen3-VL 8B writes what is in a picture, and the text is saved as a file. Pick your own picture, and ask something else in the prompt if you like.",
+    "tags": [
+      "qwen3-vl",
+      "describe",
+      "caption",
+      "text",
+      "starter"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.1/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/fox.jpg"
+          }
+        }
+      }
+    },
+    "n_llm": {
+      "type": "graft.core@1.1/LoadLLM",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_8b"
+          }
+        }
+      }
+    },
+    "n_describe": {
+      "type": "graft.core@1.0/Describe",
+      "inputs": {
+        "llm": {
+          "from": "n_llm:llm"
+        },
+        "images": {
+          "from": "n_load:image"
+        },
+        "prompt": {
+          "value": "Describe this image."
+        },
+        "preset": {
+          "value": "generic_caption"
+        },
+        "greedy": {
+          "value": true
+        }
+      }
+    },
+    "n_text": {
+      "type": "graft.core@1.0/SaveText",
+      "inputs": {
+        "texts": {
+          "from": "n_describe:texts"
+        },
+        "filename_prefix": {
+          "value": "description"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_llm": {
+          "pos": [
+            0,
+            425
+          ]
+        },
+        "n_describe": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_text": {
+          "pos": [
+            750,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

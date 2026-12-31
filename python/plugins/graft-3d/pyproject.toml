@@ -33,7 +33,7 @@ title = "Graft 3D"
 license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Every `nodes` module under graft_3d declares nodes, so a new model folder (bake, hunyuan3d, ...) needs no edit here.
-modules = ["graft_3d.**.nodes"]
+modules = ["graft_3d.**.nodes", "graft_3d.cards"]
 # Shares the core pack's environment group; the nodes use the core pack's loading, attention and saving helpers.
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }

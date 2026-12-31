@@ -26,13 +26,12 @@ pub fn install(cx: &mut App) {
     cx.set_menus(menus(&[], RunState::default()));
 }
 
-/// What the Run menu shows: jobs the Run button started that are queued or running, the Run count of the
-/// workflow on screen, and whether Run Until Cancelled is going.
+/// What the Run menu shows: jobs the Run button started that are queued or running, and the Run count of the
+/// workflow on screen.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RunState {
     pub live: usize,
     pub count: u32,
-    pub until: bool,
     /// Every job that waits or goes, whoever queued it, and those of them in the batch that goes now.
     pub all: usize,
     pub batch: usize,
@@ -45,7 +44,6 @@ impl Default for RunState {
         Self {
             live: 0,
             count: 1,
-            until: false,
             all: 0,
             batch: 0,
             cancelled: 0,
@@ -247,9 +245,10 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Run Until Cancelled", RunUntilCancelled),
                 item("Run to Selected", RunToSelected),
                 sep(),
+                item("Stop", CancelRun),
                 item("Cancel This Run", CancelThisRun),
                 MenuItem::action(counted("Cancel Batch", run.batch), CancelThisBatch),
-                MenuItem::action(counted("Cancel All Runs", run.all), CancelRun),
+                MenuItem::action(counted("Cancel All Runs", run.all), CancelAllRuns),
                 MenuItem::action(bring_back, BringBackRuns),
                 sep(),
                 item("Run Count…", FocusRunCount),

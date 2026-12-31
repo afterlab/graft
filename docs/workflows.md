@@ -180,9 +180,9 @@ Preferences > Keyboard Shortcuts changes them and gives keys to the other tab co
 
 The Run widget floats in the canvas (bottom centre at first; drag it to any edge or corner the minimap does not hold,
 or pick a place in View > Run Widget Position; View > Run Widget hides it). Left to right it holds the Run button
-(Stop while its runs go), minus, the Run count, plus, and a three-dots button for the Run menu. The Run count is a
-number field, 1 to 9999: type one and press Enter, press minus or plus (hold to repeat), scroll over it or use the Up
-and Down keys (Run > Run Count… puts the keyboard in it). Run and Ctrl+Enter queue
+(Add while its runs go), minus, the Run count, plus, and a three-dots button for the Run menu. The Run count is a
+number field, 1 to 9999: click it and type or pick one from its list, press plus for twice as many or minus for half (hold to
+repeat), scroll over it or use the Up and Down keys (Run > Run Count… puts the keyboard in it). Run and Ctrl+Enter queue
 that many runs at once, each with its own seeds by the same rule as `--count`. Each workflow keeps its own
 count, saved in the file with the view (`layout.root.run_count`). Run > Run Until Cancelled (also in the
 widget's menu) queues one run, then the next whenever the last one finishes, for an overnight batch; it
@@ -190,12 +190,15 @@ stops at Stop or when a run fails. The Queue shows a batch as one row ("portrait
 command line or an agent's `count` too), the status bar reads "Run 3 of 10", and every run saves its own outputs, each
 with its manifest and seed, in Outputs.
 
-While runs go, the play button becomes Stop (a red square). There are three ways to cancel, each named for what it stops:
+While runs go, the part of the widget beyond its row has Stop, also Run > Stop (Ctrl+.). Four things stop runs, each named for what
+it stops:
 
+- **Stop** is for the workflow on screen. It ends the only run at once; with more to come it asks whether to stop this run and go
+  on with the next, or all that are left ([the Run widget](window.md#run-widget)).
 - **Cancel Run** (in the Queue; Run > Cancel This Run) stops one run. The rest of its batch goes on.
 - **Cancel Batch** (in the Queue and in the Run menu) stops the runs of that batch and nothing else.
-- **Cancel All Runs** (Stop, Ctrl+.) stops everything that waits or goes, in every tab and also what an agent or the command
-  line queued.
+- **Cancel All Runs** (in the Run menu; Ctrl+. too when the workflow on screen has no runs) stops everything that waits or goes, in
+  every tab and also what an agent or the command line queued.
 
 A running job stops mid-node (between sampler steps, upscale tiles or VAE decode tiles, within about a second). A node that does
 not stop within 5 seconds has its worker stopped and restarted. **Bring Back** (in the Queue, the status bar and the Run menu)

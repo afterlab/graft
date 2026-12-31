@@ -1,5 +1,5 @@
-//! `EngineBridge`: the one place engine events enter the UI. A foreground task drains the engine's
-//! async-channel and applies each event to this entity on the UI thread; views observe the entity
+//! `EngineBridge`: the one place engine events enter the UI. A foreground task takes them in batches
+//! (`feed`), one per frame at most, and applies them to this entity on the UI thread; views observe the entity
 //! (for counters and the log) or subscribe to [`BridgeEvent`] for the raw events.
 //!
 //! The bridge never calls the engine on the render path. Commands go out through the engine handle,
@@ -72,8 +72,9 @@ pub fn set_log_file(file: Arc<LogFile>) {
 }
 
 /// Re-emitted so any view can react without owning a second channel.
+/// With it comes the picture of a preview, made already.
 #[derive(Clone, Debug)]
-pub struct BridgeEvent(pub Arc<EngineEvent>);
+pub struct BridgeEvent(pub Arc<EngineEvent>, pub Option<Arc<RenderImage>>);
 
 pub struct EngineBridge {
     engine: Option<Arc<LocalEngine>>,
@@ -94,9 +95,18 @@ pub struct EngineBridge {
     connected: bool,
     /// Declared model downloads asked for from this app, with their progress.
     downloads: crate::models::DownloadBoard,
+    /// Lines for the log file while a batch of events is taken in: they are written in one go.
+    unwritten: Option<String>,
     _task: Task<()>,
     _memory_poll: Task<()>,
 }
+
+/// The engine's events are taken in once in this time at most, so a burst of them is one update of the window. (A test takes them as they come: its clock stands still.)
+const PACE: std::time::Duration = if cfg!(test) {
+    std::time::Duration::ZERO
+} else {
+    graft_tokens::timing::EVENT_PACE
+};
 
 const MEMORY_POLL: std::time::Duration = graft_tokens::timing::MEMORY_POLL;
 
@@ -113,12 +123,16 @@ impl EngineBridge {
         let connected = events.is_some();
         let task = match events {
             Some(rx) => cx.spawn(async move |this, cx| {
-                while let Ok(event) = rx.recv().await {
+                let batches = crate::feed::batches(rx, cx.background_executor());
+                while let Ok(batch) = batches.recv().await {
                     if this
-                        .update(cx, |bridge, cx| bridge.ingest(event, cx))
+                        .update(cx, |bridge, cx| bridge.ingest_batch(batch, cx))
                         .is_err()
                     {
                         break;
+                    }
+                    if !PACE.is_zero() {
+                        cx.background_executor().timer(PACE).await;
                     }
                 }
                 this.update(cx, |bridge, cx| {
@@ -164,6 +178,7 @@ impl EngineBridge {
             storage: None,
             connected,
             downloads: Default::default(),
+            unwritten: None,
             _task: task,
             _memory_poll: memory_poll,
         };
@@ -332,6 +347,14 @@ impl EngineBridge {
         cx.notify();
     }
 
+    /// A run ended by itself before the engine could stop it: it was not cancelled, so it does not come back.
+    fn not_cancelled(&mut self, job: &JobId) {
+        for press in &mut self.cancelled {
+            press.runs.retain(|r| r.job != *job);
+        }
+        self.cancelled.retain(|press| !press.runs.is_empty());
+    }
+
     /// How many runs Bring Back would queue again: those the last press cancelled.
     pub fn cancelled(&self) -> usize {
         self.cancelled.last().map_or(0, |c| c.runs.len())
@@ -483,12 +506,34 @@ impl EngineBridge {
                 "{stamp} UTC {:?} {}: {}\n",
                 line.severity, line.source, line.message
             );
-            let _ = file.append(text.as_bytes());
+            match &mut self.unwritten {
+                Some(lines) => lines.push_str(&text),
+                None => {
+                    let _ = file.append(text.as_bytes());
+                }
+            }
         }
         self.log.push_back(line);
     }
 
-    fn ingest(&mut self, event: EngineEvent, cx: &mut Context<Self>) {
+    /// Everything the engine said since the last frame, in one update of the window.
+    fn ingest_batch(&mut self, batch: Vec<crate::feed::Arrived>, cx: &mut Context<Self>) {
+        self.unwritten = Some(String::new());
+        for crate::feed::Arrived { event, image } in batch {
+            self.ingest(event, image, cx);
+        }
+        let lines = self.unwritten.take().unwrap_or_default();
+        if let Some(file) = LOG_FILE.get().filter(|_| !lines.is_empty()) {
+            let _ = file.append(lines.as_bytes());
+        }
+    }
+
+    fn ingest(
+        &mut self,
+        event: EngineEvent,
+        image: Option<Arc<RenderImage>>,
+        cx: &mut Context<Self>,
+    ) {
         self.events_seen += 1;
         match &event {
             EngineEvent::Run { run } => {
@@ -558,7 +603,7 @@ impl EngineBridge {
             EngineEvent::Storage { state, .. } => self.storage = Some(state.clone()),
             EngineEvent::SelectionChanged { .. } => {}
         }
-        cx.emit(BridgeEvent(Arc::new(event)));
+        cx.emit(BridgeEvent(Arc::new(event), image));
         cx.notify();
     }
 
@@ -584,6 +629,11 @@ impl EngineBridge {
 
     fn ingest_run(&mut self, run: &RunEvent) {
         self.board.apply(run);
+        if let RunEvent::JobFinished { job, status, .. } = run
+            && *status != graft_engine::JobStatus::Cancelled
+        {
+            self.not_cancelled(job);
+        }
         match run {
             RunEvent::JobFinished {
                 job,
@@ -648,6 +698,28 @@ mod tests {
     use super::*;
     use core::prelude::v1::test;
     use gpui_kit::TestAppContext;
+
+    #[gpui_kit::test]
+    fn a_run_that_ended_before_it_was_stopped_does_not_come_back(cx: &mut TestAppContext) {
+        use graft_engine::JobStatus::{Cancelled, Failed, Succeeded};
+        let bridge = cx.new(|cx| EngineBridge::new(None, None, cx));
+        bridge.update(cx, |b, cx| {
+            let job = |n: usize| JobId(format!("j{n}"));
+            b.remember_cancelled((0..4).map(|n| (job(n), None)).collect(), cx);
+            for (n, status) in [Failed, Succeeded, Cancelled, Cancelled]
+                .into_iter()
+                .enumerate()
+            {
+                b.ingest_run(&RunEvent::JobFinished {
+                    job: job(n),
+                    status,
+                    outputs: Vec::new(),
+                    error: None,
+                });
+            }
+            assert_eq!(b.cancelled(), 2);
+        });
+    }
 
     #[gpui_kit::test]
     fn an_error_stays_in_the_log_and_names_its_run(cx: &mut TestAppContext) {

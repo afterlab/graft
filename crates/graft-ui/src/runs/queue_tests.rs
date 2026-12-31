@@ -369,14 +369,14 @@ fn press(s: &mut Stage, id: impl Into<String>) {
 
 #[gpui_kit::test]
 fn cancel_on_a_run_names_that_run_and_the_batch_is_another_button(cx: &mut TestAppContext) {
-    use crate::actions::{CancelBatch, CancelJobs, CancelRun};
+    use crate::actions::{CancelAllRuns, CancelBatch, CancelJobs};
     let mut s = open(cx, 1200.0);
     batch(&mut s, 12, &[JobStatus::Succeeded]);
     s.start("b2");
     let (one, all, every) = (
         asked::<CancelJobs>(&mut s),
         asked::<CancelBatch>(&mut s),
-        asked::<CancelRun>(&mut s),
+        asked::<CancelAllRuns>(&mut s),
     );
     press(&mut s, "cancel-b2");
     assert_eq!(

@@ -568,6 +568,9 @@ impl EngineApi for StubEngine {
     async fn list_declared_models(&self) -> Result<Vec<DeclaredModelInfo>> {
         Ok(Vec::new())
     }
+    async fn list_model_cards(&self) -> Result<Vec<graft_core::ModelCardInfo>> {
+        Ok(Vec::new())
+    }
     async fn download_models(&self, _req: ModelDownloadRequest) -> Result<ModelDownloadReport> {
         Err(unsupported("download_models"))
     }

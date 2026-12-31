@@ -3,13 +3,16 @@
 //! what the queue came to when it runs dry. Fed by the
 //! bridge from `RunEvent`; read by the Queue panel and the status bar.
 
-use graft_engine::{ErrorSummary, JobId, JobStatus, NodeRunState, OutputKind, RunEvent};
+use graft_engine::{ErrorSummary, JobBatch, JobId, JobStatus, NodeRunState, OutputKind, RunEvent};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Instant;
 
 /// Jobs kept; older finished ones drop off the end of the list. Queued and running jobs always stay.
 const KEEP_JOBS: usize = 40;
+
+/// Finished runs it takes before the time left is said: the first one also loads the models.
+const TIMED_RUNS: u32 = 2;
 
 /// How much of a text a job made is kept to show.
 const TEXT_SHOWN: usize = 400;
@@ -55,7 +58,23 @@ pub struct BatchTag {
     pub total: Option<u32>,
 }
 
+/// Runs that are counted together: those of a batch, or one that is of none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Part {
+    Batch(u64),
+    One(JobId),
+}
+
 impl BatchTag {
+    /// The batch an event of the engine names.
+    pub fn of(batch: &JobBatch) -> Self {
+        BatchTag {
+            id: engine_batch_id(&batch.first),
+            index: batch.index,
+            total: Some(batch.total),
+        }
+    }
+
     /// "3 of 10", or "run 3" for Run Until Cancelled.
     pub fn progress(&self) -> String {
         match self.total {
@@ -343,6 +362,8 @@ pub struct RunBoard {
     ended: VecDeque<u64>,
     /// The batches of this session, oldest first.
     batches: Vec<BatchState>,
+    /// The runs of no batch that ended.
+    alone: HashMap<JobId, BatchState>,
     drained: Drained,
     /// Jobs that were cancelled and came back before they had ended: their end is not one of the batch's.
     returned: HashSet<JobId>,
@@ -402,22 +423,77 @@ impl RunBoard {
         &mut self.batches[at]
     }
 
+    fn part(&self, part: &Part) -> Option<&BatchState> {
+        match part {
+            Part::Batch(id) => self.batch(*id),
+            Part::One(job) => self.alone.get(job),
+        }
+    }
+
+    /// The number of a run among these.
+    pub fn number(&self, parts: &[Part], job: &JobId) -> Option<u32> {
+        let tag = self.job(job)?.batch;
+        let mut before = 0;
+        for part in parts {
+            match (part, tag) {
+                (Part::Batch(id), Some(tag)) if tag.id == *id => return Some(before + tag.index),
+                (Part::One(id), _) if id == job => return Some(before + 1),
+                (Part::Batch(id), _) => before += self.batch(*id)?.total?,
+                (Part::One(_), _) => before += 1,
+            }
+        }
+        None
+    }
+
     /// Where a batch stands, while runs of it wait or go.
     pub fn progress(&self, id: u64) -> Option<Progress> {
-        let batch = self.batch(id)?;
-        let of = |j: &&JobRun| j.batch.is_some_and(|b| b.id == id);
+        Some(self.together(&[Part::Batch(id)])).filter(|p| p.running + p.waiting > 0)
+    }
+
+    /// Where these runs stand together.
+    pub fn together(&self, parts: &[Part]) -> Progress {
+        let of = |j: &&JobRun| {
+            parts.iter().any(|p| match p {
+                Part::Batch(id) => j.batch.is_some_and(|b| b.id == *id),
+                Part::One(id) => j.id == *id,
+            })
+        };
+        let mut batch = BatchState::new(BatchTag {
+            id: 0,
+            index: 1,
+            total: Some(0),
+        });
+        for part in parts {
+            let runs = self.part(part);
+            let total = match (part, runs) {
+                (Part::One(_), _) => Some(1),
+                (_, Some(b)) => b.total,
+                (_, None) => Some(0),
+            };
+            batch.total = batch.total.zip(total).map(|(a, b)| a + b);
+            let Some(runs) = runs else { continue };
+            if batch.title.is_empty() {
+                batch.title.clone_from(&runs.title);
+            }
+            batch.tally.ok += runs.tally.ok;
+            batch.tally.failed += runs.tally.failed;
+            batch.tally.cancelled += runs.tally.cancelled;
+            batch.ran_ms += runs.ran_ms;
+            batch.started = batch.started.into_iter().chain(runs.started).min();
+            batch.ended = batch.ended.max(runs.ended);
+        }
         let (mut waiting, mut running) = (0, Vec::new());
         let mut stopping = true;
-        for job in self.live_jobs().filter(of) {
+        // One that came back while it still stops is counted under its new id.
+        let live = (self.live_jobs().filter(of)).filter(|j| !self.returned.contains(&j.id));
+        for job in live {
             stopping &= job.stopping;
             match job.status {
                 JobStatus::Running => running.push(job.elapsed_ms().unwrap_or(0)),
                 _ => waiting += 1,
             }
         }
-        if running.is_empty() && waiting == 0 {
-            return None;
-        }
+        stopping &= !running.is_empty() || waiting > 0;
         let timed = u64::from(batch.tally.ok + batch.tally.failed);
         let first = self.live_jobs().filter(of).filter_map(|j| j.started).min();
         let started = batch.started.into_iter().chain(first).min();
@@ -435,19 +511,22 @@ impl RunBoard {
                 waiting,
             )),
         };
-        let left = (timed > 0 && batch.total.is_some() && !stopping)
+        let left = (timed >= u64::from(TIMED_RUNS) && batch.total.is_some() && !stopping)
             .then(left)
             .flatten();
-        Some(Progress {
-            title: batch.title.clone(),
+        // Of runs that are all over, the time they took.
+        let until = (batch.ended.filter(|_| running.is_empty() && waiting == 0))
+            .unwrap_or_else(Instant::now);
+        Progress {
+            title: batch.title,
             total: batch.total,
             tally: batch.tally,
-            elapsed_ms: started.map(|s| s.elapsed().as_millis() as u64),
+            elapsed_ms: started.map(|s| until.saturating_duration_since(s).as_millis() as u64),
             left_ms: left,
             running: running.len(),
             waiting,
             stopping,
-        })
+        }
     }
 
     /// What the queue came to, once: when nothing waits or runs any more. None for a queue that was only cancelled.
@@ -540,6 +619,7 @@ impl RunBoard {
             self.title_batch(Some(tag), &job.title);
             // A quick run ended before its batch was known.
             if !job.live() {
+                self.alone.remove(id);
                 self.batch_mut(tag).count(&job);
             }
         }
@@ -603,11 +683,7 @@ impl RunBoard {
             RunEvent::JobQueued { job, batch } => {
                 let j = self.job_mut(job);
                 if let (None, Some(b)) = (j.batch, batch) {
-                    j.batch = Some(BatchTag {
-                        id: engine_batch_id(&b.first),
-                        index: b.index,
-                        total: Some(b.total),
-                    });
+                    j.batch = Some(BatchTag::of(b));
                     let (tag, title) = (j.batch, j.title.clone());
                     if let Some(tag) = tag {
                         self.batch_mut(tag);
@@ -679,8 +755,17 @@ impl RunBoard {
                         let known = of.map(|b| b.title.clone()).filter(|_| j.title.is_empty());
                         self.drained.name(known.as_deref().unwrap_or_default());
                         self.drained.add(&j);
-                        if let Some(tag) = j.batch {
-                            self.batch_mut(tag).count(&j);
+                        match j.batch {
+                            Some(tag) => self.batch_mut(tag).count(&j),
+                            None => {
+                                let mut one = BatchState::new(BatchTag {
+                                    id: 0,
+                                    index: 1,
+                                    total: Some(1),
+                                });
+                                one.count(&j);
+                                self.alone.insert(job.clone(), one);
+                            }
                         }
                     }
                 }

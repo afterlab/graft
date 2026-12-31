@@ -36,9 +36,9 @@ Any Whisper folder in the transformers layout (with `config.json`, `model.safete
 
 ## Templates and examples
 
-- Template `whisper-subtitles` and example `python/plugins/graft-tts/examples/whisper-subtitles.graft`: Kokoro speaks two lines
-  as sample speech, Whisper transcribes them with word timestamps, the cues are saved as SRT next to the FLAC. Wire your own
-  audio (Audio from file) into the Whisper node instead of Kokoro's.
+- Template `whisper-subtitles` and example `python/plugins/graft-tts/examples/whisper-subtitles.graft`: two lines
+  of sample speech (from `examples/input/speech-two-lines.flac` in the template, spoken by Kokoro in the example), transcribed
+  with word timestamps; the cues are saved as SRT. Pick your own audio, or wire it into the Whisper node.
 
 ## Limits
 

@@ -10,7 +10,7 @@ use graft_tokens::activity::ActivityPhase;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{collections::HashMap, path::PathBuf, rc::Rc, sync::Arc};
 
-/// Preview images made, and images the canvas dropped from the GPU atlas (`Window::drop_image`), over
+/// Preview images kept in a run log, and images the canvas dropped from the GPU atlas (`Window::drop_image`), over
 /// the life of the process: their difference is what the atlas holds for previews (`--probe` prints it).
 static CREATED: AtomicU64 = AtomicU64::new(0);
 static DROPPED: AtomicU64 = AtomicU64::new(0);
@@ -142,6 +142,11 @@ impl RunLog {
     #[cfg(feature = "dev")]
     pub fn previews_alive(&self) -> usize {
         self.previews.len()
+    }
+
+    /// The size of the preview node `path` shows.
+    pub fn preview_size(&self, path: &str) -> Option<(u32, u32)> {
+        self.previews.get(path).map(|p| (p.width, p.height))
     }
 
     /// What the first of `paths` that streamed something has streamed.
@@ -319,7 +324,13 @@ impl RunLog {
         best.map(|(_, s)| if matches!(s, NodeRunState::Done { .. }) { NodeRunState::Done { ms: spent } } else { s })
     }
 
+    #[cfg(test)]
     pub fn apply(&mut self, event: &RunEvent) {
+        self.take(event, None);
+    }
+
+    /// Remembers what `event` says. `image` is its picture when it is made already (`feed` does, off the UI thread).
+    pub fn take(&mut self, event: &RunEvent, image: Option<Arc<RenderImage>>) {
         self.generation += 1;
         match event {
             RunEvent::JobStarted { .. } => self.new_run(),
@@ -362,7 +373,8 @@ impl RunLog {
                 self.active = Some(node.clone());
             }
             RunEvent::NodePreview { node, step, width, height, rgb, .. } => {
-                if let Some(image) = render_rgb(*width, *height, rgb) {
+                if let Some(image) = image.or_else(|| render_rgb(*width, *height, rgb)) {
+                    CREATED.fetch_add(1, Ordering::Relaxed);
                     let old = self.previews.insert(node.clone(), Preview { image, width: *width, height: *height, step: *step });
                     self.retired.extend(old.map(|p| p.image));
                 }
@@ -371,7 +383,8 @@ impl RunLog {
             RunEvent::NodeAudio { job, node, sample_rate, channels, pcm, .. } => self.add_audio(job, node, *sample_rate, *channels, pcm),
             RunEvent::NodeText { job, node, port, text } => self.add_text(job, node, port, text),
             RunEvent::NodeImage { job, node, index, width, height, rgb, .. } => {
-                if let Some(image) = render_rgb(*width, *height, rgb) {
+                if let Some(image) = image.or_else(|| render_rgb(*width, *height, rgb)) {
+                    CREATED.fetch_add(1, Ordering::Relaxed);
                     self.add_picture(job, node, *index, image, (*width, *height));
                 }
             }
@@ -437,7 +450,7 @@ impl RunLog {
 }
 
 /// RGB8 to a GPUI image (BGRA in memory); `None` when the buffer does not match its size.
-fn render_rgb(width: u32, height: u32, rgb: &[u8]) -> Option<Arc<RenderImage>> {
+pub fn render_rgb(width: u32, height: u32, rgb: &[u8]) -> Option<Arc<RenderImage>> {
     if width == 0 || height == 0 || rgb.len() != width as usize * height as usize * 3 {
         return None;
     }
@@ -446,7 +459,6 @@ fn render_rgb(width: u32, height: u32, rgb: &[u8]) -> Option<Arc<RenderImage>> {
         bgra.extend_from_slice(&[p[2], p[1], p[0], u8::MAX]);
     }
     let image = RgbaImage::from_raw(width, height, bgra)?;
-    CREATED.fetch_add(1, Ordering::Relaxed);
     Some(Arc::new(RenderImage::new(vec![Frame::new(image)])))
 }
 

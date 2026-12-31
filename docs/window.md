@@ -35,6 +35,9 @@ each of those widths); Window > Reset Layout brings the first layout back.
 - A model wired into a Sampler gives it the steps, CFG, sampler and scheduler that fit that model (Z-Image Turbo 9 steps at CFG 1, SDXL 28 at CFG 6),
   in the same undo step; a value you typed stays. Right-click the Sampler and choose Use the Model's Settings to have them over your own values too.
 - F fits the view to the graph. The minimap and the zoom controls can sit in any corner (View menu).
+- While a workflow runs, the running node glows and dashes run along the wires that feed it, from the outputs its data comes from. When a
+  node finishes, a pulse travels along its wires to the nodes that read the result; a node served from the cache sends none. Preferences >
+  Canvas > Living wires turns this off. With `GRAFT_REDUCED_MOTION=1` set, nothing moves: the wires in use only show dashes that stand still.
 - Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph.
 - Sound has its own views inside nodes: a waveform that plays while a run is still making it, the stems of a separation node with
   solo, mute and gain on each (Apply adds the mix as nodes), a lyrics editor and a music caption form, and an ABC score you edit as text
@@ -42,9 +45,27 @@ each of those widths); Window > Reset Layout brings the first layout back.
 
 ## Run widget
 
-The Run widget floats on the canvas: Run, the number of runs, and a menu with more ways to run. Type any number from 1 to 9999
-to queue that many runs, each with its own seeds. While a run goes, Run becomes Stop, which cancels every run, like Ctrl+.; Esc never does. Drag the widget to another edge, or hide it
-in the View menu. Ctrl+Enter runs and Ctrl+. stops, wherever the widget is.
+The Run widget floats on the canvas. Its row starts work and nothing else: **Run**, how many runs, and a menu with more ways to
+run. Above the row (below it at the top edge, beside it at the left and right edges) a second part opens when there is something to
+say, and holds everything that stops.
+
+- **How many.** Plus doubles the number (1, 2, 4, 8 up to 9999) and minus halves it; hold one to go on. The wheel, or Up and Down in
+  the field, go by 1, with Shift by 10. A click on the number selects it, so you can type another, and opens a list: 1, 4, 10, 50, 100,
+  the last other number you used, and **Until stopped**. A number over 9999 is not used, and the widget says so. Every run has its own seeds.
+- **Adding.** While runs go, Run reads **Add**: it is in the same place and queues that many more. A double click counts as one press.
+- **While runs go** it says which run it is, how long the rest takes (after two finished runs; click the time for how long it took so
+  far), how many failed, and the node at work with its step. The bar is that of the whole batch, or of the run when there is only one.
+- **Stopping.** One run stops at once. With more to come, Stop asks first: **This run** stops the current one and goes on with the
+  next, **All 256 left** ends them all; Esc, the cross or 6 seconds without an answer close the question. Then it reads "Stopping" until
+  the runs have really ended.
+- **Paused.** When the disk is short of room nothing new starts, and it says so with the free space and how many runs wait.
+- **Afterwards** it says how many are done and how long they took, until the next edit or run. Failures stay until you press **Show**,
+  which opens the Queue, or close them.
+- **When the workflow cannot run** Run is grey, and **Show** (or a click on Run) selects the node and opens what fixes it.
+
+Drag the widget to another edge or corner, or hide it in the View menu. Ctrl+Enter is Run and Ctrl+. is Stop, wherever the widget is; with
+the question open, Left, Right and Enter answer it. Tab and the arrow keys reach every button. Esc never stops
+a run. It counts the same runs as the Queue and the status bar; runs you bring back go on where they were stopped.
 
 ## Workflows and Templates
 
@@ -132,7 +153,7 @@ Keys, after a click in Outputs:
 ## Models
 
 One list with one search: what the open workflow still needs, what is downloading, what is loaded now, what is installed, and
-what you can download: starter models, or a model by its link. Click a model for its details. "Loaded now" also gives memory
+what you can download: the models Graft knows, or a model by its link. Click a model for its details. "Loaded now" also gives memory
 back: it unloads one model or all of them. [Models](models.md) says which models work.
 
 A node without its file says in its field what it needs. Its list offers the download when Graft knows where the file is:
@@ -176,7 +197,7 @@ again says so and has the button for it.
 |---|---|
 | General | The folders for workflows, outputs, data and wildcards, what happens when a run finishes, update checks |
 | Appearance | The size of text and controls, high contrast |
-| Canvas | Wires and grid, the Run widget and the minimap, prompts and tabs |
+| Canvas | Wires, the grid and living wires, the Run widget and the minimap, prompts and tabs |
 | Models | Model folders, the download folder, the Hugging Face token and the Civitai key |
 | Performance | Attention, compiling, step previews |
 | Python and Media | Python setup and its environments, the logs, ffmpeg |

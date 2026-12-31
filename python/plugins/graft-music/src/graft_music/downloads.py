@@ -5,15 +5,13 @@ fit every card in several. Of those that fit an input Graft offers the largest o
 
 import graft as g
 
-# Licence: name, page (empty: the page of the files) and what it leaves out.
+# Licence: name, page (empty: the page of the files) and a note, where there is more to say than its sentence in graft.licences.
 _MIT = ("mit", "", "")
 _APACHE = ("apache-2.0", "https://www.apache.org/licenses/LICENSE-2.0", "")
-_ACEFLASH = ("ace-music-v1-flash-community-license", "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE",
-             "a product has to name and link ACE Music; a written licence for a music service or above 500,000 USD yearly revenue")
-_YUE = ("cc-by-nc-4.0", "https://creativecommons.org/licenses/by-nc/4.0/", "non-commercial use only")
-_MUSIC3 = ("minimax-music3-community-license", "https://huggingface.co/MiniMaxAI/MiniMax-Music3",
-           "a commercial product has to show the name MiniMax-Music3; permission needed above 20 million USD yearly revenue")
-_STABLEAUDIO = ("stable-audio-community", "https://huggingface.co/Comfy-Org/stable-audio-3", "read the licence before commercial use")
+_ACEFLASH = ("ace-music-v1-flash-community-license", "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE", "")
+_YUE = ("cc-by-nc-4.0", "https://creativecommons.org/licenses/by-nc/4.0/", "")
+_MUSIC3 = ("minimax-music3-community-license", "https://huggingface.co/MiniMaxAI/MiniMax-Music3", "")
+_STABLEAUDIO = ("stable-audio-community", "https://huggingface.co/Comfy-Org/stable-audio-3", "")
 
 # A repository at a commit, with (id, title, kind, arch, file, size, sha256) of each file and what else its declaration says.
 _FILES = (

@@ -287,6 +287,13 @@ impl QueuePanel {
         self.history.summary()
     }
 
+    /// What the queue came to was seen: the status bar says it no longer.
+    pub(crate) fn summary_seen(&mut self, cx: &mut Context<Self>) {
+        if self.history.summary_seen().is_some() {
+            cx.notify();
+        }
+    }
+
     /// The summary in the status bar was clicked: the run it is about shows, a failed one first.
     pub(crate) fn open_summary(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = self.history.summary_seen().and_then(|s| s.show) {
@@ -590,7 +597,7 @@ pub(crate) fn progress_words(now: &Progress) -> Vec<String> {
         words.push(format!("{} cancelled", now.tally.cancelled));
     }
     words.extend(now.elapsed_ms.map(|ms| format!("{} so far", span(ms))));
-    words.extend(now.left_ms.map(|ms| format!("~{} left", span(ms))));
+    words.extend(now.left_ms.map(crate::run_widget::left));
     words
 }
 

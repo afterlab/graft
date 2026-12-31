@@ -216,6 +216,9 @@ impl EngineApi for SwitchEngine {
     async fn list_declared_models(&self) -> Result<Vec<graft_core::DeclaredModelInfo>> {
         self.engine().list_declared_models().await
     }
+    async fn list_model_cards(&self) -> Result<Vec<graft_core::ModelCardInfo>> {
+        self.engine().list_model_cards().await
+    }
     async fn download_models(
         &self,
         req: graft_core::ModelDownloadRequest,

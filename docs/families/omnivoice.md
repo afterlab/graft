@@ -55,8 +55,8 @@ Runs offline.
 
 ## Templates and examples
 
-- Template `omnivoice-clone`: Kokoro speaks a 7 s reference line; OmniVoice speaks a new line in that voice (laughter included). Replace the reference with
-  your own clip and its transcript.
+- Template `omnivoice-clone`: a 7.5 s clip is the reference (`examples/input/speech-two-lines.flac`); OmniVoice speaks a new line in that voice (laughter included).
+  Replace the reference with your own clip and its transcript.
 - Example `python/plugins/graft-tts/examples/omnivoice-languages.graft`: one sentence in English, Chinese, Standard Arabic and Hindi, in a voice designed from
   `female, young adult`.
 

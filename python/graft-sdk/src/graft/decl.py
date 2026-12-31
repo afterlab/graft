@@ -411,7 +411,7 @@ def declarations() -> list[Declaration]:
 
 # Plugin-level declarations a module makes at import, next to its nodes (python-sdk.md, "Declarations in code"): the
 # manifest builder merges them with the [tool.graft] tables of pyproject.toml, for the plugin whose modules made them.
-_PLUGIN_DECLS: dict[str, list[tuple[str, Any]]] = {"archs": [], "model_rules": [], "models": [], "category_labels": []}
+_PLUGIN_DECLS: dict[str, list[tuple[str, Any]]] = {"archs": [], "model_rules": [], "models": [], "cards": [], "category_labels": []}
 
 
 def _caller_module(depth: int = 2) -> str:
@@ -468,6 +468,11 @@ def model_rule(kind: str, *, tensors: list[dict[str, Any]] | None = None, arch: 
 def declare_model(**keys: Any) -> dict[str, Any]:
     """Declare a model Graft downloads for the user (the keys of `[[tool.graft.models]]`, `graft.model_decl`)."""
     return _record("models", dict(keys))
+
+
+def declare_card(**keys: Any) -> dict[str, Any]:
+    """Declare a card of the model library (the keys of `[[tool.graft.cards]]`, `graft.card_decl`)."""
+    return _record("cards", dict(keys))
 
 
 def category_label(path: str, label: str) -> None:

@@ -637,14 +637,16 @@ fn what_shows_a_panel_follows_it_to_its_region(cx: &mut TestAppContext) {
     );
     let (shell, events, cx) = wide(&dir, cx);
     assert_eq!(regions(&shell, cx), [false; 3]);
-    // The first output opens the region Outputs is in, and its job the region the Queue is in.
+    // The first output opens the region Outputs is in; its job opens nothing (the Run widget tells how it goes).
     events
         .try_send(super::layout_tests::output())
         .expect("sent");
     cx.run_until_parked();
     draw(cx);
-    assert_eq!(regions(&shell, cx), [true, true, false]);
+    assert_eq!(regions(&shell, cx), [true, false, false]);
     assert_eq!(shown(&shell, Left, cx), Some(Outputs));
+    show(&shell, Queue, cx);
+    assert_eq!(regions(&shell, cx), [true, true, false]);
     assert_eq!(shown(&shell, Right, cx), Some(Queue));
     shell.update_in(cx, |s, window, cx| s.toggle(Right, window, cx));
     // A Window menu item's shortcut.

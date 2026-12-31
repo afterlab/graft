@@ -193,6 +193,10 @@ impl Shell {
             .map_or_else(|| running.node.clone(), |t| t.to_string());
         let tag = board.job(&running.job).and_then(|j| j.batch);
         let batch = tag.and_then(|tag| Some((tag, board.progress(tag.id)?)));
+        let doing = match board.job(&running.job).is_some_and(|j| j.stopping) {
+            true => "Stopping…".to_owned(),
+            false => runs::running_text(&running, &title),
+        };
         let segment = match batch {
             // "Run 124 of 300 · 2 failed · Sampler · step 12/28", the bar and the time left of the whole batch.
             Some((tag, now)) => {
@@ -204,16 +208,16 @@ impl Shell {
                     0 => String::new(),
                     n => format!(" · {n} failed"),
                 };
-                let text = format!("{run}{failed} · {}", runs::running_text(&running, &title));
+                let text = format!("{run}{failed} · {}", doing);
                 runs::RunSegment {
                     text,
                     fraction: now.total.map(|_| now.fraction()),
-                    left: now.left_ms.map(|ms| format!("~{} left", span(ms))),
+                    left: now.left_ms.map(crate::run_widget::left),
                     queued: board.waiting().saturating_sub(now.waiting),
                 }
             }
             None => runs::RunSegment {
-                text: runs::running_text(&running, &title),
+                text: doing,
                 fraction: Some(match running.total {
                     0 => 0.0,
                     total => running.step as f32 / total as f32,

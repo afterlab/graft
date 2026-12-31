@@ -39,7 +39,7 @@ Code or Codex you already have. Ask it to install what a workflow needs, and it 
 
 | In the box | |
 |---|---|
-| **150 templates** | ready workflows, grouped by 55 model families; with the examples there are 348 |
+| **154 templates** | ready workflows, grouped by 55 model families; with the examples there are 352 |
 | **[558 nodes](docs/nodes.md)** in 17 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
 | **[32 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
 | **[34 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
@@ -251,7 +251,7 @@ comes from your package manager. Graft keeps itself up to date.
 ## Your first picture
 
 1. **Set up Python.** Graft shows what it will download and how large it is. Choose **Set up**. This happens once.
-2. **Get a model.** Open **Models** on the right and download a starter model, or add the folder your models are in. Stable Diffusion 1.5 is the
+2. **Get a model.** Open **Models** on the right and download one, or add the folder your models are in. Stable Diffusion 1.5 is the
    smallest (2.1 GB).
 3. **Open a template.** Open **Templates** on the left and pick one for your model, such as "SD 1.5 text to image".
 4. **Press Run**, or Ctrl+Enter. The picture appears in its node and in **Outputs**: about

@@ -11,6 +11,7 @@ use graft_tokens::activity::{self as act, ActivityPhase};
 use graft_tokens::{self as tk, ColorRole, Rgba, Size};
 
 use super::geometry as geo;
+use super::layers::Scene;
 use super::model::CanvasNode;
 use super::viewport::{Lod, Viewport};
 use crate::theme;
@@ -23,6 +24,18 @@ pub struct Marks {
     pub phase: Option<ActivityPhase>,
     /// How visible the mark of an agent's edit still is (1 fresh, 0 gone).
     pub agent: Option<f32>,
+}
+
+impl Marks {
+    /// The marks of card `ix` as every layer sees them.
+    pub fn of(node: &CanvasNode, ix: u32, scene: &Scene, hovered: Option<u32>, agent: Option<f32>) -> Self {
+        Self {
+            hovered: hovered == Some(ix),
+            selected: scene.decor.selection.nodes.contains(&ix),
+            phase: scene.activity.nodes.get(&ix).map(|v| v.phase).or(node.failed().then_some(ActivityPhase::Failed)),
+            agent,
+        }
+    }
 }
 
 /// One line around a card: its width, how much of it lies outside the card's edge (device px), its colour.
