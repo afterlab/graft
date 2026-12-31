@@ -12,6 +12,7 @@ mod approvals;
 mod canvas;
 mod frame;
 mod general;
+mod index;
 pub(crate) mod keymap;
 mod keys;
 mod media;
@@ -29,6 +30,7 @@ mod tests;
 pub(crate) mod variables;
 mod window;
 
+pub(crate) use index::SETTINGS;
 pub(crate) use window::Open;
 
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -63,7 +65,7 @@ pub enum Page {
 }
 
 impl Page {
-    const LIST: [Page; 12] = [
+    pub(crate) const LIST: [Page; 12] = [
         Page::General,
         Page::Appearance,
         Page::Canvas,
@@ -294,6 +296,18 @@ impl PrefsWindow {
         self.follow.scroll.set_offset(Point::default());
         self.list_scroll.scroll_to_item(Page::LIST.iter().position(|p| *p == self.page).unwrap_or(0));
         cx.notify();
+    }
+
+    /// Shows one setting: the page it is on, narrowed to it by the search.
+    pub(crate) fn show_setting(&mut self, page: Page, title: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_page(page, window, cx);
+        self.search.update(cx, |s, cx| s.set_value(title.to_owned(), window, cx));
+    }
+
+    /// The page, and what the search says.
+    #[cfg(test)]
+    pub(crate) fn shows(&self, cx: &App) -> (Page, String) {
+        (self.page, self.search.read(cx).value().to_string())
     }
 
     fn sections(&self, page: Page, cx: &Context<Self>) -> Vec<Section> {

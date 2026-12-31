@@ -62,6 +62,8 @@ actions!(
         // The switcher (most recently used first), and back and forward through the workflows visited.
         SwitchWorkflow,
         SwitchWorkflowBack,
+        // Help > Find an Action…: the list of everything Graft can do, and of its settings.
+        FindAction,
         WorkflowBack,
         WorkflowForward,
         PinWorkflow,
@@ -294,6 +296,13 @@ pub struct Shortcut {
     action: fn() -> Box<dyn Action>,
 }
 
+impl Shortcut {
+    /// Whether it is the row of this action.
+    pub fn is(&self, action: &dyn Action) -> bool {
+        (self.action)().partial_eq(action)
+    }
+}
+
 macro_rules! shortcut {
     ($keys:literal, $ctx:expr, $label:literal, $action:expr) => {
         Shortcut { keys: $keys, context: $ctx, label: $label, action: || Box::new($action) }
@@ -356,6 +365,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-shift-i", Some(ctx::SHELL), "Import a workflow", ImportWorkflow),
     shortcut!("secondary-shift-e", Some(ctx::SHELL), "Export workflow", ExportWorkflow),
     shortcut!("secondary-alt-i", Some(ctx::CANVAS), "Interface and recipe", EditInterface),
+    shortcut!("secondary-k", Some(ctx::SHELL), "Find an action or a setting", FindAction),
     shortcut!("secondary-shift-n", Some(ctx::SHELL), "Start page", ShowStart),
     shortcut!("secondary-,", Some(ctx::SHELL), "Preferences", ShowPreferences { page: crate::prefs::Page::General }),
     shortcut!("secondary-shift-a", Some(ctx::SHELL), "Approvals", ShowPreferences { page: crate::prefs::Page::Approvals }),
@@ -456,7 +466,7 @@ pub fn keys_text(keys: &str) -> String {
 
 /// The first shortcut bound to `action`, as a menu shows it.
 pub fn action_shortcut(action: &dyn Action) -> Option<String> {
-    SHORTCUTS.iter().filter(|s| (s.action)().partial_eq(action)).map(crate::prefs::keymap::effective).find(|k| !k.is_empty()).map(|k| keys_text(&k))
+    SHORTCUTS.iter().filter(|s| s.is(action)).map(crate::prefs::keymap::effective).find(|k| !k.is_empty()).map(|k| keys_text(&k))
 }
 
 /// Build the key bindings, one per [`SHORTCUTS`] row (`secondary` resolves against the host OS).

@@ -609,6 +609,8 @@ pub mod dock {
     pub const SWITCHER_WIDTH: f32 = 420.0;
     /// The space kept above and below the workflow switcher.
     pub const SWITCHER_TOP: f32 = 112.0;
+    /// How far under the top of the window Find an Action opens.
+    pub const FINDER_TOP: f32 = 72.0;
     /// The interface and recipe dialog.
     pub const DIALOG_WIDTH: f32 = 560.0;
     /// While a panel tab is dragged, a closed region shows a drop place this deep at its edge of the window.

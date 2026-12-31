@@ -327,6 +327,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
         menu(
             "Help",
             vec![
+                item("Find an Action…", FindAction),
                 item("Keyboard Shortcuts…", ShowPreferences { page: Page::Keys }),
                 item("Documentation", OpenDocumentation),
                 item(

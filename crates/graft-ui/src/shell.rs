@@ -30,6 +30,9 @@ use std::sync::Arc;
 mod batch_tests;
 #[cfg(test)]
 mod dock_tests;
+mod find_action;
+#[cfg(test)]
+mod find_tests;
 #[cfg(test)]
 mod focus_tests;
 #[cfg(test)]
@@ -71,6 +74,8 @@ pub struct Shell {
     tabs: tabs::TabKeeper,
     /// The workflow switcher, while open.
     switcher: Option<tabs::Switcher>,
+    /// Find an Action, while open.
+    finder: Option<Entity<crate::pick_list::PickList>>,
     pub(crate) breakpoint: Breakpoint,
     save_generation: u64,
     pub(crate) focus: FocusHandle,
@@ -303,6 +308,7 @@ impl Shell {
         let mut shell = Self {
             tabs: tabs::TabKeeper::new(store.path()),
             switcher: None,
+            finder: None,
             bridge,
             area,
             panels,
@@ -760,6 +766,7 @@ impl Shell {
             || self.fields_editor.is_some()
             || self.publish_ask.is_some()
             || self.switcher.is_some()
+            || self.finder.is_some()
             || self.setup.read(cx).is_open()
     }
 
@@ -935,6 +942,7 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ToggleRightSidebar, w, cx| {
                 this.toggle(DockPlacement::Right, w, cx)
             }))
+            .on_action(cx.listener(|this, _: &actions::FindAction, w, cx| this.find_action(w, cx)))
             .on_action(
                 cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)),
             )
@@ -942,6 +950,7 @@ impl Render for Shell {
                 // The workflow switcher and the unsaved-changes question first, then the memory card, the loader picker, the Plugins
                 // window, the interface dialog, else the About box.
                 if this.close_switcher(window, cx)
+                    || this.close_finder(window, cx)
                     || this.unsaved_cancel(window, cx)
                     || this.publish_cancel(window, cx)
                     || this.close_fields_editor(window, cx)
@@ -1190,6 +1199,7 @@ impl Render for Shell {
             .child(self.setup.clone())
             .child(self.approvals.clone())
             .children(self.switcher_list(cx))
+            .children(self.finder.clone())
             .children(self.unsaved_dialog(window, cx))
             .children(self.fields_editor.clone())
             .children(self.publish_dialog(window, cx))

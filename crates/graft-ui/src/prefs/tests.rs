@@ -496,3 +496,20 @@ fn the_bar_names_all_that_waits_for_a_restart(cx: &mut TestAppContext) {
     t.show(Page::General);
     assert!(t.cx.debug_bounds("prefs-restart").is_some());
 }
+
+/// Find an Action offers every setting that is always there, and none that is not.
+#[gpui_kit::test]
+fn every_setting_is_in_the_index(cx: &mut TestAppContext) {
+    let dir = Dir::new("index");
+    let (view, cx) = prefs(&dir.0, None, Layers::default(), cx);
+    // Rows for what the user has, and the page of the shortcuts: found through their page.
+    let own = |page: Page, id: &str| page == Page::Keys || ["variables", "var-", "folder-", "env-", "remembered", "old-env"].iter().any(|p| id.starts_with(p));
+    let rows: Vec<(Page, String)> = view.update(cx, |p, cx| {
+        let on = |page: Page| p.sections(page, cx).into_iter().filter(|s| s.title != super::network::HOSTS_TITLE).flat_map(|s| s.rows).filter(move |r| !own(page, &r.id)).map(move |r| (page, r.title.to_string()));
+        Page::LIST.into_iter().flat_map(on).collect()
+    });
+    let listed = |page: Page, title: &str| super::SETTINGS.iter().any(|(p, t, _)| (*p, *t) == (page, title));
+    let missing: Vec<_> = rows.iter().filter(|(p, t)| !listed(*p, t)).collect();
+    let gone: Vec<_> = super::SETTINGS.iter().filter(|(p, t, _)| !rows.iter().any(|(page, title)| (page, title.as_str()) == (p, *t))).collect();
+    assert!(missing.is_empty() && gone.is_empty(), "not listed: {missing:#?}\nlisted but not there: {gone:#?}");
+}
