@@ -55,11 +55,15 @@ pub(crate) async fn outputs_reply(
 ) -> ToolResult {
     let records = c.engine.outputs(job.clone()).await?;
     let max_side = max_side.clamp(16, 2048);
+    let kept = crate::shown::withheld(c, &records).await;
     let mut listing = Vec::with_capacity(records.len());
     let mut images: Vec<String> = Vec::new();
-    for rec in &records {
+    for (i, rec) in records.iter().enumerate() {
         let mut entry = Output::from(rec);
-        if rec.removed {
+        if let Some(why) = kept.get(&i) {
+            entry.text = None;
+            entry.thumbnail = Some(format!("not shown: {why}"));
+        } else if rec.removed {
             entry.thumbnail = Some(format!(
                 "{}; run the workflow again to make it",
                 graft_core::NO_LONGER_KEPT

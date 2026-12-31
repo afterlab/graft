@@ -134,7 +134,8 @@ async fn now(talk: &Talk, id: &str, access: &Access) -> String {
         _ => None,
     });
     let problems = api.validate(GraphSource::Doc { doc: doc.clone() }).await;
-    let Diagnostics(problems) = problems.unwrap_or_default();
+    let Diagnostics(mut problems) = problems.unwrap_or_default();
+    graft_mcp::names::problems(access, &mut problems);
     let named = with_turn(talk, id, |t| t.draft.nodes.clone()).unwrap_or_default();
     let card = talk.shared.pc().await.card.map(|c| {
         let gb = (c.total as f64 / f64::from(1 << 30)).round();
@@ -172,7 +173,7 @@ async fn now(talk: &Talk, id: &str, access: &Access) -> String {
         let _ = write!(out, "\n{}", about.trim_start());
     }
     match access.leaves() {
-        true => graft_mcp::assets::without_paths(&out),
+        true => graft_mcp::assets::without_places(api, access, &out).await,
         false => out,
     }
 }

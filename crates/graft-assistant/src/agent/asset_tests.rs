@@ -113,7 +113,7 @@ async fn it_finds_an_asset_by_what_it_is() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_name_in_a_message_is_read_as_in_a_prompt_and_goes_into_one() {
-    let op = json!({"op": "add_node", "id": "words", "type": "String", "inputs": {"value": {"value": "@mira in the rain"}}});
+    let op = json!({"op": "add_node", "id": "words", "type": "String", "inputs": {"value": {"value": "@mira in the rain with @mirra"}}});
     let steps = vec![
         Step::call("edit_graph", json!({"ops": [op]})),
         Step::say("Done."),
@@ -121,7 +121,14 @@ async fn a_name_in_a_message_is_read_as_in_a_prompt_and_goes_into_one() {
     let app = app("use", steps).await;
     person(&app, "mira", "a woman with a green raincoat").await;
     let talk = app.talk();
-    ask(&talk, "Put @Mira into the rain, and @mirra too").await;
+    let s = ask(&talk, "Put @Mira into the rain, and @mirra too").await;
+    // The answer of the edit says how the names were read.
+    let said = &tools(&s)[0].result;
+    assert!(
+        said.contains("@mira is the asset; no node that saves or shows something uses it yet.")
+            && said.contains("@mirra is no asset and stays text; the closest is @mira."),
+        "{said}"
+    );
     let asked = app.fake.asked();
     let first = asked[0].params["messages"][1]["text"].as_str().unwrap();
     let line = "@mira, character, text (story), tags \"film\": \"a woman with a green raincoat\"";
@@ -133,6 +140,7 @@ async fn a_name_in_a_message_is_read_as_in_a_prompt_and_goes_into_one() {
     );
     let (_, graph) = app.engine.get_graph(app.doc.clone()).await.unwrap();
     assert!(graph.to_json_pretty().contains("@mira in the rain"));
+    assert_eq!(graph.assets.keys().collect::<Vec<_>>(), ["mira"]);
 }
 
 /// Makes a text, runs it and keeps what came out.

@@ -386,7 +386,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "export_workflow",
-            "Write a document and every input file it names as a portable bundle: a .zip file or a new folder (path). Refused, naming the files, when an input file is missing. Returns the bundle path and the files stored.",
+            "Write a document and every input file it names as a portable bundle: a .zip file or a new folder (path). The files of assets stay out (the user can export with them). Refused, naming the files, when an input file is missing. Returns the bundle path and the files stored.",
             object(
                 json!({"doc": {"type": "string", "description": DOC}, "path": {"type": "string", "description": "A .zip file to write, or a folder that does not exist yet."}, "vendor_plugins": {"type": "boolean", "default": false, "description": "Also carry the source of every git plugin the workflow uses, so it opens and installs offline."}}),
                 &["path"],

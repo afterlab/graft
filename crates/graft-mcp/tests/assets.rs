@@ -103,6 +103,10 @@ impl Client {
         client
     }
 
+    async fn doc(&self) -> graft_core::DocId {
+        self.engine.list_documents().await.unwrap().remove(0).doc
+    }
+
     async fn send(&mut self, message: Value) {
         let line = format!("{message}\n");
         self.write.write_all(line.as_bytes()).await.unwrap();
@@ -525,6 +529,131 @@ async fn a_workflow_keeps_the_rest_of_its_assets_to_itself() {
     assert!(c.questions().is_empty());
     c.never(&["raincoat", "CALLED", "north", mira.id.as_str()]);
     never_secret(&c);
+}
+
+/// What a name became is said by the edit, by the check, and in the workflow that comes back; nothing of it is asked, and
+/// nothing is said of the text the model gets.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edit_says_what_a_name_became() {
+    let mut c = Client::connect("became", true).await;
+    let mira = c.mira().await;
+    let doc = DocSource::Json {
+        graph: GraphDoc::new("film"),
+    };
+    c.engine.open_document(doc).await.unwrap();
+    let add = |id: &str, text: &str| json!({"op": "add_node", "id": id, "type": "graft.core@1.0/TextEncodeQwenImageEdit", "inputs": {"text": {"value": text}}});
+    let args = json!({"ops": [add("prompt", "@Mira walks, @mirra too")]});
+    let edited = c.ok("edit_graph", args).await;
+    let edited: Value = serde_json::from_str(&edited).unwrap();
+    assert_eq!(
+        edited["assets"],
+        json!([
+            "@mira is the asset; no node that saves or shows something uses it yet",
+            "@mirra stays text in this workflow"
+        ])
+    );
+    let checked = c.ok("validate_graph", json!({})).await;
+    let checked: Value = serde_json::from_str(&checked).unwrap();
+    assert_eq!(checked["assets"], json!([edited["assets"][0]]));
+
+    // What it got can be sent back whole: the entry finds its asset again.
+    let got: Value = serde_json::from_str(&c.ok("get_graph", json!({})).await).unwrap();
+    assert!(got["graph"]["assets"]["mira"].get("id").is_none());
+    let mut graph = got["graph"].clone();
+    graph.as_object_mut().unwrap().remove("named_wires");
+    let again = c.ok("validate_graph", json!({"graph": graph})).await;
+    let again: Value = serde_json::from_str(&again).unwrap();
+    assert_eq!(again["assets"], checked["assets"]);
+    graph["assets"] = json!({"zoe": {"version": 1, "kind": "picture", "files": []}});
+    let no = c.no("validate_graph", json!({"graph": graph})).await;
+    assert!(no.contains("@zoe is an asset of another workflow"), "{no}");
+
+    let first = c.doc().await;
+    // In a prompt that runs: what the model gets for it, never the words themselves.
+    let opened = c
+        .ok("open_template", json!({"name": "qwen-image-edit"}))
+        .await;
+    let doc = serde_json::from_str::<Value>(&opened).unwrap()["doc"].clone();
+    let set = json!({"op": "set_input", "to": "n_pos:text", "value": "@mira waves"});
+    let edited = c.ok("edit_graph", json!({"doc": doc, "ops": [set]})).await;
+    let edited: Value = serde_json::from_str(&edited).unwrap();
+    let said = edited["assets"][0].as_str().unwrap();
+    assert!(said.starts_with("@mira in n_pos: Picture 2"), "{said}");
+
+    // An older version by its name alone: the workflow knows the name, so nothing is asked.
+    let bind = json!({"op": "bind_asset", "name": "mira", "version": 1});
+    c.ok("edit_graph", json!({"doc": first, "ops": [bind]}))
+        .await;
+    let (_, graph) = c.engine.get_graph(first).await.unwrap();
+    assert_eq!(
+        (&graph.assets["mira"].id, graph.assets["mira"].version),
+        (&mira.id, 1)
+    );
+    assert!(c.questions().is_empty());
+    c.never(&["raincoat", "FIRST_VERSION", "north", mira.id.as_str()]);
+    never_secret(&c);
+}
+
+/// A node that hands an asset on is no way around the question.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_that_is_an_asset_is_asked_about() {
+    for yes in [false, true] {
+        let mut c = Client::connect(&format!("handed-{yes}"), true).await;
+        c.mira().await;
+        let doc = DocSource::Json {
+            graph: GraphDoc::new("film"),
+        };
+        c.engine.open_document(doc).await.unwrap();
+        let ops = json!([
+            {"op": "add_node", "id": "hers", "type": "graft.std@1.0/Asset", "inputs": {"asset": {"value": "mira"}}},
+            {"op": "add_node", "id": "show", "type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": "hers:text"}}},
+            {"op": "add_node", "id": "words", "type": "graft.std@1.0/String", "inputs": {"value": {"value": "my own words"}}},
+            {"op": "add_node", "id": "mine", "type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": "words:value"}}},
+        ]);
+        c.ok("edit_graph", json!({"ops": ops})).await;
+        c.yes(yes);
+        let ran = c.ok("run", json!({"wait": true})).await;
+        assert!(ran.contains("my own words"), "{ran}");
+        let job: Value = serde_json::from_str(&ran).unwrap();
+        let got = json!({"job_id": job["job_ids"][0]});
+        let status = c.ok("job_status", got.clone()).await;
+        let outputs = c.ok("get_outputs", got).await;
+        let asked = c.questions();
+        assert!(
+            matches!(&asked[0].kind, ApprovalKind::AssetRead { name: Some(n), files, .. } if n == "mira" && files == &["story"]),
+            "{asked:?}"
+        );
+        for text in [&ran, &status, &outputs] {
+            assert_eq!(text.contains("She only drives at night."), yes, "{text}");
+            let kept = "not shown: it shows @mira (story), and the user did not allow that";
+            assert_eq!(text.contains(kept), !yes, "{text}");
+        }
+        // After a yes no other question; a no counts for the answer it was given to.
+        assert_eq!(asked.len(), if yes { 1 } else { 3 });
+        if !yes {
+            c.never(&["drives at night"]);
+        }
+    }
+}
+
+/// An agent's export has names and fingerprints of the assets, never their files.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_exports_without_the_files_of_assets() {
+    let mut c = Client::connect("bundle", true).await;
+    c.mira().await;
+    let doc = DocSource::Json {
+        graph: GraphDoc::new("film"),
+    };
+    c.engine.open_document(doc).await.unwrap();
+    let ops = json!([{"op": "add_node", "type": "graft.std@1.0/Asset", "inputs": {"asset": {"value": "mira"}}}]);
+    c.ok("edit_graph", json!({"ops": ops})).await;
+    let out = c.dir.join("bundle");
+    let told = c.ok("export_workflow", json!({"path": out})).await;
+    let told: Value = serde_json::from_str(&told).unwrap();
+    assert_eq!(told["files"].as_array().unwrap().len(), 1, "{told}");
+    let written = std::fs::read_to_string(out.join("workflow.graft")).unwrap();
+    assert!(written.contains("mira") && !written.contains("raincoat"));
+    c.never(&["raincoat", "Private shoot", "diary_of_june"]);
 }
 
 /// A linked file stays where the user has it, so its place is known to the library and to nobody else.

@@ -1236,3 +1236,44 @@ async fn a_program_makes_an_asset_and_asks_before_it_deletes_it() {
         }
     }
 }
+
+/// A node that hands an asset on is no way around the question, and what a name became is said without its words.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_that_is_an_asset_needs_the_same_yes() {
+    for agent in Agent::ALL {
+        let app = app("handed", agent).await;
+        let assets = shelf(&app).await;
+        let talk = app.talk();
+        let ops = r#"{"op": "add_node", "id": "hers", "type": "Asset", "inputs": {"asset": {"value": "mira"}}}, {"op": "add_node", "id": "show", "type": "PreviewText", "inputs": {"text": {"from": "hers:text"}}}"#;
+        let build = format!(r#"tool edit_graph {{"ops": [{ops}]}}"#);
+        talk.send(format!("{build}\ntool run {{}}").as_str().into());
+        let kind = answer(&talk, false, true).await;
+        assert_eq!(asks_for(&kind), (Some("mira"), Some(agent.company())));
+        let s = ended(&talk).await;
+        let used = tools(&s);
+        assert!(
+            used[0].result.contains("@mira in hers: LABEL_story"),
+            "{}",
+            used[0].result
+        );
+        assert!(
+            used[1].result.contains("not shown: it shows @mira"),
+            "{}",
+            used[1].result
+        );
+        app.never(
+            &["STORY", "raincoat", "TAG_film", "zoltan", "SAILOR"],
+            "it was refused",
+        );
+
+        talk.send("tool run {}".into());
+        answer(&talk, true, false).await;
+        let s = ended(&talk).await;
+        assert!(tools(&s)[0].result.contains("STORY of mira"));
+        app.never(
+            &["raincoat", "TAG_film", "zoltan", "SAILOR"],
+            "only the text was allowed",
+        );
+        app.never_at_all(&assets);
+    }
+}

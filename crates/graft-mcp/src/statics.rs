@@ -2,7 +2,9 @@
 
 use crate::{
     args::{self, parse},
+    assets,
     call::Call,
+    names,
     reply::{Reply, ToolResult, bad_args, type_key},
     results::*,
 };
@@ -277,9 +279,11 @@ pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::EditGraph = parse("edit_graph", a)?;
     let doc = c.doc(a.doc).await?;
     let mut ops = Vec::with_capacity(a.ops.len());
-    for (i, v) in a.ops.into_iter().enumerate() {
+    for (i, v) in a.ops.iter().enumerate() {
+        let mut op = normalize_op(v.clone());
+        assets::fill_bind(c, &mut op).await?;
         ops.push(
-            serde_json::from_value::<EditOp>(normalize_op(v))
+            serde_json::from_value::<EditOp>(op)
                 .map_err(|e| bad_args("edit_graph", format!("ops[{i}]: {e}")))?,
         );
     }
@@ -288,11 +292,11 @@ pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
         label: a.label,
         coalesce: c.turn.clone(),
     };
-    let applied = c
-        .engine
-        .edit_graph(doc.clone(), tx, a.base_revision, c.origin())
-        .await?;
+    let edited = (c.engine).edit_graph(doc.clone(), tx, a.base_revision, c.origin());
+    let mut applied = edited.await?;
+    names::problems(c.assets, &mut applied.diagnostics);
     Ok(Reply::json(&Edited {
+        assets: names::after_edit(c, &doc, &a.ops).await,
         doc,
         revision: applied.revision,
         id_map: applied.id_map,
@@ -359,8 +363,10 @@ pub async fn set_selection(c: &Call<'_>, a: Args) -> ToolResult {
 pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::Validate = parse("validate_graph", a)?;
     let src = c.source(a.doc, a.path, a.graph).await?;
-    let diagnostics = c.engine.validate(src).await?;
+    let mut diagnostics = c.engine.validate(src.clone()).await?;
+    names::problems(c.assets, &mut diagnostics.0);
     Ok(Reply::json(&Validated {
+        assets: names::became(c, src).await,
         ok: !diagnostics.has_errors(),
         diagnostics,
     }))
@@ -392,17 +398,15 @@ pub async fn set_active_document(c: &Call<'_>, a: Args) -> ToolResult {
 pub async fn export_workflow(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::ExportWorkflow = parse("export_workflow", a)?;
     let doc = c.doc(a.doc).await?;
-    let report = c
-        .engine
-        .export_workflow_with(
-            doc,
-            a.path,
-            graft_core::ExportOptions {
-                vendor_plugins: a.vendor_plugins,
-                ..Default::default()
-            },
-        )
+    // The files of assets go along only when the user exports it.
+    let options = graft_core::ExportOptions {
+        vendor_plugins: a.vendor_plugins,
+        assets: Some(false),
+    };
+    let mut report = (c.engine)
+        .export_workflow_with(doc, a.path, options)
         .await?;
+    assets::hide_files(c, &mut report).await;
     Ok(Reply::json(&report))
 }
 

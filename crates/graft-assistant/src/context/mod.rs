@@ -10,7 +10,7 @@ use graft_core::{
     Preparation,
     graph::{Diagnostic, GraphDoc, Severity},
 };
-use graft_mcp::assets::{table, used_line};
+use graft_mcp::assets::used_line;
 use graph::{LARGE, Types, Which, quoted};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fmt::Write, path::PathBuf};
@@ -67,7 +67,7 @@ impl Now<'_> {
         if !named.is_empty() {
             let _ = writeln!(out, "the message names: {}", list(&mut named.iter()));
         }
-        if let Some(used) = used_line(&table(self.doc)) {
+        if let Some(used) = used_line(&self.doc.assets) {
             let _ = writeln!(out, "assets it uses: {used}");
         }
         if let Some((node, message)) = &self.failed {

@@ -127,6 +127,10 @@ pub struct Edited {
     /// before). The edit itself sets none of them: send `ops` (or your own values) as the next edit.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub fitting: Vec<Fitting>,
+    /// What each name of an asset in the workflow becomes in a run ("@mira in n_pos: Picture 1 to 3"), and every "@word"
+    /// of the edit that stayed text.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assets: Vec<String>,
 }
 
 /// What `tidy_workflow` did.
@@ -163,6 +167,9 @@ pub struct Selected {
 pub struct Validated {
     pub ok: bool,
     pub diagnostics: Diagnostics,
+    /// What each name of an asset in the workflow becomes in a run.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assets: Vec<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

@@ -14,8 +14,8 @@ use crate::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use graft_core::{
-    ApprovalDecision, ApprovalKind, ApprovalRequest, AssetAction, AssetsExt, CoreError, JobId,
-    OutputKind, OutputRecord,
+    ApprovalDecision, ApprovalKind, ApprovalRequest, AssetAction, AssetsExt, CoreError, EngineApi,
+    JobId, OutputKind, OutputRecord,
     types::{
         Asset, AssetBinding, AssetChange, AssetEdit, AssetError, AssetFile, AssetId, AssetKind,
         AssetQuery, AssetThumb, AssetUndo, AssetVersion, FileInput, FileKind, FileState, NewAsset,
@@ -28,7 +28,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     fmt::Write as _,
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 type Args = Option<Map<String, Value>>;
@@ -78,8 +78,8 @@ struct State {
     changes: Vec<AssetUndo>,
     /// The runs it began, the newest last.
     jobs: Vec<JobId>,
-    /// Where the linked files of each asset are, by its revision: every version's.
-    links: BTreeMap<AssetId, (u64, Vec<String>)>,
+    /// What is never told of the files of each asset, as long as it has this revision.
+    own: BTreeMap<AssetId, OwnFiles>,
 }
 
 /// An MCP client: the one that is asked about everything.
@@ -273,15 +273,6 @@ pub fn used_line(table: &BTreeMap<String, AssetBinding>) -> Option<String> {
     (!all.is_empty()).then(|| all.join("; "))
 }
 
-/// The `assets` table of a workflow. An entry that cannot be read is left out.
-pub fn table(graph: &graft_core::graph::GraphDoc) -> BTreeMap<String, AssetBinding> {
-    let all = graph.extra.get("assets").and_then(Value::as_object);
-    let entry = |(name, b): (&String, &Value)| {
-        Some((name.clone(), serde_json::from_value(b.clone()).ok()?))
-    };
-    all.into_iter().flatten().filter_map(entry).collect()
-}
-
 /// A workflow as JSON for a program that is not on this PC: of its `assets` the name, type, labels and version.
 pub(crate) fn hide(graph: &mut Value) {
     let table = graph.get_mut("assets").and_then(Value::as_object_mut);
@@ -296,49 +287,124 @@ pub(crate) fn hide(graph: &mut Value) {
     }
 }
 
-/// An answer without the places of any file of an asset: the copies in the library, and the files the user left where
-/// they are.
-pub(crate) async fn without_places(c: &Call<'_>, text: &str) -> String {
+/// A workflow such a program sends back: the entries it got from [`hide`] get their identity and files again, from the open
+/// workflow they came from.
+pub(crate) async fn refill(c: &Call<'_>, args: &mut Args) -> Result<(), Reply> {
+    let Some(args) = args.as_mut().filter(|_| c.assets.leaves()) else {
+        return Ok(());
+    };
+    let table = args.get_mut("graph").and_then(|g| g.get_mut("assets"));
+    let Some(table) = table.and_then(Value::as_object_mut) else {
+        return Ok(());
+    };
+    let own = used(c).await;
+    for (name, entry) in table.iter_mut().filter(|(_, e)| e.get("id").is_none()) {
+        let bound = own.iter().find(|(n, _)| name_key(n) == name_key(name));
+        let Some((_, binding)) = bound else {
+            return Err(Reply::error(format!(
+                "@{name} is an asset of another workflow: open that one and edit it, or leave the graph out"
+            )));
+        };
+        *entry = json!(binding);
+    }
+    Ok(())
+}
+
+/// `bind_asset` with a name alone means the asset of that name, as it is now.
+pub(crate) async fn fill_bind(c: &Call<'_>, op: &mut Value) -> Result<(), Reply> {
+    if op["op"] != "bind_asset" || op.get("id").is_some() {
+        return Ok(());
+    }
+    let name = op["name"].as_str().unwrap_or_default().to_owned();
+    let (asset, ..) = known(c, &name).await.map_err(Reply::error)?;
+    op["id"] = json!(asset.id);
+    if op.get("version").is_none() {
+        op["version"] = json!(asset.current);
+    }
+    Ok(())
+}
+
+/// The files of a bundle, those of assets without the names they have on this PC.
+pub(crate) async fn hide_files(c: &Call<'_>, report: &mut graft_core::BundleReport) {
+    if !c.assets.leaves() {
+        return;
+    }
+    let all = c.engine.assets().list(AssetQuery::default()).await;
+    let all = all.map(|l| l.assets).unwrap_or_default();
+    let shas: HashSet<String> = (all.iter().flat_map(|a| &a.files))
+        .map(|f| f.sha256.to_string())
+        .collect();
+    for f in &mut report.files {
+        if shas.contains(f.sha256.as_str()) {
+            f.path = HIDDEN.into();
+        }
+    }
+}
+
+/// An answer without the places of any file of an asset (the copies in the library, and the files the user left where they
+/// are), and without the names of their files in the sentences that say one is gone.
+pub async fn without_places(engine: &Arc<dyn EngineApi>, access: &Access, text: &str) -> String {
     let mut text = without_paths(text);
-    if text.contains(['/', '\\']) {
-        for path in links(c).await {
-            // As it stands in words, in JSON, and in JSON inside of JSON.
-            let json = path.replace('\\', "\\\\");
-            for path in [json.replace('\\', "\\\\"), json, path] {
-                if text.contains(&path) {
-                    text = text.replace(&path, HIDDEN);
-                }
+    let problem = text.contains("the file of ");
+    if !problem && !text.contains(['/', '\\']) {
+        return text;
+    }
+    let mut hide = |what: &str, with: &str| {
+        // As it stands in words, in JSON, and in JSON inside of JSON.
+        let quoted = |t: &str| {
+            let whole = Value::from(t).to_string();
+            whole[1..whole.len() - 1].to_owned()
+        };
+        let json = quoted(what);
+        for what in [quoted(&json).as_str(), &json, what] {
+            if text.contains(what) {
+                text = text.replace(what, with);
             }
+        }
+    };
+    let own = own_files(engine, access).await;
+    for path in own.iter().flat_map(|f| &f.links) {
+        hide(path, HIDDEN);
+    }
+    for name in own.iter().flat_map(|f| &f.names).filter(|_| problem) {
+        for after in ["was changed outside Graft", "is not where it was"] {
+            hide(&format!(" ({name}) {after}"), &format!(" {after}"));
         }
     }
     text
 }
 
-async fn links(c: &Call<'_>) -> Vec<String> {
-    let of = |v: &AssetVersion| -> Vec<String> {
-        let links = v.files.iter().filter_map(|f| f.link.as_ref());
-        links.map(|l| l.path.display().to_string()).collect()
-    };
-    let assets = c.engine.assets();
+/// What is only for the user of the files of one asset, in all its versions.
+#[derive(Clone, Debug, Default)]
+struct OwnFiles {
+    rev: u64,
+    links: Vec<String>,
+    names: BTreeSet<String>,
+}
+
+async fn own_files(engine: &Arc<dyn EngineApi>, access: &Access) -> Vec<OwnFiles> {
+    let assets = engine.assets();
     let all = assets.list(AssetQuery::default()).await;
-    let all = all.map(|l| l.assets).unwrap_or_default();
     let mut out = Vec::new();
-    for a in all {
-        let kept = c.assets.state().links.get(&a.id).cloned();
-        if let Some((_, links)) = kept.filter(|(rev, _)| *rev == a.rev) {
-            out.extend(links);
+    for a in all.map(|l| l.assets).unwrap_or_default() {
+        let kept = access.state().own.get(&a.id).cloned();
+        if let Some(kept) = kept.filter(|k| k.rev == a.rev) {
+            out.push(kept);
             continue;
         }
+        let mut own = OwnFiles {
+            rev: a.rev,
+            ..OwnFiles::default()
+        };
         let whole = assets.get(a.id.clone()).await.ok().flatten();
-        let links: Vec<String> = (whole.iter().flat_map(|w| &w.versions))
-            .flat_map(of)
-            .collect();
-        let entry = (a.rev, links.clone());
-        c.assets.state().links.insert(a.id, entry);
-        out.extend(links);
+        for f in (whole.iter().flat_map(|w| &w.versions)).flat_map(|v| &v.files) {
+            own.names.insert(f.name.clone());
+            own.links
+                .extend(f.link.iter().map(|l| l.path.display().to_string()));
+        }
+        access.state().own.insert(a.id, own.clone());
+        out.push(own);
     }
-    // A path in another one's folder must not cut it short.
-    out.sort_by_key(|p| std::cmp::Reverse(p.len()));
     out
 }
 
@@ -512,7 +578,7 @@ async fn used(c: &Call<'_>) -> BTreeMap<String, AssetBinding> {
         return BTreeMap::new();
     };
     let graph = c.engine.get_graph(doc).await;
-    graph.map(|(_, g)| table(&g)).unwrap_or_default()
+    graph.map(|(_, g)| g.assets).unwrap_or_default()
 }
 
 /// The asset of this name, which this reader may know of (it asks when it must), and the label after the dot.
@@ -672,6 +738,117 @@ pub async fn list(c: &Call<'_>, a: Args, sees: bool) -> Said<Found> {
         });
     }
     Ok(Found { text, pictures })
+}
+
+/// The question about one asset: `shown` and `texts` are all that a yes sends, `what` the labels it names.
+async fn may_see(
+    c: &Call<'_>,
+    (id, name): (&AssetId, &str),
+    what: Vec<String>,
+    shown: Vec<Value>,
+    texts: Vec<Value>,
+) -> Said<()> {
+    let sent: HashSet<String> = shown.iter().chain(&texts).map(Value::to_string).collect();
+    let question = |agent: String, goes_to: Option<String>| {
+        let summary = format!(
+            "{agent} wants to look at @{name} ({}). {}",
+            what.join(", "),
+            goes(goes_to.as_deref())
+        );
+        let details = json!({"asset": id, "files": shown, "texts": texts});
+        let kind = ApprovalKind::AssetRead {
+            agent,
+            goes_to,
+            name: Some(name.to_owned()),
+            files: what,
+        };
+        (kind, summary, details)
+    };
+    let agreed = |s: &State| {
+        let before = s.shown.get(id);
+        before.is_some_and(|had| sent.is_subset(had))
+    };
+    let yes = |s: &mut State| {
+        let had = s.shown.entry(id.clone()).or_default();
+        had.extend(sent.iter().cloned());
+    };
+    may_read(c, id.as_str(), agreed, question, yes).await
+}
+
+/// A file that a result of a run shows as it is.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Shown {
+    /// One of an asset of the workflow.
+    File {
+        name: String,
+        id: AssetId,
+        label: String,
+        kind: &'static str,
+        sha256: String,
+    },
+    /// What a field of a node names; of an asset or not.
+    Path(String),
+}
+
+/// Whether the user has any asset.
+pub(crate) async fn any(c: &Call<'_>) -> bool {
+    !(c.engine.assets().names().await).is_ok_and(|n| n.is_empty())
+}
+
+/// Asks before a program that is not on this PC gets this file as the result of a run.
+pub(crate) async fn may_show(c: &Call<'_>, file: &Shown) -> Said<()> {
+    let found = match file {
+        Shown::File { .. } => Some(file.clone()),
+        Shown::Path(path) => by_path(c, path).await,
+    };
+    let Some(Shown::File {
+        name,
+        id,
+        label,
+        kind,
+        sha256,
+    }) = found
+    else {
+        return Ok(());
+    };
+    let shown = vec![json!({"label": label, "kind": kind, "sha256": sha256})];
+    let answer = may_see(c, (&id, &name), vec![label.clone()], shown, Vec::new()).await;
+    answer.map_err(|_| format!("it shows @{name} ({label}), and the user did not allow that"))
+}
+
+/// The file of an asset that is at this path: a copy in the library, or a linked one.
+async fn by_path(c: &Call<'_>, path: &str) -> Option<Shown> {
+    let assets = c.engine.assets();
+    for one in assets.list(AssetQuery::default()).await.ok()?.assets {
+        let asset = assets.get(one.id).await.ok().flatten()?;
+        for f in asset.versions.iter().flat_map(|v| &v.files) {
+            let linked = (f.link.as_ref()).is_some_and(|l| l.path.as_path() == Path::new(path));
+            let copy = || {
+                let mut parts = Path::new(path).components().rev().skip(1);
+                let folder = parts
+                    .next()
+                    .map(|p| p.as_os_str().to_string_lossy().into_owned());
+                library_path(path).is_some()
+                    && folder.is_some_and(|p| p.len() == 16 && f.sha256.as_str().starts_with(&p))
+            };
+            if linked || copy() {
+                return Some(Shown::File {
+                    name: asset.name.clone(),
+                    id: asset.id.clone(),
+                    label: f.label.clone(),
+                    kind: f.kind.as_str(),
+                    sha256: f.sha256.to_string(),
+                });
+            }
+        }
+    }
+    None
+}
+
+/// The names of the library with their labels.
+pub(crate) async fn known_names(c: &Call<'_>) -> KnownNames {
+    let names = c.engine.assets().names().await.unwrap_or_default();
+    KnownNames::new(names.into_iter().map(|n| (n.name, n.labels)))
 }
 
 fn seen(kind: FileKind) -> bool {
@@ -868,33 +1045,8 @@ async fn look(
         }
         lines.push(out);
     }
-    let sent: HashSet<String> = shown.iter().chain(&texts).map(Value::to_string).collect();
-    let what: Vec<String> = files.iter().map(|f| f.label.clone()).collect();
-    let question = |agent: String, goes_to: Option<String>| {
-        let summary = format!(
-            "{agent} wants to look at @{} ({}). {}",
-            asset.name,
-            what.join(", "),
-            goes(goes_to.as_deref())
-        );
-        let details = json!({"asset": asset.id, "files": shown, "texts": texts});
-        let kind = ApprovalKind::AssetRead {
-            agent,
-            goes_to,
-            name: Some(asset.name.clone()),
-            files: what,
-        };
-        (kind, summary, details)
-    };
-    let agreed = |s: &State| {
-        let before = s.shown.get(&asset.id);
-        before.is_some_and(|had| sent.is_subset(had))
-    };
-    let yes = |s: &mut State| {
-        let had = s.shown.entry(asset.id.clone()).or_default();
-        had.extend(sent.iter().cloned());
-    };
-    may_read(c, asset.id.as_str(), agreed, question, yes).await?;
+    let what = files.iter().map(|f| f.label.clone()).collect();
+    may_see(c, (&asset.id, &asset.name), what, shown, texts).await?;
     let mut text = block(&lines);
     if !order.is_empty() {
         let _ = write!(text, "\nPictures, in this order: {}.", order.join(", "));
