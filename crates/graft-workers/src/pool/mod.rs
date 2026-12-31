@@ -366,6 +366,16 @@ impl WorkerHandle {
         self.conn.cancel(task, reason, grace);
     }
 
+    /// Whether it takes `live`.
+    pub fn takes_live(&self) -> bool {
+        self.conn.takes_live()
+    }
+
+    /// Tells a running task what changed. An error when it does not run (any more) or the worker takes no changes.
+    pub fn live(&self, msg: Live) -> Result<(), WorkerError> {
+        self.conn.live(msg)
+    }
+
     /// Whether its process has ended.
     pub fn is_dead(&self) -> bool {
         self.conn.is_dead()

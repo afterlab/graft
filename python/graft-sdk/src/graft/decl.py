@@ -20,6 +20,9 @@ def _drop_empty(d: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in d.items() if not _is_empty(v) or k == "default"}
 
 
+LIVE_TYPES = ("Bool", "Int", "Float", "String")
+
+
 @dataclass
 class In:
     """An input port. `ty` is a type expression in text form (`Model<A>`, `Float`, `List<Image>`)."""
@@ -52,8 +55,12 @@ class In:
     arch_choices: str | None = None
     # The app adds what installed plugins bring to the choices: "samplers" (graft_core.toolkit.sampling.register_sampler)
     plugin_choices: str | None = None
+    # May change while the node runs: `ctx.live.values` has the newest value (provisional). For Bool, Int, Float and String.
+    live: bool = False
 
     def spec(self) -> dict[str, Any]:
+        if self.live and (self.ty not in LIVE_TYPES or self.link_only or self.lazy or self.variadic):
+            raise ValueError(f"input {self.name}: only a plain {', '.join(LIVE_TYPES)} input can be live")
         constraints = _drop_empty(
             {
                 "min": self.min,
@@ -81,6 +88,7 @@ class In:
             "link_only": self.link_only,
             "const_only": self.const_only,
             "advanced": self.advanced,
+            "live": self.live,
             "constraints": constraints,
             "widget": widget,
             "variadic": {"min": self.variadic[0], "max": self.variadic[1]} if self.variadic else None,

@@ -100,6 +100,8 @@ enum Intent {
 struct TaskSlot {
     events: mpsc::UnboundedSender<TaskEvent>,
     done: Option<oneshot::Sender<TaskOutcome>>,
+    /// The worker said it began.
+    started: bool,
     cancel_requested: bool,
 }
 
@@ -362,7 +364,12 @@ impl Conn {
                     }
                 }
             }
-            WorkerMsg::Started { task } => Self::emit(&st, task, TaskEvent::Started),
+            WorkerMsg::Started { task } => {
+                if let Some(slot) = st.tasks.get_mut(&task) {
+                    slot.started = true;
+                }
+                Self::emit(&st, task, TaskEvent::Started)
+            }
             WorkerMsg::Progress(p) => Self::emit(&st, p.task, TaskEvent::Progress(p)),
             WorkerMsg::Preview(p) => Self::emit(&st, p.task, TaskEvent::Preview(p)),
             WorkerMsg::AudioChunk(c) => Self::emit(&st, c.task, TaskEvent::AudioChunk(c)),
@@ -504,6 +511,7 @@ impl Conn {
                 TaskSlot {
                     events,
                     done: Some(tx),
+                    started: false,
                     cancel_requested: false,
                 },
             );
@@ -552,6 +560,33 @@ impl Conn {
             }
             me.request_kill();
         });
+    }
+
+    /// Whether the worker said that it takes `live` messages.
+    pub(crate) fn takes_live(&self) -> bool {
+        let st = lock(&self.st);
+        let features = st.hello.iter().flat_map(|h| &h.features);
+        features.into_iter().any(|f| f == FEATURE_LIVE)
+    }
+
+    /// Send `live` to a task that runs now, in a worker that takes it; an error otherwise.
+    pub(crate) fn live(&self, msg: Live) -> Result<(), WorkerError> {
+        if !self.takes_live() {
+            return Err(WorkerError::Protocol(
+                "this worker takes no live changes".into(),
+            ));
+        }
+        let running = lock(&self.st)
+            .tasks
+            .get(&msg.task)
+            .is_some_and(|t| t.started);
+        if !running {
+            return Err(WorkerError::Protocol(format!(
+                "task {} is not running",
+                msg.task
+            )));
+        }
+        self.send(&HostMsg::Live(msg))
     }
 
     pub(crate) async fn request(

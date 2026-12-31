@@ -3,7 +3,10 @@
 
 use super::conn::{Conn, CrashStats, Shared};
 use crate::env::EnvId;
-use graft_protocol::{DEFAULT_MAX_FRAME, HostMsg, WorkerMsg, read_frame};
+use graft_protocol::{
+    DEFAULT_MAX_FRAME, FEATURE_LIVE, Hello, HostMsg, PROTOCOL_ID, PROTOCOL_VERSION, WorkerMsg,
+    read_frame,
+};
 use std::{
     sync::{
         Arc, Mutex,
@@ -29,6 +32,26 @@ pub struct FakeWorker {
 impl FakeWorker {
     pub fn send(&self, msg: WorkerMsg) {
         self.conn.on_msg(msg);
+    }
+
+    /// Says hello again with these features (it starts with every one).
+    pub fn features(&self, features: &[&str]) {
+        self.conn.on_hello(&hello(features));
+    }
+}
+
+fn hello(features: &[&str]) -> Hello {
+    Hello {
+        protocol: PROTOCOL_ID.into(),
+        version: PROTOCOL_VERSION,
+        worker_kind: graft_types::WorkerKind::Python,
+        sdk_version: String::new(),
+        pid: 0,
+        runtime: Default::default(),
+        devices: Vec::new(),
+        transfer: Vec::new(),
+        max_frame: DEFAULT_MAX_FRAME,
+        features: features.iter().map(|f| (*f).to_owned()).collect(),
     }
 }
 
@@ -56,6 +79,7 @@ pub(super) fn launch(
         frames_tx,
         kill.clone(),
     ));
+    conn.on_hello(&hello(&[FEATURE_LIVE]));
     conn.on_ready();
     tokio::spawn(conn.clone().supervise());
     let (host_tx, host) = mpsc::channel();

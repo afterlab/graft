@@ -84,6 +84,14 @@ class Ports(unittest.TestCase):
         self.assertEqual(make(require_any=[("a", "b")])["require_any"], [["a", "b"]])
         self.assertNotIn("require_any", make())
 
+    def test_live_is_written_only_when_given_and_only_for_plain_values(self):
+        self.assertIs(g.In("mood", "String", live=True).spec()["live"], True)
+        for port in (g.In("mood", "String"), g.In("mood", "String", live=False)):
+            self.assertNotIn("live", port.spec())
+        for ty, more in (("Image", {}), ("Seed", {}), ("Int", {"link_only": True}), ("Int", {"lazy": True}), ("Int", {"variadic": True})):
+            with self.assertRaisesRegex(ValueError, "input x: only a plain Bool, Int, Float, String input can be live"):
+                g.In("x", ty, live=True, **more).spec()
+
     def test_rows_is_called_on_the_class(self):
         self.assertEqual(g.w.rows(g.w.row_toggle("on"))["repeat_rows"]["columns"][0]["name"], "on")
         self.assertIsInstance(vars(decl.w)["rows"], staticmethod)

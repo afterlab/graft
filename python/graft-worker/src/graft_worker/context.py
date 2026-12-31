@@ -14,6 +14,7 @@ import graft as g
 
 from graft_worker import _protocol as p
 from graft_worker import noise, preview
+from graft_worker.live import LiveInputs
 from graft_worker.models import ModelManager
 
 PROGRESS_MIN_INTERVAL = 0.030  # seconds (worker-protocol.md section 5)
@@ -47,7 +48,8 @@ def plugin_cache(cache: Path, plugin: str) -> Path:
 
 class TaskContext:
     def __init__(self, *, task: p.Execute, send: Callable[[p.WorkerMsg], None], cancel: threading.Event, torch: Any,
-                 device: Any, memory_mode: str, models: ModelManager, dirs: p.WorkerDirs, preview_enabled: bool) -> None:
+                 device: Any, memory_mode: str, models: ModelManager, dirs: p.WorkerDirs, preview_enabled: bool,
+                 live: LiveInputs | None = None) -> None:
         self.task_id = task.task
         self.node_path = task.node_path
         self.device = device
@@ -59,6 +61,7 @@ class TaskContext:
         self._task = task
         self._send = send
         self._cancel = cancel
+        self._live = live or LiveInputs()
         self._torch = torch
         self._dirs = dirs
         self._preview_on = preview_enabled and task.preview.enabled
@@ -146,6 +149,11 @@ class TaskContext:
         pictures, self._picture = self._picture, {}
         for chunk in pictures.values():
             self._send(chunk)
+
+    @property
+    def live(self) -> g.Live:
+        self._flush_due()
+        return self._live.now()
 
     def check_cancelled(self) -> None:
         self._flush_due()

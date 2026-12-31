@@ -355,6 +355,21 @@ fn host_messages() -> Vec<HostMsg> {
             task: 42,
             reason: CancelReason::JobFailed,
         },
+        HostMsg::Live(Live {
+            task: 42,
+            values: BTreeMap::new(),
+            playback: Some(Playback {
+                position_s: Some(1.5),
+                playing: true,
+            }),
+            finish: false,
+        }),
+        HostMsg::Live(Live {
+            task: 42,
+            values: BTreeMap::new(),
+            playback: None,
+            finish: true,
+        }),
         HostMsg::Release {
             values: vec![7, 8, u64::MAX],
         },
@@ -464,6 +479,7 @@ fn worker_messages() -> Vec<WorkerMsg> {
                 TransferMode::File,
             ],
             max_frame: DEFAULT_MAX_FRAME,
+            features: vec![FEATURE_LIVE.into()],
         }),
         WorkerMsg::Ready(Ready {
             nodes: vec!["graft.core.Sampler".into()],

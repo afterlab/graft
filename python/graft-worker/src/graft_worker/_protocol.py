@@ -461,6 +461,8 @@ class Execute:
 @dataclass(kw_only=True, slots=True)
 class Hello:
     devices: list[DeviceInfo]
+    # Messages beyond protocol 1.0 this worker knows ([`FEATURE_LIVE`]).
+    features: list[str] = None
     max_frame: int
     pid: int
     protocol: str
@@ -476,6 +478,7 @@ class Hello:
         d = _map_of(d)
         return cls(
             devices=_field(d, "devices", _list(DeviceInfo.from_wire), "Hello"),
+            features=_field_or(d, "features", _list(_str), "Hello", None),
             max_frame=_field(d, "max_frame", _int, "Hello"),
             pid=_field(d, "pid", _int, "Hello"),
             protocol=_field(d, "protocol", _str, "Hello"),
@@ -489,6 +492,7 @@ class Hello:
     def to_wire(self) -> dict[str, Any]:
         return {
             "devices": _elist(DeviceInfo.to_wire)(self.devices),
+            "features": self.features,
             "max_frame": self.max_frame,
             "pid": self.pid,
             "protocol": self.protocol,
@@ -572,6 +576,37 @@ class Init:
             "settings": WorkerSettings.to_wire(self.settings),
             "shm_prefix": self.shm_prefix,
             "worker_id": self.worker_id,
+        }
+
+
+@dataclass(kw_only=True, slots=True)
+class Live:
+    """New values of a running task's live inputs, where the sound it streams is played, and the wish that it finishes. Every
+    part may be missing: it is then as before."""
+
+    # End early and return what there is.
+    finish: bool = False
+    playback: Playback | None = None
+    task: int
+    # The inputs that changed, checked against their ports.
+    values: dict[str, ValueDesc] = None
+
+    @classmethod
+    def from_wire(cls, d: Any) -> Live:
+        d = _map_of(d)
+        return cls(
+            finish=_field_or(d, "finish", _bool, "Live", False),
+            playback=_field_or(d, "playback", _opt(Playback.from_wire), "Live", None),
+            task=_field(d, "task", _int, "Live"),
+            values=_field_or(d, "values", _map(ValueDesc.from_wire), "Live", None),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "finish": self.finish,
+            "playback": _eopt(Playback.to_wire)(self.playback),
+            "task": self.task,
+            "values": _emap(ValueDesc.to_wire)(self.values),
         }
 
 
@@ -724,6 +759,30 @@ class ModelState:
             "ram": MemInfo.to_wire(self.ram),
             "reply_to": self.reply_to,
             "vram": _eopt(MemInfo.to_wire)(self.vram),
+        }
+
+
+@dataclass(kw_only=True, slots=True)
+class Playback:
+    """How far a streamed sound has been heard."""
+
+    # `false`: paused, or waiting for more sound.
+    playing: bool
+    # Seconds from its start; none: nobody plays it (any more).
+    position_s: float | None = None
+
+    @classmethod
+    def from_wire(cls, d: Any) -> Playback:
+        d = _map_of(d)
+        return cls(
+            playing=_field(d, "playing", _bool, "Playback"),
+            position_s=_field_or(d, "position_s", _opt(_float), "Playback", None),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "playing": self.playing,
+            "position_s": self.position_s,
         }
 
 
@@ -2152,12 +2211,13 @@ class WorkerBye:
 
 # ---- unions (internally tagged) ----
 
-HostMsg = Init | Execute | Call | HostCancel | HostRelease | HostExport | HostImport | Chunk | HostTransferDone | HostModelCmd | HostQuery | HostPing | HostShutdown
+HostMsg = Init | Execute | Call | HostCancel | Live | HostRelease | HostExport | HostImport | Chunk | HostTransferDone | HostModelCmd | HostQuery | HostPing | HostShutdown
 _dec_HostMsg = _union_dec("HostMsg", "type", {
     "init": Init.from_wire,
     "execute": Execute.from_wire,
     "call": Call.from_wire,
     "cancel": HostCancel.from_wire,
+    "live": Live.from_wire,
     "release": HostRelease.from_wire,
     "export": HostExport.from_wire,
     "import": HostImport.from_wire,
@@ -2173,6 +2233,7 @@ _enc_HostMsg = _union_enc("HostMsg", "type", {
     Execute: "execute",
     Call: "call",
     HostCancel: "cancel",
+    Live: "live",
     HostRelease: "release",
     HostExport: "export",
     HostImport: "import",
@@ -2183,7 +2244,7 @@ _enc_HostMsg = _union_enc("HostMsg", "type", {
     HostPing: "ping",
     HostShutdown: "shutdown",
 })
-_TAGS_HostMsg = {Init: "init", Execute: "execute", Call: "call", HostCancel: "cancel", HostRelease: "release", HostExport: "export", HostImport: "import", Chunk: "chunk", HostTransferDone: "transfer_done", HostModelCmd: "model_cmd", HostQuery: "query", HostPing: "ping", HostShutdown: "shutdown"}
+_TAGS_HostMsg = {Init: "init", Execute: "execute", Call: "call", HostCancel: "cancel", Live: "live", HostRelease: "release", HostExport: "export", HostImport: "import", Chunk: "chunk", HostTransferDone: "transfer_done", HostModelCmd: "model_cmd", HostQuery: "query", HostPing: "ping", HostShutdown: "shutdown"}
 
 ModelCmd = ModelCmdUnload | ModelCmdUnloadAll | ModelCmdOffload | ModelCmdTrimVram | ModelCmdPrefetch | ModelCmdFreeVram | ModelCmdYieldCard
 _dec_ModelCmd = _union_dec("ModelCmd", "cmd", {

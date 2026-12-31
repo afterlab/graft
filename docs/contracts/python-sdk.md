@@ -34,7 +34,7 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
 - Helpers: `g.arch(bound=None, from_input=…, from_model_file=…, from_input_or_model_file=(input, file))`, `g.tvar()`, `g.seed(mode, value)`,
   `g.w.<widget>(…)` (the closed widget set, including `g.w.video()`, `g.w.audio()`, `g.w.text_file(*extensions)`, `g.w.folder()`),
   `g.comfy(class_type, inputs, outputs, widgets)` (provisional), `In(..., requires=["encoder"])`, `In(..., regex="...")`, `Out(..., caps_from="vae", description="...")`, `Out(..., when={"keep": ["both", "shadows"]})` (provisional: the output is there only with these choices of the input),
-  `In(..., variadic=(min, max))`, `node(..., require_any=[["image", "video"]])` (at least one input of each list is wired or set), `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
+  `In(..., live=True)` (provisional: may change while the node runs), `In(..., variadic=(min, max))`, `node(..., require_any=[["image", "video"]])` (at least one input of each list is wired or set), `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
   (plugin-manifest.md §3), `node(..., category_labels={"io": "I/O"})`, `node(..., keywords=["KSampler"])` (search words, sorted and de-duplicated in the manifest).
 - Renaming (plugins.md, "Changing a node"): `node(..., was=[old ids])`, `In(..., was=[old names], choices_were={old choice: current choice})`, `Out(..., was=[old names])`, with a minor version
   bump; anything else that changes what a saved workflow means is a new major with `migrations`. `graft.deprecated(old, new)` logs once per plugin that a
@@ -120,7 +120,7 @@ What a plugin may use of the core pack. It names `graft.core` under `requires` a
 
 Besides the declarations, values and the context, `graft` has: `module_device`, `is_streamed` (placed models), `ram_info()` (`RamInfo(total, free)`),
 `latent_rgb(latent)` (a small picture of a latent, as the previews show it) and `is_out_of_memory(error)` (whether an error means
-that memory ran out, whatever raised it). Provisional, beside `g.comfy`, `ctx.audio_chunk` and `ctx.stream`: `hold_cache(key, label, size, release)` (a cache of the plugin that the
+that memory ran out, whatever raised it). Provisional, beside `g.comfy`, `ctx.audio_chunk`, `ctx.live` (a `g.Live`) and `ctx.stream`: `hold_cache(key, label, size, release)` (a cache of the plugin that the
 worker may empty when memory is short; the key starts with the plugin's name), `lookup_loader(name)` (the function behind a loader's name) and `model_folders()` (every folder the
 app searches for models, for a small file a node finds by its name; ask in every run).
 
@@ -151,7 +151,8 @@ Latent conventions are stored with the arch: SDXL VAE scale 0.13025; FLUX AE sca
 `task_id`, `node_path`, `device`, `memory_mode` (`auto | gpu | model_offload | sequential_offload`),
 `oom_retry` (the host's one retry after an out-of-memory failure), `effect` (`graft.EffectInfo(approved, idempotency_key)`
 for a side-effect node, else `None`: do the effect only when approved, and at most once per key), `log` (forwarded as
-`log` frames), `models: ModelManager`, and:
+`log` frames), `models: ModelManager`, `live` (a `g.Live(values, position, playing, finish)`, one moment: the inputs declared `live`, the second of the streamed
+sound heard now or None, whether it goes on, and whether to end with what there is; provisional), and:
 
 | Method | Contract |
 |---|---|

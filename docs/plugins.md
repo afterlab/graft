@@ -110,7 +110,7 @@ beyond the toolkit, `graft_core.packs`; it is theirs alone.)
 0.1.x. Those in `PROVISIONAL` work as well and are there to be used, but they follow the models that come out, so a later 0.1.x may change them or
 take them away, and the changelog then says so. If your plugin uses one, try it with each new Graft; `python -m graft check` names those it uses. A name in neither list is private.
 
-`graft` itself has eight provisional names: `hold_cache`, `lookup_loader`, `model_folders`, `comfy`, `ctx.audio_chunk`, `ctx.stream`, `Out(when=...)` and `In(plugin_choices=...)`. The values of Graft's own opaque types (`Opaque<graft.core.crop>`) are provisional too: pass
+`graft` itself has eleven provisional names: `hold_cache`, `lookup_loader`, `model_folders`, `comfy`, `Live`, `ctx.audio_chunk`, `ctx.live`, `ctx.stream`, `Out(when=...)`, `In(plugin_choices=...)` and `In(live=...)`. The values of Graft's own opaque types (`Opaque<graft.core.crop>`) are provisional too: pass
 them on, and do not count on what is in them.
 
 One module of the toolkit per subject. Importing one does not import the others.
@@ -222,7 +222,8 @@ context and every input as a keyword argument and returns a dict keyed by output
 ... arrive as a list), `requires` (registry capabilities such as `["encoder"]`), `arch_defaults` (values for `"auto"`
 per architecture), `regex` (what a String must match), `was` (names the input had before), `choices_were` (choices it had
 before), `arch_choices` (the choices are model families, and those of installed plugins join them: `"latent"`, `"text_encoder"` or `"vae"`,
-by what `g.arch_spec` says of a family), `plugin_choices` (`"samplers"`: the samplers of installed plugins join the choices; provisional). Everything after `default` is passed by keyword. Any input is a constant or a link; there is no widget-versus-input split.
+by what `g.arch_spec` says of a family), `plugin_choices` (`"samplers"`: the samplers of installed plugins join the choices; provisional), `live`
+(the value may change while the node runs, [below](#changing-a-node-while-it-runs); provisional). Everything after `default` is passed by keyword. Any input is a constant or a link; there is no widget-versus-input split.
 
 `Out(name, type, *, label=None, description=None, caps_from=None, when=None, was=None)`: everything after `type` is passed by keyword.
 `caps_from` carries the capabilities of a model-file input to a model output (a VAE that cannot encode refuses an encode node
@@ -299,6 +300,7 @@ Every node gets `ctx` (`g.Context`):
 | `ctx.progress(step, total, activity="sample", message=None)` | progress for any loop (throttled) |
 | `ctx.preview(value, arch=None)` | a live preview of a latent, an image or a `[B, C, h, w]` tensor (throttled) |
 | `ctx.stream(port, part)` | show a finished piece of an output on the node while it still runs ([below](#showing-results-while-a-node-runs); provisional) |
+| `ctx.live` | what changed since the node started: live inputs, where its sound is played, whether to finish ([below](#changing-a-node-while-it-runs); provisional) |
 | `ctx.step_callback(total, arch=...)` | for samplers: `cb(step, x0)` after each step = progress + preview of `x0` + cancel check |
 | `ctx.check_cancelled()`, `ctx.cancelled` | raises `g.Cancelled`; call per step, tile, item or weight shard |
 | `ctx.noise(seed, shape)`, `ctx.generator(seed)` | CPU-generated noise, so a seed gives the same result on any GPU |
@@ -332,6 +334,33 @@ returns: that is what the next nodes get and what the cache keeps, so a run from
 Call it as often as you like: text and pictures are sent at most 30 times a second, and of pictures that come faster only the newest. For a picture that is not finished
 (a step of a sampler) use `ctx.preview` or `ctx.step_callback`. `ctx.audio_chunk(port, tensor, rate)` is the older form for sound and works as before. The pieces stay
 on the card until the next run. A node that runs out of memory starts over, and so does what it streams.
+
+### Changing a node while it runs
+
+An input declared with `live=True` (provisional) may change while the node runs. It is a plain `Bool`, `Int`, `Float` or `String` input, and not
+`lazy`, `link_only` or `variadic`; when its value comes over a link it stays as it is. The node still gets the value it starts with as an argument, and reads
+`ctx.live` whenever it can use news:
+
+```python
+@g.node(id="Hum", title="Hum", category="audio", outputs=[g.Out("sound", "Audio")],
+        inputs=[g.In("pitch", "Float", default=220.0, min=50.0, max=2000.0, live=True), g.In("seconds", "Float", default=60.0)])
+def hum(ctx, *, pitch, seconds):
+    pieces = []
+    while len(pieces) < seconds and not ctx.live.finish:
+        ctx.check_cancelled()
+        pieces.append(one_second(ctx.live.values["pitch"], at=len(pieces)))
+        ctx.stream("sound", g.AudioValue(pieces[-1], 48000))
+    return {"sound": g.AudioValue(torch.cat(pieces, dim=-1), 48000)}
+```
+
+| `ctx.live` | |
+|---|---|
+| `values` | the live inputs by name, as they are now. They were checked like any value: type, range and choices |
+| `position`, `playing` | the second of the streamed sound that is heard now, and whether it goes on. `position` is `None` when nobody plays it (a run without a window, or a closed one) |
+| `finish` | the user wants what there is so far as a full result: end soon and return it. It is not a cancel |
+
+Each read gives one moment, so take it once per step. The sound of a node with live inputs starts to play by itself. A take that was changed or finished early is not kept
+in the cache, so the next run with the starting values makes a new one. An older Graft does not know `live` and runs the node with the values it starts with.
 
 ## Errors
 

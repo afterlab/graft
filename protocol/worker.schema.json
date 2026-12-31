@@ -378,6 +378,13 @@
             "$ref": "#/$defs/DeviceInfo"
           }
         },
+        "features": {
+          "description": "Messages beyond protocol 1.0 this worker knows ([`FEATURE_LIVE`]).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "max_frame": {
           "type": "integer",
           "format": "uint32",
@@ -500,6 +507,20 @@
             "type",
             "task",
             "reason"
+          ]
+        },
+        {
+          "description": "What changed for a running task (provisional): only to a worker whose `hello` lists [`FEATURE_LIVE`]. A task that has\nended ignores it.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "live"
+            }
+          },
+          "$ref": "#/$defs/Live",
+          "required": [
+            "type"
           ]
         },
         {
@@ -790,6 +811,42 @@
         "dirs",
         "shm_prefix",
         "log_level"
+      ]
+    },
+    "Live": {
+      "description": "New values of a running task's live inputs, where the sound it streams is played, and the wish that it finishes. Every\npart may be missing: it is then as before.",
+      "type": "object",
+      "properties": {
+        "finish": {
+          "description": "End early and return what there is.",
+          "type": "boolean",
+          "default": false
+        },
+        "playback": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Playback"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "values": {
+          "description": "The inputs that changed, checked against their ports.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ValueDesc"
+          }
+        }
+      },
+      "required": [
+        "task"
       ]
     },
     "LogLine": {
@@ -1113,6 +1170,28 @@
       "required": [
         "entries",
         "ram"
+      ]
+    },
+    "Playback": {
+      "description": "How far a streamed sound has been heard.",
+      "type": "object",
+      "properties": {
+        "playing": {
+          "description": "`false`: paused, or waiting for more sound.",
+          "type": "boolean"
+        },
+        "position_s": {
+          "description": "Seconds from its start; none: nobody plays it (any more).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        }
+      },
+      "required": [
+        "playing"
       ]
     },
     "PluginFailure": {

@@ -7,7 +7,7 @@ import logging
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Protocol
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Protocol
 
 from graft.deprecation import deprecated
 
@@ -24,6 +24,16 @@ class EffectInfo:
 
     approved: bool
     idempotency_key: str
+
+
+@dataclass(frozen=True)
+class Live:
+    """What is new for a running node (`ctx.live`, provisional): one moment, read it again for the next one."""
+
+    values: Mapping[str, Any]  # the inputs declared with `In(live=True)`, as they are now
+    position: float | None = None  # seconds of the streamed sound heard so far; None: nobody plays it, so there is nothing to wait for
+    playing: bool = False  # False: paused, or waiting for more sound
+    finish: bool = False  # the user asked for the end: return what there is, as a full result
 
 
 @dataclass(frozen=True)
@@ -120,6 +130,11 @@ class Context(Protocol):
         """Show a piece of output 'port' on the node while the task runs; the full value still comes with the result, and only that is cached.
         Text adds to what came before (give whole characters). Sound follows what came before, at the same rate (the first batch item).
         Pictures are finished ones, one after another: the node shows the newest."""
+        ...
+
+    @property
+    def live(self) -> Live:
+        """The live inputs, the playback position and whether to finish, as they are at this moment. Provisional."""
         ...
 
     def check_cancelled(self) -> None:

@@ -27,7 +27,7 @@ Code: `crates/graft-protocol` (single definition); generated `protocol/worker.sc
 Host → worker (`HostMsg`): `init`, `execute`, `call` (since 0.1.1), `cancel {task, reason: user|job_failed|shutdown}`,
 `release {values}`, `export {req, value, mode}`, `import {req, value, desc}`, `chunk`,
 `transfer_done {segment}`, `model_cmd {req, cmd}`, `query {req, what}`, `ping {nonce}`,
-`shutdown {grace_ms}`.
+`shutdown {grace_ms}`, `live {task, values?, playback?, finish?}` (provisional, only to a worker whose `hello` has `live` in `features`).
 
 Worker → host (`WorkerMsg`): `hello` (first frame, unprompted), `ready`, `init_failed`, `started`,
 `progress`, `preview`, `audio_chunk`, `text_chunk`, `log`, `result {task, outputs, stats}`, `done {task, result, stats}` (the end of a `call`),
@@ -38,7 +38,7 @@ residency changes), `req_error`, `pong {nonce, busy}`, `bye`.
 Sequence:
 
 ```
-worker: hello {protocol, version, worker_kind, sdk_version, pid, runtime, devices, transfer, max_frame}
+worker: hello {protocol, version, worker_kind, sdk_version, pid, runtime, devices, transfer, max_frame, features?}
 host:   init {worker_id, env_id, plugins[{name, version, root, manifest_hash, interface_hash?}], settings, dirs,
               path_map, shm_prefix, log_level}
 worker: ready {nodes, warnings, failed[{plugin, error}]}        (or init_failed: no plugin could be loaded)
@@ -209,6 +209,10 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
 - `image_chunk {task, port, index, width, height, rgb}`: a picture a node has finished while it runs, `ctx.stream(port, ImageValue)`: RGB8 inline, at most
   512 px a side. `index` counts the pictures of the port from 0. It waits like text does, and of several pictures of a port that wait only the newest is sent.
   `ctx.stream(port, AudioValue)` sends an `audio_chunk`.
+- `live {task, values, playback?, finish}` (provisional): news for a running task, from its `started` on. `values`: new values of inputs declared `live`, inline, which the
+  host checked against type and constraints. `playback {position_s?, playing}`: the second of the streamed sound that is heard now (none: nobody plays it), about
+  ten times a second and at once on play, pause and seek. `finish`: end early with what there is, as a normal `result`. A part that is missing stays as it was. The reader thread
+  takes it, so the node sees it in `ctx.live` without a wait. For a task that has ended it is ignored. After an out-of-memory retry the host sends values and `finish` again.
 - **Cancel**: a reader thread decodes frames while the executor thread runs a node. `cancel` sets the
   task's flag at once; `ctx.check_cancelled()` (every sampler step, between model-load shards, per tile)
   raises `graft.Cancelled` → `cancelled`. No reply within `cancel_grace` (default 5 s) → the host kills

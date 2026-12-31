@@ -1437,6 +1437,10 @@
           "type": "boolean",
           "default": false
         },
+        "live": {
+          "description": "May change while the node runs (`In(live=True)`): the running task hears the new value. Provisional.",
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },

@@ -3,7 +3,7 @@
 What a plugin may use is `__all__`: those names stay as they are in all of 0.1.x. What `PROVISIONAL` lists works too and may change in any
 release. The modules the names come from (`graft.memory`, `graft.values`, ...) are private."""
 
-from graft.context import Context, EffectInfo, ModelEntry, ModelManager, Sink
+from graft.context import Context, EffectInfo, Live, ModelEntry, ModelManager, Sink
 from graft.decl import (
     In,
     Out,
@@ -49,7 +49,7 @@ from graft.values import (
 __version__ = "0.1.0"
 
 # For every plugin to try, and not promised: the next 0.1.x may change them, and its changelog then says so. `Context.stream` and `Out.when` are members.
-PROVISIONAL = ("Context.audio_chunk", "Context.stream", "In.plugin_choices", "Out.when", "comfy", "hold_cache", "lookup_loader", "model_folders")
+PROVISIONAL = ("Context.audio_chunk", "Context.live", "Context.stream", "In.live", "In.plugin_choices", "Live", "Out.when", "comfy", "hold_cache", "lookup_loader", "model_folders")
 
 # `Bundle`, `declarations` and `opaque_classes` can still be imported, but they are plumbing and not promised.
 # `__version__` is promised as a name: the SDK's version, `major.minor.patch`.
@@ -69,6 +69,7 @@ __all__ = [
     "ImageValue",
     "In",
     "LatentValue",
+    "Live",
     "MaskValue",
     "ModelDirRef",
     "ModelEntry",

@@ -20,6 +20,9 @@ pub enum HostMsg {
         task: TaskId,
         reason: CancelReason,
     },
+    /// What changed for a running task (provisional): only to a worker whose `hello` lists [`FEATURE_LIVE`]. A task that has
+    /// ended ignores it.
+    Live(Live),
     /// Drop worker-resident values.
     Release {
         values: Vec<ValueId>,
@@ -135,7 +138,13 @@ pub struct Hello {
     /// What this worker can do; the host picks the transfer mode per edge.
     pub transfer: Vec<TransferMode>,
     pub max_frame: u32,
+    /// Messages beyond protocol 1.0 this worker knows ([`FEATURE_LIVE`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
 }
+
+/// A worker with this in `Hello.features` takes `live` messages.
+pub const FEATURE_LIVE: &str = "live";
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RuntimeInfo {
@@ -258,6 +267,31 @@ pub struct Execute {
     /// Side-effect nodes only.
     #[serde(default)]
     pub effect: Option<EffectCtx>,
+}
+
+/// New values of a running task's live inputs, where the sound it streams is played, and the wish that it finishes. Every
+/// part may be missing: it is then as before.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Live {
+    pub task: TaskId,
+    /// The inputs that changed, checked against their ports.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<PortName, ValueDesc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playback: Option<Playback>,
+    /// End early and return what there is.
+    #[serde(default)]
+    pub finish: bool,
+}
+
+/// How far a streamed sound has been heard.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Playback {
+    /// Seconds from its start; none: nobody plays it (any more).
+    #[serde(default)]
+    pub position_s: Option<f64>,
+    /// `false`: paused, or waiting for more sound.
+    pub playing: bool,
 }
 
 /// Runs a function of a plugin that no node is behind (a step of the assistant). It gets the context a node gets and

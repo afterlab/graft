@@ -549,6 +549,9 @@ pub struct PortSpec {
     /// Collapsed under "Advanced" in nodes and the inspector.
     #[serde(default)]
     pub advanced: bool,
+    /// May change while the node runs (`In(live=True)`): the running task hears the new value. Provisional.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub live: bool,
     #[serde(default)]
     pub constraints: Constraints,
     #[serde(default)]

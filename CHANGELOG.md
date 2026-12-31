@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Live inputs for plugins (provisional):** `In(..., live=True)` may change while its node runs. `ctx.live` has the newest values, the second of the streamed sound that is
+  heard now, and whether the user wants the node to finish with what there is. Graft's own nodes do not
+  use it yet ([Changing a node while it runs](docs/plugins.md#changing-a-node-while-it-runs)).
+
 ### Fixed
 
 - **Streamed sound:** a node that plays while it generates (ACE-Step Flash, Qwen3-TTS, VoxCPM2 and others) no longer copies the whole

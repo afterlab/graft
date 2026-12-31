@@ -11,6 +11,7 @@ import re
 import wave
 import threading
 import time
+from functools import partial
 from typing import Any, Callable, Iterator
 
 import graft as g
@@ -20,6 +21,7 @@ from graft.memory import is_out_of_memory
 from graft_worker import _protocol as p
 from graft_worker import errors, preview, values
 from graft_worker.context import TaskContext
+from graft_worker.live import LiveInputs
 from graft_worker.models import ModelManager
 from graft_worker.models.learned import call_size
 from graft_worker.plugins import NodeEntry, PluginSet
@@ -146,9 +148,10 @@ class Executor:
                 raise
             self._send(p.WorkerFailed(task=task, error=errors.error_info(e, device=self.device(device_index))))
 
-    def run(self, msg: p.Execute, cancel: threading.Event) -> None:
-        """Report one task to the end. Never raises."""
+    def run(self, msg: p.Execute, cancel: threading.Event, live: LiveInputs | None = None) -> None:
+        """Report one task to the end. Never raises. `live`: where the reader thread puts what changes meanwhile."""
         started = time.monotonic()
+        live = live or LiveInputs()
         with self._reported(msg.task, msg.hints.device_index):
             node = self._plugins.by_entry.get(msg.entry)
             if node is None:
@@ -162,8 +165,10 @@ class Executor:
             self._send(p.WorkerStarted(task=msg.task))
             graft.folders.provide(msg.model_roots)
             kwargs = self._inputs(node, msg)
+            steered = {port["name"]: port for port in node.spec["inputs"] if port.get("live")}
+            live.begin({name: kwargs[name] for name in steered}, {name: partial(self._read, port) for name, port in steered.items()})
             preview.configure(self._preview_method(msg))
-            ctx = self._context(msg, cancel)
+            ctx = self._context(msg, cancel, live)
             outputs = self._guarded(ctx, node.node_type, call_size(node.node_type, node.spec["inputs"], kwargs), lambda: node.fn(ctx, **kwargs))
             first = self._store.next_id()
             try:
@@ -197,11 +202,14 @@ class Executor:
                 del self._models.backend.check
             self._send(p.WorkerDone(task=msg.task, result=json.loads(json.dumps(result)), stats=self._stats(task, started, {})))
 
+    def _read(self, port: dict[str, Any], desc: p.ValueDesc) -> Any:
+        return current_choice(port, check_scalar(port["name"], port["ty"], values.decode(desc, self._store)))
+
     def _inputs(self, node: NodeEntry, msg: p.Execute) -> dict[str, Any]:
         kwargs: dict[str, Any] = {}
 
         def read(port: dict[str, Any], key: str) -> Any:
-            return current_choice(port, check_scalar(port["name"], port["ty"], values.decode(msg.inputs[key], self._store)))
+            return self._read(port, msg.inputs[key])
 
         for port in node.spec["inputs"]:
             name = port["name"]
@@ -222,11 +230,11 @@ class Executor:
     def _preview_method(self, msg: p.Execute) -> str:
         return msg.preview.method or self._settings.preview_method
 
-    def _context(self, msg: p.Execute, cancel: threading.Event) -> TaskContext:
+    def _context(self, msg: p.Execute, cancel: threading.Event, live: LiveInputs | None = None) -> TaskContext:
         mode = msg.hints.memory_mode or self._settings.memory_mode
         return TaskContext(task=msg, send=self._send, cancel=cancel, torch=self._torch,
                            device=self.device(msg.hints.device_index), memory_mode=mode, models=self._models, dirs=self._dirs,
-                           preview_enabled=self._preview_method(msg) != "none")
+                           preview_enabled=self._preview_method(msg) != "none", live=live)
 
     def _guarded(self, ctx: TaskContext, name: str, size: tuple[Any, ...], run: Callable[[], Any]) -> Any:
         t = self._torch
