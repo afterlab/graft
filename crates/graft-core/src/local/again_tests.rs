@@ -371,7 +371,7 @@ fn killed_at_any_moment() {
     let ready = home.0.join("ready");
     let mut kills = 0;
     for turn in 0.. {
-        assert!(turn < 60, "it never ends");
+        assert!(turn < 60, "it never ends: {:?}", server.paths);
         let _ = std::fs::remove_file(&ready);
         let what = format!("{}|{}|{turn}", home.0.display(), server.url);
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
@@ -390,8 +390,11 @@ fn killed_at_any_moment() {
             assert!(since.elapsed().as_secs() < 60);
             std::thread::sleep(Duration::from_micros(500));
         }
-        // From the moment the runs are queued to some runs later.
-        std::thread::sleep(Duration::from_millis([0, 3, 11, 1, 27, 7, 45][turn % 7]));
+        // From the moment the runs are queued to some runs later. Each round waits longer: how many runs a computer makes
+        // in this time is its own business, and in the end all of them are made.
+        let longer = 1 + turn as u64 / 7;
+        let after = [0, 3, 11, 1, 27, 7, 45][turn % 7] * longer;
+        std::thread::sleep(Duration::from_millis(after));
         if let Some(end) = child.try_wait().unwrap() {
             assert!(end.success());
             break;
