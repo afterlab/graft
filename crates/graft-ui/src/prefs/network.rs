@@ -8,6 +8,9 @@ use super::rows::{Row, Section, section};
 use super::PrefsWindow;
 use crate::dialog::form::{Field, Form, Problem};
 
+/// Names of sites, not settings.
+pub(super) const HOSTS_TITLE: &str = "Where Graft connects";
+
 /// Every host Graft itself connects to, and when.
 const HOSTS: [(&str, &str); 6] = [
     (
@@ -74,7 +77,7 @@ impl PrefsWindow {
             self.mirror_row(Mirror::Python, "The address Python packages are downloaded from.", cx).words("pypi index uv UV_DEFAULT_INDEX proxy url server pip"),
         ];
         let hosts = HOSTS.iter().map(|(host, when)| self.row(*host, *host, *when, cx).words("privacy telemetry internet"));
-        vec![section("Connection", connection), section("Mirrors", mirrors), section("Where Graft connects", hosts)]
+        vec![section("Connection", connection), section("Mirrors", mirrors), section(HOSTS_TITLE, hosts)]
     }
 
     fn mirror_row(&self, mirror: Mirror, about: &'static str, cx: &Context<Self>) -> Row {

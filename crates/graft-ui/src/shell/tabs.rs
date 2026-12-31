@@ -171,7 +171,7 @@ impl Shell {
         };
         match graft_types::fs_util::canonicalize(&path) {
             Ok(path) => cx.reveal_path(&path),
-            Err(e) => self.tell(format!("Cannot show {}: {e}", path.display()), cx),
+            Err(e) => self.failed("Could not show the workflow in its folder", &e, cx),
         }
     }
 

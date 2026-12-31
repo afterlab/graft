@@ -31,8 +31,13 @@ pub(crate) fn install(cx: &mut App) {
         cx.defer(move |cx| cx.set_global(LastBridge(me)));
     })
     .detach();
-    cx.on_action(|_: &CopySystemInfo, cx| copy(false, cx));
-    cx.on_action(|_: &CopyErrorReport, cx| copy(true, cx));
+    // The main window handles both itself and says so on screen (`Shell::copy_diagnostics`).
+    cx.on_action(|_: &CopySystemInfo, cx| {
+        copy(false, cx);
+    });
+    cx.on_action(|_: &CopyErrorReport, cx| {
+        copy(true, cx);
+    });
 }
 
 pub(crate) fn menu_items(section: Section) -> Vec<MenuItem> {
@@ -45,7 +50,8 @@ pub(crate) fn menu_items(section: Section) -> Vec<MenuItem> {
     }
 }
 
-fn copy(report: bool, cx: &mut App) {
+/// Copies it and gives the words that say so.
+pub(crate) fn copy(report: bool, cx: &mut App) -> &'static str {
     let bridge = cx.try_global::<LastBridge>().and_then(|b| b.0.upgrade());
     let text = redact(&if report {
         error_report(bridge.as_ref(), cx)
@@ -53,21 +59,15 @@ fn copy(report: bool, cx: &mut App) {
         system_info(bridge.as_ref(), cx)
     });
     cx.write_to_clipboard(ClipboardItem::new_string(text));
+    let said = if report {
+        "Error report copied. Paste it into a bug report."
+    } else {
+        "System info copied. Paste it where it is needed."
+    };
     if let Some(bridge) = bridge {
-        let what = if report {
-            "Error report"
-        } else {
-            "System info"
-        };
-        bridge.update(cx, |b, cx| {
-            b.note(
-                Severity::Info,
-                "diagnostics",
-                format!("{what} copied to the clipboard"),
-                cx,
-            )
-        });
+        bridge.update(cx, |b, cx| b.note(Severity::Info, "diagnostics", said, cx));
     }
+    said
 }
 
 fn gib(bytes: u64) -> String {

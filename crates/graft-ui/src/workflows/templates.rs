@@ -3,6 +3,7 @@
 
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
 use std::path::PathBuf;
@@ -55,6 +56,8 @@ pub struct TemplatesPanel {
     query: String,
     search: Option<Entity<InputState>>,
     selected: Option<Pick>,
+    /// The line that was clicked: its description stays away while the pointer rests on it.
+    opened: Option<Pick>,
     scroll: UniformListScrollHandle,
     subscriptions: Vec<Subscription>,
 }
@@ -80,6 +83,7 @@ impl TemplatesPanel {
             query: String::new(),
             search: None,
             selected: None,
+            opened: None,
             scroll: UniformListScrollHandle::new(),
             subscriptions: Vec::new(),
         };
@@ -247,6 +251,17 @@ impl TemplatesPanel {
         }
     }
 
+    /// Escape: the search is cleared; with nothing in it the key goes on.
+    fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(search) = self.search.clone().filter(|_| !self.query.is_empty()) else {
+            return false;
+        };
+        search.update(cx, |s, cx| s.set_value("", window, cx));
+        self.query.clear();
+        self.show_current(cx);
+        true
+    }
+
     fn line(&self, ix: usize, line: Line, cx: &mut Context<Self>) -> AnyElement {
         let (pick, title, about) = match line {
             Line::Heading { group, count, open } => {
@@ -260,13 +275,23 @@ impl TemplatesPanel {
             Line::Entry { pick, title, about } => (pick, title, SharedString::from(about)),
         };
         let right = pick.clone();
+        let quiet = self.opened.as_ref() == Some(&pick);
         rows::row(("template", ix), self.selected.as_ref() == Some(&pick))
             .child(rows::glyph(Icon::Star))
-            .child(rows::name(title))
-            .tooltip(move |window, cx| popup::tooltip(about.clone(), window, cx))
+            // The end tells titles of one family apart, so the middle goes.
+            .child(rows::name(title).text_ellipsis_middle())
+            .when(!quiet, |row| {
+                row.tooltip(move |window, cx| popup::tooltip(about.clone(), window, cx))
+            })
+            .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                if !over && this.opened.take().is_some() {
+                    cx.notify();
+                }
+            }))
             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                 window.focus(&this.focus, cx);
                 this.selected = Some(pick.clone());
+                this.opened = Some(pick.clone());
                 // One click looks at the workflow in the preview tab (a setting), a second one keeps it.
                 if e.click_count() <= 2 {
                     this.open(&pick, e.click_count() == 1, window, cx);
@@ -319,6 +344,12 @@ impl Render for TemplatesPanel {
             .into_any_element()
         };
         rows::body(&self.focus)
+            // Also while the field has the keyboard, which takes the key otherwise.
+            .capture_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                if e.keystroke.key == "escape" && this.escape(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                 match e.keystroke.key.as_str() {
                     "up" => this.step(-1, cx),
@@ -368,9 +399,9 @@ fn list(
     query: &str,
 ) -> Vec<Line> {
     let words: Vec<&str> = query.split_whitespace().collect();
+    // A group shows whole only by its whole name: "image to video" is not all of "Image and Video Tools".
     let found = |group: &str, key: &str| {
-        let group = group.to_lowercase();
-        words.iter().all(|w| key.contains(w) || group.contains(w))
+        words.iter().all(|w| key.contains(w)) || words.join(" ") == group.to_lowercase()
     };
     let mut lines = Vec::new();
     for group in families::all() {
@@ -385,7 +416,7 @@ fn list(
             });
         let starters = templates
             .iter()
-            .filter(|t| of(&t.tags) && found(group, &template_key(t)))
+            .filter(|t| of(&t.tags) && found(group, &t.key()))
             .map(|t| {
                 let needs = match t.needs.as_slice() {
                     [] => String::new(),
@@ -418,12 +449,8 @@ fn list(
     lines
 }
 
-/// The lower-case text the search looks in.
-fn template_key(t: &Template) -> String {
-    let (tags, needs) = (t.tags.join(" "), t.needs.join(" "));
-    format!("{} {} {tags} {needs}", t.title, t.description).to_lowercase()
-}
-
+/// The lower-case text the search looks in: the name, the task and the models, not the description, which names much
+/// that the template is not for.
 fn about(description: &str, detail: &str) -> String {
     match (description.is_empty(), detail.is_empty()) {
         (true, _) => detail.to_owned(),
@@ -478,9 +505,11 @@ mod tests {
             ["Wan 1", "  Wan clip", "Technical Tests 1", "  Round trip"]
         );
         assert_eq!(
-            lines(&folds, "technical"),
+            lines(&folds, "technical tests"),
             ["Technical Tests 1", "  Round trip"]
         );
+        // A part of a group's name is not all that is in it.
+        assert_eq!(lines(&folds, "tests"), Vec::<String>::new());
     }
 
     #[test]

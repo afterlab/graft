@@ -109,7 +109,9 @@ fn memory_mode(inst: &Instance, n: &PlanNode, inputs: &BTreeMap<PortName, Value>
     let loader = with_producers(inst, n).skip(1).find(|p| has_memory_mode(p));
     match loader.and_then(|l| l.inputs.get(&PortName::new(MEMORY_MODE))) {
         Some(PlanInput::Const(ConstValue::String(s))) => s.clone(),
-        _ => inst.job.rt.pool.config.settings.memory_mode.clone(),
+        _ => crate::lock(&inst.job.rt.pool.config.settings)
+            .memory_mode
+            .clone(),
     }
 }
 

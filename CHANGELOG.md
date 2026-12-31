@@ -7,6 +7,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A new Start page.** Someone who comes back finds the last workflows first, each with its last picture. At the first start a card gets
+  the first picture ready: it names the model that fits your graphics card, downloads it with Python in one go, shows how far it is and opens the
+  workflow. Below are good first choices and all templates by kind, with a search by name, model or task, and all of it works with the
+  keyboard ([The window](docs/window.md#start-page)).
+- **Find an Action (Ctrl+K)** finds every menu item, recent workflow and setting by typing a part of its name.
+- **The tour points at what it is about:** the prompt, Run, Outputs, Models and the Assistant, on a real workflow. It goes back too, and works
+  with the keyboard.
+- **Memory limits in Preferences > Performance:** how models use the graphics card, and how much RAM models, results and other programs get.
+- File > Import… opens workflows made in ComfyUI and pictures that carry one.
 - **A batch is one thing in the Queue:** its card and its row say how many runs are done, failed and cancelled, the time so far and
   about how long is left; the status bar does too. Its details go to the previous and the next failed run and can show only those.
 - **Run failed runs again:** Run Again on a failed run and Run N Failed Again on a batch queue them with the workflow, inputs and
@@ -83,6 +92,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Python setup no longer covers the window at every start.** Later is remembered, and a run that needs Python offers it. It says what is
+  downloaded and what it takes on the disk.
+- **Problems are said in plain words**, with one button that helps (Network Settings… or Open Log). The words of a program or a library go to the Log.
+- "Workflow" is the one word for what you open, edit and run; the Graph menu is now the Workflow menu. The panels stand in the Window menu in the
+  order of their shortcuts.
+- The template search finds names and tasks instead of whole groups, and Esc clears it.
+- A ComfyUI workflow opens in full view with its note, and no node lies on another one.
+- Plugins whose Python is not set up yet say so, instead of "missing".
 - **Run stays Run:** while runs go, Run in the Run widget reads Add, in the same place, and queues that many more. Stop is no longer under it
   but in a second part that opens above the row and says what goes on: which run, the time left, the node and its step, and how many failed.
 - **Stop and Cancel say what they stop:** Stop in the Run widget and Ctrl+. are for the workflow on screen and ask first when more runs are to

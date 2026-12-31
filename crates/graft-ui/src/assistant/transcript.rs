@@ -626,7 +626,7 @@ impl AssistantPanel {
     }
 }
 
-const OLDER: &str = "You changed the graph after this. Use Undo (Ctrl+Z)";
+const OLDER: &str = "You changed the workflow after this. Use Undo (Ctrl+Z)";
 
 /// A chat that is being read: a message and the lines of an answer, as grey shapes.
 pub(super) fn skeleton() -> Div {

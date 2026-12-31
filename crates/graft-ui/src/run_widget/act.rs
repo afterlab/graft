@@ -172,7 +172,7 @@ impl Shell {
         let there = std::fs::create_dir_all(&folder);
         match there.and_then(|()| graft_types::fs_util::canonicalize(&folder)) {
             Ok(folder) => cx.open_with_system(&folder),
-            Err(e) => self.tell(format!("{} does not open: {e}", folder.display()), cx),
+            Err(e) => self.failed("Could not open the outputs folder", &e, cx),
         }
     }
 

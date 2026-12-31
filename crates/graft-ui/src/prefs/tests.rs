@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::general::Folder;
+use super::memory::Memory;
 use super::storage::Limit;
 use super::{Open, Page, PrefsWindow};
 use crate::bridge::EngineBridge;
@@ -276,6 +277,28 @@ fn a_choice_is_saved_at_once_says_so_and_goes_back(cx: &mut TestAppContext) {
     t.until("the default", |p| p.limits.keep_free == graft_core::StorageLimits::default().keep_free);
 }
 
+/// The memory limits needed the settings file before.
+#[gpui_kit::test]
+fn the_memory_limits_are_settings(cx: &mut TestAppContext) {
+    let dir = Dir::new("memory");
+    let mut t = whole(&dir.0, cx);
+    let engine = t.engine.clone().unwrap();
+    t.show(Page::Performance);
+    t.view.update(t.cx, |p, cx| p.set_memory(Memory::Results, Some(3000), cx));
+    assert!(t.says_saved("memory-results"));
+    let state = crate::rt::spawn(async move { engine.model_state().await }).recv_blocking().unwrap().unwrap();
+    assert_eq!(state.results.ram_limit, 3000 << 20, "it holds at once");
+    t.view.update(t.cx, |p, cx| {
+        p.set_memory(Memory::Models, Some(0), cx);
+        p.set_worker("memory_mode", "sequential_offload", cx);
+    });
+    let text = t.config();
+    assert!(text.contains("memory_mb = 3000") && text.contains("ram_budget_mb = 0") && text.contains("memory_mode = \"sequential_offload\""), "{text}");
+    // Back to Automatic: the key goes, so a later default is followed.
+    t.view.update(t.cx, |p, cx| p.set_memory(Memory::Results, None, cx));
+    assert!(!t.config().contains("memory_mb"), "{}", t.config());
+}
+
 #[gpui_kit::test]
 fn a_change_that_cannot_be_written_does_not_say_saved(cx: &mut TestAppContext) {
     let dir = Dir::new("unwritable");
@@ -466,8 +489,27 @@ fn the_bar_names_all_that_waits_for_a_restart(cx: &mut TestAppContext) {
     });
     t.draw();
     assert_eq!(bar(&mut t).as_deref(), Some("Attention and Compile models"));
+    t.view.update(t.cx, |p, cx| p.set_memory(Memory::Models, Some(8000), cx));
+    assert_eq!(bar(&mut t).as_deref(), Some("Attention, Compile models and Models kept in RAM"));
     assert!(t.cx.debug_bounds("prefs-restart").is_some());
     // The bar stays on the other pages.
     t.show(Page::General);
     assert!(t.cx.debug_bounds("prefs-restart").is_some());
+}
+
+/// Find an Action offers every setting that is always there, and none that is not.
+#[gpui_kit::test]
+fn every_setting_is_in_the_index(cx: &mut TestAppContext) {
+    let dir = Dir::new("index");
+    let (view, cx) = prefs(&dir.0, None, Layers::default(), cx);
+    // Rows for what the user has, and the page of the shortcuts: found through their page.
+    let own = |page: Page, id: &str| page == Page::Keys || ["variables", "var-", "folder-", "env-", "remembered", "old-env"].iter().any(|p| id.starts_with(p));
+    let rows: Vec<(Page, String)> = view.update(cx, |p, cx| {
+        let on = |page: Page| p.sections(page, cx).into_iter().filter(|s| s.title != super::network::HOSTS_TITLE).flat_map(|s| s.rows).filter(move |r| !own(page, &r.id)).map(move |r| (page, r.title.to_string()));
+        Page::LIST.into_iter().flat_map(on).collect()
+    });
+    let listed = |page: Page, title: &str| super::SETTINGS.iter().any(|(p, t, _)| (*p, *t) == (page, title));
+    let missing: Vec<_> = rows.iter().filter(|(p, t)| !listed(*p, t)).collect();
+    let gone: Vec<_> = super::SETTINGS.iter().filter(|(p, t, _)| !rows.iter().any(|(page, title)| (page, title.as_str()) == (p, *t))).collect();
+    assert!(missing.is_empty() && gone.is_empty(), "not listed: {missing:#?}\nlisted but not there: {gone:#?}");
 }

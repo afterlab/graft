@@ -7,6 +7,9 @@ use std::{
     time::SystemTime,
 };
 
+/// The marker beside the list.
+const NO_FIRST_PICTURE: &str = "no-first-picture";
+
 /// Entries kept.
 const KEEP: usize = 12;
 
@@ -19,6 +22,9 @@ pub struct Recent {
     pub title: String,
     /// Seconds since the Unix epoch.
     pub opened: u64,
+    /// The picture its last run made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -65,14 +71,39 @@ impl RecentStore {
         let path = graft_types::docfile::canonical(path);
         let path = path.as_path();
         let mut list = self.load();
+        let picture = list.iter().find(|r| r.path == path).and_then(|r| r.picture.clone());
         list.retain(|r| r.path != path);
         let opened = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        list.insert(0, Recent { path: path.to_owned(), title: title.to_owned(), opened });
+        list.insert(0, Recent { path: path.to_owned(), title: title.to_owned(), opened, picture });
         list.truncate(KEEP);
         if let Err(e) = self.write(&list) {
             tracing::warn!("could not write {}: {e}", self.path.display());
         }
         list
+    }
+
+    /// A run of the workflow at `path` made this picture.
+    pub fn made(&self, path: &Path, picture: &Path) -> Vec<Recent> {
+        let mut list = self.load();
+        if let Some(r) = list.iter_mut().find(|r| r.path == path) {
+            r.picture = Some(picture.to_owned());
+            if let Err(e) = self.write(&list) {
+                tracing::warn!("could not write {}: {e}", self.path.display());
+            }
+        }
+        list
+    }
+
+    /// "Make your first picture" was put away.
+    pub fn no_first_picture(&self) -> bool {
+        self.path.with_file_name(NO_FIRST_PICTURE).exists()
+    }
+
+    pub fn hide_first_picture(&self) {
+        let marker = self.path.with_file_name(NO_FIRST_PICTURE);
+        if let Err(e) = std::fs::write(&marker, b"1") {
+            tracing::warn!("could not write {}: {e}", marker.display());
+        }
     }
 
     fn write(&self, list: &[Recent]) -> std::io::Result<()> {
@@ -96,7 +127,7 @@ mod tests {
 
     #[test]
     fn an_alpha1_verbatim_path_and_its_plain_form_are_one_entry() {
-        let entry = |path: &str, opened| Recent { path: PathBuf::from(path), title: "a".into(), opened };
+        let entry = |path: &str, opened| Recent { path: PathBuf::from(path), title: "a".into(), opened, picture: None };
         let list = plain_once(vec![
             entry(r"C:\Users\me\a.graft", 3),
             entry(r"\\?\C:\Users\me\a.graft", 2),

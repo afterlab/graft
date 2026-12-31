@@ -326,6 +326,16 @@ fn a_line_shows_where_a_dragged_tab_lands(cx: &mut TestAppContext) {
         line.left() > outputs.right() && line.right() < models.left(),
         "{line:?} between {outputs:?} and {models:?}"
     );
+    // Over the first tab of the region at the window's edge: before it, and none of the line is cut off.
+    let first = found(cx, &tab(Workflows));
+    let room = found(cx, &format!("panel-tabs {}", region_name(Left)));
+    cx.simulate_mouse_move(first.center(), MouseButton::Left, Modifiers::default());
+    draw(cx);
+    let line = found(cx, "panel-landing");
+    assert!(
+        line.left() >= room.left() && line.right() <= first.left(),
+        "{line:?} before {first:?}"
+    );
     // Over another region's content: after its last tab.
     let content = found(cx, &format!("region-content {}", region_name(Left)));
     let templates = found(cx, &tab(Templates));

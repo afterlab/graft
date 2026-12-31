@@ -590,18 +590,15 @@ fn workers_config(config: &Config, temp: &std::path::Path) -> crate::Result<Work
         outputs: text(&config.outputs_dir),
     });
     wc.idle_timeout = config.workers.idle_timeout;
-    wc.settings.memory_mode = config.workers.memory_mode.clone();
-    wc.settings.device_index = config.workers.device_index;
-    let ram = limits::machine_ram();
-    wc.settings.ram_budget_bytes = match config.workers.ram_budget_mb {
-        Some(0) => None,
-        Some(mb) => Some(mb << 20),
-        None => limits::models_ram(ram),
-    };
-    wc.settings.ram_keep_free_bytes = Some(config.cache.result_limits(ram).keep_free);
-    wc.settings.vram_budget_bytes = config.workers.vram_budget_mb.map(|mb| mb << 20);
-    wc.settings.attention = config.workers.attention.clone();
-    wc.settings.preview_method = config.preview.method.clone();
+    {
+        let mut settings = lock(&wc.settings);
+        let workers = &config.workers;
+        workers.apply_memory(&config.cache, limits::machine_ram(), &mut settings);
+        settings.device_index = workers.device_index;
+        settings.vram_budget_bytes = workers.vram_budget_mb.map(|mb| mb << 20);
+        settings.attention = workers.attention.clone();
+        settings.preview_method = config.preview.method.clone();
+    }
     *lock(&wc.preview) = config.preview.spec();
     let mut env = config
         .media

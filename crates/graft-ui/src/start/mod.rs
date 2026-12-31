@@ -1,9 +1,15 @@
-//! The start screen: templates, recent graphs and open/new. Opening is reported as a
-//! [`StartEvent`]; the shell hands the graph to the engine, so the screen never touches a document.
+//! The Start page: the last workflows first, a first picture for somebody new, and every template with a search. Opening
+//! is reported as a [`StartEvent`]; the shell hands the graph to the engine, so the page never touches a document.
 
+mod cards;
+mod faces;
+mod first;
 mod recent;
 mod screen;
+mod sections;
 pub(crate) mod templates;
+#[cfg(test)]
+mod tests;
 
 pub use recent::{Recent, RecentStore};
 pub use screen::{StartEvent, StartScreen};

@@ -119,6 +119,20 @@ fn bytes_bound_the_cache_oldest_first() {
     assert_eq!(r.cache.usage().ram, 0);
 }
 
+/// Preferences changes the bounds while Graft runs.
+#[test]
+fn new_bounds_hold_at_once() {
+    let r = rig(100, 100, 0);
+    for n in 1..=3 {
+        r.result(n, 30);
+    }
+    r.cache.set_limits(ResultLimits {
+        ram: 40 * MB,
+        ..r.cache.limits()
+    });
+    assert_eq!(r.present(), [3]);
+}
+
 #[test]
 fn entries_bound_the_cache_too() {
     let r = rig(3, 1000, 0);

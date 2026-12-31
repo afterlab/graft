@@ -33,9 +33,21 @@ and Ubuntu, `fuse2` on Arch, `fuse-libs` on Fedora.
 
 ## First run
 
-The first start offers **Python setup**. It lists what it will download (Python, the PyTorch build for your driver and the
-packages of the built-in nodes), with sizes and the free disk space. Choose **Set up**. It works in the background, and the
-status bar shows how far it is. Window > Python Setup (Ctrl+Shift+P) opens it again.
+Graft opens on the **Start page**. The card **Make your first picture** gets you to one in three steps:
+
+1. **Get it ready** downloads Python for Graft and the model that fits your graphics card. The button says how much that is. It works in the
+   background, goes on after a restart, and the card shows how far it is.
+2. The workflow opens. Write what you want to see.
+3. Press **Run**.
+
+<p align="center">
+  <img src="images/start.jpg" alt="The Start page at the first start: a card that gets the first picture ready in three steps, and templates to begin with below it">
+</p>
+
+To set up only Python, use Window > Python Setup (Ctrl+Shift+P). It lists every download (Python, the PyTorch build for your driver and the
+packages of the built-in nodes), with sizes and the free disk space. **Later** puts it off: a run that needs Python offers it again.
+
+The rest of this page is the same by hand, with a model of your choice.
 
 ## Get a model
 

@@ -122,3 +122,23 @@ fn a_typed_value_stays_and_the_menu_gives_the_models_settings(cx: &mut TestAppCo
     let enabled = canvas.read_with(cx, |v, _| v.command_enabled(Command::ModelSettings(ix)));
     assert!(!enabled, "nothing left to set");
 }
+
+/// A workflow that opens with a note above its nodes shows the note too: an import lists there what it left out.
+#[gpui_kit::test]
+fn a_fitted_view_shows_the_notes(cx: &mut TestAppContext) {
+    let dir = Dir::new("fit-note");
+    let doc = json!({
+        "format": "graft.graph", "version": 1, "id": "0190a000-0000-7000-8000-000000000172", "meta": {"title": "Note"},
+        "nodes": {SAMPLER: {"type": "graft.core@1.3/Sampler", "inputs": {}}},
+        "layout": {"root": {"nodes": {SAMPLER: {"pos": [0, 0]}}, "notes": {"n": {"rect": [0, -4000, 520, 300], "text": "left out", "color": "label1"}}}},
+    });
+    let (graph, manifest) = (dir.write("note.graft", &doc), dir.write("manifest.json", &manifest()));
+    let (canvas, cx) = open(graph, manifest, WidgetSet::Rem, cx);
+    canvas.update(cx, |v, cx| v.fit(cx));
+    frames(&canvas, cx);
+    canvas.read_with(cx, |v, _| {
+        let canvas = v.shared.bounds.get().expect("drawn");
+        let note = v.viewport.rect_to_screen(gpui_kit::Bounds { origin: gpui_kit::point(0.0, -4000.0), size: gpui_kit::size(520.0, 300.0) }, canvas);
+        assert!(note.top() >= canvas.top() && note.left() >= canvas.left() && note.bottom() < canvas.bottom(), "{note:?} is in {canvas:?}");
+    });
+}

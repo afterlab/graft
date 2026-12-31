@@ -31,8 +31,8 @@ pub fn reroute_bounds(r: &Reroute) -> Bounds<f32> {
     Bounds { origin: point(r.pos.x - d / 2.0, r.pos.y - d / 2.0), size: size(d, d) }
 }
 
-/// The scope's content: every node, frame and reroute united; `None` for an empty scope. Fit and
-/// the minimap both use this one definition.
+/// What the minimap shows of a scope: every node, frame and reroute united; `None` for an empty one. A fitted view shows
+/// the notes too (`CanvasView::content_bounds`).
 pub fn content_bounds(graph: &CanvasGraph) -> Option<Bounds<f32>> {
     let nodes = graph.nodes.iter().map(node_bounds);
     let frames = graph.frames.iter().map(|f| f.bounds);

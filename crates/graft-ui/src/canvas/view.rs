@@ -247,7 +247,7 @@ fn open(options: &CanvasOptions, engine: Option<&Arc<graft_core::LocalEngine>>) 
         extra.push(manifest);
         doc
     } else if let Some(path) = &options.graph {
-        match read_bounded(path, MAX_GRAPH_BYTES, "a graph").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display()))) {
+        match read_bounded(path, MAX_GRAPH_BYTES, "a workflow").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display()))) {
             Ok(doc) => doc,
             Err(e) => {
                 problems.push(e);
@@ -457,8 +457,14 @@ impl CanvasView {
         self.shared.graph.borrow().is_empty()
     }
 
+    /// What a fitted view shows: the scope's content and its notes.
     pub(super) fn content_bounds(&self) -> Option<Bounds<f32>> {
-        geometry::content_bounds(&self.shared.graph.borrow())
+        let content = geometry::content_bounds(&self.shared.graph.borrow());
+        let notes = self.notes_of_scope().into_iter().map(|(_, n)| {
+            let [x, y, w, h] = n.rect;
+            Bounds { origin: point(x, y), size: size(w, h) }
+        });
+        content.into_iter().chain(notes).reduce(|a, b| a.union(&b))
     }
 
     // ----- pointer -----
