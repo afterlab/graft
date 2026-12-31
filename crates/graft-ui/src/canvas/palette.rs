@@ -598,13 +598,43 @@ impl CanvasView {
         }
     }
 
+    /// What a screen reader says for a row: what it is, and what sets it apart.
+    pub(super) fn row_name(&self, row: usize) -> String {
+        let Some(p) = self.palette.as_ref() else { return String::new() };
+        match p.rows.get(row) {
+            Some(&Row::Cat { id, .. }) => {
+                let state = if p.expanded.contains(&id) { "open" } else { "closed" };
+                format!("{}, {} nodes, {state}", p.tree.cats[id].label, p.tree.count(id))
+            }
+            Some(&Row::Entry { ix, .. }) => {
+                let spec = &self.editor.catalog().entries()[ix].spec;
+                format!("{}, {}", crate::display::title(&spec.title), crate::display::category_of(spec))
+            }
+            Some(&Row::Node { at }) => p.find.as_ref().map_or_else(String::new, |found| {
+                let n = &found[at];
+                match node_tail(n) {
+                    tail if tail.is_empty() => n.title.clone(),
+                    tail => format!("{}, {tail}", n.title),
+                }
+            }),
+            _ => String::new(),
+        }
+    }
+
     /// One row of the list; only those in view are built.
     fn palette_row(&self, row: usize, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = self.palette.as_ref()?;
         let entries = self.editor.catalog().entries();
         let lit = row == p.highlight;
+        let name = self.row_name(row);
         let line = div()
             .id(ElementId::NamedInteger("palette-row".into(), row as u64))
+            .role(Role::ListBoxOption)
+            .aria_label(name)
+            .aria_selected(lit)
+            .aria_position_in_set(row + 1)
+            .aria_size_of_set(p.rows.len())
+            .when(lit, |d| d.aria_active_descendant())
             .debug_selector(|| format!("palette-row-{row}"))
             .h(px_size(Size::ListRow))
             .flex_none()
@@ -675,8 +705,7 @@ impl CanvasView {
             }
             Row::Node { at } => {
                 let n = &p.find.as_ref().expect("node rows only in find mode")[at];
-                // Two of a kind are told apart by what is in them.
-                let kind = if n.kind == n.title { n.hint.clone() } else { n.kind.clone() };
+                let kind = node_tail(n);
                 line.child(div().flex_1().min_w_0().truncate().type_role(TypeRole::Ui).child(n.title.clone()))
                     .child(div().flex_none().max_w(px_size(Size::PaletteTailMax)).truncate().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(kind))
             }
@@ -700,6 +729,7 @@ impl CanvasView {
             Some(PendingLink::FromOutput(from, _)) => label(&from.node, from.port.as_str(), true).map_or_else(|| "Add Node".to_owned(), |l| format!("Nodes that take {l}")),
             Some(PendingLink::FromInput(to, _)) => label(&to.node, to.port.as_str(), false).map_or_else(|| "Add Node".to_owned(), |l| format!("Nodes that make {l}")),
         };
+        let header_name = SharedString::from(header.clone());
         let pitch = px_size(Size::ListRow) + px_space(Space::Xxs);
         let rows = uniform_list("palette-rows", p.rows.len(), cx.processor(|this, range: std::ops::Range<usize>, _, cx| range.filter_map(|row| this.palette_row(row, cx)).collect::<Vec<_>>())).track_scroll(&p.scroll).size_full();
         let empty = p.rows.is_empty().then(|| {
@@ -761,9 +791,12 @@ impl CanvasView {
                         .elevation(Elevation::Popup)
                         .text_color(theme::color(ColorRole::Foreground))
                         .child(div().px(px_space(Space::Xs)).type_role(TypeRole::UiSmallStrong).text_color(theme::color(ColorRole::Muted)).child(header))
-                        .child(Input::new(&p.query))
+                        .child(Input::new(&p.query).aria_label(header_name.clone()))
                         .child(
                             div()
+                                .id("palette-list")
+                                .role(Role::ListBox)
+                                .aria_label(header_name)
                                 .relative()
                                 .h(pitch * p.rows.len().min(tk::canvas::PALETTE_ROWS) as f32)
                                 .child(rows)
@@ -775,5 +808,15 @@ impl CanvasView {
             .with_priority(1)
             .into_any_element(),
         )
+    }
+}
+
+/// The tail of a node in Find Node. Two of a kind are told apart by what is in them; a node with nothing of its own
+/// says its type, when its title does not.
+fn node_tail(n: &super::find::Found) -> String {
+    match n.hint.is_empty() {
+        false => n.hint.clone(),
+        true if n.kind != n.title => n.kind.clone(),
+        true => String::new(),
     }
 }

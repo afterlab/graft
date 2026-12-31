@@ -77,6 +77,8 @@ fn find_node_shows_what_sets_twins_apart_and_follows_the_lit_row(cx: &mut TestAp
     let before = canvas.read_with(cx, |v, _| v.viewport);
     canvas.update_in(cx, |v, window, cx| v.open_find(window, cx));
     frames(&canvas, cx);
+    let names = canvas.read_with(cx, |v, _| (0..30).map(|row| v.row_name(row)).collect::<Vec<_>>());
+    assert!(names.iter().any(|n| n.ends_with(", a red fox in snow")) && names.iter().any(|n| n.ends_with(", blurry, low quality")), "a screen reader hears what sets them apart: {names:?}");
     cx.simulate_keystrokes("down down down down down down down");
     frames(&canvas, cx);
     assert_ne!(canvas.read_with(cx, |v, _| v.viewport.center), before.center, "the view follows");

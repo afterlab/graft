@@ -160,3 +160,27 @@ fn the_larger_editor_edits_both_prompts(cx: &mut TestAppContext) {
     frames(&canvas, cx);
     assert!(canvas.read_with(cx, |v, _| v.large_prompt.is_none()));
 }
+
+/// Once a node has the words, nodes that only have the letters here and there are left out.
+#[gpui_kit::test]
+fn a_search_with_a_match_lists_no_scattered_letters(cx: &mut TestAppContext) {
+    let (canvas, cx) = canvas(cx);
+    cx.simulate_keystrokes("shift-a");
+    cx.simulate_input("sampler");
+    frames(&canvas, cx);
+    let titles = canvas.read_with(cx, |v, _| v.palette.as_ref().map(|p| p.matches.iter().map(|&i| v.editor.catalog().entries()[i].spec.title.clone()).collect::<Vec<_>>())).expect("open");
+    assert!(titles.iter().any(|t| t == "Sampler"), "{titles:?}");
+    assert!(!titles.iter().any(|t| t == "Audio Info" || t == "Resample Audio"), "{titles:?}");
+}
+
+/// The canvas menus show the keys a command has now.
+#[test]
+fn a_menu_shows_the_shortcut_the_user_chose() {
+    use super::context::Command;
+    let help = crate::actions::SHORTCUTS.iter().find(|s| s.label == "Node help").unwrap();
+    let was = Command::NodeHelp.shortcut();
+    crate::prefs::keymap::set_in_memory(help, "f9");
+    let now = Command::NodeHelp.shortcut();
+    crate::prefs::keymap::set_in_memory(help, help.keys);
+    assert_eq!((was.as_deref(), now.as_deref()), (Some("F1"), Some("F9")));
+}
