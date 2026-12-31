@@ -8,7 +8,7 @@ use graft_tokens as tk;
 use std::rc::Rc;
 
 use crate::actions::CloseOverlay;
-use crate::menu::{self, Entry, Level, Mark, Nav, Spec, Stack};
+use crate::menu::{self, Entry, Hover, Level, Mark, Nav, Spec, Stack};
 use crate::theme;
 
 type Run = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -24,6 +24,8 @@ pub struct Item {
     toggle: Option<Read>,
     enabled: bool,
     run: Option<Run>,
+    /// The rows of a submenu; empty for a row that runs.
+    sub: Vec<Item>,
 }
 
 impl Item {
@@ -38,6 +40,16 @@ impl Item {
             toggle: None,
             enabled: true,
             run: Some(Rc::new(run)),
+            sub: Vec::new(),
+        }
+    }
+
+    /// A row that opens `rows` beside the menu.
+    pub fn submenu(label: impl Into<SharedString>, rows: Vec<Item>) -> Self {
+        Self {
+            enabled: !rows.is_empty(),
+            sub: rows,
+            ..Self::new(label, |_, _| {})
         }
     }
 
@@ -62,6 +74,7 @@ impl Item {
             toggle: None,
             enabled: false,
             run: None,
+            sub: Vec::new(),
         }
     }
 
@@ -109,25 +122,35 @@ impl Item {
                 .map(|on| on())
                 .or(self.check)
                 .map_or(Mark::None, Mark::Check),
-            submenu: false,
+            submenu: !self.sub.is_empty(),
             separator: false,
             enabled: self.enabled,
         }
     }
 }
 
-/// A row by its place in the list; the last value is the separator.
+/// A row by its place in its level's list, and whether it opens another; the last value is the separator.
 #[derive(Clone, Copy, PartialEq)]
-struct Row(usize);
+struct Row(usize, bool);
 
 impl Entry for Row {
     fn separator() -> Self {
-        Row(usize::MAX)
+        Row(usize::MAX, false)
     }
 
     fn opens_submenu(self) -> bool {
-        false
+        self.1
     }
+}
+
+/// The menu rows and their specs for one level.
+fn level_of(items: &[Item]) -> (Vec<Row>, Vec<Spec>) {
+    let row = |(i, item): (usize, &Item)| match item.run {
+        Some(_) => Row(i, !item.sub.is_empty()),
+        None => Row::separator(),
+    };
+    let rows = items.iter().enumerate().map(row).collect();
+    (rows, items.iter().map(Item::spec).collect())
 }
 
 pub struct Popup {
@@ -146,15 +169,7 @@ pub fn open(items: Vec<Item>, at: Point<Pixels>, window: &mut Window, cx: &mut A
     let before = window.focused(cx);
     let view = window.viewport_size();
     let popup = cx.new(|cx| {
-        let rows: Vec<Row> = items
-            .iter()
-            .enumerate()
-            .map(|(i, item)| match item.run {
-                Some(_) => Row(i),
-                None => Row::separator(),
-            })
-            .collect();
-        let specs: Vec<Spec> = items.iter().map(Item::spec).collect();
+        let (rows, specs) = level_of(&items);
         let mut stack = Stack::new(at, cx.focus_handle(), view);
         stack
             .levels
@@ -200,11 +215,14 @@ pub fn open_rect(cx: &App) -> Option<Bounds<Pixels>> {
 #[cfg(test)]
 pub fn press(label: &str, window: &mut Window, cx: &mut App) -> bool {
     let run = overlay(cx).and_then(|p| {
-        let p = p.read(cx);
-        p.items
-            .iter()
-            .find(|i| i.label == label && i.enabled)
-            .and_then(|i| i.run.clone())
+        fn find(items: &[Item], label: &str) -> Option<Run> {
+            items.iter().find_map(|i| match () {
+                _ if !i.sub.is_empty() => find(&i.sub, label),
+                _ if i.label == label && i.enabled => i.run.clone(),
+                _ => None,
+            })
+        }
+        find(&p.read(cx).items, label)
     });
     run.map(|run| run(window, cx)).is_some()
 }
@@ -228,10 +246,43 @@ impl Popup {
         window.refresh();
     }
 
-    fn run(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(item) = self.items.get(row).filter(|i| i.enabled) else {
+    /// The rows of level `depth`: the menu's own, or those of the submenu row opened in the level before.
+    fn rows(&self, depth: usize) -> &[Item] {
+        let opened = self.stack.levels.iter().skip(1).take(depth);
+        opened.fold(&self.items, |items, level| {
+            items.get(level.parent_row).map_or(&[][..], |i| &i.sub)
+        })
+    }
+
+    /// Puts the submenu of row `row` of level `depth` beside it; `first` lights its first row, for the keys.
+    fn open_sub(&mut self, depth: usize, row: usize, first: bool) {
+        let Some(item) = self.rows(depth).get(row) else {
             return;
         };
+        if item.sub.is_empty() || !item.enabled {
+            return;
+        }
+        let (rows, specs) = level_of(&item.sub);
+        let level = &self.stack.levels[depth];
+        let child = menu::layout(
+            rows,
+            &specs,
+            self.stack.at,
+            Some((level, row)),
+            self.stack.prefer_left(depth),
+            self.stack.window,
+        );
+        self.stack.push_child(depth, row, child, first);
+    }
+
+    fn run(&mut self, depth: usize, row: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(item) = self.rows(depth).get(row).filter(|i| i.enabled) else {
+            return;
+        };
+        if !item.sub.is_empty() {
+            self.open_sub(depth, row, false);
+            return cx.notify();
+        }
         let (run, stays) = (item.run.clone(), item.toggle.is_some());
         if !stays {
             self.close(window, cx);
@@ -249,21 +300,39 @@ impl Popup {
 
     fn key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match self.stack.nav(key) {
-            Nav::Pass | Nav::Side(_) | Nav::Open(_) => return false,
-            Nav::Run(row) => self.run(row, window, cx),
+            Nav::Pass | Nav::Side(_) => return false,
+            Nav::Open(row) => self.open_sub(self.stack.levels.len() - 1, row, true),
+            Nav::Run(row) => {
+                let depth = self.stack.levels.len() - 1;
+                if self.rows(depth).get(row).is_some_and(|i| !i.sub.is_empty()) {
+                    self.open_sub(depth, row, true);
+                } else {
+                    self.run(depth, row, window, cx);
+                }
+            }
             Nav::Close => self.close(window, cx),
             Nav::Moved => {}
         }
         cx.notify();
         true
     }
-}
 
-impl Render for Popup {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let level: &Level<Row> = &self.stack.levels[0];
+    fn hovered(&mut self, depth: usize, row: usize, at: Point<Pixels>, cx: &mut Context<Self>) {
+        if let Hover::Opens(seq) = self.stack.hover(depth, row, at) {
+            menu::after_delay(cx, seq, |this: &mut Self, seq, cx| {
+                if let Some((depth, row)) = this.stack.due(seq) {
+                    this.open_sub(depth, row, false);
+                    cx.notify();
+                }
+            });
+        }
+        cx.notify();
+    }
+
+    fn level(&self, depth: usize, cx: &mut Context<Self>) -> AnyElement {
+        let level: &Level<Row> = &self.stack.levels[depth];
         let rows: Vec<AnyElement> = self
-            .items
+            .rows(depth)
             .iter()
             .enumerate()
             .map(|(i, item)| {
@@ -271,29 +340,46 @@ impl Render for Popup {
                 if spec.separator {
                     return menu::separator();
                 }
-                menu::row(("popup-row", i).into(), &spec, level.highlight == Some(i))
+                let id = ElementId::NamedInteger("popup-row".into(), (depth << 16 | i) as u64);
+                menu::row(id, &spec, level.highlight == Some(i))
                     .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, _, cx| {
-                        this.stack.hover(0, i, e.position);
-                        cx.notify();
+                        this.hovered(depth, i, e.position, cx)
                     }))
-                    .on_click(cx.listener(move |this, _, window, cx| this.run(i, window, cx)))
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.run(depth, i, window, cx)),
+                    )
                     .into_any_element()
             })
             .collect();
-        let body = menu::body("popup".into(), level)
-            .children(rows)
-            .key_context("BarMenu")
-            .track_focus(&self.stack.focus)
-            .on_mouse_down_out(
-                cx.listener(|this, _: &MouseDownEvent, window, cx| this.close(window, cx)),
-            )
-            .on_action(cx.listener(|this, _: &CloseOverlay, window, cx| this.close(window, cx)))
-            .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
-                if this.key(e.keystroke.key.as_str(), window, cx) {
-                    cx.stop_propagation();
-                }
-            }));
-        menu::place(0, level, body)
+        let id = ElementId::NamedInteger("popup".into(), depth as u64);
+        let mut body = menu::body(id, level).children(rows);
+        // The menu of the keys and of the outside press is the first one.
+        if depth == 0 {
+            body = body
+                .key_context("BarMenu")
+                .track_focus(&self.stack.focus)
+                .on_mouse_down_out(cx.listener(|this, e: &MouseDownEvent, window, cx| {
+                    if !this.stack.contains(e.position) {
+                        this.close(window, cx)
+                    }
+                }))
+                .on_action(cx.listener(|this, _: &CloseOverlay, window, cx| this.close(window, cx)))
+                .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                    if this.key(e.keystroke.key.as_str(), window, cx) {
+                        cx.stop_propagation();
+                    }
+                }));
+        }
+        menu::place(depth, level, body)
+    }
+}
+
+impl Render for Popup {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let levels: Vec<AnyElement> = (0..self.stack.levels.len())
+            .map(|d| self.level(d, cx))
+            .collect();
+        div().children(levels)
     }
 }
 

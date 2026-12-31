@@ -14,7 +14,7 @@ mod grid;
 mod guides;
 pub(crate) mod item;
 mod keys;
-mod manifest_diff;
+pub(crate) mod manifest_diff;
 mod mask;
 mod options;
 pub(crate) mod overlay;

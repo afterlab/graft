@@ -38,6 +38,7 @@ mod activity;
 mod agent;
 mod align;
 mod assets;
+mod result_assets;
 pub(crate) mod assist;
 mod blocked;
 mod work;

@@ -21,6 +21,8 @@ pub struct ContextMenu {
     pub stack: Stack<Command>,
     pub tree: CatTree,
     pub paste: bool,
+    /// The assets "Add to Asset" names, as they were when the menu opened.
+    pub assets: Vec<(graft_types::AssetId, String)>,
 }
 
 impl Deref for ContextMenu {

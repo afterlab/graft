@@ -102,6 +102,8 @@ pub enum RowAct {
     PickModel(Key),
     /// Open the file dialog for a file input, the folder dialog for a folder input.
     PickFile(Key),
+    /// "From Assets…" beside a file field.
+    FromAssets(Key),
     /// Launch the mask painter for a mask input.
     PaintMask(Key),
     /// A press on a curve plot (window position, click count).

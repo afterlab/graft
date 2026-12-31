@@ -18,6 +18,7 @@ pub mod dialog;
 mod draft;
 mod export;
 mod files;
+pub mod from;
 mod guess;
 pub mod import;
 mod page;

@@ -41,6 +41,7 @@ impl CanvasView {
             }
             RowAct::PickModel(key) => self.request_model(key, cx),
             RowAct::PickFile(key) => self.pick_file(key, cx),
+            RowAct::FromAssets(key) => self.from_assets(key, window, cx),
             RowAct::PaintMask(key) => self.request_mask(key, cx),
             RowAct::CurveDown(key, at, clicks) => self.begin_curve(key, at, clicks, window, cx),
             RowAct::CurveChannel(key, channel) => {

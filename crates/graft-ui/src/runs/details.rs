@@ -594,14 +594,21 @@ impl QueuePanel {
             } else {
                 ColorRole::Faint
             };
-            tiles = tiles.child(
-                picture(image, Icon::List, ink)
-                    .size(px_size(Size::NodeImagePreview))
-                    .id(("result", i))
-                    .debug_selector(move || format!("result-{i}"))
-                    .cursor_pointer()
-                    .tooltip(move |window, cx| popup::tooltip(name.clone(), window, cx))
-                    .on_click(move |e, window, cx| {
+            let tile = picture(image, Icon::List, ink)
+                .size(px_size(Size::NodeImagePreview))
+                .id(("result", i))
+                .role(Role::Button)
+                .aria_label(name.clone())
+                .tab_index(0)
+                .border_1()
+                .border_color(transparent_black())
+                .focus_visible(|s| s.border_color(theme::color(ColorRole::Accent)))
+                .debug_selector(move || format!("result-{i}"))
+                .cursor_pointer()
+                .tooltip(move |window, cx| popup::tooltip(name.clone(), window, cx))
+                .on_click({
+                    let path = path.clone();
+                    move |e: &ClickEvent, window: &mut Window, cx: &mut App| {
                         // The first click shows it at once; the second of a double click opens it in its own app.
                         if crate::opener::double(e) {
                             return crate::opener::open(&path, cx);
@@ -610,8 +617,12 @@ impl QueuePanel {
                         }
                         outputs.update(cx, |o, cx| o.show_file(path.clone(), cx));
                         window.dispatch_action(Box::new(actions::ShowOutputs), cx);
-                    }),
-            );
+                    }
+                });
+            tiles = tiles.child(match kept {
+                true => crate::assets_tab::from::offer(tile, vec![path]),
+                false => tile,
+            });
         }
         let more = count.saturating_sub(PICTURES);
         let gone = past.files().filter(|p| self.gone.contains(*p)).count();
