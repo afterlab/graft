@@ -251,7 +251,7 @@ pub async fn read(engine: Arc<LocalEngine>) -> Result<(Catalog, InstalledModels)
         // The driver is asked once, before the first list.
         engine.list_model_cards().await.map_err(|e| e.to_string())?;
         let room = engine.models().room();
-        engine.models().set_room(graft_registry::Room {
+        engine.set_room(graft_registry::Room {
             card: Some(card.clone()),
             ..room
         });
@@ -337,10 +337,7 @@ impl Catalog {
     /// "16 GB".
     pub fn device_size(&self) -> Option<String> {
         let (_, bytes) = self.device.as_ref()?;
-        Some(format!(
-            "{} GB",
-            (*bytes as f64 / (1u64 << 30) as f64).round()
-        ))
+        Some(graft_types::fs_util::card_label(*bytes))
     }
 
     /// The first choices, one of each section after the other, so that the first row shows what all is possible.

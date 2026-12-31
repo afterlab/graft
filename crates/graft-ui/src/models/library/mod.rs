@@ -143,6 +143,8 @@ pub struct LibraryView {
     /// The version chosen on the page of a model.
     version: Option<usize>,
     version_focus: HashMap<usize, FocusHandle>,
+    /// What Try it of the version on the page would fetch.
+    needs: Option<page::Needs>,
     scroll: ScrollHandle,
     stage: Entity<Stage>,
     places: Places,
@@ -198,6 +200,7 @@ impl LibraryView {
             link: cx.new(|_| downloads::GetModels::default()),
             version: None,
             version_focus: HashMap::new(),
+            needs: None,
             scroll: ScrollHandle::new(),
             stage,
             places,
@@ -218,6 +221,7 @@ impl LibraryView {
         (self.read, self.failed) = (shelf.read, shelf.failed.clone());
         (self.catalog, self.installed) = (shelf.catalog.clone(), shelf.all.clone());
         self.hashing = shelf.hashing;
+        self.needs = None;
         let here = |id: &SharedString| installed::item_of(&self.installed, id).is_some();
         self.shelf_page.checked.retain(here);
         self.show_file(cx);

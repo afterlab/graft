@@ -21,6 +21,14 @@ const SECTIONS: [&str; 8] = [
     "pictures", "video", "music", "speech", "language", "upscale", "control", "3d",
 ];
 
+/// Every model runs without a graphics card, in fp32 on the processor. Up to this size it takes minutes: SD 1.5, speech,
+/// masks, depth. A larger one takes hours, and so does a video of any size; for 3D nobody has tried.
+const PROCESSOR_BYTES: u64 = 4_500_000_000;
+
+pub(super) fn on_processor(section: &str, largest: u64) -> bool {
+    largest <= PROCESSOR_BYTES && !matches!(section, "video" | "3d")
+}
+
 static TEMPLATES: LazyLock<HashMap<String, GraphDoc>> = LazyLock::new(|| {
     let all = templates::templates().into_iter();
     all.map(|t| (t.name, t.graph)).collect()
@@ -61,7 +69,7 @@ impl LocalEngine {
                 token: true,
                 ..self.models.room()
             };
-            self.models.set_room(room);
+            self.set_room(room);
         }
         let me = self.me.upgrade();
         let me = me.ok_or_else(|| other("the engine is shutting down"))?;
@@ -225,6 +233,7 @@ impl Library<'_> {
                 download_bytes: models.iter().chain(&parts).map(|m| m.left_bytes).sum(),
                 card_bytes: largest / 3 * 4,
                 fit: match &self.room.card {
+                    None if on_processor(&card.section, largest) => Fit::Processor,
                     None => Fit::NoCard,
                     Some(_) if self.room.holds(largest) => Fit::Fits,
                     Some(_) => Fit::Slower,

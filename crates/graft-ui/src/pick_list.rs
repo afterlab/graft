@@ -144,12 +144,16 @@ impl Item {
     }
 }
 
-/// How well a row answers the filter: every word is in it somewhere; a label that starts with it comes first.
+/// How well a row answers the filter: every word is in it somewhere; the label itself comes first, then one that starts
+/// with it.
 fn rank(item: &Item, words: &[String]) -> Option<u32> {
     let label = item.label.to_lowercase();
+    if !words.is_empty() && label == words.join(" ") {
+        return Some(0);
+    }
     let rest = [&item.detail, &item.sub, &item.group, &item.words].map(|t| t.to_lowercase());
     let rest = rest.join(" ");
-    words.iter().try_fold(0, |sum, word| {
+    words.iter().try_fold(1, |sum, word| {
         Some(
             sum + match label.find(word.as_str()) {
                 Some(0) => 0,

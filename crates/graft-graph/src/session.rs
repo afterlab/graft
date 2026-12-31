@@ -46,6 +46,8 @@ pub struct Session {
     models: Arc<dyn ModelTypes>,
     path: Option<PathBuf>,
     dirty: bool,
+    /// The document as its file has it (or as it was opened): undo back to it leaves nothing to save.
+    clean: Option<Arc<GraphDoc>>,
 }
 
 /// The result of running a transaction on a copy of the document.
@@ -83,15 +85,18 @@ impl Session {
         let migrated = migrate_document(&mut doc, &*specs);
         fill(&mut doc);
         let relaid = migrate_layout(&mut doc);
+        let dirty = !migrated.is_empty() || relaid;
+        let doc = Arc::new(doc);
         let session = Session {
-            doc: Arc::new(doc),
+            clean: (!dirty).then(|| doc.clone()),
+            doc,
             revision: 0,
             history: History::default(),
             selection: Selection::default(),
             specs,
             models,
             path: None,
-            dirty: !migrated.is_empty() || relaid,
+            dirty,
         };
         let mut diagnostics = session.validate();
         let notes = migrated.iter().map(Migrated::diagnostic);
@@ -132,6 +137,7 @@ impl Session {
         // otherwise resolve against whatever folder the worker runs in.
         self.path = Some(std::path::absolute(&path).unwrap_or(path));
         self.dirty = false;
+        self.clean = Some(self.doc.clone());
     }
 
     /// The document's file was renamed or moved: its new path. Unsaved changes stay unsaved.
@@ -142,6 +148,7 @@ impl Session {
     /// The document holds work that is in no file although nothing was edited here (a copy of an open document).
     pub fn mark_unsaved(&mut self) {
         self.dirty = true;
+        self.clean = None;
     }
 
     fn run(&self, tx: &Transaction, trusted: bool) -> Result<Outcome, EditError> {
@@ -323,7 +330,7 @@ impl Session {
                 let applied = self.install(out.doc, out.id_map, entry.tx.clone());
                 self.selection = entry.selection_before.clone();
                 self.selection.prune(&self.doc);
-                self.dirty = true;
+                self.dirty = self.clean.as_ref() != Some(&self.doc);
                 self.history.push_redo(entry);
                 Some(applied)
             }
@@ -341,7 +348,7 @@ impl Session {
         match self.run(&entry.tx, true) {
             Ok(out) => {
                 let applied = self.install(out.doc, out.id_map, entry.inverse.clone());
-                self.dirty = true;
+                self.dirty = self.clean.as_ref() != Some(&self.doc);
                 self.history.push_undo(entry);
                 Some(applied)
             }

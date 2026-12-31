@@ -193,6 +193,35 @@ async fn a_link_goes_on_after_a_restart_and_the_finished_stay_in_the_list() {
     engine.shutdown().await;
 }
 
+/// A list written before 0.1.5 has no times: such a download shows none, and not the time of the start.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_that_ended_before_times_were_kept_has_none() {
+    let mut home = Home::new("untimed");
+    home.model("small", "lora", "net", 60, json!({}));
+    home.pack(|m| m["models"] = json!([]));
+    let engine = home.engine().await;
+    let what = DownloadWhat::Link(link(&home, "small.safetensors", true));
+    let p = engine
+        .start_download(DownloadRequest::new("small", what))
+        .expect("it begins");
+    assert!(over(&engine, &p.id).await.ended_ms.is_some());
+    engine.shutdown().await;
+    drop(engine);
+    let list = home.dir.join("data/prepare.json");
+    let text = std::fs::read(&list).expect("the list");
+    let mut kept: serde_json::Value = serde_json::from_slice(&text).expect("a list");
+    let shown = kept[0]["shown"].as_object_mut().expect("a download");
+    shown.remove("ended_ms").expect("its time");
+    std::fs::write(&list, kept.to_string()).expect("the list");
+
+    let engine = home.engine().await;
+    assert_eq!(engine.preparations()[0].ended_ms, None);
+    // Nor does a later change of it bring one.
+    let again = engine.change(&p.id, true, |_| {}).expect("it is there");
+    assert_eq!((again.state, again.ended_ms), (PrepareState::Done, None));
+    engine.shutdown().await;
+}
+
 /// A file in the right place with the right size and another content, and one that ends early.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_wrong_or_cut_file_is_not_installed_and_is_replaced() {

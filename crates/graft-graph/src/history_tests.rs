@@ -116,3 +116,25 @@ fn a_gesture_still_ends_with_a_click() {
     title(&mut s, "n_a", "3", Origin::Ui, Some(&drag));
     assert_eq!(s.history().undo.len(), 2);
 }
+
+/// A tab stayed marked as changed after Tidy Up was undone.
+#[test]
+fn undo_back_to_the_file_leaves_nothing_to_save() {
+    let mut s = session();
+    assert!(!s.is_dirty());
+    title(&mut s, "n_a", "one", Origin::Ui, None);
+    assert!(s.is_dirty());
+    s.undo(Origin::Ui).expect("a step");
+    assert!(!s.is_dirty(), "as it was opened");
+    s.redo(Origin::Ui).expect("a step");
+    assert!(s.is_dirty());
+    s.mark_saved("/tmp/a.graft".into());
+    s.undo(Origin::Ui).expect("a step");
+    assert!(s.is_dirty(), "the file has the title");
+    s.redo(Origin::Ui).expect("a step");
+    assert!(!s.is_dirty(), "as it was saved");
+    s.mark_unsaved();
+    title(&mut s, "n_b", "two", Origin::Ui, None);
+    s.undo(Origin::Ui).expect("a step");
+    assert!(s.is_dirty(), "it is in no file");
+}

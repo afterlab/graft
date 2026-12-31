@@ -1141,3 +1141,26 @@ async fn offline_the_setup_plan_asks_no_server() {
     engine.core_setup_plan().await;
     assert!(asked(), "online, the size is asked for");
 }
+
+/// The driver answers after the first workflow is on screen: what was offered without knowing the card is told to look again.
+#[tokio::test]
+async fn whoever_shows_an_offer_hears_when_the_card_is_known() {
+    let home = Home::new("room-known");
+    let engine = home.engine().await;
+    let events = engine.subscribe();
+    let changed = || {
+        let all = std::iter::from_fn(|| events.try_recv().ok());
+        all.filter(|e| matches!(e, crate::EngineEvent::ModelsChanged))
+            .count()
+    };
+    changed();
+    let room = Room {
+        card: Some(("NVIDIA GeForce RTX 5070".into(), 12 * GIB)),
+        ..engine.models().room()
+    };
+    engine.set_room(room.clone());
+    assert_eq!(engine.models().room(), room);
+    assert_eq!(changed(), 1);
+    engine.set_room(room);
+    assert_eq!(changed(), 0, "the same again is no news");
+}

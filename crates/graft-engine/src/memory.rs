@@ -4,7 +4,7 @@
 
 use crate::runtime::Inner;
 use graft_protocol::{FreeMode, MemInfo, ModelCmd, ModelState, Residency, Tier};
-use graft_types::fs_util::size_label;
+use graft_types::fs_util::memory_label;
 use graft_workers::{EnvId, WorkerHandle};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -272,7 +272,7 @@ impl Inner {
         let freed = gone.iter().map(|m| m.bytes).sum();
         let moved = gone
             .iter()
-            .map(|m| format!("{} ({})", m.label, size_label(m.bytes)))
+            .map(|m| format!("{} ({})", m.label, memory_label(m.bytes)))
             .collect();
         let report = FreeReport {
             mode,
@@ -326,8 +326,8 @@ impl Inner {
             format!(
                 "cleared {} cached result(s): {} of RAM, {} of VRAM",
                 gone.entries,
-                size_label(gone.ram),
-                size_label(gone.vram)
+                memory_label(gone.ram),
+                memory_label(gone.vram)
             ),
         );
         ClearReport {
@@ -367,7 +367,11 @@ pub(crate) fn forward(inner: &Arc<Inner>) {
 /// One line for the log: "VRAM 14.20 GB free of 25.76 GB".
 pub(crate) fn describe(m: Option<MemUse>) -> String {
     match m {
-        Some(m) => format!("{} free of {}", size_label(m.free()), size_label(m.total)),
+        Some(m) => format!(
+            "{} free of {}",
+            memory_label(m.free()),
+            memory_label(m.total)
+        ),
         None => "no accelerator worker is running".to_owned(),
     }
 }

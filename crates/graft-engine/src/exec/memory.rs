@@ -11,7 +11,7 @@ use crate::{
 use futures::FutureExt;
 use graft_compile::{PlanInput, PlanNode};
 use graft_protocol::{FreeMode, ValueRepr};
-use graft_types::fs_util::size_label;
+use graft_types::fs_util::memory_label;
 use graft_types::{ConstValue, PortName, Type};
 use serde_json::json;
 use std::{
@@ -105,9 +105,9 @@ pub(crate) async fn free_vram(
         format!(
             "Free VRAM ({mode_name}{}): freed {}; VRAM before {}, after {}; {moved}",
             target
-                .map(|t| format!(" to {} free", size_label(t)))
+                .map(|t| format!(" to {} free", memory_label(t)))
                 .unwrap_or_default(),
-            size_label(report.freed_bytes),
+            memory_label(report.freed_bytes),
             describe(report.before),
             describe(report.after),
         ),

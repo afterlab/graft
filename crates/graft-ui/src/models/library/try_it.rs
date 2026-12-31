@@ -90,12 +90,22 @@ pub(crate) fn template(e: &Arc<Entry>, at: usize, name: String, window: &mut Win
 }
 
 fn open(e: &Entry, version: &CardVersionInfo, opens: &Opens, window: &mut Window, cx: &mut App) {
-    let Some(graph) = document(opens) else {
-        return downloads::say(
+    match request(e, version, opens) {
+        Some(req) => downloads::prepare(req, e.info.title.clone(), window, cx),
+        None => downloads::say(
             format!("The workflow of {} cannot be read.", e.info.title),
             cx,
-        );
-    };
+        ),
+    }
+}
+
+/// What Try it asks for: the workflow with this version's files, and Python for it.
+pub(super) fn request(
+    e: &Entry,
+    version: &CardVersionInfo,
+    opens: &Opens,
+) -> Option<PrepareRequest> {
+    let graph = document(opens)?;
     // With a file of the user's own the version's does not have to come.
     let instead = match is_ready(e, version) && !version.installed {
         true => Vec::new(),
@@ -103,7 +113,7 @@ fn open(e: &Entry, version: &CardVersionInfo, opens: &Opens, window: &mut Window
             .map(|m| (m.plugin.clone(), m.model.clone()))
             .collect(),
     };
-    let req = PrepareRequest {
+    Some(PrepareRequest {
         source: GraphSource::Graph { graph },
         origin: Origin::Ui,
         skip: Vec::new(),
@@ -113,8 +123,7 @@ fn open(e: &Entry, version: &CardVersionInfo, opens: &Opens, window: &mut Window
         approvals: Vec::new(),
         asked: true,
         card: Some(e.key.to_string()),
-    };
-    downloads::prepare(req, e.info.title.clone(), window, cx);
+    })
 }
 
 /// The files of a version, as one download.

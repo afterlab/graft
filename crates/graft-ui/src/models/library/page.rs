@@ -3,7 +3,7 @@
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use graft_core::{CardModel, CardVersionInfo, Fit, PrepareState};
+use graft_core::{CardModel, CardVersionInfo, EngineApi as _, Fit, PrepareState};
 use graft_tokens as tk;
 use graft_types::fs_util::size_label;
 use std::{path::PathBuf, sync::Arc};
@@ -78,6 +78,39 @@ pub(super) fn pictures(e: &Entry) -> Vec<PathBuf> {
     all
 }
 
+/// What Try it of a version, by card and place in its list, would fetch; no plan until it is known.
+pub(super) struct Needs {
+    of: (SharedString, usize),
+    plan: Option<Fetches>,
+}
+
+#[derive(Clone, Copy)]
+struct Fetches {
+    /// The models and Python together.
+    whole: u64,
+    python: u64,
+}
+
+/// "Try it (5 GB to download)": all that comes, Python too. While Python is missing and nobody has measured it yet there is
+/// no size, for the models alone would be less than what comes.
+fn try_label(plan: Option<Fetches>, python_missing: bool, models: u64) -> String {
+    match (plan, python_missing) {
+        (Some(plan), _) => format!("Try it ({})", words::to_download(plan.whole)),
+        (None, false) => format!("Try it ({})", words::to_download(models)),
+        (None, true) => "Try it".to_owned(),
+    }
+}
+
+/// What the line under it says of Python, which the first run of any model needs once.
+fn python_words(plan: Option<Fetches>, python_missing: bool) -> String {
+    match plan.map(|p| p.python) {
+        Some(0) => String::new(),
+        Some(bytes) => format!(" and, this once, Python for Graft ({})", size_label(bytes)),
+        None if python_missing => " and, this once, Python for Graft".to_owned(),
+        None => String::new(),
+    }
+}
+
 impl LibraryView {
     fn chosen<'a>(&self, e: &'a Entry) -> (usize, &'a CardVersionInfo) {
         let at = self.version.filter(|at| *at < e.info.versions.len());
@@ -149,7 +182,7 @@ impl LibraryView {
         let about = [e.info.maker.clone(), section(&e.info.section).name.into()];
         let about = about
             .into_iter()
-            .chain((!e.info.tags.is_empty()).then(|| e.info.tags.join(", ")));
+            .chain((!e.info.tags.is_empty()).then(|| crate::display::tags(&e.info.tags)));
         let head = div()
             .flex()
             .items_center()
@@ -174,6 +207,7 @@ impl LibraryView {
                             .child(about.collect::<Vec<_>>().join(" · ")),
                     ),
             );
+        self.ask_needs(e, cx);
         let buy = self.buy(e, cx);
         let left = div()
             .w(main)
@@ -287,6 +321,47 @@ impl LibraryView {
         )
     }
 
+    fn python_missing(&self, cx: &App) -> bool {
+        let engine = self.bridge.read(cx).engine();
+        engine.is_some_and(|e| e.needs_env_setup())
+    }
+
+    /// Asks once what Try it of the chosen version would fetch.
+    fn ask_needs(&mut self, e: &Arc<Entry>, cx: &mut Context<Self>) {
+        let (at, version) = self.chosen(e);
+        let of = (e.key.clone(), at);
+        if self.needs.as_ref().is_some_and(|n| n.of == of) {
+            return;
+        }
+        let request = match try_it::Press::of(e, version) {
+            Some(try_it::Press::Try) => {
+                (e.opens(version)).and_then(|opens| try_it::request(e, version, &opens))
+            }
+            _ => None,
+        };
+        self.needs = Some(Needs {
+            of: of.clone(),
+            plan: None,
+        });
+        let Some((engine, request)) = self.bridge.read(cx).engine().cloned().zip(request) else {
+            return;
+        };
+        crate::rt::call(
+            cx,
+            async move { engine.prepare_plan(request).await.ok() },
+            move |this, plan, cx| {
+                let waits = this.needs.as_mut().filter(|n| n.of == of);
+                if let (Some(needs), Some(plan)) = (waits, plan) {
+                    needs.plan = Some(Fetches {
+                        whole: plan.download_bytes,
+                        python: plan.python.map_or(0, |p| p.bytes),
+                    });
+                    cx.notify();
+                }
+            },
+        );
+    }
+
     /// The one large button, and what it does.
     fn buy(&self, e: &Arc<Entry>, cx: &mut Context<Self>) -> Div {
         let (at, version) = self.chosen(e);
@@ -294,10 +369,13 @@ impl LibraryView {
         let named = opens.as_ref().and_then(try_it::title);
         let press = try_it::Press::of(e, version);
         let size = size_label(version.download_bytes);
+        // With Python where that is missing, as the plan of the very same press has it.
+        let needs = self.needs.as_ref().filter(|n| n.of == (e.key.clone(), at));
+        let plan = needs.and_then(|n| n.plan);
         let label = match press {
             Some(try_it::Press::Open) => "Open".to_owned(),
             Some(try_it::Press::Try) => {
-                format!("Try it ({})", words::to_download(version.download_bytes))
+                try_label(plan, self.python_missing(cx), version.download_bytes)
             }
             _ => format!("Download ({size})"),
         };
@@ -306,17 +384,7 @@ impl LibraryView {
                 format!("Everything is here. Opens “{name}”, ready to run.")
             }
             (Some(try_it::Press::Try), Some(name)) => {
-                // Its size is no part of the model's: a run of any model needs it once.
-                let python = self
-                    .bridge
-                    .read(cx)
-                    .engine()
-                    .is_some_and(|e| e.needs_env_setup());
-                let python = if python {
-                    " and, this once, Python for Graft"
-                } else {
-                    ""
-                };
+                let python = python_words(plan, self.python_missing(cx));
                 format!("Downloads what is missing{python}, then opens “{name}”.")
             }
             (None, _) => "Installed. No template uses it: choose it in a loader.".to_owned(),
@@ -694,4 +762,35 @@ impl LibraryView {
 /// The icon of a page without a picture, for the empty library.
 pub(super) fn sign(glyph: Icon) -> Svg {
     icon(glyph, tk::Size::IconLarge, tk::ColorRole::Muted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    #[test]
+    fn the_button_names_all_that_comes() {
+        let both = Some(Fetches {
+            whole: 3_068_000_000,
+            python: 936_000_000,
+        });
+        let models = 2_132_000_000;
+        assert_eq!(try_label(both, true, models), "Try it (3.1 GB to download)");
+        assert!(python_words(both, true).ends_with("Python for Graft (936.0 MB)"));
+        // Not known yet: no size that is too small.
+        assert_eq!(try_label(None, true, models), "Try it");
+        // Python is here.
+        let model = Some(Fetches {
+            whole: models,
+            python: 0,
+        });
+        for plan in [model, None] {
+            assert_eq!(
+                try_label(plan, false, models),
+                "Try it (2.1 GB to download)"
+            );
+            assert_eq!(python_words(plan, false), "");
+        }
+    }
 }

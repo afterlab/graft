@@ -69,6 +69,19 @@ class Recolour(unittest.TestCase):
         self.assertLess(float((cells(half) - cells(tinted)).abs().mean()), float((cells(out) - cells(tinted)).abs().mean()))
 
 
+class SharedLatents(unittest.TestCase):
+    def test_z_image_shows_the_colours_of_the_latents_it_shares(self):
+        """Its live preview was three raw channels as red, green and blue: a violet picture on green."""
+        saved = dict(preview._MATRICES)
+        self.addCleanup(lambda: (preview._MATRICES.clear(), preview._MATRICES.update(saved)))
+        preview.register_matrix("flux1", [[0.0] * 3] * 16, [0.2, 0.6, 0.9])
+        flat = lambda arch: np.frombuffer(preview._mapped(torch.randn(1, 16, 4, 4), arch, 64)[2], np.uint8).reshape(-1, 3)  # noqa: E731
+        self.assertTrue(np.array_equal(flat("zimage"), flat("flux1.dev")))
+        self.assertEqual(taesd.LATENT_SCALE["zimage"], taesd.LATENT_SCALE["flux1"], "or the map would not fit")
+        preview.register_matrix("zimage", [[0.0] * 3] * 16, [0.0, 0.0, 0.0])
+        self.assertEqual(int(flat("zimage").max()), 0, "a map of its own goes first")
+
+
 class Previews(unittest.TestCase):
     """The worker's preview of an SDXL latent with a random decoder and a map that is one colour everywhere."""
 

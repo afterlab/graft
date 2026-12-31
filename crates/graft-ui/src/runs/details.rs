@@ -231,7 +231,9 @@ impl QueuePanel {
                     cx.notify();
                 }))
         });
-        let act = if past.status == "running" && stopping {
+        // Beside the list the run's card has the button; it has none for one of several runs at once.
+        let on_card = !self.narrow() && self.going.iter().any(|jobs| *jobs == [id.clone()]);
+        let act = if past.status == "running" && (stopping || on_card) {
             None
         } else if past.status == "running" {
             let label = if past.batch.is_some() {
@@ -356,7 +358,12 @@ impl QueuePanel {
                     window.dispatch_action(Box::new(actions::RunAgain { jobs }), cx)
                 })
         });
-        let cancel = live.as_ref().filter(|(_, p)| !p.stopping).map(|(id, _)| {
+        let on_card = |id: u64| {
+            let of = |job: &JobId| board.job(job).and_then(|j| j.batch).map(|tag| tag.id);
+            !self.narrow() && self.going.iter().flatten().any(|job| of(job) == Some(id))
+        };
+        let cancel = live.as_ref().filter(|(id, p)| !p.stopping && !on_card(*id));
+        let cancel = cancel.map(|(id, _)| {
             let batch = *id;
             text_button("details-cancel-batch", "Stop Batch", false, true).on_click(
                 move |_, window, cx| {

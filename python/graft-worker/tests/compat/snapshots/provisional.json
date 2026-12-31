@@ -10,7 +10,97 @@
     },
     "hold_cache": {"def": {"key": "str", "label": "str", "size": "Callable[[], int]", "release": "Callable[[], None]"}, "returns": "None"},
     "lookup_loader": {"def": {"name": "str"}, "returns": "Callable[[dict[str, Any]], Any]"},
-    "model_folders": {"def": {}, "returns": "tuple[Path, ...]"}
+    "model_folders": {"def": {}, "returns": "tuple[Path, ...]"},
+    "refs": {
+      "class": [],
+      "members": {
+        "after": {
+          "def": {
+            "node": "str",
+            "*": "",
+            "latent": "str | None = None",
+            "picture": "str | None = None",
+            "vae": "str | None = None",
+            "target": "str | None = None",
+            "size": "dict[str, Any] | None = None",
+            "words": "dict[str, str] | None = None",
+            "most": "dict[str, int] | None = None",
+            "also": "list[str] = ()",
+            "pairs": "bool = False"
+          },
+          "returns": "dict[str, Any]",
+          "bound": "staticmethod"
+        },
+        "link": {
+          "def": {
+            "input": "str",
+            "*": "",
+            "picture": "str | None = None",
+            "video": "str | None = None",
+            "sound": "str | None = None",
+            "video_sound": "str | None = None",
+            "asset": "str | None = None",
+            "node": "str | None = None",
+            "most": "dict[str, int] | None = None",
+            "all": "int | None = None"
+          },
+          "returns": "dict[str, Any]",
+          "bound": "staticmethod"
+        },
+        "list_of": {
+          "def": {
+            "node": "str",
+            "input": "str",
+            "*": "",
+            "words": "dict[str, str] | None = None",
+            "most": "dict[str, int] | None = None",
+            "all": "int | None = None",
+            "subject": "str | None = None",
+            "sound_needs_picture": "bool = False"
+          },
+          "returns": "dict[str, Any]",
+          "bound": "staticmethod"
+        },
+        "sized": {
+          "def": {
+            "node": "str",
+            "input": "str = 'image'",
+            "output": "str = 'image'",
+            "set": "dict[str, Any] | None = None",
+            "set_several": "dict[str, Any] | None = None",
+            "take": "list[str] = ()"
+          },
+          "returns": "dict[str, Any]",
+          "bound": "staticmethod"
+        },
+        "slots": {
+          "def": {
+            "*": "",
+            "picture": "list[str] = ()",
+            "video": "list[str] = ()",
+            "sound": "list[str] = ()",
+            "words": "dict[str, str] | None = None",
+            "most": "dict[str, int] | None = None",
+            "all": "int | None = None",
+            "subject": "str | None = None",
+            "pairs": "bool = False",
+            "sound_needs_picture": "bool = False",
+            "more": "str | None = None",
+            "batch": "bool = False",
+            "latent": "str | None = None",
+            "size": "dict[str, Any] | None = None"
+          },
+          "returns": "dict[str, Any]",
+          "bound": "staticmethod"
+        },
+        "spoken": {
+          "def": {"*": "", "sound": "str | None = None", "said": "str | None = None", "said_needed": "bool = False"},
+          "returns": "dict[str, Any]",
+          "bound": "staticmethod"
+        },
+        "words_only": {"def": {"instead": "str | None = None"}, "returns": "dict[str, Any]", "bound": "staticmethod"}
+      }
+    }
   },
   "graft_core.toolkit.cameras": {
     "CAMERAS": {"value": "graft.core.cameras"},
