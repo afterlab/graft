@@ -86,9 +86,11 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
                 [one] => format!("This run sends something to {one}. Allow?"),
                 many => format!("This run sends something to {}. Allow?", many.join(", ")),
             };
-            let mut facts = vec![("Node", short_type(node))];
-            if !effect.is_empty() {
-                facts.push(("What", effect.clone()));
+            let mut facts = vec![("Node", titles_of(doc, node))];
+            match effect.as_str() {
+                "" => {}
+                "network" => facts.push(("What", "Sends over the network".to_owned())),
+                other => facts.push(("What", crate::display::words(other))),
             }
             Asked {
                 glyph: Icon::Warning,
@@ -186,6 +188,28 @@ pub fn host_of(address: &str) -> String {
 /// "graft.core@0.1/HttpPost" as "HttpPost".
 fn short_type(ty: &str) -> String {
     crate::display::words(ty.rsplit('/').next().unwrap_or(ty))
+}
+
+/// The titles the nodes of this type have in the workflow, else the name of the type.
+fn titles_of(doc: Option<&GraphDoc>, ty: &str) -> String {
+    let mut titles: Vec<String> = Vec::new();
+    for scope in doc.iter().flat_map(|d| d.scopes()) {
+        let nodes = doc.and_then(|d| d.scope_nodes(&scope)).into_iter();
+        for node in nodes
+            .flat_map(|n| n.values())
+            .filter(|n| is_type(&n.ty, ty))
+        {
+            let title = node.title.clone().filter(|t| !t.trim().is_empty());
+            let title = title.unwrap_or_else(|| short_type(ty));
+            if !titles.contains(&title) {
+                titles.push(title);
+            }
+        }
+    }
+    match titles.is_empty() {
+        true => short_type(ty),
+        false => titles.join(", "),
+    }
 }
 
 fn is_type(node: &NodeTypeRef, ty: &str) -> bool {
@@ -303,7 +327,7 @@ mod tests {
     fn the_address_of_a_node_that_sends_is_read_from_the_workflow() {
         let graph = json!({
             "format": "graft.graph", "version": 1, "id": "g", "nodes": {
-                "post": {"type": "graft.core@0.1/HttpPost", "inputs": {
+                "post": {"type": "graft.core@0.1/HttpPost", "title": "Send result", "inputs": {
                     "url": {"value": "https://user:pw@hooks.example.com:8443/in?x=1"},
                     "text": {"value": "no address"}}},
                 "other": {"type": "graft.core@0.1/Sampler", "inputs": {
@@ -325,6 +349,12 @@ mod tests {
             "This run sends something to hooks.example.com. Allow?"
         );
         assert_eq!(asked.yes, "Allow once");
+        // In the words of the canvas, not in ids.
+        let facts = [
+            ("Node", "Send result".to_owned()),
+            ("What", "Sends over the network".to_owned()),
+        ];
+        assert_eq!(asked.facts, facts);
         // Without the workflow it still says that something is sent.
         assert_eq!(
             self::asked(&request(kind, ""), None).title,

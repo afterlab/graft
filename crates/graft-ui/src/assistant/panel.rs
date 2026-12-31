@@ -5,24 +5,27 @@ use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
 use gpui_kit::component::text::TextViewState;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::chats::{Draft, End, Entry, Part, ToolState, ToolUse, Turn};
 use graft_assistant::models::Picked;
 use graft_assistant::{Assistant, Event, Snapshot, State, Talk};
 use graft_graph::GraphDoc;
 use graft_tokens as tk;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
+use super::attach::{Dragged, Facts, Look};
 use super::cards::Cards;
 use super::composer::Composer;
 use super::history::{Divider, History};
 use super::models::{Hub, HubEvent};
-use super::rows::{self, Key, Kind, Row};
-use super::{lines, links, slots, transcript};
+use super::rows::{self, Block, Key, Kind, Row};
+use super::{attach, lines, links, room, slots, transcript};
 use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::canvas::assist::Names;
 use crate::canvas::{CanvasEvent, CanvasView};
@@ -51,6 +54,10 @@ pub struct AssistantPanel {
     listen: Option<Task<()>>,
     pub(super) shown: Option<Snapshot>,
     pub(super) rows: Vec<Row>,
+    /// The items of the list: the rows, turn by turn.
+    pub(super) blocks: Vec<Block>,
+    /// The turn that was sent while this chat was on screen: it fills the view (`room`).
+    pub(super) fresh: Option<String>,
     pub(super) scroll: Entity<MessageScrollerState>,
     texts: HashMap<Key, Shown>,
     /// What the user unfolded.
@@ -62,6 +69,14 @@ pub struct AssistantPanel {
     pub(super) history: History,
     /// The panel's width, as it was drawn last: the list of chats stands beside the chat in a wide one.
     pub(super) width: Rc<Cell<Pixels>>,
+    /// Its height, and the height the messages have, as they were drawn last.
+    pub(super) height: Rc<Cell<Pixels>>,
+    pub(super) view: Rc<Cell<Pixels>>,
+    /// What is known of the files that are shown, and the one that is shown large.
+    pub(super) facts: RefCell<HashMap<PathBuf, Facts>>,
+    pub(super) look: Option<Look>,
+    /// Files are dragged over the panel: what it says to them.
+    pub(super) dragged: Option<Dragged>,
     /// Messages not sent yet, by chat: the text, the pictures and the nodes named.
     drafts: HashMap<String, Draft>,
     /// What the box gets at the next draw: it needs the window.
@@ -145,6 +160,8 @@ impl AssistantPanel {
             listen: None,
             shown: None,
             rows: Vec::new(),
+            blocks: Vec::new(),
+            fresh: None,
             scroll: cx.new(|cx| MessageScrollerState::new(0, cx)),
             texts: HashMap::new(),
             open: HashSet::new(),
@@ -152,6 +169,11 @@ impl AssistantPanel {
             cards: Cards::new(cx),
             history: History::in_data_dir(data.as_deref()),
             width: Rc::new(Cell::new(Pixels::ZERO)),
+            height: Rc::new(Cell::new(Pixels::ZERO)),
+            view: Rc::new(Cell::new(Pixels::ZERO)),
+            facts: RefCell::default(),
+            look: None,
+            dragged: None,
             drafts: HashMap::new(),
             restore: None,
             model: None,
@@ -242,6 +264,9 @@ impl AssistantPanel {
         self.talk = Some(talk);
         self.shown = None;
         self.rows.clear();
+        self.blocks.clear();
+        self.fresh = None;
+        self.facts.borrow_mut().clear();
         self.texts.clear();
         self.thoughts.clear();
         self.open.clear();
@@ -312,6 +337,13 @@ impl AssistantPanel {
         self.sum_up(was.as_ref(), &now, cx);
         if let Some(was) = &was {
             self.announce(was, &now, cx);
+            let last = |s: &Snapshot| s.chat.turns().next_back().map(|t| t.id.clone());
+            if last(was) != last(&now) && now.state != State::Idle {
+                self.fresh = last(&now);
+            }
+            if was.state != State::Idle && now.state == State::Idle {
+                self.know_sign_in(&now, cx);
+            }
         }
         self.shown = Some(now);
         self.watch_work(cx);
@@ -325,11 +357,21 @@ impl AssistantPanel {
     pub(super) fn lay_out(&mut self, cx: &mut Context<Self>) {
         let Some(now) = &self.shown else { return };
         let new = rows::rows_with(now, &self.open, &self.cards.answered);
-        let (gone, come) = rows::difference(&self.rows, &new);
-        let moved: Vec<usize> = (0..gone.start)
-            .filter(|ix| self.rows[*ix] != new[*ix])
+        let blocks = rows::blocks(&new);
+        let (gone, come) = rows::difference(&self.blocks, &blocks, |a, b| a.turn == b.turn);
+        // The turns that stay and have other rows now.
+        let was: HashMap<&str, &[Row]> = (self.blocks.iter())
+            .map(|b| (b.turn.as_str(), &self.rows[b.rows.clone()]))
+            .collect();
+        let moved: Vec<usize> = (0..blocks.len())
+            .filter(|ix| {
+                let b = &blocks[*ix];
+                was.get(b.turn.as_str())
+                    .is_some_and(|rows| **rows != new[b.rows.clone()])
+            })
             .collect();
         self.rows = new;
+        self.blocks = blocks;
         self.scroll.update(cx, |scroll, cx| {
             if !gone.is_empty() || come > 0 {
                 scroll.splice(gone, come, cx);
@@ -377,7 +419,9 @@ impl AssistantPanel {
             view.given.clone_from(text);
             grown.push(ix);
         }
-        // A row out of sight is not measured again by itself.
+        // An item out of sight is not measured again by itself.
+        let mut grown: Vec<usize> = grown.into_iter().filter_map(|r| self.block_of(r)).collect();
+        grown.dedup();
         self.scroll.update(cx, |scroll, cx| {
             if scroll.is_scrolled_up() {
                 for ix in grown {
@@ -385,6 +429,35 @@ impl AssistantPanel {
                 }
             }
         });
+    }
+
+    /// The item of the list that row `row` is in.
+    fn block_of(&self, row: usize) -> Option<usize> {
+        self.blocks.iter().position(|b| b.rows.contains(&row))
+    }
+
+    /// Item `ix` of the list: a turn, with the room under the last one.
+    fn block(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let Some(block) = self.blocks.get(ix).cloned() else {
+            return div().into_any_element();
+        };
+        let last = ix + 1 == self.blocks.len();
+        let fresh = self.fresh.as_ref() == Some(&block.turn);
+        let view = self.view.get();
+        // The space over the first one is the list's.
+        let over = match ix {
+            0 => theme::px_space(tk::Space::M),
+            _ => px(0.0),
+        };
+        let rows: Vec<AnyElement> = block.rows.map(|r| self.row(r, window, cx)).collect();
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .children(rows)
+            .when(last, |b| b.pb(room::under(view)))
+            .when(last && fresh, |b| b.min_h(room::whole(view, over)))
+            .into_any_element()
     }
 
     /// What each text view was handed, and whether its node titles are links.
@@ -445,6 +518,33 @@ impl AssistantPanel {
                 Some((since, took @ None)) if !on => *took = Some(since.elapsed().as_secs_f64()),
                 _ => {}
             }
+        }
+    }
+
+    /// What an answer says of the sign-in of the program that gave it: nobody asks the program for it.
+    fn know_sign_in(&mut self, now: &Snapshot, cx: &mut Context<Self>) {
+        let Some(end) = now.chat.turns().next_back().and_then(|t| t.end.as_ref()) else {
+            return;
+        };
+        let asked = match &self.model {
+            Some(Ok(model)) => model.agent,
+            _ => None,
+        };
+        let known = match (end, asked) {
+            (End::Failed(f), _) => match f.help {
+                graft_assistant::chats::Help::SignIn(agent) => Some((agent, false)),
+                _ => None,
+            },
+            // The newest turn may be another model's: it says who answered.
+            (End::Answered, Some(agent)) => {
+                let by = now.chat.turns().next_back().map(|t| t.model.as_str());
+                (by == Some(agent.title())).then_some((agent, true))
+            }
+            _ => None,
+        };
+        if let Some((agent, signed_in)) = known {
+            self.hub
+                .update(cx, |hub, cx| hub.know_sign_in(agent, signed_in, cx));
         }
     }
 
@@ -686,7 +786,7 @@ impl AssistantPanel {
         cx.stop_propagation();
         let Some(id) = turns.get(to) else { return };
         self.at = Some(id.clone());
-        if let Some(ix) = self.rows.iter().position(|r| r.key.turn == *id) {
+        if let Some(ix) = self.blocks.iter().position(|b| b.turn == *id) {
             self.scroll.update(cx, |scroll, cx| match to == last {
                 true => scroll.scroll_to_end(cx),
                 false => {
@@ -711,7 +811,7 @@ impl AssistantPanel {
             all.extend([
                 (Icon::Image, "Make a picture from a text"),
                 (Icon::Fit, "Upscale a photo"),
-                (Icon::Cube, "Turn a photo into a 3D model"),
+                (Icon::Play, "Make a short video from a photo"),
             ]);
         } else {
             all.extend([
@@ -723,7 +823,7 @@ impl AssistantPanel {
         all
     }
 
-    fn empty(&self, cx: &mut Context<Self>) -> Div {
+    fn empty(&self, cx: &mut Context<Self>) -> AnyElement {
         let starters = self
             .starters(cx)
             .into_iter()
@@ -754,13 +854,11 @@ impl AssistantPanel {
                         this.focus_box(window, cx);
                     }))
             });
-        div()
-            .size_full()
+        let inside = div()
+            .w_full()
             .flex()
             .flex_col()
             .items_center()
-            .justify_center()
-            .px(theme::px_space(tk::Space::Xl))
             .gap(theme::px_space(tk::Space::L))
             .child(
                 div()
@@ -776,7 +874,8 @@ impl AssistantPanel {
                     .flex_col()
                     .gap(theme::px_space(tk::Space::S))
                     .children(starters),
-            )
+            );
+        transcript::centred("assistant-welcome", inside)
     }
 
     /// In place of the box under a chat whose workflow is not open: why it cannot go on, and how it can.
@@ -803,7 +902,7 @@ impl AssistantPanel {
         let flat = StyleRefinement::default().px(px(0.0)).pb(px(0.0));
         let ends = StyleRefinement::default()
             .pt(theme::px_space(tk::Space::M))
-            .pb(theme::px_space(tk::Space::S));
+            .pb(px(0.0));
         div()
             .id("assistant-messages")
             .role(Role::List)
@@ -815,7 +914,7 @@ impl AssistantPanel {
                 MessageScroller::new(
                     "assistant-list",
                     self.scroll.clone(),
-                    move |ix, window, cx| me.update(cx, |this, cx| this.row(ix, window, cx)),
+                    move |ix, window, cx| me.update(cx, |this, cx| this.block(ix, window, cx)),
                 )
                 .with_row_style(flat)
                 .with_list_style(ends)
@@ -878,8 +977,12 @@ impl Render for AssistantPanel {
         let side = self.side_view(cx);
         let (width, view) = (self.width.clone(), cx.entity_id());
         // The list of chats follows the panel's own width: when it changed, draw once more with the new one.
+        let (height, me) = (self.height.clone(), cx.entity().downgrade());
         let measure = canvas(
-            move |bounds, window, _| {
+            move |bounds, window, cx| {
+                height.set(bounds.size.height);
+                let area = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+                attach::mark_target(me, area, cx);
                 if width.replace(bounds.size.width) != bounds.size.width {
                     window.on_next_frame(move |_, cx| cx.notify(view));
                 }
@@ -888,11 +991,30 @@ impl Render for AssistantPanel {
         )
         .absolute()
         .inset_0();
+        let (tall, view) = (self.view.clone(), cx.entity_id());
+        let measure_messages = canvas(
+            move |bounds, window, _| {
+                if tall.replace(bounds.size.height) != bounds.size.height {
+                    window.on_next_frame(move |_, cx| cx.notify(view));
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0();
+        // A drag that ended somewhere else leaves no target.
+        if self.dragged.is_some()
+            && !cx.has_active_drag()
+            && self.graph.read(cx).dragged_results().is_empty()
+        {
+            self.dragged = None;
+        }
+        let (target, look) = (self.target_view(), self.look_view(window, cx));
         let body = match (&self.model, self.rows.is_empty()) {
             _ if self.opening => transcript::skeleton().into_any_element(),
             (_, false) => self.messages(cx).into_any_element(),
             (Some(Err(why)), true) => slots::first_screen(self, &why.clone(), cx),
-            (_, true) => self.empty(cx).into_any_element(),
+            (_, true) => self.empty(cx),
         };
         let (said, loud) = self.said.clone();
         let heard = LiveRegion::new("assistant-said", said)
@@ -909,7 +1031,27 @@ impl Render for AssistantPanel {
             .flex()
             .bg(theme::color(tk::ColorRole::Surface))
             .text_color(theme::color(tk::ColorRole::Foreground))
+            .on_drag_move(
+                cx.listener(|this, e: &DragMoveEvent<ExternalPaths>, _, cx| {
+                    let over = e.bounds.contains(&e.event.position);
+                    let paths = over.then(|| e.drag(cx).paths().to_vec());
+                    this.drag_over(paths.as_deref(), cx);
+                }),
+            )
+            // Nodes dragged over from the canvas: their results can be let go here.
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
+                if e.pressed_button == Some(MouseButton::Left) && !cx.has_active_drag() {
+                    let results = this.graph.read(cx).dragged_results();
+                    this.drag_over(Some(&results), cx);
+                }
+            }))
+            .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                if !over {
+                    this.drag_over(None, cx);
+                }
+            }))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                this.dragged = None;
                 this.add_pictures(paths.paths().to_vec(), cx);
                 this.focus_box(window, cx);
                 cx.stop_propagation();
@@ -928,7 +1070,15 @@ impl Render for AssistantPanel {
                     .h_full()
                     .flex()
                     .flex_col()
-                    .child(div().flex_1().min_h_0().w_full().child(body))
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .child(measure_messages)
+                            .child(body),
+                    )
                     .child(
                         div()
                             .flex_none()
@@ -941,6 +1091,8 @@ impl Render for AssistantPanel {
                     )
                     .children(history),
             )
+            .children(target)
+            .children(look)
             .child(if loud { heard.assertive() } else { heard })
     }
 }

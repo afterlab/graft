@@ -39,9 +39,18 @@ pub(crate) enum Purpose {
     OpenMedia(crate::media::MediaKind),
     /// The Assistant's "Choose a file…": a language model the user has already.
     OpenLanguageModel,
+    /// The Assistant's "Attach files".
+    OpenAttachments,
     /// The splat viewer's Save as PLY or SPZ.
     SaveSplat { spz: bool },
 }
+
+/// What the Assistant's dialog lists first; other text files are under All files.
+const ATTACHED: &[&str] = &[
+    "*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif", "*.bmp", "*.tif", "*.tiff", "*.txt", "*.md",
+    "*.json", "*.csv", "*.py", "*.js", "*.ts", "*.rs", "*.toml", "*.yaml", "*.yml", "*.xml",
+    "*.html", "*.css", "*.svg", "*.log",
+];
 
 /// One entry of a dialog's file-type list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,6 +128,11 @@ impl Purpose {
                 vec![filter("Gaussian splat PLY (*.ply)", &["*.ply"])]
             }
             Self::SaveSplat { spz: true } => vec![filter("Gaussian splat SPZ (*.spz)", &["*.spz"])],
+            Self::OpenAttachments => {
+                let mut read = filter("Pictures and text", ATTACHED);
+                read.globs.extend(ATTACHED.iter().map(|g| g.to_uppercase()));
+                vec![read, all]
+            }
             Self::OpenLanguageModel => vec![
                 filter(
                     "Language models (*.gguf, *.safetensors)",
@@ -145,6 +159,7 @@ impl Purpose {
             Self::OpenMedia(crate::media::MediaKind::Material) => "Choose a Material",
             Self::OpenMedia(_) => "Choose a File",
             Self::OpenLanguageModel => "Choose a Model",
+            Self::OpenAttachments => "Attach Files",
             Self::SaveSplat { .. } => "Save Splat As",
         }
     }
@@ -156,7 +171,7 @@ impl Purpose {
             Self::OpenPng | Self::SavePng => "png",
             Self::SaveSvg => "svg",
             Self::SaveMaterial => "json",
-            Self::OpenMedia(_) | Self::OpenLanguageModel => "",
+            Self::OpenMedia(_) | Self::OpenLanguageModel | Self::OpenAttachments => "",
             Self::SaveSplat { spz } => {
                 if spz {
                     "spz"

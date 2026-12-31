@@ -8,6 +8,7 @@ use graft_types::{NodeId, NodeSpec, NodeTypeRef};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use super::gesture::{Gesture, MoveDrag};
 use super::view::CanvasView;
 use super::viewport::Viewport;
 use super::{geometry, runpaths};
@@ -134,6 +135,33 @@ impl CanvasView {
     /// Where pasted and dropped pictures go; a file dialog starts here.
     pub fn inputs_folder(&self) -> PathBuf {
         self.inputs_dir()
+    }
+
+    /// A file of a run that is only kept while Graft runs, copied to the inputs folder.
+    pub fn keep_file(&self, path: &std::path::Path) -> std::io::Result<PathBuf> {
+        let part = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy().into_owned();
+        let (stem, ext) = (part(path.file_stem()), part(path.extension()));
+        super::drop::write_new(&std::fs::read(path)?, &self.inputs_dir(), &stem, &ext)
+    }
+
+    /// The results of the nodes that are being dragged: the Assistant takes them when they are let go over it.
+    pub fn dragged_results(&self) -> Vec<PathBuf> {
+        match &self.gesture {
+            Gesture::Move(m) => self.results_of(m),
+            _ => Vec::new(),
+        }
+    }
+
+    pub(super) fn results_of(&self, m: &MoveDrag) -> Vec<PathBuf> {
+        let graph = self.shared.graph.borrow();
+        let prefixes = runpaths::scope_prefixes(&self.editor.doc(), self.editor.scope());
+        let of = |ix: u32| {
+            let id = &graph.nodes.get(ix as usize)?.id;
+            let path = |p: &String| if p.is_empty() { id.to_string() } else { format!("{p}/{id}") };
+            let paths: Vec<String> = prefixes.iter().map(path).collect();
+            Some(self.runs.files_any(&paths)?.records.iter().map(|r| r.path.clone()).collect::<Vec<_>>())
+        };
+        m.nodes.iter().filter_map(|(ix, _)| of(*ix)).flatten().collect()
     }
 
     /// A picture from the clipboard, saved into the inputs folder as Paste on the canvas does.

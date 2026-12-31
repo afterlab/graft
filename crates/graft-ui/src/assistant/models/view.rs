@@ -1,16 +1,20 @@
-//! The button under the box that names the model, and the picker that opens from it: the models of this PC, the ones to
-//! download, the user's own Claude Agent and Codex, "Choose a file…", with a search field. Mouse and keyboard.
+//! The button under the box that names the model, and the picker that opens from it (`list`), with a search field.
+//! Mouse and keyboard: arrows, pages, Home and End move the highlight, Enter takes the row, Delete asks to remove a
+//! model.
 
 use gpui_kit::component::Sizable as _;
-use gpui_kit::component::input::{Enter, Escape, Input, MoveDown, MoveUp};
+use gpui_kit::component::input::{
+    Delete, Enter, Escape, Input, MoveDown, MoveEnd, MoveHome, MovePageDown, MovePageUp, MoveUp,
+};
 use gpui_kit::component::skeleton::Skeleton;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::models::Fit;
 use graft_tokens as tk;
 
-use super::hub::{Dl, Hub, Problem};
-use super::list::{self, Item, Known, Pick, Section};
+use super::hub::{Dl, Go, Hub, Problem};
+use super::list::{self, Item, Pick};
 use super::words;
 use crate::assistant::panel::AssistantPanel;
 use crate::assistant::transcript;
@@ -29,7 +33,11 @@ fn current(panel: &AssistantPanel) -> Option<String> {
 }
 
 /// The model's name under the box; a press opens the picker.
-pub(in crate::assistant) fn model_button(panel: &AssistantPanel, cx: &mut Cx) -> AnyElement {
+pub(in crate::assistant) fn model_button(
+    panel: &AssistantPanel,
+    window: &Window,
+    cx: &mut Cx,
+) -> AnyElement {
     let hub = panel.hub.clone();
     let (name, label) = match &panel.model {
         None => {
@@ -40,14 +48,30 @@ pub(in crate::assistant) fn model_button(panel: &AssistantPanel, cx: &mut Cx) ->
                 .into_any_element();
         }
         Some(Ok(model)) => (
-            model.title.clone(),
-            format!("Model: {}. Change it", model.title),
+            list::short(&model.title).to_owned(),
+            match model.agent {
+                Some(agent) => format!(
+                    "Model: {}. Messages go to {}. Change it",
+                    model.title,
+                    agent.company()
+                ),
+                None => format!("Model: {}, on this PC. Change it", model.title),
+            },
         ),
-        Some(Err(_)) => (
-            "No model yet".to_owned(),
-            "No model yet. Choose one".to_owned(),
-        ),
+        Some(Err(_)) => match hub.read(cx).loading(cx) {
+            Some(percent) => (
+                format!("Downloading {percent} %"),
+                format!("A model is downloading, {percent} %. Show it"),
+            ),
+            None => (
+                "Choose a model".to_owned(),
+                "No model yet. Choose one".to_owned(),
+            ),
+        },
     };
+    // Its messages leave this PC.
+    let leaves = matches!(&panel.model, Some(Ok(model)) if model.agent.is_some());
+    let tip: SharedString = label.clone().into();
     let open = hub.read(cx).picker.is_some();
     let toggle = hub.clone();
     let button = div()
@@ -69,6 +93,16 @@ pub(in crate::assistant) fn model_button(panel: &AssistantPanel, cx: &mut Cx) ->
         .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)))
         .type_role(tk::TypeRole::UiSmall)
         .text_color(theme::color(tk::ColorRole::Muted))
+        .when(!open, |b| {
+            b.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+        })
+        .when(leaves, |b| {
+            b.child(icon(
+                Icon::OpenExternal,
+                tk::Size::IconSmall,
+                tk::ColorRole::Muted,
+            ))
+        })
         .child(div().min_w_0().truncate().child(name))
         .child(icon(
             if open { Icon::CaretUp } else { Icon::CaretDown },
@@ -86,62 +120,70 @@ pub(in crate::assistant) fn model_button(panel: &AssistantPanel, cx: &mut Cx) ->
         .relative()
         .min_w_0()
         .child(button)
-        .children(open.then(|| picker(panel, cx)))
+        .children(open.then(|| picker(panel, window, cx)))
         .into_any_element()
 }
 
-/// "This model cannot see pictures." and the way out: another model.
+/// The way out where the model cannot see the pictures in the box: one that is ready and can, else the picker.
 pub(in crate::assistant) fn switch_model(
     panel: &AssistantPanel,
     cx: &mut Cx,
 ) -> Option<AnyElement> {
     let hub = panel.hub.clone();
-    let button = transcript::words("assistant-switch-model", "Switch model").on_click(
-        move |_, window, cx| {
-            cx.stop_propagation();
-            hub.update(cx, |hub, cx| hub.open_picker(window, cx));
-        },
-    );
-    let _ = cx;
+    let ready = hub.read(cx).known(None).and_then(|k| list::seeing(&k));
+    let button = match ready {
+        Some((choice, title)) => transcript::words("assistant-use-seeing", format!("Use {title}"))
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                hub.update(cx, |hub, cx| hub.use_choice(choice.clone(), cx));
+            }),
+        None => transcript::words("assistant-switch-model", "Choose another").on_click(
+            move |_, window, cx| {
+                cx.stop_propagation();
+                hub.update(cx, |hub, cx| hub.open_picker(window, cx));
+            },
+        ),
+    };
     Some(button.into_any_element())
 }
 
 // ---- the picker ------------------------------------------------------------------------------------------------------
 
-fn picker(panel: &AssistantPanel, cx: &mut Cx) -> AnyElement {
+fn picker(panel: &AssistantPanel, window: &Window, cx: &mut Cx) -> AnyElement {
     let hub = panel.hub.clone();
     let now = current(panel);
     let state = hub.read(cx);
     let Some(open) = state.picker.as_ref() else {
         return div().into_any_element();
     };
-    let (search, at) = (open.search.clone(), open.at);
+    let (search, at, scroll) = (open.search.clone(), open.at, open.scroll.clone());
     let query = state.query(cx);
     let body = match &state.pc {
-        None => skeleton().into_any_element(),
+        None => vec![skeleton().into_any_element()],
         Some(pc) => {
-            let known = Known {
-                pc,
-                current: now.as_deref(),
-                found: &state.found,
-                here: &state.here,
-                programs: state.programs(),
-            };
-            let items = list::items(&known, &query);
-            rows(
-                &hub,
-                state,
-                &items,
-                at,
-                pc.card.as_ref().map(|c| c.name.clone()),
-                cx,
-            )
+            let items = state.items(now.as_deref(), cx);
+            let card = pc.card.as_ref().map(|c| c.name.clone());
+            rows(&hub, state, &items, at, card, cx)
         }
     };
-    let (up, down, enter, escape) = (hub.clone(), hub.clone(), hub.clone(), hub.clone());
-    let (now_up, now_down, now_enter) = (now.clone(), now.clone(), now);
     let said = state.said.clone();
-    let choose = hub.clone();
+    // In a low window the list gets what is left of it.
+    let most = theme::px_size(tk::Size::ChatPickerMax)
+        .min(window.viewport_size().height * tk::chat::PICKER_SHARE);
+    let go = |to: Go| {
+        let (hub, now) = (hub.clone(), now.clone());
+        move |cx: &mut App| {
+            hub.update(cx, |h, cx| h.go(to, now.as_deref(), cx));
+            cx.stop_propagation();
+        }
+    };
+    let (up, down) = (go(Go::Up), go(Go::Down));
+    let (page_up, page_down) = (go(Go::PageUp), go(Go::PageDown));
+    let (first, last) = (go(Go::First), go(Go::Last));
+    // Home, End and Delete belong to the words in the search field, when there are some.
+    let typed = !query.is_empty();
+    let (enter, delete, escape) = (hub.clone(), hub.clone(), hub.clone());
+    let (now_enter, now_delete) = (now.clone(), now);
     let panel_box = div()
         .id("assistant-picker")
         .role(Role::ListBox)
@@ -158,22 +200,33 @@ fn picker(panel: &AssistantPanel, cx: &mut Cx) -> AnyElement {
         .elevation(tk::Elevation::Popup)
         .type_role(tk::TypeRole::Ui)
         .text_color(theme::color(tk::ColorRole::Foreground))
-        .capture_action(move |_: &MoveUp, _, cx| {
-            up.update(cx, |h, cx| h.step_at(-1, now_up.as_deref(), cx));
-            cx.stop_propagation();
-        })
-        .capture_action(move |_: &MoveDown, _, cx| {
-            down.update(cx, |h, cx| h.step_at(1, now_down.as_deref(), cx));
-            cx.stop_propagation();
+        .capture_action(move |_: &MoveUp, _, cx| up(cx))
+        .capture_action(move |_: &MoveDown, _, cx| down(cx))
+        .capture_action(move |_: &MovePageUp, _, cx| page_up(cx))
+        .capture_action(move |_: &MovePageDown, _, cx| page_down(cx))
+        .when(!typed, |b| {
+            b.capture_action(move |_: &MoveHome, _, cx| first(cx))
+                .capture_action(move |_: &MoveEnd, _, cx| last(cx))
+                .capture_action(move |_: &Delete, _, cx| {
+                    delete.update(cx, |h, cx| h.ask_remove_at(now_delete.as_deref(), cx));
+                    cx.stop_propagation();
+                })
         })
         .capture_action(move |_: &Enter, _, cx| {
             enter.update(cx, |h, cx| h.take_at(now_enter.as_deref(), cx));
             cx.stop_propagation();
         })
         .capture_action(move |_: &Escape, window, cx| {
-            escape.update(cx, |h, cx| h.close_picker(cx));
-            window.focus_next(cx);
             cx.stop_propagation();
+            // First the question whether to remove a model, then the picker.
+            let asked = escape.update(cx, |h, cx| {
+                cx.notify();
+                h.confirm.take().is_some()
+            });
+            if !asked {
+                escape.update(cx, |h, cx| h.close_picker(cx));
+                window.focus_next(cx);
+            }
         })
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_scroll(|_, _, cx| cx.stop_propagation())
@@ -187,33 +240,23 @@ fn picker(panel: &AssistantPanel, cx: &mut Cx) -> AnyElement {
                 .id("assistant-picker-list")
                 .flex_1()
                 .min_h_0()
-                .max_h(theme::px_size(tk::Size::ChatPickerMax))
+                .max_h(most)
                 .overflow_y_scroll()
-                .pb(theme::px_space(tk::Space::Xs))
-                .child(body),
-        )
-        .child(
-            div()
+                .track_scroll(&scroll)
                 .flex()
                 .flex_col()
-                .gap(theme::px_space(tk::Space::Xs))
+                .pb(theme::px_space(tk::Space::Xs))
+                .children(body),
+        )
+        .children(said.map(|text| {
+            div()
                 .p(theme::px_space(tk::Space::S))
                 .border_t_1()
                 .border_color(theme::color(tk::ColorRole::Border))
-                .children(said.map(|text| {
-                    div()
-                        .type_role(tk::TypeRole::UiSmall)
-                        .text_color(theme::color(tk::ColorRole::Error))
-                        .child(text)
-                }))
-                .child(
-                    transcript::words("assistant-choose-file", "Choose a file…").on_click(
-                        move |_, _, cx| {
-                            choose.update(cx, |h, cx| h.choose_file(cx));
-                        },
-                    ),
-                ),
-        );
+                .type_role(tk::TypeRole::UiSmall)
+                .text_color(theme::color(tk::ColorRole::Error))
+                .child(text)
+        }));
     // Above the button, its bottom left corner on the button's top left.
     div()
         .absolute()
@@ -253,6 +296,7 @@ fn skeleton() -> Div {
         }))
 }
 
+/// Each heading and each row is a child of its own: `list::place` counts them.
 fn rows(
     hub: &Entity<Hub>,
     state: &Hub,
@@ -260,35 +304,96 @@ fn rows(
     at: usize,
     card: Option<String>,
     cx: &App,
-) -> AnyElement {
+) -> Vec<AnyElement> {
     if items.is_empty() {
-        return div()
+        let none = div()
             .p(theme::px_space(tk::Space::M))
             .type_role(tk::TypeRole::UiSmall)
             .text_color(theme::color(tk::ColorRole::Muted))
-            .child("No model matches")
-            .into_any_element();
+            .child("No model matches");
+        return vec![none.into_any_element()];
     }
-    let mut out = div().flex().flex_col();
+    let mut out = Vec::new();
     let mut section = None;
     for (ix, item) in items.iter().enumerate() {
         if section != Some(item.section) {
             section = Some(item.section);
-            out = out.child(heading(item.section));
+            let title = item.section.title();
+            out.extend(title.map(|t| heading(t).into_any_element()));
         }
-        out = out.child(row(hub, state, item, ix, ix == at, card.as_deref(), cx));
+        out.push(row(hub, state, item, ix, ix == at, card.as_deref(), cx));
     }
-    out.into_any_element()
+    out
 }
 
-fn heading(section: Section) -> Div {
+fn heading(title: &'static str) -> Div {
     div()
+        .flex_none()
         .px(theme::px_space(tk::Space::M))
-        .pt(theme::px_space(tk::Space::M))
+        .pt(theme::px_space(tk::Space::S))
         .pb(theme::px_space(tk::Space::Xxs))
         .type_role(tk::TypeRole::UiSmallStrong)
         .text_color(theme::color(tk::ColorRole::Muted))
-        .child(section.title())
+        .child(title)
+}
+
+/// A row, inset from the edges: the highlight is a rounded shape in the list, not a bar across it.
+fn frame(hub: &Entity<Hub>, ix: usize, selected: bool) -> Stateful<Div> {
+    let hub = hub.clone();
+    div()
+        .id(("assistant-pick", ix))
+        .role(Role::ListItem)
+        .flex_none()
+        .mx(theme::px_space(tk::Space::Xs))
+        .px(theme::px_space(tk::Space::S))
+        .py(theme::px_space(tk::Space::Xs))
+        .flex()
+        .items_start()
+        .gap(theme::px_space(tk::Space::S))
+        .rounded(theme::px_radius(tk::Radius::Medium))
+        .when(selected, |r| r.bg(theme::hsla(tk::selection_wash())))
+        // One highlight for the pointer and the keyboard. Only a pointer that moves takes it: rows that scroll under
+        // a still one do not.
+        .on_mouse_move(move |_, _, cx| hub.update(cx, |h, cx| h.point_at(ix, cx)))
+}
+
+/// A row that is no model: the fold, the file, where the programs are explained.
+fn plain_row(hub: &Entity<Hub>, state: &Hub, item: &Item, ix: usize, selected: bool) -> AnyElement {
+    let glyph = match item.pick {
+        Pick::Fold if state.picker.as_ref().is_some_and(|p| p.open) => Icon::CaretDown,
+        Pick::Fold => Icon::CaretRight,
+        Pick::OwnFile => Icon::FolderOpen,
+        _ => Icon::OpenExternal,
+    };
+    let ink = match item.pick {
+        Pick::Fold => tk::ColorRole::Muted,
+        _ => tk::ColorRole::Foreground,
+    };
+    let (choose, take) = (hub.clone(), item.clone());
+    frame(hub, ix, selected)
+        .when(item.pick == Pick::OwnFile, |r| {
+            r.mt(theme::px_space(tk::Space::Xs))
+        })
+        .items_center()
+        .aria_label(item.title.clone())
+        .cursor_pointer()
+        .child(icon(glyph, tk::Size::ChatIcon, tk::ColorRole::Muted))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(
+                    div()
+                        .truncate()
+                        .text_color(theme::color(ink))
+                        .child(item.title.clone()),
+                )
+                .when(!item.about.is_empty(), |b| {
+                    b.child(small(item.about.clone(), tk::ColorRole::Muted).truncate())
+                }),
+        )
+        .on_click(move |_, _, cx| choose.update(cx, |h, cx| h.pick(&take, cx)))
+        .into_any_element()
 }
 
 fn small(text: impl Into<SharedString>, ink: tk::ColorRole) -> Div {
@@ -308,6 +413,9 @@ fn row(
     card: Option<&str>,
     cx: &App,
 ) -> AnyElement {
+    if item.pick.choice().is_none() {
+        return plain_row(hub, state, item, ix, selected);
+    }
     let id = match &item.pick {
         Pick::Listed(id) => Some(id.clone()),
         _ => None,
@@ -328,7 +436,9 @@ fn row(
         .flex()
         .items_center()
         .gap(theme::px_space(tk::Space::Xxs));
-    match (&dl, item.section) {
+    // Where its files are, whatever group it stands in.
+    let away = id.is_some() && !item.here;
+    match (&dl, away) {
         (Dl::Running { .. } | Dl::Starting, _) => {
             actions = actions
                 .child(button("pick-pause", Icon::Pause, "Pause").on_click(act(Hub::pause)))
@@ -362,16 +472,13 @@ fn row(
             actions = actions
                 .child(transcript::words(("pick-retry", ix), "Retry").on_click(act(Hub::download)));
         }
-        (Dl::Idle, Section::ToDownload) => {
-            let fits = !matches!(item.fit, Some(Fit::No));
-            if fits {
-                actions = actions.child(
-                    transcript::words(("pick-download", ix), "Download")
-                        .on_click(act(Hub::download)),
-                );
-            }
+        (Dl::Idle, true) if item.runs() => {
+            actions = actions.child(
+                button("pick-download", Icon::Download, "Download").on_click(act(Hub::download)),
+            );
         }
-        (Dl::Idle, Section::OnThisPc) if id.is_some() => {
+        // On the row of the highlight only: a list of bins says nothing.
+        (Dl::Idle, false) if id.is_some() && selected && !asking => {
             let ask = {
                 let (hub, id) = (hub.clone(), id.clone().unwrap_or_default());
                 move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
@@ -386,12 +493,11 @@ fn row(
         }
         _ => {}
     }
-    // Line 2: what it is good at. Line 3: size and fit, or how far the download is.
+    // Line 2: whether it runs well here and what it is good at, or how far the download is.
     let size = (item.size > 0).then(|| words::size(item.size));
     let fit = item.fit.map(|f| words::fit(f, card));
     let fit_ink = match item.fit {
         Some(Fit::Slow) => tk::ColorRole::Warn,
-        Some(Fit::No) => tk::ColorRole::Faint,
         _ => tk::ColorRole::Muted,
     };
     let meta = match &dl {
@@ -405,10 +511,26 @@ fn row(
         )),
         Dl::Paused { done, total } => Some((words::paused(*done, *total), tk::ColorRole::Muted)),
         Dl::Failed(why) => Some((why.clone(), tk::ColorRole::Error)),
-        Dl::Idle => {
-            let parts: Vec<String> = size.into_iter().chain(fit.clone()).collect();
-            (!parts.is_empty()).then(|| (parts.join(" · "), fit_ink))
-        }
+        Dl::Idle => None,
+    };
+    let program = matches!(item.pick, Pick::Program(_));
+    let second = match meta {
+        Some((text, ink)) => small(text, ink),
+        // Whole: where the messages go is never cut off.
+        None if program => small(item.about.clone(), tk::ColorRole::Muted),
+        None => small("", tk::ColorRole::Muted)
+            .flex()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .children(fit.clone().map(|f| {
+                div().flex_none().text_color(theme::color(fit_ink)).child(
+                    match item.about.is_empty() {
+                        true => f,
+                        false => format!("{f} · "),
+                    },
+                )
+            }))
+            .child(div().min_w_0().truncate().child(item.about.clone())),
     };
     let bar = match &dl {
         Dl::Running { done, total, .. } | Dl::Paused { done, total } => Some((
@@ -422,9 +544,15 @@ fn row(
     } else {
         icon(Icon::Check, tk::Size::ChatIcon, tk::ColorRole::Canvas).invisible()
     };
-    let pick = item.pick.clone();
-    let choose = hub.clone();
+    let (choose, take) = (hub.clone(), item.clone());
     let title = item.title.clone();
+    // Signed out, as its last answer said: the vendor's command, to copy.
+    let sign_in = match &item.pick {
+        Pick::Program(agent) if state.signed_in.get(agent) == Some(&false) => {
+            Some(agent.sign_in().command)
+        }
+        _ => None,
+    };
     let mut body = div()
         .flex_1()
         .min_w_0()
@@ -442,8 +570,7 @@ fn row(
                         .then(|| chip("Recommended", tk::ColorRole::Accent)),
                 ),
         )
-        .child(small(item.about.clone(), tk::ColorRole::Muted))
-        .children(meta.map(|(text, ink)| small(text, ink)))
+        .child(second)
         .children(bar.map(|(fraction, paused)| {
             let ink = if paused {
                 tk::ColorRole::Faint
@@ -455,45 +582,71 @@ fn row(
                 .py(theme::px_space(tk::Space::Xxs))
                 .child(progress_bar(fraction, ink))
         }))
-        .children(item.notice.clone().map(|n| small(n, tk::ColorRole::Faint)))
         .children(
-            item.download
-                .clone()
-                .map(|d| small(format!("Needs a download of {d}"), tk::ColorRole::Faint)),
-        );
+            (item.download.clone()).map(|d| small(format!("Downloads {d}"), tk::ColorRole::Muted)),
+        )
+        .children(sign_in.map(|command| {
+            let copied = command.to_string();
+            div()
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::Xs))
+                .child(small("Sign in with", tk::ColorRole::Muted))
+                .child(
+                    div()
+                        .type_role(tk::TypeRole::Value)
+                        .child(command.to_string()),
+                )
+                .child(
+                    button("pick-copy-command", Icon::Copy, "Copy the command").on_click(
+                        move |_, _, cx| {
+                            cx.stop_propagation();
+                            cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+                        },
+                    ),
+                )
+        }));
     if asking {
         body = body.child(removal(hub, state, item, ix, cx));
     }
-    let on_pc = item.section != Section::ToDownload;
-    let clickable = on_pc && !asking;
-    div()
-        .id(("assistant-pick", ix))
-        .role(Role::ListItem)
-        .aria_label(match &fit {
-            Some(f) => format!("{}, {}", item.title, f),
-            None => item.title.clone(),
-        })
-        .w_full()
-        .flex()
-        .items_start()
-        .gap(theme::px_space(tk::Space::S))
-        .px(theme::px_space(tk::Space::M))
-        .py(theme::px_space(tk::Space::S))
-        .bg(if selected {
-            theme::hsla(tk::selection_wash())
-        } else {
-            transparent_black()
-        })
-        .when(clickable, |r| {
-            r.cursor_pointer()
-                .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
+    let runs = item.runs();
+    let clickable = runs && !asking && matches!(dl, Dl::Idle);
+    let mut spoken = vec![item.title.clone()];
+    spoken.extend(fit);
+    if item.current {
+        spoken.push("in use".into());
+    }
+    if away {
+        spoken.push(format!("to download, {}", words::size(item.size)));
+    }
+    let tip: SharedString = match &item.notice {
+        Some(notice) => notice.clone().into(),
+        None => item.about.clone().into(),
+    };
+    frame(hub, ix, selected)
+        .aria_label(spoken.join(", "))
+        .when(clickable, |r| r.cursor_pointer())
+        .when(!runs, |r| r.opacity(tk::DIM_OPACITY))
+        .when(!asking, |r| {
+            r.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
         })
         .child(div().pt(theme::px_space(tk::Space::Xxs)).child(lead))
         .child(body)
-        .child(actions)
+        .child(
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::Xs))
+                .children(
+                    size.filter(|_| matches!(dl, Dl::Idle))
+                        .map(|s| small(s, tk::ColorRole::Muted)),
+                )
+                .child(actions),
+        )
         .on_click(move |_, _, cx| {
             if clickable {
-                choose.update(cx, |h, cx| h.pick(&pick, cx));
+                choose.update(cx, |h, cx| h.pick(&take, cx));
             }
         })
         .into_any_element()

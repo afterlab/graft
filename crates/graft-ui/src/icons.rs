@@ -87,6 +87,7 @@ icons! {
     Chat => "chat-circle",
     Send => "arrow-up",
     ToNewest => "arrow-down",
+    Download => "download-simple",
 }
 
 impl Icon {

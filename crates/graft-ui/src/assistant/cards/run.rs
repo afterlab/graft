@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use super::time_left;
 use crate::assistant::panel::AssistantPanel;
 use crate::assistant::rows::Row;
-use crate::assistant::{lines, transcript};
+use crate::assistant::{attach, lines, transcript};
 use crate::icons::{Icon, icon};
 use crate::runs::JobRun;
 use crate::theme::{self, StyledExt as _};
@@ -77,11 +77,26 @@ pub(in crate::assistant) fn run(
         .into_iter()
         .partition(|(_, name, mime)| Kind::of(mime, name) == Kind::Picture);
     let pictures: Vec<PathBuf> = pictures.into_iter().map(|(path, ..)| path).collect();
-    // The run made something, and its files have not been listed yet.
+    // The run made a picture, and Outputs has not listed it yet: for a moment. What it never lists (the preview of a
+    // text) leaves no empty shape.
     let coming = run.state == ToolState::Done
         && pictures.is_empty()
         && others.is_empty()
-        && panel.job_of(run, cx).is_some_and(|j| j.outputs > 0);
+        && lines::made_pictures(run)
+        && (panel.job_of(run, cx))
+            .and_then(|j| j.finished)
+            .is_some_and(|at| at.elapsed() < tk::chat::RESULTS_WITHIN);
+    if coming {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(tk::chat::RESULTS_WITHIN)
+                .await;
+            this.update(cx, |_, cx| cx.notify()).ok();
+        })
+        .detach();
+    }
+    // While the user is asked whether it may run, nothing runs.
+    let running = running && panel.asking_request().is_none();
     let live = running.then(|| live(panel, run, cx));
     div()
         .w_full()
@@ -96,7 +111,9 @@ pub(in crate::assistant) fn run(
             card.child(empty.rounded(theme::px_radius(tk::Radius::Medium)))
         })
         .when(!pictures.is_empty(), |card| {
-            card.child(transcript::picture_row(&pictures, &row.key.turn))
+            let pieces = attach::pieces_of(&pictures);
+            let of = format!("{}-{}", row.key.turn, row.key.part);
+            card.child(panel.shown_pieces(pieces, &of, cx))
         })
         .when(!others.is_empty(), |card| {
             card.child(

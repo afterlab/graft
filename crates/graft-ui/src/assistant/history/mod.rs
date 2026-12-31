@@ -300,7 +300,7 @@ impl AssistantPanel {
                 }
             },
         );
-        state.update(cx, |input, cx| input.focus(window, cx));
+        crate::numeric::focus_all(&state, window, cx);
         self.history.renaming = Some((head.id.clone(), state));
         self.history._enter = Some(enter);
         self.history.deleting = None;

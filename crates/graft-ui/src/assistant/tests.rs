@@ -790,7 +790,7 @@ fn a_starter_fills_the_box_and_sends_nothing(cx: &mut TestAppContext) {
     let empty = [
         "Make a picture from a text",
         "Upscale a photo",
-        "Turn a photo into a 3D model",
+        "Make a short video from a photo",
     ];
     assert_eq!(starters(&mut w), empty);
     w.canvas.update(w.cx, |c, cx| c.add_a_text_for_test(cx));
