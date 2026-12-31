@@ -8,10 +8,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Live inputs for plugins (provisional):** `In(..., live=True)` may change while its node runs. `ctx.live` has the newest values, the second of the streamed sound that is
-  heard now, and whether the user wants the node to finish with what there is. Graft's own nodes do not
+  heard now, and whether the user wants the node to finish with what there is. The sound of such a node plays by itself and goes on while its node is out of view. Graft's own nodes do not
   use it yet ([Changing a node while it runs](docs/plugins.md#changing-a-node-while-it-runs)).
+- **Volume and mute** in every audio player, the same for all of them until Graft closes.
+- **Save take:** when a run was cancelled, failed or left no file, what its node had streamed can be saved from the player as a WAV file.
 
 ### Fixed
+
+- **Streamed sound that comes too slowly** now fades out, waits where it is and goes on with the next sample once a second is there. Before, the position ran on and the start of the
+  next piece was not heard.
 
 - **Streamed sound:** a node that plays while it generates (ACE-Step Flash, Qwen3-TTS, VoxCPM2 and others) no longer copies the whole
   sound for every new piece, which made long ones stutter and the window stall.

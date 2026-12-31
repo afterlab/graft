@@ -8,6 +8,7 @@ use serde_json::json;
 use super::controls::WidgetSet;
 use super::untouched_tests::{Dir, frames, open};
 use super::view::CanvasView;
+use crate::media::audio::AudioState;
 
 /// A node that makes a sound, one that saves it, and one without any link.
 fn window<'a>(dir: &Dir, cx: &'a mut TestAppContext) -> (Entity<CanvasView>, &'a mut VisualTestContext) {
@@ -76,4 +77,41 @@ fn what_a_node_streams_shows_on_its_card(cx: &mut TestAppContext) {
     assert_eq!(tell(running(), cx), [0.0; 3], "a node that starts over starts with nothing");
     assert!(tell(text("again"), cx)[0] > 0.0);
     assert_eq!(tell(RunEvent::JobStarted { job: JobId("j2".into()) }, cx), [0.0; 3], "the next run starts empty");
+}
+
+/// The sound of a node that hears the listener plays by itself, from the canvas's own player, which the card shows; the
+/// output node it feeds waits for Play. It stays, cut off, with Save take.
+#[gpui_kit::test]
+fn a_live_take_plays_on_the_card_of_its_node_only(cx: &mut TestAppContext) {
+    let dir = Dir::new("live-take");
+    let (canvas, cx) = window(&dir, cx);
+    let job = JobId("j1".into());
+    let tell = |event: RunEvent, cx: &mut VisualTestContext| {
+        canvas.update(cx, |v, cx| v.on_run_event(&event, cx));
+        heights(&canvas, cx)
+    };
+    let sound = || RunEvent::NodeAudio { job: job.clone(), node: "make".into(), port: "sound".into(), sample_rate: 8000, channels: 1, pcm: vec![0; 4 * 8000] };
+    tell(RunEvent::JobStarted { job: job.clone() }, cx);
+    tell(RunEvent::NodeLive { job: job.clone(), node: "make".into() }, cx);
+    let shown = tell(sound(), cx);
+    assert!(shown[0] > 50.0 && shown[1] > 50.0, "{shown:?}");
+    let playing = |cx: &mut VisualTestContext| {
+        canvas.read_with(cx, |v, cx| {
+            let graph = v.shared.graph.borrow();
+            ["make", "save"].map(|id| {
+                let host = v.media_slots.host(graph.find(id).expect("on screen")).expect("a slot").read(cx);
+                host.audio_player().map(|p| p.read(cx).state())
+            })
+        })
+    };
+    assert_eq!(playing(cx), [Some(AudioState::Playing), Some(AudioState::Ready)]);
+    let take = canvas.read_with(cx, |v, _| v.live_takes.player(&job, &["make".into()]).cloned()).expect("a take");
+    take.update(cx, |p, cx| p.set_visible(false, cx));
+    assert_eq!(playing(cx)[0], Some(AudioState::Playing), "out of view it plays on");
+
+    tell(RunEvent::NodeState { job: job.clone(), node: "make".into(), state: NodeRunState::Failed { message: "the worker stopped".into() } }, cx);
+    assert!(take.read_with(cx, |p, _| p.can_save_take() && p.duration() == 1.0));
+    canvas.update(cx, |v, cx| v.on_run_event(&RunEvent::JobStarted { job: JobId("j2".into()) }, cx));
+    assert_eq!(take.read_with(cx, |p, _| p.state()), AudioState::Paused, "a new run ends it");
+    assert!(canvas.read_with(cx, |v, _| v.live_takes.player(&job, &["make".into()]).is_none()));
 }

@@ -18,9 +18,11 @@ use super::output::DeliveryStats;
 use super::{
     decode::decode_file,
     loudness::Loudness,
-    pcm::{MAX_DECODE_S, Pcm, PcmStream},
+    pcm::{MAX_DECODE_S, Pcm},
     spectrum::{self, SpectrumRequest},
+    stream::Stream,
     summary::Summary,
+    volume::Volume,
 };
 use crate::media::{
     MediaError, MediaEvent, PlaybackClock, RowExtra,
@@ -146,7 +148,7 @@ pub(super) enum Drag {
 }
 
 pub struct AudioPlayer {
-    generation: u64,
+    pub(super) generation: u64,
     pub(super) state: AudioState,
     /// One sound, or the A and B sides of a compare.
     pub(super) tracks: Vec<Track>,
@@ -154,10 +156,10 @@ pub struct AudioPlayer {
     pub(super) active: usize,
     /// A/B: match the louder side's integrated loudness to the quieter one.
     pub(super) loudness_match: bool,
-    /// A streamed preview is filling track 0 (`true`: it will get more chunks).
+    /// Track 0 is a streamed preview, until the file of the finished sound takes its place.
     pub(super) streaming: bool,
-    /// The sound of the streamed preview while it grows; track 0 shows its newest snapshot.
-    stream: Option<PcmStream>,
+    /// What the streamed preview is made of (`stream.rs`).
+    pub(super) stream: Option<Stream>,
     /// A stems view: one lane per track (solo, mute, gain), the tracks played as one mix. Empty otherwise.
     pub(super) stems: Vec<StemLane>,
     /// Clips a `PlaceAt` node puts on the stems (a read-only lane).
@@ -176,16 +178,18 @@ pub struct AudioPlayer {
     pub(super) retired: Vec<Arc<RenderImage>>,
     visible: bool,
     resume_when_visible: bool,
-    want_play: bool,
+    pub(super) want_play: bool,
     pub(super) drag: Option<Drag>,
     pub(super) scrub_bounds: ScrubBounds,
     pub(super) ruler_bounds: ScrubBounds,
+    pub(super) volume_bounds: ScrubBounds,
     pub(super) layout: AudioLayout,
     /// Put at the end of the transport row (a panel's own button).
     pub(super) extra: Option<RowExtra>,
     events: async_channel::Sender<Job>,
     _listen: Task<()>,
     _release: Subscription,
+    _volume: Subscription,
 }
 
 impl EventEmitter<MediaEvent> for AudioPlayer {}
@@ -200,6 +204,13 @@ impl AudioPlayer {
                 }
             }
         });
+        let volume = Volume::now(cx).linear();
+        let follow = cx.observe_global::<Volume>(|p, cx| {
+            p.clock.set_volume(Volume::now(cx).linear());
+            cx.notify();
+        });
+        let mut clock = PlaybackClock::new();
+        clock.set_volume(volume);
         Self {
             generation: 0,
             state: AudioState::Loading,
@@ -210,7 +221,7 @@ impl AudioPlayer {
             stream: None,
             stems: Vec::new(),
             placed: Vec::new(),
-            clock: PlaybackClock::new(),
+            clock,
             looping: false,
             view: None,
             region: None,
@@ -225,10 +236,12 @@ impl AudioPlayer {
             drag: None,
             scrub_bounds: ScrubBounds::default(),
             ruler_bounds: ScrubBounds::default(),
+            volume_bounds: ScrubBounds::default(),
             layout,
             extra: None,
             events,
             _listen: listen,
+            _volume: follow,
             _release: cx.on_release(|p, cx| {
                 for image in p.retired.drain(..).chain(p.spectrum.take().map(|(_, i)| i)) {
                     cx.drop_image(image, None);
@@ -253,9 +266,10 @@ impl AudioPlayer {
         })
     }
 
-    fn reset(&mut self, sides: usize) {
+    pub(super) fn reset(&mut self, sides: usize) {
         self.clock.seek(0.0);
         self.clock.set_audio(None);
+        self.clock.set_growing(None);
         self.generation += 1;
         self.tracks = vec![Track::default(); sides];
         self.active = 0;
@@ -317,45 +331,6 @@ impl AudioPlayer {
         cx.notify();
     }
 
-    /// Start a streamed preview: chunks of `channels`-wide samples at `rate` follow
-    /// ([`Self::push_stream`]); the final file ([`Self::set_source`]) replaces it.
-    pub fn begin_stream(&mut self, rate: u32, channels: u16, cx: &mut Context<Self>) {
-        self.reset(1);
-        self.streaming = true;
-        let stream = PcmStream::new(rate, channels);
-        self.tracks[0].summary = Some(Arc::new(Summary::new()));
-        self.tracks[0].pcm = Some(stream.snapshot());
-        self.stream = Some(stream);
-        self.state = AudioState::Ready;
-        cx.notify();
-    }
-
-    /// Append a chunk of interleaved float samples to the streamed preview: what is there is shared, not
-    /// copied, and the summary grows by the new cells only, and a playing output keeps playing (it was waiting at the end: it resumes).
-    pub fn push_stream(&mut self, samples: &[f32], channels: usize, cx: &mut Context<Self>) {
-        if !self.streaming {
-            return;
-        }
-        let track = &mut self.tracks[0];
-        let (Some(stream), Some(summary)) = (self.stream.as_mut(), track.summary.as_mut()) else {
-            return;
-        };
-        stream.push_f32(samples, channels);
-        let pcm = stream.snapshot();
-        Arc::make_mut(summary).extend(&pcm);
-        track.pcm = Some(pcm.clone());
-        self.clock.swap_audio(pcm, 1.0);
-        if std::mem::take(&mut self.want_play) {
-            self.play(cx);
-        }
-        cx.notify();
-    }
-
-    /// Whether a streamed preview is showing.
-    pub fn is_streaming(&self) -> bool {
-        self.streaming
-    }
-
     fn on_job(&mut self, job: Job, cx: &mut Context<Self>) {
         match job {
             Job::Decoded {
@@ -378,7 +353,7 @@ impl AudioPlayer {
         }
     }
 
-    fn on_decoded(&mut self, side: usize, result: Decoded, cx: &mut Context<Self>) {
+    pub(super) fn on_decoded(&mut self, side: usize, result: Decoded, cx: &mut Context<Self>) {
         let Some(track) = self.tracks.get_mut(side) else {
             return;
         };
@@ -420,6 +395,7 @@ impl AudioPlayer {
                         // The finished file replaces the stream at the same time.
                         let gain = self.gain(side);
                         self.clock.swap_audio(pcm, gain);
+                        self.clock.set_growing(None);
                     } else {
                         self.clock.set_audio(Some(pcm));
                         let gain = self.gain(side);
@@ -511,14 +487,14 @@ impl AudioPlayer {
         super::view::audio_transport_height() + self.stems_height()
     }
 
-    /// Hidden or culled players pause (and close their output); shown again, they resume.
+    /// Hidden or culled players pause (and close their output); shown again, they resume. A live take goes on.
     pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
         if self.visible == visible {
             return;
         }
         self.visible = visible;
         if !visible {
-            self.resume_when_visible = self.state == AudioState::Playing;
+            self.resume_when_visible = self.state == AudioState::Playing && !self.is_live();
             if self.resume_when_visible {
                 self.pause(cx);
             }
@@ -534,7 +510,7 @@ impl AudioPlayer {
         self.visible
     }
 
-    #[cfg(feature = "dev")]
+    #[cfg(any(test, feature = "dev"))]
     pub fn state(&self) -> AudioState {
         self.state
     }
@@ -590,25 +566,24 @@ impl AudioPlayer {
             }
             _ => {}
         }
-        if !self.visible {
+        if !self.visible && !self.is_live() {
             self.resume_when_visible = true;
             return;
         }
         let (lo, hi) = self.loop_bounds();
         let at = self.clock.position();
-        if self.streaming && at >= self.duration() {
-            // Waiting for the next chunk.
-            self.want_play = true;
-            return;
-        }
-        if self.state == AudioState::Ended
-            || at >= hi
-            || at < lo && self.looping && self.region.is_some()
+        // At the end of what a growing stream has, the clock waits for more by itself.
+        let waits = self.growing() && at >= self.duration();
+        if !waits
+            && (self.state == AudioState::Ended
+                || at >= hi
+                || at < lo && self.looping && self.region.is_some())
         {
             self.clock.seek(lo);
         }
         self.clock.start();
         self.state = AudioState::Playing;
+        self.report(cx);
         cx.notify();
     }
 
@@ -618,6 +593,8 @@ impl AudioPlayer {
             self.clock.stop();
             self.state = AudioState::Paused;
         }
+        self.report(cx);
+        self.take_over();
         cx.notify();
     }
 
@@ -630,6 +607,7 @@ impl AudioPlayer {
         } else if self.state == AudioState::Ended {
             self.state = AudioState::Paused;
         }
+        self.report(cx);
         cx.notify();
     }
 
@@ -969,23 +947,23 @@ impl AudioPlayer {
         })
     }
 
-    /// Per frame, from `render`: while playing, end, loop (the region when there is one) or wait for
-    /// the next chunk of a stream; a zoomed view pages along with the cursor.
+    /// Per frame, from `render`.
     pub(super) fn tick(&mut self, window: &mut Window) {
+        if self.follow() {
+            window.request_animation_frame();
+        }
+    }
+
+    /// While playing: end or loop (the region when there is one); a zoomed view pages along with the cursor. True while the
+    /// cursor moves; a stream without more samples stands still until the next chunk.
+    pub(super) fn follow(&mut self) -> bool {
         if self.state != AudioState::Playing {
-            return;
+            return false;
         }
         let duration = self.duration();
         let (lo, hi) = self.loop_bounds();
         let at = self.clock.position();
-        if self.streaming && at >= duration {
-            self.clock.stop();
-            self.clock.seek(duration);
-            self.state = AudioState::Paused;
-            self.want_play = true;
-            return;
-        }
-        if at >= hi {
+        if at >= hi && !(self.growing() && at >= duration) {
             if self.looping {
                 self.clock.seek(lo);
                 self.clock.start();
@@ -993,7 +971,8 @@ impl AudioPlayer {
                 self.clock.stop();
                 self.clock.seek(duration);
                 self.state = AudioState::Ended;
-                return;
+                self.take_over();
+                return false;
             }
         }
         if let Some((a, b)) = self.view
@@ -1004,6 +983,6 @@ impl AudioPlayer {
             self.set_view(at, at + span);
             self.drop_spectrum();
         }
-        window.request_animation_frame();
+        !self.clock.waiting()
     }
 }

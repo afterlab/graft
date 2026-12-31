@@ -23,6 +23,8 @@ pub struct LiveParts<'a> {
     pub text: &'a str,
     /// Rate, channels and the interleaved samples so far.
     pub sound: Option<(u32, u16, &'a [f32])>,
+    /// The player that has that sound already.
+    pub take: Option<&'a Entity<AudioPlayer>>,
 }
 
 #[derive(Default)]

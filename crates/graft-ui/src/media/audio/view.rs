@@ -256,7 +256,13 @@ impl AudioPlayer {
                 "{:.1} kHz {}{}",
                 f64::from(p.rate) / 1000.0,
                 if p.channels == 1 { "mono" } else { "stereo" },
-                if self.streaming { " (streaming)" } else { "" }
+                if self.clock.waiting() {
+                    " (waiting for more)"
+                } else if self.growing() {
+                    " (streaming)"
+                } else {
+                    ""
+                }
             )
         });
         let (note, note_role) = match self.note() {
@@ -318,7 +324,12 @@ impl AudioPlayer {
             }
         }
         let extra = self.extra.clone().map(|f| f(window, cx));
-        row.child(
+        row.children(self.can_save_take().then(|| {
+            Self::text_button("save-take", "Save take", false)
+                .on_click(cx.listener(|p, _: &ClickEvent, _, cx| p.save_take(cx)))
+        }))
+        .child(self.volume_controls(roomy || self.is_live(), cx))
+        .child(
             Self::icon_button("loop", Icon::Repeat, self.looping).on_click(cx.listener(
                 |p, _: &ClickEvent, _, cx| {
                     let looping = !p.looping;

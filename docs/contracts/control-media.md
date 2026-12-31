@@ -488,7 +488,8 @@ pub fn ffmpeg() -> Result<FfmpegPaths, MediaError>;   // §7
 
 Rules: geometry from tokens and file metadata only (the canvas never reads layout back); a full player
 only at full LOD, a cached poster at compact LOD, nothing at silhouette; players pause when culled or
-hidden; at most four decoders run at once (others show posters); frames are decoded at display size,
+hidden, but for the sound of a running node with live inputs, whose player the canvas holds and feeds as the pieces come (provisional); a streamed sound
+that runs dry is held by the output itself (20 ms fades, on again when a second is there), whether or not anything is drawn; at most four decoders run at once (others show posters); frames are decoded at display size,
 shown as `RenderImage`s and released with `drop_image`; audio output goes to the default device, or
 to a null sink when `GRAFT_AUDIO_OUT=null` (evidence runs never play sound); no raw design values
 (`cargo xtask check-tokens`).

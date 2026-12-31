@@ -58,6 +58,7 @@ mod element;
 mod events;
 mod file_moves;
 mod find;
+mod live_takes;
 mod finish;
 mod header;
 #[cfg(feature = "dev")]

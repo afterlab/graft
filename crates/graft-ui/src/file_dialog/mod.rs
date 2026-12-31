@@ -39,6 +39,8 @@ pub(crate) enum Purpose {
     OpenMedia(crate::media::MediaKind),
     /// The Assistant's "Choose a file…": a language model the user has already.
     OpenLanguageModel,
+    /// The audio player's Save take.
+    SaveSound,
     /// The splat viewer's Save as PLY or SPZ.
     SaveSplat { spz: bool },
 }
@@ -114,6 +116,7 @@ impl Purpose {
             Self::SaveSvg => vec![filter("SVG (*.svg)", &["*.svg"]), all],
             Self::SavePng => vec![filter("PNG (*.png)", &["*.png"]), all],
             Self::SaveMaterial => vec![filter("Material (*.json)", &["*.json"]), all],
+            Self::SaveSound => vec![filter("Sound (*.wav)", &["*.wav"])],
             Self::OpenMedia(kind) => media_filter(kind).into_iter().chain([all]).collect(),
             Self::SaveSplat { spz: false } => {
                 vec![filter("Gaussian splat PLY (*.ply)", &["*.ply"])]
@@ -138,6 +141,7 @@ impl Purpose {
             Self::SaveSvg => "Save as SVG",
             Self::SavePng => "Save as PNG",
             Self::SaveMaterial => "Save Material",
+            Self::SaveSound => "Save Take",
             Self::OpenMedia(crate::media::MediaKind::Image) => "Choose an Image",
             Self::OpenMedia(crate::media::MediaKind::Video) => "Choose a Video",
             Self::OpenMedia(crate::media::MediaKind::Audio) => "Choose an Audio File",
@@ -156,6 +160,7 @@ impl Purpose {
             Self::OpenPng | Self::SavePng => "png",
             Self::SaveSvg => "svg",
             Self::SaveMaterial => "json",
+            Self::SaveSound => "wav",
             Self::OpenMedia(_) | Self::OpenLanguageModel => "",
             Self::SaveSplat { spz } => {
                 if spz {

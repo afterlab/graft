@@ -195,6 +195,7 @@ pub struct CanvasView {
     pub(super) pulse: Option<super::blocked::Pulse>,
     /// The media slots of the nodes on screen (previews, compares, loader files).
     pub(super) media_slots: super::media_slots::MediaSlots,
+    pub(super) live_takes: super::live_takes::LiveTakes,
     /// Up and Down in number fields.
     _number_keys: Subscription,
 }
@@ -378,6 +379,7 @@ impl CanvasView {
             control: None,
             pressed_live: None,
             media_slots: Default::default(),
+            live_takes: Default::default(),
             _number_keys: number_keys,
         };
         let uid = view.editor.uid();

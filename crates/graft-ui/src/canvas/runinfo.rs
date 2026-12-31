@@ -75,6 +75,8 @@ pub struct Live {
     /// The text of each output port, in the order they started.
     pub texts: Vec<(String, String)>,
     pub sound: Option<AudioStream>,
+    /// Set once no more comes. True: the run is over, or the node was cut off, so no file takes its place.
+    pub over: Option<bool>,
 }
 
 /// A streamed sound: interleaved samples, `channels` wide at `rate`.
@@ -149,7 +151,7 @@ impl RunLog {
         if self.live.get(node).is_some_and(|l| l.job != *job) {
             self.end_stream(node);
         }
-        let live = self.live.entry(node.to_owned()).or_insert_with(|| Live { job: job.clone(), pieces: 0, picture: None, pictures: 0, texts: Vec::new(), sound: None });
+        let live = self.live.entry(node.to_owned()).or_insert_with(|| Live { job: job.clone(), pieces: 0, picture: None, pictures: 0, texts: Vec::new(), sound: None, over: None });
         live.pieces += 1;
         live
     }
@@ -343,6 +345,9 @@ impl RunLog {
                     _ => {}
                 }
                 run.state = Some(state.clone());
+                if let Some(live) = self.live.get_mut(node).filter(|_| !matches!(state, NodeRunState::Running { .. } | NodeRunState::Queued)) {
+                    live.over = Some(matches!(state, NodeRunState::Failed { .. } | NodeRunState::Cancelled));
+                }
                 match state {
                     NodeRunState::Running { .. } => self.active = Some(node.clone()),
                     NodeRunState::Failed { message } => {
@@ -380,6 +385,9 @@ impl RunLog {
                     self.add_files(job, node, &records);
                 }
                 self.active = None;
+                for live in self.live.values_mut().filter(|l| l.job == *job) {
+                    live.over = Some(true);
+                }
                 // A cancel is not a failure: the node it stopped reports Cancelled, the rest Skipped.
                 if let Some(error) = error.as_ref().filter(|_| *status != graft_engine::JobStatus::Cancelled)
                     && let Some(node) = &error.node {

@@ -376,6 +376,7 @@ impl CanvasView {
         self.close_popups();
         self.flows.book.land(self.editor.uid());
         self.flows.book.forget(gone.uid());
+        self.drop_closed_takes(cx);
         self.after_swap(cx);
     }
 

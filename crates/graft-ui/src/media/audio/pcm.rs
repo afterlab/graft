@@ -79,6 +79,29 @@ impl Pcm {
             .map_or(0.0, |s| f32::from(s) / 32768.0)
     }
 
+    /// The whole sound as a 16-bit WAV file.
+    pub fn to_wav(&self) -> Vec<u8> {
+        let samples = self.frames() * usize::from(self.channels);
+        let (bytes, block) = (samples as u32 * 2, self.channels * 2);
+        let mut out = Vec::with_capacity(44 + samples * 2);
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(36 + bytes).to_le_bytes());
+        out.extend_from_slice(b"WAVEfmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&self.channels.to_le_bytes());
+        out.extend_from_slice(&self.rate.to_le_bytes());
+        out.extend_from_slice(&(self.rate * u32::from(block)).to_le_bytes());
+        out.extend_from_slice(&block.to_le_bytes());
+        out.extend_from_slice(&16u16.to_le_bytes());
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&bytes.to_le_bytes());
+        for i in 0..samples {
+            out.extend_from_slice(&self.samples.get(i).unwrap_or(0).to_le_bytes());
+        }
+        out
+    }
+
     /// Frame `index` mixed to mono, in -1..1.
     pub fn mono(&self, index: usize) -> f32 {
         let channels = usize::from(self.channels.max(1));

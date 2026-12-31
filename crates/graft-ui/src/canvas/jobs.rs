@@ -253,6 +253,7 @@ impl CanvasView {
             })
         });
         let on_screen = uid == self.editor.uid();
+        self.feed_take(uid, event, cx);
         match event {
             // Running a workflow keeps its preview.
             RunEvent::JobQueued { .. } => self.keep_preview(uid, cx),

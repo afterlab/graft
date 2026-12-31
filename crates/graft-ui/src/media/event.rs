@@ -10,6 +10,10 @@ pub enum MediaEvent {
     ModeChanged(CompareMode),
     /// A file was picked or dropped on a loader widget.
     FileChosen(PathBuf),
+    /// A live take has been heard up to `position` (seconds); `playing`: it goes on.
+    Heard { position: f64, playing: bool },
+    /// Something is done that the user should read (a take was saved).
+    Notice(String),
     /// Something the user should see went wrong (the viewer also says so itself).
     Error(String),
     /// The user dragged a region on an audio waveform (seconds): the host writes the node's

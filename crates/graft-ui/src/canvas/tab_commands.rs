@@ -243,6 +243,7 @@ impl CanvasView {
             self.viewport = Viewport::default();
             self.pending_fit = false;
         }
+        self.drop_closed_takes(cx);
         self.changed(cx);
     }
 

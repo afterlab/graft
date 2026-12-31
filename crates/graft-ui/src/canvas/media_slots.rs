@@ -18,6 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use super::geometry;
+use super::live_takes::LiveTakes;
 use super::model::{CanvasGraph, CanvasNode, FileKind, MediaSpec, Value, WidgetKind};
 use super::runinfo::{Live, RunLog};
 use super::rows;
@@ -25,7 +26,7 @@ use super::runpaths;
 use super::view::CanvasView;
 use super::viewport::Lod;
 use crate::media::{
-    CompareMedia, CompareMode, FrameRange, LiveParts, MediaEvent, MediaKind, MediaSource, NodeMedia,
+    CompareMedia, CompareMode, FrameRange, LiveParts, MediaEvent, MediaKind, MediaSource, NodeMedia, audio::AudioPlayer,
     stems::{self, PlacedClip, StemLane, StemMix},
 };
 
@@ -41,8 +42,8 @@ struct Slot {
     /// The loader file and frame range last handed to the host.
     file: Option<Option<PathBuf>>,
     range: Option<FrameRange>,
-    /// The job and number of the streamed pieces last handed to the host.
-    stream: Option<(JobId, usize)>,
+    /// The job and number of the streamed pieces last handed to the host, and whether that was all.
+    stream: Option<(JobId, usize, Option<bool>)>,
     _events: [Subscription; 2],
 }
 
@@ -220,7 +221,7 @@ impl CanvasView {
                 })
                 .collect()
         };
-        changed |= feed_all(&mut self.media_slots, &self.runs, &mut graph.borrow_mut(), &prefixes, base.as_deref(), &placed, cx);
+        changed |= feed_all(&mut self.media_slots, &self.runs, &mut graph.borrow_mut(), &prefixes, &self.live_takes, base.as_deref(), &placed, cx);
         // Grown nodes push the nodes under them clear; not mid-drag, where positions follow the pointer.
         if changed || self.media_slots.unsettled {
             let dragging = matches!(self.gesture, super::gesture::Gesture::Move(_) | super::gesture::Gesture::Resize(_));
@@ -297,6 +298,7 @@ impl CanvasView {
                     rows.map(|rows| Reply::Range(ix, rows, (*a, *b)))
                 }
                 (MediaEvent::ApplyStems(mix), Some(MediaSpec::Stems { .. })) => Some(Reply::Stems(ix, mix.clone())),
+                (MediaEvent::Notice(text), _) => Some(Reply::Notice(text.clone())),
                 (MediaEvent::Error(why), _) => Some(Reply::Notice(why.clone())),
                 _ => None,
             }
@@ -437,6 +439,7 @@ fn feed_all(
     runs: &RunLog,
     graph: &mut CanvasGraph,
     prefixes: &[String],
+    takes: &LiveTakes,
     base: Option<&std::path::Path>,
     placed: &HashMap<SharedString, Vec<PlacedClip>>,
     cx: &mut Context<CanvasView>,
@@ -458,7 +461,8 @@ fn feed_all(
                     let up: Vec<String> = prefixes.iter().map(|p| join(p, id)).collect();
                     runs.live_any(&up).filter(|l| l.sound.is_some()).map(|l| (l, false))
                 });
-                let streamed = feed_stream(slot, own.or_else(fed), files.map(|f| &f.job), cx);
+                let take = own.and_then(|(l, _)| takes.player(&l.job, &paths));
+                let streamed = feed_stream(slot, own.or_else(fed), take, files.map(|f| &f.job), cx);
                 if !streamed {
                     match &spec {
                         MediaSpec::AudioRange { source, .. } => feed_port(slot, files, source, cx),
@@ -471,7 +475,11 @@ fn feed_all(
                 }
                 streamed || slot.shown.is_some() && !slot.host.read(cx).is_empty()
             }
-            MediaSpec::Live => feed_stream(slot, runs.live_any(&paths).map(|l| (l, true)), None, cx),
+            MediaSpec::Live => {
+                let live = runs.live_any(&paths);
+                let take = live.and_then(|l| takes.player(&l.job, &paths));
+                feed_stream(slot, live.map(|l| (l, true)), take, None, cx)
+            }
             MediaSpec::Stems { sources } => {
                 feed_stems(slot, node, runs.files_any(&paths), sources, placed.get(&node.id).cloned().unwrap_or_default(), cx);
                 slot.shown.is_some()
@@ -584,8 +592,8 @@ fn picked(node: &CanvasNode, records: &[OutputRecord]) -> Option<usize> {
 
 /// What was streamed in the latest run, while the files of that run have not arrived: hand the host what
 /// came since the last feed, everything the node itself streamed (`true`) or only the sound of one before
-/// it. True while the stream is what the slot shows.
-fn feed_stream(slot: &mut Slot, stream: Option<(&Live, bool)>, files_job: Option<&JobId>, cx: &mut Context<CanvasView>) -> bool {
+/// it. `take`: the player that has the node's own sound already. True while the stream is what the slot shows.
+fn feed_stream(slot: &mut Slot, stream: Option<(&Live, bool)>, take: Option<&Entity<AudioPlayer>>, files_job: Option<&JobId>, cx: &mut Context<CanvasView>) -> bool {
     let Some((live, own)) = stream.filter(|(l, _)| files_job != Some(&l.job)) else {
         if slot.stream.take().is_some() {
             // The run's files replace the stream: feed them even when the paths look the same.
@@ -593,18 +601,24 @@ fn feed_stream(slot: &mut Slot, stream: Option<(&Live, bool)>, files_job: Option
         }
         return false;
     };
-    if slot.stream.as_ref() != Some(&(live.job.clone(), live.pieces)) {
+    let now = (live.job.clone(), live.pieces, live.over);
+    if slot.stream.as_ref() != Some(&now) {
         let sound = live.sound.as_ref().map(|s| (s.rate, s.channels, s.samples.as_slice()));
         let more = own && (live.picture.is_some() || !live.texts.is_empty());
-        slot.host.update(cx, |h, cx| match sound {
-            Some((rate, channels, samples)) if !more => h.set_stream(rate, channels, samples, cx),
-            _ => {
-                let text = live.texts.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>().join("\n\n");
-                let picture = live.picture.as_ref().map(|p| (p.image.clone(), p.width, p.height));
-                h.set_live(&LiveParts { picture, pictures: live.pictures, text: &text, sound }, cx);
+        slot.host.update(cx, |h, cx| {
+            match sound {
+                Some((rate, channels, samples)) if !more => h.set_stream(rate, channels, samples, take, cx),
+                _ => {
+                    let text = live.texts.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>().join("\n\n");
+                    let picture = live.picture.as_ref().map(|p| (p.image.clone(), p.width, p.height));
+                    h.set_live(&LiveParts { picture, pictures: live.pictures, text: &text, sound, take }, cx);
+                }
+            }
+            if let Some(kept) = live.over {
+                h.end_stream(kept, cx);
             }
         });
-        slot.stream = Some((live.job.clone(), live.pieces));
+        slot.stream = Some(now);
     }
     true
 }

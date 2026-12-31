@@ -63,6 +63,8 @@ Outputs shows the selected picture, clip, sound, 3D model, splat, SVG drawing or
 all results as thumbnails, with a search. A clip or a sound is centred in the box and its controls sit on the bottom edge, in the same place
 for both: play, time and loop, with the three-dot menu at the right end of the same row.
 
+- The speaker button and the bar beside it set the volume of every sound player until Graft closes. When a run was cancelled or failed while its sound was playing,
+  Save take in the player keeps what came as a WAV file.
 - A sound shows its waveform. Drag on the ruler to select a region, drag its edges to change it, Ctrl+wheel to zoom and Shift+wheel to
   move while zoomed; the tools row has the spectrogram and the region's peak, RMS and loudness. A sound that is still being made plays
   as it arrives.

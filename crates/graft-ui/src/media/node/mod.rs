@@ -381,9 +381,9 @@ impl MediaHost {
 
     /// A streamed preview of the node's sound while it runs: `samples` are the interleaved float
     /// samples received so far (`channels` wide at `rate`); only the part past what the player has is
-    /// appended. A file that arrives later replaces the stream at the same position.
-    pub fn set_stream(&mut self, rate: u32, channels: u16, samples: &[f32], cx: &mut Context<Self>) {
-        let player = self.stream_player(rate, channels, samples, cx);
+    /// appended, and none when `take` is the player to show. A file that arrives later replaces the stream at the same position.
+    pub fn set_stream(&mut self, rate: u32, channels: u16, samples: &[f32], take: Option<&Entity<AudioPlayer>>, cx: &mut Context<Self>) {
+        let player = self.stream_player(rate, channels, samples, take, cx);
         if !matches!(self.body, Body::Audio(_)) {
             self.body = Body::Audio(player);
             self.apply(cx);
@@ -393,7 +393,7 @@ impl MediaHost {
 
     /// What the node has streamed by now, when that is more than a sound. Files that arrive later replace it.
     pub fn set_live(&mut self, parts: &LiveParts, cx: &mut Context<Self>) {
-        let player = parts.sound.map(|(rate, channels, samples)| self.stream_player(rate, channels, samples, cx));
+        let player = parts.sound.map(|(rate, channels, samples)| self.stream_player(rate, channels, samples, parts.take, cx));
         if !matches!(self.body, Body::Live(_)) {
             self.sources.clear();
             self.loader = None;
@@ -407,13 +407,42 @@ impl MediaHost {
         cx.notify();
     }
 
-    /// The player that shows a streamed sound, a new one unless the body has it, filled up to `samples`.
-    fn stream_player(&mut self, rate: u32, channels: u16, samples: &[f32], cx: &mut Context<Self>) -> Entity<AudioPlayer> {
-        let shown = match &self.body {
+    /// The node streams no more. `kept`: no file takes the stream's place, so its sound can be saved.
+    pub fn end_stream(&mut self, kept: bool, cx: &mut Context<Self>) {
+        if let Some(player) = self.streaming(cx) {
+            player.update(cx, |p, cx| p.end_stream(kept, cx));
+        }
+    }
+
+    fn streaming(&self, cx: &App) -> Option<Entity<AudioPlayer>> {
+        match &self.body {
             Body::Audio(p) if p.read(cx).is_streaming() => Some(p.clone()),
             Body::Live(l) => l.player.clone(),
             _ => None,
-        };
+        }
+    }
+
+    /// Passes a player's events on, but for how far it was heard: that is for whoever feeds it.
+    fn forward(&mut self, player: &Entity<AudioPlayer>, cx: &mut Context<Self>) {
+        self._forward = Some(cx.subscribe(player, |_, _, event: &MediaEvent, cx| {
+            if !matches!(event, MediaEvent::Heard { .. }) {
+                cx.emit(event.clone());
+            }
+        }));
+    }
+
+    /// The player that shows a streamed sound: `take`, else a new one unless the body has it, filled up to `samples`.
+    fn stream_player(&mut self, rate: u32, channels: u16, samples: &[f32], take: Option<&Entity<AudioPlayer>>, cx: &mut Context<Self>) -> Entity<AudioPlayer> {
+        let shown = self.streaming(cx);
+        if let Some(take) = take {
+            if shown.as_ref() != Some(take) {
+                self.sources.clear();
+                self.loader = None;
+                self.body = Body::Empty;
+                self.forward(take, cx);
+            }
+            return take.clone();
+        }
         let channels = channels.max(1);
         let held = |p: &Entity<AudioPlayer>, cx: &App| p.read(cx).pcm().map_or(0, |p| p.frames()) * usize::from(channels);
         // Fewer samples than it has: the node started over.
@@ -423,7 +452,7 @@ impl MediaHost {
             self.body = Body::Empty;
             let player = cx.new(|cx| AudioPlayer::new(self.size.audio(), cx));
             player.update(cx, |p, cx| p.begin_stream(rate, channels, cx));
-            self._forward = Some(cx.subscribe(&player, |_, _, event: &MediaEvent, cx| cx.emit(event.clone())));
+            self.forward(&player, cx);
             player
         });
         let have = held(&player, cx);
@@ -485,6 +514,16 @@ impl MediaHost {
     }
 
     /// The picture a list of stills shows large.
+    /// The player it shows.
+    #[cfg(test)]
+    pub fn audio_player(&self) -> Option<Entity<AudioPlayer>> {
+        match &self.body {
+            Body::Audio(p) => Some(p.clone()),
+            Body::Live(l) => l.player.clone(),
+            _ => None,
+        }
+    }
+
     #[cfg(test)]
     pub fn shown_still(&self, cx: &App) -> Option<usize> {
         match &self.body {

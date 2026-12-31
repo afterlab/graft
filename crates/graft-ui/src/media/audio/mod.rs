@@ -13,14 +13,18 @@ mod player;
 mod ruler;
 mod spectrum;
 mod stems;
+mod stream;
 #[cfg(test)]
 mod stream_tests;
 mod summary;
 mod view;
+mod volume;
 mod waveform;
 
 pub use decode::decode_track;
-pub use output::{AudioOutput, DeliveryStats, Source};
+pub use output::{AudioOutput, DeliveryStats, Growing, Source};
 pub use pcm::Pcm;
+#[cfg(test)]
+pub use player::AudioState;
 pub use player::{AudioLayout, AudioPlayer};
 pub use view::audio_transport_height;

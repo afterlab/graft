@@ -84,6 +84,8 @@ icons! {
     Frame => "browser",
     Shield => "shield",
     Waveform => "waveform",
+    Speaker => "speaker-high",
+    Muted => "speaker-x",
     Chat => "chat-circle",
     Send => "arrow-up",
     ToNewest => "arrow-down",

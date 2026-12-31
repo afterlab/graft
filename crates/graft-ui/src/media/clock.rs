@@ -10,7 +10,7 @@ use std::{
     time::Instant,
 };
 
-use super::audio::{AudioOutput, DeliveryStats, Pcm, Source};
+use super::audio::{AudioOutput, DeliveryStats, Growing, Pcm, Source};
 
 /// A media time one clock publishes and others follow (compare views: two players, one clock).
 #[derive(Default)]
@@ -45,6 +45,10 @@ pub struct PlaybackClock {
     closed: DeliveryStats,
     /// Linear gain of the sound (loudness matching).
     gain: f32,
+    /// The listener's volume.
+    volume: f32,
+    /// The sound gets more samples: at the end of what is there the clock stands still, whoever drives it.
+    growing: Option<Growing>,
 }
 
 impl Default for PlaybackClock {
@@ -66,6 +70,8 @@ impl PlaybackClock {
             audio_error: None,
             closed: DeliveryStats::default(),
             gain: 1.0,
+            volume: 1.0,
+            growing: None,
         }
     }
 
@@ -76,12 +82,49 @@ impl PlaybackClock {
         }
         let t = match &self.output {
             Some(output) => output.position(),
-            None => self.base + self.anchor.map_or(0.0, |a| a.elapsed().as_secs_f64()),
+            None => {
+                let t = self.base + self.anchor.map_or(0.0, |a| a.elapsed().as_secs_f64());
+                match self.growing {
+                    Some(_) => t.min(self.sound_s().max(self.base)),
+                    None => t,
+                }
+            }
         };
         if let Some(shared) = &self.publish {
             shared.set(t);
         }
         t
+    }
+
+    fn sound_s(&self) -> f64 {
+        self.audio.as_ref().map_or(0.0, |a| a.duration_s())
+    }
+
+    /// The sound gets more samples from now on, or (`None`) what is there now is all of it.
+    pub fn set_growing(&mut self, growing: Option<Growing>) {
+        self.growing = growing;
+        if let Some(output) = &self.output {
+            output.set_growing(growing);
+        }
+    }
+
+    /// Whether it runs but stands still, because a growing sound has no more samples yet.
+    pub fn waiting(&self) -> bool {
+        match &self.output {
+            Some(output) => output.waiting(),
+            None => {
+                self.growing.is_some()
+                    && self.anchor.is_some()
+                    && self.position() >= self.sound_s()
+            }
+        }
+    }
+
+    pub fn set_volume(&mut self, volume: f32) {
+        self.volume = volume;
+        if let Some(output) = &self.output {
+            output.set_volume(volume);
+        }
     }
 
     /// Publish this clock's time to `shared` (the leader of a compare view).
@@ -132,6 +175,11 @@ impl PlaybackClock {
         }
         self.gain = gain;
         self.mix = None;
+        if self.anchor.is_some() && self.waiting() {
+            // Without an output: it goes on from where it stood, not from where the time is by now.
+            self.base = self.position();
+            self.anchor = Some(Instant::now());
+        }
         if let Some(output) = &self.output {
             output.swap(pcm.clone());
             output.set_gain(gain);
@@ -180,10 +228,12 @@ impl PlaybackClock {
             return;
         }
         let started = match (&self.mix, self.audio.clone()) {
-            (Some(mix), Some(_)) => Some(AudioOutput::start_mix(mix.clone(), self.base)),
-            (None, Some(pcm)) => Some(AudioOutput::start(pcm, self.base)),
+            (Some(mix), Some(_)) => Some(mix.clone()),
+            (None, Some(pcm)) => Some(vec![Source { pcm, gain: 1.0 }]),
             _ => None,
         };
+        let started =
+            started.map(|s| AudioOutput::start_mix(s, self.base, self.volume, self.growing));
         if let Some(started) = started {
             match started {
                 Ok(output) => {
