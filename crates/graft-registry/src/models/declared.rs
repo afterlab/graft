@@ -163,16 +163,32 @@ impl ModelRegistry {
     /// The installed copy of a declared model: by content hash, else by its install name, else a file nobody hashed yet
     /// with its name and size (it came another way, into another folder). An entry whose path is gone (the index is older
     /// than the last scan) does not count.
+    /// A file under that name that is cut or known to be another one does not count either, nor a folder without all its files.
     pub fn installed(&self, d: &DeclaredEntry) -> Option<ModelEntry> {
         let s = self.inner.state.read().expect("registry state");
         let here = |e: &&ModelEntry| e.is_folder() == d.model.folder && e.path.exists();
+        let whole = |e: &&ModelEntry| match d.model.folder {
+            true => (d.model.files.iter()).all(|f| {
+                let path = f
+                    .path
+                    .split('/')
+                    .fold(e.path.clone(), |p, part| p.join(part));
+                path.metadata().is_ok_and(|m| m.len() == f.size)
+            }),
+            false => {
+                e.size == d.model.total_bytes() && e.sha256.as_ref().is_none_or(|h| *h == d.digest)
+            }
+        };
         let by_hash = s
             .entries
             .values()
             .filter(here)
             .find(|e| e.sha256.as_ref() == Some(&d.digest));
         by_hash
-            .or_else(|| s.entries.values().filter(here).find(|e| e.name == d.name))
+            .or_else(|| {
+                let mut named = s.entries.values().filter(here).filter(|e| e.name == d.name);
+                named.find(whole)
+            })
             .or_else(|| s.entries.values().filter(here).find(|e| looks_like(e, d)))
             .cloned()
     }
