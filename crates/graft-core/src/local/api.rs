@@ -5,9 +5,9 @@ use crate::{
     ApprovalDecision, ApprovalRequest, BundleReport, CoreError, DocId, DocInfo, DocSource,
     EngineApi, EventStream, FileTarget, GraphSource, ModelEntry, ModelQuery, NodeQuery,
     NodeSummary, Preparation, PrepareAction, PreparePlan, PrepareRequest, RecipeInfo, Result,
-    RunRequest, util::other,
+    RunRequest, StoragePart, util::other,
 };
-use graft_engine::{JobId, JobSnapshot, OutputRecord};
+use graft_engine::{JobId, JobSnapshot, JobStatus, OutputRecord, StorageCleared, StorageState};
 use graft_graph::{
     Applied, Diagnostics, GraphDoc, Origin, Revision, SelectOp, Selection, Transaction,
 };
@@ -99,16 +99,35 @@ impl EngineApi for LocalEngine {
     }
 
     async fn job_status(&self, job: JobId) -> Result<JobSnapshot> {
-        self.runtime
+        let snap = self
+            .runtime
             .snapshot(&job)
-            .ok_or(CoreError::UnknownJob { job })
+            .ok_or(CoreError::UnknownJob { job })?;
+        // Who asks for a finished job may read its files next.
+        if !matches!(
+            snap.status,
+            JobStatus::Queued | JobStatus::Compiling | JobStatus::Running
+        ) {
+            self.runtime.lease_files(&snap.outputs);
+        }
+        Ok(snap)
     }
 
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>> {
-        self.runtime
+        let snap = self
+            .runtime
             .snapshot(&job)
-            .map(|s| s.outputs)
-            .ok_or(CoreError::UnknownJob { job })
+            .ok_or(CoreError::UnknownJob { job })?;
+        self.runtime.lease_files(&snap.outputs);
+        Ok(snap.outputs)
+    }
+
+    async fn storage(&self) -> Result<StorageState> {
+        Ok(self.storage_state().await)
+    }
+
+    async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared> {
+        Ok(self.clear_storage_part(part).await)
     }
 
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {

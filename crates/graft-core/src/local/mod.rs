@@ -27,6 +27,7 @@ mod resolver;
 mod run;
 mod setup;
 mod step;
+mod storage;
 
 pub use docs::Renamer;
 pub use folders::FolderProblems;
@@ -164,7 +165,11 @@ impl LocalEngine {
                 config.data_dir.clone(),
             )),
         ));
-        rc.disk_cache_bytes = config.cache.disk_gb << 30;
+        rc.disk_cache_bytes = config.cache.disk_gb.saturating_mul(1_000_000_000);
+        rc.temp_bytes = config.storage.temp_bytes();
+        rc.keep_free_bytes = config.storage.keep_free_bytes();
+        // A command on a small disk makes room like the app, and stops only when the disk is as good as full.
+        rc.pause_below = headless.then_some(1_000_000_000);
         rc.results = config.cache.result_limits(limits::machine_ram());
         rc.wildcard_dirs = config.wildcard_folders();
         let runtime = Runtime::with_registry(rc, nodes.clone(), models.clone(), pool);
@@ -214,6 +219,7 @@ impl LocalEngine {
         engine.log_registry_problems();
         engine.spawn_event_forwarder();
         engine.spawn_memory_forwarder();
+        engine.spawn_storage_forwarder();
         engine.spawn_failed_plugins();
         engine.spawn_replanned();
         engine.spawn_autosave();

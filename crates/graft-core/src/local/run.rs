@@ -270,6 +270,16 @@ impl LocalEngine {
         };
         self.approve_plan(&plan, &req, &consent).await?;
 
+        let json = |v: Result<serde_json::Value, serde_json::Error>| v.unwrap_or_default();
+        let files = self.temporary_files(&[
+            &json(serde_json::to_value(&input.graph)),
+            &json(serde_json::to_value(&req.inputs)),
+            &json(serde_json::to_value(&req.set)),
+        ]);
+        let doc = match &req.source {
+            GraphSource::Doc { doc } => Some(doc.0.clone()),
+            _ => None,
+        };
         let me = self.me.clone();
         let mut ids = Vec::new();
         // Every run compiles with `run_index` 0: the engine commits a job's increment seeds the moment it
@@ -302,6 +312,8 @@ impl LocalEngine {
                 input_dir: Some(input.input_dir.clone()),
                 outputs_dir: crate::project::outputs_dir(&input.input_dir),
                 batch,
+                doc: doc.clone(),
+                files: files.clone(),
             });
             ids.push(job);
         }
