@@ -16,6 +16,7 @@ use super::{
 use crate::canvas::viewport::Lod;
 use crate::icons::{Icon, icon_rem};
 use crate::media::{kind::MediaKind, widgets::label};
+use crate::opener;
 use crate::theme::{self, StyledExt};
 
 /// Text lines a compact poster paints.
@@ -85,6 +86,8 @@ impl StillViewer {
             Lod::Compact => self.poster_body(item, height),
             Lod::Full => self.full_body(item, height, cx),
         };
+        // A click on a fold or a play button inside stops there; a double click anywhere else opens the file.
+        let body = opener::opens(div().id("still-body").debug_selector(|| "still-body".into()).w_full().child(body), Some(item.source.path.clone()));
         let stage = div().w_full().flex().flex_col().child(body);
         match (caption, self.lod) {
             (Some(_), Lod::Silhouette) => {
@@ -214,7 +217,10 @@ impl StillViewer {
                         tk::ColorRole::Muted,
                     ))
                     .on_click(
-                        cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_fold(&path, cx)),
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.toggle_fold(&path, cx)
+                        }),
                     ),
                 None => line.child(div().w(theme::rem_size(tk::Size::IconSmall)).flex_none()),
             };

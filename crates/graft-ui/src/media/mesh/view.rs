@@ -24,6 +24,7 @@ use crate::media::{
     pool,
     widgets::{button, label, same_extra},
 };
+use crate::opener;
 use crate::popup::{self, Item};
 use crate::theme::{self, StyledExt};
 
@@ -523,10 +524,6 @@ impl MeshViewer {
     }
 
     fn pointer_down(&mut self, drag: Drag, e: &MouseDownEvent, cx: &mut Context<Self>) {
-        if e.button == MouseButton::Left && e.click_count == 2 {
-            self.reset(cx);
-            return;
-        }
         let drag = if e.modifiers.shift { Drag::Pan } else { drag };
         self.drag = Some((drag, e.position));
         self.hover = None;
@@ -599,7 +596,12 @@ impl MeshViewer {
         }
     }
 
-    fn reset(&mut self, cx: &mut Context<Self>) {
+    /// Whether it was turned, moved or zoomed.
+    pub fn moved(&self) -> bool {
+        self.camera != Camera::default()
+    }
+
+    pub fn reset(&mut self, cx: &mut Context<Self>) {
         self.camera = Camera::default();
         cx.notify();
     }
@@ -806,6 +808,8 @@ impl MeshViewer {
                     ),
             );
         }
+        // A double click opens the file in its own app; the button and F put the view back.
+        let picture = opener::opens(picture, self.source.as_ref().map(|s| s.path.clone()));
         if !self.layout.dock {
             return picture;
         }
@@ -912,7 +916,15 @@ impl MeshViewer {
             .child(
                 row()
                     .debug_selector(|| "mesh-stats".into())
-                    .child(div().flex_1().min_w_0().child(label(stats, tk::ColorRole::Muted).truncate())),
+                    .child({
+                        let tip = SharedString::from(stats.clone());
+                        div()
+                            .id("mesh-facts")
+                            .flex_1()
+                            .min_w_0()
+                            .tooltip(move |window, cx| popup::tooltip(tip.clone(), window, cx))
+                            .child(label(stats, tk::ColorRole::Muted).truncate())
+                    }),
             )
     }
 }

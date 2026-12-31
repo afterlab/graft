@@ -4042,6 +4042,7 @@ dependencies = [
  "anyhow",
  "ashpd",
  "async-channel",
+ "blake3",
  "cpal",
  "directories",
  "flate2",

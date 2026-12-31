@@ -533,6 +533,10 @@ impl AudioPlayer {
         self.state
     }
 
+    pub fn plays(&self) -> bool {
+        self.state == AudioState::Playing
+    }
+
     /// The longest side's length (seconds).
     pub fn duration(&self) -> f64 {
         self.tracks.iter().map(Track::duration).fold(0.0, f64::max)
