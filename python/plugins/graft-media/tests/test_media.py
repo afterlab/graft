@@ -10,8 +10,9 @@ from pathlib import Path
 from unittest import mock
 
 import graft as g
+import torch
 
-from graft_media import chunks
+from graft_media import chunks, video_io
 from graft_media.subtitles import formats, nodes
 
 SRT = """1
@@ -82,6 +83,14 @@ class Subtitles(unittest.TestCase):
         self.assertEqual([c["text"] for c in out], ["cut"])
         self.assertEqual((out[0]["start"], out[0]["end"]), (0.0, 1.5))
         self.assertEqual(out[0]["words"][0], {"start": 0.0, "end": 0.5, "text": "cut"})
+
+
+class Frames(unittest.TestCase):
+    def test_frames_kept_as_bytes_are_written_as_they_are(self):
+        floats = torch.tensor([0.0, 1 / 255, 0.5, 1.0]).reshape(1, 2, 2, 1).repeat(1, 1, 1, 3)
+        as_bytes = video_io.to_uint8(floats)
+        self.assertEqual(as_bytes[0, :, :, 0].tolist(), [[0, 1], [128, 255]])
+        self.assertTrue((video_io.to_uint8(torch.from_numpy(as_bytes)) == as_bytes).all())
 
 
 class Chunks(unittest.TestCase):
