@@ -5,7 +5,7 @@ use graft_core::{
     ApprovalDecision, ApprovalKind, ApprovalMode, ApprovalRequest, ApprovalRow, AssetAction,
     AssetsExt, Config, DocSource, EngineApi, EngineEvent, LocalEngine,
     graph::GraphDoc,
-    types::{Asset, AssetEdit, AssetKind, FileInput, NewAsset},
+    types::{Asset, AssetEdit, AssetKind, FileInput, FileSource, NewAsset},
 };
 use graft_mcp::GraftMcp;
 use rmcp::ServiceExt;
@@ -525,6 +525,41 @@ async fn a_workflow_keeps_the_rest_of_its_assets_to_itself() {
     assert!(c.questions().is_empty());
     c.never(&["raincoat", "CALLED", "north", mira.id.as_str()]);
     never_secret(&c);
+}
+
+/// A linked file stays where the user has it, so its place is known to the library and to nobody else.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_place_of_a_linked_file_stays_here() {
+    let mut c = Client::connect("linked", true).await;
+    let place = c.dir.join("My holiday 2026.txt");
+    std::fs::write(&place, "a day at the sea").unwrap();
+    let mut input = FileInput::path(place.clone()).label("day");
+    let FileSource::Path { link, .. } = &mut input.source else {
+        unreachable!()
+    };
+    *link = true;
+    let new = NewAsset {
+        name: "sea".into(),
+        files: vec![input],
+        ..NewAsset::default()
+    };
+    c.engine.assets().add(new).await.unwrap();
+    let mut graph: Value = serde_json::to_value(GraphDoc::new("film")).unwrap();
+    graph["nodes"] = json!({"load": {"type": "graft.std@1.0/LoadText", "inputs": {"file": {"value": {"path": place}}}}});
+    let src = DocSource::Json {
+        graph: GraphDoc::load(&graph.to_string()).unwrap(),
+    };
+    c.engine.open_document(src).await.unwrap();
+    for (tool, args) in [
+        ("get_graph", json!({})),
+        ("validate_graph", json!({})),
+        ("run", json!({"wait": true})),
+    ] {
+        c.call(tool, args).await;
+    }
+    let text = c.ok("get_graph", json!({})).await;
+    assert!(text.contains("(a file of an asset)"), "{text}");
+    c.never(&["My holiday"]);
 }
 
 /// Without the app nobody can say yes; "Agent actions: Allow" is a yes to all of it.

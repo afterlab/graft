@@ -78,6 +78,8 @@ struct State {
     changes: Vec<AssetUndo>,
     /// The runs it began, the newest last.
     jobs: Vec<JobId>,
+    /// Where the linked files of each asset are, by its revision: every version's.
+    links: BTreeMap<AssetId, (u64, Vec<String>)>,
 }
 
 /// An MCP client: the one that is asked about everything.
@@ -294,15 +296,62 @@ pub(crate) fn hide(graph: &mut Value) {
     }
 }
 
+/// An answer without the places of any file of an asset: the copies in the library, and the files the user left where
+/// they are.
+pub(crate) async fn without_places(c: &Call<'_>, text: &str) -> String {
+    let mut text = without_paths(text);
+    if text.contains(['/', '\\']) {
+        for path in links(c).await {
+            // As it stands in words, in JSON, and in JSON inside of JSON.
+            let json = path.replace('\\', "\\\\");
+            for path in [json.replace('\\', "\\\\"), json, path] {
+                if text.contains(&path) {
+                    text = text.replace(&path, HIDDEN);
+                }
+            }
+        }
+    }
+    text
+}
+
+async fn links(c: &Call<'_>) -> Vec<String> {
+    let of = |v: &AssetVersion| -> Vec<String> {
+        let links = v.files.iter().filter_map(|f| f.link.as_ref());
+        links.map(|l| l.path.display().to_string()).collect()
+    };
+    let assets = c.engine.assets();
+    let all = assets.list(AssetQuery::default()).await;
+    let all = all.map(|l| l.assets).unwrap_or_default();
+    let mut out = Vec::new();
+    for a in all {
+        let kept = c.assets.state().links.get(&a.id).cloned();
+        if let Some((_, links)) = kept.filter(|(rev, _)| *rev == a.rev) {
+            out.extend(links);
+            continue;
+        }
+        let whole = assets.get(a.id.clone()).await.ok().flatten();
+        let links: Vec<String> = (whole.iter().flat_map(|w| &w.versions))
+            .flat_map(of)
+            .collect();
+        let entry = (a.rev, links.clone());
+        c.assets.state().links.insert(a.id, entry);
+        out.extend(links);
+    }
+    // A path in another one's folder must not cut it short.
+    out.sort_by_key(|p| std::cmp::Reverse(p.len()));
+    out
+}
+
+const HIDDEN: &str = "(a file of an asset)";
+
 /// Paths into the asset library, wherever they stand in an answer: a file field can hold one ("From Assets…"), and the
 /// path has the file's own name in it.
 pub fn without_paths(text: &str) -> String {
-    const IN: &str = "(a file of an asset)";
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some((start, end)) = library_path(rest) {
         out.push_str(&rest[..start]);
-        out.push_str(IN);
+        out.push_str(HIDDEN);
         rest = &rest[end..];
     }
     out + rest

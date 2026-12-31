@@ -109,15 +109,14 @@ pub async fn call_tool(
     if !c.assets.leaves() {
         return Some(answer);
     }
-    let clean = |mut reply: reply::Reply| {
-        for block in &mut reply.content {
-            if let rmcp::model::ContentBlock::Text(t) = block {
-                t.text = assets::without_paths(&t.text);
-            }
+    let fine = answer.is_ok();
+    let (Ok(mut reply) | Err(mut reply)) = answer;
+    for block in &mut reply.content {
+        if let rmcp::model::ContentBlock::Text(t) = block {
+            t.text = assets::without_places(c, &t.text).await;
         }
-        reply
-    };
-    Some(answer.map(clean).map_err(clean))
+    }
+    Some(if fine { Ok(reply) } else { Err(reply) })
 }
 
 async fn route(
