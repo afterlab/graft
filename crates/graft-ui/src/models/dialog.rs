@@ -34,6 +34,7 @@ pub fn picker_popover(
                 .overflow_hidden()
                 .border_1()
                 .border_color(theme::color(tk::ColorRole::BorderHover))
+                .bg(theme::color(tk::ColorRole::SurfaceRaised))
                 .elevation(tk::Elevation::Popup)
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(picker.clone()),

@@ -135,6 +135,8 @@ pub struct ModelPicker {
     declared: Vec<DeclaredModelInfo>,
     /// When a run used a file last.
     used: HashMap<PathBuf, u64>,
+    /// The pictures beside the files.
+    pictures: HashMap<PathBuf, PathBuf>,
     /// Indices into `rows` that fit and match the search: the ones used last, then by name.
     pub(super) visible: Vec<usize>,
     recent: usize,
@@ -203,9 +205,10 @@ impl ModelPicker {
                 }
             }),
             cx.observe(&shelf, |this, _, cx| {
+                let ringed = this.ringed();
                 this.learn(cx);
                 this.refilter(cx);
-                this.keep_ring(this.ringed());
+                this.keep_ring(ringed);
                 cx.notify();
             }),
         ];
@@ -218,6 +221,7 @@ impl ModelPicker {
             rows: Vec::new(),
             declared: Vec::new(),
             used: HashMap::new(),
+            pictures: HashMap::new(),
             visible: Vec::new(),
             recent: 0,
             offered: Vec::new(),
@@ -246,6 +250,9 @@ impl ModelPicker {
         let used = all.files.iter();
         let used = used.filter_map(|f| Some((f.path.clone(), f.last_used_ms?)));
         self.used = used.collect();
+        let beside = all.files.iter();
+        let beside = beside.filter_map(|f| Some((f.path.clone(), f.preview.clone()?)));
+        self.pictures = beside.collect();
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
@@ -563,7 +570,7 @@ impl ModelPicker {
             Line::Files(range) if self.is_lora() => {
                 lora::list_row(self, range.start, window, cx).into_any_element()
             }
-            Line::Files(range) => self.file_row(range.start, cx).into_any_element(),
+            Line::Files(range) => self.file_row(range.start, window, cx).into_any_element(),
             Line::Offer(at) => self.offer_row(at, cx).into_any_element(),
             Line::More(count) => {
                 let place = self.place();
@@ -621,7 +628,7 @@ impl ModelPicker {
         about.join(" · ")
     }
 
-    fn file_row(&self, ix: usize, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn file_row(&self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let row = &self.rows[self.visible[ix]];
         let current = self.is_current(row);
         let dim = row.unsupported();
@@ -641,14 +648,9 @@ impl ModelPicker {
         });
         let entry = row.entry.clone();
         let why = SharedString::from(why);
-        let glyph = match current {
-            true => icon(Icon::Check, tk::Size::Icon, tk::ColorRole::Accent),
-            false => icon(
-                installed::kind_icon(&row.kind),
-                tk::Size::Icon,
-                tk::ColorRole::Muted,
-            ),
-        };
+        let picture = self.pictures.get(&row.entry.path).map(PathBuf::as_path);
+        let side = tk::library::TILE_LIST;
+        let tile = installed::picture_or_kind(picture, &row.kind, side, window, cx);
         self.frame(ix, &row.leaf, current)
             .size_full()
             .px(rows::inset())
@@ -657,7 +659,7 @@ impl ModelPicker {
             .gap(theme::px_space(tk::Space::S))
             .tooltip(move |window, cx| popup::tooltip(why.clone(), window, cx))
             .on_click(cx.listener(move |this, _, _, cx| this.pick(&entry, cx)))
-            .child(glyph)
+            .child(tile)
             .child(
                 div()
                     .flex_1()
@@ -684,6 +686,9 @@ impl ModelPicker {
                     )
                     .children(used.map(|u| small(u, tk::ColorRole::Muted))),
             )
+            .when(current, |d| {
+                d.child(icon(Icon::Check, tk::Size::Icon, tk::ColorRole::Accent))
+            })
             .child(info_button(ix, &row.entry.path, cx))
     }
 
@@ -718,7 +723,15 @@ impl ModelPicker {
             .when(idle, |r| {
                 r.on_click(move |_, window, cx| downloads::declared(&plugin, &model, window, cx))
             })
-            .child(icon(Icon::Download, tk::Size::Icon, tk::ColorRole::Muted))
+            .child(
+                // As wide as the pictures of the files above.
+                div()
+                    .flex_none()
+                    .w(theme::scaled(tk::library::TILE_LIST))
+                    .flex()
+                    .justify_center()
+                    .child(icon(Icon::Download, tk::Size::Icon, tk::ColorRole::Muted)),
+            )
             .child(
                 div()
                     .flex_1()

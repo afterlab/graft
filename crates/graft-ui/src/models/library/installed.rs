@@ -134,7 +134,10 @@ pub(crate) fn folder_label(all: &InstalledModels, f: &InstalledFile) -> String {
     if f.folder == all.downloads {
         return "Graft models".to_owned();
     }
-    let root = f.folder.file_name().unwrap_or(f.folder.as_os_str());
+    // "models" says nothing, the app it belongs to does ("ComfyUI").
+    let name = f.folder.file_name().unwrap_or(f.folder.as_os_str());
+    let app = f.folder.parent().and_then(Path::file_name);
+    let root = app.filter(|_| name == "models").unwrap_or(name);
     let inside = f.path.parent().and_then(|p| p.strip_prefix(&f.folder).ok());
     let label = Path::new(root).join(inside.unwrap_or(Path::new("")));
     let label = label.display().to_string();
@@ -1137,25 +1140,29 @@ impl LibraryView {
     /// Everything that goes with what is chosen, and its name.
     fn picked(&self) -> (Vec<usize>, String) {
         let all = &self.installed;
-        let (mut models, mut files, mut names) = (BTreeSet::new(), BTreeSet::new(), Vec::new());
-        for item in self.chosen_items() {
-            match item {
-                Item::Model(at) => {
-                    models.insert(at);
-                    names.push(all.models[at].title.clone());
-                }
-                Item::File(at) => {
-                    files.insert(at);
-                    names.push(all.files[at].title.clone());
-                }
+        let (mut models, mut files) = (BTreeSet::new(), BTreeSet::new());
+        let chosen = self.chosen_items();
+        for item in &chosen {
+            match *item {
+                Item::Model(at) => _ = models.insert(at),
+                Item::File(at) => _ = files.insert(at),
                 Item::Trashed(_) => {}
             }
         }
+        let going = all.going(&models, &files);
+        // Named are those of which something goes.
+        let goes = |item: &&Item| own_of(all, **item).iter().any(|f| going.contains(f));
+        let name = |item: &Item| match *item {
+            Item::Model(at) => all.models[at].title.clone(),
+            Item::File(at) => all.files[at].title.clone(),
+            Item::Trashed(at) => all.trash[at].title.clone(),
+        };
+        let names: Vec<String> = chosen.iter().filter(goes).map(name).collect();
         let title = match names.len() {
             0..=2 => names.join(" and "),
             n => format!("{} and {} more", names[0], n - 1),
         };
-        (all.going(&models, &files), title)
+        (going, title)
     }
 
     pub(super) fn throw_chosen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1163,9 +1170,18 @@ impl LibraryView {
         if going.is_empty() {
             return;
         }
-        let files = going.iter().map(|f| self.installed.files[*f].path.clone());
-        let (files, shelf) = (files.collect(), self.shelf.clone());
-        shelf::throw_away(&shelf, files, title, window, cx);
+        // Those that stay go along, for the engine to say why.
+        let all = &self.installed;
+        let own = (self.chosen_items().into_iter()).flat_map(|item| own_of(all, item));
+        let stay = own.filter(|f| all.files[*f].kept.is_some());
+        let files = going.iter().copied().chain(stay);
+        let files = files.map(|f| all.files[f].path.clone()).collect();
+        shelf::throw_away(&self.shelf.clone(), files, title, window, cx);
+        let kept = |id: &SharedString| {
+            let own = item_of(all, id).map(|item| own_of(all, item));
+            own.is_some_and(|own| own.iter().any(|f| all.files[*f].kept.is_some()))
+        };
+        self.shelf_page.checked.retain(|id| !kept(id));
     }
 
     /// The bar over the end of the list: how many are chosen, what that is, and the way to the trash.

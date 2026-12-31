@@ -699,9 +699,7 @@ fn main() {
                 .filter(|_| no_engine)
                 .map(|p| demo_script_feed(PathBuf::from(p)))
         });
-    let events = events.or_else(|| {
-        arg_value("--demo-load").map(|spec| demo_load_feed(&spec))
-    });
+    let events = events.or_else(|| arg_value("--demo-load").map(|spec| demo_load_feed(&spec)));
     graft_ui::run_with(graft_ui::Launch {
         engine,
         open: all_values("--open")

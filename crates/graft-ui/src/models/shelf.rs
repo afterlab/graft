@@ -182,7 +182,7 @@ impl Shelf {
 /// What the question before the trash says; none when nothing uses the files now.
 pub(crate) fn concern(all: &InstalledModels, files: &[PathBuf]) -> Option<String> {
     let of: Vec<usize> = (0..all.files.len())
-        .filter(|at| files.contains(&all.files[*at].path))
+        .filter(|at| all.files[*at].kept.is_none() && files.contains(&all.files[*at].path))
         .collect();
     let used = all.used_by(&of);
     let open: Vec<&str> = (used.iter().filter(|u| u.doc.is_some()))
@@ -268,10 +268,14 @@ fn move_away(shelf: Entity<Shelf>, files: Vec<PathBuf>, title: String, cx: &mut 
                 let me = cx.entity();
                 match done {
                     Ok(report) => {
-                        let stayed = report.stayed.first();
-                        let stayed = stayed.map(|s| {
+                        let more = report.stayed.len().saturating_sub(1);
+                        let stayed = report.stayed.first().map(|s| {
                             let name = s.path.file_name().unwrap_or_default().to_string_lossy();
-                            format!("{name} stayed: {}.", s.why.trim_end_matches('.'))
+                            let more = match more {
+                                0 => String::new(),
+                                n => format!(" and {n} more"),
+                            };
+                            format!("{name}{more} stayed: {}.", s.why.trim_end_matches('.'))
                         });
                         let (mut said, mut undo) = (Vec::new(), Vec::new());
                         if let Some(moved) = report.moved {
@@ -313,7 +317,7 @@ pub(crate) fn restore(shelf: &Entity<Shelf>, id: String, cx: &mut App) {
             |this, done, cx| {
                 match done {
                     Ok(back) => {
-                        let said = format!("{} is back in its place", back.title);
+                        let said = format!("Restored {}", back.title);
                         snack::show(Severity::Info, said, Vec::new(), cx);
                     }
                     Err(e) => snack::show(Severity::Error, e.to_string(), Vec::new(), cx),

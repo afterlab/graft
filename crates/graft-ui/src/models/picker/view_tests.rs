@@ -211,6 +211,33 @@ fn the_used_ones_come_first_and_downloads_last(cx: &mut TestAppContext) {
     });
 }
 
+/// When a run used what is known a moment after the list opened: the order changes, the ring stays on its file.
+#[gpui_kit::test]
+fn the_ring_stays_on_the_file_in_use(cx: &mut TestAppContext) {
+    let bridge = bridge(cx);
+    let shelf = cx.update(|cx| shelf::of(&bridge, cx));
+    let want = want("vae", &[], Some("a.safetensors"));
+    let picker = cx.new(|cx| ModelPicker::new(bridge, want, cx));
+    let letters = ["a", "b", "c", "d", "e", "f", "g"];
+    let rows = letters.map(|n| row("vae", &format!("{n}.safetensors")));
+    picker.update(cx, |p, cx| p.apply((rows.to_vec(), Vec::new()), cx));
+    let used = graft_core::InstalledFile {
+        path: "/models/e.safetensors".into(),
+        last_used_ms: Some(20),
+        ..Default::default()
+    };
+    let all = InstalledModels {
+        files: vec![used],
+        ..Default::default()
+    };
+    shelf.update(cx, |s, cx| s.preset(Default::default(), all, cx));
+    cx.run_until_parked();
+    picker.read_with(cx, |p, _| {
+        assert_eq!(names(p)[..2], ["e", "a"]);
+        assert_eq!(p.cursor, Some(1));
+    });
+}
+
 #[gpui_kit::test]
 fn it_is_as_high_as_its_list(cx: &mut TestAppContext) {
     let bridge = bridge(cx);

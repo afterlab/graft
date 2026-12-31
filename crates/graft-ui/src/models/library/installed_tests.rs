@@ -189,7 +189,13 @@ fn sizes_times_and_folders_read_short() {
         folder_label(&all, &all.files[4]),
         format!("models{slash}loras")
     );
-    all.downloads = "/models".into();
+    all.files[4].folder = "/ComfyUI/models".into();
+    all.files[4].path = "/ComfyUI/models/loras/style.safetensors".into();
+    assert_eq!(
+        folder_label(&all, &all.files[4]),
+        format!("ComfyUI{slash}loras")
+    );
+    all.downloads = "/ComfyUI/models".into();
     assert_eq!(folder_label(&all, &all.files[4]), "Graft models");
     let deep = Path::new("/srv").join("a").join("b").join("loras");
     assert_eq!(short_folder(&deep), format!("…{slash}loras"));
