@@ -24,7 +24,7 @@ fn panel_icon(kind: PanelKind) -> Icon {
 #[derive(Default, PartialEq)]
 pub(super) struct StatusSeen {
     engine: (bool, bool, bool),
-    run: Option<runs::RunSegment>,
+    pub(super) run: Option<runs::RunSegment>,
     live: usize,
     paused: Option<String>,
     cancelled: (usize, bool),

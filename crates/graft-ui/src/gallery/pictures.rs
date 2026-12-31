@@ -151,8 +151,8 @@ impl Pictures {
     }
 }
 
-/// How many pictures are kept and their bytes, for the tests and the development app.
-#[cfg(any(test, feature = "dev"))]
+/// How many pictures are kept and their bytes, for the tests.
+#[cfg(test)]
 pub fn held(cx: &mut App) -> (usize, usize) {
     let all = cx.default_global::<Pictures>();
     (all.kept.len(), all.bytes)

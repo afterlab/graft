@@ -331,7 +331,8 @@ fn the_status_bar_does_not_blink_between_nodes_and_runs(cx: &mut TestAppContext)
         trust(s, cx);
         s.run_graph(cx);
     });
-    s.wait("a run is named", |s, cx| s.run_shown(cx).is_some());
+    // Named in the bar as it was drawn: a first run that is over before that was never there to blink.
+    s.wait("a run is named", |s, _| s.status_seen.1.run.is_some());
     let blinks = std::cell::Cell::new(0);
     s.wait("all are done", |s, cx| {
         let live = s.bridge.read(cx).board().live();
