@@ -62,6 +62,8 @@ velopack.workspace = true
 
 # The desktop portal's file chooser and the Windows shell file dialog; both are the versions GPUI uses.
 [target.'cfg(target_os = "linux")'.dependencies]
+# Which files a program started after an update must not be handed (src/updates/restart.rs).
+libc = "0.2"
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "file_chooser", "wayland"] }
 
 [target.'cfg(windows)'.dependencies]

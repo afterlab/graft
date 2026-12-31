@@ -4060,6 +4060,7 @@ dependencies = [
  "graft-types",
  "image",
  "jiff 1.1.1",
+ "libc",
  "notify",
  "nvml-wrapper",
  "png",
