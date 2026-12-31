@@ -81,6 +81,7 @@ acme.hello/
 | `subgraph_nodes` | `[{ id, version, file }]`: node types whose body is a bundled graph |
 | `unprefixed` | names without your prefix that the plugin had before 0.1.0 and keeps: see below |
 | `models` | models Graft offers to download: see [Model folders and declared downloads](#model-folders-and-declared-downloads) |
+| `cards` | those models as people look for them in the model library: see [Cards for the model library](#cards-for-the-model-library) |
 | `license` | the licence as people read it, for the code and for weights the plugin brings |
 | `category_labels` | display labels where title-casing is wrong: `{ "io" = "I/O" }` |
 | `model_rules` | how the model registry recognises the plugin's weight files: see [Registry rules](#registry-rules) |
@@ -583,6 +584,7 @@ on a problem and prints one line each, a plugin that cannot be imported included
 | a default that its own input refuses: of another type, below `min`, above `max`, none of the choices | a node that was just added could not run |
 | a version that is not `1.0` (a node) or `1.0.0` (the plugin), a range that is none | the app cannot read it |
 | a key in `[tool.graft]`, in `environment` or in an entry of its lists that Graft does not know, and an entry without its `id` or `title` | it would do nothing, and nobody would say so; the check names the key you may have meant |
+| a card without one of its texts, with a summary of more than 72 characters, an unknown section, or a model the plugin does not declare | the model library could not show it |
 | a former name (`was`, `choices_were`) that is still a current name, or claimed by two | an old workflow could not tell what it meant |
 | a name you declare or register (an architecture, a latent preview, a model kind, loader, opaque kind, cache, family, VAE, text recipe, sampler hook or extension, guide mapper or LoRA reader) without your plugin's name or package name in front, or a plugin name starting with `graft.` | two plugins would mean different things by one name; list names saved workflows already hold in `unprefixed` |
 | an opaque class that `opaque_types` does not list, or `handle = true` on a kind that has a class | the type could not cross between processes |
@@ -710,6 +712,57 @@ Users get declared models from the picker ("Available to download"), from a node
 A run of a workflow whose declared model is missing fails with the exact `graft models download` command;
 MCP agents see `download: {plugin, model}` on the `model.missing` diagnostic and call `download_models`, or
 `prepare_workflow` for everything the workflow is missing (the user still approves it in the app).
+
+### Cards for the model library
+
+A declared model is a file. A card is a model as people look for it: one name, who made it, one line that says what it is good
+for, and its files as versions. Without cards your models are listed one by one under "Other", by their titles. With a card:
+
+```toml
+[[tool.graft.cards]]
+id = "tiny-depth"
+title = "Tiny Depth"
+maker = "Example Lab"
+section = "control"
+summary = "Shows how far away each part of a picture is"
+tags = ["depth map"]
+versions = [
+    { label = "large", models = ["tiny-depth-large"] },
+    { label = "small", models = ["tiny-depth-small"] },
+    { label = "in metres", models = ["tiny-depth-metric"], by_hand = true },
+]
+extras = ["tiny-depth-lora"]
+```
+
+| Key | What it holds |
+|---|---|
+| `id` | lower-case letters, digits, `.`, `_` and `-`, unique in the plugin |
+| `title`, `maker` | the name of the model and who made it (not who converted the files) |
+| `section` | `pictures`, `video`, `music`, `speech`, `language`, `upscale`, `control` or `3d` |
+| `summary` | one line of at most 72 characters: what it is good for, in plain words |
+| `tags` | more words people search for (optional) |
+| `versions` | what can be downloaded, at least one: a `label` that says how they differ and `models`, ids of declared models. Two files that only work together (a high-noise and a low-noise expert) are one version, in the same order in every version. Graft recommends the largest that fits the user's graphics card. `by_hand = true`: never recommended, for an older release or one that does another job |
+| `extras` | ids of declared models that add to it, such as LoRAs (optional) |
+| `template` | the file name, without `.graft`, of a template of Graft that runs it: "Try it" opens it (optional; for Graft's own packs) |
+| `pick` | `true` for the few that Graft shows first (optional; for Graft's own packs) |
+
+A model is a version of one card only. `"graft.core/clip-l"` names a declared model of another plugin. Do not write down what else
+the model needs: Graft reads the text encoder, the VAE and the like from the template, and what a model declares under `needs` comes
+along by itself.
+
+The licence line comes from the `license` of the declared models. For well-known licences Graft has a sentence
+("Free to use, also commercially"). For another one write your own, and how far it goes:
+`license = { name = "acme-1.0", url = "https://...", plain = "Commercial use only with a licence from Acme", terms = "limits" }`.
+`terms` is `free`, `limits` (commercial use with conditions) or `non_commercial`. Without a sentence Graft says "Read the licence before commercial use".
+
+In code, `g.declare_card(id=..., title=..., ...)` takes the same keys. A pack with several families keeps its calls in a module of
+their own, named in `modules`; Graft's packs have them in `cards.py`. To add a model to one of Graft's packs: declare its files in
+the pack's `downloads.py`, add a `g.declare_card` to its `cards.py` with the `template` that runs it, and run
+`python -m graft build-manifest` on the pack. `cargo test -p graft-core cards` then checks that the template takes every version and
+that everything it needs has a source.
+
+Graft before 0.1.5 reads past the cards and lists the models. `g.declare_card` itself is new in the SDK of 0.1.5; the table in
+`pyproject.toml` is only text, so a plugin that has to work with an older Graft writes its cards there and sets `sdk` by hand.
 
 ## Worked example 1: an image node
 

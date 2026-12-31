@@ -5,6 +5,24 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Model cards:** Graft's packs describe their downloads as 84 models with a maker, a line on what each is good for, its versions, what else it
+  needs and what its licence allows in one plain sentence. The engine gives them in one call (`list_model_cards`) with what fits your graphics
+  card, what is installed and how much there is left to download, for the new model library. Plugins add their own with `g.declare_card` or
+  `[[tool.graft.cards]]` ([Plugins](docs/plugins.md#cards-for-the-model-library)). Manifests with cards still load in an older Graft, and
+  plugins without cards keep their models listed.
+- Graft now offers the pose model of Wan 2.2 Animate (ViTPose-H whole-body), Florence-2 large and the WD EVA02 tagger, 249 files in all.
+- Templates "Describe a picture", "Remove the background", "Depth map" and "Camera move over a still picture".
+- The model lists of the command line and MCP name the card a model belongs to.
+
+### Changed
+
+- The list of starter models is gone: they are the same models as the others. A model you downloaded from it counts as installed.
+- When a workflow asks for one size of a model, its other sizes are offered too, and one that is installed is used.
+- The templates for Whisper, Cohere Transcribe and OmniVoice cloning start from a short clip that comes with Graft, so they no longer download
+  Kokoro to speak a sample.
+
 ## [0.1.4] - 2026-12-26
 
 ### Added

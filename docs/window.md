@@ -101,7 +101,7 @@ for both: play, time and loop, with the three-dot menu at the right end of the s
 ## Models
 
 One list with one search: what the open workflow still needs, what is downloading, what is loaded now, what is installed, and
-what you can download: starter models, or a model by its link. Click a model for its details. "Loaded now" also gives memory
+what you can download: the models Graft knows, or a model by its link. Click a model for its details. "Loaded now" also gives memory
 back: it unloads one model or all of them. [Models](models.md) says which models work.
 
 A node without its file says in its field what it needs. Its list offers the download when Graft knows where the file is:
