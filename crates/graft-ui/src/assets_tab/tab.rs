@@ -179,6 +179,7 @@ impl AssetsView {
             _follow: follow,
         };
         view.read_list(cx);
+        cx.set_global(super::Tab(cx.weak_entity()));
         view
     }
 

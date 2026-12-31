@@ -267,7 +267,9 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
         .child(div().flex_1())
         .children(chips)
         .children(buttons);
-    let body = div().px(rem_space(Space::M)).children(control).children(picked.map(|p| div().h(rem_size(Size::NodeControl)).flex().items_center().child(p)));
+    let inner = node.width - 2.0 * tk::space(Space::M);
+    let names = input.named.as_ref().map(|n| controls::chips::chips(key, n, inner, ctx.actions, window, cx));
+    let body = div().px(rem_space(Space::M)).children(control).children(names).children(picked.map(|p| div().h(rem_size(Size::NodeControl)).flex().items_center().child(p)));
     let frame = frame.child(caption).child(body);
     if matches!(live, Some(WidgetKind::File { .. })) { drop_target(frame, key, ctx.actions).into_any_element() } else { frame.into_any_element() }
 }

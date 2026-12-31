@@ -234,6 +234,15 @@ pub const CURVE_GRAB: f32 = 8.0;
 pub const WEIGHT_UP: crate::ColorRole = crate::ColorRole::Accent;
 pub const WEIGHT_DOWN: crate::ColorRole = crate::ColorRole::Muted;
 
+/// A chip under a prompt: its height, its small picture, and the words of the buttons under it.
+pub const CHIP_HEIGHT: f32 = 36.0;
+pub const CHIP_PICTURE: f32 = 28.0;
+/// A picture of "What the model gets", and how high its text gets before it scrolls.
+pub const SENT_PICTURE: f32 = 88.0;
+pub const SENT_TEXT_HEIGHT: f32 = 220.0;
+pub const CHIP_BORDER: crate::ColorRole = crate::ColorRole::BorderHover;
+pub const CHIP_BUTTON_TYPE: crate::TypeRole = crate::TypeRole::UiSmallStrong;
+
 /// The name of an asset in a prompt, and one that something is wrong with (its line is waved too).
 pub const NAME_ROLE: crate::ColorRole = crate::ColorRole::Label(6);
 pub const NAME_PROBLEM_ROLE: crate::ColorRole = crate::ColorRole::Warn;

@@ -94,6 +94,9 @@ mod node_commands;
 mod node_help;
 mod field_keys;
 mod number_edits;
+mod name_acts;
+mod name_dialogs;
+pub(crate) mod names;
 #[cfg(feature = "dev")]
 mod overlay;
 mod paint;

@@ -10,7 +10,7 @@
 use gpui_kit::*;
 use graft_core::AssetsExt as _;
 use graft_core::EngineEvent;
-use graft_types::asset_names::name_key;
+use graft_types::asset_names::{KnownNames, name_key};
 use graft_types::{AssetQuery, AssetSort, AssetSummary};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -37,6 +37,8 @@ struct Library {
     all: Rc<Vec<Known>>,
     /// The last used first: places in `all`.
     recent: Vec<usize>,
+    /// What counts as a name of the library.
+    names: Rc<KnownNames>,
     /// Goes up with every read.
     serial: u64,
     reading: bool,
@@ -105,6 +107,16 @@ pub(crate) fn set(used: Vec<AssetSummary>, cx: &mut App) {
     let place = |key: &String| all.iter().position(|k| k.key == *key);
     let lib = cx.default_global::<Library>();
     lib.recent = last.iter().filter_map(place).collect();
+    let labels = |k: &Known| {
+        k.asset
+            .files
+            .iter()
+            .map(|f| f.label.clone())
+            .collect::<Vec<_>>()
+    };
+    lib.names = Rc::new(KnownNames::new(
+        all.iter().map(|k| (&k.asset.name, labels(k))),
+    ));
     lib.all = Rc::new(all);
     lib.serial += 1;
 }
@@ -112,6 +124,29 @@ pub(crate) fn set(used: Vec<AssetSummary>, cx: &mut App) {
 /// Changes with every change of the library.
 pub fn serial(cx: &App) -> u64 {
     cx.try_global::<Library>().map_or(0, |l| l.serial)
+}
+
+/// Every name of the library.
+pub fn all_names(cx: &App) -> Rc<KnownNames> {
+    cx.try_global::<Library>()
+        .map(|l| l.names.clone())
+        .unwrap_or_default()
+}
+
+/// Runs `then` when the library has changed.
+pub fn on_change<V: 'static>(
+    cx: &mut Context<V>,
+    then: impl Fn(&mut V, &mut Context<V>) + 'static,
+) {
+    cx.default_global::<Library>();
+    let mut before = serial(cx);
+    cx.observe_global::<Library>(move |this, cx| {
+        let now = serial(cx);
+        if std::mem::replace(&mut before, now) != now {
+            then(this, cx);
+        }
+    })
+    .detach();
 }
 
 /// The asset called `name`, as the library has it now.

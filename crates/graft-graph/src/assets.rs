@@ -369,6 +369,156 @@ impl GraphDoc {
     }
 }
 
+impl GraphDoc {
+    /// The edits that make every "@from" of the document mean the asset of `binding`, called `to` from now on: in the texts,
+    /// the banks and the Asset nodes. `to` is a name the table does not have for another asset. What reads "@to" already
+    /// was text and stays it.
+    pub fn swap_asset(&self, from: &str, to: &str, binding: &AssetBinding) -> Vec<EditOp> {
+        let Some((from, _)) = entry(&self.assets, from) else {
+            return Vec::new();
+        };
+        let mut ops = vec![EditOp::BindAsset {
+            name: to.to_owned(),
+            id: binding.id.clone(),
+            version: binding.version,
+            asset: Some(binding.clone()),
+        }];
+        if name_key(from) == name_key(to) {
+            return ops;
+        }
+        let is_new = entry(&self.assets, to).is_none();
+        let names = [(from.as_str(), true), (to, is_new)];
+        let words = names.iter().filter(|n| n.1).map(|(name, _)| {
+            let of = self.assets.get(*name).unwrap_or(binding);
+            (*name, of.files.iter().map(|f| f.label.as_str()))
+        });
+        let words = KnownNames::new(words);
+        let has = |label: &str| binding.files.iter().any(|f| f.label == label);
+        let change = |text: &str| {
+            rewritten(text, &words, |m| match m.name == *from {
+                _ if m.escaped => None,
+                true => Some(match m.file.as_deref().filter(|l| has(l)) {
+                    Some(label) => format!("@{to}.{label}"),
+                    None => format!("@{to}"),
+                }),
+                false => Some(format!("\\{}", &text[m.range.clone()])),
+            })
+        };
+        ops.extend(self.text_ops(change));
+        let new_name = to.to_owned();
+        for (scope, node, name) in node_names(self) {
+            if entry(&self.assets, &name).is_none_or(|(n, _)| n != from) {
+                continue;
+            }
+            let to = InPortRef {
+                node,
+                port: PortName::new(NODE_NAME),
+            };
+            let value = Value::String(new_name.clone());
+            ops.push(EditOp::SetInput { scope, to, value });
+        }
+        ops.push(EditOp::UnbindAsset { name: from.clone() });
+        ops
+    }
+
+    /// The edits that make "@name" plain words in one text. It leaves the table when nothing else uses it; else this text gets
+    /// "\@name".
+    pub fn asset_as_words(&self, scope: &Scope, at: &InPortRef, name: &str) -> Vec<EditOp> {
+        let Some((name, binding)) = entry(&self.assets, name) else {
+            return Vec::new();
+        };
+        let labels = binding.files.iter().map(|f| f.label.as_str());
+        let words = KnownNames::new([(name.as_str(), labels)]);
+        let here = |site: &Site| matches!(site, Site::Input(s, n, p, _) if s == scope && *n == at.node && *p == at.port);
+        let used = texts(self).into_iter().any(|(site, text)| {
+            !here(&site) && find_names(text, &words).iter().any(|m| !m.escaped)
+        });
+        let nodes = node_names(self).into_iter();
+        let mut nodes = nodes.filter_map(|(.., n)| entry(&self.assets, &n).map(|(n, _)| n));
+        if !used && !nodes.any(|n| n == name) {
+            return vec![EditOp::UnbindAsset { name: name.clone() }];
+        }
+        let Some(Input::Const { value }) =
+            (self.node(scope, &at.node)).and_then(|n| n.inputs.get(&at.port))
+        else {
+            return Vec::new();
+        };
+        let new = changed(value, &|text| escaped(text, &words));
+        let op = new.map(|value| EditOp::SetInput {
+            scope: scope.clone(),
+            to: at.clone(),
+            value,
+        });
+        op.into_iter().collect()
+    }
+
+    /// The edits that change every text `change` has something else for.
+    fn text_ops(&self, change: impl Fn(&str) -> Option<String>) -> Vec<EditOp> {
+        let mut ops = Vec::new();
+        for scope in self.scopes() {
+            for (id, node) in self.scope_nodes(&scope).into_iter().flat_map(|n| n.iter()) {
+                for (port, input) in &node.inputs {
+                    let Input::Const { value } = input else {
+                        continue;
+                    };
+                    if is_asset_node(&node.ty) && port.as_str() == NODE_NAME {
+                        continue;
+                    }
+                    if let Some(value) = changed(value, &change) {
+                        let to = InPortRef {
+                            node: id.clone(),
+                            port: port.clone(),
+                        };
+                        let scope = scope.clone();
+                        ops.push(EditOp::SetInput { scope, to, value });
+                    }
+                }
+            }
+        }
+        for (name, bank) in &self.banks {
+            let mut bank = bank.clone();
+            let mut new = false;
+            if let Bank::Embedded { entries, .. } = &mut bank {
+                for entry in entries.iter_mut() {
+                    if let Some(text) = change(entry) {
+                        (*entry, new) = (text, true);
+                    }
+                }
+            }
+            if new {
+                ops.push(EditOp::SetBank {
+                    name: name.clone(),
+                    bank: Some(bank),
+                });
+            }
+        }
+        ops
+    }
+}
+
+/// A value with its texts changed; none when nothing is.
+fn changed(value: &Value, change: &impl Fn(&str) -> Option<String>) -> Option<Value> {
+    match value {
+        Value::String(s) => change(s).map(Value::String),
+        Value::Array(items) => {
+            let new: Vec<Option<Value>> = items.iter().map(|v| changed_text(v, change)).collect();
+            new.iter().any(Option::is_some).then(|| {
+                let pairs = new.into_iter().zip(items);
+                Value::Array(
+                    pairs
+                        .map(|(n, old)| n.unwrap_or_else(|| old.clone()))
+                        .collect(),
+                )
+            })
+        }
+        _ => None,
+    }
+}
+
+fn changed_text(value: &Value, change: &impl Fn(&str) -> Option<String>) -> Option<Value> {
+    change(value.as_str()?).map(Value::String)
+}
+
 /// Fits the names of what is pasted to those of the document: an asset the document has already goes by its name there, a
 /// name another asset has becomes `mira_2`. What is left in `theirs` is new to the document.
 pub(crate) fn fit_names(

@@ -17,6 +17,7 @@
 pub mod abc;
 pub mod bbox;
 pub mod caption;
+pub(crate) mod chips;
 pub mod crop;
 pub mod kit;
 pub mod lyrics;
@@ -86,6 +87,19 @@ pub enum WidgetState {
     Form(Entity<caption::Form>),
 }
 
+/// What is pressed under a text that names assets (`names`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum NameAct {
+    /// The details of chip `n`.
+    Details(usize),
+    /// What helps with chip `n`.
+    Way(usize, super::names::Way),
+    /// The name that was meant goes into the text.
+    Meant,
+    /// The text and the files as they are sent.
+    Gets,
+}
+
 /// Things a card asks the canvas view to do besides setting a value.
 #[derive(Clone, Debug)]
 pub enum RowAct {
@@ -133,6 +147,8 @@ pub enum RowAct {
     EditNumber(number::Spot),
     /// Open the rows editor of an HTTP request's fields.
     EditFields(Key),
+    /// A press on what stands under a text that names assets.
+    Name(Key, NameAct),
     /// Draw the canvas again (a control shows a live value it has not set yet: a scrub).
     Refresh,
 }
@@ -157,6 +173,8 @@ pub struct RowActions {
     pub zoom: Rc<Cell<f32>>,
     /// Raised when the next change to a text is an undo step of its own (a paste, a cut, a completion).
     pub step: Rc<Cell<bool>>,
+    /// The folder of the open workflow: where the files are that it brought along.
+    pub folder: Rc<RefCell<Option<std::path::PathBuf>>>,
     /// The number being typed, and where Tab stops.
     pub(crate) numbers: Rc<number::Numbers>,
     /// The variables saved in Preferences > Variables (names, whether secret, whether set), as last read: what the

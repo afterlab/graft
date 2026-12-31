@@ -310,6 +310,7 @@ impl CanvasView {
         let mut graph = project::project(&self.editor, &self.folds, &self.issues_with_failures(), &self.raised);
         show_save_folder(&mut graph, self.engine.as_deref(), &self.editor);
         self.show_run_seeds(&mut graph);
+        self.name_rows(&mut graph, cx);
         super::clearance::keep_clear(&mut graph);
         let mut remap: HashMap<Key, Key> = HashMap::new();
         for (oi, (id, ports)) in old.iter().enumerate() {
@@ -334,6 +335,7 @@ impl CanvasView {
         if self.editor.is_dirty() {
             self.keep_preview(self.editor.uid(), cx);
         }
+        self.ask_names(cx);
         cx.emit(CanvasEvent::WorkflowsChanged);
         cx.notify();
     }

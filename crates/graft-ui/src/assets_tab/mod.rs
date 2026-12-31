@@ -29,7 +29,7 @@ mod samples;
 mod shelf;
 mod tab;
 pub mod thumbs;
-mod words;
+pub(crate) mod words;
 
 use gpui_kit::*;
 use graft_core::LocalEngine;
@@ -141,6 +141,19 @@ pub fn use_in_workflow(id: graft_types::AssetId, window: &mut Window, cx: &mut A
         }
         Err(e) => after::failed(format!("@{} was not added: {e}", asset.name), cx),
     }
+}
+
+struct Tab(WeakEntity<AssetsView>);
+
+impl Global for Tab {}
+
+/// Shows the page of an asset.
+pub fn open_page(id: graft_types::AssetId, window: &mut Window, cx: &mut App) {
+    let Some(tab) = cx.try_global::<Tab>().and_then(|t| t.0.upgrade()) else {
+        return;
+    };
+    window.dispatch_action(Box::new(crate::actions::ShowAssets), cx);
+    tab.update(cx, |t, cx| t.go(Place::Asset(id, None), window, cx));
 }
 
 /// A text that a screen reader finds too: what is only drawn, it does not know of.
