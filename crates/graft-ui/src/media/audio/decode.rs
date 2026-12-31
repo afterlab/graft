@@ -66,7 +66,8 @@ pub fn decode_file(path: &Path) -> Result<Pcm, MediaError> {
         .make(&params, &DecoderOptions::default())
         .map_err(|_| unsupported(&label))?;
     let rate = params.sample_rate.filter(|r| (1..=384_000).contains(r));
-    let mut pcm: Option<Pcm> = None;
+    let mut form: Option<(u32, u16)> = None;
+    let (mut samples, mut truncated) = (Vec::<i16>::new(), false);
     let mut buffer: Option<SampleBuffer<i16>> = None;
     loop {
         let packet = match format.next_packet() {
@@ -88,31 +89,33 @@ pub fn decode_file(path: &Path) -> Result<Pcm, MediaError> {
         if source_channels == 0 {
             continue;
         }
-        let out = pcm.get_or_insert_with(|| Pcm {
-            rate: rate.unwrap_or(spec.rate),
-            channels: source_channels.min(2) as u16,
-            samples: Vec::new(),
-            truncated: false,
-        });
+        let (rate, channels) =
+            *form.get_or_insert((rate.unwrap_or(spec.rate), source_channels.min(2) as u16));
         let sb = buffer.get_or_insert_with(|| SampleBuffer::new(decoded.capacity() as u64, spec));
         sb.copy_interleaved_ref(decoded);
-        let keep = usize::from(out.channels);
+        let keep = usize::from(channels);
         if source_channels == keep {
-            out.samples.extend_from_slice(sb.samples());
+            samples.extend_from_slice(sb.samples());
         } else {
             // More than two channels: keep the first two (front left and right).
             for frame in sb.samples().chunks_exact(source_channels) {
-                out.samples.extend_from_slice(&frame[..keep]);
+                samples.extend_from_slice(&frame[..keep]);
             }
         }
-        if out.duration_s() >= MAX_DECODE_S {
-            let limit = (MAX_DECODE_S * f64::from(out.rate)) as usize * keep;
-            out.samples.truncate(limit);
-            out.truncated = true;
+        let limit = (MAX_DECODE_S * f64::from(rate)) as usize * keep;
+        if samples.len() >= limit {
+            samples.truncate(limit);
+            truncated = true;
             break;
         }
     }
-    pcm.filter(|p| p.frames() > 0)
+    form.map(|(rate, channels)| Pcm {
+        rate,
+        channels,
+        samples: samples.into(),
+        truncated,
+    })
+    .filter(|p| p.frames() > 0)
         .ok_or_else(|| failed("it holds no audio samples"))
 }
 
@@ -161,7 +164,7 @@ pub fn decode_track(path: &Path) -> Result<Pcm, MediaError> {
         rate: TRACK_RATE,
         channels: 2,
         truncated: bytes.len() as u64 >= limit,
-        samples,
+        samples: samples.into(),
     })
     .and_then(|p| {
         if p.frames() > 0 {

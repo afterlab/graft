@@ -148,9 +148,9 @@ fn device_error(e: impl std::fmt::Display) -> MediaError {
 }
 
 impl AudioOutput {
-    /// Whether `GRAFT_AUDIO_OUT` selects the null sink.
+    /// Whether `GRAFT_AUDIO_OUT` selects the null sink (a test always takes it).
     pub fn null_requested() -> bool {
-        std::env::var(ENV_OUT).is_ok_and(|v| v.eq_ignore_ascii_case("null"))
+        cfg!(test) || std::env::var(ENV_OUT).is_ok_and(|v| v.eq_ignore_ascii_case("null"))
     }
 
     /// Start playing `pcm` from `from_s` seconds on the default device (or the null sink).
@@ -327,7 +327,7 @@ mod tests {
         Arc::new(Pcm {
             rate: 48_000,
             channels: 1,
-            samples: vec![level; 64],
+            samples: vec![level; 64].into(),
             truncated: false,
         })
     }

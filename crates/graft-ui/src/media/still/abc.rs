@@ -2582,7 +2582,7 @@ impl Audition {
         let pcm = Pcm {
             rate: score::AUDITION_RATE,
             channels: 1,
-            samples,
+            samples: samples.into(),
             truncated: false,
         };
         let end = pcm.duration_s();
