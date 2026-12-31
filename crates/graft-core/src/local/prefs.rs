@@ -2,7 +2,7 @@
 //! programs, the previews, the mirrors and an environment rebuild (`folders` has the folders).
 
 use super::LocalEngine;
-use crate::config::PreviewSection;
+use crate::config::{CacheSection, PreviewSection, WorkersSection};
 use crate::sources::NetworkSettings;
 use crate::{AgentPresence, ApprovalsSection, MediaSection, util::lock};
 use graft_workers::{Keep, OldEnv};
@@ -85,6 +85,14 @@ impl LocalEngine {
     /// / `GRAFT_COMPILE`); a running worker keeps what it started with.
     pub fn set_worker_env(&self, workers: &crate::config::WorkersSection) {
         self.set_live_env(&crate::config::WorkersSection::VARS, workers.worker_env());
+    }
+
+    /// How models use the card, and what models and results may take of the memory. The limits of the results hold at
+    /// once; a running worker keeps the rest until it starts again.
+    pub fn set_memory(&self, workers: &WorkersSection, cache: &CacheSection) {
+        let ram = graft_engine::limits::machine_ram();
+        workers.apply_memory(cache, ram, &mut lock(&self.runtime.workers.config.settings));
+        self.runtime.set_result_limits(cache.result_limits(ram));
     }
 
     /// Stops the environment's worker and forgets its build, so the setup screen builds it again.

@@ -15,6 +15,7 @@ mod general;
 pub(crate) mod keymap;
 mod keys;
 mod media;
+mod memory;
 mod models;
 mod network;
 mod performance;

@@ -206,7 +206,7 @@ impl Inner {
                 Scheduler::new(
                     env.clone(),
                     self.config.run_order,
-                    self.pool.config.settings.ram_budget_bytes,
+                    self.pool.config.settings.clone(),
                     self.gpu.clone(),
                     log,
                 )
@@ -688,6 +688,12 @@ impl Runtime {
     /// VRAM and RAM used / total and every resident model, from the live workers' last reports.
     pub fn memory_state(&self) -> crate::memory::MemoryState {
         self.inner.memory_state()
+    }
+
+    /// New bounds of the results kept in memory hold at once: what is over them goes, except what a job needs.
+    pub fn set_result_limits(&self, limits: ResultLimits) {
+        self.inner.memory.set_limits(limits);
+        let _ = self.inner.mem_tx.send(self.inner.memory_state());
     }
 
     /// The memory picture after every worker report and worker stop (status bar, resident-model card).

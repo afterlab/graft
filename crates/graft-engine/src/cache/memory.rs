@@ -38,7 +38,7 @@ impl Usage {
 }
 
 pub(crate) struct MemoryCache {
-    pub limits: ResultLimits,
+    limits: Mutex<ResultLimits>,
     /// The accelerator's size once a worker has reported it (0: not known).
     card: AtomicU64,
     inner: Mutex<Inner>,
@@ -239,16 +239,30 @@ impl Inner {
     }
 }
 
+fn at_least_one(limits: ResultLimits) -> ResultLimits {
+    ResultLimits {
+        entries: limits.entries.max(1),
+        ..limits
+    }
+}
+
 impl MemoryCache {
     pub fn new(limits: ResultLimits) -> Self {
         Self {
-            limits: ResultLimits {
-                entries: limits.entries.max(1),
-                ..limits
-            },
+            limits: Mutex::new(at_least_one(limits)),
             card: AtomicU64::new(0),
             inner: Mutex::default(),
         }
+    }
+
+    pub fn limits(&self) -> ResultLimits {
+        *crate::lock(&self.limits)
+    }
+
+    /// New bounds, which hold at once.
+    pub fn set_limits(&self, limits: ResultLimits) -> Usage {
+        *crate::lock(&self.limits) = at_least_one(limits);
+        self.enforce()
     }
 
     /// The accelerator's size, from a worker's report.
@@ -258,7 +272,7 @@ impl MemoryCache {
 
     pub fn vram_limit(&self) -> u64 {
         let card = self.card.load(Ordering::Relaxed);
-        self.limits.vram_limit((card > 0).then_some(card))
+        self.limits().vram_limit((card > 0).then_some(card))
     }
 
     pub fn get(&self, key: &CacheKey) -> Option<Arc<Outs>> {
@@ -322,7 +336,7 @@ impl MemoryCache {
 
     /// Back within the limits, as far as running jobs allow.
     pub fn enforce(&self) -> Usage {
-        let (l, vram) = (self.limits, self.vram_limit());
+        let (l, vram) = (self.limits(), self.vram_limit());
         self.change(|g, out| {
             g.drop_oldest(|_, _| true, |g| g.map.len() <= l.entries, out);
             g.drop_oldest(|g, e| g.holds(e, false), |g| g.ram <= l.ram, out);
