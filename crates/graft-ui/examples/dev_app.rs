@@ -34,7 +34,8 @@
 //!   `{"wait_ms": N}`, `{"running": "NODE"}`, `{"done": "NODE"}`,
 //!   `{"stream": {"node", "port", "raw", "rate", "channels", "chunk_ms", "every_ms", "seconds"}}` (sends `raw`, a
 //!   file of little-endian f32 samples, as `node_audio` chunks) and `{"outputs": {"node", "records": [{"port",
-//!   "path", "mime"}]}}` (a `node_outputs` event). The job stays open at the end.
+//!   "path", "mime"}]}}` (a `node_outputs` event), and `{"finish": {"node", "records": [...]}}` (the job ends with
+//!   these saved files, and the steps after it belong to a new job). The last job stays open at the end.
 //! - `--run`: queue the open graph once the window is up (an evidence run; Ctrl+Enter does the same).
 //! - `--plugins-window`: open Window > Plugins at launch; `--plugins-source SRC` types a git source into
 //!   its "Add from git" field and lists its versions (the evidence compositor has no clipboard).
@@ -254,7 +255,7 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
         .unwrap_or_default();
     let (tx, rx) = async_channel::unbounded();
     std::thread::spawn(move || {
-        let job = JobId::fresh();
+        let mut job = JobId::fresh();
         let send = |run: RunEvent| tx.send_blocking(EngineEvent::Run { run }).is_ok();
         let text = |v: &Value, key: &str| {
             v.get(key)
@@ -265,17 +266,48 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
         let number = |v: &Value, key: &str, default: f64| {
             v.get(key).and_then(Value::as_f64).unwrap_or(default)
         };
-        let state = |node: String, state: NodeRunState| RunEvent::NodeState {
-            job: job.clone(),
-            node,
-            state,
+        let begin = |job: &JobId| {
+            send(RunEvent::JobQueued {
+                job: job.clone(),
+                batch: None,
+            });
+            send(RunEvent::JobStarted { job: job.clone() });
         };
-        send(RunEvent::JobQueued {
-            job: job.clone(),
-            batch: None,
-        });
-        send(RunEvent::JobStarted { job: job.clone() });
+        // The files a step names, as what its node made.
+        let records = |job: &JobId, o: &Value, kind: OutputKind| {
+            let records = o.get("records").and_then(Value::as_array);
+            records
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .map(|(i, r)| {
+                    let path = PathBuf::from(text(r, "path"));
+                    OutputRecord {
+                        job: job.clone(),
+                        node: text(o, "node"),
+                        port: text(r, "port"),
+                        index: i as u32,
+                        bytes: std::fs::metadata(&path).map_or(0, |m| m.len()),
+                        manifest: Default::default(),
+                        path,
+                        mime: text(r, "mime"),
+                        width: None,
+                        height: None,
+                        duration_ms: None,
+                        kind,
+                        meta: Default::default(),
+                        text: None,
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+        begin(&job);
         for step in &steps {
+            let state = |node: String, state: NodeRunState| RunEvent::NodeState {
+                job: job.clone(),
+                node,
+                state,
+            };
             if let Some(ms) = step.get("wait_ms").and_then(Value::as_u64) {
                 std::thread::sleep(std::time::Duration::from_millis(ms));
             }
@@ -318,40 +350,21 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
                 }
             }
             if let Some(o) = step.get("outputs") {
-                let node = text(o, "node");
-                let records = o
-                    .get("records")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                let outputs = records
-                    .iter()
-                    .enumerate()
-                    .map(|(i, r)| {
-                        let path = PathBuf::from(text(r, "path"));
-                        OutputRecord {
-                            job: job.clone(),
-                            node: node.clone(),
-                            port: text(r, "port"),
-                            index: i as u32,
-                            bytes: std::fs::metadata(&path).map_or(0, |m| m.len()),
-                            manifest: Default::default(),
-                            path,
-                            mime: text(r, "mime"),
-                            width: None,
-                            height: None,
-                            duration_ms: None,
-                            kind: OutputKind::Preview,
-                            meta: Default::default(),
-                            text: None,
-                        }
-                    })
-                    .collect();
                 send(RunEvent::NodeOutputs {
                     job: job.clone(),
-                    node,
-                    outputs,
+                    node: text(o, "node"),
+                    outputs: records(&job, o, OutputKind::Preview),
                 });
+            }
+            if let Some(o) = step.get("finish") {
+                send(RunEvent::JobFinished {
+                    job: job.clone(),
+                    status: graft_engine::JobStatus::Succeeded,
+                    outputs: records(&job, o, OutputKind::Saved),
+                    error: None,
+                });
+                job = JobId::fresh();
+                begin(&job);
             }
         }
         eprintln!("demo script: all steps sent");

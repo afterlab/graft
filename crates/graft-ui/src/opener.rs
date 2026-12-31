@@ -233,9 +233,28 @@ fn launch(path: PathBuf, cx: &App) -> Task<Option<Refused>> {
     }
 }
 
+/// Whether xdg-open hands files to this desktop's own opener, which says itself when no app opens one. Elsewhere it ends
+/// with a web browser, which offers to download the file.
+#[cfg(target_os = "linux")]
+fn has_opener(desktop: &str) -> bool {
+    const OWN: [&str; 9] = [
+        "GNOME",
+        "KDE",
+        "XFCE",
+        "MATE",
+        "LXDE",
+        "LXQT",
+        "CINNAMON",
+        "DEEPIN",
+        "ENLIGHTENMENT",
+    ];
+    let desktop = desktop.to_uppercase();
+    OWN.iter().any(|name| desktop.contains(name))
+}
+
 #[cfg(all(target_os = "linux", not(test)))]
 mod native {
-    use super::Refused;
+    use super::{Refused, has_opener};
     use std::path::Path;
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
@@ -243,7 +262,35 @@ mod native {
     /// A refusal comes within this time; what ends later is the app itself, closed by the person.
     const ANSWERS: Duration = Duration::from_secs(10);
 
+    /// What xdg-mime answers; none when it cannot say.
+    fn mime(query: &str, of: &std::ffi::OsStr) -> Option<String> {
+        let out = Command::new("xdg-mime")
+            .args(["query", query])
+            .arg(of)
+            .stdin(Stdio::null())
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        out.status.success().then_some(text)
+    }
+
+    /// No app is set for this kind of file, and the desktop would not say so.
+    fn no_app(path: &Path) -> bool {
+        if has_opener(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
+            return false;
+        }
+        let kind = mime("filetype", path.as_os_str()).filter(|kind| !kind.is_empty());
+        let app = kind.and_then(|kind| {
+            let kind = kind.split(';').next().unwrap_or_default().to_owned();
+            mime("default", kind.as_ref())
+        });
+        app.is_some_and(|app| app.is_empty())
+    }
+
     pub fn open(path: &Path, tell: &dyn Fn(Option<Refused>)) {
+        if no_app(path) {
+            return tell(Some(Refused::NoApp));
+        }
         let started = Command::new("xdg-open")
             .arg(path)
             .stdin(Stdio::null())
@@ -362,6 +409,17 @@ mod tests {
         assert!(text.contains("gone.png is no longer there"), "{text}");
         assert_eq!(buttons, ["Show in Folder"]);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn desktops_with_an_opener_of_their_own() {
+        for own in ["GNOME", "ubuntu:GNOME", "KDE", "X-Cinnamon", "LXQt"] {
+            assert!(super::has_opener(own), "{own}");
+        }
+        for other in ["", "Hyprland", "sway:wlroots", "niri"] {
+            assert!(!super::has_opener(other), "{other}");
+        }
     }
 
     #[gpui_kit::test]
