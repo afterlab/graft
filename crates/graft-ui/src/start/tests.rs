@@ -309,3 +309,9 @@ fn good_first_choices_have_one_of_each_kind_and_no_3d(cx: &mut TestAppContext) {
     assert!(!picks.contains(&"zimage-turbo".to_owned()), "the card over them has it");
     assert!(!picks.iter().any(|p| p.contains("3d")), "{picks:?}");
 }
+
+#[test]
+fn the_last_workflows_fill_whole_rows() {
+    let shown: Vec<usize> = (1..=8).map(super::cards::recent_shown).collect();
+    assert_eq!(shown, [4, 4, 6, 4, 5, 6, 7, 8]);
+}

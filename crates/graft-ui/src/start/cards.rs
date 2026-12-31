@@ -20,6 +20,11 @@ pub(super) fn columns(width: Pixels, least: f32) -> (usize, Pixels) {
     (n, (width - gap * (n - 1) as f32) / n as f32)
 }
 
+/// How many of the last workflows the page shows: whole rows, and at least four of them.
+pub(super) fn recent_shown(cols: usize) -> usize {
+    4usize.next_multiple_of(cols)
+}
+
 pub(super) fn grid(name: &'static str, cols: usize) -> Stateful<Div> {
     div()
         .id(name)

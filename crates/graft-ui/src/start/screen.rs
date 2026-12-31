@@ -11,7 +11,7 @@ use graft_tokens as tk;
 use std::collections::{BTreeMap, HashMap};
 use std::{path::PathBuf, sync::Arc};
 
-use super::cards::{columns, grid, heading, link_text};
+use super::cards::{columns, grid, heading, link_text, recent_shown};
 use super::faces::{Faces, Outline, outline};
 use super::first::{First, template_of};
 use super::recent::{Recent, RecentStore};
@@ -561,7 +561,7 @@ impl StartScreen {
         if !self.recent.is_empty() {
             let (cols, _) = columns(width, tk::start::RECENT);
             // One row of a wide page, two of a narrow one; the panel lists them all.
-            let shown = cols.max(4);
+            let shown = recent_shown(cols);
             let cards: Vec<_> = self.recent.iter().take(shown).map(|r| self.recent_card(r, cols, cx)).collect();
             let all = link_text("start-workflows", "All workflows", tk::ColorRole::AccentHover)
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(actions::ShowWorkflows), cx));
