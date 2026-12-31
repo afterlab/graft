@@ -266,7 +266,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "get_graph",
-            "The document's graph and revision. Layout (node positions) is omitted unless include_layout is true; then bypassed and muted frames are listed as frame_modes with the nodes they bypass or mute (a frame's mode overrides its nodes' own). Named wires (graft.std Set and Get) are listed as named_wires (scope, name, sets, gets): each Get's value is what feeds its Set's value, as if linked.",
+            "The document's graph and revision. include_layout adds node positions, and bypassed and muted frames as frame_modes with their nodes (a frame's mode overrides its nodes' own). Named wires (graft.std Set and Get) are listed as named_wires (scope, name, sets, gets): each Get's value is what feeds its Set's value, as if linked.",
             object(
                 json!({"doc": {"type": "string", "description": DOC}, "include_layout": {"type": "boolean", "default": false}}),
                 &[],
@@ -301,7 +301,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "run",
-            "Queue a run of a document (doc), a workflow file (path) or an inline graph. Returns the job ids; with wait=true it waits and returns the final status (progress notifications are sent when you pass a progress token; cancelling the request cancels the job). Risky actions (environment builds, side-effect nodes) need approval: see the server instructions; model files load without one, pickle formats included.",
+            "Queue a run of a document (doc), a workflow file (path) or an inline graph. Returns the job ids; with wait=true the final status (with progress notifications if you pass a token; cancelling the request cancels the job). Risky actions (environment builds, side-effect nodes) need approval: see the server instructions; model files load without one, pickle formats included.",
             object(
                 json!({
                     "doc": {"type": "string", "description": DOC},
@@ -333,12 +333,30 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "get_outputs",
-            "What a job made. The first block is JSON: {job_id, max_side, outputs: [{node, port, index, kind, path, manifest, mime, bytes, width, height, text?, image_block?}]}. Then comes one image block per picture: a PNG preview no larger than max_side (image_block is its index among them), not the full picture. The full-size file is at path, the settings it was made with at manifest; video, audio and other files come by path only.",
+            "What a job made: JSON {job_id, max_side, outputs: [{node, port, index, kind, path, manifest, mime, bytes, width, height, text?, image_block?}]}, then a PNG preview per picture, at most max_side (image_block is its index). The full-size file is at path, its settings at manifest; other media come by path only.",
             object(
                 json!({"job_id": {"type": "string"}, "thumbnails": {"type": "boolean", "default": true}, "max_side": {"type": "integer", "minimum": 16, "maximum": 2048, "default": 512}}),
                 &["job_id"],
             ),
             true,
+        ),
+        tool(
+            "list_outputs",
+            "Saved files of every run, newest first, with their keep or reject mark, and the counts.",
+            object(
+                json!({"mark": {"enum": ["keep", "reject", "unmarked"]}, "limit": {"type": "integer", "default": 50}}),
+                &[],
+            ),
+            true,
+        ),
+        tool(
+            "mark_outputs",
+            "Mark saved files for the user's Outputs panel. Nothing is deleted: that stays with the user.",
+            object(
+                json!({"paths": {"type": "array", "items": {"type": "string"}}, "mark": {"enum": ["keep", "reject", "none"]}}),
+                &["paths", "mark"],
+            ),
+            false,
         ),
         tool(
             "close_document",
@@ -369,7 +387,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "reload_plugins",
-            "Re-read the plugins after editing one: manifests whose code changed are rebuilt (in the plugin's own environment), open documents see the new node specs at once (describe_node, search_nodes, validate_graph), and the workers of changed plugins restart on the next run. Returns what changed and every manifest problem per plugin.",
+            "Re-read the plugins after editing one: changed manifests are rebuilt (in the plugin's own environment), open documents see the new node specs at once, and the workers of changed plugins restart on the next run. Returns what changed and every manifest problem per plugin.",
             object(
                 json!({
                     "plugins": {"type": "array", "items": {"type": "string"}, "description": "Only rebuild these plugins' manifests (plugin names). Default: every plugin whose manifest is out of date."},
@@ -387,7 +405,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "plugin_capabilities",
-            "What a plugin at an exact commit can do, read from its files without running anything: nodes that act outside Graft, pickle model loading, network use, other programs, native libraries, its Python environment, model downloads. Each is marked risky or not; the user sees them in the one install question. source and version as for install_plugin; the commit is fetched into the plugin store (inert) when needed.",
+            "What a plugin at an exact commit can do, read from its files without running anything: nodes that act outside Graft, pickle model loading, network use, other programs, native libraries, its Python environment, model downloads. Each is marked risky or not, as in the install question. source and version as for install_plugin.",
             object(
                 json!({"source": {"type": "string"}, "version": {"type": "string"}}),
                 &["source"],
@@ -450,7 +468,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "download_models",
-            "Download a model a plugin declares (or, without model, every missing one of the plugin) into Graft's model folder: resumable, hash-checked, after a disk-space check. The user is always asked first (size, source and licence are shown in the app); headless without a remembered approval the call is denied with an explanation. Sends progress notifications; returns each model's outcome.",
+            "Download a model a plugin declares (or, without model, every missing one of the plugin) into Graft's model folder, resumable and hash-checked. The user is always asked first (size, source, licence); headless without a remembered approval the call is denied. Sends progress notifications; returns each model's outcome.",
             object(
                 json!({"plugin": {"type": "string"}, "model": {"type": "string", "description": "The declared model id (list_declared_models); default every missing model of the plugin."}}),
                 &["plugin"],

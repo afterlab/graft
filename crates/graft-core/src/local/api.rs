@@ -122,6 +122,18 @@ impl EngineApi for LocalEngine {
         Ok(snap.outputs)
     }
 
+    async fn list_outputs(&self, q: crate::OutputQuery) -> Result<crate::OutputsPage> {
+        self.page_of_outputs(q).await
+    }
+
+    async fn mark_outputs(
+        &self,
+        paths: Vec<PathBuf>,
+        mark: Option<crate::OutputMark>,
+    ) -> Result<()> {
+        self.mark_saved(paths, mark).await
+    }
+
     async fn storage(&self) -> Result<StorageState> {
         Ok(self.storage_state().await)
     }

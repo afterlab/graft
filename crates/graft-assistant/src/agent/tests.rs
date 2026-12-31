@@ -814,6 +814,11 @@ async fn the_short_answers_say_what_the_model_needs() {
         Step::call("validate_graph", json!({})),
         Step::call("get_graph", json!({})),
         Step::call("set_selection", json!({"nodes": ["nobody"]})),
+        Step::call("list_outputs", json!({"mark": "keep"})),
+        Step::call(
+            "mark_outputs",
+            json!({"paths": ["/no/such.png"], "mark": "reject"}),
+        ),
         Step::say("Done."),
     ];
     let app = app("short", steps).await;
@@ -843,6 +848,8 @@ async fn the_short_answers_say_what_the_model_needs() {
         ("No problems.", "The workflow is empty.")
     );
     assert!(answers[5].contains("no node is called \"nobody\""));
+    assert_eq!(answers[6], "0 kept, 0 rejected, 0 without a mark.");
+    assert!(answers[7].contains("is not a saved output"));
     let bytes: usize = answers.iter().map(|a| a.len()).sum();
     assert!(bytes < 12_000, "{bytes}");
 }

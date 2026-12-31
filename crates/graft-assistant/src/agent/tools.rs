@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 /// The names, in the order the model reads them. Nothing else can be called.
-pub const TOOLS: [&str; 12] = [
+pub const TOOLS: [&str; 14] = [
     "search_nodes",
     "describe_node",
     "get_graph",
@@ -17,6 +17,8 @@ pub const TOOLS: [&str; 12] = [
     "prepare_workflow",
     "run",
     "open_template",
+    "list_outputs",
+    "mark_outputs",
 ];
 
 /// The ops of `edit_graph` the model is shown.
@@ -221,6 +223,22 @@ pub fn definitions() -> Vec<Value> {
             object(
                 json!({"name": {"type": "string", "description": "e.g. sdxl-text-to-image, or words: upscale photo"}}),
                 &["name"],
+            ),
+        ),
+        tool(
+            "list_outputs",
+            "The newest saved results, with their marks.",
+            object(
+                json!({"mark": {"enum": ["keep", "reject", "unmarked"]}}),
+                &[],
+            ),
+        ),
+        tool(
+            "mark_outputs",
+            "Mark results by path when the user says which. Deletes nothing.",
+            object(
+                json!({"paths": texts(), "mark": {"enum": ["keep", "reject", "none"]}}),
+                &["paths", "mark"],
             ),
         ),
     ];

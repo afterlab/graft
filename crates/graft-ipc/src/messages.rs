@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 pub(crate) const IPC_PROTOCOL: &str = "graft-ipc";
 pub(crate) const IPC_VERSION: (u16, u16) = (1, 2);
-/// The minor since which `storage`, `clear_storage` and the event `storage` exist: an older side cannot read them.
+/// The minor since which `storage`, `clear_storage`, `list_outputs`, `mark_outputs` and the events `storage` and
+/// `outputs_marked` exist: an older side cannot read them.
 pub(crate) const STORAGE_SINCE: u16 = 2;
 
 /// Largest frame either side accepts after the handshake.
@@ -127,6 +128,13 @@ pub(crate) enum ApiCall {
     Outputs {
         job: JobId,
     },
+    ListOutputs {
+        q: OutputQuery,
+    },
+    MarkOutputs {
+        paths: Vec<PathBuf>,
+        mark: Option<OutputMark>,
+    },
     Storage,
     ClearStorage {
         part: StoragePart,
@@ -241,6 +249,8 @@ impl ApiCall {
             Self::Cancel { .. } => "cancel",
             Self::JobStatus { .. } => "job_status",
             Self::Outputs { .. } => "outputs",
+            Self::ListOutputs { .. } => "list_outputs",
+            Self::MarkOutputs { .. } => "mark_outputs",
             Self::Storage => "storage",
             Self::ClearStorage { .. } => "clear_storage",
             Self::ListModels { .. } => "list_models",
@@ -311,6 +321,8 @@ pub(crate) async fn call_engine(
         ApiCall::Cancel { job } => value(engine.cancel(job).await?),
         ApiCall::JobStatus { job } => value(engine.job_status(job).await?),
         ApiCall::Outputs { job } => value(engine.outputs(job).await?),
+        ApiCall::ListOutputs { q } => value(engine.list_outputs(q).await?),
+        ApiCall::MarkOutputs { paths, mark } => value(engine.mark_outputs(paths, mark).await?),
         ApiCall::Storage => value(engine.storage().await?),
         ApiCall::ClearStorage { part } => value(engine.clear_storage(part).await?),
         ApiCall::ListModels { q } => value(engine.list_models(q).await?),
