@@ -44,6 +44,7 @@ def _device(ctx: g.Context) -> torch.device:
         In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed(), advanced=True, description="Noise of the vocoder's voicing."),
         g.residency_input(),
     ],
+    references=g.refs.spoken(),
     outputs=[Out("audio", "Audio"), Out("phonemes", "String")],
     device="gpu", models=["model"],
     cache="memory",

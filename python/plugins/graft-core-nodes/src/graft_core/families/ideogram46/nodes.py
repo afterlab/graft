@@ -254,6 +254,7 @@ def ideogram46_magic_prompt(ctx: g.Context, *, llm: g.ModelHandle, lora: g.Model
         In("background", "String", default="", multiline=True),
         In("elements", "String", default="", multiline=True),
     ],
+    names_in=[],
     outputs=[Out("text", "String")],
     device="cpu",
 )

@@ -302,6 +302,69 @@ class views:
         return {"stems": {"sources": list(sources)}}
 
 
+class refs:
+    """How a node takes reference files (`NodeSpec.references`), so that a name of an asset in its prompt ("@mira") brings its
+    files along. PROVISIONAL: the next 0.1.x may change it. `words` say what the prompt calls a file of each kind ("picture",
+    "video", "sound"): `"<Picture {n}>"`, or `{nth}` for first, second; a kind without words is described instead. `most` is the
+    most files of a kind, `all` of all together. `subject` (`"<Subject {n}>"`) names an asset with several files, after a
+    sentence that says which they are."""
+
+    @staticmethod
+    def _of(shape: str, **fields: Any) -> dict[str, Any]:
+        return {"shape": shape, **_drop_empty(fields)}
+
+    @staticmethod
+    def slots(*, picture: list[str] = (), video: list[str] = (), sound: list[str] = (), words: dict[str, str] | None = None,  # type: ignore[assignment]
+              most: dict[str, int] | None = None, all: int | None = None, subject: str | None = None, pairs: bool = False,
+              sound_needs_picture: bool = False) -> dict[str, Any]:
+        """Free sockets of the node, in the order it numbers them (a list input takes any number). It may be a node that the
+        conditioning runs into later. `pairs`: the encoder of the negative prompt gets the same files."""
+        return refs._of("slots", picture=list(picture), video=list(video), sound=list(sound), words=words, most=most, all=all,
+                        subject=subject, pairs=pairs, sound_needs_picture=sound_needs_picture)
+
+    @staticmethod
+    def list_of(node: str, input: str, *, words: dict[str, str] | None = None, most: dict[str, int] | None = None, all: int | None = None,
+                subject: str | None = None, sound_needs_picture: bool = False) -> dict[str, Any]:
+        """One socket, `input`, that a chain of small nodes ends in: `node`, declared with `refs.link`."""
+        return refs._of("list", node=node, input=input, words=words, most=most, all=all, subject=subject,
+                        sound_needs_picture=sound_needs_picture)
+
+    @staticmethod
+    def link(input: str, *, picture: str | None = None, video: str | None = None, sound: str | None = None, video_sound: str | None = None,
+             asset: str | None = None, node: str | None = None, most: dict[str, int] | None = None,
+             all: int | None = None) -> dict[str, Any]:
+        """The small node of a list: the list comes in at `input`, one file at one of the sockets. `video_sound`: the switch for a
+        video's own sound, which counts as a sound before the video. A node with an `Opaque<graft.asset>` socket `asset` instead stands
+        for one `node` for each file of a whole asset."""
+        one = {k: [v] for k, v in (("picture", picture), ("video", video), ("sound", sound)) if v}
+        return refs._of("link", input=input, **one, video_sound=video_sound, asset=asset, node=node, most=most, all=all)
+
+    @staticmethod
+    def after(node: str, *, latent: str | None = None, picture: str | None = None, vae: str | None = None, target: str | None = None,
+              size: dict[str, Any] | None = None, words: dict[str, str] | None = None, most: dict[str, int] | None = None) -> dict[str, Any]:
+        """Nodes between this encoder and what reads its conditioning, one `node` for each picture. It takes the picture encoded at
+        `latent` (VAE encode is added), or itself at `picture`, with its `vae` and the sampler's latent at `target` when it has those.
+        `size` (`refs.sized`): a node that sizes the picture first."""
+        return refs._of("after", node=node, latent=latent, picture=[picture] if picture else [], vae=vae, target=target, size=size,
+                        words=words, most=most)
+
+    @staticmethod
+    def sized(node: str, input: str = "image", output: str = "image", set: dict[str, Any] | None = None,
+              set_several: dict[str, Any] | None = None) -> dict[str, Any]:
+        """For `after`: the node that sizes a picture, its settings, and those that differ with several references."""
+        return {"node": node, "input": input, "output": output, **_drop_empty({"set": set, "set_several": set_several})}
+
+    @staticmethod
+    def spoken() -> dict[str, Any]:
+        """The text is spoken: a name is said as a word."""
+        return refs._of("spoken")
+
+    @staticmethod
+    def words_only(instead: str | None = None) -> dict[str, Any]:
+        """The node reads words only; `instead` names the one that takes files (`<plugin>/<id>`, or an id of this plugin)."""
+        return refs._of("none", instead=instead)
+
+
 def arch(bound: str | None = None, *, from_input: str | None = None, from_model_file: str | None = None,
          from_input_or_model_file: tuple[str, str] | None = None) -> dict[str, Any]:
     """An architecture type parameter, optionally bound from a constant input or a model file.
@@ -359,13 +422,20 @@ def node(
     keywords: list[str] | None = None,
     was: list[str] | None = None,
     require_any: list[list[str]] | None = None,
+    references: dict[str, Any] | None = None,
+    text_through: dict[str, str] | None = None,
+    names_in: list[str] | None = None,
 ) -> Callable[[Callable[..., dict[str, Any]]], Callable[..., dict[str, Any]]]:
     """Declare a Python node. The entry is `<module>:<function name>`. `view` comes from `views`
     (`views.compare(...)`); `category_labels` gives display labels for this node's category path or its
     segments (the plugin-wide table in `[tool.graft].category_labels` is merged in by the manifest builder);
     `keywords` are extra search words (synonyms and the names other tools use, e.g. "KSampler"). `was` lists the ids
     this node had before: a rename of a node, port or choice needs `was` (`choices_were`) and a minor version.
-    `require_any` lists groups of optional inputs of which at least one must be set (`[["bank", "bank_file"]]`)."""
+    `require_any` lists groups of optional inputs of which at least one must be set (`[["bank", "bank_file"]]`).
+
+    PROVISIONAL, for names of assets in prompts: `references` (`refs`) says how the node takes reference files; `text_through` maps a text
+    input that is handed on unchanged to its output; `names_in` lists the text inputs in which "@name" means an asset (absent: every
+    String input with the prompt field)."""
 
     def wrap(fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
         spec = {
@@ -397,6 +467,12 @@ def node(
             spec["aliases"] = list(was)
         if require_any:
             spec["require_any"] = [list(group) for group in require_any]
+        if references:
+            spec["references"] = references
+        if text_through:
+            spec["text_through"] = dict(sorted(text_through.items()))
+        if names_in is not None:
+            spec["names_in"] = list(names_in)
         _REGISTRY.append({"spec": spec, "fn": fn})
         fn.__graft_spec__ = spec  # type: ignore[attr-defined]
         return fn
