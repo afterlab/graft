@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use super::text_field::{TextField, WeakField};
 use super::rem::{field, rem_input, rem_line, text_like};
-use super::{RowAct, RowCtx, WidgetState, focused, id};
+use super::{RowAct, chips, RowCtx, WidgetState, focused, id};
 use crate::canvas::curve;
 use crate::canvas::model::{Value, WidgetKind};
 use crate::assets_tab::at_list;
@@ -118,7 +118,15 @@ pub(super) fn area_rest(row: &RowCtx, frame: Div, name: &'static str, role: Type
         .line_height(whole_line(row, role))
         .cursor_text()
         .children(hint.map(|h| div().text_color(theme::color(ColorRole::Faint)).child(h)))
-        .child(text)
+        .child(match named_places(row, &text_of(row.value)) {
+            places if places.is_empty() => text.into_any_element(),
+            places => InteractiveText::new(id("named-text", key), text)
+                .tooltip(move |at, window, cx| {
+                    let told = places.iter().find(|p| p.0.contains(&at))?.1.clone();
+                    Some(crate::popup::tooltip(told, window, cx))
+                })
+                .into_any_element(),
+        })
         .child(more.absolute().left_0().bottom_0().w_full().h(rem_of(line)))
         .on_click(move |e, window, cx| {
             let at = if empty { 0 } else { cursor_at(&layout, &words, e.position()) };
@@ -155,13 +163,42 @@ fn paint_more(at: Bounds<Pixels>, window: &mut Window) {
 
 /// What the names of assets do in a field that is written in: they are coloured, and the list opens at an "@" (or at
 /// what else a prompt completes). Returns the list to draw.
-pub(super) fn names_in(row: &RowCtx, field: &TextField, window: &Window, cx: &mut App) -> Option<AnyElement> {
+pub(super) fn names_in(row: &RowCtx, field: &TextField, window: &Window, cx: &mut App) -> Vec<AnyElement> {
     let text = field.text(cx);
     if row.row.names {
-        let marks = prompt::name_highlights(&text, &row.actions.prompt.names(), &[]);
+        let marks = prompt::name_highlights(&text, &row.actions.prompt.names(), &row.row.wrong_names());
         field.decorate(marks, cx);
     }
-    field.is_focused(window, cx).then(|| completion_popup(row, field, &text, cx)).flatten()
+    let tip = tip_in(row, field, &text, window, cx);
+    let list = field.is_focused(window, cx).then(|| completion_popup(row, field, &text, cx)).flatten();
+    tip.into_iter().chain(list).collect()
+}
+
+/// Where the names with a chip stand in `text`, each with what it says.
+fn named_places(row: &RowCtx, text: &str) -> Vec<(std::ops::Range<usize>, SharedString)> {
+    let Some(named) = &row.row.named else { return Vec::new() };
+    let uses = graft_types::asset_names::find_names(text, &row.actions.prompt.names());
+    let of = |m: graft_types::asset_names::NameUse| Some((m.range, chips::tip(named.chips.iter().find(|c| c.name.as_ref() == m.name)?).into()));
+    uses.into_iter().filter(|m| !m.escaped).filter_map(of).collect()
+}
+
+/// What the name under the pointer says, over a field that is written in. It takes no press.
+fn tip_in(row: &RowCtx, field: &TextField, text: &str, window: &Window, cx: &App) -> Option<AnyElement> {
+    let places = named_places(row, text);
+    if places.is_empty() {
+        return None;
+    }
+    let ranges: Vec<_> = places.iter().map(|p| p.0.clone()).collect();
+    let now = field.over(ranges.iter().cloned(), window.mouse_position(), cx);
+    let (view, field) = (window.current_view(), field.clone());
+    let sheet = div().id(("name-tip", now.map_or(0, |n| n + 1))).absolute().inset_0();
+    let sheet = sheet.on_mouse_move(move |e, _, cx| {
+        if field.over(ranges.iter().cloned(), e.position, cx) != now {
+            cx.notify(view);
+        }
+    });
+    let told = now.map(|n| places[n].1.clone());
+    Some(sheet.when_some(told, |s, told| s.tooltip(move |window, cx| crate::popup::tooltip(told.clone(), window, cx))).into_any_element())
 }
 
 /// A plain text several lines tall: no weights and no token count.
@@ -175,7 +212,7 @@ pub(super) fn text_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyE
         return frame.child(area_input(row, &state, tk::canvas::NODE_LABEL_TYPE)).children(list).into_any_element();
     }
     let names = row.actions.prompt.names();
-    let marks = if row.row.names { prompt::name_highlights(&text, &names, &[]) } else { Vec::new() };
+    let marks = if row.row.names { prompt::name_highlights(&text, &names, &row.row.wrong_names()) } else { Vec::new() };
     area_rest(row, frame, "prompt", tk::canvas::NODE_LABEL_TYPE, StyledText::new(text).with_highlights(marks), None)
 }
 
@@ -227,7 +264,7 @@ fn prompt_body(row: &RowCtx, frame: Div, state: Entity<TextareaState>, is_focuse
             .into_any_element();
     }
     let hint = text.is_empty().then_some("Type a prompt");
-    area_rest(row, frame, "prompt", tk::canvas::NODE_LABEL_TYPE, StyledText::new(text.clone()).with_highlights(prompt::highlights(&text, &names, &[])), hint)
+    area_rest(row, frame, "prompt", tk::canvas::NODE_LABEL_TYPE, StyledText::new(text.clone()).with_highlights(prompt::highlights(&text, &names, &row.row.wrong_names())), hint)
 }
 
 /// What the caption line of a prompt says while it is edited: a mistake in its weights, and its length in tokens.
@@ -485,6 +522,11 @@ fn title_of(kind: prompt::Complete) -> &'static str {
 /// Whether a completion list is open: Escape closes it before it leaves the field.
 pub(crate) fn completing(cx: &App) -> bool {
     cx.try_global::<PromptPopup>().is_some_and(|g| g.open.is_some())
+}
+
+/// Whether that list lies at this place of the window.
+pub(crate) fn list_covers(at: Point<Pixels>, cx: &App) -> bool {
+    cx.try_global::<PromptPopup>().and_then(|g| g.open.as_ref()).is_some_and(|o| o.list.read(cx).covers(at))
 }
 
 /// Escape: this completion stays closed until another one starts.

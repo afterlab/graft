@@ -170,6 +170,42 @@ impl CanvasView {
         })
     }
 
+    /// The node in the middle, close enough for its controls, with the cursor in its text `port`.
+    pub(crate) fn write_in(&mut self, node: &str, port: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.show_text(node, port, 1.0);
+        let key = self.text_key(node, port);
+        self.widgets.focus(key, window, cx);
+        cx.notify();
+        self.widgets.focused_key(window, cx) == Some(key)
+    }
+
+    pub(crate) fn text_key(&self, node: &str, port: &str) -> super::controls::Key {
+        let graph = self.shared.graph.borrow();
+        let ix = graph.find(node).expect("the node");
+        let row = graph.nodes[ix as usize].inputs.iter().position(|r| r.port.name.as_ref() == port).expect("the input");
+        (ix, row as u16)
+    }
+
+    /// The text in the middle, at this zoom.
+    pub(crate) fn show_text(&mut self, node: &str, port: &str, zoom: f32) {
+        let key = self.text_key(node, port);
+        let at = super::geometry::control_rect(&self.shared.graph.borrow().nodes[key.0 as usize], key.1 as usize);
+        self.viewport.zoom = zoom;
+        self.viewport.center = at.center();
+        self.pending_fit = false;
+    }
+
+    /// The larger editor on the field with the cursor.
+    pub(crate) fn enlarge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_large_prompt(None, window, cx);
+    }
+
+    /// What stands under a text about its names.
+    pub(crate) fn chips_of(&self, node: &str, port: &str) -> Option<std::rc::Rc<super::names::Names>> {
+        let key = self.text_key(node, port);
+        self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].named.clone()
+    }
+
     /// Types a whole text into the field that has the cursor; no frame is drawn in between.
     pub(crate) fn type_for_test(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let key = self.widgets.focused_key(window, cx).expect("a field has the cursor");

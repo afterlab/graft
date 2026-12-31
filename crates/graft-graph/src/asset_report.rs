@@ -32,6 +32,23 @@ pub struct PromptAssets {
     /// The numbered files the model gets, those that are wired by hand included.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<SentReference>,
+    /// The node that takes the files, by its title; the one that reads the text when it takes none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub model: String,
+    /// How many files of each kind it takes; empty: it reads words only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub takes: Vec<TakenFiles>,
+    /// How many files it takes in all, when that is less than the kinds together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takes_in_all: Option<usize>,
+}
+
+/// How many files of a kind a model takes; no number: as many as there are.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct TakenFiles {
+    pub kind: FileKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub most: Option<usize>,
 }
 
 /// One name in a prompt.

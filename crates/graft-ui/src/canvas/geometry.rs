@@ -253,7 +253,8 @@ pub fn control_rect(node: &CanvasNode, input: usize) -> Bounds<f32> {
     if rows::captioned(row) {
         let (l, r) = (node.pos.x + row_inset(), node.pos.x + node.width - row_inset());
         let t = top + rows::first_line(row);
-        return Bounds::from_corners(point(l, t), point(r, top + span.height - tk::space(Space::Xs)));
+        let names = rows::names_height(row, node.width);
+        return Bounds::from_corners(point(l, t), point(r, top + span.height - tk::space(Space::Xs) - names));
     }
     let (left, right) = widget_span(node);
     let y = top + row_height() / 2.0;

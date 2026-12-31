@@ -2,16 +2,16 @@
 //! or above it where there is more room, and never leaves the window: a list that does not fit scrolls (wheel,
 //! touchpad, scrollbar, keys). Only the rows in view are built, so thousands of rows open at once.
 //!
-//! Rows are [\`Item\`]s: a label, a detail at the right, a picture or an icon in front, a group title above. From
-//! [\`FILTER_FROM\`] rows on a filter field is shown; in a shorter list letters jump to the next match. Up and Down,
+//! Rows are [`Item`]s: a label, a detail at the right, a picture or an icon in front, a group title above. From
+//! [`FILTER_FROM`] rows on a filter field is shown; in a shorter list letters jump to the next match. Up and Down,
 //! Page Up and Page Down, Home and End move, Enter picks, Escape and Tab close.
 //!
 //! Three ways to use it:
-//! * [\`dropdown\`]: a button that shows the value in use and opens the list. Nothing to keep.
-//! * [\`PickList::open\`]: a view keeps the returned entity and draws it as a child while it is open; \`done\` is
-//!   called once, with the row picked or \`None\`, and the view lets go of it there.
-//! * [\`PickList::beside_text\`]: for what is typed in a field ("@", completions). The field keeps the keyboard; the
-//!   host passes the typed text to [\`PickList::set_query\`] and each key to [\`PickList::key\`] first.
+//! * [`dropdown`]: a button that shows the value in use and opens the list. Nothing to keep.
+//! * [`PickList::open`]: a view keeps the returned entity and draws it as a child while it is open; `done` is
+//!   called once, with the row picked or `None`, and the view lets go of it there.
+//! * [`PickList::beside_text`]: for what is typed in a field ("@", completions). The field keeps the keyboard; the
+//!   host passes the typed text to [`PickList::set_query`] and each key to [`PickList::key`] first.
 
 use gpui_kit::component::input::{
     Enter, Escape, IndentInline, Input, InputEvent, InputState, MoveDown, MoveEnd, MoveHome,
@@ -232,7 +232,7 @@ struct Place {
     rows: Pixels,
 }
 
-/// \`content\`: the height of all rows; \`frame\`: what is around them. Below the trigger when it fits there or when
+/// `content`: the height of all rows; `frame`: what is around them. Below the trigger when it fits there or when
 /// there is more room than above.
 fn place(trigger: Bounds<Pixels>, window: Pixels, content: Pixels, frame: Pixels) -> Place {
     let edge = gap() + px_space(Space::S);
@@ -283,10 +283,17 @@ pub struct PickList {
     aside: Option<Aside>,
     more: Option<More>,
     done: Option<Done>,
+    /// Where it was drawn last.
+    drawn: Rc<Cell<Bounds<Pixels>>>,
 }
 
 impl PickList {
-    /// Opens under (or over) \`trigger\`, in window coordinates, and takes the keyboard. \`title\` names it for screen
+    /// Whether it lies there, as it was drawn last.
+    pub fn covers(&self, at: Point<Pixels>) -> bool {
+        self.drawn.get().contains(&at)
+    }
+
+    /// Opens under (or over) `trigger`, in window coordinates, and takes the keyboard. `title` names it for screen
     /// readers.
     pub fn open(
         title: impl Into<SharedString>,
@@ -322,7 +329,7 @@ impl PickList {
         list
     }
 
-    /// Opens at the text being typed (\`at\`: the caret or the word) without taking the keyboard.
+    /// Opens at the text being typed (`at`: the caret or the word) without taking the keyboard.
     pub fn beside_text(
         title: impl Into<SharedString>,
         items: Vec<Item>,
@@ -364,6 +371,7 @@ impl PickList {
             scroll: UniformListScrollHandle::new(),
             focus: cx.focus_handle(),
             before: None,
+            drawn: Rc::default(),
             beside_text: false,
             typed: (String::new(), None),
             aside: None,
@@ -552,7 +560,7 @@ impl PickList {
         self.scroll.scroll_to_item(title.unwrap_or(line), strategy);
     }
 
-    /// Lights the row \`by\` rows further; past an end it goes on at the other one when \`wrap\`.
+    /// Lights the row `by` rows further; past an end it goes on at the other one when `wrap`.
     fn step(&mut self, by: isize, wrap: bool) {
         let rows: Vec<usize> = (0..self.lines.len())
             .filter(|l| self.can_light(*l))
@@ -683,13 +691,13 @@ impl PickList {
         true
     }
 
-    /// Closes it: the keyboard goes back and \`done\` hears of the row, once.
+    /// Closes it: the keyboard goes back and `done` hears of the row, once.
     fn finish(&mut self, row: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(done) = self.done.take() else { return };
         if let Some(before) = self.before.take() {
             window.focus(&before, cx);
         }
-        // After this update, so \`done\` may read the list, open another or change anything.
+        // After this update, so `done` may read the list, open another or change anything.
         window.defer(cx, move |window, cx| done(row, window, cx));
     }
 
@@ -994,7 +1002,10 @@ impl Render for PickList {
         let trigger = self.trigger;
         let beside_text = self.beside_text;
         // The filter stays next to the trigger, so it does not move while the list gets shorter.
-        let column = div().w(width).flex().flex_col().children(note).map(|d| {
+        let drawn = self.drawn.clone();
+        let measure = canvas(move |b, _, _| drawn.set(b), |_, _, _, _| ());
+        let column = div().relative().child(measure.absolute().inset_0());
+        let column = column.w(width).flex().flex_col().children(note).map(|d| {
             if whole.up {
                 d.child(body)
                     .children(foot)
@@ -1100,7 +1111,7 @@ impl PickList {
 }
 
 /// The scrollbar over the right edge of a scrolling list; it is always there while the list is longer than its frame.
-/// The parent is \`relative\` and as tall as the list.
+/// The parent is `relative` and as tall as the list.
 pub fn scrollbar<H: ScrollbarHandle + Clone>(scroll: &H) -> impl IntoElement + use<H> {
     div().absolute().inset_0().child(
         Scrollbar::vertical(scroll)
@@ -1121,7 +1132,7 @@ pub fn scrolling<H: ScrollbarHandle + Clone>(list: impl IntoElement, scroll: &H)
         .child(scrollbar(scroll))
 }
 
-/// A button that shows the row in use and opens the list under it. \`title\` names both.
+/// A button that shows the row in use and opens the list under it. `title` names both.
 pub fn dropdown(
     id: impl Into<ElementId>,
     title: impl Into<SharedString>,

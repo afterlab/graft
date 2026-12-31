@@ -64,6 +64,7 @@ impl CanvasView {
             RowAct::SocketMenu(s) => self.open_socket_menu(s, window, cx),
             RowAct::EditNumber(spot) => self.edit_number(spot, window, cx),
             RowAct::EditFields(key) => self.request_fields(key, cx),
+            RowAct::Name(key, act) => self.name_act(key, act, window, cx),
             RowAct::Refresh => cx.notify(),
         }
     }

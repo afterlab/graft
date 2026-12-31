@@ -772,7 +772,8 @@ runs nothing again, and a workflow without the `assets` table compiles as it alw
 **`asset_report(RunRequest)`** (also over the app IPC) says all of this without queueing anything, and also when the run would be refused. `AssetReport { prompts, nodes }`: for each
 prompt the node and input, where the text was written, `text` with the wildcards drawn and `sent`, what the model gets; its `names` (which version, what stands for it: `files`,
 `description`, `text`, `name` or `nothing`, each file with `sent_as`, its LoRAs, `newer`, `now_called`, `from_workflow`, `one_of` for a wildcard's choice, `whole_run` for one in a schedule whose files hold for the whole run, notes) and its numbered
-`references`, those that are wired included; and each Asset node. A random seed draws anew for each report and for the run.
+`references`, those that are wired included, with the `model` that takes them, what it `takes` of each kind and `takes_in_all`
+(empty: it reads words only); and each Asset node. A random seed draws anew for each report and for the run.
 
 **The run manifest** has `assets: [{name, id, version, files: [{label, kind, sha256, sent_as}], loras}]` for those that were used and `prompts: [{node, port, text}]` with the texts as
 sent. Its `graph`, and the one in a PNG, keep "@mira" and the table, so Restore Graph brings back a workflow that works. The last use of an asset is written down when

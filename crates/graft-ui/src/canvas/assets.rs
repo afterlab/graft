@@ -31,7 +31,7 @@ fn name_in(doc: &GraphDoc, asset: &Asset) -> String {
     free_name(&asset.name, taken)
 }
 
-fn bind(name: &str, asset: &Asset, version: u32) -> EditOp {
+pub(super) fn bind(name: &str, asset: &Asset, version: u32) -> EditOp {
     EditOp::BindAsset {
         name: name.to_owned(),
         id: asset.id.clone(),

@@ -161,6 +161,8 @@ pub struct CanvasView {
     /// Nodes whose "Advanced" fold is open (view state, not saved in the document).
     pub(super) folds: HashSet<String>,
     /// Validation issues per node for the revision and scope they were computed at.
+    /// What a run would send of the assets, by workflow.
+    pub(super) named: super::name_acts::Reports,
     pub(super) issue_cache: ((u64, graft_graph::Scope), HashMap<String, Vec<Issue>>),
     /// What the engine reported per node (the hover card).
     pub(super) runs: RunLog,
@@ -322,6 +324,7 @@ impl CanvasView {
             curve_channel: Rc::new(RefCell::new(HashMap::new())),
             zoom: Rc::new(Cell::new(1.0)),
             step: Default::default(),
+            folder: Default::default(),
             prompt: Rc::new(super::prompt::Sources::new(engine.clone())),
             numbers: Default::default(),
             variables: Default::default(),
@@ -396,6 +399,7 @@ impl CanvasView {
             large_prompt: None,
             notes: Default::default(),
             folds: HashSet::new(),
+            named: Default::default(),
             issue_cache: (seen_key, issues),
             runs: RunLog::default(),
             activity_cache: None,
@@ -443,6 +447,7 @@ impl CanvasView {
         if let Some(p) = problem {
             view.notice(p);
         }
+        view.follow_names(cx);
         view.refresh_variables(cx);
         if let Some(engine) = view.engine.clone() {
             view.take_renames(&engine, cx);

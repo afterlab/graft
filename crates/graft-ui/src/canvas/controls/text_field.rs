@@ -85,6 +85,14 @@ impl TextField {
         read!(self, cx, s => s.range_to_bounds(&(at..at)).unwrap_or_else(|| s.input_bounds()))
     }
 
+    /// The one of `ranges` that lies at this place of the window.
+    pub fn over(&self, ranges: impl IntoIterator<Item = Range<usize>>, at: Point<Pixels>, cx: &App) -> Option<usize> {
+        read!(self, cx, s => {
+            let (ix, _) = s.index_for_mouse_position(at);
+            ranges.into_iter().position(|r| (r.contains(&ix) || r.end == ix) && s.range_to_bounds(&r).is_some_and(|b| b.contains(&at)))
+        })
+    }
+
     /// One edit: `with` in place of `range`, the cursor behind it.
     pub fn replace(&self, range: Range<usize>, with: String, window: &mut Window, cx: &mut App) {
         change!(self, cx, s => {

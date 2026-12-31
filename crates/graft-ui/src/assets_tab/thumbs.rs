@@ -71,8 +71,19 @@ impl Global for Thumbs {}
 /// The small picture of a file of the asset `id`; none while it is on its way (the view that asked is drawn again then).
 /// Called while drawing.
 pub fn seen(id: &AssetId, file: &AssetFile, window: &Window, cx: &mut App) -> Option<Arc<Seen>> {
+    seen_as(id, &file.sha256, file.kind, window, cx)
+}
+
+/// The same for a file of which only this is known.
+pub fn seen_as(
+    id: &AssetId,
+    sha256: &Sha256,
+    kind: FileKind,
+    window: &Window,
+    cx: &mut App,
+) -> Option<Arc<Seen>> {
     let view = window.current_view();
-    let key = (id.clone(), file.sha256.clone());
+    let key = (id.clone(), sha256.clone());
     let all = cx.default_global::<Thumbs>();
     if let Some(known) = all.known.get(&key) {
         return Some(known.clone());
@@ -80,12 +91,30 @@ pub fn seen(id: &AssetId, file: &AssetFile, window: &Window, cx: &mut App) -> Op
     all.asked.insert(view);
     if !all.reading.contains(&key) {
         all.waiting.retain(|(k, _)| *k != key);
-        all.waiting.push((key, file.kind));
+        all.waiting.push((key, kind));
         let excess = all.waiting.len().saturating_sub(WAITING);
         all.waiting.drain(..excess);
     }
     read_on(cx);
     None
+}
+
+/// The small picture of a file that a workflow names: from the library, or from the copy the workflow brought (in
+/// `folder`).
+pub fn of(
+    id: &AssetId,
+    face: &crate::canvas::names::Face,
+    folder: &Option<PathBuf>,
+    window: &Window,
+    cx: &mut App,
+) -> Option<Small> {
+    if let Some(path) = &face.path
+        && face.kind == FileKind::Picture
+        && let Some(folder) = folder
+    {
+        return Some(Small::Picture(folder.join(path).into()));
+    }
+    seen_as(id, &face.sha256, face.kind, window, cx).map(|s| s.small.clone())
 }
 
 fn read_on(cx: &mut App) {

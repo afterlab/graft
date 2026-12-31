@@ -359,11 +359,18 @@ pub struct InputRow {
     pub picks: Option<Rc<[SharedString]>>,
     /// An "@name" in this text means an asset: the list opens there and names are coloured.
     pub names: bool,
+    /// The chips under it, one for each name in the text.
+    pub named: Option<Rc<super::names::Names>>,
 }
 
 impl InputRow {
+    /// The names in its text that something is wrong with.
+    pub fn wrong_names(&self) -> Vec<SharedString> {
+        self.named.as_ref().map(|n| n.wrong()).unwrap_or_default()
+    }
+
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, needs: None, body: None, empty: false, grown: false, picks: None, names: false }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, needs: None, body: None, empty: false, grown: false, picks: None, names: false, named: None }
     }
 }
 

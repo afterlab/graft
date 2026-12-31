@@ -150,10 +150,15 @@ pub fn control_height(kind: &WidgetKind, value: &Value, node_width: f32) -> f32 
 pub fn input_height(row: &InputRow, node_width: f32) -> f32 {
     match row.widget.as_ref().filter(|_| captioned(row)) {
         Some(kind) => {
-            first_line(row) + control_height(kind, &row.value, node_width) + tk::space(Space::Xs)
+            first_line(row) + control_height(kind, &row.value, node_width) + tk::space(Space::Xs) + names_height(row, node_width)
         }
         None => self::row(),
     }
+}
+
+/// What the names under a text take: they are there while the text has them, so a saved layout does not count on them.
+pub fn names_height(row: &InputRow, node_width: f32) -> f32 {
+    super::names::height(row.named.as_ref().filter(|_| captioned(row)), node_width - 2.0 * tk::space(Space::M))
 }
 
 /// How much taller its text makes an input row.
@@ -234,6 +239,7 @@ fn layout(node: &CanvasNode, media: Option<f32>) -> Slots {
             slots.extra += height;
         } else {
             slots.text += text_growth(&node.inputs[i], node.width);
+            slots.extra += names_height(&node.inputs[i], node.width);
         }
         slots.inputs[i] = Some(Span { top: *y, height });
         *y += height;
