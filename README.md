@@ -74,8 +74,8 @@ Code or Codex you already have. Ask it to install what a workflow needs, and it 
 </p>
 
 <p align="center">
-  <img src="docs/images/canvas.jpg" alt="The window with everything open: the list of workflows on the left, a text-to-image workflow with its result, a paper village at night, in the middle, Outputs on the right, and the Queue with earlier runs and their times below" width="100%">
-  <br><sub><b>Everything in one window:</b> your workflows, what you made, and every run with its time. <a href="docs/window.md">How the window works</a>.</sub>
+  <img src="docs/images/canvas.jpg" alt="The window: the list of workflows on the left, a text-to-image workflow with its result, a paper village at night, in the middle with the Run widget and the minimap, and Outputs on the right" width="100%">
+  <br><sub><b>Everything in one window:</b> your workflows, the one you work on with a map of it, and what you made. <a href="docs/window.md">How the window works</a>.</sub>
 </p>
 
 ## Why try it

@@ -143,9 +143,9 @@ pub struct CanvasView {
     pub(super) settings: CanvasSettings,
     /// The floating Run widget the shell made; the canvas places it in its dock.
     pub(super) run_widget: Option<super::run_dock::RunSlot>,
-    /// A press on the zoom controls box (it drags the minimap group), and the drag that ended ate its click.
-    pub(super) group_press: Option<super::widgets::Press>,
-    pub(super) group_eaten: bool,
+    /// The minimap card, and what it keeps here.
+    pub(super) map_card: Entity<super::map_card::MapCard>,
+    pub(super) map: super::zoom_controls::MapState,
     /// Alt is held during a drag: snapping is bypassed.
     pub(super) snap_bypass: bool,
     /// The open workflows (tabs); the active one is in the fields above.
@@ -210,7 +210,7 @@ pub struct CanvasView {
     /// The media slots of the nodes on screen (previews, compares, loader files).
     pub(super) media_slots: super::media_slots::MediaSlots,
     /// The still layers, bottom first, and the moving parts between them.
-    layers: [Entity<super::layers::Layer>; 3],
+    layers: [Entity<super::layers::Layer>; 4],
     pub(super) live: Entity<super::motion::Moving>,
     /// This frame's layers have what they draw (`layers::begin_frame`).
     pub(super) frame_begun: bool,
@@ -228,7 +228,7 @@ pub struct CanvasView {
     pub(super) visibility: Option<Subscription>,
     /// How often each still layer was drawn.
     #[cfg(test)]
-    pub(super) drawn: [usize; 3],
+    pub(super) drawn: [usize; 4],
     /// Up and Down in number fields.
     _number_keys: Subscription,
 }
@@ -337,7 +337,6 @@ impl CanvasView {
             bounds: Rc::new(Cell::new(None)),
             drawn_wires: Rc::new(RefCell::new(Vec::new())),
             generation: Rc::new(Cell::new(0)),
-            minimap: Rc::new(RefCell::new(None)),
             painted: Default::default(),
         };
         let seen = (editor.revision(), editor.scope().clone());
@@ -367,8 +366,8 @@ impl CanvasView {
             pending_fit,
             auto_fit: None,
             run_widget: None,
-            group_press: None,
-            group_eaten: false,
+            map_card: { let canvas = cx.entity(); cx.new(|cx| super::map_card::MapCard::new(&canvas, cx)) },
+            map: Default::default(),
             raised: Vec::new(),
             probed_focus: None,
             menu: None,
@@ -435,7 +434,7 @@ impl CanvasView {
             covered: false,
             visibility: None,
             #[cfg(test)]
-            drawn: [0; 3],
+            drawn: [0; 4],
             _number_keys: number_keys,
         };
         let uid = view.editor.uid();
@@ -480,15 +479,6 @@ impl CanvasView {
 
     pub(super) fn on_scroll(&mut self, e: &ScrollEvent, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.log(format_args!("scroll {:?}", e.delta));
-        if self.over_minimap(e.position, canvas) {
-            let lines = match e.delta {
-                ScrollDelta::Lines(d) => d.y,
-                ScrollDelta::Pixels(d) => f32::from(d.y) / f32::from(window.line_height()),
-            };
-            self.minimap_zoom(lines, canvas, cx);
-            cx.stop_propagation();
-            return;
-        }
         // The wheel over a text being edited scrolls the text, and nothing at its two ends.
         let text = self.widgets.scrolls(window, cx).or_else(|| self.notes.scrolls(cx));
         if !e.modifiers.secondary(cx) && text.is_some_and(|t| t.contains(&e.position)) {
@@ -501,7 +491,7 @@ impl CanvasView {
                 let lines = f32::from(d.y) / f32::from(window.line_height());
                 self.viewport.zoom_about(e.position, zoom::WHEEL_STEP.powf(lines), canvas);
             }
-            ScrollDelta::Pixels(d) => self.viewport.pan_by(d),
+            ScrollDelta::Pixels(d) => self.pan(d),
         }
         cx.stop_propagation();
         cx.notify();
@@ -725,13 +715,13 @@ impl Render for CanvasView {
             }));
         #[cfg(feature = "dev")]
         let root = self.harness_actions(root, cx);
-        let [back, cards, chrome] = self.layers.clone().map(|layer| layer.cached(StyleRefinement::default().absolute().size_full()));
+        let [back, cards, over, chrome] = self.layers.clone().map(|layer| layer.cached(StyleRefinement::default().absolute().size_full()));
         let root = root.on_key_up(cx.listener(|this, e: &KeyUpEvent, window, cx| {
             if e.keystroke.key == "space" {
                 this.release_space(window, cx);
             }
         }));
-        self.node_actions(root, cx).child(back).child(self.live.clone()).child(cards).child(self.moving_on_cards(cx)).child(chrome).children(self.space_sheet(cx))
+        self.node_actions(root, cx).child(back).child(self.live.clone()).child(cards).child(self.moving_on_cards(cx)).child(over).child(chrome).children(self.space_sheet(cx))
     }
 }
 

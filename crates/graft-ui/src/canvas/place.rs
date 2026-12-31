@@ -86,7 +86,9 @@ impl CanvasView {
         let slot = self.run_widget.as_ref().filter(|_| self.settings.run_widget_shown);
         if let (Some(slot), Some((r, _))) = (slot, self.run_widget_rect(self.run_dock())) {
             let (h, v) = self.run_dock().anchor();
-            let (gap, deck) = (px_space(Space::S), slot.extent.deck.get());
+            // The most its deck takes, whether it is open or not: a run that starts covers no card.
+            let gap = px_space(Space::S);
+            let deck = super::run_dock::deck_room().max(slot.extent.deck.get());
             match (h, v) {
                 (_, 1) => end.y = end.y.min(r.top() - deck - gap),
                 (_, -1) => origin.y = origin.y.max(r.bottom() + deck + gap),
@@ -99,7 +101,7 @@ impl CanvasView {
 
     /// The viewport that shows `content` whole and clear of the Run widget and the minimap group: the canvas beside
     /// the group or above (below) it, whichever shows it larger.
-    fn fit_clear(&self, content: Bounds<f32>, canvas: Bounds<Pixels>) -> Viewport {
+    pub(super) fn fit_clear(&self, content: Bounds<f32>, canvas: Bounds<Pixels>) -> Viewport {
         let whole = self.open_area(canvas);
         let (origin, end) = (whole.origin, whole.bottom_right());
         let areas = match self.group_overlay(canvas) {
@@ -132,25 +134,43 @@ impl CanvasView {
             .unwrap_or_else(|| in_area(whole))
     }
 
-    /// Whether Fit would zoom to the selection, as the menus name it.
+    /// Whether Fit would zoom to the selection, as the menus and the hint name it: not when that is what shows.
     pub fn fits_selection(&self) -> bool {
-        !self.sel.nodes.is_empty()
+        !self.sel.nodes.is_empty() && self.travel.selection_fit != Some(self.viewport)
+    }
+
+    /// The view Fit goes to, and whether it is the selection's; none for an empty workflow.
+    pub(super) fn next_fit(&self, canvas: Bounds<Pixels>) -> Option<(Viewport, bool)> {
+        let selected = {
+            let graph = self.shared.graph.borrow();
+            let nodes = self.sel.nodes.iter().filter(|_| self.fits_selection());
+            nodes.filter_map(|i| graph.nodes.get(*i as usize)).map(geometry::node_bounds).reduce(|a, b| a.union(&b))
+        };
+        let content = selected.or_else(|| self.content_bounds())?;
+        Some((self.fit_clear(content, canvas), selected.is_some()))
     }
 
     /// Fit the selected nodes, or the whole graph when none is selected or the selection is what it shows.
     pub(super) fn fit(&mut self, cx: &mut Context<Self>) {
-        let selected = {
-            let graph = self.shared.graph.borrow();
-            self.sel.nodes.iter().filter_map(|i| graph.nodes.get(*i as usize)).map(geometry::node_bounds).reduce(|a, b| a.union(&b))
-        };
-        let Some(b) = self.shared.bounds.get() else { return };
-        let selected = selected.filter(|_| self.travel.selection_fit != Some(self.viewport));
-        if let Some(content) = selected.or_else(|| self.content_bounds()) {
-            self.viewport = self.fit_clear(content, b);
-            self.auto_fit = (selected.is_none()).then_some(self.viewport);
-            self.travel.selection_fit = selected.map(|_| self.viewport);
-            cx.notify();
-        }
+        let Some((to, selection)) = self.shared.bounds.get().and_then(|b| self.next_fit(b)) else { return };
+        self.viewport = to;
+        self.auto_fit = (!selection).then_some(to);
+        self.travel.selection_fit = selection.then_some(to);
+        cx.notify();
+    }
+
+    /// Fit the whole graph whatever is selected.
+    pub(super) fn fit_everything(&mut self, cx: &mut Context<Self>) {
+        let Some((canvas, content)) = self.shared.bounds.get().zip(self.content_bounds()) else { return };
+        let to = self.fit_clear(content, canvas);
+        self.auto_fit = Some(to);
+        self.travel.selection_fit = None;
+        self.jump(to, cx);
+    }
+
+    /// A widget moved, came or went: a view nobody moved since it was fitted is fitted around it.
+    pub(super) fn refit(&mut self) {
+        self.pending_fit |= self.auto_fit == Some(self.viewport);
     }
 
     /// Each frame: the canvas changed size by `shift` (graph units) last frame, or a workflow just opened.

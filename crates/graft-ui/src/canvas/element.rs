@@ -15,7 +15,6 @@ use super::decor::{self, Decor};
 use super::geometry;
 use super::index::GridIndex;
 use super::layers::Scene;
-use super::minimap::MinimapCache;
 use super::model::{CanvasGraph, Socket};
 use super::paint;
 use super::rem_zoom::RemZoom;
@@ -37,9 +36,8 @@ pub struct Shared {
     /// Wires drawn last frame (hover hit-testing looks only at these).
     pub drawn_wires: Rc<RefCell<Vec<u32>>>,
     /// Bumped whenever the view-model's geometry changes (projection, drag step): the minimap
-    /// rebuilds its blocks only then.
+    /// is made anew only then, or when a node's state changes.
     pub generation: Rc<Cell<u64>>,
-    pub minimap: Rc<RefCell<Option<MinimapCache>>>,
     pub painted: Rc<RefCell<Painted>>,
 }
 

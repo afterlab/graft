@@ -17,6 +17,12 @@ impl Default for Viewport {
 }
 
 impl Viewport {
+    /// The same view as far as anybody can see.
+    pub fn near(&self, other: &Self) -> bool {
+        let off = |a: f32, b: f32| (a - b).abs() * self.zoom < 1.0;
+        (self.zoom / other.zoom - 1.0).abs() < 1e-3 && off(self.center.x, other.center.x) && off(self.center.y, other.center.y)
+    }
+
     pub fn to_screen(&self, p: Point<f32>, canvas: Bounds<Pixels>) -> Point<Pixels> {
         let c = canvas.center();
         point(c.x + px((p.x - self.center.x) * self.zoom), c.y + px((p.y - self.center.y) * self.zoom))

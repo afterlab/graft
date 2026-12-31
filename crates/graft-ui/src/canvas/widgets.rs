@@ -1,74 +1,50 @@
-//! The canvas widgets' shared placement: the minimap group (the minimap with its controls box on the outer side,
-//! one of the four corners) and the press-and-drag both draggable widgets use. Pure geometry, so the rules are
+//! The canvas widgets' shared placement: the minimap card (the map with its bar on the outer side, in one of the four
+//! corners) and the press-and-drag both draggable widgets use. Pure geometry, so the rules are
 //! tested without a window.
 
 use gpui_kit::*;
-use graft_tokens::{Size, Space, canvas::run_pill as pill};
+use graft_tokens::canvas::{minimap as mm, run_pill as pill};
+use graft_tokens::{ColorRole, Radius};
 
 use super::run_dock::RunDock;
-use crate::theme::{px_size, px_space, scaled};
+use crate::theme::{self, scaled};
 
-/// Where the minimap group's parts sit in a canvas (window coordinates).
+/// Where the parts of the minimap card sit in a canvas (window coordinates).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Group {
     pub minimap: Option<Bounds<Pixels>>,
     pub controls: Option<Bounds<Pixels>>,
-    /// Both together.
+    /// The card.
     pub bounds: Bounds<Pixels>,
 }
 
-/// The group in `corner`: the controls box as wide as the minimap and as high as the Run widget, on the outer side
-/// (below the minimap in the bottom corners, above it in the top corners). Alone, either part sits at the edge.
-pub fn group(
-    canvas: Bounds<Pixels>,
-    corner: RunDock,
-    minimap: bool,
-    controls: bool,
-) -> Option<Group> {
-    if !minimap && !controls {
+/// The bar with its line to the map and the card's own lines (design px): what the card is higher than its map.
+pub fn bar_height() -> f32 {
+    pill::ROW + 3.0 * pill::HAIRLINE
+}
+
+/// The card in `corner`: the map (`map`: its card's width and its height, design px) and the bar, as high as the Run
+/// row, on the outer side: under the map in the bottom corners, over it in the top corners. The bar alone, or the map
+/// alone, is a card too.
+pub fn group(canvas: Bounds<Pixels>, corner: RunDock, map: Option<[f32; 2]>, controls: bool) -> Option<Group> {
+    if map.is_none() && !controls {
         return None;
     }
-    let (w, map_h, ctl_h) = (
-        px_size(Size::MinimapWidth),
-        px_size(Size::MinimapHeight),
-        scaled(pill::THICKNESS),
-    );
-    let (m, gap) = (px_space(Space::M), px_space(Space::S));
+    let line = scaled(pill::HAIRLINE);
+    let inset = scaled(pill::INSET);
     let (right, bottom) = (corner.anchor().0 > 0, corner.anchor().1 > 0);
-    let x = if right {
-        canvas.right() - m - w
-    } else {
-        canvas.left() + m
-    };
-    let zero = Pixels::ZERO;
-    let total = (if minimap { map_h } else { zero })
-        + (if minimap && controls { gap } else { zero })
-        + (if controls { ctl_h } else { zero });
-    let mut y = if bottom {
-        canvas.bottom() - m - total
-    } else {
-        canvas.top() + m
-    };
-    let mut take = |h: Pixels| {
-        let r = Bounds::new(point(x, y), size(w, h));
-        y += h + gap;
-        r
-    };
-    let (minimap, controls) = if bottom {
-        let map = minimap.then(|| take(map_h));
-        (map, controls.then(|| take(ctl_h)))
-    } else {
-        let ctl = controls.then(|| take(ctl_h));
-        (minimap.then(|| take(map_h)), ctl)
-    };
-    let all = [minimap, controls]
-        .into_iter()
-        .flatten()
-        .reduce(|a, b| a.union(&b))?;
+    let (w, map_h) = map.map_or((scaled(mm::SIZE[0]), Pixels::ZERO), |[w, h]| (scaled(w), scaled(h)));
+    let bar_h = if controls { scaled(pill::ROW) } else { Pixels::ZERO };
+    let between = if map.is_some() && controls { line } else { Pixels::ZERO };
+    let h = map_h + between + bar_h + line * 2.0;
+    let x = if right { canvas.right() - inset - w } else { canvas.left() + inset };
+    let y = if bottom { canvas.bottom() - inset - h } else { canvas.top() + inset };
+    let part = |top: Pixels, h: Pixels| Bounds::new(point(x + line, y + line + top), size(w - line * 2.0, h));
+    let (map_top, bar_top) = if bottom { (Pixels::ZERO, map_h + between) } else { (bar_h + between, Pixels::ZERO) };
     Some(Group {
-        minimap,
-        controls,
-        bounds: all,
+        minimap: map.map(|_| part(map_top, map_h)),
+        controls: controls.then(|| part(bar_top, bar_h)),
+        bounds: Bounds::new(point(x, y), size(w, h)),
     })
 }
 
@@ -111,6 +87,25 @@ impl Press {
     }
 }
 
+/// The places a widget can be dropped at while it is dragged, the nearest one lit; `from`: the corner of what draws them.
+pub fn drop_places(places: Vec<(bool, Bounds<Pixels>)>, from: Point<Pixels>) -> impl Iterator<Item = Div> {
+    places.into_iter().map(move |(lit, r)| {
+        let at = r.origin - from;
+        let accent = theme::color(ColorRole::Accent);
+        let edge = if lit { accent } else { theme::color(ColorRole::Border).opacity(pill::TARGET_ALPHA * 2.0) };
+        div()
+            .absolute()
+            .left(at.x)
+            .top(at.y)
+            .w(r.size.width)
+            .h(r.size.height)
+            .rounded(theme::px_radius(Radius::Medium))
+            .border_2()
+            .border_color(edge)
+            .bg(accent.opacity(if lit { pill::TARGET_ALPHA } else { 0.0 }))
+    })
+}
+
 /// While a widget is pressed: follows the pointer anywhere in the window and ends the press on release.
 pub fn tracker<T: 'static>(
     weak: WeakEntity<T>,
@@ -141,7 +136,7 @@ pub fn tracker<T: 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::{Press, RunDock, Space, group, pill, px_space, scaled};
+    use super::{Press, RunDock, group, mm, pill, scaled};
     use gpui_kit::{Bounds, Pixels, point, px, size};
 
     fn canvas() -> Bounds<Pixels> {
@@ -149,79 +144,31 @@ mod tests {
     }
 
     #[test]
-    fn the_controls_sit_on_the_outer_side_of_the_minimap() {
-        for (corner, outer_is_below) in [
-            (RunDock::BottomRight, true),
-            (RunDock::BottomLeft, true),
-            (RunDock::TopRight, false),
-            (RunDock::TopLeft, false),
-        ] {
-            let g = group(canvas(), corner, true, true).unwrap();
-            let (map, ctl) = (g.minimap.unwrap(), g.controls.unwrap());
-            assert_eq!(ctl.size.width, map.size.width, "as wide as the minimap");
-            assert_eq!(
-                ctl.size.height,
-                scaled(pill::THICKNESS),
-                "as high as the Run widget"
-            );
-            assert_eq!(ctl.origin.x, map.origin.x);
-            assert_eq!(ctl.origin.y > map.origin.y, outer_is_below, "{corner:?}");
-            let edge = if outer_is_below {
-                canvas().bottom() - ctl.bottom()
-            } else {
-                ctl.top() - canvas().top()
-            };
-            assert_eq!(
-                edge,
-                px_space(Space::M),
-                "the controls are the part at the canvas edge"
-            );
-            assert!(!map.intersects(&ctl));
+    fn the_bar_is_on_the_outer_side_of_the_map_in_one_card() {
+        for corner in RunDock::CORNERS {
+            let g = group(canvas(), corner, Some(mm::SIZE), true).unwrap();
+            let (map, bar) = (g.minimap.unwrap(), g.controls.unwrap());
+            assert_eq!((map.size.width, map.left()), (bar.size.width, bar.left()));
+            assert_eq!(bar.size.height, scaled(pill::ROW), "as high as the Run row");
+            let (h, v) = corner.anchor();
+            let apart = if v > 0 { bar.top() - map.bottom() } else { map.top() - bar.bottom() };
+            assert_eq!(apart, scaled(pill::HAIRLINE), "{corner:?}");
+            let edge = if v > 0 { canvas().bottom() - g.bounds.bottom() } else { g.bounds.top() - canvas().top() };
+            let side = if h > 0 { canvas().right() - g.bounds.right() } else { g.bounds.left() - canvas().left() };
+            assert_eq!((edge, side), (scaled(pill::INSET), scaled(pill::INSET)), "as far from the edge as the Run widget");
         }
     }
 
     #[test]
-    fn the_group_follows_its_side() {
-        let right = group(canvas(), RunDock::TopRight, true, true)
-            .unwrap()
-            .bounds;
-        let left = group(canvas(), RunDock::TopLeft, true, true)
-            .unwrap()
-            .bounds;
-        assert_eq!(canvas().right() - right.right(), px_space(Space::M));
-        assert_eq!(left.left() - canvas().left(), px_space(Space::M));
-    }
-
-    #[test]
-    fn the_controls_stay_alone_in_their_corner_when_there_is_no_minimap() {
-        let g = group(canvas(), RunDock::BottomRight, false, true).unwrap();
-        assert_eq!(g.minimap, None);
-        let ctl = g.controls.unwrap();
-        assert_eq!(
-            ctl,
-            group(canvas(), RunDock::BottomRight, true, true)
-                .unwrap()
-                .controls
-                .unwrap(),
-            "same place with or without the minimap"
-        );
-        let top = group(canvas(), RunDock::TopLeft, false, true)
-            .unwrap()
-            .controls
-            .unwrap();
-        assert_eq!(
-            top,
-            group(canvas(), RunDock::TopLeft, true, true)
-                .unwrap()
-                .controls
-                .unwrap()
-        );
-        assert!(group(canvas(), RunDock::TopLeft, false, false).is_none());
-        let map = group(canvas(), RunDock::BottomRight, true, false).unwrap();
-        assert_eq!(
-            (map.controls, map.minimap.unwrap().bottom()),
-            (None, canvas().bottom() - px_space(Space::M))
-        );
+    fn the_bar_stays_where_it_is_without_the_map() {
+        for corner in RunDock::CORNERS {
+            let whole = group(canvas(), corner, Some(mm::SIZE), true).unwrap();
+            let bar = group(canvas(), corner, None, true).unwrap();
+            assert_eq!((bar.minimap, bar.controls), (None, whole.controls), "{corner:?}");
+            assert!(group(canvas(), corner, None, false).is_none());
+            let map = group(canvas(), corner, Some(mm::SIZE), false).unwrap();
+            assert_eq!(map.controls, None);
+        }
     }
 
     #[test]

@@ -103,7 +103,7 @@ fn next(stage: &Stage) -> Next {
     stage.view.read_with(stage.cx, |v, _| v.next)
 }
 
-fn drawn(stage: &Stage) -> [usize; 3] {
+fn drawn(stage: &Stage) -> [usize; 4] {
     stage.view.read_with(stage.cx, |v, _| v.drawn)
 }
 

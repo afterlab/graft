@@ -1,6 +1,8 @@
 //! The canvas in layers, so a moving part never redraws what stands still. `CanvasView` itself only stacks them:
 //! the grid, frames and wires (`Back`), what moves under the cards (`motion`), the cards (`Cards`), what moves on
-//! them, and what lies over the canvas (`Chrome`: notes, minimap, menus, widgets). The three still layers are
+//! them, the notes with the minimap card over them (`Over`), and what lies over the canvas (`Chrome`: the Run widget,
+//! cards, menus). The minimap card has a layer below the menus, so a step it shows draws no more than the notes again.
+//! The four still layers are
 //! views of their own that GPUI keeps from frame to frame; each is drawn again when the canvas changes. The
 //! moving parts are drawn every frame while something moves, and nothing else is.
 
@@ -11,7 +13,6 @@ use std::rc::Rc;
 use super::activity::Activity;
 use super::decor::Decor;
 use super::element::{BackElement, CanvasElement};
-use super::minimap;
 use super::model::Socket;
 use super::view::CanvasView;
 use super::viewport::{Lod, Viewport};
@@ -20,6 +21,7 @@ use super::viewport::{Lod, Viewport};
 pub enum Part {
     Back,
     Cards,
+    Over,
     Chrome,
 }
 
@@ -35,8 +37,8 @@ impl Layer {
         cx.new(|cx| Self { canvas: canvas.downgrade(), part, _follow: cx.observe(canvas, |_, _, cx| cx.notify()) })
     }
 
-    pub fn stack(canvas: &Entity<CanvasView>, cx: &mut App) -> [Entity<Self>; 3] {
-        [Part::Back, Part::Cards, Part::Chrome].map(|part| Self::new(part, canvas, cx))
+    pub fn stack(canvas: &Entity<CanvasView>, cx: &mut App) -> [Entity<Self>; 4] {
+        [Part::Back, Part::Cards, Part::Over, Part::Chrome].map(|part| Self::new(part, canvas, cx))
     }
 }
 
@@ -98,6 +100,10 @@ impl CanvasView {
             let canvas = cx.entity_id();
             window.on_next_frame(move |_, cx| cx.notify(canvas));
         }
+        if self.map_changed() {
+            let card = self.map_card.entity_id();
+            window.on_next_frame(move |_, cx| cx.notify(card));
+        }
     }
 
     pub(super) fn stamp_now(&self) -> Stamp {
@@ -113,6 +119,7 @@ impl CanvasView {
         match part {
             Part::Back => self.render_back(cx).into_any_element(),
             Part::Cards => self.render_cards(window, cx).into_any_element(),
+            Part::Over => self.render_over(cx).into_any_element(),
             Part::Chrome => self.render_chrome(window, cx).into_any_element(),
         }
     }
@@ -161,34 +168,29 @@ impl CanvasView {
         }
     }
 
-    fn render_chrome(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let empty = self.is_empty();
+    fn render_over(&mut self, cx: &mut Context<Self>) -> Div {
         let idle = self.palette.is_none() && self.context.is_none();
-        let map = self.shared.bounds.get().and_then(|b| self.minimap_rect(b)).map(|r| {
-            let (shared, viewport) = (self.shared.clone(), self.viewport);
-            let paint = move |bounds: Bounds<Pixels>, (): (), window: &mut Window, _: &mut App| {
-                window.with_content_mask(Some(ContentMask { bounds }), |window| minimap::paint(window, &shared, &viewport, bounds, r));
-            };
-            canvas(|_, _, _| (), paint).absolute().size_full()
-        });
+        let card = self.map_card_slot().filter(|_| !self.map_peeks());
+        div().size_full().relative().children(self.notes_elements(cx)).children((self.is_empty() && idle).then(super::empty_state)).children(card)
+    }
+
+    fn render_chrome(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         div()
             .size_full()
             .relative()
-            .children(map)
-            .children(self.notes_elements(cx))
-            .children((empty && idle).then(super::empty_state))
+            .children(self.edge_indicator_element(cx))
+            .children(self.run_widget_slot())
+            // Asked for where it has no room: over the Run widget, until a click elsewhere.
+            .children(self.map_card_slot().filter(|_| self.map_peeks()))
             .children(self.tabs_element(cx))
             .children(self.history_element(cx))
             .children(self.recovered_element(cx))
             .children(self.notice_element())
+            .children(self.hover_card_element(cx))
             .children(self.menu_element())
             .children(self.large_prompt_element(window, cx))
             .children(self.palette_element(cx))
             .children(self.context_element(cx))
-            .children(self.hover_card_element(cx))
-            .children(self.edge_indicator_element(cx))
-            .children(self.zoom_controls_element(cx))
-            .children(self.run_widget_slot())
             .children(self.rename_element(cx))
             .children(self.question_element(cx))
             .children(self.control_element(cx))

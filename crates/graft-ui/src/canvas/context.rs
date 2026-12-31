@@ -368,17 +368,22 @@ impl CanvasView {
         items
     }
 
-    /// The zoom controls' menu above the percentage: zoom steps, 100 %, Fit, Snap to Grid and the minimap.
-    pub(super) fn open_zoom_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    /// The menu of the zoom percentage: zoom steps, 100 %, Fit, Snap to Grid and the minimap. It stands beyond the
+    /// minimap `card` in the `corner` it is in and covers nothing of it.
+    pub(super) fn open_zoom_menu(&mut self, card: Bounds<Pixels>, corner: (i8, i8), window: &mut Window, cx: &mut Context<Self>) {
         use Command as C;
         self.close_palette(window, cx);
         self.close_menu(window, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        let win = window.viewport_size();
+        let (win, at) = (window.viewport_size(), card.origin);
         let mut menu = ContextMenu { stack: Stack::new(at, focus, win), tree: CatTree { cats: vec![Default::default()] }, paste: false };
         let items = vec![C::ZoomIn, C::ZoomOut, C::ZoomReset, C::FitView, C::Separator, C::Snap, C::Minimap];
-        let root = self.layout_level(items, at, None, true, win, &menu.tree);
+        let mut root = self.layout_level(items, at, None, true, win, &menu.tree);
+        let gap = crate::theme::px_space(graft_tokens::Space::Xs);
+        root.origin.x = if corner.0 > 0 { card.right() - root.size.width } else { card.left() };
+        let beyond = if corner.1 > 0 { card.top() - gap - root.size.height } else { card.bottom() + gap };
+        root.origin.y = beyond.min(win.height - root.size.height).max(Pixels::ZERO);
         menu.levels.push(root);
         self.context = Some(menu);
         cx.notify();
@@ -836,7 +841,7 @@ impl CanvasView {
         match () {
             _ if is(&a::ToggleSnap) => Some(self.settings.snap_to_grid),
             _ if is(&a::ToggleGrid) => Some(self.settings.show_grid),
-            _ if is(&a::ToggleMinimap) => Some(self.minimap_enabled()),
+            _ if is(&a::ToggleMinimap) => Some(self.map_shown()),
             _ if is(&a::ToggleRunWidget) => Some(self.run_widget_shown()),
             _ if is(&a::ToggleZoomControls) => Some(self.controls_shown()),
             _ if action.as_any().downcast_ref::<a::SetMinimapPlace>().is_some() => action.as_any().downcast_ref::<a::SetMinimapPlace>().map(|p| p.place == self.settings.minimap_place),
@@ -853,7 +858,7 @@ impl CanvasView {
             Command::Colour(label) => Mark::Swatch(label),
             Command::FrameColour(_, n) => Mark::Swatch(Some(n)),
             Command::WireStyle(w) => Mark::Check(w == self.settings.wire_style),
-            Command::Minimap => Mark::Check(self.settings.minimap),
+            Command::Minimap => Mark::Check(self.map_shown()),
             Command::Snap => Mark::Check(self.settings.snap_to_grid),
             _ => Mark::None,
         }

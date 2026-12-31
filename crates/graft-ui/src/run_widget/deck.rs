@@ -24,6 +24,15 @@ fn bar_height() -> f32 {
 }
 
 impl Deck {
+    /// The plain words of the second line, as one text.
+    pub(super) fn plain_line(&self) -> String {
+        let words = self.line.iter().filter_map(|p| match p {
+            Piece::Plain(text) => Some(text.as_ref()),
+            _ => None,
+        });
+        words.collect::<Vec<&str>>().join(DOT)
+    }
+
     /// Its height with the line or the bar between it and the Run row.
     pub fn height(&self) -> f32 {
         let words = match self.line.is_empty() {
@@ -275,6 +284,13 @@ impl RunWidget {
             .flex()
             .type_role(TypeRole::UiSmall)
             .text_color(theme::color(ColorRole::Muted));
+        if !(deck.words.is_empty() || deck.plain_line().is_empty()) {
+            line = line
+                .debug_selector(|| "run-widget-line".to_owned())
+                .on_hover(
+                    cx.listener(|this, over: &bool, _, cx| this.hover(Hint::Line, *over, cx)),
+                );
+        }
         if let Some(act) = deck.line_act {
             line = line
                 .cursor_pointer()
