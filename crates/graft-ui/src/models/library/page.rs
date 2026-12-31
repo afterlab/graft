@@ -296,7 +296,9 @@ impl LibraryView {
         let size = size_label(version.download_bytes);
         let label = match press {
             Some(try_it::Press::Open) => "Open".to_owned(),
-            Some(try_it::Press::Try) => format!("Try it ({size} to download)"),
+            Some(try_it::Press::Try) => {
+                format!("Try it ({})", words::to_download(version.download_bytes))
+            }
             _ => format!("Download ({size})"),
         };
         let line = match (press, &named) {
@@ -304,7 +306,18 @@ impl LibraryView {
                 format!("Everything is here. Opens “{name}”, ready to run.")
             }
             (Some(try_it::Press::Try), Some(name)) => {
-                format!("Downloads what is missing, then opens “{name}”.")
+                // Its size is no part of the model's: a run of any model needs it once.
+                let python = self
+                    .bridge
+                    .read(cx)
+                    .engine()
+                    .is_some_and(|e| e.needs_env_setup());
+                let python = if python {
+                    " and, this once, Python for Graft"
+                } else {
+                    ""
+                };
+                format!("Downloads what is missing{python}, then opens “{name}”.")
             }
             (None, _) => "Installed. No template uses it: choose it in a loader.".to_owned(),
             _ => "No template uses it yet: choose it in a loader when it is here.".to_owned(),

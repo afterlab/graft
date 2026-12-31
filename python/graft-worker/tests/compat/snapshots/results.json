@@ -12,6 +12,8 @@
       "graft vars list --json": "list<VariableInfo>",
       "graft env status --json": "EnvStatus",
       "graft env plan --json": "EnvPlan",
+      "graft assets list --json": "AssetList",
+      "graft assets show --json": "AssetShown",
       "graft storage status --json": "StorageState",
       "graft plugin list --json": "list<PluginInfo>",
       "graft plugin versions --json": "PluginVersions",
@@ -59,6 +61,18 @@
           "rename_file": {
             "from": {"type": "string", "required": true},
             "to": {"type": "string", "required": true}
+          },
+          "asset_change": {
+            "action": {"type": "AssetAction", "required": true},
+            "name": {"type": "string", "required": true},
+            "asset": {"type": "string", "required": true},
+            "files": {"type": "list<string>"}
+          },
+          "asset_read": {
+            "agent": {"type": "string", "required": true},
+            "goes_to": {"type": "string | null"},
+            "name": {"type": "string | null"},
+            "files": {"type": "list<string>"}
           }
         }
       },
@@ -75,6 +89,143 @@
         "fields": {
           "input": {"type": "string", "required": true},
           "archs": {"type": "map<string>", "required": true}
+        }
+      },
+      "Asset": {
+        "fields": {
+          "format": {"type": "string", "required": true},
+          "version": {"type": "integer", "required": true, "min": 0},
+          "id": {"type": "string", "required": true},
+          "rev": {"type": "integer", "required": true, "min": 0},
+          "name": {"type": "string", "required": true},
+          "kind": {"type": "AssetKind", "required": true},
+          "tags": {"type": "list<string>"},
+          "made": {"type": "string", "required": true},
+          "changed": {"type": "string", "required": true},
+          "used": {"type": "string | null"},
+          "current": {"type": "integer", "required": true, "min": 0},
+          "last": {"type": "integer", "required": true, "min": 0, "default": 0},
+          "alt": {"type": "map<string>"},
+          "versions": {"type": "list<AssetVersion>", "required": true}
+        }
+      },
+      "AssetAction": {"values": ["delete", "remove_files", "replace_files"]},
+      "AssetBinding": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "version": {"type": "integer", "required": true, "min": 0},
+          "kind": {"type": "AssetKind", "required": true},
+          "files": {"type": "list<BoundFile>", "required": true},
+          "called": {"type": "string | null"},
+          "description": {"type": "string | null"},
+          "loras": {"type": "list<AssetLora>"}
+        }
+      },
+      "AssetCounts": {
+        "fields": {
+          "all": {"type": "integer", "required": true, "min": 0},
+          "kinds": {
+            "type": "{character?: integer, object?: integer, other?: integer, picture?: integer, place?: integer, sound?: integer, style?: integer, text?: integer, video?: integer}",
+            "required": true
+          },
+          "tags": {"type": "map<integer>", "required": true},
+          "deleted": {"type": "integer", "required": true, "min": 0},
+          "bytes": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "AssetFile": {
+        "fields": {
+          "label": {"type": "string", "required": true},
+          "kind": {"type": "FileKind", "required": true},
+          "sha256": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "mime": {"type": "string", "required": true},
+          "name": {"type": "string", "required": true},
+          "width": {"type": "integer | null", "min": 0},
+          "height": {"type": "integer | null", "min": 0},
+          "seconds": {"type": "number | null"},
+          "has_sound": {"type": "boolean | null"},
+          "said": {"type": "string | null"},
+          "link": {"type": "AssetLink | null"}
+        }
+      },
+      "AssetFileState": {
+        "fields": {
+          "label": {"type": "string", "required": true},
+          "sha256": {"type": "string", "required": true},
+          "state": {"type": "FileState", "required": true}
+        }
+      },
+      "AssetKind": {"values": ["character", "place", "object", "style", "picture", "video", "sound", "text", "other"]},
+      "AssetLink": {
+        "fields": {
+          "path": {"type": "string", "required": true},
+          "size": {"type": "integer", "required": true, "min": 0},
+          "mtime": {"type": "string", "required": true}
+        }
+      },
+      "AssetList": {
+        "fields": {
+          "assets": {"type": "list<AssetSummary>", "required": true},
+          "total": {"type": "integer", "required": true, "min": 0},
+          "counts": {"type": "AssetCounts", "required": true},
+          "damaged": {"type": "list<DamagedAsset>"}
+        }
+      },
+      "AssetLora": {
+        "fields": {
+          "sha256": {"type": "string", "required": true},
+          "name": {"type": "string", "required": true},
+          "family": {"type": "string", "required": true},
+          "strength": {"type": "number", "required": true, "default": 1.0},
+          "words": {"type": "string"},
+          "source": {"type": "string | null"}
+        }
+      },
+      "AssetShown": {
+        "fields": {
+          "asset": {"type": "Asset", "required": true},
+          "files": {"type": "list<AssetFileState>", "required": true},
+          "used_by": {"type": "list<AssetUse>", "required": true}
+        }
+      },
+      "AssetSummary": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "rev": {"type": "integer", "required": true, "min": 0},
+          "name": {"type": "string", "required": true},
+          "kind": {"type": "AssetKind", "required": true},
+          "tags": {"type": "list<string>", "required": true},
+          "made": {"type": "string", "required": true},
+          "changed": {"type": "string", "required": true},
+          "used": {"type": "string | null", "required": true},
+          "deleted": {"type": "string | null"},
+          "current": {"type": "integer", "required": true, "min": 0},
+          "versions": {"type": "integer", "required": true, "min": 0},
+          "called": {"type": "string", "required": true},
+          "description": {"type": "string", "required": true},
+          "files": {"type": "list<AssetFile>", "required": true},
+          "loras": {"type": "list<AssetLora>"}
+        }
+      },
+      "AssetUse": {
+        "fields": {
+          "title": {"type": "string", "required": true},
+          "path": {"type": "string | null"},
+          "doc": {"type": "string | null"},
+          "name": {"type": "string", "required": true},
+          "version": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "AssetVersion": {
+        "fields": {
+          "n": {"type": "integer", "required": true, "min": 0},
+          "made": {"type": "string", "required": true},
+          "called": {"type": "string"},
+          "description": {"type": "string"},
+          "files": {"type": "list<AssetFile>", "required": true},
+          "loras": {"type": "list<AssetLora>"},
+          "made_by": {"type": "string | null"}
         }
       },
       "Bank": {
@@ -100,6 +251,14 @@
           "from_input_or_model_file": {
             "from_input_or_model_file": {"type": "{input: string, file: string}", "required": true}
           }
+        }
+      },
+      "BoundFile": {
+        "fields": {
+          "label": {"type": "string", "required": true},
+          "kind": {"type": "FileKind", "required": true},
+          "sha256": {"type": "string", "required": true},
+          "path": {"type": "string | null"}
         }
       },
       "CachePolicy": {"values": ["memory", "disk", "none", "passthrough"]},
@@ -129,6 +288,12 @@
         }
       },
       "CurveChannels": {"values": ["master", "rgb"]},
+      "DamagedAsset": {
+        "fields": {
+          "file": {"type": "string", "required": true},
+          "message": {"type": "string", "required": true}
+        }
+      },
       "DeclaredFile": {
         "fields": {
           "path": {"type": "string", "required": true},
@@ -437,6 +602,15 @@
             "name": {"type": "string", "required": true},
             "bank": {"type": "Bank | null", "required": true}
           },
+          "bind_asset": {
+            "name": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "version": {"type": "integer", "required": true, "min": 0},
+            "asset": {"type": "AssetBinding | null"}
+          },
+          "unbind_asset": {
+            "name": {"type": "string", "required": true}
+          },
           "restore": {
             "scopes": {"type": "list<ScopeSnapshot>", "required": true},
             "interface": {"type": "Interface | null", "required": true}
@@ -464,6 +638,9 @@
           "outputs_marked": {
             "paths": {"type": "list<string>", "required": true},
             "mark": {"type": "OutputMark | null", "required": true}
+          },
+          "assets_changed": {
+            "ids": {"type": "list<string>", "required": true}
           },
           "preparation": {
             "preparation": {"type": "Preparation", "required": true}
@@ -530,6 +707,7 @@
         }
       },
       "FileFormat": {"values": ["safetensors", "gguf", "cube", "other", "pickle", "onnx", "folder"]},
+      "FileKind": {"values": ["picture", "video", "sound", "text", "other"]},
       "FilePlan": {
         "fields": {
           "path": {"type": "string", "required": true},
@@ -537,6 +715,19 @@
           "sha256": {"type": "string", "required": true},
           "done": {"type": "boolean", "required": true},
           "partial": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "FileState": {
+        "variants": {
+          "ready": {
+            "path": {"type": "string", "required": true}
+          },
+          "gone": {
+            "path": {"type": "string", "required": true}
+          },
+          "changed": {
+            "path": {"type": "string", "required": true}
+          }
         }
       },
       "FolderSummary": {
@@ -553,7 +744,8 @@
           "nodes": {"type": "map<Node>", "required": true},
           "layout": {"type": "ScopeLayout", "required": true, "default": {}},
           "subgraphs": {"type": "map<Subgraph>", "required": true, "default": {}},
-          "subgraph_layouts": {"type": "map<ScopeLayout>", "required": true, "default": {}}
+          "subgraph_layouts": {"type": "map<ScopeLayout>", "required": true, "default": {}},
+          "assets": {"type": "map<AssetBinding>"}
         }
       },
       "Frame": {
@@ -819,7 +1011,10 @@
           "view": {"type": "NodeView | null"},
           "category_labels": {"type": "map<string>"},
           "keywords": {"type": "list<string>"},
-          "aliases": {"type": "list<string>"}
+          "aliases": {"type": "list<string>"},
+          "references": {"type": "ReferenceSpec | null"},
+          "text_through": {"type": "map<string>"},
+          "names_in": {"type": "list<string> | null"}
         }
       },
       "NodeSummary": {
@@ -1063,6 +1258,39 @@
         }
       },
       "RefKind": {"values": ["tag", "branch"]},
+      "ReferenceShape": {"values": ["none", "slots", "list", "link", "after", "spoken"]},
+      "ReferenceSize": {
+        "fields": {
+          "node": {"type": "string", "required": true},
+          "input": {"type": "string", "required": true},
+          "output": {"type": "string", "required": true},
+          "set": {"type": "object"},
+          "set_several": {"type": "object"}
+        }
+      },
+      "ReferenceSpec": {
+        "fields": {
+          "shape": {"type": "ReferenceShape", "required": true},
+          "picture": {"type": "list<string>"},
+          "video": {"type": "list<string>"},
+          "sound": {"type": "list<string>"},
+          "input": {"type": "string | null"},
+          "node": {"type": "string | null"},
+          "asset": {"type": "string | null"},
+          "latent": {"type": "string | null"},
+          "vae": {"type": "string | null"},
+          "target": {"type": "string | null"},
+          "size": {"type": "ReferenceSize | null"},
+          "most": {"type": "{other?: integer, picture?: integer, sound?: integer, text?: integer, video?: integer}"},
+          "all": {"type": "integer | null", "min": 0},
+          "sound_needs_picture": {"type": "boolean"},
+          "video_sound": {"type": "string | null"},
+          "words": {"type": "{other?: string, picture?: string, sound?: string, text?: string, video?: string}"},
+          "subject": {"type": "string | null"},
+          "pairs": {"type": "boolean"},
+          "instead": {"type": "string | null"}
+        }
+      },
       "ReloadReport": {
         "fields": {
           "changes": {"type": "list<PluginChange>", "required": true},
@@ -1399,6 +1627,7 @@
       "close_document": "Closed",
       "describe_node": "NodeDescription",
       "download_models": "ModelDownloadReport",
+      "edit_asset": "string",
       "edit_graph": "Edited",
       "error": "CoreError",
       "export_workflow": "BundleReport",
@@ -1406,6 +1635,7 @@
       "get_outputs": "Outputs",
       "install_plugin": "Installed",
       "job_status": "JobAnswer",
+      "list_assets": "string",
       "list_declared_models": "list<DeclaredModelRow>",
       "list_documents": "list<DocInfo>",
       "list_downloads": "list<Preparation>",
@@ -1470,6 +1700,18 @@
           "rename_file": {
             "from": {"type": "string", "required": true},
             "to": {"type": "string", "required": true}
+          },
+          "asset_change": {
+            "action": {"type": "AssetAction", "required": true},
+            "name": {"type": "string", "required": true},
+            "asset": {"type": "string", "required": true},
+            "files": {"type": "list<string>"}
+          },
+          "asset_read": {
+            "agent": {"type": "string", "required": true},
+            "goes_to": {"type": "string | null"},
+            "name": {"type": "string | null"},
+            "files": {"type": "list<string>"}
           }
         }
       },
@@ -1486,6 +1728,71 @@
         "fields": {
           "input": {"type": "string", "required": true},
           "archs": {"type": "map<string>", "required": true}
+        }
+      },
+      "AssetAction": {"values": ["delete", "remove_files", "replace_files"]},
+      "AssetBinding": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "version": {"type": "integer", "required": true, "min": 0},
+          "kind": {"type": "AssetKind", "required": true},
+          "files": {"type": "list<BoundFile>", "required": true},
+          "called": {"type": "string | null"},
+          "description": {"type": "string | null"},
+          "loras": {"type": "list<AssetLora>"}
+        }
+      },
+      "AssetError": {
+        "variants": {
+          "not_found": {
+            "which": {"type": "string", "required": true}
+          },
+          "bad_name": {
+            "name": {"type": "string", "required": true},
+            "problem": {"type": "string", "required": true}
+          },
+          "name_taken": {
+            "name": {"type": "string", "required": true},
+            "free": {"type": "string", "required": true}
+          },
+          "label_taken": {
+            "label": {"type": "string", "required": true}
+          },
+          "outdated": {
+            "name": {"type": "string", "required": true},
+            "rev": {"type": "integer", "required": true, "min": 0}
+          },
+          "no_room": {
+            "needed": {"type": "integer", "required": true, "min": 0}
+          },
+          "damaged": {
+            "file": {"type": "string", "required": true},
+            "message": {"type": "string", "required": true}
+          },
+          "bad_file": {
+            "path": {"type": "string", "required": true},
+            "message": {"type": "string", "required": true}
+          },
+          "bad_bundle": {
+            "message": {"type": "string", "required": true}
+          },
+          "io": {
+            "message": {"type": "string", "required": true}
+          },
+          "refused": {
+            "message": {"type": "string", "required": true}
+          }
+        }
+      },
+      "AssetKind": {"values": ["character", "place", "object", "style", "picture", "video", "sound", "text", "other"]},
+      "AssetLora": {
+        "fields": {
+          "sha256": {"type": "string", "required": true},
+          "name": {"type": "string", "required": true},
+          "family": {"type": "string", "required": true},
+          "strength": {"type": "number", "required": true, "default": 1.0},
+          "words": {"type": "string"},
+          "source": {"type": "string | null"}
         }
       },
       "Bank": {
@@ -1511,6 +1818,14 @@
           "from_input_or_model_file": {
             "from_input_or_model_file": {"type": "{input: string, file: string}", "required": true}
           }
+        }
+      },
+      "BoundFile": {
+        "fields": {
+          "label": {"type": "string", "required": true},
+          "kind": {"type": "FileKind", "required": true},
+          "sha256": {"type": "string", "required": true},
+          "path": {"type": "string | null"}
         }
       },
       "BundleFile": {
@@ -1596,6 +1911,9 @@
           },
           "denied": {
             "reason": {"type": "string", "required": true}
+          },
+          "asset": {
+            "problem": {"type": "AssetError", "required": true}
           },
           "io": {
             "message": {"type": "string", "required": true}
@@ -1939,6 +2257,15 @@
             "name": {"type": "string", "required": true},
             "bank": {"type": "Bank | null", "required": true}
           },
+          "bind_asset": {
+            "name": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "version": {"type": "integer", "required": true, "min": 0},
+            "asset": {"type": "AssetBinding | null"}
+          },
+          "unbind_asset": {
+            "name": {"type": "string", "required": true}
+          },
           "restore": {
             "scopes": {"type": "list<ScopeSnapshot>", "required": true},
             "interface": {"type": "Interface | null", "required": true}
@@ -1952,7 +2279,8 @@
           "id_map": {"type": "map<string>", "required": true},
           "changes": {"type": "ChangeSet", "required": true},
           "diagnostics": {"type": "list<Diagnostic>", "required": true},
-          "fitting": {"type": "list<Fitting>"}
+          "fitting": {"type": "list<Fitting>"},
+          "assets": {"type": "list<string>"}
         }
       },
       "EffectSpec": {
@@ -1971,6 +2299,7 @@
           "fix": {"type": "Transaction | null"}
         }
       },
+      "FileKind": {"values": ["picture", "video", "sound", "text", "other"]},
       "Fit": {"values": ["fits", "slower", "no_card"]},
       "Fitting": {
         "fields": {
@@ -1991,7 +2320,8 @@
           "nodes": {"type": "map<Node>", "required": true},
           "layout": {"type": "ScopeLayout", "required": true, "default": {}},
           "subgraphs": {"type": "map<Subgraph>", "required": true, "default": {}},
-          "subgraph_layouts": {"type": "map<ScopeLayout>", "required": true, "default": {}}
+          "subgraph_layouts": {"type": "map<ScopeLayout>", "required": true, "default": {}},
+          "assets": {"type": "map<AssetBinding>"}
         }
       },
       "Frame": {
@@ -2039,6 +2369,7 @@
           "subgraphs": {"type": "map<Subgraph>"},
           "interface": {"type": "Interface"},
           "banks": {"type": "map<Bank>"},
+          "assets": {"type": "map<AssetBinding>"},
           "layout": {"type": "Layout"},
           "named_wires": {"type": "list<NamedWire>"},
           "frame_modes": {"type": "list<FrameState>"}
@@ -2372,6 +2703,9 @@
           "category_labels": {"type": "map<string>"},
           "keywords": {"type": "list<string>"},
           "aliases": {"type": "list<string>"},
+          "references": {"type": "ReferenceSpec | null"},
+          "text_through": {"type": "map<string>"},
+          "names_in": {"type": "list<string> | null"},
           "type": {"type": "string", "required": true},
           "add_node": {"type": "any", "required": true},
           "needs": {"type": "object"}
@@ -2833,6 +3167,39 @@
         }
       },
       "RefKind": {"values": ["tag", "branch"]},
+      "ReferenceShape": {"values": ["none", "slots", "list", "link", "after", "spoken"]},
+      "ReferenceSize": {
+        "fields": {
+          "node": {"type": "string", "required": true},
+          "input": {"type": "string", "required": true},
+          "output": {"type": "string", "required": true},
+          "set": {"type": "object"},
+          "set_several": {"type": "object"}
+        }
+      },
+      "ReferenceSpec": {
+        "fields": {
+          "shape": {"type": "ReferenceShape", "required": true},
+          "picture": {"type": "list<string>"},
+          "video": {"type": "list<string>"},
+          "sound": {"type": "list<string>"},
+          "input": {"type": "string | null"},
+          "node": {"type": "string | null"},
+          "asset": {"type": "string | null"},
+          "latent": {"type": "string | null"},
+          "vae": {"type": "string | null"},
+          "target": {"type": "string | null"},
+          "size": {"type": "ReferenceSize | null"},
+          "most": {"type": "{other?: integer, picture?: integer, sound?: integer, text?: integer, video?: integer}"},
+          "all": {"type": "integer | null", "min": 0},
+          "sound_needs_picture": {"type": "boolean"},
+          "video_sound": {"type": "string | null"},
+          "words": {"type": "{other?: string, picture?: string, sound?: string, text?: string, video?: string}"},
+          "subject": {"type": "string | null"},
+          "pairs": {"type": "boolean"},
+          "instead": {"type": "string | null"}
+        }
+      },
       "ReloadReport": {
         "fields": {
           "changes": {"type": "list<PluginChange>", "required": true},
@@ -3035,7 +3402,8 @@
       "Validated": {
         "fields": {
           "ok": {"type": "boolean", "required": true},
-          "diagnostics": {"type": "Diagnostics", "required": true}
+          "diagnostics": {"type": "Diagnostics", "required": true},
+          "assets": {"type": "list<string>"}
         }
       },
       "VariableName": {
@@ -3145,7 +3513,8 @@
           }
         }
       },
-      "WorkerKind": {"values": ["rust", "python", "native", "wsl2", "comfy_compat", "unknown"]}
+      "WorkerKind": {"values": ["rust", "python", "native", "wsl2", "comfy_compat", "unknown"]},
+      "string": {"type": "string"}
     }
   }
 }
