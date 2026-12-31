@@ -2,10 +2,11 @@
 //! of 0.1.x: fields are added, never taken away. `tests/agent.rs` compares them with real answers.
 
 use graft_core::{
-    ApprovalKind, CoreError, DeclaredModelInfo, DocId, DocInfo, Fit, JobId, JobSnapshot, JobStatus,
-    ModelCardInfo, ModelDownloadReport, ModelEntry, NodeSummary, OutputKind, OutputRecord,
-    PluginCapabilities, PluginCheck, PluginGcReport, PluginInfo, PluginVersions, Preparation,
-    PreparePlan, ReloadReport, ResolvedPlugin, SyncReport, VariableName,
+    ApprovalKind, CoreError, DeclaredModelInfo, DocId, DocInfo, Fit, InstalledModels, JobId,
+    JobSnapshot, JobStatus, ModelCardInfo, ModelDownloadReport, ModelEntry, NodeSummary,
+    OutputKind, OutputRecord, PluginCapabilities, PluginCheck, PluginGcReport, PluginInfo,
+    PluginVersions, Preparation, PreparePlan, ReloadReport, ResolvedPlugin, SyncReport,
+    TrashReport, VariableName,
     graph::{ChangeSet, Diagnostic, Diagnostics, Fitting, GraphDoc, Revision, Selection},
     templates::Template,
     types::{ArchId, LicenseInfo, ModelKind, NodeSpec, Sha256},
@@ -416,6 +417,103 @@ impl ModelCardRow {
     }
 }
 
+/// A model file on this PC.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct InstalledRow {
+    /// As in `list_models`.
+    pub name: String,
+    pub title: String,
+    pub kind: String,
+    pub size: u64,
+    /// The cards of the library it is a part of here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cards: Vec<String>,
+    /// Days since a run used it; none: not since `recorded_days` ago.
+    pub unused_days: Option<u64>,
+    /// The titles of the workflows that use it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub used_by: Vec<String>,
+    /// An open workflow or a run that goes or waits uses it.
+    pub in_use: bool,
+    /// Why it cannot go to the trash.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<&'static str>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct InTrash {
+    /// For `restore`.
+    pub id: String,
+    pub title: String,
+    pub size: u64,
+}
+
+/// `installed_models`.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct InstalledAnswer {
+    pub files: Vec<InstalledRow>,
+    /// The names of files with the same content.
+    pub copies: Vec<Vec<String>>,
+    /// Files whose content is not known yet: more copies may be found.
+    pub not_compared: usize,
+    pub size: u64,
+    pub free: Option<u64>,
+    /// For how long Graft has kept the times of use.
+    pub recorded_days: u64,
+    pub in_trash: Vec<InTrash>,
+    /// What this call moved, and what stayed and why.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report: Option<TrashReport>,
+}
+
+impl InstalledAnswer {
+    pub fn new(all: InstalledModels, unused: Option<u32>, report: Option<TrashReport>) -> Self {
+        const DAY: u64 = 86_400_000;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let now = now.map_or(0, |d| d.as_millis() as u64);
+        let shown = |at: &usize| {
+            unused.is_none_or(|days| {
+                let before = now.saturating_sub(u64::from(days) * DAY);
+                all.unused_since(&[*at], before)
+            })
+        };
+        let row = |at: usize| {
+            let f = &all.files[at];
+            let cards = all.models.iter().filter(|m| m.files().any(|o| o == at));
+            InstalledRow {
+                name: f.name.clone(),
+                title: f.title.clone(),
+                kind: f.kind.clone(),
+                size: f.bytes,
+                cards: cards.map(|m| m.card.clone()).collect(),
+                unused_days: f.last_used_ms.map(|at| now.saturating_sub(at) / DAY),
+                used_by: f.used_by.iter().map(|u| u.title.clone()).collect(),
+                in_use: f.in_run || f.used_by.iter().any(|u| u.doc.is_some()),
+                kept: f.kept.map(|k| k.why()),
+            }
+        };
+        let same = all.same.iter().map(|s| &s.files);
+        Self {
+            files: (0..all.files.len()).filter(shown).map(row).collect(),
+            copies: same
+                .map(|s| s.iter().map(|at| all.files[*at].name.clone()).collect())
+                .collect(),
+            not_compared: all.hashing.files_left,
+            size: all.bytes,
+            free: all.free_bytes,
+            recorded_days: now.saturating_sub(all.since_ms) / DAY,
+            in_trash: (all.trash.into_iter())
+                .map(|t| InTrash {
+                    id: t.id,
+                    title: t.title,
+                    size: t.bytes,
+                })
+                .collect(),
+            report,
+        }
+    }
+}
+
 /// `prepare_workflow`: what is missing, or how far the work is.
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Prepared {
@@ -514,6 +612,7 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("list_variables", schema::<Vec<VariableName>>()),
         ("list_declared_models", schema::<Vec<DeclaredModelRow>>()),
         ("list_model_cards", schema::<Vec<ModelCardRow>>()),
+        ("installed_models", schema::<InstalledAnswer>()),
         ("download_models", schema::<ModelDownloadReport>()),
         ("prepare_workflow", schema::<Prepared>()),
         ("list_downloads", schema::<Vec<Preparation>>()),

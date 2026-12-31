@@ -4,6 +4,8 @@
 mod alone;
 #[path = "cards_tests.rs"]
 mod cards;
+#[path = "shelf_tests.rs"]
+mod shelf;
 
 use super::*;
 use crate::{

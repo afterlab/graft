@@ -188,6 +188,13 @@ pub(crate) enum ApiCall {
     },
     ListDeclaredModels,
     ListModelCards,
+    InstalledModels,
+    TrashModels {
+        req: graft_core::TrashModels,
+    },
+    RestoreModels {
+        id: String,
+    },
     DownloadModels {
         req: graft_core::ModelDownloadRequest,
     },
@@ -282,6 +289,9 @@ impl ApiCall {
             Self::RemovePlugin { .. } => "remove_plugin",
             Self::ListDeclaredModels => "list_declared_models",
             Self::ListModelCards => "list_model_cards",
+            Self::InstalledModels => "installed_models",
+            Self::TrashModels { .. } => "trash_models",
+            Self::RestoreModels { .. } => "restore_models",
             Self::DownloadModels { .. } => "download_models",
             Self::CancelModelDownload { .. } => "cancel_model_download",
             Self::PreparePlan { .. } => "prepare_plan",
@@ -366,6 +376,9 @@ pub(crate) async fn call_engine(
         ApiCall::RemovePlugin { name } => value(engine.remove_plugin(name).await?),
         ApiCall::ListDeclaredModels => value(engine.list_declared_models().await?),
         ApiCall::ListModelCards => value(engine.list_model_cards().await?),
+        ApiCall::InstalledModels => value(engine.installed_models().await?),
+        ApiCall::TrashModels { req } => value(engine.trash_models(req).await?),
+        ApiCall::RestoreModels { id } => value(engine.restore_models(id).await?),
         ApiCall::DownloadModels { req } => value(engine.download_models(req).await?),
         ApiCall::CancelModelDownload { plugin, model } => {
             value(engine.cancel_model_download(plugin, model).await?)

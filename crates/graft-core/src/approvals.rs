@@ -83,6 +83,12 @@ pub enum ApprovalKind {
         from: String,
         to: String,
     },
+    /// An agent moves model files to the system's trash (`trash_models`). Always a question, unless the person lets
+    /// agents do everything.
+    TrashModels {
+        title: String,
+        bytes: u64,
+    },
 }
 
 /// The kind of an approval without its subject: the CLI flag value and half of the remembered key.
@@ -108,6 +114,7 @@ pub enum ApprovalKindTag {
     AgentTool,
     AgentAccount,
     RenameFile,
+    TrashModels,
 }
 
 impl ApprovalKindTag {
@@ -126,6 +133,7 @@ impl ApprovalKindTag {
             Self::AgentTool => "agent_tool",
             Self::AgentAccount => "agent_account",
             Self::RenameFile => "rename_file",
+            Self::TrashModels => "trash_models",
         }
     }
 }
@@ -145,6 +153,7 @@ impl FromStr for ApprovalKindTag {
             "sync_environment" => Self::SyncEnvironment,
             "side_effect" => Self::SideEffect,
             "rename_file" => Self::RenameFile,
+            "trash_models" => Self::TrashModels,
             _ => return Err(format!("unknown approval kind {s:?}")),
         })
     }
@@ -160,13 +169,14 @@ impl ApprovalKind {
             Self::AgentTool { .. } => ApprovalKindTag::AgentTool,
             Self::AgentAccount { .. } => ApprovalKindTag::AgentAccount,
             Self::RenameFile { .. } => ApprovalKindTag::RenameFile,
+            Self::TrashModels { .. } => ApprovalKindTag::TrashModels,
         }
     }
 
     /// Whether a yes is kept for next time, when the user was shown "remember" and answered `asked`.
     pub(crate) fn keeps(&self, asked: bool) -> bool {
         match self.tag() {
-            ApprovalKindTag::AgentTool => false,
+            ApprovalKindTag::AgentTool | ApprovalKindTag::TrashModels => false,
             ApprovalKindTag::AgentAccount => true,
             _ => asked,
         }
@@ -183,6 +193,7 @@ impl ApprovalKind {
             Self::AgentTool { agent, detail, .. } => format!("{agent}:{detail}"),
             Self::AgentAccount { agent, .. } => agent.clone(),
             Self::RenameFile { from, to } => format!("{from}:{to}"),
+            Self::TrashModels { title, .. } => title.clone(),
         }
     }
 }

@@ -2,12 +2,10 @@
 //! the system does not say what is in its trash (macOS) there is no Undo here, only the trash itself.
 
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::item;
 
-/// Whether Undo can bring a file back on this system.
-pub const UNDO: bool = cfg!(not(target_os = "macos"));
+pub use graft_core::trash_bin::UNDO;
 
 /// What went to the trash together, and when (seconds since 1970, as the trash writes it).
 #[derive(Clone, Debug)]
@@ -74,8 +72,7 @@ pub fn discard(path: &Path) -> Result<Option<Trashed>, String> {
     if paths.is_empty() {
         return Ok(None);
     }
-    // The trash writes whole seconds, some systems rounded down.
-    let since = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) - 2;
+    let since = graft_core::trash_bin::now();
     bin::delete(&paths)?;
     Ok(Some(Trashed { outputs: vec![paths], since }))
 }
@@ -93,52 +90,11 @@ pub fn restore(trashed: &Trashed) -> Result<(), String> {
 
 #[cfg(not(test))]
 mod bin {
-    pub use super::system::{delete, restore};
-}
-
-/// The system's own trash.
-#[cfg_attr(test, allow(dead_code))]
-mod system {
     use super::Trashed;
-    use std::path::PathBuf;
+    pub use graft_core::trash_bin::system::delete;
 
-    pub fn delete(paths: &[PathBuf]) -> Result<(), String> {
-        trash::delete_all(paths).map_err(|e| e.to_string())
-    }
-
-    #[cfg(not(target_os = "macos"))]
     pub fn restore(trashed: &Trashed) -> Result<(), String> {
-        let list = trash::os_limited::list().map_err(|e| e.to_string())?;
-        // The trash can name a folder by its real place where the output was found through a link.
-        let real = |p: &std::path::Path| Some(graft_types::fs_util::canonicalize(p.parent()?).ok()?.join(p.file_name()?));
-        let mut places: std::collections::HashMap<PathBuf, (usize, usize)> = Default::default();
-        for (output, files) in trashed.outputs.iter().enumerate() {
-            for (at, path) in files.iter().enumerate() {
-                places.extend(real(path).map(|p| (p, (output, at))));
-                places.insert(path.clone(), (output, at));
-            }
-        }
-        // The newest of each: an older file of the same name can lie in the trash too.
-        let mut found: Vec<Vec<Option<trash::TrashItem>>> = trashed.outputs.iter().map(|files| vec![None; files.len()]).collect();
-        for item in list.into_iter().filter(|i| i.time_deleted >= trashed.since) {
-            let from = item.original_path();
-            if let Some((output, at)) = places.get(&from).or_else(|| places.get(&real(&from)?)).copied()
-                && found[output][at].as_ref().is_none_or(|f| f.time_deleted <= item.time_deleted)
-            {
-                found[output][at] = Some(item);
-            }
-        }
-        // What belongs to an output comes back only with it.
-        found.retain(|files| files[0].is_some());
-        if found.is_empty() {
-            return Err("it is no longer in the trash".into());
-        }
-        trash::os_limited::restore_all(found.into_iter().flatten().flatten()).map_err(|e| e.to_string())
-    }
-
-    #[cfg(target_os = "macos")]
-    pub fn restore(_: &Trashed) -> Result<(), String> {
-        Err("take it out of the Trash in the Finder".into())
+        graft_core::trash_bin::system::restore(&trashed.outputs, trashed.since)
     }
 }
 
@@ -280,11 +236,11 @@ mod tests {
         for path in [&file, &item::sidecar_of(&file)] {
             std::fs::write(path, b"x").unwrap();
         }
-        let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64 - 2;
-        let trashed = Trashed { outputs: vec![together(&file)], since };
+        use graft_core::trash_bin::system;
+        let trashed = Trashed { outputs: vec![together(&file)], since: graft_core::trash_bin::now() };
         system::delete(&trashed.outputs[0]).unwrap();
         assert!(left(&dir).is_empty());
-        system::restore(&trashed).unwrap();
+        system::restore(&trashed.outputs, trashed.since).unwrap();
         assert_eq!(left(&dir).len(), 2);
         std::fs::remove_dir_all(&dir).unwrap();
     }

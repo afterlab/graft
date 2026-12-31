@@ -3861,6 +3861,7 @@ dependencies = [
  "toml 0.8.23",
  "toml_edit 0.22.27",
  "tracing",
+ "trash",
  "uuid",
  "windows-sys 0.61.2",
  "zip 9.9.0",

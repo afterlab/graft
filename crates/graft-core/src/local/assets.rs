@@ -23,7 +23,7 @@ type Open = (DocId, Option<PathBuf>, Arc<graft_graph::GraphDoc>);
 /// The library, and the scan of saved workflows for "used by".
 pub(crate) struct AssetsPart {
     pub library: Arc<Library>,
-    scan: Arc<uses::WorkflowScan>,
+    pub scan: Arc<uses::WorkflowScan>,
 }
 
 impl AssetsPart {
