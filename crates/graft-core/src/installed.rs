@@ -24,6 +24,9 @@ pub struct InstalledModels {
     /// Free on the disk models are downloaded to.
     #[serde(default)]
     pub free_bytes: Option<u64>,
+    /// Graft's own folder, where models are downloaded to.
+    #[serde(default)]
+    pub downloads: PathBuf,
     /// Copies are found once the content of the files is known.
     pub hashing: HashState,
     /// Since when Graft keeps the times of use (milliseconds since 1970).

@@ -918,7 +918,9 @@ impl LibraryView {
                     .collect();
                 div().flex().gap(gap).pb(gap).children(cards)
             }
-            Some(Row::Other(Line::Shelf(what))) => self.installed_between(what, width, cx),
+            Some(Row::Other(Line::Shelf(what))) => {
+                div().child(self.installed_between(what, width, cx))
+            }
             Some(Row::Other(line)) => self.line(line, cx),
             None => div(),
         };

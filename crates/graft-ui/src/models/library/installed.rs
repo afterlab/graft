@@ -129,6 +129,18 @@ pub(crate) fn kind_line(f: &InstalledFile) -> String {
     }
 }
 
+/// Where a file lies, in the words of the table: "Graft models", else the model folder and what is under it.
+pub(crate) fn folder_label(all: &InstalledModels, f: &InstalledFile) -> String {
+    if f.folder == all.downloads {
+        return "Graft models".to_owned();
+    }
+    let root = f.folder.file_name().unwrap_or(f.folder.as_os_str());
+    let inside = f.path.parent().and_then(|p| p.strip_prefix(&f.folder).ok());
+    let label = Path::new(root).join(inside.unwrap_or(Path::new("")));
+    let label = label.display().to_string();
+    label.trim_end_matches(std::path::MAIN_SEPARATOR).to_owned()
+}
+
 /// The folder of a file as short as it can be told: from the home folder on, its middle left out.
 pub(crate) fn short_folder(path: &Path) -> String {
     let home = directories::UserDirs::new().map(|u| u.home_dir().to_path_buf());
@@ -165,7 +177,7 @@ pub(crate) fn used(ms: u64, now_ms: u64, zone: &jiff::tz::TimeZone) -> String {
     date(ms, zone).unwrap_or(day)
 }
 
-fn date(ms: u64, zone: &jiff::tz::TimeZone) -> Option<String> {
+pub(crate) fn date(ms: u64, zone: &jiff::tz::TimeZone) -> Option<String> {
     let at = jiff::Timestamp::from_millisecond(ms as i64).ok()?;
     let day = at.to_zoned_datetime(zone.clone());
     Some(day.strftime("%-d %b %Y").to_string())
@@ -800,11 +812,10 @@ impl LibraryView {
             1 => "1 workflow".to_owned(),
             n => format!("{n} workflows"),
         };
-        let folder = own.first().map(|f| {
-            let path = &all.files[*f].path;
-            path.parent().unwrap_or(path).to_path_buf()
-        });
-        let folder = folder.unwrap_or_default();
+        let first = own.first().map(|f| &all.files[*f]);
+        let folder = first.map(|f| folder_label(&all, f)).unwrap_or_default();
+        let whole = first.and_then(|f| f.path.parent());
+        let whole = whole.map(|p| p.display().to_string()).unwrap_or_default();
         let said = format!("{title}. {about}. {size}. Last used: {last}. Used by: {by}");
         let press = self.press_of(item, on);
         let lead = match item {
@@ -849,7 +860,7 @@ impl LibraryView {
             }
         };
         let (open, menu) = (item, item);
-        let (whole, last_id) = (folder.display().to_string(), id.clone());
+        let last_id = id.clone();
         let more_label = SharedString::from(format!("More for {title}"));
         let row = line()
             .id(SharedString::from(format!("installed-{id}")))
@@ -932,7 +943,7 @@ impl LibraryView {
                         .id(SharedString::from(format!("folder-{last_id}")))
                         .truncate()
                         .tooltip(move |window, cx| popup::tooltip(whole.clone(), window, cx))
-                        .child(short_folder(&folder)),
+                        .child(folder),
                 )
             })
             .child(
@@ -1197,6 +1208,7 @@ impl LibraryView {
                 .rounded(theme::px_radius(tk::Radius::Large))
                 .border_1()
                 .border_color(theme::color(tk::ColorRole::BorderHover))
+                .bg(theme::hsla(tk::surface(2, tk::State::Normal)))
                 .elevation(tk::Elevation::Popup)
                 .child(
                     div()

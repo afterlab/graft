@@ -184,6 +184,13 @@ fn sizes_times_and_folders_read_short() {
     assert_eq!(used(NOW - 3 * DAY_MS, NOW, &zone), "3 days ago");
     assert_eq!(used(NOW - 90 * DAY_MS, NOW, &zone), "23 Jun 2026");
     let slash = std::path::MAIN_SEPARATOR;
+    let mut all = all;
+    assert_eq!(
+        folder_label(&all, &all.files[4]),
+        format!("models{slash}loras")
+    );
+    all.downloads = "/models".into();
+    assert_eq!(folder_label(&all, &all.files[4]), "Graft models");
     let deep = Path::new("/srv").join("a").join("b").join("loras");
     assert_eq!(short_folder(&deep), format!("…{slash}loras"));
     let home = directories::UserDirs::new().expect("a home folder");

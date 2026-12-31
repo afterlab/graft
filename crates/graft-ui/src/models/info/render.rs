@@ -210,7 +210,7 @@ impl InfoPane {
         let used = match file.and_then(|f| f.last_used_ms) {
             Some(ms) => installed::used(ms, now, &zone),
             None if since_ms > 0 => {
-                let since = installed::used(since_ms, now, &zone).to_lowercase();
+                let since = installed::date(since_ms, &zone).unwrap_or_default();
                 format!("Not since {since}")
             }
             None => "Not yet".to_owned(),
@@ -403,7 +403,9 @@ impl InfoPane {
             files.find(|f| f.path == row.entry.path).cloned()
         });
         let since = all.map_or(0, |a| a.since_ms);
-        let base = info.base_model.clone().or_else(|| {
+        // A trainer writes a name of its own there ("sdxl_base_v1-0"); Graft's is the one to read.
+        let base = info.base_model.clone().filter(|b| !b.contains('_'));
+        let base = base.or_else(|| {
             let arch = row.entry.detected.arch.as_ref();
             arch.map(|a| crate::models::arch_label(a.as_str()))
         });

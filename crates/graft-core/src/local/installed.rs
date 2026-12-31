@@ -299,6 +299,7 @@ impl LocalEngine {
             same: same_files(&files, file_id),
             files,
             free_bytes: free_bytes(&self.download_folder()),
+            downloads: self.download_folder(),
             hashing: self.models.hash_state(),
             since_ms: log.since_ms,
             trash: self.shelf.in_trash(),

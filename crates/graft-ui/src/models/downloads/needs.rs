@@ -529,8 +529,7 @@ impl Render for Needs {
                     .role(Role::Heading)
                     .aria_level(2)
                     .aria_label(head)
-                    .type_role(tk::TypeRole::UiSmallStrong)
-                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .type_role(tk::TypeRole::Ui)
                     .child(head),
             )
             .child(

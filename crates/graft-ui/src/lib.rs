@@ -247,7 +247,10 @@ pub fn run_with(launch: Launch) {
             // The 3D viewer's display mode and toggles, as last chosen.
             media::mesh::look::init(&data_dir);
             let events = match &engine {
-                Some(e) => Some(e.subscribe()),
+                Some(e) => match events {
+                    None => Some(e.subscribe()),
+                    Some(feed) => Some(dev_feed(e.subscribe(), feed)),
+                },
                 None => events,
             };
             let (width, height) =
@@ -302,4 +305,23 @@ pub fn run_with(launch: Launch) {
             })
             .detach_and_log_err(cx);
         });
+}
+
+/// The events of the engine and those of a dev feed, as one stream.
+fn dev_feed(
+    engine: async_channel::Receiver<graft_core::EngineEvent>,
+    feed: async_channel::Receiver<graft_core::EngineEvent>,
+) -> async_channel::Receiver<graft_core::EngineEvent> {
+    let (tx, both) = async_channel::unbounded();
+    for from in [engine, feed] {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            while let Ok(event) = from.recv_blocking() {
+                if tx.send_blocking(event).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    both
 }

@@ -110,8 +110,7 @@ fn heading(title: &'static str, end: Option<AnyElement>) -> Div {
                 .role(Role::Heading)
                 .aria_level(2)
                 .aria_label(title)
-                .type_role(tk::TypeRole::UiSmallStrong)
-                .text_color(theme::color(tk::ColorRole::Muted))
+                .type_role(tk::TypeRole::Ui)
                 .child(title),
         )
         .children(end)
@@ -787,7 +786,8 @@ impl Render for ModelsPanel {
                     .py(theme::px_space(tk::Space::S))
                     .child(
                         Input::new(&search)
-                            .small()
+                            .large()
+                            .rounded(theme::px_radius(tk::Radius::Medium))
                             .aria_label("Search models or paste a link")
                             .cleanable(true)
                             .prefix(icon(
