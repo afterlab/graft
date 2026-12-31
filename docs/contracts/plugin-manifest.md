@@ -111,14 +111,12 @@ No category holds more than about 15 nodes directly. Every model loader declares
 
 `references` (SDK: `g.refs`) has a `shape`; an older Graft ignores the field, and a node without it reads words only:
 
-| Shape | Meaning |
-|---|---|
-| `slots` | free sockets, in the order the node numbers them: `picture`, `video`, `sound` (lists of inputs; a variadic one takes any number). It may be a node the conditioning runs into later |
-| `list` | one socket, `input`, for a chain of small nodes of type `node` |
-| `link` | the small node of a list: the list comes in at `input`, one file at `picture`, `video` or `sound`; `video_sound` is the switch for a video's own sound. With `asset` (an `Opaque<graft.asset>` input) and `node` it stands for one `node` for each file of a whole asset |
-| `after` | nodes of type `node` behind the encoder, one for each picture: it goes in at `latent` (through VAE Encode) or `picture`, with `vae` and `target` (the sampler's latent) when named, and `size` a node that sizes it first |
-| `spoken` | the text is spoken: a name is said as a word |
-| `none` | words only; `instead` names the node that takes files |
+- `slots`: free sockets, in the order the node numbers them: `picture`, `video`, `sound` (lists of inputs; a variadic one takes any number). It may be a node the conditioning runs into later.
+- `list`: one socket, `input`, for a chain of small nodes of type `node`.
+- `link`: the small node of a list: the list comes in at `input`, one file at `picture`, `video` or `sound`; `video_sound` is the switch for a video's own sound. With `asset` (an `Opaque<graft.asset>` input) and `node` it stands for one `node` for each file of a whole asset.
+- `after`: nodes of type `node` behind the encoder, one for each picture: it goes in at `latent` (through VAE Encode) or `picture`, with `vae` and `target` (the sampler's latent) when named, and `size` a node that sizes it first.
+- `spoken`: the text is spoken: a name is said as a word.
+- `none`: words only; `instead` names the node that takes files.
 
 `most` (per kind) and `all` are the limits, `sound_needs_picture` says that a sound is never alone, and `pairs` that the encoder of the
 negative prompt gets the same files. `words` are what the prompt calls a file of each kind: `"<Picture {n}>"`, or `{nth}` for first, second.
