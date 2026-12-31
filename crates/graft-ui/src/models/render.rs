@@ -113,7 +113,7 @@ impl ModelsPanel {
                     Fold::Kind(kind) => crate::display::words(kind).into(),
                 };
                 let nested = matches!(fold, Fold::Kind(_));
-                let ringed = self.cursor == Some(ix);
+                let ringed = self.cursor == Some(ix) && !self.is_picker();
                 rows::ringed(
                     rows::fold_heading(("models-heading", ix), title, open, count),
                     ringed,
@@ -357,7 +357,11 @@ impl ModelsPanel {
                     .text_color(theme::color(tk::ColorRole::Faint))
                     .child(row.folder.clone()),
             );
-        self.picker_row(div().id(("model-row", ix)), ix, row)
+        rows::ringed(div().id(("model-row", ix)), self.cursor == Some(ix))
+            .role(Role::ListBoxOption)
+            .aria_label(SharedString::from(row.leaf.clone()))
+            .aria_selected(selected)
+            .debug_selector(|| format!("pick-file-{ix}"))
             .w_full()
             .h(theme::px_size(tk::Size::ModelsRow))
             .px(theme::px_space(tk::Space::S))
@@ -372,7 +376,7 @@ impl ModelsPanel {
             } else {
                 gpui_kit::transparent_black()
             })
-            .when_some(self.lit_fill(ix), |d, fill| d.bg(fill))
+            .when_some(self.ring_fill(ix), |d, fill| d.bg(fill))
             .when(!selected, |d| {
                 d.hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             })
@@ -494,25 +498,11 @@ impl Render for ModelsPanel {
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(text)
         });
-        let root = rows::body(&self.focus).id("models-panel");
-        let root = match self.is_picker() {
-            true => super::picker::keys::keys(root, cx),
-            false => super::keys::keys(root, cx),
-        };
-        root.key_context(ctx::MODELS)
+        rows::body(&self.focus)
+            .id("models-panel")
+            .key_context(ctx::MODELS)
+            .map(|root| Self::with_keys(root, cx))
             .on_hover(cx.listener(|this, over: &bool, _, _| this.hovered = *over))
-            .capture_action(cx.listener(
-                |this, _: &gpui_kit::component::input::Escape, window, cx| {
-                    this.escape(window, cx);
-                    cx.stop_propagation();
-                },
-            ))
-            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.key == "escape" {
-                    this.escape(window, cx);
-                    cx.stop_propagation();
-                }
-            }))
             .children(body)
             .children(notice)
     }

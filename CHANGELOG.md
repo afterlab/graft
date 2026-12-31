@@ -14,45 +14,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - A repository with several files lists them, also when a workflow names it.
 - MCP: `list_downloads` shows every download; `prepare_workflow` with its id pauses, resumes or cancels it.
 - The Models panel and the model pickers work with the keyboard: arrow keys, Home, End, Enter, Space and Tab.
-
-### Changed
-
-- Graft asks before a download only when there is something to know: a licence with limits or one it does not know, a model that needs your own
-  access, or a disk that is too full. Cancel asks before it deletes what has arrived.
-- **In the Assistant's model list only the Download button starts a download**, not a click or Enter on the row.
-- Escape in the Models panel clears the search first.
-
-### Fixed
-
-- Two places that asked for the same file downloaded it twice; now they share one download.
-- A model file that was cut short or has the wrong content is no longer listed as installed.
-- A button that looked disabled could still be pressed in some places.
-- Starting a download moved the list away under the pointer. A row stayed on "started" after its download had failed.
-- Add Loader in the Models panel says whether the loader was added, and why not.
-
-### Fixed
-
-- **Streamed sound:** a node that plays while it generates (ACE-Step Flash, Qwen3-TTS, VoxCPM2 and others) no longer copies the whole
-  sound for every new piece, which made long ones stutter and the window stall.
-### Added
-
-- **Disk space is looked after:** Graft leaves 10 GB of the disk free. Below that it deletes old previews, then the oldest results of the disk
-  cache; when that is not enough the queue pauses with one message in the status bar, the Queue, `graft run` and MCP, and goes on by itself
-  once there is room, instead of failing run after run.
-- `graft storage status` shows what previews and the disk cache take and their limits; `graft storage clear previews` or `cache` empties them.
-  The limits are `[storage] temp_gb`, `[storage] keep_free_gb` and `[cache] disk_gb` in the config file
-  ([Troubleshooting](docs/troubleshooting.md#common-problems)).
-
-### Fixed
-
-- **A long batch no longer fills the disk with previews:** temporary files take at most 5 GB per session. The oldest runs' previews go first;
-  what an open workflow shows, a viewer has open or a run still reads stays. The Queue, Outputs and MCP say "preview no longer kept" for one
-  that went, and a cached result whose file went is computed again.
-- Files that nodes only pass on to each other are deleted when their run ends, not when Graft closes.
-- The disk cache makes room before it writes a result, and leaves no half-written files behind on a full disk or after a crash.
-- The log of a long session stays under 10 MB, and a full disk no longer leaves an empty Queue history file behind.
-### Added
-
 - **Living wires:** while a workflow runs, dashes run along the wires that feed the running node, in each wire's own colour, and the outputs
   they come from light up. A node that finishes sends one pulse along its wires to the nodes that read its result; a cached node sends none.
   It works through reroutes, Set and Get, bypassed and collapsed nodes and subgraphs. Preferences > Canvas > Living wires turns it off, and
@@ -96,7 +57,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - A line of the Log opens whole with a click, with Copy Line and, for a failed run, Show the Run.
 - Text buttons can be reached with Tab and pressed with Enter or Space.
 - `tools/frame_times.py` starts Graft and prints the window's frame times every second, to look into stutter.
-
 - **Nodes by keyboard:** Enter goes into the selected node, Tab and Shift+Tab stay in it and reach its texts, numbers, switches, lists and models,
   and Esc comes back to the canvas. Alt+Left and Alt+Right follow the wires to the next node.
 - **Download on the node:** a model that is not installed is named in the warning colour, its node has a mark in the header, and the field has a
@@ -104,6 +64,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Graft asks before a download only when there is something to know: a licence with limits or one it does not know, a model that needs your own
+  access, or a disk that is too full. Cancel asks before it deletes what has arrived.
+- **In the Assistant's model list only the Download button starts a download**, not a click or Enter on the row.
+- Escape in the Models panel clears the search first.
 - **Preferences has one rule: a Save button means you are in a dialog, everywhere else it is already saved.** Switches, choices and shortcuts
   are saved when you change them, and the row says so. Folders, addresses, keys and variables have a dialog with Save and Cancel; the form
   under the list of variables is gone. Closing a dialog with something typed in it asks first.
@@ -162,6 +126,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Two places that asked for the same file downloaded it twice; now they share one download.
+- A model file that was cut short or has the wrong content is no longer listed as installed.
+- A button that looked disabled could still be pressed in some places.
+- Starting a download moved the list away under the pointer. A row stayed on "started" after its download had failed.
+- Add Loader in the Models panel says whether the loader was added, and why not.
 - **Long lists scroll:** a list longer than the window ran past its edge and could not be scrolled.
 - A click into a prompt puts the cursor where you clicked, and the text no longer jumps.
 - The wheel over a prompt you edit scrolls the prompt instead of zooming the canvas.
@@ -188,6 +157,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Files that nodes only pass on to each other are deleted when their run ends, not when Graft closes.
 - The disk cache makes room before it writes a result, and leaves no half-written files behind on a full disk or after a crash.
 - The log of a long session stays under 10 MB, and a full disk no longer leaves an empty Queue history file behind.
+- **Artwork of the model library:** a picture for each of the 84 model cards, one film called The Storm Thieves, bundled with the app
+  (`examples/library`, 15 MB): 16 shots made with the model of their card, with two more pictures each, three loops, four sounds and the
+  workflow that made the shot; the other cards have drawings by FLUX.2 klein. All of it is AI-generated; model, prompt, seed and licence of
+  every file are in `index.json`.
+- **ObsSplat upscale video** saved a white clip: Save video and Preview video now take clips whose frames are kept as bytes.
 
 ## [0.1.4] - 2026-12-26
 

@@ -117,7 +117,7 @@ impl Template {
 /// A template names the pictures, clips and sounds shipped with the examples (`input/speaker.jpg`). A new document
 /// has no folder yet, so a relative path would point into the inputs folder, where nobody put them: they become the
 /// files themselves.
-fn anchor_inputs(graph: &mut GraphDoc, examples: &Path) {
+pub(crate) fn anchor_inputs(graph: &mut GraphDoc, examples: &Path) {
     graft_graph::for_each_node_mut(&mut graph.nodes, |_, node| {
         for (_, input) in node.inputs.iter_mut() {
             if let Input::Const { value } = input

@@ -16,7 +16,7 @@ use crate::theme::{self, StyledExt};
 use crate::widgets::{chip, text_button};
 
 /// Cards per line in the grid (the picker popover has a fixed width).
-const GRID_COLUMNS: usize = 3;
+pub(crate) const GRID_COLUMNS: usize = 3;
 /// Trigger words shown on a list row (all of them are in the tooltip).
 const ROW_WORDS: usize = 4;
 
@@ -107,8 +107,11 @@ fn list_row(panel: &ModelsPanel, ix: usize, cx: &mut Context<ModelsPanel>) -> St
         .clone()
         .filter(|b| !row.badges.iter().any(|x| x.text.eq_ignore_ascii_case(b)));
     let entry = row.entry.clone();
-    panel
-        .picker_row(div().id(("lora-row", ix)), ix, row)
+    crate::rows::ringed(div().id(("lora-row", ix)), panel.cursor == Some(ix))
+        .role(Role::ListBoxOption)
+        .aria_label(SharedString::from(row.leaf.clone()))
+        .aria_selected(selected(panel, row))
+        .debug_selector(|| format!("pick-file-{ix}"))
         .w_full()
         .h(theme::px_size(tk::Size::ImageThumbnail))
         .px(theme::px_space(tk::Space::S))
@@ -119,7 +122,7 @@ fn list_row(panel: &ModelsPanel, ix: usize, cx: &mut Context<ModelsPanel>) -> St
         .when(selected(panel, row), |d| {
             d.bg(theme::hsla(tk::selection_wash()))
         })
-        .when_some(panel.lit_fill(ix), |d, fill| d.bg(fill))
+        .when_some(panel.ring_fill(ix), |d, fill| d.bg(fill))
         .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
         .tooltip(move |window, cx| {
             gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
@@ -183,8 +186,11 @@ fn grid_line(panel: &ModelsPanel, line: usize, cx: &mut Context<ModelsPanel>) ->
             .iter()
             .find(|b| b.ink == tk::ColorRole::Accent)
             .cloned();
-        panel
-            .picker_row(div().id(("lora-card", ix)), ix, row)
+        crate::rows::ringed(div().id(("lora-card", ix)), panel.cursor == Some(ix))
+            .role(Role::ListBoxOption)
+            .aria_label(SharedString::from(row.leaf.clone()))
+            .aria_selected(selected(panel, row))
+            .debug_selector(|| format!("pick-file-{ix}"))
             .flex_1()
             .min_w_0()
             .p(theme::px_space(tk::Space::Xxs))
@@ -197,7 +203,7 @@ fn grid_line(panel: &ModelsPanel, line: usize, cx: &mut Context<ModelsPanel>) ->
             .when(selected(panel, row), |d| {
                 d.bg(theme::hsla(tk::selection_wash()))
             })
-            .when_some(panel.lit_fill(ix), |d, fill| d.bg(fill))
+            .when_some(panel.ring_fill(ix), |d, fill| d.bg(fill))
             .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             .tooltip(move |window, cx| {
                 gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
@@ -220,6 +226,11 @@ fn grid_line(panel: &ModelsPanel, line: usize, cx: &mut Context<ModelsPanel>) ->
         .flex()
         .gap(theme::px_space(tk::Space::Xxs))
         .children(cards)
+}
+
+/// The rows stand beside each other, [`GRID_COLUMNS`] in a line.
+pub(crate) fn in_grid(panel: &ModelsPanel, cx: &App) -> bool {
+    is_lora_picker(panel) && grid(cx)
 }
 
 /// The view switch over the list.
@@ -251,7 +262,7 @@ pub(crate) fn body(panel: &mut ModelsPanel, cx: &mut Context<ModelsPanel>) -> An
     let on = grid(cx);
     let columns = if on { GRID_COLUMNS } else { 1 };
     if std::mem::replace(&mut panel.columns, columns) != columns {
-        panel.show_lit(ScrollStrategy::Center);
+        panel.show_ring(ScrollStrategy::Center);
     }
     let lines = if on {
         panel.visible.len().div_ceil(GRID_COLUMNS)

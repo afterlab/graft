@@ -147,10 +147,8 @@ pub struct ModelsPanel {
     pub(super) scroll: UniformListScrollHandle,
     /// The pointer is over the panel.
     pub(super) hovered: bool,
-    /// The line of the panel's list the keyboard is on.
+    /// Where the keyboard is: a line of the panel's list, a visible row of the picker.
     pub(super) cursor: Option<usize>,
-    /// The row of the picker the keyboard is on (an index into `visible`).
-    pub(super) lit: usize,
     /// Files on one line of the picker (the LoRA grid has several).
     pub(super) columns: usize,
     subscriptions: Vec<Subscription>,
@@ -221,7 +219,6 @@ impl ModelsPanel {
             scroll: UniformListScrollHandle::new(),
             hovered: false,
             cursor: None,
-            lit: 0,
             columns: 1,
             subscriptions,
         };
@@ -255,7 +252,36 @@ impl ModelsPanel {
         let mut panel = Self::with_mode(bridge, mode, cx);
         panel.kind = Some(kind);
         panel.refilter();
+        panel.keep_ring(None);
         panel
+    }
+
+    /// The keyboard of a picker stays on `name`, else it is on the file that is set, else on the first.
+    fn keep_ring(&mut self, name: Option<String>) {
+        let Mode::Picker { current, .. } = &self.mode else {
+            return;
+        };
+        let at = |name: &Option<String>| {
+            let is = |ix: &usize| Some(&self.rows[*ix].entry.name) == name.as_ref();
+            self.visible.iter().position(is)
+        };
+        let kept = at(&name);
+        self.cursor = Some(kept.or_else(|| at(current)).unwrap_or(0));
+        // A list read again under the pointer stays where it was scrolled to.
+        if kept.is_none() {
+            self.show_ring(ScrollStrategy::Center);
+        }
+    }
+
+    /// Scrolls the picker to the file the keyboard is on.
+    pub(super) fn show_ring(&self, strategy: ScrollStrategy) {
+        let line = self.cursor.unwrap_or(0) / self.columns.max(1);
+        self.scroll.scroll_to_item(line, strategy);
+    }
+
+    /// The fill of the file the keyboard is on, as in every dropdown.
+    pub(super) fn ring_fill(&self, ix: usize) -> Option<Hsla> {
+        (self.cursor == Some(ix)).then(|| theme::hsla(tk::menu_highlight(false)))
     }
 
     pub(super) fn is_picker(&self) -> bool {
@@ -327,8 +353,8 @@ impl ModelsPanel {
                 None => self.kinds.push((row.kind.clone(), 1)),
             }
         }
-        let lit = self.visible.get(self.lit);
-        let lit = lit.map(|ix| self.rows[*ix].entry.name.clone());
+        let ringed = self.cursor.and_then(|c| self.visible.get(c));
+        let ringed = ringed.map(|ix| self.rows[*ix].entry.name.clone());
         self.rows = rows;
         self.declared = declared;
         // A kind with nothing installed shows everything, except in a picker: its input would only
@@ -342,12 +368,7 @@ impl ModelsPanel {
             self.kind = None;
         }
         self.refilter();
-        // A new look at the disk leaves the keyboard on the file it was on.
-        let is = |ix: &usize| lit.as_ref() == Some(&self.rows[*ix].entry.name);
-        if let Some(at) = self.visible.iter().position(is) {
-            self.lit = at;
-            self.show_lit(ScrollStrategy::Nearest);
-        }
+        self.keep_ring(ringed);
         self.sync_info(cx);
         self.ensure_polling(cx);
         cx.notify();
@@ -425,7 +446,6 @@ impl ModelsPanel {
                         || query.split_whitespace().all(|w| row.search.contains(w)))
             })
             .collect();
-        self.light_current();
     }
 
     pub(super) fn select(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -1073,7 +1093,7 @@ mod tests {
             let picker = made.expect("a picker");
             cx.simulate_resize(size(px(520.0), px(480.0)));
             // Opened in a window of this size.
-            picker.update(cx, |p, _| p.refilter());
+            picker.update(cx, |p, _| p.keep_ring(None));
             let grids: &[bool] = if kind == "lora" {
                 &[false, true]
             } else {
@@ -1088,7 +1108,11 @@ mod tests {
                     }
                 };
                 settle(cx);
-                assert_eq!(picker.read_with(cx, |p, _| p.lit), 100, "on the one in use");
+                assert_eq!(
+                    picker.read_with(cx, |p, _| p.cursor),
+                    Some(100),
+                    "on the one in use"
+                );
                 assert!(cx.debug_bounds("pick-file-100").is_some(), "{kind} {grid}");
                 for _ in 0..800 {
                     cx.simulate_event(gpui_kit::ScrollEvent {
@@ -1113,9 +1137,11 @@ mod tests {
                 let down = "down ".repeat(if *grid { 70 } else { 199 });
                 cx.simulate_keystrokes(down.trim());
                 settle(cx);
-                let line = picker.read_with(cx, |p, _| (p.lit / p.columns, 199 / p.columns));
+                let line = picker.read_with(cx, |p, _| {
+                    (p.cursor.unwrap_or(0) / p.columns, 199 / p.columns)
+                });
                 assert_eq!(line.0, line.1);
-                picker.update(cx, |p, _| p.refilter());
+                picker.update(cx, |p, _| p.keep_ring(None));
             }
         }
     }
