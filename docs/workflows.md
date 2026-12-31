@@ -202,9 +202,9 @@ it stops:
   every tab and also what an agent or the command line queued.
 
 A running job stops mid-node (between sampler steps, upscale tiles or VAE decode tiles, within about a second). A node that does
-not stop within 5 seconds has its worker stopped and restarted. **Bring Back** (in the Queue, the status bar and the Run menu)
-queues again what the last stop took out, each run in its place of its batch and with its seeds; press it again for the stop
-before that.
+not stop within 5 seconds has its worker stopped and restarted. **Bring Back** (in the Queue, the status bar and the Run menu;
+**Resume** when they are the runs the Run widget offers to resume) queues again what the last stop took out, each run in its place
+of its batch and with its seeds; press it again for the stop before that.
 
 ### Pause, resume and what is kept
 

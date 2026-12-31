@@ -222,7 +222,7 @@ A failed job shows its error and the node first.
 A batch is one row and one card: how many of its runs are done, failed and cancelled, the time so far and about how long is left.
 Its details go to the previous and the next failed run, show only the failed ones, and run all failed ones again with their
 inputs and seeds, also after a restart. **Stop Run** stops one run and the batch goes on, **Stop Batch** stops that batch.
-Stopped runs come back with **Bring Back**. A batch whose rest waits for Resume reads "Stopped at 3 of 12".
+Stopped runs come back with **Resume**, cancelled ones with **Bring Back**. A batch whose rest waits for Resume reads "Stopped at 3 of 12".
 [More about batches](workflows.md#the-queue).
 
 **Log** has the messages of the engine and the nodes. Click a line to read all of it, copy it, or show the run it is about.

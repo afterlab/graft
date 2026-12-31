@@ -464,6 +464,11 @@ impl EngineBridge {
         self.cancelled.last().map_or(0, Vec::len)
     }
 
+    /// They wait for Resume, as in the Run widget: runs that were stopped, not single ones that were cancelled.
+    pub(crate) fn cancelled_held(&self) -> bool {
+        (self.cancelled.last()).is_some_and(|press| press.iter().all(|r| r.held))
+    }
+
     /// The engine was told to stop these jobs; each ends when its node lets go.
     pub fn stopping(&mut self, jobs: &[JobId], cx: &mut Context<Self>) {
         self.board.stopping(jobs);
