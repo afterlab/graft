@@ -447,7 +447,7 @@ pub(crate) fn finished_row(p: &Preparation, maker: Option<&str>, open: Option<Op
             div()
                 .flex_1()
                 .min_w_0()
-                .child(div().truncate().child(p.title.clone()))
+                .child(div().child(p.title.clone()))
                 .children(when.map(|w| small(w, tk::ColorRole::Muted))),
         )
         .children(size.map(|s| value(s, tk::ColorRole::Muted)))
@@ -494,7 +494,12 @@ pub(crate) fn finished_heading() -> Div {
         .flex()
         .items_center()
         .justify_between()
-        .child(div().type_role(tk::TypeRole::Title).child("Finished"))
+        .child(
+            div()
+                .type_role(tk::TypeRole::Ui)
+                .text_color(theme::color(tk::ColorRole::Muted))
+                .child("Finished"),
+        )
         .child(link("downloads-clear", "Clear list", |_, cx| {
             downloads::clear(cx)
         }))

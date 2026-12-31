@@ -253,8 +253,13 @@ fn quit_asks_while_runs_go_and_says_how_many(cx: &mut TestAppContext) {
     // One is listed, the one that went; the batch counts all.
     assert_eq!(file.matches("\"status\":\"cancelled\"").count(), 1);
     assert!(file.contains("\"cancelled\":4"), "{file}");
+    // The runs go on while the question is open, and it counts with them.
+    assert!(!closes(&mut s), "it asks again");
     s.answer.store(200, Ordering::SeqCst);
-    s.wait("the runs end", |s, cx| live(s, cx) == 0);
+    s.wait("the question knows that the runs have ended", |s, _| {
+        s.unsaved.as_ref().is_some_and(|u| u.runs() == 0)
+    });
+    s.act(|s, window, cx| s.unsaved_cancel(window, cx));
     assert!(closes(&mut s), "nothing runs");
 }
 
@@ -314,6 +319,29 @@ fn a_new_run_counts_from_the_start_in_the_status_bar(cx: &mut TestAppContext) {
     s.wait("the new batch alone", |s, cx| {
         came_to(s, cx) == Some((3, 0))
     });
+}
+
+#[gpui_kit::test]
+fn the_status_bar_does_not_blink_between_nodes_and_runs(cx: &mut TestAppContext) {
+    let dir = Dir::new("batch-steady");
+    let mut s = open(&dir, cx);
+    s.answer.store(200, Ordering::SeqCst);
+    s.act(|s, _, cx| {
+        s.set_run_count(30, cx);
+        trust(s, cx);
+        s.run_graph(cx);
+    });
+    s.wait("a run is named", |s, cx| s.run_shown(cx).is_some());
+    let blinks = std::cell::Cell::new(0);
+    s.wait("all are done", |s, cx| {
+        let live = s.bridge.read(cx).board().live();
+        if live > 0 && s.run_shown(cx).is_none() {
+            blinks.set(blinks.get() + 1);
+        }
+        live == 0
+    });
+    assert_eq!(blinks.get(), 0);
+    s.act(|s, _, cx| assert!(s.run_shown(cx).is_none(), "and says nothing of it after"));
 }
 
 #[gpui_kit::test]
@@ -379,6 +407,8 @@ fn run_until_cancelled_alerts_once_at_its_end(cx: &mut TestAppContext) {
     assert_eq!(alerts(), 0, "it goes on");
     s.act(|s, _, cx| s.cancel_run(cx));
     s.wait("it ends", |s, cx| live(s, cx) == 0 && !s.stoppable(cx));
+    // The engine's last news of the batch may come after the runs have ended.
+    s.wait("it says so", |_, _| alerts() > 0);
     s.cx.run_until_parked();
     assert_eq!(alerts(), 1);
 }

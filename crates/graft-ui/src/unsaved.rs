@@ -214,6 +214,13 @@ impl Shell {
             .dialogs
             .unsaved
             .open(self.unsaved.is_some(), window, cx)?;
+        // The runs go on while the question is open.
+        if self.unsaved.as_ref().is_some_and(|u| u.runs > 0) {
+            let (runs, kept) = (self.runs_to_lose(cx), self.runs_kept(cx));
+            if let Some(u) = &mut self.unsaved {
+                (u.runs, u.kept) = (runs, kept);
+            }
+        }
         let u = self.unsaved.as_ref()?;
         let n = u.titles.len();
         let cancel = cx.listener(|this, _: &(), window, cx| {
@@ -223,13 +230,22 @@ impl Shell {
         if n == 0 {
             // Nothing is unsaved, but runs wait or go. The keyboard starts on Keep Running.
             let (heading, after) = runs_words(u.runs, u.kept);
-            return Some(
-                Dialog::new("runs-not-finished", heading, &held)
-                    .text(after)
-                    .cancel("Keep Running", cancel)
-                    .main("Quit", true, discard)
-                    .danger(),
-            );
+            let dialog = Dialog::new("runs-not-finished", heading, &held)
+                .text(after)
+                .cancel(
+                    if u.runs == 0 {
+                        "Cancel"
+                    } else {
+                        "Keep Running"
+                    },
+                    cancel,
+                )
+                .main("Quit", true, discard)
+                .cautious(true);
+            return Some(match u.kept < u.runs {
+                true => dialog.danger(),
+                false => dialog,
+            });
         }
         let first = u.titles.first().cloned().unwrap_or_default();
         let (heading, consequence, save) = match &u.intent {
@@ -287,6 +303,12 @@ impl Shell {
 /// them.
 fn runs_words(runs: usize, kept: usize) -> (String, String) {
     let heading = match runs {
+        0 => {
+            return (
+                "The runs have ended".into(),
+                "Nothing is lost when you quit.".into(),
+            );
+        }
         1 => "1 run is not finished".to_owned(),
         n => format!("{n} runs are not finished"),
     };

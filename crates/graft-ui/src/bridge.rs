@@ -218,9 +218,9 @@ impl EngineBridge {
             }
             None => Task::ready(()),
         };
-        let cancelled = engine.as_ref().map(|e| held_before(e));
         let downloads = engine.as_ref().map(|e| e.preparations());
         let downloads = downloads.unwrap_or_default();
+        let cancelled = engine.as_ref().map(|e| held_before(e));
         let mut bridge = Self {
             engine,
             log: VecDeque::new(),
@@ -433,7 +433,7 @@ impl EngineBridge {
     fn really_let_go(&mut self) {
         if let (Some(gone), Some(engine)) = (self.let_go.take(), &self.engine) {
             let jobs: Vec<JobId> = gone.runs.into_iter().map(|r| r.job).collect();
-            engine.let_go_runs(&jobs);
+            engine.let_go(&jobs);
         }
     }
 
@@ -463,6 +463,11 @@ impl EngineBridge {
     /// How many runs Bring Back would queue again: those the last press cancelled.
     pub fn cancelled(&self) -> usize {
         self.cancelled.last().map_or(0, Vec::len)
+    }
+
+    /// They wait for Resume, as in the Run widget: runs that were stopped, not single ones that were cancelled.
+    pub(crate) fn cancelled_held(&self) -> bool {
+        (self.cancelled.last()).is_some_and(|press| press.iter().all(|r| r.held))
     }
 
     /// The engine was told to stop these jobs; each ends when its node lets go.
@@ -731,7 +736,8 @@ impl EngineBridge {
             }
             // The runtime logs a pause itself.
             EngineEvent::Storage { state, .. } => self.storage = Some(state.clone()),
-            EngineEvent::SelectionChanged { .. } => {}
+            // The Outputs panel shows them.
+            EngineEvent::SelectionChanged { .. } | EngineEvent::OutputsMarked { .. } => {}
         }
         cx.emit(BridgeEvent(Arc::new(event), image));
         cx.notify();

@@ -224,7 +224,7 @@ impl LocalEngine {
     }
 
     /// Gives held runs up.
-    pub fn let_go_runs(&self, jobs: &[JobId]) {
+    pub fn let_go(&self, jobs: &[JobId]) {
         self.journal.let_go(jobs);
         let mut runs = lock(&self.runs);
         jobs.iter().for_each(|j| drop(runs.remove(j)));

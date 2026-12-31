@@ -144,6 +144,29 @@ pub(crate) struct GetOutputs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct ListOutputs {
+    pub mark: Option<graft_core::MarkFilter>,
+    pub limit: Option<u32>,
+}
+
+/// `mark` of `mark_outputs`.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Mark {
+    Keep,
+    Reject,
+    None,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MarkOutputs {
+    pub paths: Vec<PathBuf>,
+    pub mark: Mark,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Prepare {
     pub doc: Option<String>,
     pub path: Option<PathBuf>,

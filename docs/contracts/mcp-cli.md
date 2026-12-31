@@ -75,6 +75,8 @@ not protocol errors.
 | `cancel_job` | `{job_id}` | `{}` |
 | `queue` | `{action?: status\|pause\|resume}` | `{paused?: {reason, message, …}, running, waiting}`; an agent cannot end a pause the user made |
 | `get_outputs` | `{job_id, thumbnails?: bool, max_side?: int}` | one JSON block `{job_id, max_side, outputs}` (path, mime, size, manifest per output), then PNG image blocks (≤ `max_side`, default 512); the full-size file is at `path` (large media by path only) |
+| `list_outputs` | `{mark?: "keep" \| "reject" \| "unmarked", limit?: int = 50}` | `{outputs: [{path, bytes, modified, mark?}], total, kept, rejected, unmarked}`: the files Graft saved in the folders the Outputs panel lists, newest first, at most `limit` (1 to 500); `total` counts all that fit `mark` |
+| `mark_outputs` | `{paths, mark: "keep" \| "reject" \| "none"}` | `{marked}`: the marks the Outputs panel shows; it follows at once. No file changes and none is deleted. A path that is no saved output refuses the whole call |
 | `close_document` | `{doc?}` | `{closed}`; not saved (call `save_graph` first); the newest remaining document becomes active |
 | `set_active_document` | `{doc?}` | `{active}`: the document the user is looking at and the default target of every tool |
 | `export_workflow` | `{doc?, path, vendor_plugins?: bool}` | the bundle report: `{path, files[{path, sha256, bytes}], bytes, plugins?}` (`files`: `workflow.graft` first, then every input file; `bytes` their total); `path` is a `.zip` or a new folder; refused (naming the files) when an input file is missing. The document records its plugins (`requires.plugins`); `vendor_plugins` also carries the source of every git plugin it pins (`plugins/<host>/<path>@<commit>/`), listed in `plugins` |

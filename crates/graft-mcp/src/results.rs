@@ -225,6 +225,11 @@ pub struct Outputs {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+pub struct Marked {
+    pub marked: usize,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
 pub struct Output {
     pub node: String,
     pub port: String,
@@ -439,6 +444,8 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("cancel_job", schema::<Nothing>()),
         ("queue", schema::<graft_core::QueueStatus>()),
         ("get_outputs", schema::<Outputs>()),
+        ("list_outputs", schema::<graft_core::OutputsPage>()),
+        ("mark_outputs", schema::<Marked>()),
         ("close_document", schema::<Closed>()),
         ("set_active_document", schema::<Activated>()),
         ("export_workflow", schema::<graft_core::BundleReport>()),

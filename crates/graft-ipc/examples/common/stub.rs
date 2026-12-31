@@ -510,6 +510,12 @@ impl EngineApi for StubEngine {
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>> {
         self.job_status(job).await.map(|j| j.outputs)
     }
+    async fn list_outputs(&self, _: OutputQuery) -> Result<OutputsPage> {
+        Ok(OutputsPage::default())
+    }
+    async fn mark_outputs(&self, _: Vec<PathBuf>, _: Option<OutputMark>) -> Result<()> {
+        Ok(())
+    }
     async fn storage(&self) -> Result<StorageState> {
         Ok(StorageState::default())
     }
