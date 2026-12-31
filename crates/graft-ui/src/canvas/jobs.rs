@@ -28,7 +28,7 @@ pub(super) struct JobOwners {
     targets: HashMap<JobId, Vec<String>>,
     /// The last title each job's node had, for a node deleted since (or a workflow briefly away).
     titles: std::cell::RefCell<HashMap<(JobId, String), SharedString>>,
-    /// The engine starts no job while the disk is short of room.
+    /// The engine starts no job: somebody paused the queue, or the disk is short of room.
     paused: bool,
     /// Jobs that ended with the workflow each ran, oldest first: what is remembered of them goes after the last
     /// [`KEEP_ENDED`].
@@ -120,6 +120,8 @@ fn job_of(event: &RunEvent) -> Option<&JobId> {
 
 /// What the Run button needs to ask the engine for a run of the workflow on screen.
 pub struct RunTicket {
+    /// The workflow tab.
+    pub uid: u64,
     pub source: GraphSource,
     pub title: String,
 }
@@ -166,7 +168,7 @@ impl CanvasView {
         for _ in 0..count {
             self.owners.claims.push_back(Claim { uid, targets: None });
         }
-        Some(RunTicket { source, title })
+        Some(RunTicket { uid, source, title })
     }
 
     /// The workflow on screen.

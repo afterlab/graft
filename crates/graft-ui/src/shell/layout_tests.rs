@@ -76,6 +76,43 @@ pub(super) fn regions(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> [boo
     })
 }
 
+/// The full view of an output fills the window from the menu, closed panel or not, and makes way for a panel asked for.
+#[gpui_kit::test]
+fn the_full_view_covers_the_panels_and_makes_way(cx: &mut TestAppContext) {
+    let dir = Dir::new("full-view");
+    let picture = dir.0.join("a.png");
+    image::RgbImage::new(32, 32).save(&picture).unwrap();
+    let (shell, _events, cx) = open(&dir.0, cx);
+    let draw = |cx: &mut VisualTestContext| {
+        for _ in 0..3 {
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+    };
+    let outputs = shell.read_with(cx, |s, _| s.panels.outputs().clone());
+    outputs.update(cx, |o, cx| o.show_file(picture, cx));
+    draw(cx);
+    let is_full = |cx: &mut VisualTestContext| outputs.read_with(cx, |o, _| o.full().is_some());
+    let toggle = |cx: &mut VisualTestContext| {
+        cx.dispatch_action(crate::actions::ToggleFullView);
+        draw(cx);
+    };
+    cx.update(|window, cx| shell.update(cx, |s, cx| s.focus_canvas(window, cx)));
+    draw(cx);
+    toggle(cx);
+    let covers = cx.debug_bounds("outputs-full").expect("the full view");
+    let window = cx.update(|window, _| window.viewport_size());
+    assert_eq!(covers.size.width, window.width);
+    toggle(cx);
+    assert!(!is_full(cx) && cx.debug_bounds("outputs-full").is_none());
+    let keyboard = cx.update(|window, cx| window.focused(cx).is_some());
+    assert!(keyboard, "the keyboard is somewhere on screen");
+    toggle(cx);
+    cx.update(|window, cx| shell.update(cx, |s, cx| s.show_panel(PanelKind::Queue, window, cx)));
+    draw(cx);
+    assert!(!is_full(cx), "another panel was asked for");
+}
+
 fn shown(
     shell: &Entity<Shell>,
     at: DockPlacement,

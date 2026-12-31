@@ -98,11 +98,17 @@ impl Shell {
             }
             _ if is(&actions::CancelThisRun) => (self.this_run(cx).is_some(), None),
             _ if is(&actions::CancelThisBatch) => (self.this_batch(cx).is_some(), None),
+            _ if is(&actions::PauseQueue) => {
+                (engine && self.bridge.read(cx).queue_pause().is_none(), None)
+            }
+            _ if is(&actions::ResumeQueue) => (self.bridge.read(cx).queue_pause().is_some(), None),
             _ if is(&actions::BringBackRuns) => (self.bridge.read(cx).cancelled() > 0, None),
             _ if is(&actions::RunUntilCancelled) => {
                 (engine && self.until.is_none(), Some(self.until.is_some()))
             }
-            _ if is(&actions::RunGraph) || is(&actions::ValidateGraph) => (engine, None),
+            _ if is(&actions::RunGraph) || is(&actions::RunOnce) || is(&actions::ValidateGraph) => {
+                (engine, None)
+            }
             _ if is(&crate::awake::ToggleRunOnChange) => {
                 (true, Some(crate::notify::settings::get().run_on_change))
             }

@@ -123,10 +123,46 @@ pub(crate) struct CancelJob {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct Queue {
+    #[serde(default = "Queue::status")]
+    pub action: graft_core::QueueAction,
+}
+
+impl Queue {
+    fn status() -> graft_core::QueueAction {
+        graft_core::QueueAction::Status
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct GetOutputs {
     pub job_id: String,
     pub thumbnails: Option<bool>,
     pub max_side: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ListOutputs {
+    pub mark: Option<graft_core::MarkFilter>,
+    pub limit: Option<u32>,
+}
+
+/// `mark` of `mark_outputs`.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Mark {
+    Keep,
+    Reject,
+    None,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MarkOutputs {
+    pub paths: Vec<PathBuf>,
+    pub mark: Mark,
 }
 
 #[derive(Deserialize)]

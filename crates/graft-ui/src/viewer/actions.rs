@@ -92,7 +92,7 @@ impl OutputsPanel {
     /// The mask painter opens: with the mask left here before, else with an empty one.
     pub(super) fn start_mask(&mut self, cx: &mut Context<Self>) {
         let (Some(l), Some(path)) = (self.pixels_of(self.a), self.selected(self.a).map(|i| i.path.clone())) else { return };
-        let dims = l.rgba.dimensions();
+        let dims = l.dims;
         let mask = self.masks.entry(path).or_insert_with(|| MaskEditor::new(dims));
         // The file was written anew in another size: its old mask fits nothing.
         if mask.size != dims {
@@ -145,10 +145,10 @@ impl OutputsPanel {
         }
     }
 
-    /// Ctrl+Z: the last stroke while a mask is painted, else the last deletion. False when there is neither.
+    /// Ctrl+Z: the last stroke while a mask is painted, else the last change to the outputs. False when there is neither.
     pub(super) fn undo(&mut self, cx: &mut Context<Self>) -> bool {
         if self.mode != ViewMode::Mask {
-            return self.undo_delete(cx);
+            return self.undo_change(cx);
         }
         self.mask_edit(MaskEditor::undo, cx);
         true

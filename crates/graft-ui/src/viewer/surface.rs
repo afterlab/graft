@@ -5,8 +5,10 @@
 
 use gpui_kit::*;
 use graft_tokens as tk;
-use std::{cell::Cell, rc::Rc, sync::Arc};
+use std::{cell::Cell, rc::Rc};
 
+use super::mask::{SQUARE, Square};
+use super::pixels::{Picture, paint_tile};
 use crate::theme;
 
 /// Zoom is relative to "fit": 1.0 shows the whole image in the surface.
@@ -82,18 +84,26 @@ pub enum Clip {
 }
 
 pub struct Layer {
-    pub image: Arc<RenderImage>,
+    pub picture: Picture,
     pub clip: Clip,
     /// The layer's width and height as shares of the first one's, from their common top left corner.
     pub share: (f32, f32),
+}
+
+/// The mask where it shows, in squares at the size they are drawn with.
+pub struct Tint {
+    pub size: (u32, u32),
+    pub squares: Vec<Square>,
+    /// Some squares are still to come.
+    pub more: bool,
 }
 
 pub struct SurfacePaint {
     /// Size of the first layer: it fills the rectangle the view gives it, and every other lies on it by its share.
     pub dims: (u32, u32),
     pub layers: Vec<Layer>,
-    /// Tinted image drawn over the layers (mask, tint).
-    pub overlay: Option<Arc<RenderImage>>,
+    /// The tinted mask drawn over the layers.
+    pub overlay: Option<Tint>,
     /// Draw a checkerboard under images with transparency.
     pub checker: bool,
     pub xform: Xform,
@@ -152,7 +162,7 @@ fn clip_bounds(clip: Clip, surface: Bounds<Pixels>) -> Bounds<Pixels> {
     Bounds { origin: point(surface.origin.x + w * x0.clamp(0.0, 1.0), surface.origin.y), size: size(w * (x1 - x0).clamp(0.0, 1.0), surface.size.height) }
 }
 
-fn paint_surface(spec: &SurfacePaint, bounds: Bounds<Pixels>, window: &mut Window) {
+fn paint_surface(spec: &SurfacePaint, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
     quad_fill(window, bounds, theme::color(tk::ColorRole::SurfaceSunken));
     let rect = spec.xform.rect(bounds, spec.dims);
     let visible = rect.intersect(&bounds);
@@ -166,14 +176,17 @@ fn paint_surface(spec: &SurfacePaint, bounds: Bounds<Pixels>, window: &mut Windo
         if empty(&region) {
             continue;
         }
-        if let Err(e) = window.paint_image(region, rect, Corners::default(), layer.image.clone(), 0, false) {
-            tracing::warn!("could not paint an output image: {e}");
-        }
+        layer.picture.paint(rect, region, window, cx);
     }
     if let Some(overlay) = &spec.overlay
         && !empty(&visible)
     {
-        let _ = window.paint_image(visible, rect, Corners::default(), overlay.clone(), 0, false);
+        for square in &overlay.squares {
+            paint_tile(&square.image, square.at, SQUARE, overlay.size, rect, visible, window);
+        }
+        if overlay.more {
+            window.request_animation_frame();
+        }
     }
     if let Some(divider) = spec.divider {
         let edge = theme::px_size(tk::Size::SelectionEdge);
@@ -202,14 +215,14 @@ fn paint_surface(spec: &SurfacePaint, bounds: Bounds<Pixels>, window: &mut Windo
 pub fn surface(spec: SurfacePaint, handler: PointerHandler) -> Canvas<Hitbox> {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-        move |bounds, hitbox, window, _| {
+        move |bounds, hitbox, window, cx| {
             if let Some(sink) = &spec.sink {
                 // What is drawn from the size (the zoom in percent) follows in the next frame.
                 if sink.replace(bounds).size != bounds.size {
                     window.request_animation_frame();
                 }
             }
-            paint_surface(&spec, bounds, window);
+            paint_surface(&spec, bounds, window, cx);
             window.set_cursor_style(spec.cursor, &hitbox);
             let (h, hb) = (handler.clone(), hitbox.clone());
             window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {

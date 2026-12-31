@@ -5,6 +5,7 @@ use crate::frame;
 use crate::models::Status;
 use crate::queue::{span, tally_text};
 use gpui_kit::component::tooltip::Tooltip;
+use graft_engine::{PauseReason, QueuePause};
 
 fn panel_icon(kind: PanelKind) -> Icon {
     match kind {
@@ -267,9 +268,18 @@ impl Shell {
         let board = bridge.board();
         let Some((segment, job, node)) = self.run_now(cx) else {
             let live = board.live();
-            if let Some(pause) = bridge.queue_pause().filter(|_| live > 0) {
+            let short = |p: &&QueuePause| p.reason == PauseReason::DiskSpace;
+            // A pause somebody made is said with an empty queue too: the next run would wait.
+            if let Some(pause) = bridge.queue_pause().filter(|p| live > 0 || !short(p)) {
                 let why = SharedString::from(pause.message.clone());
-                let text = format!("Paused: disk space ({live} queued)");
+                let (glyph, why_short) = match short(&pause) {
+                    true => (Icon::Warning, ": disk space"),
+                    false => (Icon::Pause, ""),
+                };
+                let text = match live {
+                    0 => format!("Paused{why_short}"),
+                    n => format!("Paused{why_short} ({n} queued)"),
+                };
                 return Some(
                     chrome::status_item("status-paused")
                         .debug_selector(|| "status-paused".into())
@@ -277,7 +287,7 @@ impl Shell {
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.show_panel(PanelKind::Queue, window, cx)
                         }))
-                        .child(status_note(Icon::Warning, text, true))
+                        .child(status_note(glyph, text, true))
                         .into_any_element(),
                 );
             }

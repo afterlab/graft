@@ -7,7 +7,11 @@ use crate::{
     NodeSummary, Preparation, PrepareAction, PreparePlan, PrepareRequest, RecipeInfo, Result,
     RunRequest, StoragePart, util::other,
 };
-use graft_engine::{JobId, JobSnapshot, JobStatus, OutputRecord, StorageCleared, StorageState};
+use crate::{QueueAction, QueueStatus};
+use graft_engine::{
+    JobId, JobSnapshot, JobStatus, OutputRecord, PauseReason, QueuePause, StorageCleared,
+    StorageState,
+};
 use graft_graph::{
     Applied, Diagnostics, GraphDoc, Origin, Revision, SelectOp, Selection, Transaction,
 };
@@ -94,7 +98,7 @@ impl EngineApi for LocalEngine {
         self.runtime
             .snapshot(&job)
             .ok_or_else(|| CoreError::UnknownJob { job: job.clone() })?;
-        self.runtime.cancel(&job);
+        self.cancel_runs(&[job]);
         Ok(())
     }
 
@@ -122,12 +126,49 @@ impl EngineApi for LocalEngine {
         Ok(snap.outputs)
     }
 
+    async fn list_outputs(&self, q: crate::OutputQuery) -> Result<crate::OutputsPage> {
+        self.page_of_outputs(q).await
+    }
+
+    async fn mark_outputs(
+        &self,
+        paths: Vec<PathBuf>,
+        mark: Option<crate::OutputMark>,
+    ) -> Result<()> {
+        self.mark_saved(paths, mark).await
+    }
+
     async fn storage(&self) -> Result<StorageState> {
         Ok(self.storage_state().await)
     }
 
     async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared> {
         Ok(self.clear_storage_part(part).await)
+    }
+
+    async fn queue(&self, action: QueueAction, origin: Origin) -> Result<QueueStatus> {
+        let agent = matches!(origin, Origin::Mcp { .. });
+        match action {
+            QueueAction::Status => {}
+            QueueAction::Pause => drop(self.pause_queue(agent)),
+            QueueAction::Resume => {
+                let theirs = |p: QueuePause| p.reason == PauseReason::User;
+                if agent && self.queue_pause().is_some_and(theirs) {
+                    return Err(CoreError::Denied {
+                        reason: "the user paused the queue: only they resume it (Resume in the Run widget of the Graft app)".into(),
+                    });
+                }
+                self.resume_queue().await;
+            }
+        }
+        let jobs = self.runtime.jobs();
+        let count =
+            |of: &[JobStatus]| jobs.iter().filter(|j| of.contains(&j.status)).count() as u32;
+        Ok(QueueStatus {
+            paused: self.queue_pause(),
+            running: count(&[JobStatus::Compiling, JobStatus::Running]),
+            waiting: count(&[JobStatus::Queued]),
+        })
     }
 
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {

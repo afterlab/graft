@@ -7,6 +7,9 @@
 //! [`ViewerEvent`]s; it never edits a graph itself.
 
 mod actions;
+mod arrange;
+mod clipboard;
+mod full;
 mod grid;
 mod guides;
 pub(crate) mod item;
@@ -20,11 +23,13 @@ mod panel;
 mod scopes;
 mod split;
 mod pixel_diff;
+mod pixels;
 pub mod png_meta;
 mod render;
 mod surface;
 mod table;
 mod thumbs;
+mod transfer;
 mod trash;
 pub(crate) mod ui;
 mod views;

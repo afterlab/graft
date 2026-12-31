@@ -151,6 +151,8 @@ pub(crate) struct Inner {
     pub disk: DiskCache,
     /// The session's temporary files, the space left on the disk and whether the queue waits for it.
     pub storage: Storage,
+    /// The pause somebody made (`pause`).
+    pub asked_pause: Mutex<Option<crate::QueuePause>>,
     pub ledger: EffectsLedger,
     /// Files identical earlier runs saved (`<cache>/saved-outputs.jsonl`).
     pub saved: crate::exec::saved::SavedOutputs,
@@ -421,6 +423,7 @@ impl Runtime {
             relieved: Mutex::default(),
             disk,
             storage: Storage::new(config.temp_dir.clone(), limits, config.pause_below),
+            asked_pause: Mutex::default(),
             ledger: EffectsLedger::open(config.ledger_path.clone()),
             saved: crate::exec::saved::SavedOutputs::open(
                 config.cache_dir.join("saved-outputs.jsonl"),
@@ -613,6 +616,7 @@ impl Runtime {
             state.cancel.cancel(CancelReason::User);
         }
         let gone: BTreeSet<&JobId> = states.iter().map(|s| &s.id).collect();
+        self.inner.turns.leave(&gone);
         let mut waited = Vec::new();
         crate::lock(&self.inner.queue).retain(|j| {
             let stays = !gone.contains(&j.state.id);
