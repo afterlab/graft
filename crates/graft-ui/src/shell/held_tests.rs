@@ -100,9 +100,9 @@ fn stop_all_holds_the_rest_and_resume_brings_it_back(cx: &mut TestAppContext) {
     s.click("run-widget-keep");
     s.says("Resume 5");
     // Twice: the second press finds nothing to resume.
+    s.click("run-widget-resume");
     s.act(|s, _, cx| {
         let uid = s.panels.graph().read(cx).active_uid();
-        s.resume_runs(uid, true, cx);
         s.resume_runs(uid, true, cx);
     });
     s.finish(5);
@@ -268,14 +268,14 @@ fn until_stopped_ends_after_one_run_when_nothing_varies(cx: &mut TestAppContext)
     s.act(|s, _, cx| s.set_run_count(12, cx));
     s.says("All 12 are the same | Vary the seed");
     s.act(|s, _, cx| s.run_until_cancelled(cx));
-    s.says("Stopped after 1 run | Every run would be the same | Vary the seed");
+    s.says("Nothing varies | Stopped after 1 run | Vary the seed");
     std::thread::sleep(Duration::from_millis(200));
     s.cx.run_until_parked();
     let runs = s.act(|s, _, cx| s.bridge.read(cx).board().jobs().count());
     assert_eq!(runs, 1);
     // The same settings again: nothing new is made, and it says so.
     s.act(|s, _, cx| s.run_once(cx));
-    s.says("Nothing new | Same settings as before | Vary the seed");
+    s.says("Nothing new | Same as before | Vary the seed");
     assert_eq!(
         s.act(|s, _, cx| s.bridge.read(cx).board().jobs().count()),
         2,

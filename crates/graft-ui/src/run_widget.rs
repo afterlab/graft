@@ -571,7 +571,9 @@ impl RunWidget {
 
     fn act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         self.hush();
-        self.actions.clone().act(act, window, cx);
+        // Not while this widget is being updated: what the shell does with it may come back to the widget.
+        let actions = self.actions.clone();
+        window.defer(cx, move |window, cx| actions.act(act, window, cx));
     }
 
     /// Stop, by the button or by its shortcut: one run stops at once, more than one asks which. False when the

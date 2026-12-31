@@ -209,7 +209,7 @@ impl RunWidget {
             self.deck_focus[(at - 1).min(self.deck_focus.len() - 1)].clone()
         };
         let words: Vec<_> = (deck.words.iter())
-            .map(|w| self.word_button(w, &focus(), cx))
+            .map(|w| self.word_button(w, short, &focus(), cx))
             .collect();
         let glyphs: Vec<_> = (deck.glyphs.iter())
             .map(|g| self.glyph_button(*g, &focus(), cx))
@@ -241,7 +241,7 @@ impl RunWidget {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .when(!(short && self.asking), |d| d.child(first))
+                    .child(first)
                     .when(!(deck.line.is_empty() || short && self.asking), |d| {
                         d.child(self.second_line(deck, links, cx))
                     }),
@@ -305,7 +305,10 @@ impl RunWidget {
                 Piece::Bright(text) => {
                     line = line.child(
                         div()
-                            .flex_none()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
                             .text_color(theme::color(ColorRole::Foreground))
                             .child(text.clone()),
                     );
@@ -361,6 +364,7 @@ impl RunWidget {
     fn word_button(
         &self,
         word: &Word,
+        short: bool,
         focus: &FocusHandle,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -394,7 +398,10 @@ impl RunWidget {
                     theme::color(ColorRole::Foreground),
                 ))
             })
-            .child(word.label.clone())
+            .child(match (&word.brief, short) {
+                (Some(brief), true) => brief.clone(),
+                _ => word.label.clone(),
+            })
             .on_click(cx.listener(move |this, _, window, cx| {
                 if std::mem::take(&mut this.eaten) {
                     return;

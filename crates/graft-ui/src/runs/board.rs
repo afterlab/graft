@@ -628,6 +628,10 @@ impl RunBoard {
             (batch.tally, batch.ran_ms) = (tally, ran_ms);
             batch.computed = tally.ok + tally.failed;
             batch.worked = batch.computed;
+            // The time until they go on is not counted.
+            let now = Instant::now();
+            batch.started = now.checked_sub(std::time::Duration::from_millis(ran_ms));
+            batch.ended = batch.started.map(|_| now);
             title.clone_into(&mut batch.title);
         }
     }
@@ -1024,6 +1028,25 @@ mod tests {
         }
         end(&mut board, &jobs[0], JobStatus::Cancelled);
         assert_eq!(board.batch(tag.id).unwrap().tally, Tally::default());
+    }
+
+    #[test]
+    fn a_batch_of_an_earlier_session_keeps_the_time_it_took() {
+        let mut board = RunBoard::default();
+        let tag = BatchTag {
+            id: 7,
+            index: 3,
+            total: Some(5),
+        };
+        let tally = Tally {
+            ok: 2,
+            cancelled: 3,
+            ..Tally::default()
+        };
+        board.restore(tag, "portrait", tally, 4000);
+        let batch = board.batch(7).unwrap();
+        let took = batch.ended.unwrap() - batch.started.unwrap();
+        assert_eq!((batch.ran_ms, took.as_millis()), (4000, 4000));
     }
 
     #[test]

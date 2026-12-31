@@ -234,6 +234,8 @@ pub enum Mark {
 pub struct Word {
     pub act: Act,
     pub label: SharedString,
+    /// The same in fewer words, for the short card.
+    pub brief: Option<SharedString>,
     pub play: bool,
 }
 
@@ -296,7 +298,15 @@ fn word(act: Act, label: impl Into<SharedString>) -> Word {
     Word {
         act,
         label: label.into(),
+        brief: None,
         play: false,
+    }
+}
+
+impl Word {
+    fn or(mut self, brief: impl Into<SharedString>) -> Self {
+        self.brief = Some(brief.into());
+        self
     }
 }
 
@@ -312,18 +322,16 @@ fn choice(phase: &Phase) -> Option<Deck> {
             deck.line = match live.others {
                 0 => vec![Piece::Plain(live.place().into())],
                 // The runs of the others only stop when they are named.
-                n => vec![Piece::Link(
-                    Act::StopEverything,
-                    format!("Everything, {}", runs(live.rest() + n)).into(),
-                )],
+                _ => vec![Piece::Link(Act::StopEverything, "Every run".into())],
             };
             deck.words = match live.total {
                 Some(_) => vec![
-                    word(Act::StopThis, "This run"),
-                    word(Act::StopAll, format!("All {} left", live.rest())),
+                    word(Act::StopThis, "This run").or("This"),
+                    word(Act::StopAll, format!("All {} left", live.rest()))
+                        .or(format!("All {}", live.rest())),
                 ],
                 None => vec![
-                    word(Act::StopAfterThis, "After this run"),
+                    word(Act::StopAfterThis, "After this run").or("After this"),
                     word(Act::StopAll, "Now"),
                 ],
             };
@@ -372,13 +380,14 @@ fn resume(label: String) -> Word {
     Word {
         act: Act::Resume,
         label: label.into(),
+        brief: None,
         play: true,
     }
 }
 
 fn vary(seed: bool) -> Vec<Word> {
     match seed {
-        true => vec![word(Act::VarySeed, "Vary the seed")],
+        true => vec![word(Act::VarySeed, "Vary the seed").or("Vary")],
         false => Vec::new(),
     }
 }
@@ -428,7 +437,10 @@ fn live_deck(live: &Live, so_far: bool) -> Deck {
         title: title.into(),
         time_left: left.is_some(),
         time_turns: live.left.is_some() && live.so_far.is_some(),
-        time: left.or_else(|| live.so_far.clone()),
+        // With a word beside them there is no room for the title and the time.
+        time: left
+            .or_else(|| live.so_far.clone())
+            .filter(|_| !live.pausing),
         line,
         words: match live.pausing {
             true => vec![resume("Resume".to_owned())],
@@ -617,17 +629,16 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
             ..
         } => {
             let (line, seed) = match why {
-                Nothing::Known { seed } => ("Same settings as before", seed),
-                Nothing::Repeats { seed } => ("Every run would be the same", seed),
+                Nothing::Known { seed } => ("Same as before".to_owned(), seed),
+                Nothing::Repeats { seed } => (format!("Stopped after {}", runs(*n)), seed),
             };
             Deck {
                 mark: Some(Mark::Warn),
                 title: match why {
                     Nothing::Known { .. } => "Nothing new".into(),
-                    Nothing::Repeats { .. } => format!("Stopped after {}", runs(*n)).into(),
+                    Nothing::Repeats { .. } => "Nothing varies".into(),
                 },
-                brief: Some("Nothing new".into()),
-                line: plain(line.to_owned()),
+                line: plain(line),
                 words: vary(*seed),
                 glyphs: vec![Glyph::Close(Some(Act::Close))],
                 ..Deck::default()
@@ -651,6 +662,7 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
                 (1, 0) => "The run failed".into(),
                 (n, _) => format!("{n} failed").into(),
             },
+            brief: (failed + done + cancelled == 1).then(|| "Failed".into()),
             line: match why {
                 Some(why) if *failed == 1 && done + cancelled == 0 => {
                     vec![Piece::Plain(why.clone())]
@@ -663,7 +675,8 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
                 match failed {
                     1 => word(Act::RunFailedAgain, "Run again"),
                     n => word(Act::RunFailedAgain, format!("Run {n} again")),
-                },
+                }
+                .or("Again"),
             ],
             glyphs: Vec::new(),
             ..Deck::default()
@@ -831,7 +844,7 @@ mod tests {
         };
         let line = |others| deck(&live(others), true, false).unwrap().line;
         assert_eq!(line(0), [Piece::Plain("3 of 12".into())]);
-        let all = Piece::Link(Act::StopEverything, "Everything, 34 runs".into());
+        let all = Piece::Link(Act::StopEverything, "Every run".into());
         assert_eq!(line(24), [all]);
     }
 
