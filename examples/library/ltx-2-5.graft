@@ -1,0 +1,569 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000509",
+  "meta": {
+    "title": "It wakes up",
+    "description": "The storm follows the finger of the boy and slips out through the glass. LTX-2.5 makes picture and sound together from a first frame and a prompt: change what the lightning does.",
+    "tags": [
+      "storm-thieves",
+      "ltx",
+      "image-to-video",
+      "sound"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.ltx": "^0.1",
+      "graft.media": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.ltx@1.0/LoadLTXModel",
+      "title": "Load LTX-2.5 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*distilled*",
+            "kind": "diffusion_model",
+            "arch": "ltx2"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.ltx@1.1/LoadLTXTextEncoder",
+      "title": "Load LTX-2.5 text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "gemma4u_12b"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*vae*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.ltx@1.1/TextEncodeLTX",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "Night on the back of a lorry in the desert. A boy holds his finger against a huge curved glass tank. Inside the tank a living storm cloud churns, swells and rolls towards him; blue-white lightning crawls along the inside of the glass, sticks to his fingertip and follows it. He slowly draws his finger down across the glass and the lightning follows, flickering blue over his face; his eyes widen and he starts to smile. Fixed camera, slight handheld drift. Sound: deep muffled thunder behind glass, electric crackle, a small gasp."
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.ltx@1.1/TextEncodeLTX",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, still frame, watermark, text, distorted audio"
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 2
+          }
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.ltx@1.0/EmptyLTXLatent",
+      "inputs": {
+        "width": {
+          "value": 1088
+        },
+        "height": {
+          "value": 608
+        },
+        "frames": {
+          "value": 73
+        },
+        "fps": {
+          "value": 24
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_apply:positive"
+        },
+        "negative": {
+          "from": "n_apply:negative"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 8
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "title": "Decode video",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_split:video"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_adecode": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "title": "Decode audio",
+      "inputs": {
+        "vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_split:audio"
+        }
+      }
+    },
+    "n_clip": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "fps": {
+          "value": 24
+        },
+        "audio": {
+          "from": "n_adecode:audio"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save video",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
+        },
+        "filename_prefix": {
+          "value": "storm-thieves/ltx-2-5"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 85
+        }
+      }
+    },
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "First frame",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/glass.webp"
+          }
+        }
+      }
+    },
+    "n_guide": {
+      "type": "graft.core@1.0/FrameGuide",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "frame_index": {
+          "value": 0
+        },
+        "strength": {
+          "value": 1
+        },
+        "role": {
+          "value": "keyframe"
+        }
+      }
+    },
+    "n_apply": {
+      "type": "graft.ltx@1.0/LTXApplyGuides",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "guides": {
+          "from": "n_guide:guides"
+        },
+        "crf": {
+          "value": 18
+        },
+        "downscale": {
+          "value": 1
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "Wildlife documentary footage of a red fox trotting through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Loud crunching footsteps, a howling wind in the branches and a crow that caws again and again.",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Video",
+        "bind": [
+          "n_latent:width"
+        ],
+        "default": 768,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1920,
+          "step": 32
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Video",
+        "bind": [
+          "n_latent:height"
+        ],
+        "default": 512,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1920,
+          "step": 32
+        }
+      },
+      {
+        "name": "frames",
+        "type": "Int",
+        "label": "Frames (8n+1)",
+        "group": "Video",
+        "bind": [
+          "n_latent:frames"
+        ],
+        "default": 121,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 9,
+          "max": 481,
+          "step": 8
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:steps"
+        ],
+        "default": 8,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 60,
+          "step": 1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "LTX-2.5 model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "ltx2"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Gemma text encoder",
+        "group": "Models",
+        "bind": [
+          "n_te:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "video",
+        "from": "n_save:file",
+        "label": "Video"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            175
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            1500,
+            175
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            375,
+            375
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            750,
+            550
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            0,
+            400
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1125,
+            0
+          ]
+        },
+        "n_split": {
+          "pos": [
+            1500,
+            0
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1875,
+            0
+          ]
+        },
+        "n_adecode": {
+          "pos": [
+            1875,
+            225
+          ]
+        },
+        "n_clip": {
+          "pos": [
+            2250,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2625,
+            0
+          ]
+        },
+        "n_image": {
+          "pos": [
+            0,
+            750
+          ]
+        },
+        "n_guide": {
+          "pos": [
+            375,
+            650
+          ]
+        },
+        "n_apply": {
+          "pos": [
+            750,
+            225
+          ]
+        }
+      }
+    }
+  }
+}

@@ -216,6 +216,8 @@ def _codec_args(c: Chosen, crf: int, preset: str) -> list[str]:
 
 
 def to_uint8(frames: torch.Tensor) -> np.ndarray:
+    if frames.dtype == torch.uint8:  # a clip some nodes keep as bytes: 0..255 already
+        return frames.detach().cpu().numpy()
     return (frames.detach().float().clamp_(0.0, 1.0) * 255.0 + 0.5).to(torch.uint8).cpu().numpy()
 
 
