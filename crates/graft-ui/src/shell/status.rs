@@ -1,5 +1,4 @@
 use super::*;
-use crate::canvas::duration_text;
 use crate::chrome::status_note;
 use crate::frame;
 use crate::models::Status;
@@ -242,7 +241,7 @@ impl Shell {
                 runs::RunSegment {
                     text,
                     fraction: now.total.map(|_| now.fraction()),
-                    left: now.left_ms.map(crate::run_widget::left),
+                    left: runs::time_left_words(now.total == Some(1), now.left_ms, Some(&running)),
                     queued: board.waiting().saturating_sub(now.waiting),
                 }
             }
@@ -252,7 +251,7 @@ impl Shell {
                     0 => 0.0,
                     total => running.step as f32 / total as f32,
                 }),
-                left: running.eta_ms.map(|ms| format!("~{}", duration_text(ms))),
+                left: runs::time_left_words(true, None, Some(&running)),
                 queued: board.waiting(),
             },
         };
@@ -260,7 +259,7 @@ impl Shell {
     }
 
     /// `run_now`, and between two nodes or two runs what was said last: the bar does not blink with every node.
-    pub(super) fn run_shown(
+    pub(crate) fn run_shown(
         &self,
         cx: &App,
     ) -> Option<(runs::RunSegment, Option<(graft_engine::JobId, String)>)> {

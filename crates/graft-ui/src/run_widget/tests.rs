@@ -166,6 +166,40 @@ fn job(n: u32) -> JobId {
     JobId(format!("j{n}"))
 }
 
+/// One long run has no ended run to go by: the widget and the status bar say the sampler's own estimate.
+#[gpui_kit::test]
+fn one_long_run_says_the_time_left_of_its_sampler(cx: &mut TestAppContext) {
+    let mut b = bench("one-long-run", cx);
+    b.queue(1);
+    b.tell(RunEvent::JobStarted { job: job(1) });
+    let step = |step| RunEvent::NodeProgress {
+        job: job(1),
+        node: "sampler".into(),
+        step,
+        total: 40,
+        activity: String::new(),
+        message: None,
+    };
+    b.tell(step(1));
+    b.wait(Duration::from_secs(1));
+    // The board measures the pace on the real clock.
+    std::thread::sleep(Duration::from_millis(600));
+    b.tell(step(2));
+    b.wait(Duration::from_secs(1));
+    let said = match b.phase() {
+        Phase::Live(live) => live.left.map(|l| l.to_string()),
+        other => panic!("{other:?}"),
+    };
+    let bar = b.shell.read_with(b.cx, |s, cx| {
+        s.run_shown(cx).and_then(|(segment, _)| segment.left)
+    });
+    assert!(
+        said.as_deref().is_some_and(|l| l.ends_with("s left")),
+        "{said:?}"
+    );
+    assert_eq!(said, bar);
+}
+
 /// The Run button stands still: its place is the same in every state, in all eight places, and what is there never
 /// stops anything.
 #[gpui_kit::test]

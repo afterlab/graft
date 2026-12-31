@@ -228,6 +228,20 @@ pub struct Running {
     pub eta_ms: Option<u64>,
 }
 
+/// "about 40 s left", for the status bar and the Run widget. Of several runs it is what the ended ones tell
+/// (`Progress::left_ms`); of one run alone, the estimate of the node that runs, from the steps it has done.
+pub fn time_left_words(
+    one_run: bool,
+    batch_left_ms: Option<u64>,
+    running: Option<&Running>,
+) -> Option<String> {
+    let ms = match one_run {
+        true => running?.eta_ms,
+        false => batch_left_ms,
+    };
+    ms.map(crate::run_widget::left)
+}
+
 /// How the runs of a batch ended so far.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tally {
