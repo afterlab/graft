@@ -8,6 +8,7 @@ use graft_tokens as tk;
 use super::{model::PlayerState, player::VideoPlayer};
 use crate::icons::{Icon, icon_rem};
 use crate::media::widgets::{button, label, timecode};
+use crate::opener;
 use crate::theme::{self, StyledExt};
 
 /// Design height of the transport: the scrub row and the button row with their padding.
@@ -45,7 +46,7 @@ impl VideoPlayer {
         self.info.as_ref().map_or(16.0 / 9.0, |i| i.aspect as f32)
     }
 
-    fn picture(&self, width: f32, cx: &mut Context<Self>) -> Div {
+    fn picture(&self, width: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let frame = self
             .shown
             .as_ref()
@@ -111,7 +112,7 @@ impl VideoPlayer {
                     .child(error.clone()),
             );
         }
-        picture
+        opener::opens(picture.id("video-frame"), self.file())
     }
 
     fn badge(&self, text: &'static str, role: tk::ColorRole) -> Div {

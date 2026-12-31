@@ -66,6 +66,7 @@ impl OutputsPanel {
         let Some(item) = item else { return Err(format!("Select an output for {which}.")) };
         match &item.manifest {
             ManifestState::Loaded(m) => Ok(m),
+            ManifestState::Unread => Err("Reading the manifest…".into()),
             ManifestState::Missing => Err(format!("{} has no manifest (no sidecar file and nothing embedded).", item.name)),
             ManifestState::Invalid(e) => Err(format!("The manifest of {} cannot be read: {e}", item.name)),
         }

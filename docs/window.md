@@ -59,16 +59,39 @@ A single click shows a workflow in a preview tab that the next click reuses. A d
 
 ## Outputs
 
-Outputs shows the selected picture, clip, sound, 3D model, splat, SVG drawing or material in a box with its controls and its name, size, date (in your local time) and seed. Under it are
-all results as thumbnails, with a search. A clip or a sound is centred in the box and its controls sit on the bottom edge, in the same place
+Outputs shows the selected picture, clip, sound, 3D model, splat, SVG drawing or material in a box with its controls and its name, size,
+date and time (yours), seed, length, models and prompt. Point at the name or the prompt for all of it. Under the box are all results of
+your outputs folders as thumbnails, however many there are, with a search. A clip or a sound is centred in the box and its controls sit on the bottom edge, in the same place
 for both: play, time and loop, with the three-dot menu at the right end of the same row.
+
+**Double click** opens a result in the app your system has for it: on a thumbnail, on the large view, on the result a node shows and on a
+result in the Queue. The key O and **Open with System App** in the menu do the same. A material opens its folder. When no app opens that kind
+of file, or the file is gone, Graft says so and offers **Show in Folder**. A preview that is not saved opens too; Graft tells you that it
+is deleted when Graft closes, and **Save…** keeps a copy.
+
+A run that finishes shows its newest result, unless you are looking at an older one, zoomed in, comparing, painting a mask, reading the
+settings or playing something. Then your view stays as it is and a **New output** button over it takes you there.
+
+Keys, after a click in Outputs:
+
+| Key | What it does |
+|---|---|
+| Arrow keys, Page Up, Page Down, Home, End | Select another output; the thumbnails scroll along |
+| O | Open in the system's app |
+| Space | Play or pause a clip, a sound or a pair of them |
+| F, 1 | Fit the view (or put a model, splat or material back as it was), actual size |
+| M | Next view: the output, the comparisons, its settings, the mask painter |
+| G | Frame guides and scopes |
+| Delete, then Enter or Esc | Move the output to the trash, or not |
+| Ctrl+Z | Bring the last deleted output back; while painting a mask, undo a stroke (Ctrl+Shift+Z: redo) |
+| Esc | Leave the comparison, the settings or the mask painter |
 
 - A sound shows its waveform. Drag on the ruler to select a region, drag its edges to change it, Ctrl+wheel to zoom and Shift+wheel to
   move while zoomed; the tools row has the spectrogram and the region's peak, RMS and loudness. A sound that is still being made plays
   as it arrives.
 - A [Gaussian splat](gaussian-splats.md) (PLY or SPZ) turns, pans and zooms in the splat viewer, with its count, an up-axis choice and
-  Save as PLY or SPZ.
-- An SVG drawing is drawn sharp at every zoom: drag to move, the wheel to zoom (double click or the fit button fits it, 1:1 shows
+  Save as PLY or SPZ. The button at the left end of its row, or F, puts the view back.
+- An SVG drawing is drawn sharp at every zoom: drag to move, the wheel to zoom (**Fit** or F fits it, **100 %** or 1 shows
   its own size). The background button changes what lies under it (checkerboard, white, black), **Source** shows its text,
   and **Save…** writes it as SVG or as PNG at a chosen size. Nothing outside the file is loaded.
   A drawing that would take too much work (many blurs over one another, say), or whose patterns, masks, clip paths, filters, markers or uses
@@ -76,7 +99,7 @@ for both: play, time and loop, with the three-dot menu at the right end of the s
 - A material (a `material.json` with its maps) is shown on a sphere, a plane or a cube: drag turns it, right-drag or Shift+drag moves the
   light, the wheel zooms, **1×**, **2×** and **3×** tile it so seams show, the **Lit** button shows one map alone, and **Save…** copies the maps.
 - A 3D model (GLB, glTF or OBJ) turns when you drag, moves with a right-drag or Shift+drag, and comes closer with the wheel; the
-  button at the left end of the row below it (or F, or a double click) puts it back. The **mode** button beside it draws the model
+  button at the left end of the row below it (or F) puts it back. The **mode** button beside it draws the model
   **Textured** (its own colours and textures), **Solid** (plain clay), as a **Wireframe** (every edge, seen through), **Solid + wireframe**,
   in its **Colours** without textures, its **Normals** as colours, its **Parts** each in a colour of its own (point at one for its
   name), or with a **UV checker** through its texture coordinates (greyed, with the reason, when it has none); keys 1 to 8 pick them
@@ -88,11 +111,19 @@ for both: play, time and loop, with the three-dot menu at the right end of the s
   polygons), parts, materials and textures and gives the model's size. Node bodies always show the textured still. The panel's ⋮
   menu filters the list to 3D.
 - To compare two pictures, clips or sounds, select one, then Ctrl+click the other (or right-click it and choose Compare with This). Sounds and clips
-  switch between A and B on the same clock.
+  switch between A and B on the same clock. The menu over the view has the ways to compare the two: pictures side by side, with a wipe, by their
+  difference or as an onion skin, clips side by side or with a wipe. Pictures zoom together. Two pictures of the same shape and another size,
+  such as a picture and its upscale, are compared at the size of the first; Graft says so under them.
+- **Paint Mask** in the menu paints a mask on any picture, with undo and redo. A mask you have not saved stays when you select another
+  output (its thumbnail says **Mask**) and is there when you come back, until you save or clear it or close Graft.
+- Deleting moves the file and what Graft saved with it to the system's trash. **Undo** in the message, or Ctrl+Z, brings it back (on macOS
+  take it out of the Trash).
 - Right-click a result for what you can do with it, such as compare, delete, or a **recipe** that starts from it: upscale, vary,
   refine, fix faces.
 - Press G for frame guides and scopes (histogram, waveform, vectorscope).
+- Drag a thumbnail onto the canvas to use it: a picture, clip, sound, text, SVG drawing, splat or material becomes the node that loads it.
 - To get the workflow of a picture back, drop the picture on the canvas.
+- The small pictures of the list are kept in Graft's cache folder (`thumbs`, at most 200 MB), so the next start shows them at once.
 
 <p align="center">
   <img src="images/photo-to-3d.jpg" alt="The window with a 3D model of a scooter selected in Outputs on the right: the model, the button that puts it back, its number of triangles, its name, size, date and seed, and the thumbnails under it">

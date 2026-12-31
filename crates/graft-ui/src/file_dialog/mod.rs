@@ -41,6 +41,8 @@ pub(crate) enum Purpose {
     OpenLanguageModel,
     /// The splat viewer's Save as PLY or SPZ.
     SaveSplat { spz: bool },
+    /// A copy of a result, whatever kind of file it is.
+    SaveCopy,
 }
 
 /// One entry of a dialog's file-type list.
@@ -119,6 +121,7 @@ impl Purpose {
                 vec![filter("Gaussian splat PLY (*.ply)", &["*.ply"])]
             }
             Self::SaveSplat { spz: true } => vec![filter("Gaussian splat SPZ (*.spz)", &["*.spz"])],
+            Self::SaveCopy => vec![all],
             Self::OpenLanguageModel => vec![
                 filter(
                     "Language models (*.gguf, *.safetensors)",
@@ -146,6 +149,7 @@ impl Purpose {
             Self::OpenMedia(_) => "Choose a File",
             Self::OpenLanguageModel => "Choose a Model",
             Self::SaveSplat { .. } => "Save Splat As",
+            Self::SaveCopy => "Save a Copy",
         }
     }
 
@@ -156,7 +160,7 @@ impl Purpose {
             Self::OpenPng | Self::SavePng => "png",
             Self::SaveSvg => "svg",
             Self::SaveMaterial => "json",
-            Self::OpenMedia(_) | Self::OpenLanguageModel => "",
+            Self::OpenMedia(_) | Self::OpenLanguageModel | Self::SaveCopy => "",
             Self::SaveSplat { spz } => {
                 if spz {
                     "spz"

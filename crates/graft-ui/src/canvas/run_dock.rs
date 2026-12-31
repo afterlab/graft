@@ -288,7 +288,7 @@ impl CanvasView {
     }
 
     /// How far above the canvas bottom the toast sits: over the widgets on the bottom edge.
-    pub(super) fn notice_lift(&self) -> Pixels {
+    pub(crate) fn notice_lift(&self) -> Pixels {
         let base = px_space(Space::L);
         let Some(canvas) = self.canvas_bounds() else {
             return base;

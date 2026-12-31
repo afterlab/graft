@@ -57,6 +57,9 @@ mod mounts;
 #[allow(dead_code)]
 mod notify;
 mod numeric;
+mod opener;
+#[cfg(test)]
+mod opener_tests;
 mod panels;
 #[allow(dead_code)]
 mod pick;
@@ -72,6 +75,7 @@ mod run_widget;
 mod runs;
 mod setup;
 mod shell;
+mod snack;
 mod tab_store;
 mod theme_map;
 mod titlebar;

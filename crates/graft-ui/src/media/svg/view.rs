@@ -22,6 +22,7 @@ use crate::media::{
     pool,
     widgets::{button, label, same_extra},
 };
+use crate::opener;
 use crate::popup::{self, Item};
 use crate::theme::{self, StyledExt};
 
@@ -508,14 +509,19 @@ impl SvgViewer {
         }
     }
 
-    fn actual_size(&mut self, cx: &mut Context<Self>) {
+    pub fn actual_size(&mut self, cx: &mut Context<Self>) {
         if let Some(drawing) = self.drawing() {
             self.view = View { zoom: Some(1.0), centre: (drawing.0 / 2.0, drawing.1 / 2.0) };
             cx.notify();
         }
     }
 
-    fn fit(&mut self, cx: &mut Context<Self>) {
+    /// Whether it was moved or zoomed.
+    pub fn moved(&self) -> bool {
+        self.view != View::default()
+    }
+
+    pub fn fit(&mut self, cx: &mut Context<Self>) {
         self.view = View::default();
         cx.notify();
     }
@@ -558,23 +564,12 @@ impl SvgViewer {
         Some((self.view.placed(area, drawing).scale * 100.0).round() as u32)
     }
 
-    /// The size and number of elements of the drawing, and the file's size.
+    /// The number of elements of the drawing (its size and the file's are under the output's name).
     fn facts(&self) -> String {
         let State::Ready(svg) = &self.state else {
             return String::new();
         };
-        let size = if svg.bytes < 1000 {
-            format!("{} B", svg.bytes)
-        } else {
-            format!("{:.1} kB", svg.bytes as f64 / 1000.0)
-        };
-        format!(
-            "{} \u{d7} {} \u{b7} {} element{} \u{b7} {size}",
-            svg.width.round(),
-            svg.height.round(),
-            svg.elements,
-            if svg.elements == 1 { "" } else { "s" },
-        )
+        format!("{} element{}", svg.elements, if svg.elements == 1 { "" } else { "s" })
     }
 
     /// Ask where to save and write it there.
@@ -749,6 +744,8 @@ impl SvgViewer {
                     ),
             );
         }
+        // A double click opens the file in its own app; the button and F fit the drawing again.
+        let picture = opener::opens(picture, self.source.as_ref().map(|s| s.path.clone()));
         if !self.layout.dock {
             return picture;
         }
@@ -757,12 +754,8 @@ impl SvgViewer {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, e: &MouseDownEvent, _, cx| {
-                    if e.click_count == 2 {
-                        this.fit(cx);
-                    } else {
-                        this.drag = Some(e.position);
-                        cx.notify();
-                    }
+                    this.drag = Some(e.position);
+                    cx.notify();
                 }),
             )
             .on_scroll(cx.listener(|this, e: &ScrollEvent, window, cx| this.wheel(e, window, cx)))
@@ -804,17 +797,18 @@ impl SvgViewer {
             .child(
                 row()
                     .child(
-                        step("svg-fit", Icon::Fit, "Fit the drawing")
+                        text("svg-fit", "Fit", "Fit the drawing (F)", !self.moved())
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.fit(cx))),
                     )
                     .child(
-                        text("svg-actual", "1:1", "Actual size", false)
+                        text("svg-actual", "100 %", "Actual size (1)", false)
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.actual_size(cx))),
                     )
                     .child(
                         step("svg-zoom-out", Icon::Minus, "Zoom out")
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.zoom_by(1.0 / STEP, cx))),
                     )
+                    .child(label(percent, tk::ColorRole::Muted).flex_none())
                     .child(
                         step("svg-zoom-in", Icon::Plus, "Zoom in")
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.zoom_by(STEP, cx))),
@@ -835,12 +829,20 @@ impl SvgViewer {
                             },
                         )),
                     )
-                    .child(div().flex_1())
-                    .child(label(percent, tk::ColorRole::Muted).flex_none()),
+                    .child(div().flex_1()),
             )
             .child(
                 row()
-                    .child(div().flex_1().min_w_0().child(label(self.facts(), tk::ColorRole::Muted).truncate()))
+                    .child({
+                        let facts = self.facts();
+                        let tip = SharedString::from(facts.clone());
+                        div()
+                            .id("svg-facts")
+                            .flex_1()
+                            .min_w_0()
+                            .tooltip(move |window, cx| popup::tooltip(tip.clone(), window, cx))
+                            .child(label(facts, tk::ColorRole::Muted).truncate())
+                    })
                     .child(
                         text("svg-save", "Save\u{2026}", "Save as SVG or PNG", false).on_click(cx.listener(
                             |this, e: &ClickEvent, window, cx| {
@@ -969,7 +971,7 @@ mod tests {
         assert!(cx.debug_bounds("svg-source").is_none());
         cx.update(|_, cx| {
             let v = dock.read(cx);
-            assert_eq!(v.facts(), format!("200 \u{d7} 100 \u{b7} 2 elements \u{b7} {} B", drawing().bytes));
+            assert_eq!(v.facts(), "2 elements");
         });
         cx.update(|_, cx| dock.update(cx, |v, cx| {
             v.show_source = true;

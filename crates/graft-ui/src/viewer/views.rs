@@ -13,16 +13,18 @@ use super::overlay;
 use super::surface::{Clip, Layer, PointerHandler, SurfacePaint, Xform, surface};
 use super::ui::{message, tag, text_button};
 use crate::icons::Icon;
+use crate::media::compare::same_shape;
+use crate::popup;
 use crate::theme::{self, StyledExt};
 
 /// What a slot (A or B) can show.
 enum Slot {
     Empty,
-    /// Not a PNG: a media output, shown by the media slot.
+    /// Not a picture: a media output, shown by the media slot.
     Media(OutputItem),
     Loading,
     Failed(String),
-    Ready(Arc<Loaded>, bool),
+    Ready(Arc<Loaded>),
 }
 
 /// Opacity of the mask tint.
@@ -73,6 +75,39 @@ fn video_overlay(frame: &Arc<RenderImage>, bounds: Bounds<Pixels>, hover: Option
     overlay::collect(&overlay::OverlayCtx { dims, xform: Xform::default(), rgba, bounds, hover }, cx)
 }
 
+/// A picture on its own, filling the rectangle of the view.
+fn full(image: &Arc<RenderImage>) -> Layer {
+    Layer { image: image.clone(), clip: Clip::Full, share: (1.0, 1.0) }
+}
+
+/// What the view did about two pictures of different sizes; none when they are the same.
+fn sizes_note(a: (u32, u32), b: (u32, u32)) -> Option<String> {
+    let size = |(w, h): (u32, u32)| format!("{w}\u{d7}{h}");
+    if a == b {
+        None
+    } else if same_shape(a, b) {
+        Some(format!("B is scaled from {} to the {} of A", size(b), size(a)))
+    } else {
+        Some(format!("A is {}, B is {}: laid on each other from the top left, B is not scaled", size(a), size(b)))
+    }
+}
+
+/// A note at the bottom of the view.
+fn strip(text: String) -> Div {
+    let edge = theme::px_space(tk::Space::S);
+    div().absolute().left(edge).right(edge).bottom(edge).flex().child(
+        // Wraps in a narrow panel.
+        div()
+            .min_w_0()
+            .px(edge)
+            .py(theme::px_space(tk::Space::Xs))
+            .rounded(theme::px_radius(tk::Radius::Small))
+            .bg(theme::color(tk::ColorRole::SurfaceRaised))
+            .type_role(tk::TypeRole::Value)
+            .child(text),
+    )
+}
+
 impl OutputsPanel {
     fn slot(&self, which: Option<u64>) -> Slot {
         let Some(item) = self.selected(which) else { return Slot::Empty };
@@ -83,7 +118,7 @@ impl OutputsPanel {
             return Slot::Media(item.clone());
         }
         match self.pixels.get(&item.id) {
-            Some(super::panel::PixelState::Ready(l)) => Slot::Ready(l.clone(), item.has_alpha),
+            Some(super::panel::PixelState::Ready(l)) => Slot::Ready(l.clone()),
             Some(super::panel::PixelState::Failed(e)) => Slot::Failed(e.clone()),
             _ => Slot::Loading,
         }
@@ -99,19 +134,19 @@ impl OutputsPanel {
         })
     }
 
-    /// The media slot: every non-PNG record. Text, JSON and typed values show their first lines;
+    /// The media slot: everything but pictures. Text, JSON and typed values show their first lines;
     /// video and audio show what the record knows (size, duration, rate, codec). "Open with system
     /// app" stays on all of them.
     fn media_slot(&self, item: &OutputItem, cx: &mut Context<Self>) -> AnyElement {
         let id = item.id;
         let kind = item.media();
         // Video, audio, text, JSON and values are shown by the media viewer (players, waveform, text).
-        if kind != super::route::MediaKind::Other && kind != super::route::MediaKind::Image {
+        if kind != super::route::MediaKind::Other {
             return self.media_host(kind == super::route::MediaKind::Video, cx);
         }
         let facts = super::route::facts(&item.meta, item.width, item.height, item.duration_ms);
         let title = if facts.is_empty() { format!("{} ({})", item.name, kind.label()) } else { format!("{} ({}, {})", item.name, kind.label(), facts.join(", ")) };
-        let open = text_button("open-file-card", "Open with system app", false, true).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_external(id, cx)));
+        let open = text_button("open-file-card", "Open with System App", false, true).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_external(id, cx)));
         let body = match &item.preview {
             Some(text) => div()
                 .id("media-text")
@@ -207,10 +242,7 @@ impl OutputsPanel {
             return message(Icon::Gallery, if self.scanning { "Reading the outputs folder\u{2026}" } else { "Finished images, clips, sounds and 3D models appear here." }, tk::ColorRole::Faint)
                 .into_any_element();
         }
-        if let Some((_, _, media, mode)) = self.media_pair() {
-            if media == crate::media::CompareMedia::Video && !crate::media::CompareMedia::Video.modes().contains(&mode) {
-                return message(Icon::Info, "Video compare has wipe and side by side. Pick one of those modes.", tk::ColorRole::Muted).into_any_element();
-            }
+        if self.media_pair().is_some() {
             return self.media_host(true, cx);
         }
         match self.mode {
@@ -218,7 +250,8 @@ impl OutputsPanel {
             ViewMode::Side => self.side(cx),
             ViewMode::Wipe => self.wipe_view(cx),
             ViewMode::Difference => self.difference(cx),
-            ViewMode::Onion => message(Icon::Gallery, "Ctrl+click another output to lay it over this one.", tk::ColorRole::Faint).into_any_element(),
+            // The onion skin is the media viewer's, above; without its pair there is nothing to lay over the output.
+            ViewMode::Onion => self.single(cx),
             ViewMode::Manifest => self.manifest_table(),
             ViewMode::Mask => self.mask_view(cx),
         }
@@ -226,9 +259,9 @@ impl OutputsPanel {
 
     fn single(&mut self, cx: &mut Context<Self>) -> AnyElement {
         match self.slot(self.a) {
-            Slot::Ready(l, alpha) => {
+            Slot::Ready(l) => {
                 let dims = l.rgba.dimensions();
-                let spec = self.spec(dims, vec![Layer { image: l.render.clone(), clip: Clip::Full }], alpha, CursorStyle::OpenHand);
+                let spec = self.spec(dims, vec![full(&l.render)], l.has_alpha, CursorStyle::OpenHand);
                 let overlays = overlay::collect(&overlay::OverlayCtx { dims, xform: self.xform, rgba: l.rgba.clone(), bounds: self.bounds.get(), hover: self.hover }, cx);
                 Self::fill(self.pane(0, spec, cx).children(overlays))
             }
@@ -245,8 +278,8 @@ impl OutputsPanel {
         }
         for (n, (slot, label, fill)) in [(a, "A", tk::ColorRole::Accent), (b, "B", tk::ColorRole::Label(3))].into_iter().enumerate() {
             let cell = match slot {
-                Slot::Ready(l, alpha) => {
-                    let spec = self.spec(l.rgba.dimensions(), vec![Layer { image: l.render.clone(), clip: Clip::Full }], alpha, CursorStyle::OpenHand);
+                Slot::Ready(l) => {
+                    let spec = self.spec(l.rgba.dimensions(), vec![full(&l.render)], l.has_alpha, CursorStyle::OpenHand);
                     let guides = self.guides(l.rgba.dimensions(), l.rgba.clone(), cx);
                     self.pane(n as u8, spec, cx).children(guides).child(Self::corner_tag(label, fill, false))
                 }
@@ -263,19 +296,20 @@ impl OutputsPanel {
 
     fn wipe_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let (a, b) = (self.slot(self.a), self.slot(self.b));
-        let (Slot::Ready(la, alpha), Slot::Ready(lb, _)) = (&a, &b) else {
+        let (Slot::Ready(la), Slot::Ready(lb)) = (&a, &b) else {
             let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click another output to compare with it.") } else { (a, "Select an output below.") };
             return self.slot_message(&slot, hint, cx).unwrap_or_else(|| div().into_any_element());
         };
+        let (da, db) = (la.rgba.dimensions(), lb.rgba.dimensions());
         let layers = vec![
-            Layer { image: la.render.clone(), clip: Clip::LeftOf(self.wipe) },
-            Layer { image: lb.render.clone(), clip: Clip::RightOf(self.wipe) },
+            Layer { image: la.render.clone(), clip: Clip::LeftOf(self.wipe), share: (1.0, 1.0) },
+            Layer { image: lb.render.clone(), clip: Clip::RightOf(self.wipe), share: Self::share_of_b(da, db) },
         ];
-        let mut spec = self.spec(la.rgba.dimensions(), layers, *alpha, CursorStyle::ResizeLeftRight);
+        let mut spec = self.spec(da, layers, la.has_alpha, CursorStyle::ResizeLeftRight);
         spec.divider = Some(self.wipe);
         let guides = self.guides(la.rgba.dimensions(), la.rgba.clone(), cx);
         let pane = self.pane(0, spec, cx).children(guides).child(Self::corner_tag("A", tk::ColorRole::Accent, false)).child(Self::corner_tag("B", tk::ColorRole::Label(3), true));
-        Self::fill(pane)
+        Self::fill(pane.children(sizes_note(da, db).map(strip)))
     }
 
     fn difference(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -288,48 +322,41 @@ impl OutputsPanel {
             return message(Icon::Clock, "Computing the difference\u{2026}", tk::ColorRole::Faint).into_any_element();
         };
         let result = diff.result.clone();
-        let spec = self.spec(result.size, vec![Layer { image: result.image.clone(), clip: Clip::Full }], false, CursorStyle::OpenHand);
-        let resampled = if result.cropped { format!(" \u{b7} overlap {}\u{d7}{} only", result.size.0, result.size.1) } else { String::new() };
+        let spec = self.spec(result.size, vec![full(&result.image)], false, CursorStyle::OpenHand);
+        let sizes = match (&a, &b) {
+            (Slot::Ready(a), Slot::Ready(b)) => sizes_note(a.rgba.dimensions(), b.rgba.dimensions()),
+            _ => None,
+        };
         let stats = format!(
-            "mean \u{394} {:.2} / 255 \u{b7} max {} \u{b7} {:.1} % of pixels differ \u{b7} gain {}{resampled}",
+            "mean \u{394} {:.2} / 255 \u{b7} max {} \u{b7} {:.1} % of pixels differ \u{b7} gain {}",
             result.mean,
             result.max,
             result.changed_percent,
             self.gain.label()
         );
-        let strip = div()
-            .absolute()
-            .left(theme::px_space(tk::Space::S))
-            .bottom(theme::px_space(tk::Space::S))
-            .px(theme::px_space(tk::Space::S))
-            .py(theme::px_space(tk::Space::Xs))
-            .rounded(theme::px_radius(tk::Radius::Small))
-            .bg(theme::color(tk::ColorRole::SurfaceRaised))
-            .type_role(tk::TypeRole::Value)
-            .child(stats);
         let guides = match &a {
-            Slot::Ready(la, _) => self.guides(result.size, la.rgba.clone(), cx),
+            Slot::Ready(la) => self.guides(result.size, la.rgba.clone(), cx),
             _ => None,
         };
-        let pane = self.pane(0, spec, cx).children(guides).child(strip);
-        Self::fill(pane)
+        let text = sizes.into_iter().fold(stats, |stats, sizes| format!("{stats}\n{sizes}"));
+        Self::fill(self.pane(0, spec, cx).children(guides).child(strip(text)))
     }
 
     fn mask_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let Slot::Ready(l, alpha) = self.slot(self.a) else {
+        let Slot::Ready(l) = self.slot(self.a) else {
             let slot = self.slot(self.a);
-            return self.slot_message(&slot, "Select a PNG output to paint a mask on.", cx).unwrap_or_else(|| div().into_any_element());
+            return self.slot_message(&slot, "Select a picture to paint a mask on.", cx).unwrap_or_else(|| div().into_any_element());
         };
         let dims = l.rgba.dimensions();
         let tint = tk::color(tk::ColorRole::Accent);
         let premultiplied = |c: f32| (c * MASK_ALPHA * 255.0).round() as u8;
         let tint = [premultiplied(tint.r), premultiplied(tint.g), premultiplied(tint.b), (MASK_ALPHA * 255.0).round() as u8];
-        let overlay = self.mask.as_mut().map(|m| m.overlay(tint));
-        let radius_px = self.mask.as_ref().map(|m| {
+        let overlay = self.mask_mut().map(|m| m.overlay(tint));
+        let radius_px = self.mask().map(|m| {
             let rect = self.xform.rect(self.bounds.get(), dims);
             m.radius * f32::from(rect.size.width) / dims.0.max(1) as f32
         });
-        let mut spec = self.spec(dims, vec![Layer { image: l.render.clone(), clip: Clip::Full }], alpha, CursorStyle::Crosshair);
+        let mut spec = self.spec(dims, vec![full(&l.render)], l.has_alpha, CursorStyle::Crosshair);
         spec.overlay = overlay;
         spec.brush = self.hover.zip(radius_px).filter(|(at, _)| self.bounds.get().contains(at));
         let toolbar = self.mask_toolbar(cx);
@@ -338,8 +365,10 @@ impl OutputsPanel {
     }
 
     fn mask_toolbar(&self, cx: &mut Context<Self>) -> Div {
-        let Some(mask) = self.mask.as_ref() else { return div() };
+        let Some(mask) = self.mask() else { return div() };
         let (erase, radius, coverage) = (mask.erase, mask.radius, mask.coverage_percent());
+        let (can_undo, can_redo) = (mask.can_undo(), mask.can_redo());
+        let tip = |text: &'static str| move |window: &mut Window, cx: &mut App| popup::tooltip(text, window, cx);
         div()
             .w_full()
             .flex_none()
@@ -350,15 +379,31 @@ impl OutputsPanel {
             .px(crate::rows::inset())
             .pb(theme::px_space(tk::Space::Xs))
             .bg(theme::color(tk::ColorRole::Surface))
-            .child(text_button("mask-paint", "Paint", !erase, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = false, cx))))
-            .child(text_button("mask-erase", "Erase", erase, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = true, cx))))
-            .child(text_button("mask-smaller", "\u{2212}", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.resize_brush(false), cx))))
+            .child(self.button(text_button("mask-paint", "Paint", !erase, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = false, cx))))
+            .child(self.button(text_button("mask-erase", "Erase", erase, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = true, cx))))
+            .child(self.button(text_button("mask-smaller", "\u{2212}", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.resize_brush(false), cx))))
             .child(div().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(format!("brush {radius:.0} px")))
-            .child(text_button("mask-larger", "+", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.resize_brush(true), cx))))
-            .child(text_button("mask-invert", "Invert", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::invert, cx))))
-            .child(text_button("mask-clear", "Clear", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::clear, cx))))
+            .child(self.button(text_button("mask-larger", "+", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.resize_brush(true), cx))))
+            .child(self.button(text_button("mask-undo", "Undo", false, can_undo)).tooltip(tip("Undo the last stroke (Ctrl+Z)")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::undo, cx))))
+            .child(self.button(text_button("mask-redo", "Redo", false, can_redo)).tooltip(tip("Do it again (Ctrl+Shift+Z)")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::redo, cx))))
+            .child(self.button(text_button("mask-invert", "Invert", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::invert, cx))))
+            .child(self.button(text_button("mask-clear", "Clear", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::clear, cx))))
             .child(div().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(format!("{coverage:.1} % masked")))
             .child(div().flex_1())
-            .child(text_button("mask-save", "Save mask", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_mask(cx))))
+            .child(self.button(text_button("mask-save", "Save mask", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_mask(cx))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sizes_note;
+
+    #[test]
+    fn the_view_says_what_it_did_about_two_sizes() {
+        assert_eq!(sizes_note((640, 480), (640, 480)), None);
+        assert_eq!(sizes_note((640, 480), (1280, 960)).unwrap(), "B is scaled from 1280\u{d7}960 to the 640\u{d7}480 of A");
+        assert!(sizes_note((640, 480), (480, 640)).unwrap().contains("not scaled"));
+        // An upscaler rounds to whole pixels.
+        assert!(sizes_note((1023, 767), (2048, 1536)).unwrap().starts_with("B is scaled"));
     }
 }

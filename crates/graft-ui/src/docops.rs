@@ -189,7 +189,7 @@ impl Shell {
             if has_graph
                 || ext == "zip"
                 || graft_types::docfile::is_workflow_file(path)
-                || ext == "json"
+                || (ext == "json" && !crate::media::material::load::is_material(path))
             {
                 self.open_any(path.clone(), cx);
             } else {

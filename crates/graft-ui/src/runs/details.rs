@@ -539,9 +539,16 @@ impl QueuePanel {
                 picture(image, Icon::List, ink)
                     .size(px_size(Size::NodeImagePreview))
                     .id(("result", i))
+                    .debug_selector(move || format!("result-{i}"))
                     .cursor_pointer()
                     .tooltip(move |window, cx| popup::tooltip(name.clone(), window, cx))
-                    .on_click(move |_, window, cx| {
+                    .on_click(move |e, window, cx| {
+                        // The first click shows it at once; the second of a double click opens it in its own app.
+                        if crate::opener::double(e) {
+                            return crate::opener::open(&path, cx);
+                        } else if e.click_count() > 1 {
+                            return;
+                        }
                         outputs.update(cx, |o, cx| o.show_file(path.clone(), cx));
                         window.dispatch_action(Box::new(actions::ShowOutputs), cx);
                     }),

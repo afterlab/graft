@@ -25,7 +25,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
     ffi::OsString,
     path::{Component, Path, PathBuf},
-    sync::{Arc, Mutex, RwLock, Weak},
+    sync::{Arc, Mutex, OnceLock, RwLock, Weak},
     time::{Duration, Instant},
 };
 use tokio::sync::{Notify, broadcast};
@@ -188,6 +188,8 @@ struct Book {
 
 pub(crate) struct Storage {
     root: PathBuf,
+    /// The same without links, once it is there.
+    real: OnceLock<PathBuf>,
     limits: Mutex<StorageLimits>,
     /// The queue pauses below this even when `keep_free` is more.
     pause_below: Option<u64>,
@@ -246,6 +248,7 @@ impl Storage {
     pub fn new(root: PathBuf, limits: StorageLimits, pause_below: Option<u64>) -> Self {
         Self {
             root,
+            real: OnceLock::new(),
             limits: Mutex::new(limits),
             pause_below,
             gate: RwLock::default(),
@@ -272,9 +275,23 @@ impl Storage {
         free(dir)
     }
 
+    fn real_root(&self) -> &Path {
+        if let Some(real) = self.real.get() {
+            return real;
+        }
+        match graft_types::fs_util::canonicalize(&self.root) {
+            Ok(real) => self.real.get_or_init(|| real),
+            // Not made yet.
+            Err(_) => &self.root,
+        }
+    }
+
     /// Which files of the session folder `path` belongs to; none outside it.
     fn unit(&self, path: &Path) -> Option<Unit> {
-        let mut parts = path.strip_prefix(&self.root).ok()?.components();
+        let inside = path.strip_prefix(&self.root);
+        // What another app opened comes by its real path, with the links on the way to the data folder resolved.
+        let inside = inside.or_else(|_| path.strip_prefix(self.real_root()));
+        let mut parts = inside.ok()?.components();
         match (parts.next()?, parts.next()?) {
             (Component::Normal(job), Component::Normal(name)) => Some(Unit {
                 job: job.to_str()?.to_owned(),

@@ -21,6 +21,7 @@ use crate::media::{
     pool,
     widgets::{button, label, same_extra},
 };
+use crate::opener;
 use crate::popup;
 use crate::theme::{self, StyledExt};
 
@@ -396,10 +397,6 @@ impl SplatViewer {
     }
 
     fn pointer_down(&mut self, drag: Drag, e: &MouseDownEvent, cx: &mut Context<Self>) {
-        if e.button == MouseButton::Left && e.click_count == 2 {
-            self.reset(cx);
-            return;
-        }
         let drag = if e.modifiers.shift { Drag::Pan } else { drag };
         self.drag = Some((drag, e.position));
         cx.notify();
@@ -438,7 +435,12 @@ impl SplatViewer {
         }
     }
 
-    fn reset(&mut self, cx: &mut Context<Self>) {
+    /// Whether it was turned, moved, zoomed or set on another up axis.
+    pub fn moved(&self) -> bool {
+        self.camera != Camera::default() || matches!(&self.state, State::Ready(s) if s.up != self.up)
+    }
+
+    pub fn reset(&mut self, cx: &mut Context<Self>) {
         self.camera = Camera::default();
         if let State::Ready(s) = &self.state {
             self.up = s.up;
@@ -547,6 +549,8 @@ impl SplatViewer {
                     ),
             );
         }
+        // A double click opens the file in its own app; the button and F put the view back.
+        let picture = opener::opens(picture, self.source.as_ref().map(|s| s.path.clone()));
         if !self.layout.dock {
             return picture;
         }
@@ -596,7 +600,7 @@ impl SplatViewer {
                 button("splat-reset", false)
                     .child(crate::icons::icon_rem(crate::icons::Icon::Fit, tk::Size::IconSmall, tk::ColorRole::Foreground))
                     .aria_label("Reset view")
-                    .tooltip(|window, cx| popup::tooltip("Reset view", window, cx))
+                    .tooltip(|window, cx| popup::tooltip("Reset view (F)", window, cx))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.reset(cx))),
             )
             .children(ready.then(|| text_button("splat-up", up, "Up axis: the next one").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.next_up(cx)))))

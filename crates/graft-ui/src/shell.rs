@@ -1074,6 +1074,10 @@ impl Render for Shell {
             .children(self.unsaved_dialog(cx))
             .children(self.fields_editor.clone())
             .children(self.publish_dialog(cx))
+            .children(crate::snack::overlay(
+                self.panels.graph().read(cx).notice_lift(),
+                cx,
+            ))
             .children(crate::popup::overlay(cx))
     }
 }

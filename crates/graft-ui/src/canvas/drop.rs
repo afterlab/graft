@@ -1,8 +1,9 @@
 //! The canvas drop hook (C0-ui, SM21; lane UIQ fills it): files dropped on the window reach the canvas
 //! before the outputs panel. Images dropped on the canvas become Load Image nodes at the drop point
 //! (the file copied into the inputs folder); an image carrying A1111 / Forge / Civitai settings opens
-//! them as a new workflow, and so does a ComfyUI image (its workflow converted). Files the canvas does
-//! not take, and drops outside it, go on to the outputs panel.
+//! them as a new workflow, and so does a ComfyUI image (its workflow converted). A clip, a sound, an SVG drawing, a splat,
+//! a material or a text becomes the node that loads it. Files the canvas does not take, and drops outside it, go on to the
+//! outputs panel.
 
 use gpui_kit::*;
 use graft_graph::{EditOp, Input, Transaction};
@@ -11,6 +12,20 @@ use std::path::{Path, PathBuf};
 
 use super::view::CanvasView;
 use crate::import::{self, Found};
+use crate::viewer::{item::mime_for, route::MediaKind};
+
+/// The node that loads a file of this kind, by its input `file`.
+fn loader_of(path: &Path) -> Option<&'static str> {
+    match MediaKind::for_mime(mime_for(path)) {
+        MediaKind::Video => Some("LoadVideoClip"),
+        MediaKind::Audio => Some("LoadAudioClip"),
+        MediaKind::Svg => Some("LoadSVG"),
+        MediaKind::Splat => Some("LoadSplat"),
+        MediaKind::Material => Some("LoadMaterial"),
+        MediaKind::Text => Some("LoadText"),
+        _ => None,
+    }
+}
 
 impl CanvasView {
     /// Take the dropped 'paths' the canvas handles (at 'at', window coordinates) and return the others.
@@ -26,6 +41,14 @@ impl CanvasView {
         let (images, rest): (Vec<PathBuf>, Vec<PathBuf>) =
             paths.into_iter().partition(|p| import::is_image_path(p));
         self.take_images(images, at, cx);
+        let (media, rest): (Vec<PathBuf>, Vec<PathBuf>) = rest.into_iter().partition(|p| loader_of(p).is_some());
+        let media: Vec<_> = media.into_iter().filter_map(|p| loader_of(&p).map(|node| (p, node))).collect();
+        if !media.is_empty() {
+            self.add_loaders(&media, at, cx);
+        }
+        if let Some(first) = rest.first() {
+            self.notice(format!("No node loads {}: it is open in Outputs.", import::file_label(first)));
+        }
         rest
     }
 
@@ -159,33 +182,40 @@ impl CanvasView {
         data.join("inputs")
     }
 
-    /// One Load Image node per file (copied into the inputs folder), stacked from 'at', in one undo step.
+    /// One Load Image node per file, stacked from 'at', in one undo step.
     pub(super) fn add_load_images(
         &mut self,
         paths: &[PathBuf],
         at: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
-        let Some(ty) = self
-            .editor
-            .catalog()
-            .entries()
-            .iter()
-            .find(|e| e.spec.id == "LoadImage" && matches!(&e.ty, NodeTypeRef::Plugin { plugin, .. } if plugin.as_str() == "graft.core"))
-            .map(|e| e.ty.clone())
-        else {
-            self.notice("Images need the Load Image node of graft.core, which is not installed");
-            return;
-        };
+        let files: Vec<_> = paths.iter().map(|p| (p.clone(), "LoadImage")).collect();
+        self.add_loaders(&files, at, cx);
+    }
+
+    /// The node named beside each file with that file in it, stacked from 'at', in one undo step. A picture is copied into
+    /// the inputs folder; clips, splats and the like, which can be very large, are read where they are.
+    fn add_loaders(&mut self, files: &[(PathBuf, &'static str)], at: Point<Pixels>, cx: &mut Context<Self>) {
         let dir = self.inputs_dir();
         let origin = self.graph_point(at);
         let mut ops = Vec::new();
         let mut failed = Vec::new();
-        for (i, path) in paths.iter().enumerate() {
-            let file = match copy_into(path, &dir) {
+        let mut added = Vec::new();
+        for (path, node) in files {
+            let name = import::file_label(path);
+            let known = self.editor.catalog().entries().iter().find(|e| {
+                let own = matches!(&e.ty, NodeTypeRef::Plugin { plugin, .. } if plugin.as_str() == "graft.core");
+                e.spec.id == *node && (own || *node != "LoadImage")
+            });
+            let Some((ty, title)) = known.map(|e| (e.ty.clone(), e.spec.title.clone())) else {
+                self.notice(format!("{name} needs the node {node}, which is not installed"));
+                continue;
+            };
+            let file = if *node == "LoadImage" { copy_into(path, &dir) } else { graft_types::fs_util::canonicalize(path) };
+            let file = match file {
                 Ok(f) => f,
                 Err(e) => {
-                    failed.push(format!("{}: {e}", import::file_label(path)));
+                    failed.push(format!("{name}: {e}"));
                     continue;
                 }
             };
@@ -196,22 +226,23 @@ impl CanvasView {
                     value: serde_json::json!({ "path": file.to_string_lossy() }),
                 },
             );
-            let step = 40.0 * i as f32;
+            let step = 40.0 * added.len() as f32;
             ops.push(EditOp::AddNode {
                 scope: self.editor.scope().clone(),
                 id: None,
-                ty: ty.clone(),
+                ty,
                 inputs,
                 pos: Some([origin.x + step, origin.y + step]),
                 title: None,
                 props: Default::default(),
             });
+            added.push(title);
         }
-        if !ops.is_empty() {
-            let label = if ops.len() == 1 {
-                "Add Load Image".to_owned()
-            } else {
-                format!("Add {} Load Image nodes", ops.len())
+        if let Some(first) = added.first() {
+            let label = match added.len() {
+                1 => format!("Add {first}"),
+                n if added.iter().all(|t| t == first) => format!("Add {n} {first} nodes"),
+                n => format!("Add {n} nodes"),
             };
             self.end_coalescing();
             self.transact(
@@ -224,10 +255,7 @@ impl CanvasView {
             );
         }
         if !failed.is_empty() {
-            self.notice(format!(
-                "Could not copy into the inputs folder: {}",
-                failed.join("; ")
-            ));
+            self.notice(format!("Could not add {}", failed.join("; ")));
         }
     }
 }
@@ -333,4 +361,47 @@ pub(super) fn write_new(
         }
     }
     unreachable!("an unused name is always found")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::controls::WidgetSet;
+    use super::super::untouched_tests::{Dir, frames, open};
+    use gpui_kit::TestAppContext;
+    use serde_json::json;
+
+    /// Clips, sounds and drawings dropped on the canvas become the nodes that load them, in one step to undo and read
+    /// where they are; what no node loads is said and goes on to Outputs.
+    #[gpui_kit::test]
+    fn dropped_media_become_their_loaders(cx: &mut TestAppContext) {
+        let dir = Dir::new("drop-media");
+        let doc = json!({
+            "format": "graft.graph", "version": 1, "id": "0190a000-0000-7000-8000-000000000003", "meta": {"title": "Drop"},
+            "nodes": {}, "layout": {"root": {"nodes": {}}}
+        });
+        let graph = dir.write("drop.graft", &doc);
+        let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins/graft-media/graft-plugin.json");
+        let files = ["clip.mp4", "tone.wav", "mark.svg", "note.txt", "cup.glb"].map(|name| dir.write(name, &json!({})));
+        let (canvas, cx) = open(graph, manifest, WidgetSet::Rem, cx);
+        frames(&canvas, cx);
+        let rest = canvas.update(cx, |v, cx| {
+            let at = v.shared.bounds.get().unwrap().center();
+            v.drop_files(files.to_vec(), at, cx)
+        });
+        assert_eq!(rest, files[4..], "a model goes on to Outputs");
+        canvas.read_with(cx, |v, _| {
+            let notice = v.notice.as_ref().map(|n| n.to_string()).unwrap_or_default();
+            assert!(notice.contains("No node loads cup.glb"), "{notice}");
+            let doc = serde_json::to_value(&*v.editor.doc()).unwrap();
+            let mut nodes: Vec<(String, String)> = doc["nodes"]
+                .as_object()
+                .unwrap()
+                .values()
+                .map(|n| (n["type"].as_str().unwrap().rsplit('/').next().unwrap().to_owned(), n["inputs"]["file"]["value"]["path"].as_str().unwrap().to_owned()))
+                .collect();
+            nodes.sort();
+            let real = |i: usize| graft_types::fs_util::canonicalize(&files[i]).unwrap().to_string_lossy().into_owned();
+            assert_eq!(nodes, [("LoadAudioClip".to_owned(), real(1)), ("LoadSVG".to_owned(), real(2)), ("LoadText".to_owned(), real(3)), ("LoadVideoClip".to_owned(), real(0))]);
+        });
+    }
 }

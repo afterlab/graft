@@ -214,6 +214,16 @@ impl VideoPlayer {
         self.state
     }
 
+    /// Whether it plays, or waits to.
+    pub fn plays(&self) -> bool {
+        matches!(self.state, PlayerState::Playing | PlayerState::Queued)
+    }
+
+    /// The clip's file.
+    pub fn file(&self) -> Option<std::path::PathBuf> {
+        self.source.as_ref().map(|s| s.path.clone())
+    }
+
     pub fn info(&self) -> Option<&VideoInfo> {
         self.info.as_ref()
     }
