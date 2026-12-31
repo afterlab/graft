@@ -289,7 +289,11 @@ pub(super) fn fetch(
         let _ = fs_util::remove_file(&part);
         return Err(DownloadError::new(
             ErrorKind::Checksum,
-            format!("{name}: {total} bytes arrived, {size} were announced"),
+            format!(
+                "{name} has another size than its source announced: {}, not {}. Retry fetches it again.",
+                fs_util::size_label(total),
+                fs_util::size_label(size)
+            ),
         ));
     }
     if let Some(want) = expected
