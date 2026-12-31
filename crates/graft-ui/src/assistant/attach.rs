@@ -312,6 +312,63 @@ fn tile(id: ElementId, piece: &Piece, facts: &Facts, marked: bool) -> Stateful<D
         )
 }
 
+/// The same in one line, for a low panel: a small picture and the name.
+fn low_tile(id: ElementId, piece: &Piece, facts: &Facts, marked: bool) -> Stateful<Div> {
+    let name = super::composer::name_of(&piece.path);
+    let gone = facts.gone && piece.text.is_none();
+    let tip: SharedString = format!("{name}\n{}", facts.whole()).into();
+    let edge = match marked {
+        true => tk::ColorRole::Accent,
+        false => tk::ColorRole::Border,
+    };
+    let side = theme::px_size(tk::Size::ChatAction);
+    let picture = match (gone, &piece.text) {
+        (true, _) => {
+            icon(Icon::Warning, tk::Size::ChatIcon, tk::ColorRole::Error).into_any_element()
+        }
+        (_, Some(_)) => {
+            icon(Icon::List, tk::Size::ChatIcon, tk::ColorRole::Muted).into_any_element()
+        }
+        _ => img(piece.path.clone())
+            .size(side)
+            .rounded(theme::px_radius(tk::Radius::Small))
+            .object_fit(ObjectFit::Cover)
+            .into_any_element(),
+    };
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(format!("{name}, {}", facts.line()))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(theme::px_space(tk::Space::Xs))
+        .px(theme::px_space(tk::Space::Xs))
+        .rounded(theme::px_radius(tk::Radius::Medium))
+        .border_1()
+        .border_color(theme::color(edge))
+        .bg(theme::color(tk::ColorRole::SurfaceSunken))
+        .cursor_pointer()
+        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+        .child(
+            div()
+                .size(side)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(picture),
+        )
+        .child(
+            div()
+                .type_role(tk::TypeRole::UiSmall)
+                .text_color(theme::color(match gone {
+                    true => tk::ColorRole::Error,
+                    false => tk::ColorRole::Foreground,
+                }))
+                .child(short_name(&name, tk::chat::TILE_NAME)),
+        )
+}
+
 /// The × in the corner of a tile, readable over any picture.
 fn close(id: impl Into<ElementId>, name: &str) -> Stateful<Div> {
     let dark = tk::color(tk::ColorRole::CanvasBlack);
@@ -319,9 +376,6 @@ fn close(id: impl Into<ElementId>, name: &str) -> Stateful<Div> {
         .id(id)
         .role(Role::Button)
         .aria_label(format!("Remove {name}"))
-        .absolute()
-        .top(theme::px_space(tk::Space::Xs))
-        .right(theme::px_space(tk::Space::Xs))
         .size(theme::px_size(tk::Size::ChatTileClose))
         .flex()
         .items_center()
@@ -491,31 +545,42 @@ impl AssistantPanel {
         });
         let focus = focus.clone();
         let focused = focus.is_focused(window);
+        // Docked at the bottom the box would take the whole panel.
+        let low = self.height.get() < theme::scaled(tk::chat::LOW_PANEL);
         let tiles: Vec<_> = (all.iter().enumerate())
             .map(|(i, piece)| {
                 let facts = self.facts_of(&piece.path);
                 let marked = focused && i == self.composer.strip.at;
                 let name = super::composer::name_of(&piece.path);
                 let shown = all.clone();
-                tile(("attachment", i).into(), piece, &facts, marked)
-                    .child(close(("remove-attachment", i), &name).on_click(cx.listener(
-                        move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.remove_attached(i, window, cx);
-                            this.focus_box(window, cx);
-                        },
-                    )))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                let id = ElementId::from(("attachment", i));
+                let remove = close(("remove-attachment", i), &name).on_click(cx.listener(
+                    move |this, _, window, cx| {
                         cx.stop_propagation();
-                        this.composer.strip.at = i;
-                        this.look_at(shown.clone(), i, window, cx);
-                    }))
+                        this.remove_attached(i, window, cx);
+                        this.focus_box(window, cx);
+                    },
+                ));
+                let corner = theme::px_space(tk::Space::Xs);
+                let tile = match low {
+                    true => low_tile(id, piece, &facts, marked).child(remove),
+                    false => tile(id, piece, &facts, marked)
+                        .child(remove.absolute().top(corner).right(corner)),
+                };
+                tile.on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.composer.strip.at = i;
+                    this.look_at(shown.clone(), i, window, cx);
+                }))
             })
             .collect();
         // Several rows scroll before they push the messages away.
-        let most = (self.height.get() * tk::chat::TILES_SHARE)
-            .min(theme::px_size(tk::Size::ChatListMax))
-            .max(theme::px_size(tk::Size::ChatPicture) + theme::px_space(tk::Space::L));
+        let most = match low {
+            true => theme::px_size(tk::Size::ChatAction) + theme::px_space(tk::Space::Xs),
+            false => (self.height.get() * tk::chat::TILES_SHARE)
+                .min(theme::px_size(tk::Size::ChatListMax))
+                .max(theme::px_size(tk::Size::ChatPicture) + theme::px_space(tk::Space::L)),
+        };
         Some(
             div()
                 .id("assistant-attachments")

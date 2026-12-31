@@ -49,6 +49,9 @@ pub const ROOM_MOST: f32 = 96.0;
 /// The attachments in the box get at most this share of the panel's height before they scroll.
 pub const TILES_SHARE: f32 = 0.4;
 
+/// Under this height (design px) the panel shows each attachment in one line.
+pub const LOW_PANEL: f32 = 400.0;
+
 /// The large view of a picture leaves this share of the window free at each side.
 pub const LOOK_MARGIN: f32 = 0.06;
 
