@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Streamed sound:** a node that plays while it generates (ACE-Step Flash, Qwen3-TTS, VoxCPM2 and others) no longer copies the whole
+  sound for every new piece, which made long ones stutter and the window stall.
+
 ## [0.1.4] - 2026-12-26
 
 ### Added
