@@ -33,38 +33,54 @@ impl Default for RunOptions {
     }
 }
 
-static FILE: OnceLock<PathBuf> = OnceLock::new();
-static STATE: Mutex<Option<RunOptions>> = Mutex::new(None);
-
-/// Where the options are kept (called once at start-up).
-pub(super) fn init() {
-    let _ = FILE.set(crate::layout_store::resolve_data_dir(None).join("run-options.json"));
+/// The options and their file. Whoever asks first reads the file, so no order of the start-up can put the defaults
+/// in its place.
+struct Kept {
+    find: fn() -> PathBuf,
+    file: OnceLock<PathBuf>,
+    state: Mutex<Option<RunOptions>>,
 }
 
-fn load() -> RunOptions {
-    FILE.get()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+static KEPT: Kept =
+    Kept::new(|| crate::layout_store::resolve_data_dir(None).join("run-options.json"));
+
+impl Kept {
+    const fn new(find: fn() -> PathBuf) -> Self {
+        Self {
+            find,
+            file: OnceLock::new(),
+            state: Mutex::new(None),
+        }
+    }
+
+    fn with<R>(&self, f: impl FnOnce(&mut RunOptions, &Path) -> R) -> R {
+        let path = self.file.get_or_init(self.find);
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let options = state.get_or_insert_with(|| {
+            let text = std::fs::read_to_string(path).ok();
+            text.and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or_default()
+        });
+        f(options, path)
+    }
+
+    fn update(&self, change: impl FnOnce(&mut RunOptions)) {
+        self.with(|options, path| {
+            change(options);
+            if let Err(e) = store(path, options) {
+                tracing::warn!("could not save the run options: {e}");
+            }
+        });
+    }
 }
 
 pub(crate) fn get() -> RunOptions {
-    STATE
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get_or_insert_with(load)
-        .clone()
+    KEPT.with(|options, _| options.clone())
 }
 
 /// Change the options and save them.
 pub(crate) fn update(change: impl FnOnce(&mut RunOptions)) {
-    let mut guard = STATE.lock().unwrap_or_else(|e| e.into_inner());
-    let options = guard.get_or_insert_with(load);
-    change(options);
-    let Some(path) = FILE.get() else { return };
-    if let Err(e) = store(path, options) {
-        tracing::warn!("could not save the run options: {e}");
-    }
+    KEPT.update(change);
 }
 
 /// Replaces the file as a whole: a disk that is full leaves the old options, not half a file.
@@ -88,5 +104,28 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&old).unwrap(), "old");
         assert!(std::fs::read_to_string(&path).unwrap().contains("sound"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The Run menu asks for an option before anything else of the start-up ran (0.1.4 then showed the defaults for
+    /// the whole session, and wrote them over the file at the next change).
+    #[test]
+    fn whoever_asks_first_gets_what_the_file_says() {
+        fn file() -> PathBuf {
+            std::env::temp_dir().join(format!("graft-first-ask-{}.json", std::process::id()))
+        }
+        std::fs::write(file(), r#"{"sound":false,"keep_awake":false}"#).unwrap();
+        let kept = Kept::new(file);
+        let first = kept.with(|o, _| o.clone());
+        assert!(!first.sound && !first.keep_awake && first.notification);
+        kept.update(|o| o.run_on_change = true);
+        let after = Kept::new(file).with(|o, _| o.clone());
+        assert_eq!(
+            after,
+            RunOptions {
+                run_on_change: true,
+                ..first
+            }
+        );
+        std::fs::remove_file(file()).unwrap();
     }
 }
