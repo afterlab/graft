@@ -190,7 +190,7 @@ Edit > Preferences… (Ctrl+,) opens a window of its own. The field at the top s
 
 **If there is a Save button, you are in a dialog. Everywhere else it is already saved.** A switch, a choice and a shortcut are saved the
 moment you change them, and the row says "Saved". What you type (a folder, an address, a key, a variable) has a small dialog of its own
-with Save and Cancel. A changed setting has an arrow that puts the default back, and Reset Page… does that for a whole page. A setting
+with Save and Cancel. A changed setting has Reset, which puts the default back, and Reset Page… does that for a whole page. A setting
 that needs Python started again says so and has the button for it.
 
 <p align="center">

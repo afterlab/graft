@@ -54,7 +54,7 @@ with its `checkpoints`, `loras`, `vae`, `diffusion_models` and `text_encoders` f
 and never moves or copies them. A file it cannot run is listed with the reason.
 
 <p align="center">
-  <img src="images/preferences-models.jpg" alt="The Models page of Preferences: the download folder, the list of model folders with Up, Down and Remove…, Add Folder…, and the accounts">
+  <img src="images/preferences-models.jpg" alt="The Models page of Preferences: the download folder, and the list of model folders with Up, Down, Remove… and Add Folder…">
 </p>
 
 ## Make your first picture

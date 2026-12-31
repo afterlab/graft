@@ -57,7 +57,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   are saved when you change them, and the row says so. Folders, addresses, keys and variables have a dialog with Save and Cancel; the form
   under the list of variables is gone. Closing a dialog with something typed in it asks first.
 - **Preferences is sorted anew:** clear groups in plain words on every page, a search over all settings that says how many each page has,
-  an arrow that puts a default back, and a button that resets the page. It works in a small window, at 200 % and with the keyboard alone.
+  Reset on a changed setting, and Reset Page… for all of them. It works in a small window, at 200 % and with the keyboard alone.
 - **Preferences > Storage:** what previews and kept results take, their limits, Clear…, and how much free space Graft leaves. A queue that
   waits for disk space has a button to it.
 - **One kind of dialog:** unsaved work, plugins, Python setup, approvals, About, help and the editors of fields look and work alike: Escape and
