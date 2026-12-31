@@ -24,7 +24,7 @@ use crate::theme;
 
 #[cfg(any(test, feature = "dev"))]
 pub(crate) use ask::show_question;
-pub(crate) use ask::{clear, control_all, declared, download, press, token_stored};
+pub(crate) use ask::{clear, control_all, declared, download, prepare, press, token_stored};
 pub(crate) use get::{Said, view as get_view};
 #[cfg(test)]
 pub(crate) use needs::preset as need;

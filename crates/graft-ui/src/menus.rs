@@ -39,6 +39,8 @@ pub(crate) struct RunState {
     pub cancelled: usize,
     /// Something is selected on the canvas: View > Zoom to Fit says it zooms to that.
     pub selection: bool,
+    /// They wait for Resume.
+    pub held: bool,
 }
 
 impl Default for RunState {
@@ -50,6 +52,7 @@ impl Default for RunState {
             batch: 0,
             cancelled: 0,
             selection: false,
+            held: false,
         }
     }
 }
@@ -112,11 +115,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
         0 => name.to_owned(),
         n => format!("{name} ({n})"),
     };
-    let bring_back = match run.cancelled {
-        0 => "Bring Back Stopped Runs".to_owned(),
-        1 => "Bring Back 1 Run".to_owned(),
-        n => format!("Bring Back {n} Runs"),
-    };
+    let bring_back = crate::runs::back_words(run.cancelled, run.held);
     let mut menus = vec![
         menu(
             "File",

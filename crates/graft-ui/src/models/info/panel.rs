@@ -1,13 +1,19 @@
 //! State of the details pane: the model shown, its sidecar info, the editors, saving and the Civitai
 //! lookup (both off the UI thread). The list it opens from, in `ModelsPanel`, says which model it shows.
 
-use gpui_kit::component::input::{InputState, TextareaState};
+use std::path::PathBuf;
+
+use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::*;
 use graft_registry::sidecar::{self, ModelDefaults, ModelInfo, UserEdits};
+use graft_tokens::timing;
 
 use crate::models::manage::trash::Trash;
 use crate::models::panel::ModelsPanel;
 use crate::models::view::Row;
+
+/// How the notice of a change that is not in the file begins.
+const NOT_SAVED: &str = "Not saved: ";
 
 /// The text fields of the edit section, made on first render (they need a window).
 pub(super) struct Editors {
@@ -18,7 +24,15 @@ pub(super) struct Editors {
     pub steps: Entity<InputState>,
     pub cfg: Entity<InputState>,
     pub shift: Entity<InputState>,
+    _typed: Vec<Subscription>,
 }
+
+/// What was typed for a model, and where the answer of the write goes.
+type Write = (
+    PathBuf,
+    UserEdits,
+    async_channel::Sender<std::io::Result<PathBuf>>,
+);
 
 pub struct InfoPane {
     pub(super) focus: FocusHandle,
@@ -31,7 +45,12 @@ pub struct InfoPane {
     pub(super) editors: Option<Editors>,
     /// The editors show stale values: refill them on the next render.
     fill_pending: bool,
-    /// "Saving" or "Looking up" while a background job runs.
+    /// What is typed is saved by itself: what the file holds, the wait for a pause in typing, and the writer, which
+    /// writes one after the other and goes on when this pane is gone.
+    kept: Option<UserEdits>,
+    typing: Option<Task<()>>,
+    writes: async_channel::Sender<Write>,
+    /// "Looking up" or "Deleting" while a background job runs.
     pub(super) busy: Option<&'static str>,
     pub(super) notice: Option<String>,
     /// Move to Trash waits for a yes.
@@ -41,6 +60,15 @@ pub struct InfoPane {
 
 impl InfoPane {
     pub fn new(list: WeakEntity<ModelsPanel>, cx: &mut Context<Self>) -> Self {
+        let (writes, todo) = async_channel::unbounded::<Write>();
+        cx.background_executor()
+            .spawn(async move {
+                while let Ok((path, edits, done)) = todo.recv().await {
+                    done.try_send(sidecar::save_user(&path, &edits)).ok();
+                }
+            })
+            .detach();
+        cx.on_release(|this, cx| drop(this.write(cx))).detach();
         Self {
             focus: cx.focus_handle(),
             list,
@@ -48,6 +76,9 @@ impl InfoPane {
             info: None,
             editors: None,
             fill_pending: false,
+            kept: None,
+            typing: None,
+            writes,
             busy: None,
             notice: None,
             trash: None,
@@ -62,6 +93,10 @@ impl InfoPane {
             .row
             .as_ref()
             .is_some_and(|r| r.entry.path == row.entry.path);
+        if !same {
+            drop(self.write(cx));
+            self.typing = None;
+        }
         self.row = Some(row);
         if same && self.info.is_some() {
             cx.notify();
@@ -69,7 +104,8 @@ impl InfoPane {
         }
         self.notice = None;
         self.trash = None;
-        self.load_info(cx);
+        self.info = None;
+        self.load_info(true, cx);
     }
 
     /// The editors, made once; filled from the loaded info whenever it changed.
@@ -78,14 +114,28 @@ impl InfoPane {
             let field = |hint: &'static str, window: &mut Window, cx: &mut Context<Self>| {
                 cx.new(|cx| InputState::new(window, cx).placeholder(hint))
             };
+            let notes = cx.new(|cx| TextareaState::new(window, cx));
+            let words = field("Separated by commas", window, cx);
+            let sampler = field("euler", window, cx);
+            let scheduler = field("normal", window, cx);
+            let steps = field("28", window, cx);
+            let cfg = field("6.0", window, cx);
+            let shift = field("3.0", window, cx);
+            let lines = [&words, &sampler, &scheduler, &steps, &cfg, &shift];
+            let mut typed =
+                vec![cx.subscribe(&notes, |this, _, e: &InputEvent, cx| this.typed(e, cx))];
+            typed.extend(
+                lines.map(|s| cx.subscribe(s, |this, _, e: &InputEvent, cx| this.typed(e, cx))),
+            );
             self.editors = Some(Editors {
-                notes: cx.new(|cx| TextareaState::new(window, cx)),
-                words: field("trigger words, comma separated", window, cx),
-                sampler: field("euler", window, cx),
-                scheduler: field("normal", window, cx),
-                steps: field("28", window, cx),
-                cfg: field("6.0", window, cx),
-                shift: field("3.0", window, cx),
+                notes,
+                words,
+                sampler,
+                scheduler,
+                steps,
+                cfg,
+                shift,
+                _typed: typed,
             });
             self.fill_pending = true;
         }
@@ -124,16 +174,17 @@ impl InfoPane {
             .update(cx, |s, cx| s.set_value(num(d.cfg), window, cx));
         e.shift
             .update(cx, |s, cx| s.set_value(num(d.shift), window, cx));
+        self.kept = self.edits(cx).ok();
     }
 
-    /// Reads the selected model's sidecars and header off the UI thread.
-    fn load_info(&mut self, cx: &mut Context<Self>) {
+    /// Reads the selected model's sidecars and header off the UI thread. `fill`: the fields show what is read; else what
+    /// is typed in them stays.
+    fn load_info(&mut self, fill: bool, cx: &mut Context<Self>) {
         let Some(path) = self.row.as_ref().map(|r| r.entry.path.clone()) else {
             return;
         };
         self.generation += 1;
         let generation = self.generation;
-        self.info = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let info = cx
@@ -143,7 +194,7 @@ impl InfoPane {
             this.update(cx, |p, cx| {
                 if p.generation == generation {
                     p.info = Some(info);
-                    p.fill_pending = true;
+                    p.fill_pending |= fill;
                     cx.notify();
                 }
             })
@@ -155,7 +206,7 @@ impl InfoPane {
     /// The edits as typed; an error names the field that does not parse.
     fn edits(&self, cx: &App) -> Result<UserEdits, String> {
         let Some(e) = &self.editors else {
-            return Err("nothing to save yet".into());
+            return Err("the fields are not ready".into());
         };
         let text = |s: &Entity<InputState>| s.read(cx).value().trim().to_owned();
         let opt = |s: &Entity<InputState>| Some(text(s)).filter(|t| !t.is_empty());
@@ -191,37 +242,93 @@ impl InfoPane {
         })
     }
 
-    pub(super) fn save(&mut self, cx: &mut Context<Self>) {
-        let Some(path) = self.row.as_ref().map(|r| r.entry.path.clone()) else {
-            return;
+    /// A field was typed in: saved after a pause, or at once when the field is left.
+    fn typed(&mut self, event: &InputEvent, cx: &mut Context<Self>) {
+        match event {
+            InputEvent::Change => {
+                self.typing = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(timing::TYPING_PAUSE).await;
+                    this.update(cx, |p, cx| p.save(cx)).ok();
+                }));
+            }
+            InputEvent::Blur => self.save(cx),
+            _ => {}
+        }
+    }
+
+    /// Hands what is typed to the writer, when it is something else than what the file holds.
+    fn write(
+        &mut self,
+        cx: &App,
+    ) -> Result<Option<async_channel::Receiver<std::io::Result<PathBuf>>>, String> {
+        // The fields still show another model until this one's info is read.
+        let (Some(row), true, false) = (&self.row, self.info.is_some(), self.fill_pending) else {
+            return Ok(None);
         };
-        let edits = match self.edits(cx) {
-            Ok(e) => e,
-            Err(e) => {
-                self.notice = Some(e);
-                cx.notify();
+        let edits = self.edits(cx)?;
+        if self.kept.as_ref() == Some(&edits) {
+            return Ok(None);
+        }
+        self.kept = Some(edits.clone());
+        let (done, answer) = async_channel::bounded(1);
+        self.writes
+            .try_send((row.entry.path.clone(), edits, done))
+            .ok();
+        Ok(Some(answer))
+    }
+
+    fn shown(&self) -> Option<PathBuf> {
+        self.row.as_ref().map(|r| r.entry.path.clone())
+    }
+
+    fn save(&mut self, cx: &mut Context<Self>) {
+        self.typing = None;
+        let answer = match self.write(cx) {
+            Ok(Some(answer)) => answer,
+            Ok(None) => {
+                if (self.notice.as_ref()).is_some_and(|n| n.starts_with(NOT_SAVED)) {
+                    self.notice = None;
+                    cx.notify();
+                }
                 return;
             }
+            Err(why) => {
+                self.notice = Some(format!("{NOT_SAVED}{why}"));
+                return cx.notify();
+            }
         };
-        self.busy = Some("Saving");
-        cx.notify();
+        let of = self.shown();
         cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move { sidecar::save_user(&path, &edits) })
-                .await;
+            let Ok(result) = answer.recv().await else {
+                return;
+            };
+            let good = result.is_ok();
+            let said = match result {
+                Ok(_) => "Saved".to_owned(),
+                Err(e) => format!("{NOT_SAVED}{e}"),
+            };
+            let shown = this.update(cx, |p, cx| {
+                if p.shown() != of {
+                    return false;
+                }
+                p.notice = Some(said.clone());
+                match good {
+                    true => p.load_info(false, cx),
+                    // The next change tries again.
+                    false => p.kept = None,
+                }
+                cx.notify();
+                good
+            });
+            if !shown.unwrap_or_default() {
+                return;
+            }
+            cx.background_executor().timer(timing::SAVED_NOTE).await;
             this.update(cx, |p, cx| {
-                p.busy = None;
-                p.notice = Some(match result {
-                    Ok(file) => format!(
-                        "Saved to {}",
-                        file.file_name()
-                            .map(|n| n.to_string_lossy().into_owned())
-                            .unwrap_or_default()
-                    ),
-                    Err(e) => format!("Not saved: {e}"),
-                });
-                p.load_info(cx);
+                if p.notice.as_ref() == Some(&said) {
+                    p.notice = None;
+                    cx.notify();
+                }
             })
             .ok();
         })
@@ -297,7 +404,7 @@ impl InfoPane {
                     Ok(None) => "Civitai has no model with this file's SHA-256.".to_owned(),
                     Err(e) => format!("Civitai lookup failed: {e}"),
                 });
-                p.load_info(cx);
+                p.load_info(false, cx);
             })
             .ok();
         })

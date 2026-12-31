@@ -79,6 +79,7 @@ pub enum Phase {
         at: u32,
         left: u32,
         added: Option<u32>,
+        failed: u32,
         /// An agent paused the queue.
         agent: bool,
         /// The free space, when the engine paused because the disk is nearly full.
@@ -369,6 +370,13 @@ pub fn stop_asks(phase: &Phase) -> bool {
     }
 }
 
+/// "3 failed" and "8 runs left".
+fn left_after(failed: u32, left: u32) -> Vec<Piece> {
+    let failed = (failed > 0).then(|| Piece::Failed(format!("{failed} failed").into()));
+    let left = Piece::Plain(format!("{} left", runs(left)).into());
+    failed.into_iter().chain([left]).collect()
+}
+
 fn added(runs: u32) -> Vec<Piece> {
     vec![
         Piece::Bright(format!("{runs} added").into()),
@@ -562,12 +570,7 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
             brief: kept.then(|| format!("At {at}").into()),
             line: match (left, kept) {
                 (0, _) | (1, false) => Vec::new(),
-                (n, true) => {
-                    let failed = (*failed > 0).then(|| format!("{failed} failed").into());
-                    let mut line: Vec<Piece> = failed.map(Piece::Failed).into_iter().collect();
-                    line.push(Piece::Plain(format!("{} left", runs(*n)).into()));
-                    line
-                }
+                (n, true) => left_after(*failed, *n),
                 (n, false) => plain(format!("{} stopped", runs(*n))),
             },
             words: match kept {
@@ -591,6 +594,7 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
             at,
             left,
             added: new,
+            failed,
             agent,
             disk,
             share,
@@ -612,7 +616,7 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
                 (None, Some(n)) => added(*n),
                 (None, None) if *left == 0 => plain("New runs wait".to_owned()),
                 (None, None) if *agent => plain(format!("By an agent · {} left", runs(*left))),
-                (None, None) => plain(format!("{} left", runs(*left))),
+                (None, None) => left_after(*failed, *left),
             },
             line_act: disk.is_some().then_some(Act::OpenOutputFolder),
             words: vec![resume("Resume".to_owned())],
@@ -811,11 +815,20 @@ mod tests {
             at: 137,
             left,
             added,
+            failed: 3,
             agent: false,
             disk: None,
             share: Share::Unknown,
         };
         assert!(added(paused(256, Some(12))));
+        let line = deck(&paused(256, None), false, false).unwrap().line;
+        assert_eq!(
+            line,
+            [
+                Piece::Failed("3 failed".into()),
+                Piece::Plain("256 runs left".into())
+            ]
+        );
         // Nothing is left, and the queue is still paused: it says so, and there is nothing to stop.
         let empty = deck(&paused(0, None), false, false).unwrap();
         assert_eq!(

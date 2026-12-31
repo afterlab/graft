@@ -69,7 +69,7 @@ each of those widths); Window > Reset Layout brings the first layout back.
 - **A larger prompt editor:** the button on a prompt's name, Ctrl+E or Graph > Larger Prompt Editor opens the positive and negative prompts
   side by side. What you type is in the workflow at once; Tab goes to the other prompt and Esc closes.
 - Sound has its own views inside nodes: a waveform that plays while a run is still making it, the stems of a separation node with
-  solo, mute and gain on each (Apply adds the mix as nodes), a lyrics editor and a music caption form, and an ABC score you edit as text
+  solo, mute and gain on each (Add the Mix as Nodes writes them into the workflow), a lyrics editor and a music caption form, and an ABC score you edit as text
   with a live re-render ([Stem separation](families/stems.md), [ACE Music V1 Flash](families/ace-flash.md), [YuE2](families/yue2.md)).
 
 ## Run widget
@@ -235,7 +235,7 @@ A failed job shows its error and the node first.
 A batch is one row and one card: how many of its runs are done, failed and cancelled, the time so far and about how long is left.
 Its details go to the previous and the next failed run, show only the failed ones, and run all failed ones again with their
 inputs and seeds, also after a restart. **Stop Run** stops one run and the batch goes on, **Stop Batch** stops that batch.
-Stopped runs come back with **Bring Back**. A batch whose rest waits for Resume reads "Stopped at 3 of 12".
+Stopped runs come back with **Resume**, cancelled ones with **Bring Back**. A batch whose rest waits for Resume reads "Stopped at 3 of 12".
 [More about batches](workflows.md#the-queue).
 
 **Log** has the messages of the engine and the nodes. Click a line to read all of it, copy it, or show the run it is about.

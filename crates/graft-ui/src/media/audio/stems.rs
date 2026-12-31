@@ -295,9 +295,8 @@ impl AudioPlayer {
                 .items_center()
                 .justify_end()
                 .gap(theme::rem_space(tk::Space::Xs))
-                .child(label("Writes a Mix audio list node", tk::ColorRole::Faint))
                 .child(
-                    Self::text_button("apply-stems", "Apply", false)
+                    Self::text_button("apply-stems", "Add the Mix as Nodes", false)
                         .on_click(cx.listener(|p, _: &ClickEvent, _, cx| p.apply_stems(cx))),
                 ),
         )
