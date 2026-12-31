@@ -190,3 +190,93 @@ fn the_start_page_is_seen_and_opens_the_library(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(row(&shell, cx), "Untitled [Model library]");
 }
+
+/// Installed: Space chooses a line, Escape and the trail lead back from the page of a file.
+#[gpui_kit::test]
+fn installed_works_with_the_keyboard(cx: &mut TestAppContext) {
+    let dir = Dir::new("page-installed");
+    let (_shell, view, cx) = library(&dir, Place::Installed, cx);
+    let all = crate::models::library::installed::tests::some();
+    view.update(cx, |v, cx| v.show_installed(catalog::tests::all(), all, cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("installed-model:p/photo").is_some());
+    for _ in 0..16 {
+        if view.update_in(cx, |v, window, cx| v.on_a_card(window, cx)) {
+            break;
+        }
+        cx.simulate_keystrokes("tab");
+    }
+    cx.simulate_keystrokes("space");
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("installed-trash-chosen").is_some(),
+        "the bar of what is chosen"
+    );
+    cx.simulate_keystrokes("space down down enter");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("installed-trash-chosen").is_none());
+    let at = place(&view, cx);
+    assert_eq!(
+        at,
+        Place::File("/models/checkpoints/mine.safetensors".into())
+    );
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(place(&view, cx), Place::Installed);
+    let on = view.read_with(cx, |v, _| v.at_card());
+    assert_eq!(
+        on.as_deref(),
+        Some("file:/models/checkpoints/mine.safetensors")
+    );
+}
+
+/// The library is a tab again in the next session, where it was, in front only when it was in front.
+#[gpui_kit::test]
+fn the_library_comes_back_where_it_was(cx: &mut TestAppContext) {
+    let dir = Dir::new("page-again");
+    let file = "/models/loras/style.safetensors";
+    for (to, shown) in [
+        (Place::Section("video"), true),
+        (Place::File(file.into()), false),
+    ] {
+        let mut next = cx.clone();
+        let (shell, _, cx) = library(&dir, Place::Discover, cx);
+        shell.update_in(cx, |s, window, cx| {
+            s.restore_tabs(cx);
+            s.show_library(Some(to.clone()), window, cx);
+        });
+        if !shown {
+            cx.dispatch_action(actions::NextWorkflow);
+            cx.run_until_parked();
+        }
+        shell.update(cx, |s, cx| s.write_tabs(cx));
+        let (shell, cx) = start(&dir, &mut next);
+        let front = shell.update_in(cx, |s, window, cx| {
+            s.restore_tabs(cx);
+            s.restore_pages(window, cx)
+        });
+        cx.run_until_parked();
+        assert_eq!(front, shown);
+        let view = shell.read_with(cx, |s, _| s.library()).expect("its tab");
+        assert_eq!(place(&view, cx), to);
+        let row = row(&shell, cx);
+        assert_eq!(row.contains("[Model library]"), shown, "{row}");
+    }
+}
+
+#[test]
+fn every_place_reads_back_as_itself() {
+    let places = [
+        Place::Discover,
+        Place::Picks,
+        Place::Section("music"),
+        Place::Installed,
+        Place::Downloads,
+        Place::Card("p/a:b".into()),
+        Place::File("/a:b/c d".into()),
+    ];
+    for place in places {
+        assert_eq!(Place::parse(&place.saved()), Some(place));
+    }
+    assert_eq!(Place::parse("a section of a newer Graft"), None);
+}

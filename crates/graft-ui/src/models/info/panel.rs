@@ -1,5 +1,5 @@
-//! State of the details pane: the model shown, its sidecar info, the editors, saving and the Civitai
-//! lookup (both off the UI thread). The list it opens from, in `ModelsPanel`, says which model it shows.
+//! State of a file's page in the library: the model shown, its sidecar info, the editors, saving and the Civitai lookup
+//! (both off the UI thread). The library says which model it shows and how much room there is.
 
 use std::path::PathBuf;
 
@@ -8,9 +8,11 @@ use gpui_kit::*;
 use graft_registry::sidecar::{self, ModelDefaults, ModelInfo, UserEdits};
 use graft_tokens::timing;
 
-use crate::models::manage::trash::Trash;
-use crate::models::panel::ModelsPanel;
+use crate::models::shelf::Shelf;
 use crate::models::view::Row;
+
+/// In an empty field: nothing is changed in the workflow then.
+pub(super) const NOT_SET: &str = "Not set";
 
 /// How the notice of a change that is not in the file begins.
 const NOT_SAVED: &str = "Not saved: ";
@@ -19,8 +21,9 @@ const NOT_SAVED: &str = "Not saved: ";
 pub(super) struct Editors {
     pub notes: Entity<TextareaState>,
     pub words: Entity<InputState>,
-    pub sampler: Entity<InputState>,
-    pub scheduler: Entity<InputState>,
+    /// Chosen from the lists of the Sampler node.
+    pub sampler: Option<String>,
+    pub scheduler: Option<String>,
     pub steps: Entity<InputState>,
     pub cfg: Entity<InputState>,
     pub shift: Entity<InputState>,
@@ -36,8 +39,14 @@ type Write = (
 
 pub struct InfoPane {
     pub(super) focus: FocusHandle,
-    /// The list this pane belongs to: "Add loader" is its event.
-    pub(super) list: WeakEntity<ModelsPanel>,
+    /// Who uses the file, and the way to the trash.
+    pub(super) shelf: Option<Entity<Shelf>>,
+    /// The samplers and schedulers there are.
+    pub(super) choices: [Vec<String>; 2],
+    /// How wide the page is, and whether its columns stand below each other.
+    pub(super) room: (Pixels, bool),
+    /// What the file says of itself is unfolded.
+    pub(super) facts: bool,
     /// The model shown.
     pub(super) row: Option<Row>,
     /// The info of `row` once read.
@@ -50,16 +59,14 @@ pub struct InfoPane {
     kept: Option<UserEdits>,
     typing: Option<Task<()>>,
     writes: async_channel::Sender<Write>,
-    /// "Looking up" or "Deleting" while a background job runs.
+    /// "Looking up" while the lookup runs.
     pub(super) busy: Option<&'static str>,
     pub(super) notice: Option<String>,
-    /// Move to Trash waits for a yes.
-    pub(super) trash: Option<Trash>,
     generation: u64,
 }
 
 impl InfoPane {
-    pub fn new(list: WeakEntity<ModelsPanel>, cx: &mut Context<Self>) -> Self {
+    pub fn new(shelf: Option<Entity<Shelf>>, cx: &mut Context<Self>) -> Self {
         let (writes, todo) = async_channel::unbounded::<Write>();
         cx.background_executor()
             .spawn(async move {
@@ -71,7 +78,10 @@ impl InfoPane {
         cx.on_release(|this, cx| drop(this.write(cx))).detach();
         Self {
             focus: cx.focus_handle(),
-            list,
+            shelf,
+            choices: Default::default(),
+            room: (Pixels::ZERO, true),
+            facts: false,
             row: None,
             info: None,
             editors: None,
@@ -81,7 +91,6 @@ impl InfoPane {
             writes,
             busy: None,
             notice: None,
-            trash: None,
             generation: 0,
         }
     }
@@ -103,7 +112,6 @@ impl InfoPane {
             return;
         }
         self.notice = None;
-        self.trash = None;
         self.info = None;
         self.load_info(true, cx);
     }
@@ -116,12 +124,10 @@ impl InfoPane {
             };
             let notes = cx.new(|cx| TextareaState::new(window, cx));
             let words = field("Separated by commas", window, cx);
-            let sampler = field("euler", window, cx);
-            let scheduler = field("normal", window, cx);
-            let steps = field("28", window, cx);
-            let cfg = field("6.0", window, cx);
-            let shift = field("3.0", window, cx);
-            let lines = [&words, &sampler, &scheduler, &steps, &cfg, &shift];
+            let steps = field(NOT_SET, window, cx);
+            let cfg = field(NOT_SET, window, cx);
+            let shift = field(NOT_SET, window, cx);
+            let lines = [&words, &steps, &cfg, &shift];
             let mut typed =
                 vec![cx.subscribe(&notes, |this, _, e: &InputEvent, cx| this.typed(e, cx))];
             typed.extend(
@@ -130,8 +136,8 @@ impl InfoPane {
             self.editors = Some(Editors {
                 notes,
                 words,
-                sampler,
-                scheduler,
+                sampler: None,
+                scheduler: None,
                 steps,
                 cfg,
                 shift,
@@ -143,7 +149,7 @@ impl InfoPane {
             return;
         }
         self.fill_pending = false;
-        let (Some(e), info) = (&self.editors, self.info.clone().unwrap_or_default()) else {
+        let (Some(e), info) = (&mut self.editors, self.info.clone().unwrap_or_default()) else {
             return;
         };
         let arch = self
@@ -157,12 +163,7 @@ impl InfoPane {
         e.words.update(cx, |s, cx| {
             s.set_value(info.user_words.join(", "), window, cx)
         });
-        e.sampler.update(cx, |s, cx| {
-            s.set_value(d.sampler.clone().unwrap_or_default(), window, cx)
-        });
-        e.scheduler.update(cx, |s, cx| {
-            s.set_value(d.scheduler.clone().unwrap_or_default(), window, cx)
-        });
+        (e.sampler, e.scheduler) = (d.sampler.clone(), d.scheduler.clone());
         e.steps.update(cx, |s, cx| {
             s.set_value(
                 d.steps.map(|x| x.to_string()).unwrap_or_default(),
@@ -232,8 +233,8 @@ impl InfoPane {
             notes: e.notes.read(cx).value().to_string(),
             trigger_words: sidecar::split_words(&text(&e.words)),
             defaults: ModelDefaults {
-                sampler: opt(&e.sampler),
-                scheduler: opt(&e.scheduler),
+                sampler: e.sampler.clone(),
+                scheduler: e.scheduler.clone(),
                 steps,
                 cfg: float(&e.cfg, "CFG")?,
                 cfg_from_1: true,
@@ -335,38 +336,24 @@ impl InfoPane {
         .detach();
     }
 
-    /// Asks before the shown model goes to the trash.
-    pub fn ask(&mut self, trash: Trash, cx: &mut Context<Self>) {
-        self.trash = Some(trash);
-        cx.notify();
+    /// The room there is; the library draws the page again anyway when it changes.
+    pub fn place(&mut self, width: Pixels, stacked: bool) {
+        self.room = (width, stacked);
     }
 
-    pub(super) fn ask_trash(&mut self, cx: &mut Context<Self>) {
-        let (Some(row), Some(list)) = (&self.row, self.list.upgrade()) else {
-            return;
-        };
-        let trash = list.read(cx).trash(&row.entry.path);
-        self.ask(trash, cx);
+    /// What the lists of the start values hold.
+    pub fn offer(&mut self, choices: [Vec<String>; 2]) {
+        self.choices = choices;
     }
 
-    pub(super) fn do_trash(&mut self, cx: &mut Context<Self>) {
-        let list = self.list.upgrade();
-        let engine = list.as_ref().and_then(|l| l.read(cx).engine(cx));
-        let (Some(trash), Some(engine)) = (self.trash.take(), engine) else {
-            return;
-        };
-        self.busy = Some("Deleting");
+    pub(super) fn choose(&mut self, sampler: bool, value: Option<String>, cx: &mut Context<Self>) {
+        let Some(e) = &mut self.editors else { return };
+        match sampler {
+            true => e.sampler = value,
+            false => e.scheduler = value,
+        }
+        self.save(cx);
         cx.notify();
-        crate::rt::call(cx, trash.run(engine), move |this, said, cx| {
-            this.busy = None;
-            match said {
-                Ok(said) => {
-                    this.list.update(cx, |l, cx| l.gone(said, cx)).ok();
-                }
-                Err(e) => this.notice = Some(e),
-            }
-            cx.notify();
-        });
     }
 
     /// Sends the selected file's SHA-256 to Civitai (only on this click) and saves what comes back.

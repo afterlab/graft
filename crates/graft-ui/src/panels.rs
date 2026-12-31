@@ -12,7 +12,7 @@ use crate::assistant::AssistantPanel;
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
 use crate::canvas::{CanvasEvent, CanvasOptions, CanvasView, InputTarget};
 use crate::logs::LogPanel;
-use crate::models::{ModelsEvent, ModelsPanel};
+use crate::models::ModelsPanel;
 use crate::runs::QueuePanel;
 use crate::viewer::{OutputsPanel, ViewerEvent};
 use crate::workflows::{TemplatesPanel, WorkflowsPanel};
@@ -180,22 +180,6 @@ impl PanelSet {
         })
         .detach();
         let models = cx.new(|cx| ModelsPanel::new(bridge.clone(), cx));
-        let (note_bridge, note_graph) = (bridge.clone(), graph.clone());
-        cx.subscribe(
-            &models,
-            move |models, event: &ModelsEvent, cx| match event {
-                ModelsEvent::AddLoader(request) => {
-                    let via = "the Add loader button";
-                    let said = Self::add_loader(&note_bridge, &note_graph, request, None, via, cx);
-                    models.update(cx, |m, cx| m.say(said, cx));
-                }
-                ModelsEvent::Picked(_)
-                | ModelsEvent::Info(_)
-                | ModelsEvent::Unload(..)
-                | ModelsEvent::Closed => {}
-            },
-        )
-        .detach();
         // Why a download did not begin, wherever it was asked for.
         if let Some(get) = crate::models::downloads::get_view() {
             let canvas = graph.clone();

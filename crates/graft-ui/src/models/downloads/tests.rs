@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::bridge::EngineBridge;
+use crate::models::ModelsPanel;
 use crate::models::demo;
-use crate::models::panel::{Line, ModelsPanel, Page};
 use crate::models::words::Press;
 use crate::widgets::text_button;
 use core::prelude::v1::test;
@@ -31,7 +31,6 @@ impl Drop for Dir {
 struct Bench<'a> {
     engine: Arc<LocalEngine>,
     bridge: Entity<EngineBridge>,
-    panel: Entity<ModelsPanel>,
     asked: Arc<AtomicUsize>,
     url: String,
     cx: &'a mut VisualTestContext,
@@ -95,17 +94,12 @@ fn bench<'a>(name: &str, cx: &'a mut TestAppContext) -> Bench<'a> {
     });
     let events = engine.subscribe();
     let bridge = cx.new(|cx| EngineBridge::new(Some(engine.clone()), Some(events), cx));
-    let mut panel = None;
-    let (_, cx) = cx.add_window_view(|_, cx| {
-        let view = cx.new(|cx| ModelsPanel::new(bridge.clone(), cx));
-        panel = Some(view.clone());
-        Root(view)
-    });
+    let (_, cx) =
+        cx.add_window_view(|_, cx| Root(cx.new(|cx| ModelsPanel::new(bridge.clone(), cx))));
     let (asked, url) = serve();
     Bench {
         engine,
         bridge,
-        panel: panel.expect("made with the window"),
         asked,
         url,
         cx,
@@ -186,12 +180,10 @@ fn a_licence_with_limits_is_the_only_question(cx: &mut TestAppContext) {
         b.bridge
             .read_with(b.cx, |x, _| x.downloads()[0].state == PrepareState::Done)
     });
-    // It stands in the panel's list until Clear list; what was on screen stayed where it was.
-    b.panel.update(b.cx, |p, cx| {
-        p.list.scroll_to(ListOffset::default());
-        cx.notify();
-    });
-    b.click("downloads-clear");
+    // It stands in the list of the downloads until Clear list.
+    let listed = b.bridge.read_with(b.cx, |x, _| x.downloads().len());
+    assert_eq!(listed, 1);
+    b.cx.update(|_, cx| clear(cx));
     let listed = b.bridge.read_with(b.cx, |x, _| x.downloads().len());
     assert!(listed == 0 && b.here());
 
@@ -208,7 +200,14 @@ fn a_licence_with_limits_is_the_only_question(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_list_stays_under_the_pointer(cx: &mut TestAppContext) {
     for over in [true, false] {
-        let b = bench(if over { "stays" } else { "shows" }, cx);
+        let mut b = bench(if over { "stays" } else { "shows" }, cx);
+        // Low enough that the list is longer than the window.
+        b.cx.simulate_resize(size(px(320.0), px(260.0)));
+        let shelf = b.cx.update(|_, cx| crate::models::shelf::of(&b.bridge, cx));
+        b.until("library", |b| shelf.read_with(b.cx, |s, _| s.read));
+        let all = crate::models::library::installed::tests::some();
+        let cards = crate::models::library::catalog::tests::all();
+        shelf.update(b.cx, |s, cx| s.preset(cards, all, cx));
         b.cx.run_until_parked();
         let at = if over {
             point(px(60.), px(60.))
@@ -216,23 +215,20 @@ fn the_list_stays_under_the_pointer(cx: &mut TestAppContext) {
             point(px(-5.), px(-5.))
         };
         b.cx.simulate_mouse_move(at, None, Modifiers::none());
+        let row = "side-model:p/photo";
+        let before = b.cx.debug_bounds(row).expect("it is drawn").top();
         let (p, _) = demo::downloads(0).swap_remove(0);
         b.engine.show_preparation(p);
-        let start = Instant::now();
-        while b.bridge.read_with(b.cx, |x, _| x.downloads().is_empty()) {
-            assert!(start.elapsed() < Duration::from_secs(20), "no event");
-            b.cx.run_until_parked();
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        b.cx.run_until_parked();
-        let top = b.panel.read_with(b.cx, |p, _| {
-            assert!(
-                p.lines
-                    .contains(&Line::Body(crate::models::panel::Group::Downloads))
-            );
-            p.list.logical_scroll_top().item_ix
+        b.until("download", |b| {
+            b.bridge.read_with(b.cx, |x, _| !x.downloads().is_empty())
         });
-        assert_eq!(top > 0, over);
+        for _ in 0..3 {
+            b.cx.update(|window, _| window.refresh());
+            b.cx.run_until_parked();
+        }
+        let after = b.cx.debug_bounds(row).map(|r| r.top());
+        let moved = after.is_none_or(|after| (after - before).abs() > px(1.0));
+        assert_eq!(moved, !over, "{before:?} {after:?}");
     }
 }
 
@@ -282,41 +278,6 @@ fn a_row_follows_its_download(cx: &mut TestAppContext) {
             .ok();
         b.engine.clear_downloads();
     }
-}
-
-/// H7: Down goes into the list, Return folds and opens, Escape clears the search before it leaves.
-#[gpui_kit::test]
-fn the_panel_works_with_the_keyboard(cx: &mut TestAppContext) {
-    let b = bench("keys", cx);
-    let search = b.panel.update_in(b.cx, |p, window, cx| {
-        let search = p.search_state(window, cx);
-        window.focus(&search.read(cx).focus_handle(cx), cx);
-        search
-    });
-    b.cx.run_until_parked();
-    assert_eq!(b.panel.read_with(b.cx, |p, _| p.cursor), None);
-    b.cx.simulate_keystrokes("down");
-    let (at, before) = b.panel.read_with(b.cx, |p, _| (p.cursor, p.lines.len()));
-    let first = b.panel.read_with(b.cx, |p, _| {
-        p.lines
-            .iter()
-            .position(|l| matches!(l, Line::Heading { .. }))
-    });
-    assert_eq!(at, first, "the first heading");
-    b.cx.simulate_keystrokes("enter");
-    let after = b.panel.read_with(b.cx, |p, _| p.lines.len());
-    assert!(after < before, "it folded: {before} to {after}");
-    b.cx.simulate_keystrokes("space up");
-    let typing = search.read_with(b.cx, |s, cx| s.focus_handle(cx));
-    b.cx.update(|window, _| assert!(typing.is_focused(window), "Up leads back to the search"));
-
-    b.cx.simulate_input("anima");
-    assert_eq!(b.panel.read_with(b.cx, |p, _| p.query.clone()), "anima");
-    b.cx.simulate_keystrokes("escape");
-    b.panel.read_with(b.cx, |p, _| {
-        assert!(p.query.is_empty() && p.page == Page::List);
-    });
-    b.cx.update(|window, _| assert!(typing.is_focused(window), "the first Escape stays"));
 }
 
 struct Buttons(Rc<std::cell::Cell<u32>>);

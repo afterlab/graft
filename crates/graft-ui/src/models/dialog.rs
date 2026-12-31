@@ -1,40 +1,42 @@
-//! The picker popover of the loader nodes: a frame around a [`ModelsPanel`] in picker mode.
+//! The frame around the picker of a model input.
 
 use gpui_kit::*;
 use graft_tokens as tk;
 
-use super::panel::ModelsPanel;
+use super::picker::ModelPicker;
 use crate::theme::{self, StyledExt};
 
-/// The picker popover for loader nodes: a bordered, raised box at `at` (window coordinates) over a
-/// transparent catcher that closes it on an outside click.
+/// The picker at `at` (window coordinates), as high as its list up to a limit, over a transparent catcher that closes it
+/// on an outside click.
 pub fn picker_popover(
-    panel: &Entity<ModelsPanel>,
+    picker: &Entity<ModelPicker>,
     at: Point<Pixels>,
     on_close: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let on_close = std::rc::Rc::new(on_close);
-    let close = on_close.clone();
     div()
         .id("model-picker")
         .absolute()
         .inset_0()
         .occlude()
-        .on_click(move |_, window, cx| close(window, cx))
+        .on_click(move |_, window, cx| on_close(window, cx))
         .child(
             div()
                 .id("model-picker-box")
+                .debug_selector(|| "model-picker-box".to_owned())
                 .absolute()
                 .left(at.x)
                 .top(at.y)
                 .w(theme::px_size(tk::Size::ModelsDetailWidth))
-                .h(theme::px_size(tk::Size::ModelsDetailHeight))
+                .max_h(theme::px_size(tk::Size::ModelsDetailHeight))
+                .flex()
+                .flex_col()
                 .rounded(theme::px_radius(tk::Radius::Large))
                 .overflow_hidden()
                 .border_1()
                 .border_color(theme::color(tk::ColorRole::BorderHover))
-                .elevation(tk::Elevation::Dialog)
+                .bg(theme::color(tk::ColorRole::SurfaceRaised))
+                .elevation(tk::Elevation::Popup)
                 .on_click(|_, _, cx| cx.stop_propagation())
-                .child(panel.clone()),
+                .child(picker.clone()),
         )
 }

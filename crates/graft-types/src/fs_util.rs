@@ -11,11 +11,20 @@ use std::{
 
 /// Lower-case hex SHA-256 of a file. Returns `ErrorKind::Interrupted` once `cancel` is set.
 pub fn sha256_file(path: &Path, cancel: Option<&AtomicBool>) -> io::Result<String> {
+    sha256_file_while(path, &|_| {
+        !cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+    })
+}
+
+/// The same, asking `go` before each piece, with how many bytes were read since the last time: it may wait, and
+/// `false` ends the work with `ErrorKind::Interrupted`.
+pub fn sha256_file_while(path: &Path, go: &dyn Fn(u64) -> bool) -> io::Result<String> {
+    let mut read = 0;
     let mut f = fs::File::open(path)?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 4 << 20];
     loop {
-        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        if !go(read) {
             return Err(io::Error::new(
                 io::ErrorKind::Interrupted,
                 "hashing cancelled",
@@ -26,6 +35,7 @@ pub fn sha256_file(path: &Path, cancel: Option<&AtomicBool>) -> io::Result<Strin
             break;
         }
         hasher.update(&buf[..n]);
+        read = n as u64;
     }
     Ok(hex(&hasher.finalize()))
 }

@@ -50,6 +50,11 @@
     "version": {"type": "string"},
     "replace": {"type": "boolean", "default": false}
   },
+  "installed_models": {
+    "unused_days": {"type": "integer"},
+    "trash": {"type": "list<string>"},
+    "restore": {"type": "string"}
+  },
   "job_status": {
     "job_id": {"type": "string", "required": true},
     "wait": {"type": "boolean", "default": false},

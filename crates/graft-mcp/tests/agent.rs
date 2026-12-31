@@ -380,6 +380,12 @@ async fn the_node_type_is_called_type_everywhere() {
         ),
         ("list_declared_models", json!({})),
         ("list_model_cards", json!({"section": "speech"})),
+        ("installed_models", json!({"unused_days": 30})),
+        (
+            "installed_models",
+            json!({"trash": ["nothing.safetensors"]}),
+        ),
+        ("installed_models", json!({"restore": "nothing"})),
         ("download_models", json!({"plugin": "no.such"})),
         ("prepare_workflow", json!({})),
         ("prepare_workflow", json!({"start": true, "wait": true})),

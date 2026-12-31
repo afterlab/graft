@@ -24,6 +24,21 @@ pub(crate) fn info(id: &str, title: &str, section: &str, pick: bool, terms: &str
     serde_json::from_value(whole).expect("a card")
 }
 
+/// A model a plugin declares, not installed.
+pub(crate) fn declared(id: &str, kind: &str, bytes: u64) -> DeclaredModelInfo {
+    let name = format!("{kind}/p/{id}");
+    let whole: Value = json!({
+        "plugin": "p", "name": name, "digest": "a".repeat(64),
+        "model": {"id": id, "title": id, "kind": kind,
+            "source": {"type": "hugging_face", "repo": "o/n", "revision": "c0"},
+            "files": [{"path": "x.safetensors", "size": bytes, "sha256": "a".repeat(64)}]},
+        "plan": {"plugin": "p", "model": id, "title": id, "kind": kind, "folder": false, "dest": "/models/x",
+            "name": name, "source": "huggingface.co/o/n", "gated": false, "files": [],
+            "total_bytes": bytes, "download_bytes": bytes, "installed": false},
+    });
+    serde_json::from_value(whole).expect("a declared model")
+}
+
 pub(crate) fn all() -> Catalog {
     let cards = vec![
         info("mesh", "Mesh Maker", "3d", true, "free"),

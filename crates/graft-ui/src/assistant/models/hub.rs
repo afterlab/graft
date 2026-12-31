@@ -712,10 +712,14 @@ impl Hub {
                     }
                 }
                 let dir = file.parent().map(PathBuf::from).unwrap_or(file);
-                let trashed = crate::models::manage::trash::Trash::new(dir, &[])
-                    .run(engine)
-                    .await;
-                trashed.map(|_| current)
+                let bin = graft_core::trash_bin::Bin::System;
+                let moved = tokio::task::spawn_blocking(move || bin.delete(&[dir])).await;
+                // The watcher notices too; scanning now makes the lists right at once.
+                engine.scan_models().await.ok();
+                match moved.map_err(|e| e.to_string()).flatten() {
+                    Ok(()) => Ok(current),
+                    Err(e) => Err(format!("Not moved to the trash: {e}")),
+                }
             },
             |this, done, cx| match done {
                 Ok(was_current) => {

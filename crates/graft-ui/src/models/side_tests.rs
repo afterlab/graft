@@ -1,0 +1,150 @@
+//! The Models panel: its parts, that it draws only when something in it changed, and the keyboard.
+
+use super::*;
+use crate::models::library::catalog::tests::all as cards;
+use crate::models::library::installed::tests::some;
+use core::prelude::v1::test;
+use graft_core::{Residency, Tier};
+use graft_engine::{MemoryState, ResidentModel};
+
+/// Draws the panel as the sidebar does: again only when it asks for it.
+struct Dock(Entity<ModelsPanel>);
+
+impl Render for Dock {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let whole = StyleRefinement::default().size_full();
+        div()
+            .size_full()
+            .child(AnyView::from(self.0.clone()).cached(whole))
+    }
+}
+
+struct Bench<'a> {
+    bridge: Entity<EngineBridge>,
+    panel: Entity<ModelsPanel>,
+    cx: &'a mut VisualTestContext,
+}
+
+fn bench(cx: &mut TestAppContext) -> Bench<'_> {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        theme::apply(cx);
+        crate::actions::install(cx);
+        crate::mounts::install(cx);
+    });
+    let bridge = cx.new(|cx| EngineBridge::new(None, None, cx));
+    let mut panel = None;
+    let given = bridge.clone();
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| ModelsPanel::new(given, cx));
+        panel = Some(view.clone());
+        let dock = cx.new(|_| Dock(view));
+        gpui_kit::component::Root::new(dock, window, cx)
+    });
+    cx.simulate_resize(size(px(320.0), px(900.0)));
+    cx.run_until_parked();
+    Bench {
+        bridge,
+        panel: panel.expect("made with the window"),
+        cx,
+    }
+}
+
+impl Bench<'_> {
+    fn stock(&mut self, all: graft_core::InstalledModels) {
+        let shelf = self.cx.update(|_, cx| shelf::of(&self.bridge, cx));
+        shelf.update(self.cx, |s, cx| s.preset(cards(), all, cx));
+        self.cx.run_until_parked();
+    }
+
+    fn plan(&mut self) -> Vec<Part> {
+        self.panel.read_with(self.cx, |p, cx| p.plan(cx))
+    }
+
+    fn sees(&mut self, what: &'static str) -> bool {
+        self.cx.debug_bounds(what).is_some()
+    }
+
+    fn memory(&mut self, bytes: u64) {
+        let model = ResidentModel {
+            env: "e".into(),
+            key: "k".into(),
+            label: "checkpoints/mine.safetensors (UNet)".into(),
+            arch: None,
+            tier: Tier::Gpu,
+            bytes,
+            in_use: false,
+            residency: Residency::Auto,
+        };
+        let state = MemoryState {
+            models: vec![model],
+            ..Default::default()
+        };
+        self.bridge.update(self.cx, |b, cx| b.set_memory(state, cx));
+        self.cx.run_until_parked();
+    }
+}
+
+#[gpui_kit::test]
+fn its_parts_follow_what_there_is(cx: &mut TestAppContext) {
+    let mut b = bench(cx);
+    assert_eq!(b.plan(), [Part::Reading]);
+    b.stock(Default::default());
+    assert_eq!(b.plan(), [Part::First], "nothing is installed");
+    b.stock(some());
+    assert_eq!(b.plan(), [Part::Last, Part::New]);
+    let first = b.panel.read_with(b.cx, |p, cx| p.items(cx)[0]);
+    assert_eq!(first, Item::File(3), "the one used last, whatever it is");
+    assert!(b.sees("side-model:p/photo") && b.sees("side-file:/models/loras/style.safetensors"));
+    b.cx.update(|_, cx| downloads::need(&["base.safetensors", "vae.safetensors"], cx));
+    b.cx.run_until_parked();
+    assert_eq!(b.plan(), [Part::Needs, Part::Last, Part::New]);
+    assert!(b.sees("needs-card"));
+}
+
+#[gpui_kit::test]
+fn a_search_finds_what_is_here_and_what_could_be(cx: &mut TestAppContext) {
+    let mut b = bench(cx);
+    b.stock(some());
+    let search = b.panel.update_in(b.cx, |p, window, cx| {
+        let search = p.search_state(window, cx);
+        window.focus(&search.read(cx).focus_handle(cx), cx);
+        search
+    });
+    b.cx.simulate_input("choir");
+    b.cx.run_until_parked();
+    assert_eq!(b.plan(), [Part::Offered]);
+    assert!(b.sees("new-p/choir"));
+    b.cx.simulate_keystrokes("escape");
+    b.cx.run_until_parked();
+    let empty = search.read_with(b.cx, |s, _| s.value().is_empty());
+    assert!(empty, "the first Escape clears the search");
+    assert_eq!(b.plan(), [Part::Last, Part::New]);
+    // Down goes from the search to the first model, and Up back.
+    let typing = search.read_with(b.cx, |s, cx| s.focus_handle(cx));
+    b.cx.simulate_keystrokes("down");
+    assert!(!b.cx.update(|window, _| typing.is_focused(window)));
+    b.cx.simulate_keystrokes("up");
+    assert!(b.cx.update(|window, _| typing.is_focused(window)));
+}
+
+/// The bridge has news many times a second while a workflow runs; the panel draws when its own words change.
+#[gpui_kit::test]
+fn news_of_other_things_does_not_draw_it(cx: &mut TestAppContext) {
+    let mut b = bench(cx);
+    b.stock(some());
+    b.memory(1 << 30);
+    let draws = |b: &mut Bench| b.panel.read_with(b.cx, |p, _| p.draws);
+    let before = draws(&mut b);
+    for step in 0..20 {
+        // The size of what is loaded moves, a line of the log comes: nothing the panel shows.
+        b.memory((1 << 30) + step);
+        b.bridge.update(b.cx, |_, cx| cx.notify());
+        b.cx.run_until_parked();
+    }
+    assert_eq!(draws(&mut b), before);
+    let state = MemoryState::default();
+    b.bridge.update(b.cx, |x, cx| x.set_memory(state, cx));
+    b.cx.run_until_parked();
+    assert!(draws(&mut b) > before, "what is in memory is shown");
+}
