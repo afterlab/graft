@@ -49,12 +49,12 @@ Open the **Models** tab on the right of the window (Ctrl+5). There are two ways:
 
 ### Tell Graft where your models are
 
-Open Edit > Preferences… > Models (Ctrl+,) and add your folder under Model folders. The folders are searched from top to bottom, and you can reorder or remove them. A ComfyUI `models` folder works as it is,
+Open Edit > Preferences… > Models (Ctrl+,) and choose Add Folder…. The folders are searched from top to bottom, and you can reorder or remove them. A ComfyUI `models` folder works as it is,
 with its `checkpoints`, `loras`, `vae`, `diffusion_models` and `text_encoders` folders. Graft reads the files where they are
 and never moves or copies them. A file it cannot run is listed with the reason.
 
 <p align="center">
-  <img src="images/preferences-models.jpg" alt="The Models page of Preferences: the list of model folders with Up, Down and Remove, Add Folder, and the download folder">
+  <img src="images/preferences-models.jpg" alt="The Models page of Preferences: the download folder, the list of model folders with Up, Down and Remove…, Add Folder…, and the accounts">
 </p>
 
 ## Make your first picture
