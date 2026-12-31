@@ -34,7 +34,10 @@ pub fn variable(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     let text = if let (true, WidgetState::Input(state)) = (is_focused, &state) {
         rem_input(state, TypeRole::Value).into_any_element()
     } else {
-        let shown = if name.is_empty() { div().text_color(theme::color(ColorRole::Faint)).child("Choose a variable or type a name") } else { div().child(name.clone()) };
+        let styled = StyledText::new(name.clone());
+        let (layout, name) = (styled.layout().clone(), name.clone());
+        let empty = name.is_empty();
+        let shown = if empty { div().text_color(theme::color(ColorRole::Faint)).child("Choose a variable or type a name") } else { div().child(styled) };
         div()
             .id(id("variable-name", key))
             .h(rem_size(Size::NodeControl))
@@ -44,7 +47,10 @@ pub fn variable(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
             .cursor_text()
             .type_role_rem(TypeRole::Value)
             .child(div().min_w_0().truncate().child(shown))
-            .on_click(move |_, window, cx| act(RowAct::EditPrompt(key), window, cx))
+            .on_click(move |e, window, cx| {
+                let at = if empty { 0 } else { super::rich::cursor_at(&layout, &name, e.position()) };
+                act(RowAct::EditText(key, at, e.click_count() > 1), window, cx);
+            })
             .into_any_element()
     };
     let note = match (name.is_empty(), kind_of(row, &name)) {

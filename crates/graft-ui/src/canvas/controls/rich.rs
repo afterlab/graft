@@ -3,6 +3,7 @@
 //! painter launch, a curve plot and the model trigger. They set values through the row's actions
 //! or ask the canvas view for something (`RowAct`).
 
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -52,32 +53,99 @@ fn area_frame(text: &str, width: f32, is_focused: bool) -> Div {
         .overflow_hidden()
 }
 
-/// The editable text of such a field.
-fn area_input(state: &Entity<TextareaState>) -> Textarea {
-    let font = tk::font(tk::canvas::NODE_LABEL_TYPE);
+/// The kit's inset left and right of the text in an editable field several lines tall, whatever the zoom.
+fn area_inset() -> Pixels {
+    gpui_kit::component::Size::XSmall.input_px()
+}
+
+/// What the kit's editor keeps free on the right for the cursor, past its inset.
+const CURSOR_ROOM: Pixels = px(10.0);
+
+/// The height of a line of text in whole pixels, as the kit's editor draws it: lines at rest stand where it has them.
+fn whole_line(row: &RowCtx, role: TypeRole) -> Pixels {
+    px((tk::font(role).line_height * row.actions.zoom.get()).round())
+}
+
+/// The editable text of a field several lines tall. Its insets are those of [`area_rest`], so nothing moves when the
+/// cursor goes in. A paste is an undo step of its own.
+pub(super) fn area_input(row: &RowCtx, state: &Entity<TextareaState>, role: TypeRole) -> Textarea {
+    let font = tk::font(role);
+    let step = row.actions.step.clone();
     Textarea::new(state)
         .appearance(false)
         .bordered(false)
+        .xsmall()
         .size_full()
-        .px(rem_space(Space::Xs))
+        .px(Pixels::ZERO)
         .py(rem_space(Space::Xs))
         .font_family(font.family)
         .text_size(rem_of(font.size))
-        .line_height(rem_of(font.line_height))
+        .line_height(whole_line(row, role))
+        .on_paste(move |_, _, _| {
+            step.set(true);
+            false
+        })
 }
 
-/// Such a field without focus: its text as `body`, and a click puts the cursor in.
-fn area_text(row: &RowCtx, frame: Div, body: AnyElement) -> AnyElement {
+/// Such a field without focus: its text, and a click puts the cursor where it lands. Where the text goes on below the
+/// field, its last line fades and shows three dots. An empty field shows `hint`.
+pub(super) fn area_rest(row: &RowCtx, frame: Div, name: &'static str, role: TypeRole, text: StyledText, hint: Option<&'static str>) -> AnyElement {
     let (key, act) = (row.key, row.actions.act.clone());
+    let (layout, whole) = (text.layout().clone(), text.layout().clone());
+    let words = text_of(row.value);
+    let line = tk::font(role).line_height + tk::space(Space::Xs);
+    let empty = hint.is_some();
+    let more = canvas(
+        move |at, _, _| (!empty && whole.bounds().bottom() > at.bottom()).then_some(at),
+        |_, cut, window, _| {
+            if let Some(at) = cut {
+                paint_more(at, window);
+            }
+        },
+    );
     frame
-        .id(id("prompt", key))
-        .px(rem_space(Space::Xs))
+        .id(id(name, key))
+        .relative()
+        .pl(area_inset())
+        .pr(area_inset() + CURSOR_ROOM)
         .py(rem_space(Space::Xs))
-        .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
+        .type_role_rem(role)
+        .line_height(whole_line(row, role))
         .cursor_text()
-        .child(body)
-        .on_click(move |_, window, cx| act(RowAct::EditPrompt(key), window, cx))
+        .children(hint.map(|h| div().text_color(theme::color(ColorRole::Faint)).child(h)))
+        .child(text)
+        .child(more.absolute().left_0().bottom_0().w_full().h(rem_of(line)))
+        .on_click(move |e, window, cx| {
+            let at = if empty { 0 } else { cursor_at(&layout, &words, e.position()) };
+            act(RowAct::EditText(key, at, e.click_count() > 1), window, cx);
+        })
         .into_any_element()
+}
+
+/// The place in `text`, laid out as `layout`, where a click at `at` puts the cursor: between the two characters it is
+/// nearest to.
+pub(super) fn cursor_at(layout: &gpui_kit::TextLayout, text: &str, at: Point<Pixels>) -> usize {
+    let near = match layout.index_for_position(at) {
+        Ok(i) => i,
+        Err(i) => return i,
+    };
+    let Some(next) = text.get(near..).and_then(|t| t.chars().next()).map(|c| near + c.len_utf8()) else { return near };
+    match (layout.position_for_index(near), layout.position_for_index(next)) {
+        (Some(a), Some(b)) if a.y == b.y && at.x > (a.x + b.x) / 2.0 => next,
+        _ => near,
+    }
+}
+
+/// The fade over a cut text's last line, and its three dots.
+fn paint_more(at: Bounds<Pixels>, window: &mut Window) {
+    let field = theme::color(ColorRole::Field);
+    window.paint_quad(fill(at, linear_gradient(180.0, linear_color_stop(field.opacity(0.0), 0.0), linear_color_stop(field, 0.8))));
+    let dot = at.size.height * 0.15;
+    let y = at.bottom() - dot * 2.0;
+    for i in 1..=3 {
+        let dots = Bounds { origin: point(at.right() - dot * 2.0 * (i as f32 + 0.5), y), size: size(dot, dot) };
+        window.paint_quad(fill(dots, theme::color(ColorRole::Muted)).corner_radii(dot / 2.0));
+    }
 }
 
 /// A plain text several lines tall: no weights, completions or token count.
@@ -86,7 +154,7 @@ pub(super) fn text_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyE
     let text = text_of(row.value);
     let is_focused = focused(&WidgetState::Area(state.clone()), window, cx);
     let frame = area_frame(&text, row.width, is_focused);
-    if is_focused { frame.child(area_input(&state)).into_any_element() } else { area_text(row, frame, div().child(text).into_any_element()) }
+    if is_focused { frame.child(area_input(row, &state, tk::canvas::NODE_LABEL_TYPE)).into_any_element() } else { area_rest(row, frame, "prompt", tk::canvas::NODE_LABEL_TYPE, StyledText::new(text), None) }
 }
 
 /// The multi-line prompt field: the editable text area while it holds focus, the highlighted text
@@ -98,29 +166,8 @@ fn prompt_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     let frame = area_frame(&text, row.width, is_focused);
     if is_focused {
         let live = state.read(cx).value();
-        let counted = !row.row.port.name.as_str().starts_with("t5");
-        let hint = prompt::syntax_hint(&live);
-        let count = counted.then(|| prompt::clip_token_count(&live)).filter(|n| *n > 0);
         let popup = completion_popup(row, &state, &live, cx);
         let edit = state.clone();
-        let notes = (hint.is_some() || count.is_some()).then(|| {
-            let ink = |warn: bool| theme::color(if warn { ColorRole::Warn } else { ColorRole::Faint });
-            div()
-                .absolute()
-                .bottom_0()
-                .right_0()
-                .px(rem_space(Space::Xs))
-                .flex()
-                .gap(rem_space(Space::Xs))
-                .type_role_rem(TypeRole::UiSmall)
-                .bg(theme::color(ColorRole::Field))
-                .children(hint.map(|h| div().text_color(ink(true)).child(h)))
-                .children(count.map(|n| {
-                    let over = n > prompt::CLIP_CHUNK;
-                    let text = if over { format!("{n} tokens, {} chunks of {}", n.div_ceil(prompt::CLIP_CHUNK), prompt::CLIP_CHUNK) } else { format!("{n} / {}", prompt::CLIP_CHUNK) };
-                    div().text_color(ink(false)).child(text)
-                }))
-        });
         return frame
             .relative()
             .on_key_down(move |e, window, cx| {
@@ -141,17 +188,35 @@ fn prompt_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
                     s.set_selected_range(select, cx);
                 });
             })
-            .child(area_input(&state))
-            .children(notes)
+            .child(area_input(row, &state, tk::canvas::NODE_LABEL_TYPE))
             .children(popup)
             .into_any_element();
     }
-    let body = if text.is_empty() {
-        div().text_color(theme::color(ColorRole::Faint)).child("Type a prompt").into_any_element()
-    } else {
-        StyledText::new(text.clone()).with_highlights(prompt::highlights(&text)).into_any_element()
-    };
-    area_text(row, frame, body)
+    let hint = text.is_empty().then_some("Type a prompt");
+    area_rest(row, frame, "prompt", tk::canvas::NODE_LABEL_TYPE, StyledText::new(text.clone()).with_highlights(prompt::highlights(&text)), hint)
+}
+
+/// What the caption line of a prompt says while it is edited: a mistake in its weights, and its length in tokens.
+pub fn prompt_notes(row: &RowCtx, window: &Window, cx: &App) -> Option<AnyElement> {
+    let (WidgetKind::Prompt, Some(WidgetState::Area(state))) = (row.kind, &row.state) else { return None };
+    if !focused(&WidgetState::Area(state.clone()), window, cx) {
+        return None;
+    }
+    let live = state.read(cx).value();
+    let counted = !row.row.port.name.as_str().starts_with("t5");
+    let hint = prompt::syntax_hint(&live);
+    let count = counted.then(|| prompt::clip_token_count(&live)).filter(|n| *n > 0);
+    if hint.is_none() && count.is_none() {
+        return None;
+    }
+    let ink = |warn: bool| theme::color(if warn { ColorRole::Warn } else { ColorRole::Muted });
+    let count = count.map(|n| {
+        let over = n > prompt::CLIP_CHUNK;
+        let text = if over { format!("{n} tokens, {} chunks of {}", n.div_ceil(prompt::CLIP_CHUNK), prompt::CLIP_CHUNK) } else { format!("{n} / {}", prompt::CLIP_CHUNK) };
+        div().flex_none().text_color(ink(false)).child(text)
+    });
+    let hint = hint.map(|h| div().min_w_0().truncate().text_color(ink(true)).child(h));
+    Some(div().debug_selector(|| "prompt-notes".into()).min_w_0().flex().gap(rem_space(Space::Xs)).type_role_rem(TypeRole::UiSmall).children(hint).children(count).into_any_element())
 }
 
 /// The best matches a completion lists.
@@ -170,6 +235,8 @@ struct Open {
     items: Vec<prompt::Candidate>,
     list: Entity<PickList>,
     sources: Rc<prompt::Sources>,
+    /// See `RowActions::step`.
+    step: Rc<std::cell::Cell<bool>>,
 }
 
 #[derive(Default)]
@@ -260,7 +327,7 @@ fn completion_popup(row: &RowCtx, state: &Entity<TextareaState>, text: &str, cx:
         }
     };
     let element = list.clone().into_any_element();
-    cx.global_mut::<PromptPopup>().open = Some(Open { area: state.downgrade(), area_id, completion: c, items, list, sources });
+    cx.global_mut::<PromptPopup>().open = Some(Open { area: state.downgrade(), area_id, completion: c, items, list, sources, step: row.actions.step.clone() });
     Some(element)
 }
 
@@ -275,6 +342,11 @@ fn title_of(kind: prompt::Complete) -> &'static str {
         prompt::Complete::LoraTag => "LoRAs: inserts the tag and trigger words",
         prompt::Complete::LoraName => "LoRAs: Tab inserts the tag and trigger words",
     }
+}
+
+/// Whether a completion list is open: Escape closes it before it leaves the field.
+pub(crate) fn completing(cx: &App) -> bool {
+    cx.try_global::<PromptPopup>().is_some_and(|g| g.open.is_some())
 }
 
 /// Escape: this completion stays closed until another one starts.
@@ -328,7 +400,7 @@ fn accept(pick: usize, window: &mut Window, cx: &mut App) -> bool {
     let Some(open) = cx.try_global::<PromptPopup>().and_then(|g| g.open.as_ref()) else { return false };
     let Some(area) = open.area.upgrade() else { return false };
     let Some(item) = open.items.get(pick).cloned() else { return false };
-    let c = open.completion.clone();
+    let (c, step) = (open.completion.clone(), open.step.clone());
     if !current(open, area.read(cx)) {
         return false;
     }
@@ -339,6 +411,7 @@ fn accept(pick: usize, window: &mut Window, cx: &mut App) -> bool {
     if let Some(o) = cx.global_mut::<PromptPopup>().open.take() {
         o.sources.forget();
     }
+    step.set(true);
     area.update(cx, |s, cx| {
         s.set_selected_range(c.replace.clone(), cx);
         s.replace(insert, window, cx);
@@ -510,10 +583,10 @@ fn model_trigger(row: &RowCtx) -> AnyElement {
     let label = if name.is_empty() {
         div().flex_1().min_w_0().truncate().text_color(theme::color(ColorRole::Faint)).child("Choose a model")
     } else if let Some(needs) = &row.row.needs {
-        div().flex_1().min_w_0().truncate().text_color(theme::color(ColorRole::Muted)).child(needs.clone())
+        div().flex_1().min_w_0().truncate().text_color(theme::color(ColorRole::Warn)).child(needs.clone())
     } else {
-        // A model that is not installed keeps its name, muted (the hover card has Download and Locate).
-        let ink = if row.row.unavailable { ColorRole::Faint } else { ColorRole::Foreground };
+        // A model that is not installed keeps its name (the hover card has Locate too).
+        let ink = if row.row.unavailable { ColorRole::Warn } else { ColorRole::Foreground };
         file_name(model_name(&name)).flex_1().text_color(theme::color(ink))
     };
     // "needs ..." says that the file is missing: the field's whole width names what it is.
@@ -522,6 +595,28 @@ fn model_trigger(row: &RowCtx) -> AnyElement {
         (None, true) => Some("missing".into()),
         (None, false) => row.row.badge.clone(),
     };
+    let absent = !name.is_empty() && (row.row.needs.is_some() || row.row.unavailable);
+    let download = row.download.map(|n| {
+        let act = act.clone();
+        div()
+            .id(id("model-download", key))
+            .debug_selector(|| "model-download".into())
+            .size(rem_size(Size::Icon))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(rem_radius(Radius::Small))
+            .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
+            .role(Role::Button)
+            .aria_label("Download this model")
+            .child(icon_rem(Icon::Download, Size::IconSmall, ColorRole::Foreground))
+            .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new("Download this model").build(window, cx))
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                act(RowAct::Download(key.0, n), window, cx);
+            })
+    });
     field(false)
         .id(id("model", key))
         .px(rem_space(Space::Xs))
@@ -529,8 +624,10 @@ fn model_trigger(row: &RowCtx) -> AnyElement {
         .cursor_pointer()
         .hover(|s| s.border_color(theme::color(ColorRole::BorderHover)))
         .type_role_rem(TypeRole::Value)
+        .children(absent.then(|| icon_rem(Icon::Warning, Size::IconSmall, ColorRole::Warn)))
         .child(label)
         .children(note.map(chip))
+        .children(download)
         .child(icon_rem(Icon::CaretDown, Size::IconSmall, ColorRole::Muted))
         .on_click(move |_, window, cx| act(RowAct::PickModel(key), window, cx))
         .into_any_element()

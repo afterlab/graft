@@ -178,7 +178,11 @@ impl CanvasView {
                 s.set_value(text.to_owned(), window, cx);
                 cx.emit(gpui_kit::component::input::InputEvent::Change);
             }),
-            _ => self.widgets.type_text(key, text.to_owned(), window, cx),
+            Some(super::controls::WidgetState::Input(s)) => s.update(cx, |s, cx| {
+                s.set_value(text.to_owned(), window, cx);
+                cx.emit(gpui_kit::component::input::InputEvent::Change);
+            }),
+            _ => panic!("the field holds no text"),
         }
     }
 

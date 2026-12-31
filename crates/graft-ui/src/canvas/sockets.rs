@@ -453,7 +453,12 @@ impl CanvasView {
 
     /// Enter on the lit socket: the "+" row opens its menu, a socket its name.
     pub(super) fn open_lit_socket(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(s) = self.lit_socket() else { return cx.propagate() };
+        let Some(s) = self.lit_socket() else {
+            if !self.enter_node(false, window, cx) {
+                cx.propagate();
+            }
+            return;
+        };
         match self.row_edit(s) {
             RowEdit::Add(_) => self.open_add_menu(s, window, cx),
             _ => self.open_socket_rename(s, window, cx),

@@ -6,6 +6,7 @@ use gpui_kit::*;
 use std::rc::Rc;
 
 use super::controls::Key;
+use super::controls::number::Spot;
 use super::geometry;
 use super::model::{SeedMode, Value, WidgetKind};
 use super::view::CanvasView;
@@ -17,11 +18,14 @@ pub struct Menu {
     pub key: Key,
     pub viewport: Viewport,
     pub list: Entity<PickList>,
+    /// The keyboard opened it: it goes back to the control.
+    from_keys: bool,
 }
 
 impl CanvasView {
     /// Open the option list of a select row, or close it when it is already open.
     pub(super) fn toggle_menu(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
+        let from_keys = self.actions.numbers.rested(window) == Some(Spot::slider(key));
         let was = self.menu.as_ref().map(|m| m.key);
         self.close_menu(window, cx);
         if was == Some(key) {
@@ -39,7 +43,7 @@ impl CanvasView {
             view.update(cx, |v, cx| v.menu_done(key, row, window, cx)).ok();
         });
         self.log(format_args!("menu open {}.{} items={}", key.0, key.1, options.len()));
-        self.menu = Some(Menu { key, viewport: self.viewport, list });
+        self.menu = Some(Menu { key, viewport: self.viewport, list, from_keys });
         self.actions.menu_open.set(Some(key));
         cx.notify();
     }
@@ -48,7 +52,11 @@ impl CanvasView {
         if let Some(menu) = self.menu.take() {
             self.actions.menu_open.set(None);
             if menu.list.read(cx).has_focus(window, cx) {
-                window.focus(&self.focus, cx);
+                if menu.from_keys {
+                    self.actions.numbers.clone().rest(Spot::slider(menu.key), window, cx);
+                } else {
+                    window.focus(&self.focus, cx);
+                }
             }
             cx.notify();
         }

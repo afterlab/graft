@@ -88,6 +88,7 @@ mod minimap;
 pub mod model;
 mod node_commands;
 mod node_help;
+mod field_keys;
 mod number_edits;
 #[cfg(feature = "dev")]
 mod overlay;

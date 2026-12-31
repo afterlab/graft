@@ -299,8 +299,15 @@ fn focus_and_zoom_edit_nothing(cx: &mut TestAppContext) {
     assert_untouched(&canvas, &loaded, cx);
 }
 
+/// Opens the field of a number without cells; what it holds then.
+pub(super) fn open_number(canvas: &Entity<CanvasView>, at: Key, cx: &mut VisualTestContext) -> String {
+    canvas.update_in(cx, |v, window, cx| v.edit_number(Spot::slider(at), window, cx));
+    frames(canvas, cx);
+    number_text(canvas, cx).expect("the field is open")
+}
+
 /// The text of the open number field.
-fn number_text(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> Option<String> {
+pub(super) fn number_text(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> Option<String> {
     canvas.read_with(cx, |v, cx| v.actions.numbers.text(cx))
 }
 
@@ -312,7 +319,9 @@ fn looking_at_numbers_edits_nothing(name: &str, set: WidgetSet, cx: &mut TestApp
     let (canvas, cx) = open(graph, manifest, set, cx);
     let loaded = doc(&canvas, cx);
     let spots = canvas.read_with(cx, |v, _| v.number_spots());
-    assert_eq!(spots.len(), 3 + 3, "three sliders and three number cells");
+    // The kit draws its own fields for all but sliders and cells.
+    let fields = if set == WidgetSet::Rem { 9 } else { 0 };
+    assert_eq!(spots.len(), 3 + 3 + fields, "three sliders, three number cells, and the numbers without a slider");
     for spot in spots {
         for way in ["enter", "escape", "tab", "shift-tab", "left enter", "ctrl-a enter", "ctrl-enter", "leave", "zoom", "far"] {
             look(&canvas, 1.0, cx);
@@ -489,7 +498,11 @@ fn a_focused_field_follows_the_document(cx: &mut TestAppContext) {
     for (i, next) in edits.into_iter().enumerate() {
         let node = format!("n{i}");
         let at = key(&canvas, &node, "v", cx);
-        put_cursor(&canvas, at, 0, cx);
+        if i < 2 {
+            put_cursor(&canvas, at, 0, cx);
+        } else {
+            open_number(&canvas, at, cx);
+        }
         let before = undo_entries(&canvas, cx);
         agent_sets(&canvas, &node, "v", next.clone(), cx);
         assert_eq!(constant(&doc(&canvas, cx), &Scope::Root, &node, "v"), next);
@@ -509,13 +522,13 @@ fn a_shown_run_seed_is_not_written(cx: &mut TestAppContext) {
     let (_dir, canvas, cx) = open_cases("seed", &cases, cx);
     let loaded = doc(&canvas, cx);
     let at = key(&canvas, "n0", "v", cx);
-    put_cursor(&canvas, at, 0, cx);
-    canvas.update(cx, |v, _| {
+    open_number(&canvas, at, cx);
+    canvas.update(cx, |v, cx| {
         v.shared.graph.borrow_mut().nodes[at.0 as usize].inputs[at.1 as usize].value = Value::Int(77);
-        v.pending_rebind = Some(Box::new(Some));
+        cx.notify();
     });
     frames(&canvas, cx);
-    assert_eq!(shown(&canvas, at, cx), "77");
+    assert_eq!(number_text(&canvas, cx).as_deref(), Some("77"));
     leave_field(&canvas, cx);
     assert_untouched(&canvas, &loaded, cx);
 }
@@ -527,23 +540,24 @@ fn typed_numbers_keep_their_digits(cx: &mut TestAppContext) {
     let (_dir, canvas, cx) = open_cases("digits", &cases, cx);
     let value = |node: &str, cx: &mut VisualTestContext| constant(&doc(&canvas, cx), &Scope::Root, node, "v");
     let at = key(&canvas, "n0", "v", cx);
-    assert_eq!(shown(&canvas, at, cx), "0.123456789");
-    put_cursor(&canvas, at, "0.123456789".len(), cx);
+    assert_eq!(open_number(&canvas, at, cx), "0.123456789");
+    cx.simulate_keystrokes("end");
     cx.simulate_input("1");
     frames(&canvas, cx);
     leave_field(&canvas, cx);
     assert_eq!(value("n0", cx), json!(0.1234567891));
 
     let at = key(&canvas, "n1", "v", cx);
-    put_cursor(&canvas, at, 0, cx);
-    cx.simulate_keystrokes("secondary-a");
+    open_number(&canvas, at, cx);
     cx.simulate_input("7");
+    cx.simulate_keystrokes("enter");
     frames(&canvas, cx);
     assert_eq!(value("n1", cx), json!(7.0));
-    cx.simulate_input("00");
+    open_number(&canvas, at, cx);
+    cx.simulate_input("700");
     frames(&canvas, cx);
     leave_field(&canvas, cx);
-    assert_eq!((value("n1", cx), shown(&canvas, at, cx)), (json!(10.0), "10.00".to_owned()));
+    assert_eq!((value("n1", cx), open_number(&canvas, at, cx)), (json!(10.0), "10.00".to_owned()));
 }
 
 /// A value the document refuses is reported once and stays out.

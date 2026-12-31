@@ -1,6 +1,6 @@
 //! Reset to defaults: every constant input of the selected nodes back to its manifest default in
 //! one undoable transaction (links, titles, colours and locks are not touched), or one input from
-//! its widget's right-click menu or Ctrl+click on its label. An input at its default shows no
+//! its widget's right-click menu or the button at the end of its row. An input at its default shows no
 //! affordance; a changed one shows the marker the card and the painted rows draw. A Sampler's menu also has
 //! "Use the Model's Settings": the steps, CFG, sampler and scheduler that fit the model wired into it, over values typed
 //! by hand too (`graft_graph::fitting`).
