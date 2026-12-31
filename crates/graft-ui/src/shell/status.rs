@@ -27,7 +27,7 @@ pub(super) struct StatusSeen {
     run: Option<runs::RunSegment>,
     live: usize,
     paused: Option<String>,
-    cancelled: usize,
+    cancelled: (usize, bool),
     failed: bool,
     summary: Option<crate::queue::Summary>,
     models: Status,
@@ -182,7 +182,7 @@ impl Shell {
         // The time left creeps with the clock: only news of the runs brings a new one.
         let run = match runs == self.status_seen.0 {
             true => self.status_seen.1.run.clone(),
-            false => self.run_now(cx).map(|(segment, ..)| segment),
+            false => self.run_shown(cx).map(|(segment, _)| segment),
         };
         let now = self.status_seen(run, cx);
         let before = std::mem::replace(&mut self.status_seen, (runs, now));
@@ -205,7 +205,7 @@ impl Shell {
             run,
             live: board.live(),
             paused: bridge.queue_pause().map(|p| p.message.clone()),
-            cancelled: bridge.cancelled(),
+            cancelled: (bridge.cancelled(), bridge.cancelled_held()),
             failed: last.is_some_and(|j| j.status == graft_engine::JobStatus::Failed),
             summary: self.panels.queue().read(cx).summary().cloned(),
             models: crate::models::status(bridge, cx),
@@ -261,17 +261,31 @@ impl Shell {
         Some((segment, running.job.clone(), running.node.clone()))
     }
 
+    /// `run_now`, and between two nodes or two runs what was said last: the bar does not blink with every node.
+    pub(super) fn run_shown(
+        &self,
+        cx: &App,
+    ) -> Option<(runs::RunSegment, Option<(graft_engine::JobId, String)>)> {
+        if let Some((segment, job, node)) = self.run_now(cx) {
+            return Some((segment, Some((job, node))));
+        }
+        let bridge = self.bridge.read(cx);
+        let goes = bridge.board().live() > 0 && bridge.queue_pause().is_none();
+        let last = self.status_seen.1.run.clone().filter(|_| goes)?;
+        Some((last, None))
+    }
+
     /// The node running now (name, step), or of a batch how far all of it is; a click pans the canvas to the node.
     /// With nothing running, the number of jobs waiting, else what the queue came to (`ended_segment`).
     pub(super) fn run_segment(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let bridge = self.bridge.read(cx);
         let board = bridge.board();
-        let Some((segment, job, node)) = self.run_now(cx) else {
+        let Some((segment, at)) = self.run_shown(cx) else {
             let live = board.live();
             let short = |p: &&QueuePause| p.reason == PauseReason::DiskSpace;
             // A pause somebody made is said with an empty queue too: the next run would wait.
             if let Some(pause) = bridge.queue_pause().filter(|p| live > 0 || !short(p)) {
-                let why = SharedString::from(pause.message.clone());
+                let why = SharedString::from(runs::pause_words(&pause));
                 let (glyph, why_short) = match short(&pause) {
                     true => (Icon::Warning, ": disk space"),
                     false => (Icon::Pause, ""),
@@ -299,7 +313,9 @@ impl Shell {
         let graph = self.panels.graph().clone();
         Some(
             runs::running_segment(segment, move |_, _, cx| {
-                graph.update(cx, |c, cx| c.reveal_job_node(&job, &node, cx))
+                if let Some((job, node)) = &at {
+                    graph.update(cx, |c, cx| c.reveal_job_node(job, node, cx))
+                }
             })
             .into_any_element(),
         )
@@ -321,7 +337,7 @@ impl Shell {
         let bridge = self.bridge.read(cx);
         let back = match bridge.cancelled() {
             0 | 1 => None,
-            n => Some(runs::bring_back("status-bring-back", n)),
+            _ => Some(runs::bring_back("status-bring-back", bridge)),
         };
         let last = bridge.board().jobs().next();
         let failed = last.is_some_and(|j| j.status == graft_engine::JobStatus::Failed);

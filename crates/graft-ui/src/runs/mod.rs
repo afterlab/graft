@@ -11,5 +11,5 @@ mod status;
 
 pub use board::{BatchState, BatchTag, Drained, JobRun, Part, Progress, RunBoard, Tally};
 pub use queue::QueuePanel;
-pub(crate) use queue::bring_back;
+pub(crate) use queue::{back_words, bring_back, pause_words};
 pub use status::{RunSegment, packs_missing, running_segment, running_text, running_words};

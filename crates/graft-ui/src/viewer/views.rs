@@ -419,7 +419,7 @@ impl OutputsPanel {
             .child(self.button(text_button("mask-clear", "Clear", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::clear, cx))))
             .child(note(format!("{coverage:.1} %")))
             .when(!full, |d| d.child(div().flex_1()))
-            .child(self.button(text_button("mask-save", "Save Mask", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_mask(cx))));
+            .child(self.button(text_button("mask-save", "Create Mask File", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_mask(cx))));
         div().debug_selector(|| "mask-toolbar".into()).w_full().flex_none().flex().when(!full, |d| d.flex_col()).bg(theme::color(tk::ColorRole::Surface)).child(brush).child(steps)
     }
 }

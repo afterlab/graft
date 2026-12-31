@@ -41,7 +41,7 @@ impl InfoPane {
             .child(key_value("Sha256", hash))
             .child(key_value("Why", row.why()))
             .child(Self::label(
-                "Graft writes only sidecar files beside a model (notes, defaults, Civitai info), when you save them here.",
+                "Graft writes only sidecar files beside a model (notes, defaults, Civitai info), when you change them here.",
             ))
     }
 
@@ -272,17 +272,6 @@ impl InfoPane {
                 .child(field("Shift", &e.shift));
         }
         let idle = self.busy.is_none();
-        let save = text_button(
-            "model-info-save",
-            if self.busy == Some("Saving") {
-                "Saving"
-            } else {
-                "Save"
-            },
-            false,
-            idle,
-        )
-        .on_click(cx.listener(|this, _, _, cx| this.save(cx)));
         let can_lookup = idle && !row.entry.is_folder() && row.sha().is_some();
         let lookup = text_button(
             "model-info-lookup",
@@ -296,7 +285,7 @@ impl InfoPane {
         )
         .on_click(cx.listener(|this, _, _, cx| this.civitai_lookup(cx)));
         body = body
-            .child(div().flex().flex_wrap().gap(theme::px_space(tk::Space::Xs)).pt(theme::px_space(tk::Space::Xs)).child(save).child(lookup))
+            .child(div().flex().flex_wrap().gap(theme::px_space(tk::Space::Xs)).pt(theme::px_space(tk::Space::Xs)).child(lookup))
             .child(Self::label(if row.sha().is_none() && !row.entry.is_folder() {
                 "Civitai lookup waits for the file's hash."
             } else {
