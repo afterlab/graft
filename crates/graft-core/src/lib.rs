@@ -13,6 +13,7 @@ pub mod download;
 pub mod events;
 pub mod gitsrc;
 pub mod hub;
+pub mod library_art;
 pub mod local;
 pub mod models;
 pub mod plugin_caps;

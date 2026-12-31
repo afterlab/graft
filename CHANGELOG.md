@@ -5,6 +5,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Artwork of the model library:** a picture for each of the 84 model cards, one film called The Storm Thieves, bundled with the app
+  (`examples/library`, 15 MB): 16 shots made with the model of their card, with two more pictures each, three loops, four sounds and the
+  workflow that made the shot; the other cards have drawings by FLUX.2 klein. All of it is AI-generated; model, prompt, seed and licence of
+  every file are in `index.json`.
+
+### Fixed
+
+- **ObsSplat upscale video** saved a white clip: Save video and Preview video now take clips whose frames are kept as bytes.
+
 ## [0.1.4] - 2026-12-26
 
 ### Added
