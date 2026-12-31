@@ -42,6 +42,8 @@ impl CanvasView {
             .on_action(cx.listener(|this, _: &actions::RemovePart, window, cx| this.remove_part(window, cx)))
             .on_action(cx.listener(|this, _: &actions::NextSocket, _, cx| this.step_socket(1, cx)))
             .on_action(cx.listener(|this, _: &actions::OpenSocket, window, cx| this.open_lit_socket(window, cx)))
+            .on_action(cx.listener(|this, _: &actions::NodeBefore, _, cx| this.go_along_wire(false, cx)))
+            .on_action(cx.listener(|this, _: &actions::NodeAfter, _, cx| this.go_along_wire(true, cx)))
             .on_action(cx.listener(|this, _: &actions::SocketUp, _, cx| this.move_lit_socket(-1, cx)))
             .on_action(cx.listener(|this, _: &actions::SocketDown, _, cx| this.move_lit_socket(1, cx)))
             .on_action(cx.listener(|this, _: &actions::NudgeLeft, _, cx| this.nudge(-1.0, 0.0, cx)))
@@ -222,20 +224,28 @@ impl CanvasView {
     }
 
     /// Preferences > Canvas: replaces the settings, saves them and redraws (Reset to Defaults passes the defaults).
-    pub fn set_canvas_settings(&mut self, next: settings::CanvasSettings, cx: &mut Context<Self>) {
+    /// The settings hold from now on; the answer says whether they were kept for the next start.
+    pub fn set_canvas_settings(&mut self, next: settings::CanvasSettings, cx: &mut Context<Self>) -> Result<(), String> {
         self.actions.prompt.set_enabled(next.prompt_complete);
         let mut next = next;
         next.settle();
         self.settings = next;
-        self.save_settings();
+        let kept = self.keep_settings();
         self.reindex();
         cx.notify();
+        kept
     }
 
     pub(super) fn save_settings(&mut self) {
-        let Some(path) = self.options.settings.clone() else { return };
-        if let Err(e) = settings::save(&path, &self.settings) {
+        // The notice on the canvas says when it did not work.
+        let _ = self.keep_settings();
+    }
+
+    fn keep_settings(&mut self) -> Result<(), String> {
+        let Some(path) = self.options.settings.clone() else { return Ok(()) };
+        settings::save(&path, &self.settings).map_err(|e| {
             self.notice(format!("Could not save the canvas settings: {e}"));
-        }
+            e.to_string()
+        })
     }
 }

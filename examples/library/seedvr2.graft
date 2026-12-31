@@ -1,0 +1,277 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000510",
+  "meta": {
+    "title": "The only footage",
+    "description": "One frame of a ruined security tape, 184 pixels wide, made readable by SeedVR2: ruined on the left, restored on the right. Load a small or damaged picture of your own.",
+    "tags": [
+      "storm-thieves",
+      "seedvr2",
+      "upscale",
+      "restore"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.restore": "^0.1",
+      "graft.std": "^0.1",
+      "graft.utils": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/tape.webp"
+          }
+        }
+      },
+      "title": "The ruined tape"
+    },
+    "n_dit": {
+      "type": "graft.restore@1.0/LoadSeedVR2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*seedvr2*",
+            "kind": "diffusion_model",
+            "arch": "seedvr2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.restore@1.0/LoadSeedVR2VAE",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*vae*",
+            "kind": "vae",
+            "arch": "seedvr2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.restore@1.1/SeedVR2Upscale",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_load:image"
+        },
+        "scale": {
+          "value": 8
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_up:image"
+        },
+        "filename_prefix": {
+          "value": "storm-thieves/seedvr2"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_blow": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 1472
+        },
+        "height": {
+          "value": 800
+        },
+        "method": {
+          "value": "bicubic"
+        }
+      }
+    },
+    "n_left": {
+      "type": "graft.core@1.0/ImageCrop",
+      "inputs": {
+        "image": {
+          "from": "n_blow:image"
+        },
+        "x": {
+          "value": 0
+        },
+        "y": {
+          "value": 0
+        },
+        "width": {
+          "value": 736
+        },
+        "height": {
+          "value": 800
+        }
+      }
+    },
+    "n_right": {
+      "type": "graft.core@1.0/ImageCrop",
+      "inputs": {
+        "image": {
+          "from": "n_up:image"
+        },
+        "x": {
+          "value": 736
+        },
+        "y": {
+          "value": 0
+        },
+        "width": {
+          "value": 736
+        },
+        "height": {
+          "value": 800
+        }
+      }
+    },
+    "n_join": {
+      "type": "graft.utils@1.0/ImageConcat",
+      "inputs": {
+        "direction": {
+          "value": "right"
+        },
+        "spacing": {
+          "value": 4
+        },
+        "background": {
+          "value": "#e8e2d4"
+        },
+        "images": {
+          "from": "n_list:list"
+        }
+      }
+    },
+    "n_save_split": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_join:image"
+        },
+        "filename_prefix": {
+          "value": "storm-thieves/seedvr2-split"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_list": {
+      "type": "graft.std@1.0/MakeList",
+      "inputs": {
+        "items.0": {
+          "from": "n_left:image"
+        },
+        "items.1": {
+          "from": "n_right:image"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_dit": {
+          "pos": [
+            0,
+            375
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            550
+          ]
+        },
+        "n_up": {
+          "pos": [
+            375,
+            950
+          ]
+        },
+        "n_save": {
+          "pos": [
+            750,
+            850
+          ]
+        },
+        "n_blow": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_left": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_right": {
+          "pos": [
+            750,
+            425
+          ]
+        },
+        "n_join": {
+          "pos": [
+            1500,
+            0
+          ]
+        },
+        "n_save_split": {
+          "pos": [
+            1875,
+            0
+          ]
+        },
+        "n_list": {
+          "pos": [
+            1125,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

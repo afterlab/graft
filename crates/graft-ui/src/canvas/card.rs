@@ -27,7 +27,7 @@ pub struct CardCtx<'a> {
 }
 
 /// The header: the collapse chevron, the semibold title, the muted category, the lock glyph's room and the
-/// info icon (the node's description as a tooltip), over a hairline (none when collapsed to the header).
+/// info icon (the hover card with the node's description), over a hairline (none when collapsed to the header).
 fn title_band(ix: u32, node: &CanvasNode, title: bool, fit: &super::header::HeaderFit, actions: &RowActions) -> Div {
     let (fill, _) = fills(node);
     // The card clips its children to its box, not its rounded corners: the band rounds its own top corners
@@ -47,8 +47,8 @@ fn title_band(ix: u32, node: &CanvasNode, title: bool, fit: &super::header::Head
         .child(icon_rem(caret, Size::IconSmall, ColorRole::Muted))
         .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
         .on_click(move |_, window, cx| act(RowAct::Collapse(ix), window, cx));
-    let summary = node.summary.clone();
-    let info = (!summary.is_empty()).then(|| {
+    // The hover card opens over it (`hovercard`).
+    let info = (!node.summary.is_empty()).then(|| {
         div()
             .id(ElementId::NamedInteger("info".into(), u64::from(ix)))
             .size(rem_size(Size::Icon))
@@ -57,7 +57,6 @@ fn title_band(ix: u32, node: &CanvasNode, title: bool, fit: &super::header::Head
             .items_center()
             .justify_center()
             .child(icon_rem(Icon::Info, Size::Icon, ColorRole::Muted))
-            .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(summary.clone()).build(window, cx))
     });
     div()
         .h(rem_size(Size::NodeTitleBand))
@@ -245,8 +244,9 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
     let live = input.widget.as_ref().filter(|_| !picked_in_slot);
     let control = live.map(|kind| {
         let state = cache.ensure(key, ctx.set, kind, &input.value, window, cx);
-        let row = RowCtx { row: input, width: node.width, key, kind, value: &input.value, state, actions: ctx.actions };
-        (rich::curve_channels(&row), controls::control(ctx.set, row, window, cx))
+        let download = node.issues.iter().position(|n| n.download.is_some() && n.port.as_ref() == Some(&input.port.name));
+        let row = RowCtx { row: input, width: node.width, key, kind, value: &input.value, state, download, actions: ctx.actions };
+        (rich::curve_channels(&row).or_else(|| rich::prompt_notes(&row, window, cx)), controls::control(ctx.set, row, window, cx))
     });
     let (chips, control) = control.map_or((None, None), |(c, e)| (c, Some(e)));
     let picked = picked_in_slot.then(|| picked_file(&input.value)).flatten();

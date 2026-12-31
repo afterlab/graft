@@ -3,7 +3,7 @@
 //! ND (node help and publish) lives here too: a plugin's page `docs/nodes/<id>.md` opens in a dialog with F1 or
 //! Help > Node Help (and the node's context menu); `pack` writes a subgraph to the user's own node pack.
 //!
-//! The tour is a short dismissable card over the canvas: Add Node, Run, the outputs and the models.
+//! The tour is a short dialog over the window: Add Node, Run, the outputs and the models.
 //! It shows once (a marker file under the data directory records that it was seen) and Help > Take
 //! the Tour opens it again.
 //!
@@ -16,11 +16,11 @@ mod pack_tests;
 
 use std::path::PathBuf;
 
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use graft_tokens as tk;
 
-use crate::{layout_store, mounts::Section, theme, widgets};
+use crate::dialog::{Dialog, While, Width};
+use crate::{layout_store, mounts::Section, theme};
 
 actions!(graft, [ShowTour, ShowNodeHelp, PublishSubgraph]);
 
@@ -28,6 +28,7 @@ actions!(graft, [ShowTour, ShowNodeHelp, PublishSubgraph]);
 #[derive(Default)]
 struct NodeHelp {
     page: Option<(String, String)>,
+    held: While,
 }
 
 impl Global for NodeHelp {}
@@ -212,93 +213,39 @@ fn set_step(step: Option<usize>, cx: &mut App) {
     cx.refresh_windows();
 }
 
-fn button(
-    id: &'static str,
-    label: &'static str,
-    primary: bool,
-    on: impl Fn(&mut App) + 'static,
-) -> Stateful<Div> {
-    let (ink, fill) = if primary {
-        (tk::ColorRole::OnAccent, tk::ColorRole::Accent)
-    } else {
-        (tk::ColorRole::Muted, tk::ColorRole::Field)
-    };
-    div()
-        .id(id)
-        .cursor_pointer()
-        .px(theme::px_space(tk::Space::M))
-        .py(theme::px_space(tk::Space::S))
-        .rounded(theme::px_radius(tk::Radius::Medium))
-        .bg(theme::color(fill))
-        .text_color(theme::color(ink))
-        .child(label)
-        .on_click(move |_, _, cx| on(cx))
-}
-
-/// A dismissable overlay over the canvas (the first-run tour). The shell draws it above the canvas; `None` draws nothing.
-pub(crate) fn overlay(_window: &mut Window, cx: &mut App) -> Option<AnyElement> {
-    if let Some((title, text)) = cx.try_global::<NodeHelp>().and_then(|h| h.page.clone()) {
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::M))
-            .child(widgets::section_title(title))
-            .child(
-                div()
-                    .id("node-help-text")
-                    .max_h(px(520.0))
-                    .overflow_y_scroll()
-                    .child(crate::canvas::markdown(&text, px(14.0))),
-            )
-            .child(div().flex().justify_end().child(button(
-                "node-help-close",
-                "Close",
-                true,
-                close,
-            )));
-        return Some(widgets::modal("node-help", 1.6, body).into_any_element());
+/// The open help page or the step of the tour, over the window; `None` draws nothing.
+pub(crate) fn overlay(window: &mut Window, cx: &mut App) -> Option<Dialog> {
+    let page = cx.try_global::<NodeHelp>().and_then(|h| h.page.clone());
+    let step = cx.try_global::<Tour>().and_then(|t| t.step);
+    let mut held = std::mem::take(&mut cx.default_global::<NodeHelp>().held);
+    let open = held.open(page.is_some() || step.is_some(), window, cx);
+    cx.default_global::<NodeHelp>().held = held;
+    let held = open?;
+    if let Some((title, text)) = page {
+        return Some(
+            Dialog::new("node-help", title, &held)
+                .width(Width::Medium)
+                .child(crate::canvas::markdown(&text, px(14.0)))
+                .cancel("Close", |_, _, cx| close(cx)),
+        );
     }
-    let step = cx.try_global::<Tour>()?.step?;
-    let (title, text) = STEPS[step.min(STEPS.len() - 1)];
-    let last = step + 1 >= STEPS.len();
-    let body = div()
-        .flex()
-        .flex_col()
-        .gap(theme::px_space(tk::Space::M))
-        .child(widgets::section_title(title))
-        .child(
+    let step = step?.min(STEPS.len() - 1);
+    let (title, text) = STEPS[step];
+    let last = step + 1 == STEPS.len();
+    let dialog = Dialog::new("tour", title, &held)
+        .text(text)
+        .aside(
             div()
                 .text_color(theme::color(tk::ColorRole::Muted))
-                .child(text),
+                .child(format!("{} of {}", step + 1, STEPS.len())),
         )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .text_color(theme::color(tk::ColorRole::Muted))
-                        .child(format!("{} of {}", step + 1, STEPS.len())),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap(theme::px_space(tk::Space::S))
-                        .child(button(
-                            "tour-skip",
-                            if last { "Close" } else { "Skip" },
-                            false,
-                            |cx| set_step(None, cx),
-                        ))
-                        .when(!last, |d| {
-                            d.child(button("tour-next", "Next", true, move |cx| {
-                                set_step(Some(step + 1), cx)
-                            }))
-                        }),
-                ),
-        );
-    Some(widgets::modal("tour", 1.4, body).into_any_element())
+        .cancel(if last { "Close" } else { "Skip" }, |_, _, cx| {
+            set_step(None, cx)
+        });
+    Some(match last {
+        true => dialog,
+        false => dialog.main("Next", true, move |_, _, cx| set_step(Some(step + 1), cx)),
+    })
 }
 
 #[cfg(test)]

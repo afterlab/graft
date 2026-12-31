@@ -44,6 +44,7 @@ pub fn running_text(r: &Running, title: &str) -> String {
 }
 
 /// What the segment says.
+#[derive(Clone, Debug, PartialEq)]
 pub struct RunSegment {
     pub text: String,
     /// The bar; none for Run Until Cancelled, which has no end.

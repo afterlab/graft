@@ -31,11 +31,13 @@ list, in this order:
 - **Your own programs:** Claude Agent and Codex, where your messages go, and whether you are signed in. Graft does not ask the program for the
   sign-in: it knows it from the last answer, and gives you the command to copy when you are signed out.
 - **Download:** the size, whether the model fits your card and what it is good at. A download shows its progress in its row, with pause,
-  resume and cancel; the button under the box shows the percentage while no model answers yet.
+  resume and cancel; the button under the box shows the percentage while no model answers yet. Only its Download button starts one, never a
+  click beside it. It is the same download as in the Models panel.
 - One line for the models this PC cannot run. Click it to see them.
 - **Use a model file…** for a language model you have as a file.
 
-Type to search. The arrow keys, Page Up, Page Down, Home and End move, Enter uses or downloads the model, Delete asks to move it to the trash,
+Type to search. The arrow keys, Page Up, Page Down, Home and End move, Enter uses the model, Tab goes to its buttons
+(Download among them), Delete asks to move it to the trash,
 Escape closes the list.
 
 ## Attach pictures and files

@@ -58,7 +58,11 @@ pub fn partial_bytes(f: &ResolvedFile, models_dir: &Path) -> u64 {
     }
     let staging = staging(f, models_dir);
     let len = |name: &str| std::fs::metadata(staging.join(name)).map_or(0, |m| m.len());
-    len("file").max(len("file.part")).min(f.size)
+    // A file whose size nobody knows yet counts what came of it.
+    len("file").max(len("file.part")).min(match f.size {
+        0 => u64::MAX,
+        size => size,
+    })
 }
 
 /// Throws away what an interrupted download of `f` left (Cancel; Pause keeps it).

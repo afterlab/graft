@@ -1,7 +1,9 @@
 //! The node hover card: what the node is (title, category, type, description), what the last run
 //! did with it (state, timings, cache hits) and every issue in full. It appears after the pointer
-//! rests on a node's title or body for a moment, beside the node, and never while a gesture, a
-//! menu or a text field is active.
+//! rests on a node's info icon for a moment, and by itself, without the description, over a node that has an
+//! issue or reported something. It lies beside the node, never over it, and lets the pointer through to what is
+//! under it unless it has buttons. Another node, a press, a key, a pan or a zoom closes it; it never opens while a
+//! gesture, a menu or a text field is active.
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -13,6 +15,7 @@ use super::geometry;
 use super::labels::plural;
 use super::runinfo::{NodeRun, duration_text};
 use super::view::CanvasView;
+use super::viewport::Viewport;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 
@@ -20,6 +23,49 @@ use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 const LINK: u64 = 1 << 32;
 /// Marks a dwell key as an input socket with no value or link (`node << 16 | input` below it).
 const MISSING: u64 = 1 << 33;
+/// Marks a dwell key as the info icon of a node.
+const INFO: u64 = 1 << 34;
+
+/// What the pointer rests on, since when, and the view then.
+#[derive(Clone, Copy)]
+pub struct Dwell {
+    key: u64,
+    since: std::time::Instant,
+    /// It rested long enough.
+    open: bool,
+    view: Viewport,
+}
+
+/// Where a card goes beside its node, in the canvas' own coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Beside {
+    left: Pixels,
+    /// The edge that stays when the card is taller or shorter than expected: its top, or its bottom.
+    edge: Pixels,
+    up: bool,
+    most: Pixels,
+}
+
+/// Right of the node, else left of it, else below or above it, whichever has more room; `None` when the node takes
+/// the whole canvas. `node` in the canvas' own coordinates.
+fn beside(node: Bounds<Pixels>, canvas: gpui_kit::Size<Pixels>, width: Pixels) -> Option<Beside> {
+    let gap = px_space(Space::M);
+    let (right, left) = (node.right() + gap, node.left() - gap - width);
+    if right + width <= canvas.width || left >= Pixels::ZERO {
+        let left = if right + width <= canvas.width { right } else { left };
+        let top = node.top().max(Pixels::ZERO);
+        // Low in the canvas the card grows upwards from the node's bottom edge, so a tall card is not cut off.
+        let up = top > canvas.height / 2.0;
+        let edge = if up { node.bottom().min(canvas.height) } else { top };
+        return Some(Beside { left, edge, up, most: if up { edge } else { canvas.height - edge } });
+    }
+    let (below, above) = (canvas.height - node.bottom() - gap, node.top() - gap);
+    let up = above > below;
+    let most = above.max(below);
+    let left = node.left().min(canvas.width - width).max(Pixels::ZERO);
+    let edge = if up { node.top() - gap } else { node.bottom() + gap };
+    (most >= px_size(tk::Size::Control) * 3.0).then_some(Beside { left, edge, up, most })
+}
 
 impl CanvasView {
     /// Starts, keeps or ends the dwell timer for the node under the pointer; arms the redraw that
@@ -30,20 +76,25 @@ impl CanvasView {
             && self.context.is_none()
             && self.palette.is_none()
             && self.rename.is_none();
-        let target = self
-            .hover
-            .card
-            .map(u64::from)
-            .or(self.hover.link.map(|w| LINK | u64::from(w)))
-            .or(self.missing_socket().map(|(n, i)| MISSING | u64::from(n) << 16 | u64::from(i)))
-            .filter(|_| quiet);
-        match (target, self.dwell) {
-            (Some(n), Some((m, _))) if n == m => {}
+        let target = self.dwell_target().filter(|_| quiet);
+        // Moved or zoomed under the pointer: the card goes until the pointer rests on something else.
+        if self.dwell.is_some_and(|d| d.view != self.viewport) {
+            self.shut_card();
+        }
+        match (target.filter(|t| Some(*t) != self.card_shut), self.dwell) {
+            (Some(n), Some(d)) if n == d.key => {}
             (Some(n), _) => {
-                self.dwell = Some((n, std::time::Instant::now()));
+                let since = cx.background_executor().now();
+                self.dwell = Some(Dwell { key: n, since, open: false, view: self.viewport });
                 cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(tk::timing::HOVER_CARD_DELAY).await;
-                    this.update(cx, |_, cx| cx.notify()).ok();
+                    this.update(cx, |v, cx| {
+                        if let Some(d) = v.dwell.as_mut().filter(|d| d.key == n && d.since == since) {
+                            d.open = true;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
                 })
                 .detach();
             }
@@ -51,18 +102,55 @@ impl CanvasView {
         }
     }
 
-    fn card_node(&self) -> Option<u32> {
-        let (ix, since) = self.dwell?;
-        (since.elapsed() >= tk::timing::HOVER_CARD_DELAY
-            && Some(ix) == self.hover.card.map(u64::from))
-        .then_some(ix as u32)
+    /// What a card would be about now.
+    fn dwell_target(&self) -> Option<u64> {
+        let info = self.hover.info.map(|ix| INFO | u64::from(ix));
+        info.or(self.hover.card.filter(|ix| self.tells(*ix)).map(u64::from))
+            .or(self.hover.link.map(|w| LINK | u64::from(w)))
+            .or(self.missing_socket().map(|(n, i)| MISSING | u64::from(n) << 16 | u64::from(i)))
+    }
+
+    /// Whether the card of this node opens by itself: it has an issue, or its last run reported something. An input
+    /// that is not set yet is no reason: its socket says so.
+    fn tells(&self, ix: u32) -> bool {
+        let graph = self.shared.graph.borrow();
+        graph.nodes.get(ix as usize).is_some_and(|n| n.issues.iter().any(|i| i.kind != super::model::IssueKind::Missing) || self.node_run(&n.id).is_some_and(|r| r.info.is_some()))
+    }
+
+    /// Closes the card and keeps it closed until the pointer rests on something else.
+    pub(super) fn shut_card(&mut self) {
+        if let Some(d) = self.dwell.take() {
+            self.card_shut = Some(d.key);
+            self.card_hot.set(false);
+        }
+    }
+
+    /// The pointer moved: a closed card may open again once it has been on something else.
+    pub(super) fn reopen_card(&mut self) {
+        if self.dwell_target() != self.card_shut {
+            self.card_shut = None;
+        }
+    }
+
+    /// Whether a card shows (or will in a moment).
+    pub(super) fn has_card(&self) -> bool {
+        self.dwell.is_some()
+    }
+
+    /// What the card that shows now is about.
+    fn rested(&self) -> Option<u64> {
+        self.dwell.filter(|d| d.open && Some(d.key) == self.dwell_target()).map(|d| d.key)
+    }
+
+    /// The node whose card shows now, and whether its info icon asked for it.
+    fn card_node(&self) -> Option<(u32, bool)> {
+        let key = self.rested().filter(|k| k & (LINK | MISSING) == 0)?;
+        Some((key as u32, key & INFO != 0))
     }
 
     /// The wire whose source card shows now (pointer rests on the wire or on the linked socket).
     fn card_link(&self) -> Option<u32> {
-        let (key, since) = self.dwell?;
-        let w = self.hover.link?;
-        (since.elapsed() >= tk::timing::HOVER_CARD_DELAY && key == LINK | u64::from(w)).then_some(w)
+        self.rested().filter(|k| k & LINK != 0).map(|k| k as u32)
     }
 
     /// The input socket under the pointer when it is a required input with no value or link.
@@ -75,11 +163,8 @@ impl CanvasView {
 
     /// The card of a missing input: what it lacks and when that matters.
     fn missing_card_element(&self) -> Option<AnyElement> {
-        let (key, since) = self.dwell?;
+        self.rested().filter(|k| k & MISSING != 0)?;
         let (node, input) = self.missing_socket()?;
-        if since.elapsed() < tk::timing::HOVER_CARD_DELAY || key != MISSING | u64::from(node) << 16 | u64::from(input) {
-            return None;
-        }
         let canvas = self.shared.bounds.get()?;
         let graph = self.shared.graph.borrow();
         let n = &graph.nodes[node as usize];
@@ -146,6 +231,7 @@ impl CanvasView {
         let card = self.node_card_element(cx);
         if card.is_none() {
             self.card_hot.set(false);
+            self.card_buttons.set(false);
             self.card_rect.set(None);
         }
         card
@@ -158,18 +244,14 @@ impl CanvasView {
         if let Some(card) = self.missing_card_element() {
             return Some(card);
         }
-        let ix = self.card_node()?;
+        let (ix, asked) = self.card_node()?;
         let canvas = self.shared.bounds.get()?;
         let graph = self.shared.graph.borrow();
         let node = graph.nodes.get(ix as usize).filter(|n| !super::project::is_fixed(&n.id))?;
-        let r = self.viewport.rect_to_screen(geometry::node_bounds(node), canvas);
+        let mut r = self.viewport.rect_to_screen(geometry::node_bounds(node), canvas);
+        r.origin = r.origin - canvas.origin;
         let width = px_size(Size::TooltipMaxWidth);
-        let gap = px_space(Space::M);
-        // Right of the node, or left of it when there is no room.
-        let right = r.right() + gap;
-        let x = if right + width <= canvas.right() { right } else { (r.origin.x - gap - width).max(canvas.origin.x) };
-        let y = r.origin.y.max(canvas.origin.y);
-        let low = y > canvas.origin.y + canvas.size.height / 2.0;
+        let at = beside(r, canvas.size, width)?;
         let run = self.node_run(&node.id);
         let (inputs, linked) = (node.inputs.iter().filter(|r| r.port.adds().is_none()).count(), node.inputs.iter().filter(|r| r.linked).count());
         let body = div()
@@ -185,8 +267,7 @@ impl CanvasView {
                     .child(div().type_role(TypeRole::Title).child(node.title.clone()))
                     .child(div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(node.category.clone())),
             )
-            // A node that reports run info shows that instead of its description, so the info stays on the card.
-            .children((!node.summary.is_empty() && !run.as_ref().is_some_and(|r| r.info.is_some())).then(|| div().type_role(TypeRole::Ui).text_color(theme::color(ColorRole::Muted)).child(node.summary.clone())))
+            .children((asked && !node.summary.is_empty()).then(|| div().type_role(TypeRole::Ui).text_color(theme::color(ColorRole::Muted)).child(node.summary.clone())))
             .children(node.inputs.iter().filter_map(folder_row))
             .child(run_section(run.as_ref()))
             .children(run.as_ref().and_then(|r| r.info.as_ref()).and_then(info_section))
@@ -197,17 +278,18 @@ impl CanvasView {
                     .text_color(theme::color(ColorRole::Faint))
                     .child(format!("{}, {linked} linked, {}", plural(inputs, "input"), plural(node.outputs.len(), "output"))),
             );
+        let buttons = node.issues.iter().any(has_buttons);
+        self.card_buttons.set(buttons);
         Some(
             div()
                 .id("hover-card")
+                .debug_selector(|| "hover-card".into())
                 .absolute()
-                .left(x - canvas.origin.x)
-                // Low in the canvas the card grows upwards from the node's bottom edge, so a tall card
-                // (a node that reports run info) is not cut off by the dock.
-                .when(!low, |d| d.top(y - canvas.origin.y))
-                .when(low, |d| d.bottom((canvas.bottom() - r.bottom().min(canvas.bottom())).max(Pixels::ZERO)))
+                .left(at.left)
+                .when(!at.up, |d| d.top(at.edge))
+                .when(at.up, |d| d.bottom(canvas.size.height - at.edge))
                 .w(width)
-                .max_h(canvas.size.height)
+                .max_h(at.most)
                 .overflow_hidden()
                 .p(px_space(Space::M))
                 .rounded(px_radius(Radius::Medium))
@@ -216,11 +298,11 @@ impl CanvasView {
                 .bg(theme::color(ColorRole::SurfaceRaised))
                 .elevation(Elevation::Popup)
                 .text_color(theme::color(ColorRole::Foreground))
-                .occlude()
-                // The pointer may travel onto the card to press its buttons (Download, Locate, Install).
-                .on_hover({
+                // The pointer may travel onto the card to press its buttons (Download, Locate, Install). Without
+                // any, what is under the card stays in reach.
+                .when(buttons, |d| {
                     let hot = self.card_hot.clone();
-                    move |over, _, _| hot.set(*over)
+                    d.occlude().on_hover(move |over, _, _| hot.set(*over))
                 })
                 .child(body)
                 .child({
@@ -347,6 +429,13 @@ fn info_section(info: &serde_json::Value) -> Option<Div> {
         }
         _ => None,
     }
+}
+
+/// Whether an issue has something to press on the card (see `issue_block`).
+fn has_buttons(issue: &super::model::Issue) -> bool {
+    use super::model::IssueKind;
+    let offered = issue.kind == IssueKind::Unavailable && (issue.download.is_some() || issue.locate.is_some() || issue.install);
+    issue.fix.is_some() || offered || (issue.kind == IssueKind::Runtime && crate::panels::PanelKind::Assistant.enabled())
 }
 
 /// An issue with the actions it offers: its one-click fix, Download or Locate for a model that is not installed, Install

@@ -1,0 +1,365 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000512",
+  "meta": {
+    "title": "The stunt, taken apart",
+    "description": "Shot in a garage above old mattresses, flown over a canyon: BiRefNet cuts the driver out, the matte carries them onto another background. Load your own picture and place.",
+    "tags": [
+      "storm-thieves",
+      "birefnet",
+      "background",
+      "composite"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.media": "^0.1",
+      "graft.std": "^0.1",
+      "graft.utils": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/garage.webp"
+          }
+        }
+      }
+    },
+    "n_cut": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "refine_foreground": {
+          "value": true
+        }
+      }
+    },
+    "n_mask": {
+      "type": "graft.core@1.0/ImageComposite",
+      "inputs": {
+        "destination": {
+          "from": "n_black:image"
+        },
+        "source": {
+          "from": "n_white:image"
+        },
+        "mask": {
+          "from": "n_cut:mask"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "title": "Save the three steps",
+      "inputs": {
+        "images": {
+          "from": "n_join:image"
+        },
+        "filename_prefix": {
+          "value": "storm-thieves/birefnet-steps"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_black": {
+      "type": "graft.media@1.0/TextImage",
+      "inputs": {
+        "text": {
+          "value": "."
+        },
+        "width": {
+          "value": 1472
+        },
+        "height": {
+          "value": 800
+        },
+        "background": {
+          "value": "#101114"
+        },
+        "color": {
+          "value": "#101114"
+        },
+        "stroke": {
+          "value": 0
+        },
+        "shadow": {
+          "value": false
+        },
+        "size": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_white": {
+      "type": "graft.media@1.0/TextImage",
+      "inputs": {
+        "text": {
+          "value": "."
+        },
+        "width": {
+          "value": 1472
+        },
+        "height": {
+          "value": 800
+        },
+        "background": {
+          "value": "#f4efe4"
+        },
+        "color": {
+          "value": "#f4efe4"
+        },
+        "stroke": {
+          "value": 0
+        },
+        "shadow": {
+          "value": false
+        },
+        "size": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_storm": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "New background",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/canyon.webp"
+          }
+        }
+      }
+    },
+    "n_final": {
+      "type": "graft.core@1.0/ImageComposite",
+      "inputs": {
+        "destination": {
+          "from": "n_storm:image"
+        },
+        "source": {
+          "from": "n_cut:image"
+        },
+        "mask": {
+          "from": "n_cut:mask"
+        }
+      }
+    },
+    "n_c1": {
+      "type": "graft.core@1.0/ImageCrop",
+      "inputs": {
+        "image": {
+          "from": "n_final:image"
+        },
+        "x": {
+          "value": 0
+        },
+        "y": {
+          "value": 0
+        },
+        "width": {
+          "value": 680
+        },
+        "height": {
+          "value": 800
+        }
+      }
+    },
+    "n_c2": {
+      "type": "graft.core@1.0/ImageCrop",
+      "inputs": {
+        "image": {
+          "from": "n_mask:image"
+        },
+        "x": {
+          "value": 684
+        },
+        "y": {
+          "value": 0
+        },
+        "width": {
+          "value": 352
+        },
+        "height": {
+          "value": 800
+        }
+      }
+    },
+    "n_c3": {
+      "type": "graft.core@1.0/ImageCrop",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "x": {
+          "value": 1040
+        },
+        "y": {
+          "value": 0
+        },
+        "width": {
+          "value": 432
+        },
+        "height": {
+          "value": 800
+        }
+      }
+    },
+    "n_list": {
+      "type": "graft.std@1.0/MakeList",
+      "inputs": {
+        "items.0": {
+          "from": "n_c1:image"
+        },
+        "items.1": {
+          "from": "n_c2:image"
+        },
+        "items.2": {
+          "from": "n_c3:image"
+        }
+      }
+    },
+    "n_join": {
+      "type": "graft.utils@1.0/ImageConcat",
+      "inputs": {
+        "images": {
+          "from": "n_list:list"
+        },
+        "direction": {
+          "value": "right"
+        },
+        "spacing": {
+          "value": 4
+        },
+        "background": {
+          "value": "#e8e2d4"
+        }
+      }
+    },
+    "n_save2": {
+      "type": "graft.core@1.0/SaveImage",
+      "title": "Save the finished shot",
+      "inputs": {
+        "images": {
+          "from": "n_final:image"
+        },
+        "filename_prefix": {
+          "value": "storm-thieves/birefnet"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_image": {
+          "pos": [
+            0,
+            575
+          ]
+        },
+        "n_cut": {
+          "pos": [
+            375,
+            1000
+          ]
+        },
+        "n_mask": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2250,
+            0
+          ]
+        },
+        "n_black": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_white": {
+          "pos": [
+            375,
+            425
+          ]
+        },
+        "n_storm": {
+          "pos": [
+            0,
+            950
+          ]
+        },
+        "n_final": {
+          "pos": [
+            750,
+            375
+          ]
+        },
+        "n_c1": {
+          "pos": [
+            1125,
+            425
+          ]
+        },
+        "n_c2": {
+          "pos": [
+            1125,
+            0
+          ]
+        },
+        "n_c3": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_list": {
+          "pos": [
+            1500,
+            0
+          ]
+        },
+        "n_join": {
+          "pos": [
+            1875,
+            0
+          ]
+        },
+        "n_save2": {
+          "pos": [
+            1125,
+            850
+          ]
+        }
+      }
+    }
+  }
+}

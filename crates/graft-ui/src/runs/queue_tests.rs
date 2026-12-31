@@ -274,6 +274,10 @@ fn a_pause_is_said_above_the_waiting_jobs_and_goes(cx: &mut TestAppContext) {
     s.queue("a");
     s.storage(true, Vec::new());
     assert!(s.cx.debug_bounds("queue-paused").is_some());
+    assert!(
+        s.cx.debug_bounds("paused-storage").is_some(),
+        "the way to the setting is beside the reason"
+    );
     s.storage(false, Vec::new());
     assert!(s.cx.debug_bounds("queue-paused").is_none());
 }
@@ -486,4 +490,86 @@ fn the_buttons_of_the_queue_work_with_the_keyboard(cx: &mut TestAppContext) {
         }
     }
     panic!("Tab and Enter never reached Clear");
+}
+
+#[gpui_kit::test]
+fn the_timeline_makes_only_the_lines_on_screen(cx: &mut TestAppContext) {
+    const NODES: usize = 1500;
+    let mut s = open(cx, 1200.0);
+    s.queue("a");
+    s.start("a");
+    for n in 0..NODES {
+        let run = RunEvent::NodeState {
+            job: job("a"),
+            node: format!("n{n}"),
+            state: NodeRunState::Done { ms: 5 },
+        };
+        s.events
+            .try_send(EngineEvent::Run { run })
+            .expect("the bridge listens");
+    }
+    s.draw();
+    let drawn = |s: &mut Stage| -> Vec<usize> {
+        let mut line = |n: &usize| {
+            let name: &'static str = Box::leak(format!("timeline-{n}").into_boxed_str());
+            s.cx.debug_bounds(name).is_some()
+        };
+        (0..NODES).filter(|n| line(n)).collect()
+    };
+    let first = drawn(&mut s);
+    assert_eq!(first.first(), Some(&0));
+    assert!((5..60).contains(&first.len()), "{} lines", first.len());
+    // The end is there for the wheel: the list is as long as all its lines.
+    let at = s.cx.debug_bounds("timeline-1").unwrap().center();
+    s.cx.simulate_event(gpui_kit::ScrollEvent {
+        position: at,
+        delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.0), px(-1_000_000.0))),
+        ..Default::default()
+    });
+    s.draw();
+    let last = drawn(&mut s);
+    assert_eq!(last.last(), Some(&(NODES - 1)));
+    assert!((5..60).contains(&last.len()), "{} lines", last.len());
+}
+
+#[gpui_kit::test]
+fn a_preview_does_not_draw_the_queue_again(cx: &mut TestAppContext) {
+    let mut s = open(cx, 1200.0);
+    s.queue("a");
+    s.start("a");
+    let drawn = std::rc::Rc::new(std::cell::Cell::new(0));
+    let (count, panel) = (drawn.clone(), s.panel.clone());
+    let _watch =
+        s.cx.update(|_, cx| cx.observe(&panel, move |_, _| count.set(count.get() + 1)));
+    let say = |s: &mut Stage, run: RunEvent| {
+        s.events
+            .try_send(EngineEvent::Run { run })
+            .expect("the bridge listens");
+        s.cx.run_until_parked();
+        drawn.replace(0)
+    };
+    let preview = RunEvent::NodePreview {
+        job: job("a"),
+        node: "n".into(),
+        step: 1,
+        width: 1,
+        height: 1,
+        rgb: vec![9; 3],
+    };
+    let log = RunEvent::Log {
+        level: "info".into(),
+        source: "worker".into(),
+        message: "hello".into(),
+    };
+    let step = RunEvent::NodeProgress {
+        job: job("a"),
+        node: "n".into(),
+        step: 2,
+        total: 8,
+        activity: String::new(),
+        message: None,
+    };
+    assert_eq!(say(&mut s, preview), 0);
+    assert_eq!(say(&mut s, log), 0);
+    assert!(say(&mut s, step) > 0, "a step is shown");
 }

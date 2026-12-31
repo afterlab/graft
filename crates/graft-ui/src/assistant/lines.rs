@@ -397,6 +397,7 @@ fn input(to: &str, names: &dyn Titles) -> String {
 /// A value as a person writes it.
 pub fn value(v: &Value) -> String {
     match v {
+        Value::String(s) if model_file(s) => file_name(s),
         Value::String(s) if s.contains(' ') || s.is_empty() => format!("“{}”", short(s)),
         Value::String(s) => short(s),
         Value::Number(n) => match n.as_f64() {
@@ -412,11 +413,22 @@ pub fn value(v: &Value) -> String {
         Value::Null => "nothing".into(),
         // A model file: its name.
         Value::Object(o) => match o.get("name").and_then(Value::as_str) {
-            Some(name) => short(name.rsplit(['/', '\\']).next().unwrap_or(name)),
+            Some(name) => file_name(name),
             None => "new values".into(),
         },
         Value::Array(_) => "new values".into(),
     }
+}
+
+/// The files of models tell themselves apart at the end of their names: such a name is never cut, the line wraps.
+fn file_name(path: &str) -> String {
+    path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned()
+}
+
+fn model_file(text: &str) -> bool {
+    const ENDS: [&str; 6] = [".safetensors", ".gguf", ".ckpt", ".pth", ".pt", ".onnx"];
+    let text = text.to_ascii_lowercase();
+    ENDS.iter().any(|end| text.ends_with(end))
 }
 
 fn short(text: &str) -> String {
@@ -1091,6 +1103,10 @@ mod tests {
             value(&json!({"name": "loras/ink.safetensors", "kind": "lora"})),
             "ink.safetensors"
         );
+        // The end of a long file name says which of a family it is.
+        let long = "a_very_long_family_name_of_a_model_high_noise_v2_fp8.safetensors";
+        assert_eq!(value(&json!({"name": format!("loras/{long}")})), long);
+        assert_eq!(value(&json!(format!("checkpoints/{long}"))), long);
         assert_eq!(seconds(0.2), "1 s");
         assert_eq!(seconds(80.0), "1 min 20 s");
     }

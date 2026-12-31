@@ -256,14 +256,14 @@ pub fn shadow(window: &mut Window, node: &CanvasNode, selected: bool, vp: &Viewp
     window.paint_drop_shadows(r, Corners::all(radius), &[shadow]);
 }
 
-/// The mark of a node that warned when it last ran, the lock of a locked node, or the plug of a node whose plugin is not installed, at the right end
+/// The mark of a node that warned when it last ran or whose model or file is not here, the lock of a locked node, or the plug of a node whose plugin is not installed, at the right end
 /// of its title band (skipped when too small).
 pub fn lock_glyph(window: &mut Window, cx: &mut App, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
     let side = tk::size(Size::IconSmall) * vp.zoom;
     if side < tk::canvas::MIN_TEXT_PX {
         return;
     }
-    let (glyph, role) = if node.warned() {
+    let (glyph, role) = if node.warned() || node.lacks_file() {
         (Icon::Warning, ColorRole::Warn)
     } else if node.locked {
         (Icon::Lock, ColorRole::Muted)

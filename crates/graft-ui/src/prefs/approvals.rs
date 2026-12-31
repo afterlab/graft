@@ -2,11 +2,12 @@
 //! agent actions over MCP), and the remembered approvals, each with Forget.
 
 use gpui_kit::*;
-use graft_core::{ApprovalKindTag, ApprovalMode, ApprovalRow};
+use graft_core::{ApprovalKindTag, ApprovalMode, ApprovalRow, ApprovalsSection};
 use graft_tokens as tk;
 
 use super::rows::{Row, choice};
 use super::{PrefsWindow, store};
+use crate::dialog::{self, Ask};
 
 fn row_text(row: ApprovalRow) -> (&'static str, &'static str) {
     match row {
@@ -34,12 +35,14 @@ fn kind_text(kind: ApprovalKindTag) -> &'static str {
 
 impl PrefsWindow {
     pub(super) fn approval_rows(&self, cx: &Context<Self>) -> Vec<Row> {
+        let default = ApprovalsSection::default();
         let policy = self.engine(cx).map(|e| e.approval_policy()).unwrap_or_default();
         let row = |r: ApprovalRow| {
             let ((title, about), mode) = (row_text(r), policy.get(r));
             self.row(r.key(), title, about, cx).words("approval permission ask allow security").dropdown(vec![choice("Ask", mode == ApprovalMode::Ask), choice("Allow", mode == ApprovalMode::Allow)], move |this, i, cx| {
                 this.set_mode(r, if i == 0 { ApprovalMode::Ask } else { ApprovalMode::Allow }, cx)
             })
+            .reset(mode != default.get(r), move |this, _, cx| this.set_mode(r, ApprovalsSection::default().get(r), cx))
         };
         ApprovalRow::ALL.into_iter().map(row).collect()
     }
@@ -49,10 +52,10 @@ impl PrefsWindow {
             return vec![self.row("remembered", "None yet", "What you allow with \"remember\" is listed here, and can be forgotten.", cx).words("approval permission forget")];
         };
         let row = |item: &graft_core::RememberedApproval| {
-            let (kind, hash) = (item.kind, item.subject_hash.clone());
+            let (kind, hash, summary) = (item.kind, item.subject_hash.clone(), item.summary.clone());
             self.row(format!("remembered-{hash}"), item.summary.clone(), format!("{}, {}", kind_text(kind), item.decided_at), cx)
                 .words("remembered approval permission forget")
-                .button("Forget", true, move |this, _, cx| this.forget(kind, &hash, cx))
+                .button("Forget…", true, move |this, window, cx| this.ask_forget(kind, hash.clone(), summary.clone(), window, cx))
         };
         list.iter().map(row).collect()
     }
@@ -77,6 +80,12 @@ impl PrefsWindow {
             this.remembered = Some(list);
             cx.notify();
         });
+    }
+
+    fn ask_forget(&mut self, kind: ApprovalKindTag, hash: String, summary: String, window: &mut Window, cx: &mut Context<Self>) {
+        let ask = Ask::new("Forget this approval?", "Forget").text(summary).text("Graft asks again the next time.");
+        let view = cx.entity();
+        dialog::confirm(ask, window, cx, move |_, cx| view.update(cx, |this, cx| this.forget(kind, &hash, cx)));
     }
 
     fn forget(&mut self, kind: ApprovalKindTag, hash: &str, cx: &mut Context<Self>) {

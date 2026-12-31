@@ -26,7 +26,10 @@ pub fn requester(origin: &Origin) -> String {
 }
 
 pub fn describe(req: &ApprovalRequest) -> ApprovalText {
-    let mut lines = vec![("Asked by", requester(&req.origin))];
+    let mut lines = match req.origin {
+        Origin::Ui => Vec::new(),
+        _ => vec![("Asked by", requester(&req.origin))],
+    };
     let mut link = None;
     let (title, risk, approve_label) = match &req.kind {
         ApprovalKind::Download {
@@ -167,7 +170,10 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
             }
         }
     };
-    lines.push(("Summary", req.summary.clone()));
+    // Of a download the lines above say all of it.
+    if !matches!(req.kind, ApprovalKind::Download { .. }) {
+        lines.push(("Summary", req.summary.clone()));
+    }
     ApprovalText {
         title: title.to_owned(),
         lines,

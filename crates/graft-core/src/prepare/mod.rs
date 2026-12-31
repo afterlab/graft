@@ -51,6 +51,12 @@ pub struct PreparePlan {
     pub folder: PathBuf,
     #[serde(default)]
     pub free_bytes: Option<u64>,
+    /// What Graft leaves free there (Preferences > Storage). Added in 0.1.5.
+    #[serde(default)]
+    pub keep_free: u64,
+    /// What other downloads that run now will still take there. Added in 0.1.5.
+    #[serde(default, skip_serializing_if = "none")]
+    pub promised_bytes: u64,
     /// Why nothing can be downloaded now (the disk, no network allowed). The question is not asked then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked: Option<PrepareProblem>,
@@ -125,6 +131,10 @@ pub struct PrepareInput {
 
 fn root() -> Scope {
     Scope::Root
+}
+
+fn none(bytes: &u64) -> bool {
+    *bytes == 0
 }
 
 /// A file on this PC that fits an input that had none.
@@ -217,13 +227,80 @@ pub struct PrepareRequest {
     /// The window showed the plan and the user clicked Download all. Honoured only for the origin `ui`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asked: bool,
+    /// The library card it was started from, as `plugin/id`: the downloads list shows it. Added in 0.1.5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<String>,
+}
+
+/// Models to download without a workflow ([`crate::LocalEngine::start_download`]).
+#[derive(Clone, Debug)]
+pub struct DownloadRequest {
+    /// The heading of its card: the model's name.
+    pub title: String,
+    pub what: Vec<DownloadWhat>,
+    pub origin: Origin,
+    /// The library card it was started from, as `plugin/id`.
+    pub card: Option<String>,
+    /// Downloads of one line come one after the other.
+    pub line: Option<String>,
+    /// Without the models a declared one does not run without: for a caller that was told of this one only.
+    pub only: bool,
+}
+
+impl DownloadRequest {
+    /// One thing, asked for in the window.
+    pub fn new(title: impl Into<String>, what: DownloadWhat) -> Self {
+        Self {
+            title: title.into(),
+            what: vec![what],
+            origin: Origin::Ui,
+            card: None,
+            line: None,
+            only: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum DownloadWhat {
+    /// A model a pack declares, with those it does not run without (see [`DownloadRequest::only`]).
+    Declared { plugin: String, model: String },
+    /// What a Hugging Face, Civitai or web link was found to be.
+    Link(crate::sources::ResolvedModel),
+}
+
+/// The disk of the download folder.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DownloadRoom {
+    pub folder: PathBuf,
+    pub free: Option<u64>,
+    /// What Graft leaves free there.
+    pub keep_free: u64,
+    /// What the downloads that run now will still take.
+    pub promised: u64,
+}
+
+impl DownloadRoom {
+    /// Whether `bytes` more fit and leave the reserve; true when the disk does not say what is free.
+    pub fn fits(&self, bytes: u64) -> bool {
+        let need = bytes.saturating_add(self.keep_free);
+        let need = need.saturating_add(self.promised);
+        self.free.is_none_or(|free| free >= need)
+    }
+
+    /// What is free once `bytes` more and all that runs have arrived.
+    pub fn free_after(&self, bytes: u64) -> Option<u64> {
+        let taken = bytes.saturating_add(self.promised);
+        self.free.map(|free| free.saturating_sub(taken))
+    }
 }
 
 /// The work after the answer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Preparation {
     pub id: String,
-    /// The graph id of the workflow (it stays the same over restarts), and the document while it is open.
+    /// The graph id of the workflow (it stays the same over restarts), and the document while it is open. Empty for models
+    /// downloaded without a workflow (0.1.5): `title` is the model's then.
     pub graph: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doc: Option<DocId>,
@@ -256,6 +333,30 @@ pub struct Preparation {
     pub origin: Origin,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<String>,
+    /// The library card it was started from, as `plugin/id`. Added in 0.1.5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<String>,
+    /// When it was over, in milliseconds since 1970. Added in 0.1.5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_ms: Option<u64>,
+    /// After `Paused` and `Cancelled`: a file is still being let go of; what it holds is not final. Added in 0.1.5.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopping: bool,
+    /// After `Cancelled`: what had arrived of unfinished files and was thrown away. Added in 0.1.5.
+    #[serde(default, skip_serializing_if = "none")]
+    pub removed_bytes: u64,
+}
+
+impl Preparation {
+    /// Whether it is about models alone, without a workflow.
+    pub fn is_download(&self) -> bool {
+        self.graph.is_empty()
+    }
+
+    /// There was something to fetch.
+    pub fn had_work(&self) -> bool {
+        !self.files.is_empty() || self.python.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -285,12 +386,13 @@ impl PrepareState {
 /// One line of the card.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct PrepareFile {
-    /// Both empty for the Python parts.
+    /// Both empty for the Python parts. For a link the site and the key of the model there.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub plugin: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub model: String,
     pub title: String,
+    /// 0 for a link whose server does not say.
     pub bytes: u64,
     pub done_bytes: u64,
     pub state: PrepareFileState,

@@ -103,6 +103,7 @@ impl Gesture {
 impl CanvasView {
     pub(super) fn on_down(&mut self, e: &MouseDownEvent, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.pointer = e.position;
+        self.shut_card();
         match e.button {
             // A middle-button pan leaves focus where it is, so a card field keeps its focus (and
             // its widget entity) while the view moves away.
@@ -134,12 +135,6 @@ impl CanvasView {
                     self.arm_compact(ix, cx);
                     return;
                 }
-                // Ctrl+click on an input's label resets that input to its default.
-                if e.modifiers.control && let Some(key) = self.label_at(e.position, canvas) {
-                    window.focus(&self.focus, cx);
-                    self.reset_input(key, cx);
-                    return;
-                }
                 window.focus(&self.focus, cx);
                 if e.click_count >= 2 && self.double_click(hit, e.position, canvas, window, cx) {
                     // The palette's field keeps the focus the press would hand back to the canvas.
@@ -158,14 +153,15 @@ impl CanvasView {
         self.snap_bypass = e.modifiers.alt;
         match &mut self.gesture {
             Gesture::Idle => {
-                // The pointer resting on the hover card (to press a button in it) keeps the card.
-                let near_card = self.card_rect.get().is_some_and(|r| r.dilate(px(tk::space(tk::Space::L))).contains(&e.position));
-                if self.hover.card.is_some() && (near_card || (!over && self.card_hot.get())) {
+                let hover = if over && !self.over_minimap(e.position, canvas) { self.hover_at(e.position, canvas) } else { Default::default() };
+                // A card with buttons waits for a pointer on its way to them, over nothing else.
+                let near = self.card_buttons.get() && self.card_rect.get().is_some_and(|r| r.dilate(px(tk::space(tk::Space::L))).contains(&e.position));
+                if self.hover.card.or(self.hover.info).is_some() && ((near && hover.node.is_none()) || (!over && self.card_hot.get())) {
                     return;
                 }
-                let hover = if over && !self.over_minimap(e.position, canvas) { self.hover_at(e.position, canvas) } else { Default::default() };
                 if hover != self.hover {
                     self.hover = hover;
+                    self.reopen_card();
                     self.disarm_compact(window, cx);
                     cx.notify();
                 }

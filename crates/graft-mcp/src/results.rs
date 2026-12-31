@@ -457,6 +457,7 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("list_declared_models", schema::<Vec<DeclaredModelRow>>()),
         ("download_models", schema::<ModelDownloadReport>()),
         ("prepare_workflow", schema::<Prepared>()),
+        ("list_downloads", schema::<Vec<Preparation>>()),
         ("error", schema::<CoreError>()),
     ])
 }

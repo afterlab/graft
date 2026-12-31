@@ -1,10 +1,12 @@
 //! One file from a plain HTTPS link that publishes no hash: into `.<name>.download/file.part` next to the
 //! destination, resumed with a range request after a dropped connection (and across runs), hashed while
 //! it arrives (the bytes already on disk first), then moved into place. The sha256 it computed is
-//! returned so the registry records it; an expected hash, when there is one, is checked.
+//! returned so the registry records it; an expected hash, when there is one, is checked. Without one the server's own
+//! mark of the file (`ETag`, else its date) is kept beside the part, so that two versions of it are never joined, and a
+//! weights file that ends before its last tensor is refused.
 
 use graft_registry::download::{DownloadError, ErrorKind, agent};
-use graft_types::fs_util;
+use graft_types::fs_util::{self, size_label};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
@@ -60,6 +62,7 @@ pub(super) fn fetch(
     let parent = dest.parent().unwrap_or(dest);
     let staging = parent.join(format!(".{name}.download"));
     let part = staging.join("file.part");
+    let mark = staging.join("file.mark");
     fs::create_dir_all(&staging).map_err(|e| io_error("creating the download folder", e))?;
     let agent = agent();
     let started = Instant::now();
@@ -99,8 +102,12 @@ pub(super) fn fetch(
             break;
         }
         let mut req = agent.get(url);
+        let known = fs::read_to_string(&mark).ok().filter(|m| !m.is_empty());
         if have > 0 {
             req = req.header("Range", format!("bytes={have}-"));
+            if let Some(known) = &known {
+                req = req.header("If-Range", known);
+            }
         }
         let resp = match req.call() {
             Ok(r) => r,
@@ -118,6 +125,29 @@ pub(super) fn fetch(
             .get("content-length")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.trim().parse().ok());
+        let header = |name: &str| {
+            let value = resp.headers().get(name)?.to_str().ok()?.trim();
+            (!value.is_empty()).then(|| value.to_owned())
+        };
+        // A weak tag does not promise the same bytes.
+        let strong = header("etag").filter(|t| !t.starts_with("W/"));
+        let now = strong.or_else(|| header("last-modified"));
+        let page = header("content-type").is_some_and(|t| t.starts_with("text/html"));
+        if status == 200 && page {
+            return Err(DownloadError::new(
+                ErrorKind::Other,
+                format!("{} is a web page, not a file", clean(url)),
+            ));
+        }
+        if status == 206 && known.is_some() && now.is_some() && known != now {
+            // The file changed, and the server did not notice.
+            let _ = fs_util::remove_file(&part);
+            last = Some(DownloadError::new(
+                ErrorKind::Network,
+                "the file changed while it was downloaded",
+            ));
+            continue;
+        }
         let mut done = match status {
             206 => {
                 let whole = resp
@@ -136,10 +166,17 @@ pub(super) fn fetch(
                     total = l;
                 }
                 hasher = Sha256::new();
+                let _ = fs::write(&mark, now.as_deref().unwrap_or_default());
                 0
             }
             416 => {
-                // Nothing past what we have: the part is complete.
+                // Nothing past what we have: the part is complete, unless the server's file has another length.
+                let whole = header("content-range")
+                    .and_then(|v| v.rsplit('/').next()?.trim().parse::<u64>().ok());
+                if whole.is_some_and(|w| w != have) {
+                    let _ = fs_util::remove_file(&part);
+                    continue;
+                }
                 total = have;
                 finished = Some(hasher);
                 break;
@@ -227,7 +264,11 @@ pub(super) fn fetch(
             None => {
                 last = Some(DownloadError::new(
                     ErrorKind::Network,
-                    format!("the connection closed after {done} of {total} bytes"),
+                    format!(
+                        "the connection closed after {} of {}",
+                        size_label(done),
+                        size_label(total)
+                    ),
                 ))
             }
             Some(e) => {
@@ -248,7 +289,11 @@ pub(super) fn fetch(
         let _ = fs_util::remove_file(&part);
         return Err(DownloadError::new(
             ErrorKind::Checksum,
-            format!("{name}: {total} bytes arrived, {size} were announced"),
+            format!(
+                "{name} has another size than its source announced: {}, not {}. Retry fetches it again.",
+                fs_util::size_label(total),
+                fs_util::size_label(size)
+            ),
         ));
     }
     if let Some(want) = expected
@@ -258,6 +303,13 @@ pub(super) fn fetch(
         return Err(DownloadError::new(
             ErrorKind::Checksum,
             format!("{name}: sha256 {digest}, expected {want}"),
+        ));
+    }
+    if name.ends_with(".safetensors") && graft_registry::is_cut(&part) {
+        let _ = fs_util::remove_file(&part);
+        return Err(DownloadError::new(
+            ErrorKind::Checksum,
+            format!("{name} ends before its last tensor: only a piece of it came"),
         ));
     }
     fs::create_dir_all(parent).map_err(|e| io_error("creating the model folder", e))?;

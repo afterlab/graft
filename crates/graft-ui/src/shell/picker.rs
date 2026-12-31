@@ -44,31 +44,25 @@ impl Shell {
         self._picker_subscription = Some(cx.subscribe_in(
             &panel,
             window,
-            move |this, _, event: &ModelsEvent, window, cx| {
-                match event {
-                    ModelsEvent::Picked(entry) => {
-                        let text =
-                            format!("model picked: {} ({})", entry.name, entry.detected.kind);
-                        tracing::info!("{text}");
-                        this.bridge.update(cx, |b, cx| {
-                            b.note(crate::bridge::Severity::Info, "models", text, cx)
-                        });
-                        if let Some(target) = &target {
-                            this.panels
-                                .graph()
-                                .update(cx, |canvas, cx| canvas.apply_model(target, entry, cx));
-                        }
+            move |this, _, event: &ModelsEvent, window, cx| match event {
+                ModelsEvent::Picked(entry) => {
+                    let text = format!("model picked: {} ({})", entry.name, entry.detected.kind);
+                    tracing::info!("{text}");
+                    this.bridge.update(cx, |b, cx| {
+                        b.note(crate::bridge::Severity::Info, "models", text, cx)
+                    });
+                    if let Some(target) = &target {
+                        this.panels
+                            .graph()
+                            .update(cx, |canvas, cx| canvas.apply_model(target, entry, cx));
                     }
-                    ModelsEvent::Closed => this.close_picker(window, cx),
-                    ModelsEvent::Download { plugin, model } => this
-                        .bridge
-                        .update(cx, |b, cx| b.download_model_clicked(plugin, model, cx)),
-                    ModelsEvent::Info(path) => {
-                        this.close_picker(window, cx);
-                        this.show_model_info(&ModelName::Path(path.clone()), window, cx);
-                    }
-                    ModelsEvent::AddLoader(_) | ModelsEvent::Unload(..) => {}
                 }
+                ModelsEvent::Closed => this.close_picker(window, cx),
+                ModelsEvent::Info(path) => {
+                    this.close_picker(window, cx);
+                    this.show_model_info(&ModelName::Path(path.clone()), window, cx);
+                }
+                ModelsEvent::AddLoader(_) | ModelsEvent::Unload(..) => {}
             },
         ));
         let focus = panel.read(cx).focus_handle(cx);
@@ -107,15 +101,15 @@ impl Shell {
                 self.open_fields_editor(target.clone(), node.clone(), text.clone(), window, cx)
             }
             CanvasEvent::ModelInfo { model } => self.show_model_info(model, window, cx),
-            CanvasEvent::DownloadModel { plugin, model } => self
-                .bridge
-                .update(cx, |b, cx| b.download_model(plugin, model, cx)),
+            CanvasEvent::DownloadModel { plugin, model } => {
+                crate::models::downloads::declared(plugin, model, window, cx)
+            }
             CanvasEvent::InstallPlugins => self.install_missing_plugins(window, cx),
             CanvasEvent::WorkflowsChanged => {
                 self.tabs_changed(cx);
                 cx.notify();
             }
-            CanvasEvent::ConfirmClose { uids } => self.ask_close(uids.clone(), window, cx),
+            CanvasEvent::ConfirmClose { uids } => self.ask_close(uids.clone(), cx),
             CanvasEvent::PathUsed { path, title } => self
                 .start
                 .update(cx, |start, cx| start.remember(path, title, cx)),
