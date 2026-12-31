@@ -18,6 +18,15 @@ pub(super) struct Stop {
     jobs: HashSet<JobId>,
 }
 
+/// Runs added while others go: for a moment, and as long as none of them starts, they can be taken back.
+#[derive(Clone, Debug)]
+pub(super) struct Added {
+    pub size: u32,
+    pub since: Instant,
+    part: Part,
+    jobs: Vec<JobId>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct Session {
     /// The runs of this count, in the order they were queued.
@@ -25,8 +34,8 @@ pub(super) struct Session {
     /// In the order they were queued.
     waiting: BTreeMap<u64, JobId>,
     running: BTreeMap<u64, JobId>,
-    /// How many runs came last to runs that went on.
-    pub added: Option<(u32, Instant)>,
+    /// The runs that came last to runs that went on.
+    pub added: Option<Added>,
     /// It is a Run Until Stopped.
     pub until: bool,
     /// It was told to end after this run between two runs: the one on its way is still of this count.
@@ -35,6 +44,8 @@ pub(super) struct Session {
     /// The runs that were cancelled since the last one that ended by itself: it was stopped there.
     pub cut: u32,
     pub error: Option<String>,
+    /// Run until stopped ended by itself: the next run would make nothing new.
+    pub repeats: bool,
     /// Its message was read.
     pub closed: bool,
 }
@@ -47,6 +58,11 @@ impl Session {
     /// The run that goes now: the first that was queued.
     pub fn now(&self) -> Option<&JobId> {
         self.running.values().next()
+    }
+
+    /// How many wait or go.
+    pub fn size(&self) -> usize {
+        self.running.len() + self.waiting.len()
     }
 
     pub fn going(&self) -> usize {
@@ -135,8 +151,16 @@ impl Tally {
                     };
                 }
                 if !known {
-                    session.parts.push(part);
-                    session.added = live.then_some((size, now));
+                    session.parts.push(part.clone());
+                    session.added = live.then(|| Added {
+                        size,
+                        since: now,
+                        part: part.clone(),
+                        jobs: Vec::new(),
+                    });
+                }
+                if let Some(added) = session.added.as_mut().filter(|a| a.part == part) {
+                    added.jobs.push(job.clone());
                 }
                 (session.cut, session.closed) = (0, false);
                 self.next += 1;
@@ -152,6 +176,7 @@ impl Tally {
                 };
                 session.waiting.remove(at);
                 session.running.insert(*at, job.clone());
+                session.added.take_if(|a| a.jobs.contains(job));
             }
             RunEvent::JobFinished {
                 job, status, error, ..
@@ -189,6 +214,20 @@ impl Tally {
             true => jobs.cloned().collect(),
             false => jobs.next().cloned().into_iter().collect(),
         }
+    }
+
+    /// The runs added last leave the count, and their end counts nowhere: the jobs to cancel.
+    pub fn take_added(&mut self, uid: u64) -> Vec<JobId> {
+        let Some(session) = self.sessions.get_mut(&uid) else {
+            return Vec::new();
+        };
+        let Some(added) = session.added.take() else {
+            return Vec::new();
+        };
+        session.parts.retain(|p| *p != added.part);
+        session.waiting.retain(|_, job| !added.jobs.contains(job));
+        self.returned.extend(added.jobs.iter().cloned());
+        added.jobs
     }
 
     /// These jobs were told to stop, while the run with the number `at` went.
@@ -317,14 +356,36 @@ mod tests {
     fn runs_added_while_others_go_join_them() {
         let mut b = Bench::new();
         b.queue(1, 380);
-        assert_eq!((b.counts().0, b.run().added), (380, None));
+        assert!(b.counts().0 == 380 && b.run().added.is_none());
         b.start(1);
         b.end(1, JobStatus::Succeeded);
         b.queue(1001, 12);
         assert_eq!(b.counts(), (392, 1, 0, 0));
-        assert_eq!(b.run().added.unwrap().0, 12);
+        assert_eq!(b.run().added.as_ref().unwrap().size, 12);
         b.start(1003);
         assert_eq!(b.1.number(&b.run().parts, &id(1003)), Some(383));
+    }
+
+    #[test]
+    fn undo_takes_back_the_runs_added_last_and_no_other() {
+        let mut b = Bench::new();
+        b.queue(1, 5);
+        b.start(1);
+        b.queue(11, 3);
+        let gone = b.0.take_added(1);
+        assert_eq!(gone, [id(11), id(12), id(13)]);
+        b.1.taken_back(&gone);
+        assert_eq!((b.counts(), b.run().cut), ((5, 0, 0, 0), 0));
+        for n in [11, 12, 13] {
+            b.end(n, JobStatus::Cancelled);
+        }
+        assert_eq!((b.counts(), b.run().cut), ((5, 0, 0, 0), 0));
+        assert!(b.run().live() && b.0.take_added(1).is_empty(), "once");
+        // One of them has started: they are not taken back any more.
+        b.queue(21, 2);
+        b.start(21);
+        assert!(b.run().added.is_none());
+        assert_eq!(b.counts().0, 7);
     }
 
     #[test]
@@ -337,7 +398,7 @@ mod tests {
         }
         assert!(!b.run().live() && b.counts().2 == 2);
         b.queue(3, 1);
-        assert_eq!((b.counts(), b.run().added), ((1, 0, 0, 0), None));
+        assert!(b.counts() == (1, 0, 0, 0) && b.run().added.is_none());
     }
 
     #[test]

@@ -10,7 +10,8 @@ use crate::widgets::{modal, text_button};
 /// What waits on the answer: the run that was asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Resume {
-    Run,
+    /// So many runs.
+    Run(u32),
     RunToHere,
     UntilCancelled,
 }
@@ -118,7 +119,7 @@ impl Shell {
         }
         self.focus_canvas(window, cx);
         match ask.resume {
-            Resume::Run => self.run_graph(cx),
+            Resume::Run(count) => self.run_times(count, cx),
             Resume::RunToHere => self.run_to_selected(cx),
             Resume::UntilCancelled => self.run_until_cancelled(cx),
         }
@@ -267,8 +268,9 @@ mod tests {
             });
             cx.run_until_parked();
         };
-        let gate =
-            |cx: &mut VisualTestContext| shell.update(cx, |s, cx| s.publish_gate(Resume::Run, cx));
+        let gate = |cx: &mut VisualTestContext| {
+            shell.update(cx, |s, cx| s.publish_gate(Resume::Run(1), cx))
+        };
         let asking = |cx: &mut VisualTestContext| {
             shell.read_with(cx, |s, _| s.publish_ask.as_ref().map(|a| a.sites.clone()))
         };
@@ -351,7 +353,7 @@ mod tests {
         shell.update(cx, |s, cx| s.graph_do(cx, |c, cx| c.save_workflow(cx)));
         cx.run_until_parked();
         assert!(
-            shell.update(cx, |s, cx| s.publish_gate(Resume::Run, cx)),
+            shell.update(cx, |s, cx| s.publish_gate(Resume::Run(1), cx)),
             "saving made it ours"
         );
         let sites = shell.read_with(cx, |s, _| s.publish_ask.as_ref().map(|a| a.sites.clone()));
@@ -402,11 +404,11 @@ mod tests {
             })
         };
         // The run is held back (true) and the question is not opened on top of the setup dialog.
-        assert!(shell.update(cx, |s, cx| s.publish_gate(Resume::Run, cx)));
+        assert!(shell.update(cx, |s, cx| s.publish_gate(Resume::Run(1), cx)));
         assert_eq!(dialogs(cx), 1, "setup and the question both open");
         // Setup closed: the next Run asks.
         setup.update(cx, |s, cx| s.close(cx));
-        assert!(shell.update(cx, |s, cx| s.publish_gate(Resume::Run, cx)));
+        assert!(shell.update(cx, |s, cx| s.publish_gate(Resume::Run(1), cx)));
         assert_eq!(dialogs(cx), 1);
         assert!(shell.read_with(cx, |s, _| s.publish_ask.is_some()));
     }

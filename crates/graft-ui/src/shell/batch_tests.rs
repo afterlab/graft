@@ -18,8 +18,11 @@ use crate::bridge::EngineBridge;
 use crate::canvas::CanvasOptions;
 use crate::layout_store::LayoutStore;
 
+/// With a status: only the next request is answered.
+pub(super) const ONCE: u16 = 1000;
+
 /// Answers every request with the status, and not before there is one (0).
-fn server() -> (String, Arc<AtomicU16>) {
+pub(super) fn server() -> (String, Arc<AtomicU16>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let status = Arc::new(AtomicU16::new(0));
@@ -33,6 +36,12 @@ fn server() -> (String, Arc<AtomicU16>) {
                 while now == 0 {
                     std::thread::sleep(Duration::from_millis(5));
                     now = status.load(Ordering::SeqCst);
+                    // One request only.
+                    if now >= ONCE {
+                        let last = Ordering::SeqCst;
+                        let mine = status.compare_exchange(now, 0, last, last).is_ok();
+                        now = if mine { now - ONCE } else { 0 };
+                    }
                 }
                 let _ = write!(
                     stream,
@@ -44,29 +53,45 @@ fn server() -> (String, Arc<AtomicU16>) {
     (url, status)
 }
 
-struct Stage<'a> {
-    shell: Entity<Shell>,
-    answer: Arc<AtomicU16>,
-    cx: &'a mut VisualTestContext,
+pub(super) struct Stage<'a> {
+    pub shell: Entity<Shell>,
+    pub engine: Arc<LocalEngine>,
+    pub answer: Arc<AtomicU16>,
+    pub cx: &'a mut VisualTestContext,
 }
 
 /// The window with a workflow open that sends one request a run.
 fn open<'a>(dir: &Dir, cx: &'a mut TestAppContext) -> Stage<'a> {
-    let (url, answer) = server();
+    open_as(dir, &server(), true, cx)
+}
+
+/// The same with the engine of the app itself, which keeps the runs that have not ended, unless it is `headless`.
+pub(super) fn open_as<'a>(
+    dir: &Dir,
+    server: &(String, Arc<AtomicU16>),
+    headless: bool,
+    cx: &'a mut TestAppContext,
+) -> Stage<'a> {
+    let (url, answer) = server.clone();
     let config = Config {
         data_dir: dir.0.clone(),
         outputs_dir: dir.0.join("out"),
         ..Config::defaults()
     };
-    let engine = LocalEngine::start(config, true).expect("an engine");
+    let engine = LocalEngine::start(config, headless).expect("an engine");
     cx.executor().allow_parking();
     cx.update(|cx| {
+        // The second start of a test is a window of the same app.
+        if cx.has_global::<gpui_kit::component::Theme>() {
+            return;
+        }
         gpui_kit::init(cx);
         crate::theme::apply(cx);
         crate::actions::install(cx);
         crate::mounts::install(cx);
+        cx.set_reduce_motion(true);
     });
-    let mut shell = None;
+    let (own, mut shell) = (engine.clone(), None);
     let (_, cx) = cx.add_window_view(|window, cx| {
         let events = engine.subscribe();
         let bridge = cx.new(|cx| EngineBridge::new(Some(engine), Some(events), cx));
@@ -92,12 +117,17 @@ fn open<'a>(dir: &Dir, cx: &'a mut TestAppContext) -> Stage<'a> {
         })
     });
     cx.run_until_parked();
-    Stage { shell, answer, cx }
+    Stage {
+        shell,
+        engine: own,
+        answer,
+        cx,
+    }
 }
 
 impl Stage<'_> {
     #[track_caller]
-    fn wait(&mut self, what: &str, ok: impl Fn(&Shell, &gpui_kit::App) -> bool) {
+    pub(super) fn wait(&mut self, what: &str, ok: impl Fn(&Shell, &gpui_kit::App) -> bool) {
         for _ in 0..2000 {
             self.cx.run_until_parked();
             self.cx.executor().advance_clock(Duration::from_millis(100));
@@ -110,7 +140,7 @@ impl Stage<'_> {
         panic!("{what}: {live} runs live");
     }
 
-    fn act<R>(
+    pub(super) fn act<R>(
         &mut self,
         f: impl FnOnce(&mut Shell, &mut gpui_kit::Window, &mut gpui_kit::Context<Shell>) -> R,
     ) -> R {
@@ -118,22 +148,22 @@ impl Stage<'_> {
         shell.update_in(self.cx, f)
     }
 
-    /// Runs the workflow this many times and waits until all of them are on their way.
-    fn run(&mut self, count: u32) -> Vec<JobId> {
+    /// Runs the workflow this many times and waits until the first of them goes.
+    pub(super) fn run(&mut self, count: u32) -> Vec<JobId> {
         self.run_more(count, count as usize)
     }
 
     /// The same while other runs go, `all` of them together.
-    fn run_more(&mut self, count: u32, all: usize) -> Vec<JobId> {
+    pub(super) fn run_more(&mut self, count: u32, all: usize) -> Vec<JobId> {
         self.act(|s, _, cx| {
             s.set_run_count(count, cx);
             trust(s, cx);
             s.run_graph(cx);
         });
-        self.wait("all runs go", |s, cx| {
+        self.wait("the first goes, the others wait", |s, cx| {
             let board = s.bridge.read(cx).board();
             let going = board.jobs().filter(|j| j.status == JobStatus::Running);
-            going.count() == all
+            going.count() == 1 && board.live() == all
         });
         self.shell.read_with(self.cx, |s, cx| {
             let board = s.bridge.read(cx).board();
@@ -143,13 +173,13 @@ impl Stage<'_> {
 }
 
 /// The person has said yes to the sites of this workflow.
-fn trust(s: &Shell, cx: &gpui_kit::App) {
+pub(super) fn trust(s: &Shell, cx: &gpui_kit::App) {
     let (doc, _) = s.panels.graph().read(cx).current_workflow();
     let engine = s.bridge.read(cx).engine().cloned().unwrap();
     engine.publish_trust().allow(&doc, &|_| None);
 }
 
-fn live(s: &Shell, cx: &gpui_kit::App) -> usize {
+pub(super) fn live(s: &Shell, cx: &gpui_kit::App) -> usize {
     s.bridge.read(cx).board().live()
 }
 
@@ -164,7 +194,10 @@ fn cancel_stops_one_run_and_escape_none(cx: &mut TestAppContext) {
         board.live_jobs().filter(|j| j.stopping).count()
     };
     s.act(|s, _, cx| s.escape_run(cx));
+    // One that waits is gone at once, and the one that goes is told to stop; the four others stay.
     s.act(|s, _, cx| s.cancel_jobs(&jobs[1..2], cx));
+    s.wait("the run is out of the queue", |s, cx| live(s, cx) == 5);
+    s.act(|s, _, cx| s.cancel_jobs(&jobs[..1], cx));
     s.wait("the run is told to stop", |s, cx| told(s, cx) > 0);
     s.answer.store(200, Ordering::SeqCst);
     s.wait("all ended", |s, cx| live(s, cx) == 0);
@@ -173,16 +206,18 @@ fn cancel_stops_one_run_and_escape_none(cx: &mut TestAppContext) {
     };
     let (ok, off) = (JobStatus::Succeeded, JobStatus::Cancelled);
     let all: Vec<JobStatus> = jobs.iter().filter_map(|j| ended(&mut s, j)).collect();
-    assert_eq!(all, [ok, off, ok, ok, ok, ok]);
+    assert_eq!(all, [off, off, ok, ok, ok, ok]);
 
     // Two batches go: Cancel Batch stops the first and leaves the second.
     s.answer.store(0, Ordering::SeqCst);
     let first = s.run(3);
     let both = s.run_more(2, 5);
     let (batch, now) = s.act(|s, _, cx| s.this_batch(cx).expect("a batch goes"));
-    assert_eq!((now.running, now.total), (3, Some(3)));
+    assert_eq!((now.running, now.waiting, now.total), (1, 2, Some(3)));
     s.act(|s, _, cx| s.cancel_batch(batch, cx));
-    s.wait("the batch is told to stop", |s, cx| told(s, cx) == 3);
+    s.wait("the batch is told to stop", |s, cx| {
+        told(s, cx) == 1 && live(s, cx) == 3
+    });
     s.answer.store(200, Ordering::SeqCst);
     s.wait("all ended", |s, cx| live(s, cx) == 0);
     for job in &both {
@@ -197,7 +232,8 @@ fn cancel_stops_one_run_and_escape_none(cx: &mut TestAppContext) {
         let tally = s.bridge.read(cx).board().batch(batch).map(|b| b.tally);
         live(s, cx) == 0 && tally.is_some_and(|t| (t.ok, t.cancelled) == (3, 0))
     });
-    assert_eq!(s.act(|s, _, cx| s.bridge.read(cx).cancelled()), 0);
+    // What is left is the press before, which took one run out of the queue.
+    assert_eq!(s.act(|s, _, cx| s.bridge.read(cx).cancelled()), 1);
 }
 
 #[gpui_kit::test]
@@ -214,7 +250,9 @@ fn quit_asks_while_runs_go_and_says_how_many(cx: &mut TestAppContext) {
     // Quit writes the runs that end with Graft down as cancelled.
     s.act(|s, _, cx| s.write_history(cx));
     let file = std::fs::read_to_string(dir.0.join("ui/run-history.json")).unwrap();
-    assert_eq!(file.matches("\"status\":\"cancelled\"").count(), 4);
+    // One is listed, the one that went; the batch counts all.
+    assert_eq!(file.matches("\"status\":\"cancelled\"").count(), 1);
+    assert!(file.contains("\"cancelled\":4"), "{file}");
     s.answer.store(200, Ordering::SeqCst);
     s.wait("the runs end", |s, cx| live(s, cx) == 0);
     assert!(closes(&mut s), "nothing runs");

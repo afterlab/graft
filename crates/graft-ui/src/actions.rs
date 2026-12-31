@@ -98,6 +98,8 @@ actions!(
         PickLoaderModel,
         // Run.
         RunGraph,
+        // Once, whatever the Run count says.
+        RunOnce,
         RunUntilCancelled,
         RunToSelected,
         // Stop: the runs of the workflow on screen, with a question when there are several.
@@ -351,11 +353,12 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("escape", Some(ctx::SHELL), "Close Preferences, a dialog or the picker", CloseOverlay),
     shortcut!("secondary-7", Some(ctx::SHELL), "Choose the model of the selected loader node", PickLoaderModel),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
+    shortcut!("", Some(ctx::SHELL), "Run once, whatever the count says", RunOnce),
     shortcut!("secondary-shift-enter", Some(ctx::SHELL), "Run to selected", RunToSelected),
     shortcut!("secondary-.", Some(ctx::SHELL), "Stop", CancelRun),
-    shortcut!("", Some(ctx::SHELL), "Cancel all runs", CancelAllRuns),
-    shortcut!("", Some(ctx::SHELL), "Cancel the run that goes now", CancelThisRun),
-    shortcut!("", Some(ctx::SHELL), "Cancel the batch that goes now", CancelThisBatch),
+    shortcut!("", Some(ctx::SHELL), "Stop all runs", CancelAllRuns),
+    shortcut!("", Some(ctx::SHELL), "Stop the run that goes now", CancelThisRun),
+    shortcut!("", Some(ctx::SHELL), "Stop the batch that goes now", CancelThisBatch),
     shortcut!("", Some(ctx::SHELL), "Bring back the cancelled runs", BringBackRuns),
     shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM", FreeVram),
     shortcut!("secondary-alt-p", Some(ctx::SHELL), "Plugins", ShowPlugins),

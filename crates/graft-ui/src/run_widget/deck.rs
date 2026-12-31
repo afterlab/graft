@@ -33,8 +33,13 @@ impl Deck {
         words + self.bar.map_or(pill::HAIRLINE, |_| bar_height())
     }
 
+    fn links(&self) -> usize {
+        let link = |p: &&Piece| matches!(p, Piece::Link(..) | Piece::Failed(_));
+        self.line.iter().filter(link).count()
+    }
+
     pub fn buttons(&self) -> usize {
-        self.words.len() + self.glyphs.len()
+        self.words.len() + self.glyphs.len() + self.links()
     }
 }
 
@@ -162,7 +167,10 @@ impl RunWidget {
                     .text_color(theme::color(ColorRole::Muted)),
                 false => d.type_role(TypeRole::Ui).font_weight(FontWeight::SEMIBOLD),
             })
-            .child(deck.title.clone());
+            .child(match (&deck.brief, short) {
+                (Some(brief), true) => brief.clone(),
+                _ => deck.title.clone(),
+            });
         // The short card has room for the title or the time, and with two buttons that say it all for neither.
         let time = deck.time.clone().filter(|_| !short).map(|time| {
             div()
@@ -206,6 +214,7 @@ impl RunWidget {
         let glyphs: Vec<_> = (deck.glyphs.iter())
             .map(|g| self.glyph_button(*g, &focus(), cx))
             .collect();
+        let links: Vec<FocusHandle> = (0..deck.links()).map(|_| focus()).collect();
         // A button stands a little off the words; the cross of a choice does not.
         let apart = !matches!(deck.glyphs.first(), None | Some(Glyph::Close(_)));
         div()
@@ -219,10 +228,12 @@ impl RunWidget {
             .items_center()
             .gap(theme::px_space(Space::S))
             .pl(theme::px_space(Space::M))
-            .pr(theme::px_space(match deck.buttons() {
-                0 => Space::M,
-                _ => Space::S,
-            }))
+            .pr(theme::px_space(
+                match deck.words.len() + deck.glyphs.len() {
+                    0 => Space::M,
+                    _ => Space::S,
+                },
+            ))
             .children(mark)
             .child(
                 div()
@@ -232,7 +243,7 @@ impl RunWidget {
                     .flex_col()
                     .when(!(short && self.asking), |d| d.child(first))
                     .when(!(deck.line.is_empty() || short && self.asking), |d| {
-                        d.child(self.second_line(deck, cx))
+                        d.child(self.second_line(deck, links, cx))
                     }),
             )
             .children(words)
@@ -248,7 +259,13 @@ impl RunWidget {
             })
     }
 
-    fn second_line(&self, deck: &Deck, cx: &mut Context<Self>) -> Stateful<Div> {
+    /// `links`: the keyboard's places of what can be pressed in it.
+    fn second_line(
+        &self,
+        deck: &Deck,
+        links: Vec<FocusHandle>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let mut line = div()
             .id("run-widget-line")
             .mt(scaled(pill::HAIRLINE))
@@ -264,10 +281,15 @@ impl RunWidget {
                 .hover(|s| s.text_color(theme::color(ColorRole::Foreground)))
                 .on_click(cx.listener(move |this, _, window, cx| this.act(act, window, cx)));
         }
-        let link = |id: &'static str| {
+        let mut links = links.into_iter();
+        let mut link = |id: &'static str, name: &SharedString| {
             div()
                 .id(id)
                 .debug_selector(move || id.to_owned())
+                .aria_label(name.clone())
+                .when_some(links.next(), |d, focus| d.track_focus(&focus))
+                .focus_visible(|s| s.bg(theme::color(ColorRole::Field)))
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                 .flex_none()
                 .cursor_pointer()
         };
@@ -290,7 +312,7 @@ impl RunWidget {
                 }
                 Piece::Failed(text) => {
                     line = line.child(
-                        link("run-widget-failed")
+                        link("run-widget-failed", text)
                             .text_color(theme::color(ColorRole::Error))
                             .hover(|s| s.underline())
                             .child(text.clone())
@@ -306,14 +328,18 @@ impl RunWidget {
                     line = line
                         .child(div().flex_none().whitespace_nowrap().child(dot))
                         .child(
-                            link("run-widget-undo")
+                            link("run-widget-undo", text)
                                 .underline()
                                 .text_color(theme::color(ColorRole::Foreground))
                                 .child(text.clone())
                                 .on_click(cx.listener(move |this, _, window, cx| {
-                                    if !std::mem::take(&mut this.eaten) {
-                                        this.act(act, window, cx)
+                                    if std::mem::take(&mut this.eaten) {
+                                        return;
                                     }
+                                    if this.asking {
+                                        this.stop_asking(window, cx);
+                                    }
+                                    this.act(act, window, cx)
                                 })),
                         );
                 }
@@ -347,7 +373,7 @@ impl RunWidget {
             Act::RunFailedAgain => "run-widget-again",
             Act::VarySeed => "run-widget-vary",
             Act::SetUp => "run-widget-setup",
-            Act::RestartEngine => "run-widget-restart",
+            Act::KeepHeld => "run-widget-keep",
             _ => "run-widget-show",
         };
         self.button(id, word.label.clone(), focus)

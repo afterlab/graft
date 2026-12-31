@@ -16,7 +16,7 @@ use graft_core::KeptRun;
 use graft_engine::{JobId, JobStatus, RunEvent};
 use graft_tokens::{ColorRole, Radius, Size, Space, TypeRole};
 
-use super::board::{BatchTag, Drained, JobRun, Progress, Tally};
+use super::board::{BatchState, BatchTag, Drained, JobRun, Part, Progress, Tally};
 use super::stages::{self, Line};
 use super::status::running_text;
 use crate::actions::{self, ctx};
@@ -93,7 +93,7 @@ impl QueuePanel {
             let clean = async move { engine.forget_kept_runs(&in_use) };
             cx.background_executor().spawn(clean).detach();
         }
-        Self {
+        let panel = Self {
             history,
             _events: events,
             focus: cx.focus_handle(),
@@ -118,7 +118,9 @@ impl QueuePanel {
             thumbs: HashMap::new(),
             gone: HashSet::new(),
             _watch: watch,
-        }
+        };
+        panel.restore(cx);
+        panel
     }
 
     /// Puts a job that just finished into the history.
@@ -154,9 +156,10 @@ impl QueuePanel {
         // A job taken out of the queue never ran: it leaves the list, and its batch says how many did.
         let ran = run.status != JobStatus::Cancelled || run.started.is_some();
         let past = ran.then(|| {
-            Past::of(run, outputs, self.session, |path| {
+            let past = Past::of(run, outputs, self.session, |path| {
                 self.title_of(job, path, cx).to_string()
-            })
+            });
+            self.in_its_batch(past, run)
         });
         let failed = run.status == JobStatus::Failed;
         if let Some(past) = past {
@@ -178,15 +181,84 @@ impl QueuePanel {
         for run in board.jobs().filter(|j| !j.live()) {
             let Some(tag) = run.batch else { continue };
             if !board.returned(&run.id) {
-                self.history.tag(&run.id, PastBatch::new(tag, self.session));
+                let mut of = PastBatch::new(tag, self.session);
+                of.key = self.key(tag.id);
+                self.history.tag(&run.id, of);
             }
             if seen.insert(tag.id)
                 && let Some(batch) = board.batch(tag.id)
             {
-                self.history.put_batch(Batch::of(batch, self.session));
+                self.history.put_batch(self.batch_of(batch, cx));
             }
         }
         self.write_soon(cx);
+    }
+
+    /// The key of a batch of the board: one that began in an earlier session keeps its own.
+    pub(super) fn key(&self, id: u64) -> String {
+        self.history.key_of(id, self.session)
+    }
+
+    fn held(&self, id: u64, cx: &App) -> u32 {
+        let held = self.bridge.read(cx).held_batches();
+        held.iter().filter(|(tag, _)| tag.id == id).count() as u32
+    }
+
+    fn batch_of(&self, state: &BatchState, cx: &App) -> Batch {
+        let mut batch = Batch::of(state, self.session);
+        batch.key = self.key(state.id);
+        // Those that are held have not ended: they come back.
+        let held = self.held(state.id, cx);
+        batch.tally.cancelled = batch.tally.cancelled.saturating_sub(held);
+        batch
+    }
+
+    pub(super) fn in_its_batch(&self, mut past: Past, run: &JobRun) -> Past {
+        if let (Some(of), Some(tag)) = (&mut past.batch, run.batch) {
+            of.key = self.key(tag.id);
+        }
+        past
+    }
+
+    /// The batches whose runs are held from an earlier session go on in their counts: the history has how the others of
+    /// them ended. A crash can have come before the last of that was written, but which runs are left is known.
+    fn restore(&self, cx: &mut Context<Self>) {
+        let mut left: HashMap<u64, (BatchTag, u32)> = HashMap::new();
+        for (tag, _) in self.bridge.read(cx).held_batches() {
+            left.entry(tag.id).or_insert((tag, 0)).1 += 1;
+        }
+        for (id, (tag, left)) in left {
+            let key = self.key(id);
+            let mut tally = self.history.batch(&key).tally;
+            let ended = tag.total.unwrap_or(0).saturating_sub(left);
+            tally.cancelled = tally.cancelled.min(ended.saturating_sub(tally.failed));
+            tally.ok = ended.saturating_sub(tally.failed + tally.cancelled);
+            // The board counts them as stopped until they come back.
+            tally.cancelled += left;
+            let (title, ms, runs) = self.history.took(&key);
+            let mean = ms / u64::from(runs.max(1));
+            let ran = mean * u64::from(tally.ok + tally.failed);
+            self.bridge.update(cx, |b, _| {
+                b.restore_batch(tag, title.as_deref().unwrap_or_default(), tally, ran)
+            });
+        }
+    }
+
+    /// How long a run of this workflow usually takes in milliseconds, and how much it saves.
+    pub(crate) fn usual(&self, work: u64) -> Option<(u64, u64)> {
+        self.history.usual(work)
+    }
+
+    /// The failed runs of these, also those of an earlier session.
+    pub(crate) fn failed_among(&self, parts: &[Part]) -> Vec<JobId> {
+        let of = parts.iter().flat_map(|part| match part {
+            Part::Batch(id) => self.history.failed_of(&self.key(*id)),
+            Part::One(job) => {
+                let failed = self.history.find(&job.0).is_some_and(Past::failed);
+                failed.then(|| job.clone()).into_iter().collect()
+            }
+        });
+        of.collect()
     }
 
     /// Keeps what a failed run needs to run again, now and after a restart.
@@ -236,23 +308,27 @@ impl QueuePanel {
         .detach();
     }
 
-    /// Graft quits: the runs that wait or go end now, as cancelled, and the history is written before the window goes.
+    /// Graft quits: the runs that wait or go end now, as cancelled, but for those that are kept for the next start. The
+    /// history is written before the window goes.
     pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
-        let board = self.bridge.read(cx).board();
+        let bridge = self.bridge.read(cx);
+        let (board, engine) = (bridge.board(), bridge.engine());
+        let ends = |run: &&JobRun| engine.is_none_or(|e| e.kept_open(&run.id).is_none());
         let mut dropped: Vec<(Past, bool)> = Vec::new();
         let mut batches: Vec<Batch> = Vec::new();
-        for run in board.live_jobs() {
+        for run in board.live_jobs().filter(ends) {
             let mut past = Past::of(run, &[], self.session, |path| {
                 self.title_of(&run.id, path, cx).to_string()
             });
+            past = self.in_its_batch(past, run);
             past.end_as_cancelled();
             let state = run.batch.and_then(|tag| board.batch(tag.id));
             if let Some(state) = state {
-                let key = jobs_queue::batch_key(state.id, self.session);
+                let key = self.key(state.id);
                 let at = match batches.iter().position(|b| b.key == key) {
                     Some(at) => at,
                     None => {
-                        batches.push(Batch::of(state, self.session));
+                        batches.push(self.batch_of(state, cx));
                         batches.len() - 1
                     }
                 };

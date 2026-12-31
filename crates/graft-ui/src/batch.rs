@@ -12,10 +12,10 @@ use gpui_kit::*;
 use graft_core::{CoreError, EngineApi, RunRequest, RunTargets};
 use graft_engine::{JobId, JobStatus};
 use graft_graph::Origin;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::bridge::Severity;
+use crate::bridge::{CancelledRun, Severity};
 use crate::canvas::RunTicket;
 use crate::rt;
 use crate::runs::{BatchTag, Progress};
@@ -66,6 +66,8 @@ struct Asked {
     claimed: bool,
     /// It runs failed runs of the history again.
     again: bool,
+    /// Its workflow as the estimates know it.
+    work: Option<u64>,
 }
 
 impl Shell {
@@ -81,10 +83,18 @@ impl Shell {
 
     /// Run: queue the workflow on screen its Run count of times.
     pub(crate) fn run_graph(&mut self, cx: &mut Context<Self>) {
-        if !self.can_run(cx) || self.publish_gate(crate::shell::publish::Resume::Run, cx) {
+        self.run_times(self.run_count(cx), cx);
+    }
+
+    /// Runs the workflow on screen once, whatever its Run count says: Pick, Run on Change and the assistant's card.
+    pub(crate) fn run_once(&mut self, cx: &mut Context<Self>) {
+        self.run_times(1, cx);
+    }
+
+    pub(crate) fn run_times(&mut self, count: u32, cx: &mut Context<Self>) {
+        if !self.can_run(cx) || self.publish_gate(crate::shell::publish::Resume::Run(count), cx) {
             return;
         }
-        let count = self.run_count(cx);
         let ticket = self.panels.graph().update(cx, |c, _| c.begin_run(count));
         // The engine makes one batch of a request of several runs, and says so with each job.
         self.submit(ticket, count, None, RunTargets::AllOutputs, cx);
@@ -139,7 +149,10 @@ impl Shell {
         }
         // Nothing feeds an output node: the engine would queue a job that runs no node and says nothing.
         if !self.panels.graph().read(cx).runs_anything() {
-            self.tell("Nothing to run: add a Save or Preview node", cx);
+            // Said by the widget of this workflow, not over whichever comes to the front.
+            let graph = self.panels.graph().read(cx);
+            self.blocked = Some(graph.block_whole("Nothing to run", "add a Save or Preview node"));
+            cx.notify();
             return false;
         }
         true
@@ -165,7 +178,7 @@ impl Shell {
             Some(ticket) => self.submit(ticket, 1, Some(tag), RunTargets::AllOutputs, cx),
             None => {
                 self.until = None;
-                self.tell("Run Until Cancelled stopped: its workflow was closed.", cx);
+                self.tell("Run Until Stopped ended: its workflow was closed.", cx);
             }
         }
     }
@@ -177,7 +190,7 @@ impl Shell {
         if self.panels.graph().read(cx).tab_of(until.uid).is_none() {
             self.until = None;
             self.tell(
-                "Run Until Cancelled ends with the run that is going now: its workflow was closed.",
+                "Run Until Stopped ends with the run that is going now: its workflow was closed.",
                 cx,
             );
         }
@@ -192,11 +205,27 @@ impl Shell {
         let board = self.bridge.read(cx).board();
         let Some(run) = board.job(&job) else { return };
         match run.status {
-            JobStatus::Succeeded => self.queue_next_until(cx),
+            JobStatus::Succeeded => {
+                // Runs that make nothing new would follow each other without an end, many in a second.
+                let (worked, uid) = (run.worked(), self.until.as_ref().map(|u| u.uid));
+                let widget = self.run_widget.clone().zip(uid);
+                let same = widget.as_ref().is_some_and(|(w, uid)| {
+                    let varies = w.update(cx, |w, cx| w.varies(*uid, cx));
+                    varies == Some(false) || (!worked && varies.is_none())
+                });
+                match widget.filter(|_| same) {
+                    Some((widget, uid)) => {
+                        self.until = None;
+                        widget.update(cx, |w, cx| w.repeated(uid, cx));
+                        cx.notify();
+                    }
+                    None => self.queue_next_until(cx),
+                }
+            }
             JobStatus::Failed | JobStatus::Cancelled => {
                 let n = self.until.take().map_or(0, |u| u.runs);
                 self.tell(
-                    format!("Run Until Cancelled stopped: run {n} did not finish."),
+                    format!("Run Until Stopped ended: run {n} did not finish."),
                     cx,
                 );
             }
@@ -216,6 +245,10 @@ impl Shell {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             return;
         };
+        // Runs of a part of the workflow say nothing about the whole.
+        let whole = matches!(targets, RunTargets::AllOutputs);
+        let canvas = self.panels.graph().read(cx);
+        let work = canvas.work_id(ticket.uid).filter(|_| whole);
         let req = RunRequest {
             source: ticket.source,
             inputs: Default::default(),
@@ -233,6 +266,7 @@ impl Shell {
             tag,
             claimed: true,
             again: false,
+            work,
         };
         self.send(asked, async move { engine.run(req).await }, cx);
     }
@@ -293,6 +327,9 @@ impl Shell {
             if let Some(tag) = tag {
                 b.tag_jobs(&jobs, tag, cx);
             }
+            if let Some(work) = asked.work {
+                b.set_work(&jobs, work);
+            }
         });
         if tag.is_some() {
             let queue = self.panels.queue().clone();
@@ -300,7 +337,7 @@ impl Shell {
         }
         // Stop was pressed while this request was on its way: its jobs are cancelled as they arrive.
         if epoch != self.run_epoch {
-            self.stop(jobs, cx);
+            self.stop(jobs, true, cx);
             return;
         }
         if let Some(u) = self.until.as_mut()
@@ -325,14 +362,78 @@ impl Shell {
         if let Some(engine) = self.bridge.read(cx).engine() {
             engine.stop_waiting_runs();
         }
-        self.stop(self.live_order(cx), cx);
+        self.stop(self.live_order(cx), true, cx);
     }
 
     /// Cancels these runs and no others; the next one starts. Of Run Until Cancelled it is the last run.
     pub(crate) fn cancel_jobs(&mut self, jobs: &[JobId], cx: &mut Context<Self>) {
+        self.stop_jobs(jobs, false, cx);
+    }
+
+    /// Stops these runs; with `hold` they are kept for Resume.
+    pub(crate) fn stop_jobs(&mut self, jobs: &[JobId], hold: bool, cx: &mut Context<Self>) {
         let jobs: HashSet<&JobId> = jobs.iter().collect();
         let stop = (self.live_order(cx).into_iter()).filter(|j| jobs.contains(j));
-        self.stop(stop.collect(), cx);
+        self.stop(stop.collect(), hold, cx);
+    }
+
+    /// Takes back runs that were added and have not started: they leave no trace.
+    pub(crate) fn take_back(&mut self, jobs: Vec<JobId>, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            return;
+        };
+        self.bridge.update(cx, |b, cx| b.taken_back(&jobs, cx));
+        rt::call(cx, async move { engine.cancel_runs(&jobs) }, |_, _, _| {});
+        cx.notify();
+    }
+
+    /// Whether held runs are of the workflow in the tab `uid`.
+    pub(crate) fn of_tab(&self, uid: u64, cx: &App) -> impl Fn(&CancelledRun) -> bool + use<> {
+        let canvas = self.panels.graph().read(cx);
+        let here = canvas.place_of(uid);
+        let open: HashSet<u64> = canvas.open_tabs().collect();
+        move |run: &CancelledRun| match run.tab.filter(|tab| open.contains(tab)) {
+            Some(tab) => tab == uid,
+            None => here.as_ref().is_some_and(|p| p.same(&run.place)),
+        }
+    }
+
+    /// Resume: the queue goes on, and the held runs of this workflow with it.
+    pub(crate) fn resume_runs(&mut self, uid: u64, held: bool, cx: &mut Context<Self>) {
+        self.resume_queue(cx);
+        if held {
+            let of = self.of_tab(uid, cx);
+            let runs = self.bridge.update(cx, |b, cx| b.take_held(of, cx));
+            self.queue_again(runs, cx);
+        }
+    }
+
+    pub(crate) fn pause_queue(&mut self, cx: &mut Context<Self>) {
+        if let Some(engine) = self.bridge.read(cx).engine() {
+            // The bridge hears of it as every client does.
+            engine.pause_queue(false);
+        }
+    }
+
+    fn resume_queue(&mut self, cx: &mut Context<Self>) {
+        let bridge = self.bridge.read(cx);
+        let Some(engine) = bridge
+            .engine()
+            .filter(|e| e.queue_pause().is_some())
+            .cloned()
+        else {
+            return;
+        };
+        rt::call(
+            cx,
+            async move { engine.resume_queue().await },
+            |this, still, cx| {
+                // The widget and the Queue say so too; this answers the press.
+                if let Some(pause) = still {
+                    this.tell(pause.message, cx);
+                }
+            },
+        );
     }
 
     /// Cancels the runs of one batch that wait or go.
@@ -343,7 +444,7 @@ impl Shell {
         let board = self.bridge.read(cx).board();
         let of = |id: &JobId| board.job(id).and_then(|j| j.batch).map(|b| b.id) == Some(batch);
         let stop = self.live_order(cx).into_iter().filter(of).collect();
-        self.stop(stop, cx);
+        self.stop(stop, true, cx);
     }
 
     /// The run that goes now (the lowest of a batch), and its batch.
@@ -393,8 +494,72 @@ impl Shell {
 
     /// Bring Back: what the last press cancelled is queued again.
     pub(crate) fn bring_back(&mut self, cx: &mut Context<Self>) {
-        let asked = self.bridge.read(cx).cancelled();
-        let back = self.bridge.update(cx, |b, cx| b.bring_back(cx));
+        let runs = self.bridge.update(cx, |b, cx| b.take_cancelled(cx));
+        self.queue_again(runs, cx);
+    }
+
+    /// Queues cancelled runs again. Those of an earlier session are read and checked first, and wait for the Python
+    /// setup like a run; when that fails, or Stop is pressed meanwhile, they stay as they were.
+    fn queue_again(&mut self, runs: Vec<CancelledRun>, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            return self.bridge.update(cx, |b, cx| b.return_cancelled(runs, cx));
+        };
+        if runs.is_empty() {
+            return;
+        }
+        let jobs: Vec<JobId> = runs.iter().map(|r| r.job.clone()).collect();
+        if !engine.must_prepare(&jobs) {
+            return self.came_back(runs, cx);
+        }
+        let canvas = self.panels.graph().read(cx);
+        let doc = self
+            .home_of(&runs[0], cx)
+            .and_then(|uid| canvas.engine_doc(uid));
+        self.pending_runs += 1;
+        self.returning = Some((self.home_of(&runs[0], cx), runs.len() as u32));
+        let mut stop = self.stop_requests.subscribe();
+        rt::call(
+            cx,
+            async move {
+                tokio::select! {
+                    done = engine.prepare_back(&jobs, doc.as_ref()) => Some(done),
+                    _ = stop.changed() => None,
+                }
+            },
+            move |this, done, cx| {
+                this.pending_runs = this.pending_runs.saturating_sub(1);
+                this.returning = None;
+                match done {
+                    Some(Ok(())) => return this.came_back(runs, cx),
+                    Some(Err(e)) => this.tell(format!("The runs stay as they are: {e}"), cx),
+                    None => {}
+                }
+                this.bridge.update(cx, |b, cx| b.return_cancelled(runs, cx));
+                cx.notify();
+            },
+        );
+        cx.notify();
+    }
+
+    /// The open tab a cancelled run is of.
+    fn home_of(&self, run: &CancelledRun, cx: &App) -> Option<u64> {
+        let canvas = self.panels.graph().read(cx);
+        let tab = run.tab.filter(|tab| canvas.tab_of(*tab).is_some());
+        tab.or_else(|| canvas.tab_at(&run.place))
+    }
+
+    fn came_back(&mut self, runs: Vec<CancelledRun>, cx: &mut Context<Self>) {
+        let asked = runs.len();
+        let home: HashMap<JobId, u64> = (runs.iter())
+            // One whose workflow is not open shows on none: no tab has this number.
+            .map(|r| {
+                (
+                    r.job.clone(),
+                    self.home_of(r, cx).or(r.tab).unwrap_or(u64::MAX),
+                )
+            })
+            .collect();
+        let back = self.bridge.update(cx, |b, cx| b.bring_back(runs, cx));
         if back.len() < asked {
             let text = match back.len() {
                 0 => "These runs cannot come back.".to_owned(),
@@ -403,7 +568,7 @@ impl Shell {
             self.tell(text, cx);
         }
         let graph = self.panels.graph().clone();
-        let tabs = back.iter().filter_map(|b| Some((b.new.clone(), b.tab?)));
+        let tabs = (back.iter()).filter_map(|b| Some((b.new.clone(), *home.get(&b.old)?)));
         let tabs: Vec<(JobId, u64)> = tabs.collect();
         graph.update(cx, |c, _| c.own_jobs(tabs));
         if let Some(widget) = self.run_widget.clone() {
@@ -440,29 +605,36 @@ impl Shell {
             tag: None,
             claimed,
             again: true,
+            work: None,
         };
         self.send(asked, async move { engine.run_again(runs).await }, cx);
     }
 
     /// Cancels these jobs together. All of them can come back, but for a single run that had started.
-    fn stop(&mut self, jobs: Vec<JobId>, cx: &mut Context<Self>) {
+    ///
+    /// With `hold` the runs of this app are kept for Resume, also when Graft is closed or crashes.
+    fn stop(&mut self, jobs: Vec<JobId>, hold: bool, cx: &mut Context<Self>) {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             return;
         };
         let board = self.bridge.read(cx).board();
         let waits = |id: &JobId| board.job(id).is_none_or(|j| j.status != JobStatus::Running);
-        if jobs.len() > 1 || jobs.iter().any(waits) {
+        let several = jobs.len() > 1 || jobs.iter().any(waits);
+        if several {
             let graph = self.panels.graph().read(cx);
             let runs = jobs.iter().map(|id| (id.clone(), graph.tab_of_job(id)));
             let runs = runs.collect();
             self.bridge
-                .update(cx, |b, cx| b.remember_cancelled(runs, cx));
+                .update(cx, |b, cx| b.remember_cancelled(runs, hold, cx));
         }
         if !jobs.is_empty() {
             rt::call(
                 cx,
                 async move {
-                    engine.cancel_runs(&jobs);
+                    match hold && several {
+                        true => engine.hold_runs(&jobs),
+                        false => engine.cancel_runs(&jobs),
+                    }
                     jobs
                 },
                 |this, jobs, cx| this.bridge.update(cx, |b, cx| b.stopping(&jobs, cx)),

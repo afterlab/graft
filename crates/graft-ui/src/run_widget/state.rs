@@ -24,25 +24,31 @@ impl Default for RunState {
     }
 }
 
-/// `Before`, `Same` and `Paused`, and `Stopped` with `held` runs, wait for an engine that tells them: only the made-up
-/// states have them.
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(not(any(test, feature = "dev")), allow(dead_code))]
 pub enum Phase {
     /// Nothing to say: no deck.
     Ready,
     /// More than one run is asked for: what is known before they start.
     Before {
+        runs: u32,
+        /// Each run gets another seed (else it is not known whether they differ).
+        seeds: bool,
         about: Option<SharedString>,
+        /// The disk has room for about so many of them only.
+        room: Option<u32>,
     },
     /// More than one run is asked for and nothing varies between them.
     Same {
         runs: u32,
+        /// There is a seed to vary.
+        seed: bool,
     },
     /// The workflow cannot run: what is missing, and where.
     Blocked {
         title: SharedString,
         place: SharedString,
+        /// There is a node, or a place that fixes it, to go to.
+        show: bool,
     },
     /// The runs wait for the Python setup (`setup`), or for another answer.
     Waiting {
@@ -61,11 +67,20 @@ pub enum Phase {
         at: u32,
         left: u32,
         held: bool,
+        failed: u32,
         share: Share,
     },
+    /// Held runs were let go a moment ago: it can be undone.
+    LetGo {
+        runs: u32,
+    },
+    /// With nothing `left`, new runs wait too.
     Paused {
         at: u32,
         left: u32,
+        added: Option<u32>,
+        /// An agent paused the queue.
+        agent: bool,
         /// The free space, when the engine paused because the disk is nearly full.
         disk: Option<SharedString>,
         share: Share,
@@ -73,6 +88,7 @@ pub enum Phase {
     Finished {
         runs: u32,
         took: SharedString,
+        nothing: Option<Nothing>,
     },
     /// `why`: the reason, when a single run failed.
     Failed {
@@ -84,6 +100,15 @@ pub enum Phase {
     NoEngine {
         stopped: bool,
     },
+}
+
+/// Why runs ended that made nothing new.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nothing {
+    /// Every result was there from an earlier run.
+    Known { seed: bool },
+    /// Run until stopped ended after one run: the next would be the same.
+    Repeats { seed: bool },
 }
 
 /// Runs that go or wait.
@@ -106,6 +131,10 @@ pub struct Live {
     pub behind: bool,
     /// Run until stopped was told to end with this run.
     pub last: bool,
+    /// The queue pauses when this run has ended.
+    pub pausing: bool,
+    /// Runs of other workflows, of agents and of the command line that go or wait.
+    pub others: u32,
 }
 
 impl Live {
@@ -167,12 +196,16 @@ pub enum Act {
     StopThis,
     /// End the run that goes and take back every run of this workflow that waits.
     StopAll,
+    /// The same for the runs of every workflow and of every client.
+    StopEverything,
     /// Run until stopped: this run is the last one.
     StopAfterThis,
     Pause,
     Resume,
     /// Give up the runs that are held.
     LetGo,
+    /// Keep them after all.
+    KeepHeld,
     /// Take back the runs that were added last.
     UndoAdd,
     VarySeed,
@@ -183,7 +216,6 @@ pub enum Act {
     RunFailedAgain,
     ShowResults,
     OpenOutputFolder,
-    RestartEngine,
     /// The deck's message was read.
     Close,
 }
@@ -235,6 +267,8 @@ pub struct Bar {
 pub struct Deck {
     pub mark: Option<Mark>,
     pub title: SharedString,
+    /// The title in fewer words, for the short card of a narrow canvas.
+    pub brief: Option<SharedString>,
     /// The title is a quiet note.
     pub quiet: bool,
     pub time: Option<SharedString>,
@@ -274,7 +308,14 @@ fn choice(phase: &Phase) -> Option<Deck> {
     };
     match phase {
         Phase::Live(live) => {
-            deck.line = vec![Piece::Plain(live.place().into())];
+            deck.line = match live.others {
+                0 => vec![Piece::Plain(live.place().into())],
+                // The runs of the others only stop when they are named.
+                n => vec![Piece::Link(
+                    Act::StopEverything,
+                    format!("Everything, {}", runs(live.rest() + n)).into(),
+                )],
+            };
             deck.words = match live.total {
                 Some(_) => vec![
                     word(Act::StopThis, "This run"),
@@ -295,11 +336,8 @@ fn choice(phase: &Phase) -> Option<Deck> {
             deck.words = vec![word(Act::StopAll, format!("All {n}"))];
         }
         Phase::Paused {
-            at,
-            left,
-            share,
-            disk: _,
-        } => {
+            at, left, share, ..
+        } if *left > 0 => {
             deck.line = vec![Piece::Plain(format!("Paused at {at}").into())];
             deck.words = vec![word(Act::StopAll, format!("All {left} left"))];
             deck.bar = Some(Bar {
@@ -322,6 +360,28 @@ pub fn stop_asks(phase: &Phase) -> bool {
     }
 }
 
+fn added(runs: u32) -> Vec<Piece> {
+    vec![
+        Piece::Bright(format!("{runs} added").into()),
+        Piece::Link(Act::UndoAdd, "Undo".into()),
+    ]
+}
+
+fn resume(label: String) -> Word {
+    Word {
+        act: Act::Resume,
+        label: label.into(),
+        play: true,
+    }
+}
+
+fn vary(seed: bool) -> Vec<Word> {
+    match seed {
+        true => vec![word(Act::VarySeed, "Vary the seed")],
+        false => Vec::new(),
+    }
+}
+
 fn live_deck(live: &Live, so_far: bool) -> Deck {
     let one = live.total == Some(1);
     let title = match (one, live.behind) {
@@ -338,8 +398,9 @@ fn live_deck(live: &Live, so_far: bool) -> Deck {
     };
     let mut line = Vec::new();
     if let Some(n) = live.added {
-        line.push(Piece::Bright(format!("{n} added").into()));
-        line.push(Piece::Link(Act::UndoAdd, "Undo".into()));
+        line = added(n);
+    } else if live.pausing {
+        line.push(Piece::Bright("Pauses after this run".into()));
     } else {
         if live.failed > 0 {
             line.push(Piece::Failed(format!("{} failed", live.failed).into()));
@@ -368,7 +429,11 @@ fn live_deck(live: &Live, so_far: bool) -> Deck {
         time_turns: live.left.is_some() && live.so_far.is_some(),
         time: left.or_else(|| live.so_far.clone()),
         line,
-        glyphs: match one {
+        words: match live.pausing {
+            true => vec![resume("Resume".to_owned())],
+            false => Vec::new(),
+        },
+        glyphs: match one || live.pausing {
             true => vec![Glyph::Stop],
             false => vec![Glyph::Pause, Glyph::Stop],
         },
@@ -381,40 +446,16 @@ fn live_deck(live: &Live, so_far: bool) -> Deck {
 }
 
 /// The deck for a phase: none when there is nothing to say. `stopping` opens the choice of Stop, `so_far` shows the
-/// time so far in place of the time left. A button the app cannot serve (`can`) is not there.
-pub fn deck(
-    phase: &Phase,
-    stopping: bool,
-    so_far: bool,
-    can: &dyn Fn(Act) -> bool,
-) -> Option<Deck> {
-    let mut deck = match stopping.then(|| choice(phase)).flatten() {
-        Some(choice) => choice,
-        None => words(phase, so_far)?,
-    };
-    deck.words.retain(|w| can(w.act));
-    deck.glyphs.retain(|g| match g {
-        Glyph::Pause => can(Act::Pause),
-        Glyph::Stop => can(Act::StopAll),
-        Glyph::Close(act) => act.is_none_or(can),
-    });
-    deck.line
-        .retain(|p| !matches!(p, Piece::Link(act, _) if !can(*act)));
-    deck.line_act = deck.line_act.filter(|a| can(*a));
-    // Failures stay until they were looked at or run again; without the second button the cross closes them.
-    if matches!(phase, Phase::Failed { .. }) && !can(Act::RunFailedAgain) {
-        deck.glyphs.push(Glyph::Close(Some(Act::Close)));
+/// time so far in place of the time left.
+pub fn deck(phase: &Phase, stopping: bool, so_far: bool) -> Option<Deck> {
+    match stopping.then(|| choice(phase)).flatten() {
+        Some(choice) => Some(choice),
+        None => words(phase, so_far),
     }
-    Some(deck)
 }
 
 fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
     let plain = |text: String| vec![Piece::Plain(text.into())];
-    let resume = |label: String| Word {
-        act: Act::Resume,
-        label: label.into(),
-        play: true,
-    };
     let held = |share: &Share| {
         Some(Bar {
             share: *share,
@@ -423,29 +464,51 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
     };
     Some(match phase {
         Phase::Ready => return None,
-        Phase::Before { about } => Deck {
-            title: "New seed each run".into(),
+        Phase::Before {
+            runs: n,
+            seeds,
+            about,
+            room,
+        } => Deck {
+            mark: room.map(|_| Mark::Warn),
+            title: match (room, seeds) {
+                (Some(room), _) => format!("Disk: room for about {room} of {n}").into(),
+                (None, true) => "New seed each run".into(),
+                (None, false) => runs(*n).into(),
+            },
             quiet: true,
-            time: about.clone(),
+            time: about.clone().filter(|_| room.is_none()),
             ..Deck::default()
         },
-        Phase::Same { runs } => Deck {
+        Phase::Same { runs, seed } => Deck {
             mark: Some(Mark::Warn),
             title: format!("All {runs} are the same").into(),
-            words: vec![word(Act::VarySeed, "Vary the seed")],
+            brief: Some("All the same".into()),
+            words: vary(*seed),
             ..Deck::default()
         },
-        Phase::Blocked { title, place } => Deck {
+        Phase::Blocked { title, place, show } => Deck {
             mark: Some(Mark::Error),
             title: title.clone(),
             line: match place.is_empty() {
                 true => Vec::new(),
                 false => vec![Piece::Plain(place.clone())],
             },
-            words: vec![word(Act::ShowBlocker, "Show")],
+            words: match show {
+                true => vec![word(Act::ShowBlocker, "Show")],
+                false => Vec::new(),
+            },
             ..Deck::default()
         },
         Phase::Waiting { runs: n, setup } => Deck {
+            brief: Some(
+                if *setup {
+                    "Python setup"
+                } else {
+                    "Your answer"
+                }
+                .into(),
+            ),
             title: match setup {
                 true => "Waiting for Python setup".into(),
                 false => "Waiting for your answer".into(),
@@ -476,16 +539,23 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
             at,
             left,
             held: kept,
+            failed,
             share,
         } => Deck {
             title: match (at, left) {
                 (1, 0 | 1) => "Stopped".into(),
                 _ => format!("Stopped at {at}").into(),
             },
+            brief: kept.then(|| format!("At {at}").into()),
             line: match (left, kept) {
                 (0, _) | (1, false) => Vec::new(),
-                (n, true) => plain(format!("{} left", runs(*n))),
-                (n, false) => plain(format!("{} cancelled", runs(*n))),
+                (n, true) => {
+                    let failed = (*failed > 0).then(|| format!("{failed} failed").into());
+                    let mut line: Vec<Piece> = failed.map(Piece::Failed).into_iter().collect();
+                    line.push(Piece::Plain(format!("{} left", runs(*n)).into()));
+                    line
+                }
+                (n, false) => plain(format!("{} stopped", runs(*n))),
             },
             words: match kept {
                 true => vec![resume(format!("Resume {left}"))],
@@ -498,28 +568,71 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
             bar: held(share),
             ..Deck::default()
         },
+        Phase::LetGo { runs: n } => Deck {
+            title: format!("{} let go", runs(*n)).into(),
+            quiet: true,
+            words: vec![word(Act::KeepHeld, "Undo")],
+            ..Deck::default()
+        },
         Phase::Paused {
             at,
             left,
+            added: new,
+            agent,
             disk,
             share,
         } => Deck {
             mark: disk.is_some().then_some(Mark::Warn),
             title: match disk {
                 Some(_) => "Paused, disk low".into(),
+                None if *left == 0 => "Paused".into(),
                 None => format!("Paused at {at}").into(),
             },
-            line: plain(match disk {
-                Some(free) => format!("{free} free · {left} left"),
-                None => format!("{} left", runs(*left)),
-            }),
+            brief: match disk {
+                Some(_) => Some("Disk low".into()),
+                None if *left == 0 => None,
+                None => Some(format!("At {at}").into()),
+            },
+            line: match (disk, new) {
+                (Some(free), _) if *left == 0 => plain(format!("{free} free")),
+                (Some(free), _) => plain(format!("{free} free · {left} left")),
+                (None, Some(n)) => added(*n),
+                (None, None) if *left == 0 => plain("New runs wait".to_owned()),
+                (None, None) if *agent => plain(format!("By an agent · {} left", runs(*left))),
+                (None, None) => plain(format!("{} left", runs(*left))),
+            },
             line_act: disk.is_some().then_some(Act::OpenOutputFolder),
             words: vec![resume("Resume".to_owned())],
-            glyphs: vec![Glyph::Stop],
-            bar: held(share),
+            glyphs: match left {
+                0 => Vec::new(),
+                _ => vec![Glyph::Stop],
+            },
+            bar: held(share).filter(|_| *left > 0),
             ..Deck::default()
         },
-        Phase::Finished { runs: n, took } => Deck {
+        Phase::Finished {
+            runs: n,
+            nothing: Some(why),
+            ..
+        } => {
+            let (line, seed) = match why {
+                Nothing::Known { seed } => ("Same settings as before", seed),
+                Nothing::Repeats { seed } => ("Every run would be the same", seed),
+            };
+            Deck {
+                mark: Some(Mark::Warn),
+                title: match why {
+                    Nothing::Known { .. } => "Nothing new".into(),
+                    Nothing::Repeats { .. } => format!("Stopped after {}", runs(*n)).into(),
+                },
+                brief: Some("Nothing new".into()),
+                line: plain(line.to_owned()),
+                words: vary(*seed),
+                glyphs: vec![Glyph::Close(Some(Act::Close))],
+                ..Deck::default()
+            }
+        }
+        Phase::Finished { runs: n, took, .. } => Deck {
             mark: Some(Mark::Done),
             title: format!("{} done", runs(*n)).into(),
             time: Some(took.clone()),
@@ -552,7 +665,6 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
                 true => "The engine stopped".into(),
                 false => "No engine is attached".into(),
             },
-            words: vec![word(Act::RestartEngine, "Restart")],
             ..Deck::default()
         },
     })
@@ -625,10 +737,6 @@ mod tests {
         })
     }
 
-    fn all(_: Act) -> bool {
-        true
-    }
-
     fn labels(deck: &Deck) -> Vec<String> {
         deck.words.iter().map(|w| w.label.to_string()).collect()
     }
@@ -637,39 +745,74 @@ mod tests {
     fn stop_of_a_batch_asks_and_counts_the_run_that_goes() {
         let phase = batch(136, 392);
         assert!(stop_asks(&phase) && !stop_asks(&batch(0, 1)));
-        let deck = deck(&phase, true, false, &all).unwrap();
+        let deck = deck(&phase, true, false).unwrap();
         assert_eq!(labels(&deck), ["This run", "All 256 left"]);
         assert_eq!(deck.glyphs, [Glyph::Close(None)]);
         assert_eq!(deck.line, [Piece::Plain("137 of 392".into())]);
     }
 
     #[test]
-    fn a_button_the_app_cannot_serve_is_not_there() {
-        let phase = batch(136, 380);
-        let without = deck(&phase, false, false, &|a| a != Act::Pause).unwrap();
-        assert_eq!(without.glyphs, [Glyph::Stop]);
+    fn what_is_said_of_runs_that_failed_were_added_or_wait() {
         let failed = Phase::Failed {
             failed: 3,
             done: 377,
             why: None,
         };
-        let shown = deck(&failed, false, false, &|a| a != Act::RunFailedAgain).unwrap();
-        assert_eq!(labels(&shown), ["Show"]);
-        assert_eq!(shown.glyphs, [Glyph::Close(Some(Act::Close))]);
-        let shown = deck(&failed, false, false, &all).unwrap();
-        assert_eq!(labels(&shown), ["Show", "Run 3 again"]);
+        assert_eq!(
+            labels(&deck(&failed, false, false).unwrap()),
+            ["Show", "Run 3 again"]
+        );
         let mut live = Live {
             done: 136,
             total: Some(392),
             added: Some(12),
             ..Live::default()
         };
-        let added = deck(&Phase::Live(live.clone()), false, false, &|a| {
-            a != Act::UndoAdd
-        });
-        assert_eq!(added.unwrap().line, [Piece::Bright("12 added".into())]);
+        let added = |phase| {
+            let line = deck(&phase, false, false).unwrap().line;
+            let undo = Piece::Link(Act::UndoAdd, "Undo".into());
+            line == [Piece::Bright("12 added".into()), undo]
+        };
+        assert!(added(Phase::Live(live.clone())));
+        let paused = |left, added| Phase::Paused {
+            at: 137,
+            left,
+            added,
+            agent: false,
+            disk: None,
+            share: Share::Unknown,
+        };
+        assert!(added(paused(256, Some(12))));
+        // Nothing is left, and the queue is still paused: it says so, and there is nothing to stop.
+        let empty = deck(&paused(0, None), false, false).unwrap();
+        assert_eq!(
+            (labels(&empty), empty.glyphs.len()),
+            (vec!["Resume".to_owned()], 0)
+        );
         live.added = None;
         assert_eq!((live.at(), live.rest()), (137, 256));
+        live.pausing = true;
+        let pausing = deck(&Phase::Live(live), false, false).unwrap();
+        assert_eq!(
+            (labels(&pausing), pausing.glyphs),
+            (vec!["Resume".to_owned()], vec![Glyph::Stop])
+        );
+    }
+
+    #[test]
+    fn stop_names_the_runs_of_others_before_it_stops_them() {
+        let live = |others| {
+            Phase::Live(Live {
+                done: 2,
+                total: Some(12),
+                others,
+                ..Live::default()
+            })
+        };
+        let line = |others| deck(&live(others), true, false).unwrap().line;
+        assert_eq!(line(0), [Piece::Plain("3 of 12".into())]);
+        let all = Piece::Link(Act::StopEverything, "Everything, 34 runs".into());
+        assert_eq!(line(24), [all]);
     }
 
     #[test]

@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::act::RunActions;
-use super::state::{Act, Live, Phase, RunState, Share};
+use super::state::{Act, Live, Nothing, Phase, RunState, Share};
 use super::{Hint, RunWidget};
 
 /// Every made-up state by name, in the order of the design's table.
@@ -13,6 +13,7 @@ pub(crate) const SCENES: &[&str] = &[
     "ready",
     "count",
     "same",
+    "room",
     "blocked",
     "python",
     "preparing",
@@ -20,13 +21,19 @@ pub(crate) const SCENES: &[&str] = &[
     "batch",
     "added",
     "stop",
+    "stop-others",
     "stopping",
     "stopped",
+    "let-go",
+    "pausing",
     "paused",
+    "paused-empty",
     "disk",
     "until",
     "until-stop",
     "done",
+    "nothing",
+    "repeats",
     "failed",
     "failed-one",
     "engine",
@@ -39,15 +46,11 @@ pub(crate) const SCENES: &[&str] = &[
     "hint-menu",
 ];
 
-/// Serves every button and remembers what was pressed.
+/// Remembers what was pressed.
 #[derive(Default)]
 pub(super) struct Pressed(pub Rc<RefCell<Vec<Act>>>);
 
 impl RunActions for Pressed {
-    fn can(&self, _: Act) -> bool {
-        true
-    }
-
     fn act(&self, act: Act, _: &mut Window, _: &mut App) {
         self.0.borrow_mut().push(act);
     }
@@ -70,15 +73,34 @@ fn state(name: &str) -> Option<RunState> {
         "count" => (
             12,
             Phase::Before {
+                runs: 12,
+                seeds: true,
                 about: Some("about 15 min".into()),
+                room: None,
             },
         ),
-        "same" => (12, Phase::Same { runs: 12 }),
+        "room" => (
+            380,
+            Phase::Before {
+                runs: 380,
+                seeds: true,
+                about: None,
+                room: Some(200),
+            },
+        ),
+        "same" => (
+            12,
+            Phase::Same {
+                runs: 12,
+                seed: true,
+            },
+        ),
         "blocked" => (
             1,
             Phase::Blocked {
                 title: "3 models are missing".into(),
                 place: "Anima base and 2 more".into(),
+                show: true,
             },
         ),
         "python" => (
@@ -124,10 +146,11 @@ fn state(name: &str) -> Option<RunState> {
                 ..live(136, Some(392))
             }),
         ),
-        "stop" => (
+        "stop" | "stop-others" => (
             12,
             Phase::Live(Live {
                 share: share(0.35),
+                others: if name == "stop" { 0 } else { 24 },
                 ..live(136, Some(392))
             }),
         ),
@@ -145,7 +168,38 @@ fn state(name: &str) -> Option<RunState> {
                 at: 137,
                 left: 256,
                 held: true,
+                failed: 0,
                 share: share(0.35),
+            },
+        ),
+        "let-go" => (12, Phase::LetGo { runs: 256 }),
+        "pausing" => (
+            380,
+            Phase::Live(Live {
+                pausing: true,
+                ..live(136, Some(380))
+            }),
+        ),
+        "paused-empty" => (
+            1,
+            Phase::Paused {
+                at: 1,
+                left: 0,
+                added: None,
+                agent: false,
+                disk: None,
+                share: Share::Unknown,
+            },
+        ),
+        "nothing" | "repeats" => (
+            12,
+            Phase::Finished {
+                runs: 12,
+                took: "0.1 s".into(),
+                nothing: Some(match name {
+                    "nothing" => Nothing::Known { seed: true },
+                    _ => Nothing::Repeats { seed: true },
+                }),
             },
         ),
         "paused" | "disk" => (
@@ -153,6 +207,8 @@ fn state(name: &str) -> Option<RunState> {
             Phase::Paused {
                 at: 137,
                 left: 255,
+                added: None,
+                agent: false,
                 disk: (name == "disk").then(|| "1.8 GB".into()),
                 share: share(0.35),
             },
@@ -171,6 +227,7 @@ fn state(name: &str) -> Option<RunState> {
             Phase::Finished {
                 runs: 380,
                 took: "8 h 11 min".into(),
+                nothing: None,
             },
         ),
         "failed" => (
@@ -230,7 +287,7 @@ impl RunWidget {
         self.show(self.state.count, window, cx);
         self.changed(cx);
         match name {
-            "stop" | "until-stop" => self.ask_stop(window, cx),
+            "stop" | "stop-others" | "until-stop" => self.ask_stop(window, cx),
             "list" => self.focus_count(window, cx),
             "too-many" => {
                 self.focus_count(window, cx);

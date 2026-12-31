@@ -33,6 +33,8 @@ mod dock_tests;
 #[cfg(test)]
 mod focus_tests;
 #[cfg(test)]
+mod held_tests;
+#[cfg(test)]
 mod layout_tests;
 mod picker;
 pub(crate) mod publish;
@@ -75,6 +77,8 @@ pub struct Shell {
     /// Told by Stop: the Run requests still waiting for the engine are given up.
     pub(crate) stop_requests: tokio::sync::watch::Sender<()>,
     pub(crate) run_epoch: u64,
+    /// Held runs on their way back into the queue: their workflow tab and how many.
+    pub(crate) returning: Option<(Option<u64>, u32)>,
     /// Escape said how to stop the runs that go now.
     pub(crate) escape_told: bool,
     /// The last Run the engine refused: one status-bar line (a click pans to the node).
@@ -292,6 +296,7 @@ impl Shell {
             pending_runs: 0,
             stop_requests: tokio::sync::watch::channel(()).0,
             run_epoch: 0,
+            returning: None,
             escape_told: false,
             blocked: None,
             interface: None,
@@ -989,6 +994,7 @@ impl Render for Shell {
                 }),
             )
             .on_action(cx.listener(|this, _: &actions::RunGraph, w, cx| this.press_run(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::RunOnce, _, cx| this.run_once(cx)))
             .on_action(
                 cx.listener(|this, _: &actions::RunToSelected, _, cx| this.run_to_selected(cx)),
             )

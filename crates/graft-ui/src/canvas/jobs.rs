@@ -116,6 +116,8 @@ fn job_of(event: &RunEvent) -> Option<&JobId> {
 
 /// What the Run button needs to ask the engine for a run of the workflow on screen.
 pub struct RunTicket {
+    /// The workflow tab.
+    pub uid: u64,
     pub source: GraphSource,
     pub title: String,
 }
@@ -162,7 +164,7 @@ impl CanvasView {
         for _ in 0..count {
             self.owners.claims.push_back(Claim { uid, targets: None });
         }
-        Some(RunTicket { source, title })
+        Some(RunTicket { uid, source, title })
     }
 
     /// The workflow on screen.
