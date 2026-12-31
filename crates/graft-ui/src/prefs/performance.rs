@@ -104,6 +104,10 @@ impl PrefsWindow {
     }
 
     fn python_runs(&self, cx: &App) -> bool {
+        #[cfg(test)]
+        if self.python_on {
+            return true;
+        }
         self.engine(cx).is_some_and(|e| e.workers_running())
     }
 

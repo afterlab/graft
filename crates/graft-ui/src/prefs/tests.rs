@@ -449,3 +449,25 @@ fn a_row_says_what_replaces_its_setting() {
     assert!(why["attention"].contains("dev.toml"));
     assert!(!why.contains_key("compile") && !why.contains_key("download-folder"));
 }
+
+/// Every setting that waits for a restart is named, not only the one changed last.
+#[gpui_kit::test]
+fn the_bar_names_all_that_waits_for_a_restart(cx: &mut TestAppContext) {
+    let dir = Dir::new("restart");
+    let mut t = whole(&dir.0, cx);
+    t.show(Page::Performance);
+    let bar = |t: &mut Test| t.view.read_with(t.cx, |p, cx| p.waits_for_restart(cx));
+    t.view.update(t.cx, |p, cx| p.set_worker("attention", "sdpa", cx));
+    t.draw();
+    assert_eq!(bar(&mut t), None, "no Python runs: the next one reads it");
+    t.view.update(t.cx, |p, cx| {
+        p.python_on = true;
+        p.set_worker("compile", "full", cx);
+    });
+    t.draw();
+    assert_eq!(bar(&mut t).as_deref(), Some("Attention and Compile models"));
+    assert!(t.cx.debug_bounds("prefs-restart").is_some());
+    // The bar stays on the other pages.
+    t.show(Page::General);
+    assert!(t.cx.debug_bounds("prefs-restart").is_some());
+}

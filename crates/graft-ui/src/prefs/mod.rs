@@ -170,6 +170,9 @@ pub struct PrefsWindow {
     perf: performance::Performance,
     /// Why Python was not restarted.
     restart_said: Option<String>,
+    /// A test's Python that runs.
+    #[cfg(test)]
+    python_on: bool,
     limits: StorageLimits,
     storage: Option<StorageState>,
     /// The client the Agents page shows the configuration of, and whether it was just copied.
@@ -249,6 +252,8 @@ impl PrefsWindow {
             media_found: None,
             perf: performance::Performance::of(config.as_ref()),
             restart_said: None,
+            #[cfg(test)]
+            python_on: false,
             storage: None,
             agent_client: agents::Client::default(),
             copied: false,
