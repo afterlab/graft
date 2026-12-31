@@ -164,6 +164,21 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
                 remember: false,
             }
         }
+        ApprovalKind::TrashModels { title, bytes } => Asked {
+            glyph: Icon::Trash,
+            title: format!("Move {title} to the trash?"),
+            facts: vec![("Size", graft_types::fs_util::size_label(*bytes))],
+            note: Some(
+                "Workflows that use them do not run until you restore them in the Model library."
+                    .into(),
+            ),
+            page: None,
+            yes: "Move to trash",
+            no: "Not now",
+            allowed: format!("{title} went to the trash"),
+            refused: "The models stay".into(),
+            remember: false,
+        },
         ApprovalKind::AssetChange {
             action,
             name,

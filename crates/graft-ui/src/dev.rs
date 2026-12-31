@@ -126,7 +126,18 @@ impl AtLaunch {
                 theme::px_size(tk::Size::PanelMinWidth),
                 theme::px_space(tk::Space::Xxl),
             );
-            shell.show_model_picker(&kind, Vec::new(), folder, None, at, None, window, cx);
+            // "checkpoint@sdxl": for an input that takes one family.
+            let (kind, arch) = match kind.split_once('@') {
+                Some((kind, arch)) => (kind.to_owned(), vec![arch.to_owned()]),
+                None => (kind, Vec::new()),
+            };
+            let want = crate::models::picker::Want {
+                kind,
+                archs: arch,
+                current: None,
+                folder,
+            };
+            shell.show_model_picker(want, at, None, window, cx);
         }
     }
 }

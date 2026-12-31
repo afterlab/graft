@@ -172,6 +172,7 @@ impl AssetsView {
                 return;
             }
             match data {
+                Ok(None) => this.page_is_gone(cx),
                 Ok(data) => this.data = data,
                 Err(e) => after::failed(words::failure(&e), cx),
             }

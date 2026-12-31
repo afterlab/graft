@@ -15,6 +15,7 @@ pub mod download;
 pub mod events;
 pub mod gitsrc;
 pub mod hub;
+pub mod installed;
 pub mod library_art;
 pub mod local;
 pub mod marks;
@@ -32,6 +33,7 @@ pub mod remembered;
 pub mod save_folders;
 pub mod sources;
 pub mod templates;
+pub mod trash_bin;
 mod util;
 pub mod variables;
 
@@ -49,6 +51,7 @@ pub use credentials::CredentialStore;
 pub use events::*;
 /// What `EngineApi::asset_report` says.
 pub use graft_graph::AssetReport;
+pub use installed::*;
 pub use local::*;
 pub use marks::OutputMarks;
 pub use models::*;
@@ -72,7 +75,7 @@ pub use graft_engine::{
 pub use graft_graph as graph;
 pub use graft_protocol::{ErrorInfo, ErrorKind, FreeMode, Residency, Tier};
 pub use graft_registry::{
-    ASSISTANT_FOLDERS, LanguageModel, ModelEntry, ModelQuery, NodeQuery, NodeSummary,
+    ASSISTANT_FOLDERS, HashState, LanguageModel, ModelEntry, ModelQuery, NodeQuery, NodeSummary,
     language_model,
 };
 pub use graft_types as types;

@@ -127,6 +127,15 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
                 "Rename",
             )
         }
+        ApprovalKind::TrashModels { title, bytes } => {
+            lines.push(("Models", title.clone()));
+            lines.push(("Size", graft_types::fs_util::size_label(*bytes)));
+            (
+                "Move models to the trash",
+                "Workflows that use them do not run until you restore them in the Model library.",
+                "Move to trash",
+            )
+        }
         ApprovalKind::AssetChange {
             action,
             name,

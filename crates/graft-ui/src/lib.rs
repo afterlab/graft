@@ -248,9 +248,10 @@ pub fn run_with(launch: Launch) {
             // The 3D viewer's display mode and toggles, as last chosen.
             media::mesh::look::init(&data_dir);
             let events = match &engine {
-                // A demo feed stands in for the engine's own events.
-                Some(_) if events.is_some() => events,
-                Some(e) => Some(e.subscribe()),
+                Some(e) => match events {
+                    None => Some(e.subscribe()),
+                    Some(feed) => Some(dev_feed(e.subscribe(), feed)),
+                },
                 None => events,
             };
             let (width, height) =
@@ -283,7 +284,8 @@ pub fn run_with(launch: Launch) {
                     shell.graph_do(cx, |c, _| c.hold_notices());
                     shell.graph_do(cx, |c, cx| c.adopt_open_documents(cx));
                     let restored = shell.restore_tabs(cx);
-                    if start_screen && restored == 0 {
+                    let page = shell.restore_pages(window, cx);
+                    if start_screen && restored == 0 && !page {
                         shell.show_start_first(window, cx);
                     }
                     #[cfg(feature = "dev")]
@@ -304,4 +306,23 @@ pub fn run_with(launch: Launch) {
             })
             .detach_and_log_err(cx);
         });
+}
+
+/// The events of the engine and those of a dev feed, as one stream.
+fn dev_feed(
+    engine: async_channel::Receiver<graft_core::EngineEvent>,
+    feed: async_channel::Receiver<graft_core::EngineEvent>,
+) -> async_channel::Receiver<graft_core::EngineEvent> {
+    let (tx, both) = async_channel::unbounded();
+    for from in [engine, feed] {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            while let Ok(event) = from.recv_blocking() {
+                if tx.send_blocking(event).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    both
 }

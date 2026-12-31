@@ -230,6 +230,18 @@ impl EngineApi for LocalEngine {
         self.list_cards().await
     }
 
+    async fn installed_models(&self) -> Result<crate::InstalledModels> {
+        self.installed().await
+    }
+
+    async fn trash_models(&self, req: crate::TrashModels) -> Result<crate::TrashReport> {
+        LocalEngine::trash_models(self, req).await
+    }
+
+    async fn restore_models(&self, id: String) -> Result<crate::TrashedModels> {
+        LocalEngine::restore_models(self, id).await
+    }
+
     async fn download_models(
         &self,
         req: crate::ModelDownloadRequest,

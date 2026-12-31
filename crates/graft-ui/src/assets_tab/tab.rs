@@ -17,7 +17,7 @@ use std::time::Instant;
 use std::{cell::Cell, path::PathBuf};
 
 use super::page::PageData;
-use super::shelf::{Place, SORTS, Ticks, jump};
+use super::shelf::{Kept, Place, SORTS, Ticks, jump};
 use super::{after, card, dialog, draft, export, files, import, samples, thumbs, words};
 use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::gallery::grid::{Grid, Row, columns, rows};
@@ -185,20 +185,45 @@ impl AssetsView {
 
     // ----- what the library has -----
 
+    /// The list on screen; under the page of an asset the one it was opened from.
+    fn list_place(&self) -> Place {
+        let before = self.history.iter().rev().map(|l| &l.place);
+        let mut all = std::iter::once(&self.place).chain(before);
+        all.find(|p| !p.is_page()).cloned().unwrap_or(Place::All)
+    }
+
+    /// Where the next session opens the tab.
+    pub(crate) fn kept(&self) -> Kept {
+        Kept {
+            sort: self.sort,
+            list: self.list_place(),
+            page: match &self.place {
+                Place::Asset(id, version) => Some((id.clone(), *version)),
+                _ => None,
+            },
+        }
+    }
+
+    /// Goes where the last session left it.
+    pub(crate) fn come_back(&mut self, kept: Kept, window: &mut Window, cx: &mut Context<Self>) {
+        (self.sort, self.place) = (kept.sort, kept.list);
+        self.enter(None, window, cx);
+        if let Some((id, version)) = kept.page {
+            self.go(Place::Asset(id, version), window, cx);
+        }
+    }
+
+    /// The asset of this page is not in the library any more: its list comes back.
+    pub(super) fn page_is_gone(&mut self, cx: &mut Context<Self>) {
+        self.place = self.list_place();
+        self.history.clear();
+        (self.data, self.entered) = (None, true);
+        self.read_list(cx);
+    }
+
     /// The assets of this place as they are now, read in the background; what is on screen stays until then.
     fn read_list(&mut self, cx: &mut Context<Self>) {
-        // Under a page of one asset the list stays the one it was opened from.
-        let of = match &self.place {
-            Place::Asset(..) => self
-                .history
-                .iter()
-                .rev()
-                .map(|l| &l.place)
-                .find(|p| !p.is_page())
-                .cloned()
-                .unwrap_or(Place::All),
-            place => place.clone(),
-        };
+        let of = self.list_place();
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             self.failed = Some("Assets need Graft's own engine.".into());
             return;

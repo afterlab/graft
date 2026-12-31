@@ -11,8 +11,9 @@ use crate::actions;
 use crate::assistant::AssistantPanel;
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
 use crate::canvas::{CanvasEvent, CanvasOptions, CanvasView, InputTarget};
+use crate::icons::Icon;
 use crate::logs::LogPanel;
-use crate::models::{ModelsEvent, ModelsPanel};
+use crate::models::ModelsPanel;
 use crate::runs::QueuePanel;
 use crate::viewer::{OutputsPanel, ViewerEvent};
 use crate::workflows::{TemplatesPanel, WorkflowsPanel};
@@ -104,6 +105,19 @@ impl PanelKind {
         }
     }
 
+    pub fn icon(self) -> Icon {
+        match self {
+            PanelKind::Workflows => Icon::Tree,
+            PanelKind::Templates => Icon::Star,
+            PanelKind::Queue => Icon::Stack,
+            PanelKind::Log => Icon::Terminal,
+            PanelKind::Outputs => Icon::Image,
+            PanelKind::Models => Icon::Cube,
+            PanelKind::Assistant => Icon::Chat,
+            PanelKind::Graph => Icon::Grid,
+        }
+    }
+
     /// The region the first layout (and Reset Layout) puts this panel in; where it is now is the window's
     /// [`Arrangement`](crate::arrangement::Arrangement). The graph is the workspace in the middle.
     pub fn home(self) -> Option<DockPlacement> {
@@ -180,22 +194,6 @@ impl PanelSet {
         })
         .detach();
         let models = cx.new(|cx| ModelsPanel::new(bridge.clone(), cx));
-        let (note_bridge, note_graph) = (bridge.clone(), graph.clone());
-        cx.subscribe(
-            &models,
-            move |models, event: &ModelsEvent, cx| match event {
-                ModelsEvent::AddLoader(request) => {
-                    let via = "the Add loader button";
-                    let said = Self::add_loader(&note_bridge, &note_graph, request, None, via, cx);
-                    models.update(cx, |m, cx| m.say(said, cx));
-                }
-                ModelsEvent::Picked(_)
-                | ModelsEvent::Info(_)
-                | ModelsEvent::Unload(..)
-                | ModelsEvent::Closed => {}
-            },
-        )
-        .detach();
         // Why a download did not begin, wherever it was asked for.
         if let Some(get) = crate::models::downloads::get_view() {
             let canvas = graph.clone();

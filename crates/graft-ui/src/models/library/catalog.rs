@@ -4,16 +4,19 @@
 use gpui_kit::SharedString;
 use graft_core::library_art::{ArtKind, CardArt};
 use graft_core::{
-    CardModel, CardVersionInfo, DeclaredModelInfo, EngineApi as _, Fit, LocalEngine, ModelCardInfo,
+    CardModel, CardVersionInfo, DeclaredModelInfo, EngineApi as _, Fit, InstalledModels,
+    LocalEngine, ModelCardInfo, Preparation,
 };
-use graft_types::LicenseTerms;
+use graft_types::{LicenseTerms, PluginName};
 use std::{
     collections::{BTreeMap, HashMap},
+    path::PathBuf,
     sync::{Arc, OnceLock},
 };
 
 use crate::gallery::grid::{Row, rows};
 use crate::icons::Icon;
+use crate::models::LoaderRequest;
 
 /// A section: its id in the packs, its name in the list, its heading on Discover, and other words people look for.
 pub struct Section {
@@ -226,6 +229,10 @@ pub struct Catalog {
     pub models: Vec<DeclaredModelInfo>,
     /// The workflows of each card, name and title, its own first.
     pub workflows: HashMap<SharedString, Vec<(String, String)>>,
+    /// The node that takes a file, with the file in it, for each file that some node loads.
+    pub loads: HashMap<PathBuf, Arc<LoaderRequest>>,
+    /// The samplers and the schedulers of the Sampler node.
+    pub samplers: [Vec<String>; 2],
 }
 
 #[cfg(feature = "dev")]
@@ -237,8 +244,8 @@ pub(crate) fn pretend_card(name: String, bytes: u64) {
     CARD.set((name, bytes)).ok();
 }
 
-/// Off the window's thread: it reads every template.
-pub async fn read(engine: Arc<LocalEngine>) -> Result<Catalog, String> {
+/// The library, and what is on this PC. Off the window's thread: it reads every template and the workflows that changed.
+pub async fn read(engine: Arc<LocalEngine>) -> Result<(Catalog, InstalledModels), String> {
     #[cfg(feature = "dev")]
     if let Some(card) = CARD.get() {
         // The driver is asked once, before the first list.
@@ -255,10 +262,30 @@ pub async fn read(engine: Arc<LocalEngine>) -> Result<Catalog, String> {
         let workflows = workflows.map(|((plugin, id), list)| (format!("{plugin}/{id}"), list));
         let device = engine.models().room().card;
         let workflows = workflows.map(|(key, list)| (key.into(), list)).collect();
-        (engine.declared_models(), device, workflows)
+        let installed = engine.installed_of(&cards);
+        let mut catalog = Catalog::new(cards, engine.declared_models(), device, workflows);
+        let specs = engine.registry();
+        let files = engine.models().list(&Default::default()).into_iter();
+        let loads = files.filter_map(|e| {
+            let request = LoaderRequest::for_entry(&e, &*specs)?;
+            Some((e.path, Arc::new(request)))
+        });
+        catalog.loads = loads.collect();
+        let sampler = specs
+            .versions(&PluginName::new("graft.core"), "Sampler")
+            .pop();
+        let of = |name: &str| {
+            let port = sampler
+                .as_ref()?
+                .inputs
+                .iter()
+                .find(|p| p.name.as_str() == name)?;
+            Some(port.constraints.choices.clone())
+        };
+        catalog.samplers = ["sampler", "scheduler"].map(|n| of(n).unwrap_or_default());
+        (catalog, installed)
     });
-    let (models, device, workflows) = rest.await.map_err(|e| e.to_string())?;
-    Ok(Catalog::new(cards, models, device, workflows))
+    rest.await.map_err(|e| e.to_string())
 }
 
 impl Catalog {
@@ -279,7 +306,23 @@ impl Catalog {
             device,
             models,
             workflows,
+            loads: HashMap::new(),
+            samplers: Default::default(),
         }
+    }
+
+    /// A download under the name of its model, who made it, and what opens after it.
+    pub fn known(&self, p: &Preparation) -> (Preparation, Option<String>, Option<SharedString>) {
+        let entry = p.card.as_deref().and_then(|key| self.get(key));
+        let mut shown = p.clone();
+        let mut then = None;
+        if let Some(e) = entry
+            && !p.is_download()
+        {
+            shown.title = e.info.title.clone();
+            then = Some(format!("Then opens “{}”", p.title).into());
+        }
+        (shown, entry.map(|e| e.info.maker.clone()), then)
     }
 
     pub fn get(&self, key: &str) -> Option<&Arc<Entry>> {
@@ -318,10 +361,6 @@ impl Catalog {
         let mut all: Vec<&Arc<Entry>> = self.of(section).collect();
         all.sort_by_key(|e| (e.art.is_none_or(|a| a.kind == ArtKind::Drawn), !e.info.pick));
         all
-    }
-
-    pub fn installed(&self) -> Vec<&Arc<Entry>> {
-        self.cards.iter().filter(|e| e.info.installed).collect()
     }
 
     /// The cards all words are found on, by name first. A word is found inside another ("scale" in "upscale").
@@ -436,6 +475,8 @@ pub enum Line {
     Link,
     /// Parts that fit the search.
     Parts,
+    /// What stands between the lines of Installed.
+    Shelf(super::installed::Between),
 }
 
 /// Discover: the first choices, then a row of each section.

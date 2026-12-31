@@ -97,12 +97,10 @@ impl LogPanel {
                     .collect();
                 popup::open(items, e.position(), window, cx);
             });
-        rows::search(&search)
-            .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::S))
-            .child(levels)
-            .child(source)
+        rows::search_with(
+            &search,
+            [levels.into_any_element(), source.into_any_element()],
+        )
     }
 
     fn render_line(&self, ix: usize, cx: &Context<Self>) -> Stateful<Div> {

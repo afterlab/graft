@@ -311,6 +311,14 @@ pub trait EngineApi: Send + Sync {
     /// The model library: a card for each model a person may look for, with its versions, what fits this machine, the parts
     /// its workflow needs, what is installed and its licence in plain words.
     async fn list_model_cards(&self) -> Result<Vec<crate::ModelCardInfo>>;
+    /// The models on this PC (contract: core-api.md §8c): size, last use, the workflows that name them, copies with the
+    /// same content, and what can be brought back from the trash.
+    async fn installed_models(&self) -> Result<crate::InstalledModels>;
+    /// Moves model files to the system's trash. Files of folders Graft only reads, or shares with ComfyUI, stay; a
+    /// request that is not the app's own asks the user first.
+    async fn trash_models(&self, req: crate::TrashModels) -> Result<crate::TrashReport>;
+    /// Brings back what one `trash_models` moved, by the id of its `TrashedModels`.
+    async fn restore_models(&self, id: String) -> Result<crate::TrashedModels>;
     /// Downloads declared models after the user's consent (size, source and licence shown first);
     /// waits until they are installed. Progress streams as `EngineEvent::ModelDownload`.
     async fn download_models(

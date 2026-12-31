@@ -231,6 +231,22 @@ pub fn state(models: &ModelRegistry, m: &ModelRef) -> Option<NeedState> {
     }
 }
 
+/// The names of the installed files `doc` runs with: those it names, and those that fit a slot with none chosen yet.
+pub fn present(doc: &GraphDoc, models: &ModelRegistry) -> Vec<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for slot in models.fill_with_offers(&mut doc.clone(), &models.list(&ModelQuery::default())) {
+        if let Fill::Installed(m) = slot.fill {
+            out.insert(m.name);
+        }
+    }
+    each_ref(&mut doc.clone(), &mut |_, m| {
+        if !is_open(&m) && state(models, &m).is_none() {
+            out.insert(m.name);
+        }
+    });
+    out.into_iter().collect()
+}
+
 /// The models `doc` names that are not installed (one row per file: by hash, else by kind, architecture, name and
 /// the model on offer), and the slots with no file chosen yet ([`is_open`]) that no installed file fits.
 pub fn needs(doc: &GraphDoc, models: &ModelRegistry) -> Vec<Need> {

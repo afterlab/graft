@@ -27,7 +27,7 @@ use std::{
 use crate::actions;
 use crate::arrangement::PanelMove;
 use crate::chrome::icon_button;
-use crate::icons::Icon;
+use crate::icons::{Icon, icon};
 use crate::layout_store::LAYOUT_VERSION;
 use crate::panels::{PanelKind, PanelSet};
 use crate::popup::{self, Item};
@@ -137,6 +137,25 @@ pub struct HeaderKeys {
     cursor: RefCell<HashMap<DockPlacement, PanelKind>>,
     /// Where each header was drawn, for the menu the keyboard opens.
     places: RefCell<HashMap<DockPlacement, Bounds<Pixels>>>,
+    /// The room each header had for its tabs.
+    rooms: RefCell<HashMap<DockPlacement, Pixels>>,
+}
+
+/// Which tabs show their names in `room`, the others their icons: all of them, else the shown one, else none. No name
+/// is ever cut.
+fn named(names: &[f32], active: Option<usize>, icon: f32, gap: f32, room: f32) -> Vec<bool> {
+    let fits = |on: &dyn Fn(usize) -> bool| {
+        let width = |(ix, name): (usize, &f32)| if on(ix) { *name } else { icon };
+        let gaps = gap * names.len() as f32;
+        names.iter().enumerate().map(width).sum::<f32>() + gaps <= room
+    };
+    let all = |_: usize| true;
+    let shown = |ix: usize| Some(ix) == active;
+    match (fits(&all), fits(&shown)) {
+        (true, _) => vec![true; names.len()],
+        (_, true) => (0..names.len()).map(shown).collect(),
+        _ => vec![false; names.len()],
+    }
 }
 
 /// The place under a dragged panel tab: a tab (it goes before it), the room after a header's tabs, or a region's
@@ -425,8 +444,13 @@ fn within_limits(
             .unwrap_or(Pixels::ZERO)
     };
     let bounds = area.bounds();
-    let min = px(tk::dock::SIDEBAR_MIN);
-    let room = |other| (bounds.size.width - open(other) - px(tk::dock::WORKSPACE_MIN)).max(min);
+    let min = theme::scaled(tk::dock::SIDEBAR_MIN);
+    let width = f32::from(bounds.size.width) / theme::ui_scale();
+    let room = |other| {
+        let other = open(other);
+        let count = if other > Pixels::ZERO { 2 } else { 1 };
+        (theme::scaled(crate::arrangement::room(width, count)) - other).max(min)
+    };
     match placement {
         DockPlacement::Left => {
             let most = bounds.left() + room(DockPlacement::Right);
@@ -435,6 +459,10 @@ fn within_limits(
         DockPlacement::Right => {
             let most = bounds.right() - room(DockPlacement::Left);
             at.x = at.x.min(bounds.right() - min).max(most);
+        }
+        DockPlacement::Bottom => {
+            let workspace = bounds.size.height * tk::dock::WORKSPACE_SHARE;
+            at.y = at.y.max(bounds.top() + workspace);
         }
         _ => {}
     }
@@ -477,7 +505,7 @@ impl RegionFrame {
         placement: DockPlacement,
         group: &TabGroupContext,
         actions: Vec<AnyElement>,
-        window: &Window,
+        window: &mut Window,
         cx: &App,
     ) -> Stateful<Div> {
         let kinds = kinds(group, cx);
@@ -488,7 +516,21 @@ impl RegionFrame {
             cursor.filter(|k| kinds.contains(k)).or(active)
         });
         let alone = kinds.len() == 1;
-        let tabs = kinds.iter().map(|kind| Tab {
+        let widths: Vec<f32> = (kinds.iter())
+            .map(|k| crate::canvas::measure(window, k.title(), tk::TypeRole::Ui).ceil())
+            .collect();
+        let at = kinds.iter().position(|k| Some(*k) == active);
+        let (small, gap) = (tk::size(tk::Size::Icon), tk::space(tk::Space::L));
+        let named = move |room: Pixels| {
+            let room = f32::from(room) / theme::ui_scale();
+            named(&widths, at, small, gap, room)
+        };
+        // The room is known once the header was laid out; the first time there is enough.
+        let room = self.keys.rooms.borrow().get(&placement).copied();
+        let names_shown = named(room.unwrap_or(Pixels::MAX));
+        let (rooms, drawn) = (self.keys.clone(), names_shown.clone());
+        let tabs = kinds.iter().zip(names_shown).map(|(kind, named)| Tab {
+            named,
             kind: *kind,
             region: placement,
             active: Some(*kind) == active,
@@ -509,9 +551,18 @@ impl RegionFrame {
             .flex()
             .items_center()
             .overflow_hidden()
-            .gap(theme::px_space(tk::Space::L))
+            .gap(theme::px_space(match drawn.contains(&true) {
+                true => tk::Space::L,
+                false => tk::Space::S,
+            }))
             .children(tabs.map(|tab| self.panel_tab(tab, &kinds)))
-            .child(self.end_place(placement));
+            .child(self.end_place(placement))
+            .on_prepaint(move |b, window, _| {
+                rooms.rooms.borrow_mut().insert(placement, b.size.width);
+                if named(b.size.width) != drawn {
+                    window.on_next_frame(|window, _| window.refresh());
+                }
+            });
         let close = hint(
             &format!("Close {}", region_name(placement)),
             toggle_action(placement).as_ref(),
@@ -580,6 +631,7 @@ impl RegionFrame {
             region,
             active,
             alone,
+            named,
             ring,
         } = tab;
         let ink = if active || alone {
@@ -630,7 +682,14 @@ impl RegionFrame {
                 let to = PanelMove::To(region, Some(kind));
                 move_panel(&shell, &keys, drag.0, to, false, window, cx);
             })
-            .child(kind.title())
+            .map(|d| match named {
+                true => d.child(kind.title()),
+                false => {
+                    let hint = hint(kind.title(), kind.show_action().as_ref());
+                    d.child(icon(kind.icon(), tk::Size::Icon, ink))
+                        .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+                }
+            })
             .when(self.keys.lands(Landing::Tab(kind)), |d| {
                 d.child(landing(first))
             })
@@ -690,6 +749,8 @@ struct Tab {
     region: DockPlacement,
     active: bool,
     alone: bool,
+    /// Its name stands on it, else its icon.
+    named: bool,
     /// The keyboard's ring is on it.
     ring: bool,
 }
@@ -860,5 +921,20 @@ impl TabGroupRenderer for RegionFrame {
                 None => div().absolute().size_full().child(panel).into_any_element(),
             })
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::named;
+
+    #[test]
+    fn tabs_show_whole_names_or_icons() {
+        let names = [50.0, 48.0, 60.0];
+        let at = |room| named(&names, Some(2), 16.0, 16.0, room);
+        assert_eq!(at(206.0), [true; 3]);
+        assert_eq!(at(205.0), [false, false, true]);
+        assert_eq!(at(140.0), [false, false, true]);
+        assert_eq!(at(139.0), [false; 3]);
     }
 }

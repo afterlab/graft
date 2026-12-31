@@ -637,3 +637,61 @@ fn five_thousand_assets_are_not_drawn_at_once(cx: &mut TestAppContext) {
         "a frame of a film draws the film only"
     );
 }
+
+/// The tab is there again in the next session: its list, its sorting and the page that was open; a page of an asset that is
+/// gone meanwhile gives its list.
+#[gpui_kit::test]
+fn the_tab_comes_back_where_it_was(cx: &mut TestAppContext) {
+    let dir = Dir::new("asset-again");
+    let mut lib = Lib::start(&dir, &["tom", "mira"], cx);
+    let id = lib.named("mira").id;
+    let again = |lib: &mut Lib| {
+        lib.shell.update_in(lib.cx, |s, window, cx| {
+            s.write_tabs(cx);
+            s.pages = Default::default();
+            s.restore_tabs(cx);
+            assert!(s.restore_pages(window, cx), "it was on screen");
+        });
+        lib.view = (lib.shell.read_with(lib.cx, |s, _| s.assets())).expect("the tab");
+    };
+    lib.shell.update(lib.cx, |s, cx| s.restore_tabs(cx));
+    lib.view.update_in(lib.cx, |v, window, cx| {
+        let list = Place::Kind(AssetKind::Text);
+        let (sort, page) = (graft_types::AssetSort::Name, Some((id.clone(), Some(1))));
+        v.come_back(crate::assets_tab::Kept { sort, list, page }, window, cx)
+    });
+    let kept = lib.view.read_with(lib.cx, |v, _| v.kept());
+    again(&mut lib);
+    assert_eq!(lib.view.read_with(lib.cx, |v, _| v.kept()), kept);
+    assert_eq!(lib.place(), Place::Asset(id.clone(), Some(1)));
+    lib.until("its page", |v| v.data.is_some());
+    lib.keys("escape");
+    assert_eq!(lib.place(), Place::Kind(AssetKind::Text));
+    lib.until("the list by name", |v| v.names() == ["mira", "tom"]);
+    // The page of an asset that is not there any more.
+    lib.view.update_in(lib.cx, |v, window, cx| {
+        v.go(
+            Place::Asset(AssetId::new(format!("as_{}", "0".repeat(32))), None),
+            window,
+            cx,
+        )
+    });
+    again(&mut lib);
+    lib.until("the list instead", |v| v.names() == ["mira", "tom"]);
+    assert_eq!(lib.place(), Place::Kind(AssetKind::Text));
+}
+
+/// Assets has a button like the panels beside it: one press opens it, the next leads back.
+#[gpui_kit::test]
+fn the_button_opens_the_tab_and_leads_back(cx: &mut TestAppContext) {
+    let dir = Dir::new("asset-button");
+    let lib = Lib::start(&dir, &["tom"], cx);
+    let shown =
+        |cx: &mut VisualTestContext| lib.shell.read_with(cx, |s, _| s.pages.shown().is_some());
+    for now in [false, true] {
+        let button = lib.cx.debug_bounds("assets-button").expect("the button");
+        lib.cx.simulate_click(button.center(), Default::default());
+        lib.cx.run_until_parked();
+        assert_eq!(shown(lib.cx), now);
+    }
+}

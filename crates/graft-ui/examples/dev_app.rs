@@ -15,7 +15,7 @@
 //! - `--fixture`: open the synthetic 1,200-node / 1,800-wire fixture (as a document with its own
 //!   node manifest, edited through the core session like any graph).
 //! - `--fixture-nodes N`: the same with N nodes (`n_0000` and up).
-//! - `--demo-load KIND:NODE`: with `--no-engine`, NODE runs without end: `running` (a step now and then), `previews` (ten
+//! - `--demo-load KIND:NODE`: NODE runs without end: `running` (a step now and then), `previews` (ten
 //!   steps and five 512 px previews a second) or `flood` (a thousand steps and two thousand log lines a second, with
 //!   twenty previews), to read frame times under load.
 //! - `--graph FILE`: open a graph document (`.graft`).
@@ -726,11 +726,7 @@ fn main() {
         .then(demo_feed)
         .or_else(|| (no_engine && has_flag("--demo-run")).then(demo_run_feed))
         .or_else(|| arg_value("--demo-script").map(|p| demo_script_feed(PathBuf::from(p))));
-    let events = events.or_else(|| {
-        arg_value("--demo-load")
-            .filter(|_| no_engine)
-            .map(|spec| demo_load_feed(&spec))
-    });
+    let events = events.or_else(|| arg_value("--demo-load").map(|spec| demo_load_feed(&spec)));
     graft_ui::run_with(graft_ui::Launch {
         engine,
         open: all_values("--open")
