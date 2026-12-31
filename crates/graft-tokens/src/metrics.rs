@@ -612,6 +612,13 @@ pub mod window {
     pub const MIN_HEIGHT: f32 = 600.0;
 }
 
+/// Dialogs: how wide a question, a form and a list are. A smaller window makes them narrower.
+pub mod dialog {
+    pub const SMALL: f32 = 440.0;
+    pub const MEDIUM: f32 = 560.0;
+    pub const LARGE: f32 = 760.0;
+}
+
 /// The Preferences window.
 pub mod prefs {
     pub const WIDTH: f32 = 1000.0;

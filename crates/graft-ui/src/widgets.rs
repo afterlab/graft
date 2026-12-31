@@ -1,6 +1,7 @@
 //! Small widgets the panels share on top of the viewer's buttons: chips, a progress bar, a
 //! section title, the modal frame and a key/value row. Everything reads the design tokens.
 
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
 
@@ -72,6 +73,103 @@ pub fn key_value(label: impl Into<SharedString>, value: impl Into<SharedString>)
                 .type_role(tk::TypeRole::Value)
                 .text_color(theme::color(tk::ColorRole::Foreground))
                 .child(value.into()),
+        )
+}
+
+/// What a button is for, which is how it looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ButtonKind {
+    /// The one thing a dialog or a page is for.
+    Primary,
+    Secondary,
+    /// Takes something away for good.
+    Danger,
+}
+
+/// A button with a frame: the buttons of dialogs and settings. Tab reaches it, Enter and Space press it.
+pub fn button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    kind: ButtonKind,
+    enabled: bool,
+) -> Stateful<Div> {
+    use tk::ColorRole as C;
+    let (fill, line, ink) = match kind {
+        _ if !enabled => (C::Surface, C::Border, C::Faint),
+        ButtonKind::Primary => (C::Accent, C::Accent, C::OnAccent),
+        ButtonKind::Secondary => (C::Field, C::BorderHover, C::Foreground),
+        ButtonKind::Danger => (C::SurfaceRaised, C::Error, C::Error),
+    };
+    let resting = tk::color(fill);
+    let (id, label): (ElementId, SharedString) = (id.into(), label.into());
+    let selector = id.clone();
+    div()
+        .id(id)
+        .debug_selector(move || selector.to_string())
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .h(theme::px_size(tk::Size::Control))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .px(theme::px_space(tk::Space::M))
+        .rounded(theme::px_radius(tk::Radius::Medium))
+        .border_1()
+        .border_color(theme::color(line))
+        .bg(theme::color(fill))
+        .text_color(theme::color(ink))
+        .type_role(tk::TypeRole::Ui)
+        .whitespace_nowrap()
+        .child(label)
+        .when(enabled, |b| {
+            b.tab_index(0)
+                .cursor_pointer()
+                .hover(move |s| s.bg(theme::hsla(tk::hover_of(resting))))
+                .active(move |s| s.bg(theme::hsla(tk::pressed_of(resting))))
+                // On the accent fill an accent line would not show.
+                .focus_visible(move |s| {
+                    s.border_color(theme::color(match kind {
+                        ButtonKind::Primary => C::Foreground,
+                        _ => C::AccentHover,
+                    }))
+                })
+        })
+}
+
+/// The switch of a setting, called `name` by a screen reader. Tab reaches it, Space and Enter turn it.
+pub fn switch(id: impl Into<ElementId>, name: impl Into<SharedString>, on: bool) -> base::Switch {
+    let (track, knob) = if on {
+        (tk::ColorRole::Accent, tk::ColorRole::OnAccent)
+    } else {
+        (tk::ColorRole::Field, tk::ColorRole::Muted)
+    };
+    let inset =
+        (theme::px_size(tk::Size::ToggleTrackHeight) - theme::px_size(tk::Size::ToggleKnob)) / 2.0;
+    base::Switch::new(id)
+        .checked(on)
+        .accessibility_label(name)
+        .w(theme::px_size(tk::Size::ToggleTrackWidth))
+        .h(theme::px_size(tk::Size::ToggleTrackHeight))
+        .px(inset)
+        .flex()
+        .items_center()
+        .when(on, |d| d.justify_end())
+        .cursor_pointer()
+        .rounded(theme::px_radius(tk::Radius::Full))
+        .border_1()
+        .border_color(theme::color(if on {
+            track
+        } else {
+            tk::ColorRole::BorderHover
+        }))
+        .bg(theme::color(track))
+        .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Foreground)))
+        .child(
+            div()
+                .size(theme::px_size(tk::Size::ToggleKnob))
+                .rounded(theme::px_radius(tk::Radius::Full))
+                .bg(theme::color(knob)),
         )
 }
 

@@ -28,6 +28,8 @@ mod chrome;
 pub mod dev;
 #[allow(dead_code)]
 mod diagnostics;
+#[allow(dead_code)]
+mod dialog;
 mod display;
 mod docops;
 mod editor;
