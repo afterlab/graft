@@ -102,7 +102,7 @@ subgraph or on the node outside, also for an input that is a dropdown already.
   "Random" gives the text "Random".
 - Every node that runs the subgraph shows the new list at once. A value that was picked follows its option to a new name.
   When you remove an option that is picked somewhere or is the default, the dialog says where and what the value becomes
-  before you press Apply. One undo takes it all back.
+  before you press Save. One undo takes it all back.
 - A value that is not in the list, for example typed before the list was made, stays and is shown as "… (not an option)"
   until you pick one. A wire into the input can carry any text.
 
