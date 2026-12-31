@@ -5,6 +5,7 @@
 //! - [`dialog`]: Add asset and Edit. [`dialog::add`] with the files of a result is "Save as asset…".
 //! - [`picker`]: [`picker::choose`], a dialog to choose one, and [`picker::items`], the same assets as rows of the shared
 //!   list (the "@" list, "From Assets…").
+//! - [`at_list`]: the "@" list of a prompt and of the chat.
 //! - [`thumbs`]: the small picture of a file of an asset.
 //! - [`after`]: what is said after a change, with its Undo; [`after::delete`] with its question.
 //! - [`import`]: what is in a file of assets, before anything of it is taken.
@@ -13,6 +14,7 @@
 //! [`words`] has every sentence, [`draft`], [`guess`] and [`shelf`] know what the dialog and the tab know, without a window.
 
 pub mod after;
+pub mod at_list;
 mod card;
 pub mod dialog;
 mod draft;

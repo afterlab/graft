@@ -108,6 +108,7 @@ def load_qwen_image(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weigh
 
 @g.node(
     id="TextEncodeQwenImage",
+    references=g.refs.words_only("TextEncodeQwenImageEdit"),
     version="1.0",
     title="Text encode (Qwen-Image)",
     category="conditioning/text-encode",

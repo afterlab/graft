@@ -61,6 +61,7 @@ def _picture(image: g.ImageValue) -> torch.Tensor:
 
 @g.node(
     id="LoxiEditReplaceCharacter",
+    references=g.refs.slots(picture=["reference"]),
     version="1.0",
     title="Loxi-Edit replace character",
     category=CATEGORY,

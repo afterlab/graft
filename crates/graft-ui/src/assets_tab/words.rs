@@ -74,6 +74,62 @@ pub fn files(n: usize) -> String {
     count(n, "file", "files")
 }
 
+/// "Picture", for one file.
+pub fn file_kind(k: FileKind) -> &'static str {
+    match k {
+        FileKind::Picture => "Picture",
+        FileKind::Video => "Video",
+        FileKind::Sound => "Sound",
+        FileKind::Text => "Text",
+        FileKind::Other => "Other file",
+    }
+}
+
+pub fn file_icon(k: FileKind) -> Icon {
+    match k {
+        FileKind::Picture => Icon::Gallery,
+        FileKind::Video => Icon::Play,
+        FileKind::Sound => Icon::Waveform,
+        FileKind::Text => Icon::TextAa,
+        FileKind::Other => Icon::File,
+    }
+}
+
+/// What an asset holds: "3 pictures, voice", "2 pictures, 2 sounds", "31 s" for one sound or film alone.
+pub fn holds(files: &[AssetFile]) -> String {
+    if let [one] = files
+        && let (FileKind::Sound | FileKind::Video, Some(s)) = (one.kind, one.seconds)
+    {
+        return length(s);
+    }
+    kinds_of(files.iter().map(|f| (f.kind, f.label.as_str())))
+}
+
+/// Files by their kind: "3 pictures, voice". One sound among others goes by its label.
+pub fn kinds_of<'a>(files: impl Iterator<Item = (FileKind, &'a str)>) -> String {
+    let files: Vec<(FileKind, &str)> = files.collect();
+    let all = [
+        (FileKind::Picture, "picture", "pictures"),
+        (FileKind::Video, "video", "videos"),
+        (FileKind::Sound, "sound", "sounds"),
+        (FileKind::Text, "text", "texts"),
+        (FileKind::Other, "other file", "other files"),
+    ];
+    let part = |(kind, one, many): (FileKind, &str, &str)| {
+        let mut of = files.iter().filter(|f| f.0 == kind);
+        let label = of.next()?.1;
+        Some(match of.count() + 1 {
+            1 if kind == FileKind::Sound && files.len() > 1 => label.replace('_', " "),
+            n => count(n, one, many),
+        })
+    };
+    let parts: Vec<String> = all.into_iter().filter_map(part).collect();
+    match parts.is_empty() {
+        true => "no files".into(),
+        false => parts.join(", "),
+    }
+}
+
 /// "7.2 s", "31 s", "2:05 min".
 pub fn length(seconds: f64) -> String {
     match seconds {

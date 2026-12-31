@@ -88,6 +88,10 @@ its depth video as control), `examples/wan22-fun-vace-a14b.graft` (a character p
 
 No watermark is applied by any of these upstream pipelines, so Graft adds none.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: VACE takes up to four pictures (several become one batch, padded white to the output size), SCAIL-2 and Animate one character picture. Extra SCAIL-2 references need masks and are wired by hand.
+
 ## Measured for 0.1.0
 
 Fun Control 5B in bf16, umT5-XXL in fp8. What the columns mean: [times and memory](../models.md#times-and-memory).

@@ -253,6 +253,17 @@ pub enum TypeExpr {
     List(Box<TypeExpr>),
 }
 
+impl TypeExpr {
+    /// Whether this type has the variable `var` in it.
+    pub fn names(&self, var: &VarName) -> bool {
+        match self {
+            Self::Concrete(_) => false,
+            Self::ArchVar { var: v, .. } | Self::Var(v) => v == var,
+            Self::List(inner) => inner.names(var),
+        }
+    }
+}
+
 fn is_var(s: &str) -> bool {
     s.chars().next().is_some_and(|c| c.is_ascii_uppercase())
         && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')

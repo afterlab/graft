@@ -125,6 +125,7 @@ def fit_frames(images: g.ImageValue, width: int, height: int, frames: int) -> to
 
 @g.node(
     id="WanFunControl",
+    references=g.refs.slots(picture=["reference_image"]),
     version="1.1",
     title="Wan Fun control",
     category="conditioning/video",

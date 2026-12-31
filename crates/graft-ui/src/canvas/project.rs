@@ -113,6 +113,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                     row.grown = grown;
                     row.advanced = p.advanced;
                     row.linked = linked.contains(&(id.clone(), name.clone()));
+                    row.names = takes_names(&row, node);
                     row.badge = model_badge(&row.widget, json);
                     row.seed_mode = values::seed_mode_of(json);
                     row.changed = !row.linked && widget_changed(row.widget.as_ref(), constant(node, &name), p.default.as_ref());
@@ -214,6 +215,17 @@ fn media_spec(spec: &NodeSpec, inputs: &[InputRow]) -> Option<MediaSpec> {
         }
         _ => None,
     })
+}
+
+/// Whether "@mira" in the text of a row means an asset: a prompt, a text of several lines, and every text of a subgraph's
+/// call, which may go to a prompt inside. A score or the words of a song are none.
+fn takes_names(row: &InputRow, node: &Node) -> bool {
+    let call = matches!(node.ty, NodeTypeRef::Subgraph(_));
+    match row.widget {
+        Some(WidgetKind::Prompt | WidgetKind::Text { multiline: true }) => super::controls::rich::completes(&row.port.name),
+        Some(WidgetKind::Text { .. }) => call,
+        _ => false,
+    }
 }
 
 /// A stored constant that reads differently from the manifest default (no constant: unchanged).

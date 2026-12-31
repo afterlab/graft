@@ -234,6 +234,10 @@ pub const CURVE_GRAB: f32 = 8.0;
 pub const WEIGHT_UP: crate::ColorRole = crate::ColorRole::Accent;
 pub const WEIGHT_DOWN: crate::ColorRole = crate::ColorRole::Muted;
 
+/// The name of an asset in a prompt, and one that something is wrong with (its line is waved too).
+pub const NAME_ROLE: crate::ColorRole = crate::ColorRole::Label(6);
+pub const NAME_PROBLEM_ROLE: crate::ColorRole = crate::ColorRole::Warn;
+
 /// Digits of the largest seed (2^53 - 1 = 9007199254740991): a card with a seed field is never so
 /// narrow that they do not all show.
 pub const SEED_DIGITS: usize = 16;

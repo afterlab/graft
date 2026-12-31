@@ -4,6 +4,7 @@
 
 use gpui_kit::*;
 use graft_tokens::{self as tk, ColorRole, TypeRole};
+use graft_types::asset_names::{KnownNames, find_names};
 use std::ops::Range;
 
 /// What a stretch of a prompt is.
@@ -136,7 +137,7 @@ fn word_at(text: &str, at: usize) -> Range<usize> {
 /// cursor is in by 0.1, and unwraps at 1.0. Returns the byte range to replace, its replacement and the
 /// range to select afterwards (the body, so the next press continues); `None` when there is nothing
 /// to weigh.
-pub fn reweight(text: &str, sel: Range<usize>, up: bool) -> Option<(Range<usize>, String, Range<usize>)> {
+pub fn reweight(text: &str, sel: Range<usize>, up: bool, names: &KnownNames) -> Option<(Range<usize>, String, Range<usize>)> {
     if sel.end > text.len() || !text.is_char_boundary(sel.start) || !text.is_char_boundary(sel.end) {
         return None;
     }
@@ -162,7 +163,9 @@ pub fn reweight(text: &str, sel: Range<usize>, up: bool) -> Option<(Range<usize>
         let shift = p.open;
         return Some((p.open..p.close, replacement, shift + inner.start..shift + inner.end));
     }
-    let range = if sel.is_empty() { word_at(text, sel.start) } else { sel };
+    // "@mira.face" is one word, and the full stop behind it is none of it.
+    let named = || find_names(text, names).into_iter().map(|n| n.range).find(|r| r.start <= sel.start && sel.start <= r.end);
+    let range = if sel.is_empty() { named().unwrap_or_else(|| word_at(text, sel.start)) } else { sel };
     let chosen = &text[range.clone()];
     if chosen.trim().is_empty() {
         return None;
@@ -353,8 +356,32 @@ pub fn mark_color(mark: Mark) -> Hsla {
     }
 }
 
-/// The text with its weight marks as highlights, to draw with `StyledText`.
-pub fn highlights(text: &str) -> Vec<(Range<usize>, HighlightStyle)> {
+/// The names of assets in the text, coloured and with a line under them; those of `wrong` have a problem. `\@mira` and
+/// words that are no name stay as they are.
+pub fn name_highlights(text: &str, names: &KnownNames, wrong: &[SharedString]) -> Vec<(Range<usize>, HighlightStyle)> {
+    let style = |bad: bool| {
+        let ink = crate::theme::color(if bad { tk::canvas::NAME_PROBLEM_ROLE } else { tk::canvas::NAME_ROLE });
+        HighlightStyle {
+            color: Some(ink),
+            font_weight: Some(FontWeight(f32::from(tk::font(TypeRole::UiSmallStrong).weight))),
+            underline: Some(UnderlineStyle { thickness: px(tk::size(tk::Size::Hairline)), color: Some(ink), wavy: bad }),
+            ..HighlightStyle::default()
+        }
+    };
+    let all = find_names(text, names).into_iter().filter(|n| !n.escaped);
+    all.map(|n| (n.range, style(wrong.iter().any(|w| *w == n.name)))).collect()
+}
+
+/// The text with its weights and names as highlights, to draw with `StyledText`.
+pub fn highlights(text: &str, names: &KnownNames, wrong: &[SharedString]) -> Vec<(Range<usize>, HighlightStyle)> {
+    let names = name_highlights(text, names, wrong);
+    if names.is_empty() {
+        return weight_highlights(text);
+    }
+    combine_highlights(weight_highlights(text), names).collect()
+}
+
+fn weight_highlights(text: &str) -> Vec<(Range<usize>, HighlightStyle)> {
     marks(text)
         .into_iter()
         .map(|(range, mark)| {
@@ -412,6 +439,8 @@ pub enum Complete {
     LoraTag,
     /// A plain word that starts a LoRA's name: the same tag and trigger words.
     LoraName,
+    /// `@name` or `@name.file` of an asset.
+    Asset,
 }
 
 /// The completion the text at the cursor asks for: the kind, the byte range a pick replaces and what
@@ -442,6 +471,9 @@ fn starts_with_ci(text: &str, prefix: &str) -> bool {
 pub fn completion_at(text: &str, cursor: usize) -> Option<Completion> {
     if cursor > text.len() || !text.is_char_boundary(cursor) {
         return None;
+    }
+    if let Some(at) = graft_types::asset_names::name_typed(text, cursor) {
+        return Some(Completion { kind: Complete::Asset, replace: at..cursor, query: text[at + 1..cursor].to_owned(), keeps_weight: false });
     }
     let before = &text[..cursor];
     let after = &text[cursor..];
@@ -547,6 +579,7 @@ pub fn insertion(c: &Completion, name: &str, words: &[String], prompt: &str) -> 
     match c.kind {
         Complete::Embedding => format!("embedding:{name}"),
         Complete::Wildcard => format!("__{name}__"),
+        Complete::Asset => name.to_owned(),
         Complete::LoraTag if c.keeps_weight => format!("<lora:{name}"),
         Complete::LoraTag | Complete::LoraName => {
             let have = prompt.to_lowercase();
@@ -615,12 +648,14 @@ pub struct Sources {
     engine: Option<std::sync::Arc<graft_core::LocalEngine>>,
     doc_banks: std::cell::RefCell<Vec<String>>,
     enabled: std::cell::Cell<bool>,
+    /// The names the open document gives to assets.
+    names: std::cell::RefCell<std::rc::Rc<graft_types::asset_names::KnownNames>>,
     lists: std::cell::RefCell<Option<(Complete, std::rc::Rc<Vec<Candidate>>)>>,
 }
 
 impl Sources {
     pub fn new(engine: Option<std::sync::Arc<graft_core::LocalEngine>>) -> Self {
-        Self { engine, doc_banks: Default::default(), enabled: std::cell::Cell::new(true), lists: Default::default() }
+        Self { engine, doc_banks: Default::default(), enabled: std::cell::Cell::new(true), names: Default::default(), lists: Default::default() }
     }
 
     /// The Settings toggle (Preferences > Canvas).
@@ -635,6 +670,12 @@ impl Sources {
     /// The banks the open document carries (its names win over folder files).
     pub fn note_doc(&self, doc: &graft_graph::GraphDoc) {
         *self.doc_banks.borrow_mut() = doc.banks.keys().cloned().collect();
+        *self.names.borrow_mut() = std::rc::Rc::new(graft_graph::assets::known(&doc.assets));
+    }
+
+    /// The names that mean an asset in the open document.
+    pub fn names(&self) -> std::rc::Rc<graft_types::asset_names::KnownNames> {
+        self.names.borrow().clone()
     }
 
     /// Drop the list, so the next completion reads it again.
@@ -656,6 +697,10 @@ impl Sources {
     }
 
     fn read(&self, kind: Complete) -> Vec<Candidate> {
+        // Assets have a list of their own (`assets_tab::at_list`).
+        if kind == Complete::Asset {
+            return Vec::new();
+        }
         let Some(engine) = &self.engine else {
             let banks = if kind == Complete::Wildcard { self.doc_banks.borrow().clone() } else { Vec::new() };
             return banks.into_iter().map(|name| Candidate { name, path: None }).collect();

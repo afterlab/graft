@@ -11,10 +11,12 @@ use graft_registry::sidecar;
 use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 use std::rc::Rc;
 
+use super::text_field::{TextField, WeakField};
 use super::rem::{field, rem_input, rem_line, text_like};
 use super::{RowAct, RowCtx, WidgetState, focused, id};
 use crate::canvas::curve;
 use crate::canvas::model::{Value, WidgetKind};
+use crate::assets_tab::at_list;
 use crate::canvas::{prompt, rows};
 use crate::icons::{Icon, icon_rem};
 use crate::pick_list::{Item, PickList};
@@ -151,13 +153,30 @@ fn paint_more(at: Bounds<Pixels>, window: &mut Window) {
     }
 }
 
-/// A plain text several lines tall: no weights, completions or token count.
+/// What the names of assets do in a field that is written in: they are coloured, and the list opens at an "@" (or at
+/// what else a prompt completes). Returns the list to draw.
+pub(super) fn names_in(row: &RowCtx, field: &TextField, window: &Window, cx: &mut App) -> Option<AnyElement> {
+    let text = field.text(cx);
+    if row.row.names {
+        let marks = prompt::name_highlights(&text, &row.actions.prompt.names(), &[]);
+        field.decorate(marks, cx);
+    }
+    field.is_focused(window, cx).then(|| completion_popup(row, field, &text, cx)).flatten()
+}
+
+/// A plain text several lines tall: no weights and no token count.
 pub(super) fn text_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     let Some(WidgetState::Area(state)) = row.state.clone() else { return div().into_any_element() };
     let text = text_of(row.value);
     let is_focused = focused(&WidgetState::Area(state.clone()), window, cx);
     let frame = area_frame(&text, row.width, is_focused);
-    if is_focused { frame.child(area_input(row, &state, tk::canvas::NODE_LABEL_TYPE)).into_any_element() } else { area_rest(row, frame, "prompt", tk::canvas::NODE_LABEL_TYPE, StyledText::new(text), None) }
+    if is_focused {
+        let list = names_in(row, &TextField::Area(state.clone()), window, cx);
+        return frame.child(area_input(row, &state, tk::canvas::NODE_LABEL_TYPE)).children(list).into_any_element();
+    }
+    let names = row.actions.prompt.names();
+    let marks = if row.row.names { prompt::name_highlights(&text, &names, &[]) } else { Vec::new() };
+    area_rest(row, frame, "prompt", tk::canvas::NODE_LABEL_TYPE, StyledText::new(text).with_highlights(marks), None)
 }
 
 /// The multi-line prompt field: the editable text area while it holds focus, the highlighted text
@@ -166,7 +185,7 @@ fn prompt_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     let Some(WidgetState::Area(state)) = row.state.clone() else { return div().into_any_element() };
     let text = text_of(row.value);
     let is_focused = focused(&WidgetState::Area(state.clone()), window, cx);
-    prompt_body(row, area_frame(&text, row.width, is_focused), state, is_focused, cx)
+    prompt_body(row, area_frame(&text, row.width, is_focused), state, is_focused, window, cx)
 }
 
 /// The same field as tall as the larger editor gives it.
@@ -174,14 +193,14 @@ pub(crate) fn large_prompt(row: &RowCtx, window: &mut Window, cx: &mut App) -> A
     let Some(WidgetState::Area(state)) = row.state.clone() else { return div().into_any_element() };
     let is_focused = focused(&WidgetState::Area(state.clone()), window, cx);
     let frame = area_box(is_focused).flex_1().min_h_0();
-    prompt_body(row, frame, state, is_focused, cx)
+    prompt_body(row, frame, state, is_focused, window, cx)
 }
 
-fn prompt_body(row: &RowCtx, frame: Div, state: Entity<TextareaState>, is_focused: bool, cx: &mut App) -> AnyElement {
+fn prompt_body(row: &RowCtx, frame: Div, state: Entity<TextareaState>, is_focused: bool, window: &Window, cx: &mut App) -> AnyElement {
     let text = text_of(row.value);
+    let names = row.actions.prompt.names();
     if is_focused {
-        let live = state.read(cx).value();
-        let popup = completion_popup(row, &state, &live, cx);
+        let popup = names_in(row, &TextField::Area(state.clone()), window, cx);
         let edit = state.clone();
         return frame
             .relative()
@@ -197,7 +216,7 @@ fn prompt_body(row: &RowCtx, frame: Div, state: Entity<TextareaState>, is_focuse
                 cx.stop_propagation();
                 edit.update(cx, |s, cx| {
                     let text = s.value();
-                    let Some((replace, with, select)) = prompt::reweight(&text, s.selected_range(), up) else { return };
+                    let Some((replace, with, select)) = prompt::reweight(&text, s.selected_range(), up, &names) else { return };
                     s.set_selected_range(replace, cx);
                     s.replace(with, window, cx);
                     s.set_selected_range(select, cx);
@@ -208,7 +227,7 @@ fn prompt_body(row: &RowCtx, frame: Div, state: Entity<TextareaState>, is_focuse
             .into_any_element();
     }
     let hint = text.is_empty().then_some("Type a prompt");
-    area_rest(row, frame, "prompt", tk::canvas::NODE_LABEL_TYPE, StyledText::new(text.clone()).with_highlights(prompt::highlights(&text)), hint)
+    area_rest(row, frame, "prompt", tk::canvas::NODE_LABEL_TYPE, StyledText::new(text.clone()).with_highlights(prompt::highlights(&text, &names, &[])), hint)
 }
 
 /// What the caption line of a prompt says while it is edited: a mistake in its weights, and its length in tokens.
@@ -242,12 +261,15 @@ const CARD_WORDS: usize = 8;
 /// The completion list of the focused prompt field (one at a time in the app): what it completes,
 /// the matching candidates and the shared list that shows them. Keys reach it before the text area's own
 /// bindings (a keystroke interceptor), so Tab, Enter, the arrows, Page Up and Down and Escape work the list while it
-/// shows (Enter only for an explicit `embedding:`, `__` or `<lora:`).
+/// shows (Enter only for an explicit `@`, `embedding:`, `__` or `<lora:`).
 struct Open {
-    area: WeakEntity<TextareaState>,
+    area: WeakField,
     area_id: EntityId,
     completion: prompt::Completion,
     items: Vec<prompt::Candidate>,
+    /// The assets of an "@", instead of `items`, and the library they were found in.
+    found: at_list::Found,
+    library: u64,
     list: Entity<PickList>,
     sources: Rc<prompt::Sources>,
     /// See `RowActions::step`.
@@ -259,13 +281,17 @@ struct PromptPopup {
     open: Option<Open>,
     /// Escape closed the list of this field's completion starting at this byte offset.
     dismissed: Option<(EntityId, usize)>,
+    /// The name a pick wrote last: it needs no list until another letter is written.
+    written: Option<(EntityId, usize, String)>,
+    /// The Right arrow asked for the files of a name, so the first of them is highlighted.
+    files: bool,
     hooked: bool,
 }
 
 impl Global for PromptPopup {}
 
 /// Inputs that never complete: lyrics and ABC scores are not prompts.
-fn completes(port: &str) -> bool {
+pub(crate) fn completes(port: &str) -> bool {
     let p = port.to_ascii_lowercase();
     !(p.contains("lyric") || p.contains("abc"))
 }
@@ -280,14 +306,21 @@ fn matches(c: &prompt::Completion, list: &[prompt::Candidate]) -> Vec<prompt::Ca
     if done { Vec::new() } else { items }
 }
 
-/// Updates the completion list for the focused prompt field and returns it to draw (at the word being typed).
-fn completion_popup(row: &RowCtx, state: &Entity<TextareaState>, text: &str, cx: &mut App) -> Option<AnyElement> {
+/// Updates the completion list for the focused field and returns it to draw (at the word being typed). The list of an
+/// "@" is always there; the others are for prompts, while Preferences has them on.
+fn completion_popup(row: &RowCtx, state: &TextField, text: &str, cx: &mut App) -> Option<AnyElement> {
     hook(cx);
     let sources = row.actions.prompt.clone();
-    let area_id = state.entity_id();
-    let sel = state.read(cx).selected_range();
-    let found = (sources.enabled() && sel.is_empty() && completes(row.row.port.name.as_str())).then(|| prompt::completion_at(text, sel.end)).flatten();
+    let area_id = state.id();
+    let sel = state.selection(cx);
+    let others = matches!(row.kind, WidgetKind::Prompt) && sources.enabled() && completes(row.row.port.name.as_str());
+    let wanted = |c: &prompt::Completion| if c.kind == prompt::Complete::Asset { row.row.names } else { others };
+    let found = sel.is_empty().then(|| prompt::completion_at(text, sel.end)).flatten().filter(wanted);
     let g = cx.default_global::<PromptPopup>();
+    // The "@" that Escape was pressed at is gone: the next one there is another word.
+    if g.dismissed.is_some_and(|(id, at)| id == area_id && found.is_none() && !text.get(at..).is_some_and(|t| t.starts_with('@'))) && row.row.names {
+        g.dismissed = None;
+    }
     let Some(c) = found.filter(|c| g.dismissed != Some((area_id, c.replace.start))) else {
         if g.open.as_ref().is_some_and(|o| o.area_id == area_id) {
             g.open = None;
@@ -300,14 +333,14 @@ fn completion_popup(row: &RowCtx, state: &Entity<TextareaState>, text: &str, cx:
         sources.forget();
         g.dismissed = None;
     }
+    if c.kind == prompt::Complete::Asset {
+        return asset_popup(row, state, c, same, cx);
+    }
     let items = matches(&c, &sources.candidates(c.kind));
     if items.is_empty() {
         return None;
     }
-    let at = {
-        let s = state.read(cx);
-        s.range_to_bounds(&(c.replace.start..c.replace.start)).unwrap_or_else(|| s.input_bounds())
-    };
+    let at = state.place(c.replace.start, cx);
     let list = match same {
         Some(open) => {
             let moved = open.list.read(cx).trigger() != at;
@@ -342,8 +375,97 @@ fn completion_popup(row: &RowCtx, state: &Entity<TextareaState>, text: &str, cx:
         }
     };
     let element = list.clone().into_any_element();
-    cx.global_mut::<PromptPopup>().open = Some(Open { area: state.downgrade(), area_id, completion: c, items, list, sources, step: row.actions.step.clone() });
+    cx.global_mut::<PromptPopup>().open = Some(Open { area: state.downgrade(), area_id, completion: c, items, found: Default::default(), library: 0, list, sources, step: row.actions.step.clone() });
     Some(element)
+}
+
+/// The list of an "@": the assets, or the files of one behind "@mira.".
+fn asset_popup(row: &RowCtx, field: &TextField, c: prompt::Completion, same: Option<Open>, cx: &mut App) -> Option<AnyElement> {
+    let (area_id, at) = (field.id(), field.place(c.replace.start, cx));
+    let library = at_list::serial(cx);
+    let g = cx.default_global::<PromptPopup>();
+    g.files &= c.query.contains('.');
+    let asked = g.files;
+    if g.written.as_ref().is_some_and(|(id, start, name)| (*id, *start) == (area_id, c.replace.start) && *name == c.query) {
+        return None;
+    }
+    g.written = None;
+    let open = match same {
+        // Nothing was written since: the list only follows its place.
+        Some(open) if open.library == library && open.completion == c => {
+            open.list.update(cx, |list, cx| list.set_trigger(at, cx));
+            open
+        }
+        same => {
+            let found = at_list::find(&c.query, cx);
+            if found.done() || (found.rows.is_empty() && !c.query.is_empty()) {
+                return None;
+            }
+            let quiet = found.may_end_here() && !asked;
+            let foot = at_list::foot(c.query.split('.').next().unwrap_or_default(), write_new(field, c.replace.start));
+            let (list, before) = match same {
+                Some(open) => (open.list, Some(open.found)),
+                None => (asset_list(at, cx), None),
+            };
+            list.update(cx, |list, cx| {
+                list.set_trigger(at, cx);
+                list.set_quiet(quiet);
+                list.set_note(found.note());
+                list.set_foot(foot);
+                if before.is_none_or(|b| !b.same(&found)) {
+                    list.renew(found.items());
+                }
+                cx.notify();
+            });
+            let sources = row.actions.prompt.clone();
+            Open { area: field.downgrade(), area_id, completion: c, items: Vec::new(), found, library, list, sources, step: row.actions.step.clone() }
+        }
+    };
+    let element = open.list.clone().into_any_element();
+    cx.global_mut::<PromptPopup>().open = Some(open);
+    Some(element)
+}
+
+fn asset_list(at: Bounds<Pixels>, cx: &mut App) -> Entity<PickList> {
+    let list = PickList::beside_text("Assets", Vec::new(), at, cx, |pick, window, cx| match pick {
+        Some(i) => {
+            if !accept(i, window, cx) {
+                cx.global_mut::<PromptPopup>().open = None;
+            }
+        }
+        None => dismiss(cx),
+    });
+    list.update(cx, |list, _| {
+        list.set_empty(at_list::EMPTY);
+        list.on_more(open_files);
+    });
+    list
+}
+
+/// The Right arrow on an asset: its name and a dot are written, and the list goes on with its files.
+fn open_files(pick: usize, window: &mut Window, cx: &mut App) {
+    let Some(open) = cx.try_global::<PromptPopup>().and_then(|g| g.open.as_ref()) else { return };
+    let (Some(field), Some(asset)) = (open.area.upgrade(), open.found.rows.get(pick)) else { return };
+    let (range, text) = (open.completion.replace.clone(), format!("{}.", asset.text()));
+    if !current(open, &field, cx) {
+        return;
+    }
+    cx.global_mut::<PromptPopup>().files = true;
+    field.replace(range, text, window, cx);
+}
+
+/// Writes the name of an asset that was just made in place of the word at `start`, and goes back to the text.
+fn write_new(field: &TextField, start: usize) -> impl Fn(&str, &mut Window, &mut App) + 'static {
+    let field = field.downgrade();
+    move |name, window, cx| {
+        let Some(field) = field.upgrade() else { return };
+        let text = field.text(cx);
+        let Some(word) = text.get(start..).and_then(|t| t.strip_prefix('@')) else { return };
+        let end = word.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(word.len());
+        field.focus(window, cx);
+        cx.default_global::<PromptPopup>().written = Some((field.id(), start, name.to_owned()));
+        field.replace(start..start + 1 + end, format!("@{name}"), window, cx);
+    }
 }
 
 fn rows_of(items: &[prompt::Candidate]) -> Vec<Item> {
@@ -356,6 +478,7 @@ fn title_of(kind: prompt::Complete) -> &'static str {
         prompt::Complete::Wildcard => "Wildcard banks",
         prompt::Complete::LoraTag => "LoRAs: inserts the tag and trigger words",
         prompt::Complete::LoraName => "LoRAs: Tab inserts the tag and trigger words",
+        prompt::Complete::Asset => "Assets",
     }
 }
 
@@ -370,7 +493,9 @@ fn dismiss(cx: &mut App) {
     if let Some(o) = g.open.take() {
         g.dismissed = Some((o.area_id, o.completion.replace.start));
         o.sources.forget();
-        o.area.update(cx, |_, cx| cx.notify()).ok();
+        if let Some(field) = o.area.upgrade() {
+            field.redraw(cx);
+        }
     }
 }
 
@@ -383,7 +508,8 @@ fn hook(cx: &mut App) {
     cx.intercept_keystrokes(|e, window, cx| {
         let Some(open) = cx.try_global::<PromptPopup>().and_then(|g| g.open.as_ref()) else { return };
         let Some(area) = open.area.upgrade() else { return };
-        if !area.read(cx).focus_handle(cx).is_focused(window) || e.keystroke.modifiers.shift {
+        // The keys that end a word of an input method are its own.
+        if !area.is_focused(window, cx) || e.keystroke.modifiers.shift || area.composing(cx) {
             return;
         }
         // A plain word that starts a LoRA name takes only Tab (Enter still starts a new line).
@@ -392,7 +518,7 @@ fn hook(cx: &mut App) {
             return;
         }
         // The text moved on since the list was drawn: the key is the field's.
-        if (enter || e.keystroke.key == "tab") && !current(open, area.read(cx)) {
+        if (enter || e.keystroke.key == "tab") && !current(open, &area, cx) {
             return;
         }
         let list = open.list.clone();
@@ -404,9 +530,9 @@ fn hook(cx: &mut App) {
 }
 
 /// Whether the text still asks for the completion the list was drawn for.
-fn current(open: &Open, area: &TextareaState) -> bool {
-    let sel = area.selected_range();
-    sel.is_empty() && prompt::completion_at(&area.value(), sel.end).as_ref() == Some(&open.completion)
+fn current(open: &Open, area: &TextField, cx: &App) -> bool {
+    let sel = area.selection(cx);
+    sel.is_empty() && prompt::completion_at(&area.text(cx), sel.end).as_ref() == Some(&open.completion)
 }
 
 /// Puts candidate `pick` in place of what was typed, as one edit of the field (one undo step). False when the
@@ -414,23 +540,28 @@ fn current(open: &Open, area: &TextareaState) -> bool {
 fn accept(pick: usize, window: &mut Window, cx: &mut App) -> bool {
     let Some(open) = cx.try_global::<PromptPopup>().and_then(|g| g.open.as_ref()) else { return false };
     let Some(area) = open.area.upgrade() else { return false };
-    let Some(item) = open.items.get(pick).cloned() else { return false };
+    let item = match open.found.rows.get(pick) {
+        Some(asset) => Some(prompt::Candidate { name: asset.text(), path: None }),
+        None => open.items.get(pick).cloned(),
+    };
+    let Some(item) = item else { return false };
     let (c, step) = (open.completion.clone(), open.step.clone());
-    if !current(open, area.read(cx)) {
+    if !current(open, &area, cx) {
         return false;
     }
-    let text = area.read(cx).value().to_string();
+    let text = area.text(cx);
     let lora = matches!(c.kind, prompt::Complete::LoraTag | prompt::Complete::LoraName);
     let words = item.path.as_deref().filter(|_| lora).map(|p| sidecar::read_cached(p).trigger_words()).unwrap_or_default();
     let insert = prompt::insertion(&c, &item.name, &words, &text);
-    if let Some(o) = cx.global_mut::<PromptPopup>().open.take() {
+    let g = cx.global_mut::<PromptPopup>();
+    if let Some(o) = g.open.take() {
         o.sources.forget();
     }
+    if c.kind == prompt::Complete::Asset {
+        g.written = Some((area.id(), c.replace.start, insert[1..].to_owned()));
+    }
     step.set(true);
-    area.update(cx, |s, cx| {
-        s.set_selected_range(c.replace.clone(), cx);
-        s.replace(insert, window, cx);
-    });
+    area.replace(c.replace, insert, window, cx);
     true
 }
 

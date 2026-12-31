@@ -424,7 +424,7 @@ pub struct ReferenceSpec {
     /// `link`: the socket for a whole asset (`Opaque<graft.asset>`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asset: Option<PortName>,
-    /// `after`: the small node takes the picture encoded, here.
+    /// `after`: the small node takes the picture encoded, here. `slots`: the picture socket takes it encoded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latent: Option<PortName>,
     /// `after`: the small node encodes the picture itself, with this VAE.
@@ -462,6 +462,21 @@ pub struct ReferenceSpec {
     /// `none`: the node to use for references instead, `<plugin>/<id>`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instead: Option<String>,
+    /// `after`: sockets of the encoder that get the same pictures (it looks at them itself).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<PortName>,
+    /// `slots`: a list input for the pictures that have no socket of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<PortName>,
+    /// `slots`: the one picture socket takes all pictures as one batch.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub batch: bool,
+    /// `spoken`: the socket for what is said in the clip of the voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<PortName>,
+    /// `spoken`: a voice without that text cannot be used.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub said_needed: bool,
 }
 
 #[derive(
@@ -496,6 +511,9 @@ pub struct ReferenceSize {
     pub set: BTreeMap<PortName, serde_json::Value>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub set_several: BTreeMap<PortName, serde_json::Value>,
+    /// Inputs of the node that take references that the sizing node gets as they are (`width`, `height`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub take: Vec<PortName>,
 }
 
 impl ReferenceSpec {

@@ -145,7 +145,10 @@ impl LocalEngine {
         for (name, binding) in table.iter_mut() {
             let asset = self.asset_library().get(&binding.id);
             if !include {
-                binding.files.iter_mut().for_each(|f| f.path = None);
+                for f in &mut binding.files {
+                    f.path = None;
+                    f.extra.remove("said");
+                }
                 (binding.called, binding.description) = (None, None);
                 binding.loras.clear();
                 continue;
@@ -172,6 +175,9 @@ impl LocalEngine {
                         ))
                     })?,
                 };
+                if let Some(said) = known.and_then(|f| f.said.clone()) {
+                    file.extra.insert("said".into(), said.into());
+                }
                 let ending = src.extension().map(|e| e.to_string_lossy().to_lowercase());
                 let ending = ending.map(|e| format!(".{e}")).unwrap_or_default();
                 let to = file_name(&format!("{name}-{}{ending}", file.label));

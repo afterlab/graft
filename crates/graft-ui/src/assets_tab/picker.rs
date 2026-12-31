@@ -25,33 +25,61 @@ use crate::theme;
 /// The assets as rows of a list, in their order: the picture, the name, what it is. What is typed is looked for in the
 /// type and the tags too.
 pub fn items<'a>(all: impl IntoIterator<Item = &'a AssetSummary>) -> Vec<pick_list::Item> {
-    let item = |a: &AssetSummary| {
-        let (id, file) = (a.id.clone(), shown(a).cloned());
-        let kind = a.kind;
-        pick_list::Item::new(format!("@{}", a.name))
-            .detail(format!(
-                "{}, {}",
-                words::kind(kind),
-                words::files(a.files.len())
-            ))
-            .words(format!("{} {}", words::kinds(kind), a.tags.join(" ")))
-            .lead(move |window, cx| {
-                let seen = file.as_ref().and_then(|f| thumbs::seen(&id, f, window, cx));
-                match seen.as_ref().map(|s| &s.small) {
-                    Some(small @ Small::Picture(_)) => {
-                        let side = theme::px_size(tk::Size::Control);
-                        let corners = Corners::all(theme::px_radius(tk::Radius::Small));
-                        let place = size(side, side);
-                        let kind = file.as_ref().map_or(FileKind::Other, |f| f.kind);
-                        thumbs::face(Some(small), kind, place, corners, false, window, cx)
-                            .into_any_element()
-                    }
-                    _ => icon(words::icon(kind), tk::Size::Icon, tk::ColorRole::Muted)
-                        .into_any_element(),
-                }
-            })
-    };
     all.into_iter().map(item).collect()
+}
+
+/// One asset as such a row.
+pub fn item(a: &AssetSummary) -> pick_list::Item {
+    pick_list::Item::new(format!("@{}", a.name))
+        .sub(format!(
+            "{} · {}",
+            words::kind(a.kind),
+            words::holds(&a.files)
+        ))
+        .words(format!("{} {}", words::kinds(a.kind), a.tags.join(" ")))
+        .lead(lead(a, shown(a).cloned(), words::icon(a.kind)))
+}
+
+/// One file of an asset as such a row: "@mira.face".
+pub fn file_item(a: &AssetSummary, file: usize) -> pick_list::Item {
+    let f = &a.files[file];
+    pick_list::Item::new(format!("@{}.{}", a.name, f.label))
+        .sub(match words::measure(f) {
+            Some(size) => format!("{} · {size}", words::file_kind(f.kind)),
+            None => words::file_kind(f.kind).to_owned(),
+        })
+        .lead(lead(a, Some(f.clone()), words::file_icon(f.kind)))
+}
+
+/// The small picture of a file, or a sign for what has none.
+fn lead(
+    a: &AssetSummary,
+    file: Option<graft_types::AssetFile>,
+    sign: Icon,
+) -> impl Fn(&mut Window, &mut App) -> AnyElement + 'static {
+    let id = a.id.clone();
+    move |window, cx| {
+        let seen = file.as_ref().and_then(|f| thumbs::seen(&id, f, window, cx));
+        match seen.as_ref().map(|s| &s.small) {
+            Some(small @ (Small::Picture(_) | Small::Wave(_))) => {
+                let side = theme::px_size(tk::Size::PickListPictureRow)
+                    - theme::px_space(tk::Space::Xs) * 2.0;
+                let corners = Corners::all(theme::px_radius(tk::Radius::Small));
+                let kind = file.as_ref().map_or(FileKind::Other, |f| f.kind);
+                thumbs::face(
+                    Some(small),
+                    kind,
+                    size(side, side),
+                    corners,
+                    false,
+                    window,
+                    cx,
+                )
+                .into_any_element()
+            }
+            _ => icon(sign, tk::Size::Icon, tk::ColorRole::Muted).into_any_element(),
+        }
+    }
 }
 
 type Then = Rc<dyn Fn(AssetId, &mut Window, &mut App)>;

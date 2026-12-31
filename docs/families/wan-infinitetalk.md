@@ -46,6 +46,10 @@ runs two passes per step (the prompt with and without the speech), above 1 three
 are equal). Example: `examples/wan21-infinitetalk-14b.graft` (two clips); template: Wan 2.1 InfiniteTalk picture and
 speech to video.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: InfiniteTalk takes one picture, and the sound of the asset as the speech of the first speaker (a second one as the second speaker's).
+
 ## Limits
 
 - Sides must be multiples of 16; a long speech is several clips wired in sequence (no automatic loop).

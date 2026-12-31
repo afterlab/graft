@@ -73,6 +73,10 @@ contract, Apache-2.0):
   the output is cropped and resized in latent space, which softens it).
 - Template **Krea 2 Turbo edit a picture**; example `examples/krea-2-edit.graft` (edits `input/source.png`).
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: in an edit workflow up to two pictures go into **Text encode (Krea 2 edit)** and, sized and encoded, into **Krea 2 edit reference**, as `image 1` and `image 2`. A negative encoder of the same node gets them too. The plain Krea 2 encoder reads words only and names the edit encoder.
+
 ## Limits
 
 - Reference editing needs a Krea 2 edit LoRA: the base models were not trained with references.

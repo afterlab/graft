@@ -105,6 +105,7 @@ def _card_is_full(err: Exception) -> bool:
 
 @g.node(
     id="TaoMateRefVSRUpscaleVideo",
+    references=g.refs.slots(picture=["picture_1", "picture_2", "picture_3", "picture_4"], words={"picture": "<Picture {n}>"}),
     version="1.0",
     title="TaoMate RefVSR upscale video",
     category="restore/taomate",

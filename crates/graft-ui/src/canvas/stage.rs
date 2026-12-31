@@ -186,6 +186,11 @@ impl CanvasView {
         }
     }
 
+    /// The workflow on screen.
+    pub(crate) fn shown_doc(&self) -> Arc<GraphDoc> {
+        self.editor.doc()
+    }
+
     /// Adds a text node to the workflow on screen.
     pub(crate) fn add_a_text_for_test(&mut self, cx: &mut Context<Self>) {
         let op = graft_graph::EditOp::AddNode {
