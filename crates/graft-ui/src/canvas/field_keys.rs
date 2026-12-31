@@ -157,23 +157,26 @@ impl CanvasView {
     }
 
     fn go_to_field(&mut self, field: Field, window: &mut Window, cx: &mut Context<Self>) {
-        let key = field.key();
-        self.show_row(key);
+        self.show_row(field.key());
         match field {
-            Field::Text(_) => {
-                self.leave_number(window, cx);
-                let row = self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].clone();
-                if let Some(kind) = &row.widget {
-                    self.widgets.ensure(key, self.options.widgets, kind, &row.value, window, cx);
-                }
-                self.widgets.focus(key, window, cx);
-            }
+            Field::Text(key) => self.go_to_text(key, window, cx),
             Field::Spot(spot) if self.is_number(spot) => self.edit_number(spot, window, cx),
             Field::Spot(spot) => {
                 self.leave_number(window, cx);
                 self.actions.numbers.clone().rest(spot, window, cx);
             }
         }
+        cx.notify();
+    }
+
+    /// The cursor into the text of a row, wherever the view is.
+    pub(super) fn go_to_text(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_number(window, cx);
+        let row = self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].clone();
+        if let Some(kind) = &row.widget {
+            self.widgets.ensure(key, self.options.widgets, kind, &row.value, window, cx);
+        }
+        self.widgets.focus(key, window, cx);
         cx.notify();
     }
 

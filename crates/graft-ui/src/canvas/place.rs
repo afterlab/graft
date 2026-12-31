@@ -60,16 +60,31 @@ pub fn estimate(spec: &NodeSpec) -> gpui_kit::Size<f32> {
     size(width, rows::body_top() + spec.fresh_outputs().count() as f32 * rows::row() + inputs + tk::space(Space::S))
 }
 
+/// The first field for a prompt, from the top.
+fn first_prompt(graph: &super::model::CanvasGraph) -> Option<super::controls::Key> {
+    use super::model::WidgetKind;
+    let asks = |n: &super::model::CanvasNode| n.inputs.iter().position(|r| !r.linked && matches!(r.widget, Some(WidgetKind::Prompt | WidgetKind::Text { multiline: true })));
+    let with = graph.nodes.iter().enumerate().filter_map(|(ix, n)| Some((n.pos, (ix as u32, asks(n)? as u16))));
+    let first = with.min_by(|(a, _), (b, _)| (a.y, a.x).partial_cmp(&(b.y, b.x)).unwrap_or(std::cmp::Ordering::Equal))?;
+    Some(first.1)
+}
+
 impl CanvasView {
     /// The node on screen with the first field for a prompt (none: no such node, or it is out of view).
     pub(crate) fn prompt_place(&self) -> Option<Bounds<Pixels>> {
-        use super::model::WidgetKind;
         let canvas = self.canvas_bounds()?;
         let graph = self.shared.graph.borrow();
-        let asks = |n: &&super::model::CanvasNode| n.inputs.iter().any(|r| !r.linked && matches!(r.widget, Some(WidgetKind::Prompt | WidgetKind::Text { multiline: true })));
-        let first = graph.nodes.iter().filter(asks).min_by(|a, b| (a.pos.y, a.pos.x).partial_cmp(&(b.pos.y, b.pos.x)).unwrap_or(std::cmp::Ordering::Equal))?;
-        let place = self.viewport.rect_to_screen(geometry::node_bounds(first), canvas);
+        let (first, _) = first_prompt(&graph)?;
+        let place = self.viewport.rect_to_screen(geometry::node_bounds(&graph.nodes[first as usize]), canvas);
         (canvas.contains(&place.origin) && canvas.contains(&place.center())).then(|| place.intersect(&canvas))
+    }
+
+    /// The cursor into that field.
+    pub(crate) fn write_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let first = first_prompt(&self.shared.graph.borrow());
+        if let Some(key) = first {
+            self.go_to_text(key, window, cx);
+        }
     }
 
     /// The canvas corner the minimap group covers, with its margin (window px); none when it shows nothing.
@@ -272,18 +287,22 @@ impl CanvasView {
         views.sort_by(|a, b| a.center.x.total_cmp(&b.center.x).reverse());
         let first = |views: &[Viewport]| views.iter().map(|v| (self.covered(v, canvas), *v)).min_by_key(|v| v.0);
         let Some((mut fewest, mut best)) = first(&views) else { return self.viewport };
-        // Up and down in small steps, as long as its top and, when it is low enough, its foot stay in the canvas.
+        // Up and down in small steps, as long as its top (in the upper half, or with its foot when it is low enough) stays in the canvas; and when
+        // that is not enough, in larger ones with the left end moved in, up to a third of the canvas.
         let gap = px_space(Space::S);
         let steps = (canvas.size.height / gap) as i32;
-        for by in (1..steps).flat_map(|n| [-n, n]) {
+        let near = (1..steps).flat_map(|n| [(0, -n), (0, n)]);
+        let aside = (1..=(canvas.size.width / 3.0 / (gap * 4.0)) as i32).flat_map(|x| (0..steps / 2).flat_map(move |n| [(x * 4, -n * 2), (x * 4, n * 2)]));
+        for (right, by) in near.chain(aside) {
             if fewest == 0 {
                 break;
             }
             for v in &views {
-                let v = Viewport { center: point(v.center.x, v.center.y + f32::from(gap) * by as f32 / v.zoom), zoom: v.zoom };
+                let step = f32::from(gap) / v.zoom;
+                let v = Viewport { center: point(v.center.x - step * right as f32, v.center.y + step * by as f32), zoom: v.zoom };
                 let r = v.rect_to_screen(content, canvas);
                 let low = r.size.height > canvas.size.height - gap * 2.0;
-                if r.top() < canvas.top() + gap || (!low && r.bottom() > canvas.bottom() - gap) || r.top() > canvas.center().y {
+                if r.top() < canvas.top() + gap || if low { r.top() > canvas.center().y } else { r.bottom() > canvas.bottom() - gap } {
                     continue;
                 }
                 let hidden = self.covered(&v, canvas);

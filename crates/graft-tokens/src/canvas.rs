@@ -103,6 +103,8 @@ pub mod minimap {
     /// A canvas narrower than this shows the bar alone, and so does one less than `FOLD_HEIGHT` cards high.
     pub const MIN_CANVAS: f32 = 1000.0;
     pub const FOLD_HEIGHT: f32 = 2.0;
+    /// In a canvas lower than this the bar is its first button where it would push the Run widget up.
+    pub const LOW: f32 = 400.0;
     /// The most of the canvas' width a card takes.
     pub const SHARE: f32 = 0.36;
 
