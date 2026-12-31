@@ -529,8 +529,14 @@ impl Shell {
         count
     }
 
+    /// The pages of the last session after its workflows, the one that was on screen on it again. Whether there is one.
+    pub(crate) fn restore_pages(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let saved = self.tabs.written.as_ref().map(|t| t.pages.clone());
+        self.open_saved_pages(&saved.unwrap_or_default(), window, cx)
+    }
+
     /// The tabs changed: one write for a burst of changes. Run Until Cancelled ends with its workflow's tab.
-    pub(super) fn tabs_changed(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn tabs_changed(&mut self, cx: &mut Context<Self>) {
         self.end_until_closed(cx);
         if self.tabs.written.is_none() || std::mem::replace(&mut self.tabs.due, true) {
             return;
@@ -549,7 +555,8 @@ impl Shell {
         let Some(written) = &self.tabs.written else {
             return;
         };
-        let now = self.panels.graph().read(cx).saved_tabs();
+        let mut now = self.panels.graph().read(cx).saved_tabs();
+        now.pages = self.pages.saved(cx);
         if now == *written {
             return;
         }

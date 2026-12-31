@@ -279,7 +279,8 @@ pub fn run_with(launch: Launch) {
                     shell.graph_do(cx, |c, _| c.hold_notices());
                     shell.graph_do(cx, |c, cx| c.adopt_open_documents(cx));
                     let restored = shell.restore_tabs(cx);
-                    if start_screen && restored == 0 {
+                    let page = shell.restore_pages(window, cx);
+                    if start_screen && restored == 0 && !page {
                         shell.show_start_first(window, cx);
                     }
                     #[cfg(feature = "dev")]

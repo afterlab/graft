@@ -256,6 +256,22 @@ pub struct OpenRecent {
     pub path: std::path::PathBuf,
 }
 
+/// Add the node that loads this model file to the workflow on screen.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct UseModel {
+    pub path: std::path::PathBuf,
+}
+
+/// Take one model out of memory: the environment of its worker, its key there, and its name.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct UnloadModel {
+    pub env: String,
+    pub key: String,
+    pub label: String,
+}
+
 /// Open this graph as a new workflow tab (the workflow an output was made with, a subgraph taken out; nothing is
 /// on disk yet).
 #[derive(Clone, Debug, PartialEq, Action)]

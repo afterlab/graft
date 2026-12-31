@@ -87,8 +87,21 @@ impl LibraryView {
 
     fn trail(&self, e: &Entry, cx: &mut Context<Self>) -> Div {
         let place = section(&e.info.section);
-        let (me, there) = (cx.entity(), cx.entity());
-        let quiet = |l: Stateful<Div>| l.text_color(theme::color(tk::ColorRole::Muted));
+        let there = cx.entity();
+        self.trail_to("Discover", Place::Discover, cx)
+            .child("/")
+            .child(
+                link("library-section", place.name, move |window, cx| {
+                    there.update(cx, |this, cx| this.go(Place::Section(place.id), window, cx))
+                })
+                .text_color(theme::color(tk::ColorRole::Muted)),
+            )
+    }
+
+    /// Back, and the page a page belongs to.
+    pub(super) fn trail_to(&self, name: &'static str, to: Place, cx: &mut Context<Self>) -> Div {
+        let me = cx.entity();
+        let up = to.clone();
         div()
             .flex()
             .items_center()
@@ -102,25 +115,18 @@ impl LibraryView {
                     true,
                 ))
                 .aria_label("Back")
-                .on_click(cx.listener(|this, _, window, cx| {
+                .on_click(cx.listener(move |this, _, window, cx| {
                     if !this.back(window, cx) {
-                        this.go(Place::Discover, window, cx);
+                        this.go(up.clone(), window, cx);
                     }
                 })),
             )
-            .child(quiet(link(
-                "library-discover",
-                "Discover",
-                move |window, cx| me.update(cx, |this, cx| this.go(Place::Discover, window, cx)),
-            )))
-            .child("/")
-            .child(quiet(link(
-                "library-section",
-                place.name,
-                move |window, cx| {
-                    there.update(cx, |this, cx| this.go(Place::Section(place.id), window, cx))
-                },
-            )))
+            .child(
+                link("library-up", name, move |window, cx| {
+                    me.update(cx, |this, cx| this.go(to.clone(), window, cx))
+                })
+                .text_color(theme::color(tk::ColorRole::Muted)),
+            )
     }
 
     pub(super) fn page(

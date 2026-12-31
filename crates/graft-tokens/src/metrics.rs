@@ -685,6 +685,19 @@ pub mod library {
     pub const MARK_INK: f32 = 0.85;
     /// The column of sizes in a table of files.
     pub const SIZE_COLUMN: f32 = 72.0;
+    /// Installed: a line of the table and its columns, and the bar of what is chosen.
+    pub const TABLE_ROW: f32 = 52.0;
+    /// A model in the side panel.
+    pub const SIDE_ITEM: f32 = 44.0;
+    pub const COL_MAKES: f32 = 130.0;
+    pub const COL_SIZE: f32 = 72.0;
+    pub const COL_USED: f32 = 96.0;
+    pub const COL_BY: f32 = 96.0;
+    pub const COL_FOLDER: f32 = 120.0;
+    pub const COL_PRESS: f32 = 96.0;
+    pub const CHOSEN_BAR: f32 = 48.0;
+    /// The field with the icon of its kind on the page of a file without a picture.
+    pub const FILE_COVER: f32 = 160.0;
 }
 
 /// The Preferences window.

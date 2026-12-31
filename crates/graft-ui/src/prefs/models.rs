@@ -3,7 +3,7 @@
 
 use gpui_kit::*;
 use graft_core::sources::CIVITAI_KEY_ACCOUNT;
-use graft_core::{CredentialStore, HF_TOKEN_ACCOUNT};
+use graft_core::{CredentialStore, HF_TOKEN_ACCOUNT, Kept};
 use graft_registry::ModelRoot;
 use graft_tokens as tk;
 use graft_types::folder;
@@ -64,7 +64,16 @@ impl PrefsWindow {
         for (i, root) in folders.iter().enumerate() {
             let shown = root.path.display().to_string();
             let row = self.row(format!("folder-{shown}"), shown, "", cx).mono().words("model folder");
-            let row = if root.path.is_dir() { row } else { row.note("Not found", tk::ColorRole::Warn) };
+            if !root.path.is_dir() {
+                rows.push(row.note("Not found", tk::ColorRole::Warn).button("Remove…", true, move |this, window, cx| this.ask_remove_folder(i, window, cx)));
+                continue;
+            }
+            // What may go to the trash is decided folder by folder; one that ComfyUI uses stays closed.
+            let row = match graft_core::folder_kept(root) {
+                Some(Kept::ComfyUi) => row.note("Graft only reads it: ComfyUI uses it too", tk::ColorRole::Muted),
+                Some(_) => row.note("Graft only reads it", tk::ColorRole::Muted).button("Allow Trash…", true, move |this, window, cx| this.ask_open_folder(i, window, cx)),
+                None => row.note("Graft may move its models to the trash", tk::ColorRole::Muted).button("Only Read", true, move |this, _, cx| this.set_read_only(i, true, cx)),
+            };
             rows.push(
                 row.button("Up", i > 0, move |this, _, cx| this.move_folder(i, i.wrapping_sub(1), cx))
                     .button("Down", i + 1 < count, move |this, _, cx| this.move_folder(i, i + 1, cx))
@@ -78,7 +87,7 @@ impl PrefsWindow {
     pub(super) fn ask_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.entity();
         Form::new("Add a model folder")
-            .about("Graft reads the models in it and never changes the folder.")
+            .about("A folder with models, or that of ComfyUI, Automatic1111 or Forge: Graft finds the model folders in it. An extra_model_paths.yaml works too. Graft reads them where they are and copies nothing.")
             .field(Field::new("folder", "Folder").folder())
             .main("Add")
             .open(window, cx, move |values, _, cx| {
@@ -91,16 +100,45 @@ impl PrefsWindow {
     }
 
     fn add_folder(&mut self, path: PathBuf, cx: &mut Context<Self>) -> Result<(), String> {
-        if !path.is_dir() {
+        if !path.exists() {
             return Err(format!("There is no folder {}.", path.display()));
         }
         let mut folders = self.model_folders(cx);
         if folders.iter().any(|r| folder::same(&r.path, &path)) {
             return Err("This folder is in the list already.".into());
         }
-        folders.push(ModelRoot { path, layout: Default::default(), read_only: true });
+        let known: Vec<PathBuf> = folders.iter().map(|r| r.path.clone()).collect();
+        match crate::models::folders::discover(&path, &known) {
+            // Those of another app, each where it is.
+            Ok(found) => folders.extend(found),
+            Err(_) if path.is_dir() => folders.push(ModelRoot { path, layout: Default::default(), read_only: true }),
+            Err(why) => return Err(why),
+        }
         self.apply_folders(folders, cx);
         Ok(())
+    }
+
+    /// From then on Move to trash works for the models in it.
+    fn ask_open_folder(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(root) = self.model_folders(cx).get(i).cloned() else { return };
+        let ask = Ask::new("Let Graft move models of this folder to the trash?", "Allow")
+            .text(root.path.display().to_string())
+            .text("Only when you, or an agent you allow, say so for a model. Another app that uses the folder misses the file then. You can restore it from the trash.");
+        let view = cx.entity();
+        dialog::confirm(ask, window, cx, move |_, cx| {
+            view.update(cx, |this, cx| {
+                let at = this.model_folders(cx).iter().position(|r| r.path == root.path);
+                at.into_iter().for_each(|i| this.set_read_only(i, false, cx));
+            })
+        });
+    }
+
+    fn set_read_only(&mut self, i: usize, on: bool, cx: &mut Context<Self>) {
+        let mut folders = self.model_folders(cx);
+        if let Some(root) = folders.get_mut(i) {
+            root.read_only = on;
+            self.apply_folders(folders, cx);
+        }
     }
 
     fn model_folders(&self, cx: &App) -> Vec<ModelRoot> {

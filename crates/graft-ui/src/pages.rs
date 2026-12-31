@@ -1,5 +1,5 @@
 //! Pages: screens that are a tab of the window beside the workflow tabs, over the canvas (the Model library). A page
-//! keeps its state while its tab is open and is not opened again by the next session.
+//! keeps its state while its tab is open, and the next session opens it again where it was.
 //!
 //! A new page is a variant of [`PageKind`] and a view made in [`Page::new`]; the tab, its keys and menus, the switcher
 //! and the focus come with it. Its cards, pictures and list of places are in [`crate::gallery`].
@@ -11,6 +11,7 @@ use crate::icons::Icon;
 use crate::models::library::{LibraryView, Place};
 use crate::popup::Item;
 use crate::shell::Shell;
+use crate::tab_store::SavedPage;
 
 /// The numbers of pages in the tab row begin here; workflows count from one.
 const FIRST: u64 = 1 << 62;
@@ -26,6 +27,13 @@ impl PageKind {
     pub fn title(self) -> &'static str {
         match self {
             Self::Models => "Model library",
+        }
+    }
+
+    /// Its name in the saved tabs.
+    fn id(self) -> &'static str {
+        match self {
+            Self::Models => "models",
         }
     }
 
@@ -56,6 +64,9 @@ impl Page {
         match kind {
             PageKind::Models => {
                 let view = cx.new(|cx| LibraryView::new(shell.bridge.clone(), window, cx));
+                // Where it is comes back in the next session.
+                cx.observe(&view, |shell, _, cx| shell.tabs_changed(cx))
+                    .detach();
                 Self {
                     kind,
                     focus: view.read(cx).focus.clone(),
@@ -85,6 +96,22 @@ impl Pages {
     /// The canvas comes back; the page stays open behind it.
     pub fn leave(&mut self) {
         self.shown = None;
+    }
+
+    /// What the next session opens again.
+    pub fn saved(&self, cx: &App) -> Vec<SavedPage> {
+        let place = |p: &Page| match p.kind {
+            PageKind::Models => {
+                let view = p.view.clone().downcast::<LibraryView>().ok();
+                view.map(|v| v.read(cx).place().saved())
+            }
+        };
+        let page = |p: &Page| SavedPage {
+            page: p.kind.id().to_owned(),
+            place: place(p).unwrap_or_default(),
+            shown: self.shown == Some(p.kind),
+        };
+        self.open.iter().map(page).collect()
     }
 
     /// The pages as tabs, after those of the workflows.
@@ -119,7 +146,32 @@ impl Shell {
         self.set_start(false, cx);
         self.pages.shown = Some(kind);
         self.focus_canvas(window, cx);
+        self.tabs_changed(cx);
         cx.notify();
+    }
+
+    /// Opens the pages of the last session again. Whether one of them is on screen.
+    pub(crate) fn open_saved_pages(
+        &mut self,
+        saved: &[SavedPage],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        for s in saved {
+            // One of a newer Graft is left out.
+            let Some(kind) = PageKind::ALL.into_iter().find(|k| k.id() == s.page) else {
+                continue;
+            };
+            let before = self.pages.shown;
+            match kind {
+                PageKind::Models => self.show_library(Place::parse(&s.place), window, cx),
+            }
+            if !s.shown {
+                self.pages.shown = before;
+                self.focus_canvas(window, cx);
+            }
+        }
+        self.pages.shown.is_some()
     }
 
     fn close_page(&mut self, kind: PageKind, window: &mut Window, cx: &mut Context<Self>) {
@@ -128,6 +180,7 @@ impl Shell {
             self.pages.shown = None;
             self.focus_canvas(window, cx);
         }
+        self.tabs_changed(cx);
         cx.notify();
     }
 
@@ -169,6 +222,7 @@ impl Shell {
             // The pages stand right of every workflow.
             if matches!(which, CloseTabs::Others | CloseTabs::Right | CloseTabs::All) {
                 self.pages = Pages::default();
+                self.tabs_changed(cx);
             }
             return Some(which);
         };
@@ -243,23 +297,13 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let place = match place.split_once(':') {
-            Some(("card", id)) => Place::Card(id.to_owned().into()),
-            Some(("find", words)) => {
-                self.show_library(None, window, cx);
-                if let Some(view) = self.library() {
-                    view.update(cx, |v, cx| v.preset_search(words, window, cx));
-                }
-                return;
+        if let Some(words) = place.strip_prefix("find:") {
+            self.show_library(None, window, cx);
+            if let Some(view) = self.library() {
+                view.update(cx, |v, cx| v.preset_search(words, window, cx));
             }
-            _ => match place {
-                "discover" => Place::Discover,
-                "picks" => Place::Picks,
-                "installed" => Place::Installed,
-                "downloads" => Place::Downloads,
-                id => Place::Section(crate::models::library::catalog::section(id).id),
-            },
-        };
-        self.show_library(Some(place), window, cx);
+            return;
+        }
+        self.show_library(Place::parse(place), window, cx);
     }
 }

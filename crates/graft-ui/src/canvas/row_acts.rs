@@ -163,7 +163,6 @@ impl CanvasView {
             let label = format!("Choose {} for {} · {}", entry.name, self.node_title(&target.node), target.port);
             self.end_coalescing();
             self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx);
-            crate::models::picker::picked(entry, cx);
             return;
         }
         let to = InPortRef { node: NodeId::new(target.node.as_ref()), port: PortName::new(target.port.as_ref()) };
@@ -192,7 +191,6 @@ impl CanvasView {
         {
             self.notice(note);
         }
-        crate::models::picker::picked(entry, cx);
     }
 
     /// A model dropped on the canvas becomes its loader node at the drop point, one edit.

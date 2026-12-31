@@ -3,20 +3,23 @@
 //! [`super::downloads`]; the grid, the pictures and the list of places are [`crate::gallery`]'s.
 //!
 //! The page has places ([`Place`]): Discover with a row for each thing to make, a page for each section, a model's own
-//! page ([`page`]), what is installed, and the downloads ([`lists`]). [`try_it`] is the press.
+//! page ([`page`]), what is installed ([`installed`]) with a page for each file, and the downloads ([`lists`]). [`try_it`]
+//! is the press.
 
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use graft_core::{EngineEvent, PrepareState};
+use graft_core::{HashState, InstalledModels, PrepareState};
 use graft_tokens as tk;
-use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc};
+use std::{cell::Cell, collections::HashMap, path::PathBuf, rc::Rc, sync::Arc};
 
 use super::controls::{link, small};
 use super::downloads;
-use crate::bridge::{BridgeEvent, EngineBridge};
+use super::info::InfoPane;
+use super::shelf::{self, Shelf};
+use crate::bridge::EngineBridge;
 use crate::gallery::grid::{Grid, Row, columns};
 use crate::gallery::side::{self, side};
 use crate::gallery::stage::{Changed, Places, Stage};
@@ -28,6 +31,7 @@ use crate::widgets::{ButtonKind, button};
 
 pub(crate) mod card;
 pub(crate) mod catalog;
+pub(crate) mod installed;
 mod lists;
 mod page;
 pub(crate) mod try_it;
@@ -45,6 +49,8 @@ pub enum Place {
     Downloads,
     /// The page of a model, by `plugin/id`.
     Card(SharedString),
+    /// The page of a file on this PC.
+    File(PathBuf),
     /// What the search field asks for.
     Search,
     /// What goes into an input: the kind of file, and the architectures it takes (none: all).
@@ -52,6 +58,39 @@ pub enum Place {
         kind: String,
         archs: Vec<String>,
     },
+}
+
+impl Place {
+    /// As the saved tabs have it. A search and what fits one input are gone with the session.
+    pub fn saved(&self) -> String {
+        match self {
+            Self::Picks => "picks".to_owned(),
+            Self::Section(id) => (*id).to_owned(),
+            Self::Installed => "installed".to_owned(),
+            Self::Downloads => "downloads".to_owned(),
+            Self::Card(key) => format!("card:{key}"),
+            Self::File(path) => match path.to_str() {
+                Some(path) => format!("file:{path}"),
+                // A path that is not text cannot be written down.
+                None => "installed".to_owned(),
+            },
+            _ => "discover".to_owned(),
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text.split_once(':') {
+            Some(("card", key)) => Self::Card(key.to_owned().into()),
+            Some(("file", path)) => Self::File(path.into()),
+            _ => match text {
+                "discover" => Self::Discover,
+                "picks" => Self::Picks,
+                "installed" => Self::Installed,
+                "downloads" => Self::Downloads,
+                id => Self::Section(catalog::SECTIONS.iter().find(|s| s.id == id)?.id),
+            },
+        })
+    }
 }
 
 /// A place one came from, as it was.
@@ -80,12 +119,16 @@ pub struct LibraryView {
     bridge: Entity<EngineBridge>,
     pub(crate) focus: FocusHandle,
     side_focus: FocusHandle,
+    shelf: Entity<Shelf>,
     catalog: Arc<Catalog>,
+    installed: Arc<InstalledModels>,
+    hashing: HashState,
     /// Read once at least; before it nothing is said to be missing.
     read: bool,
     failed: Option<String>,
-    /// Counts the reads: only the last one counts.
-    reading: u64,
+    shelf_page: installed::State,
+    /// The page of a file, made when the first one is shown.
+    info: Option<Entity<InfoPane>>,
     place: Place,
     history: Vec<Left>,
     /// The place was entered since the last draw: its list starts at the top, or where it was left.
@@ -116,6 +159,7 @@ impl LibraryView {
     pub fn new(bridge: Entity<EngineBridge>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(SEARCH));
         let stage = cx.new(Stage::new);
+        let shelf = shelf::of(&bridge, cx);
         let me = cx.entity();
         let still = cx.new(|cx| Still {
             library: me.downgrade(),
@@ -124,11 +168,7 @@ impl LibraryView {
         let follow = vec![
             cx.subscribe_in(&search, window, Self::typed),
             cx.subscribe(&stage, |_, _, _: &Changed, cx| cx.notify()),
-            cx.subscribe(&bridge, |this, _, e: &BridgeEvent, cx| {
-                if matches!(*e.0, EngineEvent::ModelsChanged) {
-                    this.read_catalog(cx);
-                }
-            }),
+            cx.observe(&shelf, |this, _, cx| this.take_shelf(cx)),
             cx.observe(&bridge, |this, _, cx| this.follow_downloads(cx)),
         ];
         let places = stage.read(cx).places.clone();
@@ -136,10 +176,14 @@ impl LibraryView {
             bridge,
             focus: cx.focus_handle(),
             side_focus: cx.focus_handle(),
+            shelf: shelf.clone(),
             catalog: Arc::default(),
+            installed: Arc::default(),
+            hashing: HashState::default(),
             read: false,
             failed: None,
-            reading: 0,
+            shelf_page: installed::State::new(window, cx),
+            info: None,
             place: Place::Discover,
             history: Vec::new(),
             entered: true,
@@ -151,7 +195,7 @@ impl LibraryView {
                 fits: true,
                 free: false,
             },
-            link: cx.new(|_| downloads::GetModels::for_link()),
+            link: cx.new(|_| downloads::GetModels::default()),
             version: None,
             version_focus: HashMap::new(),
             scroll: ScrollHandle::new(),
@@ -163,30 +207,43 @@ impl LibraryView {
             seen: Vec::new(),
             _follow: follow,
         };
-        view.read_catalog(cx);
+        shelf.update(cx, |s, cx| s.want(cx));
+        view.take_shelf(cx);
         view
     }
 
-    /// The cards as the engine has them now, read in the background; what is on screen stays until then.
-    fn read_catalog(&mut self, cx: &mut Context<Self>) {
-        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
-            self.failed = Some("The library needs Graft's own engine.".into());
+    /// The cards and files as they were read last; what is on screen stays until then.
+    fn take_shelf(&mut self, cx: &mut Context<Self>) {
+        let shelf = self.shelf.read(cx);
+        (self.read, self.failed) = (shelf.read, shelf.failed.clone());
+        (self.catalog, self.installed) = (shelf.catalog.clone(), shelf.all.clone());
+        self.hashing = shelf.hashing;
+        let here = |id: &SharedString| installed::item_of(&self.installed, id).is_some();
+        self.shelf_page.checked.retain(here);
+        self.show_file(cx);
+        cx.notify();
+    }
+
+    /// The page of the file one is at, as the registry knows it now.
+    fn show_file(&mut self, cx: &mut Context<Self>) {
+        let Place::File(path) = &self.place else {
             return;
         };
-        self.reading += 1;
-        let reading = self.reading;
-        crate::rt::call(cx, catalog::read(engine), move |this, found, cx| {
-            if this.reading != reading {
-                return;
-            }
-            match found {
-                Ok(catalog) => {
-                    this.catalog = Arc::new(catalog);
-                    (this.read, this.failed) = (true, None);
-                }
-                Err(e) => this.failed = Some(e),
-            }
-            cx.notify();
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            return;
+        };
+        let all = engine.models().list(&Default::default());
+        let Some(entry) = all.into_iter().find(|e| e.path == *path) else {
+            return;
+        };
+        let info = self.info.get_or_insert_with(|| {
+            let shelf = self.shelf.clone();
+            cx.new(|cx| InfoPane::new(Some(shelf), cx))
+        });
+        let choices = self.catalog.samplers.clone();
+        info.update(cx, |info, cx| {
+            info.offer(choices);
+            info.show(super::view::Row::new(entry), cx)
         });
     }
 
@@ -204,7 +261,6 @@ impl LibraryView {
         self.go(Place::Search, window, cx);
     }
 
-    #[cfg(test)]
     pub(crate) fn place(&self) -> &Place {
         &self.place
     }
@@ -228,9 +284,17 @@ impl LibraryView {
 
     #[cfg(test)]
     pub(crate) fn show_catalog(&mut self, catalog: Catalog, cx: &mut Context<Self>) {
-        self.reading += 1;
-        (self.catalog, self.read, self.failed) = (Arc::new(catalog), true, None);
-        cx.notify();
+        self.show_installed(catalog, InstalledModels::default(), cx);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn show_installed(
+        &mut self,
+        catalog: Catalog,
+        all: InstalledModels,
+        cx: &mut Context<Self>,
+    ) {
+        self.shelf.update(cx, |s, cx| s.preset(catalog, all, cx));
     }
 
     /// Draws again when a download shown here got on; the bridge has news of other things all the time.
@@ -267,6 +331,11 @@ impl LibraryView {
             query: self.query.clone(),
         };
         self.history.push(left);
+        if self.place == Place::Installed {
+            // What uses the models may have changed since.
+            self.shelf.update(cx, |s, cx| s.refresh(cx));
+        }
+        self.show_file(cx);
         self.enter(None, window, cx);
         if self.place != Place::Search && !self.query.is_empty() && !self.is_page() {
             self.query.clear();
@@ -275,12 +344,13 @@ impl LibraryView {
     }
 
     fn is_page(&self) -> bool {
-        matches!(self.place, Place::Card(_))
+        matches!(self.place, Place::Card(_) | Place::File(_))
     }
 
     /// Installed, while nothing is.
     fn is_empty_shelf(&self) -> bool {
-        self.place == Place::Installed && self.read && self.catalog.installed().is_empty()
+        let nothing = self.installed.files.is_empty() && self.installed.trash.is_empty();
+        self.place == Place::Installed && self.read && nothing
     }
 
     fn enter(&mut self, back: Option<Left>, window: &mut Window, cx: &mut Context<Self>) {
@@ -307,6 +377,7 @@ impl LibraryView {
             return false;
         };
         self.place = left.place.clone();
+        self.show_file(cx);
         // A search is as it was; elsewhere the field is empty.
         if self.query != left.query && (self.place == Place::Search || !self.typing(window, cx)) {
             self.query = left.query.clone();
@@ -374,7 +445,11 @@ impl LibraryView {
                 if self.is_page() || self.is_empty_shelf() || self.place == Place::Downloads {
                     self.go(Place::Discover, window, cx);
                 }
-                self.search.update(cx, |s, cx| s.focus(window, cx));
+                let field = match self.place {
+                    Place::Installed => &self.shelf_page.search,
+                    _ => &self.search,
+                };
+                field.clone().update(cx, |s, cx| s.focus(window, cx));
             }
             "escape" if self.place == Place::Search => self.clear_search(window, cx),
             "escape" => {
@@ -407,6 +482,10 @@ impl LibraryView {
                 Some(e) => e.info.title.clone().into(),
                 None => "Model".into(),
             },
+            Place::File(path) => {
+                let name = path.file_name().unwrap_or_default();
+                name.to_string_lossy().into_owned().into()
+            }
         }
     }
 
@@ -434,9 +513,9 @@ impl LibraryView {
             }
             Place::Picks => count(all.picks().len()),
             Place::Section(id) => count(all.of(id).count()),
-            Place::Installed => match all.installed().len() {
-                0 => String::new(),
-                n => count(n),
+            Place::Installed => match narrow {
+                true => installed::short_summary(&self.installed),
+                false => installed::summary(&self.installed),
             },
             Place::Downloads => {
                 "Downloads go on when you close this tab, and continue where they stopped after a restart."
@@ -458,7 +537,7 @@ impl LibraryView {
                     _ => format!("Models with a file for a {kind} input"),
                 }
             }
-            Place::Card(_) => String::new(),
+            Place::Card(_) | Place::File(_) => String::new(),
         }
     }
 
@@ -547,13 +626,14 @@ impl LibraryView {
                     .when(stacked, |d| d.w_full())
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
-                    .child(match self.place {
+                    .map(|d| match self.place {
                         // What there is to do here; the search is for the pages with models.
                         Place::Downloads => {
                             let all = self.bridge.read(cx).downloads();
-                            div().children(super::controls::pause_all(all))
+                            d.children(super::controls::pause_all(all))
                         }
-                        _ => field,
+                        Place::Installed => d.children(self.installed_tools(stacked, cx)),
+                        _ => d.child(field),
                     })
                     .children(fits)
                     .children(free),
@@ -574,10 +654,12 @@ impl LibraryView {
             }
         }
         let installed = side::Item::new("installed", Icon::Stack, "Installed").apart();
-        items.push(match all.installed().len() {
-            0 => installed,
-            n => installed.count(n),
-        });
+        items.push(
+            match self.installed.models.len() + self.installed.loose().len() {
+                0 => installed,
+                n => installed.count(n),
+            },
+        );
         let going = |p: &&graft_core::Preparation| !p.state.is_over() && p.had_work();
         let going = (self.bridge.read(cx).downloads().iter())
             .filter(going)
@@ -600,6 +682,7 @@ impl LibraryView {
                 Some(e) => catalog::section(&e.info.section).id,
                 None => "",
             },
+            Place::File(_) => "installed",
             Place::Search | Place::Fitting { .. } => "",
         };
         let me = cx.entity();
@@ -640,8 +723,8 @@ impl LibraryView {
             Place::Discover => catalog::discover(all, filter, columns),
             Place::Picks => catalog::page(&all.picks(), filter, columns),
             Place::Section(id) => catalog::page(&all.shelf(id), filter, columns),
-            Place::Installed if all.installed().is_empty() => return None,
-            Place::Installed => catalog::page(&all.installed(), Filter::default(), columns),
+            Place::Installed if self.is_empty_shelf() => return None,
+            Place::Installed => self.installed_rows(),
             Place::Search => catalog::found(all, &self.query, filter, columns),
             Place::Fitting { kind, archs } => {
                 let fitting = all.fitting(kind, archs);
@@ -650,7 +733,7 @@ impl LibraryView {
                     false => catalog::page(&fitting, filter, columns),
                 }
             }
-            Place::Downloads | Place::Card(_) => return None,
+            Place::Downloads | Place::Card(_) | Place::File(_) => return None,
         })
     }
 
@@ -678,8 +761,14 @@ impl LibraryView {
         let body = match self.rows(columns) {
             Some(_) if !self.read => Empty.into_any_element(),
             Some(rows) => {
-                let high = card * tk::library::COVER_RATIO + theme::scaled(tk::library::CARD_WORDS);
-                self.grid.set(rows, self.entered, high + gap);
+                let high = match self.place {
+                    Place::Installed => theme::scaled(tk::library::TABLE_ROW),
+                    _ => {
+                        let words = theme::scaled(tk::library::CARD_WORDS);
+                        card * tk::library::COVER_RATIO + words + gap
+                    }
+                };
+                self.grid.set(rows, self.entered, high);
                 self.entered = false;
                 if let Some(left) = self.restore.take() {
                     self.grid.list.scroll_to(left.top);
@@ -694,7 +783,7 @@ impl LibraryView {
                 }
                 self.look(window, cx);
                 let view = self.stage.read(cx).view.clone();
-                let rows = list_of(self, card, margin, cx);
+                let rows = list_of(self, card, width, margin, cx);
                 pick_list::scrolling(
                     div()
                         .size_full()
@@ -717,6 +806,7 @@ impl LibraryView {
                         .into_any_element(),
                         None => Empty.into_any_element(),
                     },
+                    Place::File(_) => self.file_page(width, stacked, cx).into_any_element(),
                     Place::Installed if self.read => {
                         self.nothing_yet(width, window, cx).into_any_element()
                     }
@@ -751,12 +841,16 @@ impl LibraryView {
         let bare = self.is_page() || self.is_empty_shelf();
         let header = (!bare).then(|| self.header(short, stacked, cx).px(margin));
         let failed = self.failed.clone().filter(|_| self.read);
+        let shelf = self.place == Place::Installed && self.read && !self.is_empty_shelf();
+        let notes = shelf.then(|| self.installed_notes(cx)).flatten();
+        let chosen = self.chosen_bar(cx);
         div()
             .size_full()
             .flex()
             .child(self.side(narrow, window, cx))
             .child(
                 div()
+                    .relative()
                     .flex_1()
                     .min_w_0()
                     .h_full()
@@ -766,7 +860,9 @@ impl LibraryView {
                     .children(
                         failed.map(|e| div().px(margin).child(small(e, tk::ColorRole::Error))),
                     )
-                    .child(body),
+                    .children(notes.map(|n| div().flex_none().px(margin).child(n)))
+                    .child(body)
+                    .children(chosen),
             )
             .into_any_element()
     }
@@ -801,12 +897,19 @@ impl LibraryView {
         &mut self,
         ix: usize,
         card: Pixels,
+        width: Pixels,
         margin: Pixels,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let gap = theme::px_space(tk::Space::L);
         let row = match self.grid.row(ix).cloned() {
+            Some(Row::Cards(ids)) if self.place == Place::Installed => {
+                let rows = ids
+                    .iter()
+                    .map(|id| self.installed_row(id, width, window, cx));
+                div().children(rows.collect::<Vec<_>>())
+            }
             Some(Row::Cards(ids)) => {
                 let all = self.catalog.clone();
                 let cards: Vec<AnyElement> = (ids.iter())
@@ -815,6 +918,7 @@ impl LibraryView {
                     .collect();
                 div().flex().gap(gap).pb(gap).children(cards)
             }
+            Some(Row::Other(Line::Shelf(what))) => self.installed_between(what, width, cx),
             Some(Row::Other(line)) => self.line(line, cx),
             None => div(),
         };
@@ -917,6 +1021,7 @@ impl LibraryView {
                     .child(div().w_full().child(self.link.clone()))
             }
             Line::Parts => self.parts(cx),
+            Line::Shelf(_) => div(),
         }
     }
 
@@ -1004,11 +1109,12 @@ fn id_of(place: &str) -> usize {
 fn list_of(
     view: &LibraryView,
     card: Pixels,
+    width: Pixels,
     margin: Pixels,
     cx: &mut Context<LibraryView>,
 ) -> List {
     let draw = cx.processor(move |this: &mut LibraryView, ix: usize, window, cx| {
-        this.row(ix, card, margin, window, cx)
+        this.row(ix, card, width, margin, window, cx)
     });
     list(view.grid.list.clone(), draw).size_full()
 }
