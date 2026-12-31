@@ -125,6 +125,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - A line of the Log opens whole with a click, with Copy Line and, for a failed run, Show the Run.
 - Text buttons can be reached with Tab and pressed with Enter or Space.
 - `tools/frame_times.py` starts Graft and prints the window's frame times every second, to look into stutter.
+- **The minimap shows the run:** what is done, cached, waiting and failed, and how far the running node is. A click on a failed or running node goes
+  there. It shows wires, frames and the colour of what each node makes too.
+- The minimap can be resized at its corner, moved to another corner by its bar, and used with the keyboard alone.
 
 ### Changed
 
@@ -207,6 +210,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - When a workflow asks for one size of a model, its other sizes are offered too, and one that is installed is used.
 - The templates for Whisper, Cohere Transcribe and OmniVoice cloning start from a short clip that comes with Graft, so they no longer download
   Kokoro to speak a sample.
+- **The minimap and the zoom controls are one card** that matches the Run widget, with switches for the map and Snap to Grid, Fit, and minus and plus
+  beside the percentage. The map always is the whole workflow and stands still while the view moves; its frame is dragged from where you take it.
+- Fit says whether it goes to the selection or shows everything, and leaves room for the status over Run.
+- Where the canvas has little room the minimap folds to its bar and opens over the canvas when you ask for it. It and the Run widget never cover each other.
 
 ### Fixed
 
@@ -256,6 +263,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Comparing the settings of two outputs names nodes by their title, with the id only where two have the same one.
 - **Linux, after an update:** the runtime of the old AppImage (a small process holding the replaced file) stayed as long as the new
   version ran. From an update made by 0.1.5 on it ends with the old version.
+- The minimap was cut off at a large interface size with the Queue open.
+- The names in menus were cut to nothing at 200 % interface size.
+- The canvas could be dragged so far that the workflow was lost.
+- The reason of a failure that is cut in the Run widget shows whole when the pointer rests on it.
 
 ## [0.1.4] - 2026-12-26
 

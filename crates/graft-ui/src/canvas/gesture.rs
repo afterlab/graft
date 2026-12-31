@@ -80,8 +80,6 @@ pub enum Gesture {
     Slider { key: Key, start: Value },
     /// A curve point being dragged on its node.
     Curve(super::curve_edit::CurveDrag),
-    /// A press or drag in the minimap pans the view.
-    Minimap,
 }
 
 impl Gesture {
@@ -96,7 +94,6 @@ impl Gesture {
             Gesture::Wire(_) => "wire",
             Gesture::Slider { .. } => "slider",
             Gesture::Curve(_) => "curve",
-            Gesture::Minimap => "minimap",
         }
     }
 }
@@ -113,15 +110,9 @@ impl CanvasView {
                 window.prevent_default();
             }
             // The menu takes focus; preventing the default stops the canvas taking it back.
-            MouseButton::Right if self.over_minimap(e.position, canvas) => window.prevent_default(),
             MouseButton::Right => {
                 self.open_context(e.position, canvas, window, cx);
                 window.prevent_default();
-            }
-            MouseButton::Left if self.over_minimap(e.position, canvas) => {
-                window.focus(&self.focus, cx);
-                self.gesture = Gesture::Minimap;
-                self.minimap_press(e.position, canvas, cx);
             }
             MouseButton::Left => {
                 let hit = self.hit_at(e.position, canvas);
@@ -154,7 +145,7 @@ impl CanvasView {
         self.snap_bypass = e.modifiers.alt;
         match &mut self.gesture {
             Gesture::Idle => {
-                let hover = if over && !self.over_minimap(e.position, canvas) { self.hover_at(e.position, canvas) } else { Default::default() };
+                let hover = if over { self.hover_at(e.position, canvas) } else { Default::default() };
                 // A card with buttons waits for a pointer on its way to them, over nothing else.
                 let near = self.card_buttons.get() && self.card_rect.get().is_some_and(|r| r.dilate(px(tk::space(tk::Space::L))).contains(&e.position));
                 if self.hover.card.or(self.hover.info).is_some() && ((near && hover.node.is_none()) || (!over && self.card_hot.get())) {
@@ -179,7 +170,7 @@ impl CanvasView {
             Gesture::Pan { last, .. } => {
                 let delta = e.position - *last;
                 *last = e.position;
-                self.viewport.pan_by(delta);
+                self.pan(delta);
                 cx.notify();
             }
             Gesture::Slider { key, .. } => {
@@ -190,7 +181,6 @@ impl CanvasView {
                 let drag = drag.clone();
                 self.drag_curve(&drag, e.position, cx);
             }
-            Gesture::Minimap => self.minimap_pan(e.position, canvas, cx),
             _ => {
                 self.drag_to(e.position, canvas, cx);
                 self.follow_edge(cx);
@@ -210,7 +200,6 @@ impl CanvasView {
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
             Gesture::Slider { key, start } => self.finish_slider(key, start, cx),
             Gesture::Curve(drag) => self.finish_curve(drag, cx),
-            Gesture::Minimap => self.minimap_release(),
             Gesture::Pan { .. } | Gesture::Idle => {}
             g => self.finish(g, e.position, canvas, window, cx),
         }
@@ -223,7 +212,6 @@ impl CanvasView {
         match g {
             Gesture::Idle => false,
             g => {
-                self.minimap_release();
                 self.log(format_args!("gesture cancelled: {}", g.name()));
                 self.refresh(cx);
                 true

@@ -184,7 +184,7 @@ fn level_width(specs: &[Spec]) -> Pixels {
         + tk::space(Space::S)
         + 2.0 * tk::space(Space::Xs)
         + 2.0;
-    px((widest + fixed).max(tk::size(Size::MenuMinWidth)))
+    theme::scaled((widest + fixed).max(tk::size(Size::MenuMinWidth)))
 }
 
 /// A level for `items` (one `Spec` each): the root at `at`, or beside `parent`'s row.

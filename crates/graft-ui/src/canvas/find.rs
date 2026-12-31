@@ -11,6 +11,7 @@ use super::palette::fuzzy;
 use super::model::{CanvasNode, Frame, WidgetKind};
 use super::project::is_fixed;
 use super::view::CanvasView;
+use super::viewport::Viewport;
 
 /// What a find row goes to.
 #[derive(Clone, Debug, PartialEq)]
@@ -100,18 +101,33 @@ impl CanvasView {
         }
     }
 
+    /// The view with a node in the middle of what the Run widget and the minimap leave free, at a zoom it can be read at
+    /// and is whole at.
+    fn view_of(&self, ix: u32) -> Option<Viewport> {
+        let canvas = self.shared.bounds.get()?;
+        let r = geometry::node_bounds(self.shared.graph.borrow().nodes.get(ix as usize)?);
+        let fit = self.fit_clear(r, canvas);
+        let zoom = self.viewport.zoom.max(graft_tokens::activity::REVEAL_MIN_ZOOM).min(fit.zoom.max(graft_tokens::zoom::LOD_COMPACT));
+        let aside = |fit_at: f32, node_at: f32| node_at + (fit_at - node_at) * fit.zoom / zoom;
+        Some(Viewport { center: point(aside(fit.center.x, r.center().x), aside(fit.center.y, r.center().y)), zoom })
+    }
+
+    /// The minimap goes to a node and selects it.
+    pub(super) fn jump_to_node(&mut self, ix: u32, cx: &mut Context<Self>) {
+        let Some(to) = self.view_of(ix) else { return };
+        let id = self.shared.graph.borrow().nodes[ix as usize].id.clone();
+        if !is_fixed(&id) {
+            self.select(SelectOp::Set(vec![Item::Node(self.editor.scope().clone(), NodeId::new(id.as_ref()))]), cx);
+        }
+        self.jump(to, cx);
+    }
+
     /// Centres the view on node `id` of the scope on screen, zoomed in to a readable level (out again
     /// when the node would not fit), and selects it.
     pub(super) fn show_node(&mut self, id: &NodeId, cx: &mut Context<Self>) {
         let ix = self.shared.graph.borrow().find(id.as_str());
-        let (Some(ix), Some(canvas)) = (ix, self.shared.bounds.get()) else { return };
-        let r = geometry::node_bounds(&self.shared.graph.borrow().nodes[ix as usize]);
-        self.viewport.center = r.center();
-        self.viewport.zoom = self.viewport.zoom.max(graft_tokens::activity::REVEAL_MIN_ZOOM);
-        let fits = |z: f32| r.size.width * z <= f32::from(canvas.size.width) && r.size.height * z <= f32::from(canvas.size.height);
-        while !fits(self.viewport.zoom) && self.viewport.zoom > graft_tokens::zoom::LOD_COMPACT {
-            self.viewport.zoom *= 0.9;
-        }
+        let Some(to) = ix.and_then(|ix| self.view_of(ix)) else { return };
+        self.viewport = to;
         self.log(format_args!("find: showing {}", id.as_str()));
         self.select(SelectOp::Set(vec![Item::Node(self.editor.scope().clone(), id.clone())]), cx);
     }

@@ -77,7 +77,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "Film still shot through the shattered windscreen of an old lorry, camera on the bonnet looking in. A spiderweb of cracks catches the low sun and splits the face behind it: a brown-skinned woman with cropped black hair, a pale scar through her eyebrow, cracked yellow vinyl raincoat, ochre dust on her cheekbones. She has just seen them: jaw tight, nostrils wide, eyes cut hard sideways to the round wing mirror in the foreground, and in that mirror, sharp, a line of old white cars comes out of a wall of desert dust. Endless ochre desert outside, no trees, no road markings. Behind her head, through the cab's rear window, black storm clouds trapped behind glass flash with electric blue lightning and rim her hair. Long lens, 35mm grain, halation, underexposed shadows."
+          "value": "Film still shot through the shattered windscreen of an old lorry, camera on the bonnet looking in. A spiderweb of cracks catches the low sun and splits the face behind it: a Black woman of thirty-five with dark brown skin, high cheekbones, very short cropped natural black hair, a pale scar through her left eyebrow, cracked yellow vinyl raincoat, ochre dust on her cheekbones. She has just seen them: jaw tight, nostrils wide, eyes cut hard sideways to the round wing mirror in the foreground, and in that mirror, sharp, a line of old white cars comes out of a wall of desert dust. Endless ochre desert outside, no trees, no road markings. Behind her head, through the cab's rear window, black storm clouds trapped behind glass flash with electric blue lightning and rim her hair. Long lens, 35mm grain, halation, underexposed shadows."
         }
       }
     },
@@ -87,7 +87,7 @@
         "seed": {
           "value": {
             "mode": "fixed",
-            "value": 21
+            "value": 13
           }
         }
       }

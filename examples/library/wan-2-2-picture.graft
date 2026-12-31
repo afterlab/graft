@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000508",
   "meta": {
     "title": "The leap",
-    "description": "One still of the driver in the air becomes the leap itself. Wan 2.2 takes a first frame and a sentence about the motion: change either.",
+    "description": "One still of the driver on the side of the lorry becomes a swing to the hunters' car and back. The still is the first and the last frame, so the clip loops. Load your own picture and say what happens.",
     "tags": [
       "storm-thieves",
       "wan",
@@ -138,7 +138,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "Fast action shot, camera tracks sideways at full speed with the vehicles. The woman in the yellow raincoat flies through the air from the lorry, coat whipping behind her, lands hard on the roof of the white car, rolls and grabs the edge; the car dips under the impact and swerves, the men inside shout. Dust and stones race past, wheels spin fast, the storm boils and lightning flashes inside the glass tank. Violent real motion, real speed."
+          "value": "Wild action film shot at full speed, the camera drives alongside. The woman in the yellow raincoat never lets go of the rope in her hand: the lorry lurches and she swings on the rope far out over the road, kicks her boot against the white car, shouts, and swings straight back to the lorry. Her long coat whips and flaps violently behind her the whole time. Wheels spin in a blur, road markings and stones race past, thick dust boils up behind the wheels, the white car swerves close and away again. Lightning strikes again and again inside the clean glass tank and the dark cloud churns. Violent fast motion, sharp face."
         }
       }
     },
@@ -171,7 +171,7 @@
         "seed": {
           "value": {
             "mode": "fixed",
-            "value": 1
+            "value": 2
           }
         }
       }
@@ -192,16 +192,19 @@
           "from": "n_image:image"
         },
         "width": {
-          "value": 848
+          "value": 1088
         },
         "height": {
-          "value": 464
+          "value": 592
         },
         "frames": {
-          "value": 65
+          "value": 49
         },
         "batch": {
           "value": 1
+        },
+        "end_image": {
+          "from": "n_image:image"
         }
       }
     },
