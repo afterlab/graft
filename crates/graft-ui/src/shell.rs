@@ -42,6 +42,10 @@ mod held_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
+mod name_drop_tests;
+#[cfg(test)]
+mod name_share_tests;
+#[cfg(test)]
 mod name_tests;
 #[cfg(test)]
 mod page_tests;
@@ -1141,7 +1145,7 @@ impl Render for Shell {
                 cx.listener(|this, _: &actions::ImportWorkflow, _, cx| this.import_dialog(cx)),
             )
             .on_action(
-                cx.listener(|this, _: &actions::ExportWorkflow, _, cx| this.export_workflow(cx)),
+                cx.listener(|this, _: &actions::ExportWorkflow, w, cx| this.export_workflow(w, cx)),
             )
             .on_action(
                 cx.listener(|this, _: &actions::EditInterface, w, cx| this.show_interface(w, cx)),
@@ -1153,8 +1157,8 @@ impl Render for Shell {
                 cx.listener(|this, _: &actions::ShowPlugins, w, cx| this.show_plugins(w, cx)),
             )
             .on_action(
-                cx.listener(|this, _: &actions::ExportWorkflowWithPlugins, _, cx| {
-                    this.export_workflow_with(true, cx)
+                cx.listener(|this, _: &actions::ExportWorkflowWithPlugins, w, cx| {
+                    this.export_workflow_with(true, w, cx)
                 }),
             )
             .on_action(cx.listener(|this, _: &actions::RunGraph, w, cx| this.press_run(w, cx)))

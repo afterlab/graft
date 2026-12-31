@@ -200,6 +200,57 @@ impl CanvasView {
         self.open_large_prompt(None, window, cx);
     }
 
+    /// A node that takes a whole asset, wired to the Asset node `from` when that names one.
+    pub(crate) fn reference_for_test(&mut self, from: &str, cx: &mut Context<Self>) -> String {
+        use graft_graph::{EditOp, Input};
+        use graft_types::{NodeId, OutPortRef, PortName};
+        let id = NodeId::new("n_takes");
+        let from = OutPortRef { node: NodeId::new(from), port: PortName::new("asset") };
+        let wired = (!from.node.as_str().is_empty()).then(|| (PortName::new("asset"), Input::Link { from }));
+        let add = EditOp::AddNode {
+            scope: graft_graph::Scope::Root,
+            id: Some(id.clone()),
+            ty: "graft.core@1.0/MiniMaxH3AssetReference".parse().expect("a type"),
+            inputs: wired.into_iter().collect(),
+            pos: Some([0.0, -600.0]),
+            title: None,
+            props: Default::default(),
+        };
+        self.transact(graft_graph::Transaction { ops: vec![add], ..Default::default() }, cx).expect("the node");
+        id.to_string()
+    }
+
+    /// The asset for the first input of a node that takes one, as its picker gives it.
+    pub(crate) fn give_for_test(&mut self, node: &str, asset: &graft_types::AssetId, cx: &mut Context<Self>) {
+        let target = super::events::InputTarget { node: node.to_owned().into(), port: "asset".into() };
+        self.give_asset(&target, asset, cx);
+    }
+
+    /// Takes the nodes away that load a file.
+    pub(crate) fn drop_loaders_for_test(&mut self, cx: &mut Context<Self>) {
+        let doc = self.editor.doc();
+        let loads = |n: &graft_graph::Node| n.inputs.contains_key(&graft_types::PortName::new("file")) && n.ty.to_string().contains("/Load") && !n.ty.to_string().contains("Encoder");
+        let gone = doc.nodes.iter().filter(|(_, n)| loads(n)).map(|(id, _)| id.clone());
+        let ops = vec![graft_graph::EditOp::RemoveNodes { scope: graft_graph::Scope::Root, ids: gone.collect(), reconnect: false }];
+        self.transact(graft_graph::Transaction { ops, ..Default::default() }, cx);
+    }
+
+    /// Looks at the names again, as after a change of the library.
+    pub(crate) fn ask_again(&mut self, cx: &mut Context<Self>) {
+        self.named = Default::default();
+        self.ask_names(cx);
+    }
+
+    /// The outputs of a node by their names, the inputs it shows, its title, and the lines under wired inputs.
+    pub(crate) fn card_of(&self, node: &str) -> (Vec<String>, Vec<String>, String, Vec<String>) {
+        let graph = self.shared.graph.borrow();
+        let node = &graph.nodes[graph.find(node).expect("the node") as usize];
+        let outputs = node.outputs.iter().map(|p| p.label.to_string()).collect();
+        let inputs = node.inputs.iter().map(|r| r.port.name.to_string()).collect();
+        let notes = node.inputs.iter().filter_map(|r| r.note.as_ref().map(ToString::to_string)).collect();
+        (outputs, inputs, node.title.to_string(), notes)
+    }
+
     /// What stands under a text about its names.
     pub(crate) fn chips_of(&self, node: &str, port: &str) -> Option<std::rc::Rc<super::names::Names>> {
         let key = self.text_key(node, port);

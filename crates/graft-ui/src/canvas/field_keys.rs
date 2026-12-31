@@ -57,6 +57,7 @@ impl CanvasView {
             match kind {
                 WidgetKind::Slider { .. } | WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Crop { .. } => fields.push(Field::Spot(Spot::slider(key))),
                 WidgetKind::Rows { .. } => fields.extend(self.cells_of(key).into_iter().map(Field::Spot)),
+                WidgetKind::Asset { .. } => fields.extend(self.name_stops(key).into_iter().map(Field::Spot)),
                 WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Fields => {}
                 kind if pressed(&kind) => fields.push(Field::Spot(Spot::slider(key))),
                 _ => {

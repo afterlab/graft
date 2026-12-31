@@ -174,6 +174,8 @@ pub enum WidgetKind {
     /// The name of a saved variable (Preferences > Variables): a field, a list of the saved names with whether each is a
     /// secret, and the way to add one that is not saved yet.
     Variable,
+    /// An asset of the library. `view`: what an Asset node shows of it; none: nothing is chosen, or a socket that takes one.
+    Asset { view: Option<Rc<super::asset_node::AssetView>> },
     /// HTTP request's fields: the rows as JSON text, shown as a summary with the button that opens the rows editor.
     Fields,
     /// Rows the user adds, removes and reorders (`controls::repeat_rows`); the value is the JSON
@@ -209,6 +211,7 @@ impl WidgetKind {
             WidgetKind::Caption => "caption",
             WidgetKind::Rows { .. } => "rows",
             WidgetKind::Variable => "variable",
+            WidgetKind::Asset { .. } => "asset",
             WidgetKind::Fields => "fields",
         }
     }
@@ -359,6 +362,10 @@ pub struct InputRow {
     pub picks: Option<Rc<[SharedString]>>,
     /// An "@name" in this text means an asset: the list opens there and names are coloured.
     pub names: bool,
+    /// It has no socket: the lists of an Asset node.
+    pub bare: bool,
+    /// A line under the label of a wired input: "Sends 3 pictures and a voice".
+    pub note: Option<SharedString>,
     /// The chips under it, one for each name in the text.
     pub named: Option<Rc<super::names::Names>>,
 }
@@ -370,7 +377,7 @@ impl InputRow {
     }
 
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, needs: None, body: None, empty: false, grown: false, picks: None, names: false, named: None }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, needs: None, body: None, empty: false, grown: false, picks: None, names: false, bare: false, note: None, named: None }
     }
 }
 
@@ -446,6 +453,8 @@ pub struct CanvasNode {
     pub height: Option<f32>,
     pub outputs: Vec<PortSpec>,
     pub inputs: Vec<InputRow>,
+    /// The outputs stand under the inputs (an Asset node, which is mostly its picture).
+    pub outputs_last: bool,
     /// The node type's category from its manifest, shown muted at the right of the header.
     pub category: SharedString,
     /// The node type's description, shown in the hover card.

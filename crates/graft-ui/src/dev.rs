@@ -115,7 +115,7 @@ impl AtLaunch {
         }
         if let Some(path) = self.export_to.take() {
             docops::preset_export_target(path);
-            shell.export_workflow(cx);
+            shell.export_workflow(window, cx);
         }
         if let Some(kind) = self.model_picker.take() {
             let (kind, folder) = match kind.strip_prefix("dir:") {

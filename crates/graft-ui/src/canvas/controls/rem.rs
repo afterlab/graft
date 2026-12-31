@@ -26,6 +26,7 @@ pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         WidgetKind::Caption => super::caption::control(&row, window, cx),
         WidgetKind::Variable => super::publish::variable(&row, window, cx),
         WidgetKind::Fields => super::publish::fields(&row),
+        WidgetKind::Asset { .. } => super::asset::control(&row, window, cx),
         _ => super::rich::control(&row, window, cx),
     }
 }

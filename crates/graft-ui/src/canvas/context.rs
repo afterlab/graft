@@ -41,6 +41,8 @@ pub enum Command {
     AddResult(u32),
     AddResultTo(u32, usize),
     AddResultChoose(u32),
+    /// An asset for the input of a row: its name into the text (true), or a node with a wire.
+    AssetFor(Key, bool),
     /// "From Assets…" for file input `row` of node `ix`.
     FromAssets(u32, u16),
     /// The Pick and Run submenu of a Pick node (card index) that has shown its candidates (`crate::pick`).
@@ -146,6 +148,8 @@ impl Command {
             Command::AddResult(_) => "Add to Asset",
             Command::AddResultTo(..) => "",
             Command::AddResultChoose(_) => "Choose…",
+            Command::AssetFor(_, true) => "Insert Asset…",
+            Command::AssetFor(_, false) => "From Assets…",
             Command::FromAssets(..) => "From Assets…",
             Command::Pick(_, n) => return crate::pick::label(n),
             Command::Rename => "Rename…",
@@ -241,6 +245,7 @@ impl Command {
                 | Command::AddResult(_)
                 | Command::AddResultTo(..)
                 | Command::AddResultChoose(_)
+                | Command::AssetFor(..)
                 | Command::FromAssets(..)
                 | Command::ConvertToNamed(_)
                 | Command::GoToSet(_)
@@ -307,7 +312,12 @@ impl CanvasView {
             Hit::Socket(s) => Some(s),
             _ => on_card.and_then(|ix| self.row_under(ix, graph_at)),
         };
-        let rows = on_card.map(|ix| self.row_menu(ix, row)).unwrap_or_default();
+        let mut rows = on_card.map(|ix| self.row_menu(ix, row)).unwrap_or_default();
+        let assets = self.asset_rows(row);
+        if !assets.is_empty() {
+            let gap = (!rows.is_empty()).then_some(C::Separator);
+            rows.splice(0..0, assets.into_iter().chain(gap));
+        }
         let fixed = on_card.is_some_and(|ix| is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id));
         self.load_choices(on_card.and_then(|ix| self.subgraph_of(ix)).as_ref());
         let items = match hit {
@@ -358,8 +368,19 @@ impl CanvasView {
         cx.notify();
     }
 
+    /// What the row does with an asset, as dropping one there does. A file field has its own row in the node's menu.
+    pub(super) fn asset_rows(&self, row: Option<Socket>) -> Vec<Command> {
+        use super::asset_drop::Takes;
+        let key = row.filter(|s| s.side == Side::Input).map(|s| (s.node, s.index));
+        let takes = key.and_then(|k| Some((k, self.takes(k)?)));
+        match takes {
+            Some((_, Takes::File)) | None => Vec::new(),
+            Some((key, takes)) => vec![Command::AssetFor(key, takes == Takes::Name)],
+        }
+    }
+
     /// The row of card `ix` at graph point `p`, its control included.
-    fn row_under(&self, ix: u32, p: Point<f32>) -> Option<Socket> {
+    pub(super) fn row_under(&self, ix: u32, p: Point<f32>) -> Option<Socket> {
         let graph = self.shared.graph.borrow();
         let node = graph.nodes.get(ix as usize)?;
         let y = p.y - node.pos.y;
@@ -730,6 +751,7 @@ impl CanvasView {
                 }
             }
             Command::AddResultChoose(ix) => self.add_result(ix, None, window, cx),
+            Command::AssetFor(key, _) => self.asset_for(key, window, cx),
             Command::FromAssets(ix, row) => self.take_from_assets((ix, row), window, cx),
             Command::Rename => self.open_rename(window, cx),
             Command::ResetDefaults => self.reset_to_defaults(cx),

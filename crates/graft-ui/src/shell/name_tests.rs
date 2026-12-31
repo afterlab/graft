@@ -53,7 +53,7 @@ fn open(lib: &mut Lib) -> bool {
     lib.cx.debug_bounds("pick-list").is_some()
 }
 
-fn write(lib: &mut Lib, text: &str) {
+pub(super) fn write(lib: &mut Lib, text: &str) {
     for c in text.chars() {
         lib.cx.simulate_input(&c.to_string());
         lib.cx.run_until_parked();
@@ -209,7 +209,11 @@ pub(super) fn people(lib: &mut Lib) {
 
 /// The chips once the engine has said what a run sends.
 #[track_caller]
-fn chips(canvas: &Entity<CanvasView>, lib: &mut Lib, is: impl Fn(&Names) -> bool) -> Rc<Names> {
+pub(super) fn chips(
+    canvas: &Entity<CanvasView>,
+    lib: &mut Lib,
+    is: impl Fn(&Names) -> bool,
+) -> Rc<Names> {
     let began = std::time::Instant::now();
     lib.wait("the chips", |s| {
         let named = canvas.read_with(s.cx, |c, _| c.chips_of("n_pos", "text"));
@@ -466,5 +470,99 @@ fn the_larger_editor_has_the_names(cx: &mut TestAppContext) {
     assert!(
         lib.cx.debug_bounds("large-prompt").is_some(),
         "only the details close"
+    );
+}
+
+/// An Asset node: its sockets are those of its asset, and one with a wire stays.
+#[gpui_kit::test]
+fn an_asset_node_has_what_its_asset_has(cx: &mut TestAppContext) {
+    let dir = Dir::new("asset-node");
+    let mut lib = Lib::start(&dir, &["tom"], cx);
+    lib.cx.simulate_accessibility_activation();
+    people(&mut lib);
+    let canvas = template(&mut lib, "h3-reference-to-video.graft", "");
+    let mira = lib.named("mira");
+    let harbour = lib.named("harbour");
+    let node = canvas
+        .update_in(lib.cx, |c, _, cx| c.use_asset(&mira, None, cx))
+        .expect("a node");
+    lib.cx.run_until_parked();
+    let id = node.to_string();
+    let card = |lib: &mut Lib, id: &str| canvas.read_with(lib.cx, |c, _| c.card_of(id));
+    let (outputs, inputs, title, _) = card(&mut lib, &id);
+    assert_eq!(outputs, ["Asset", "Picture", "Sound"]);
+    assert_eq!(
+        inputs,
+        ["asset", "picture"],
+        "a list only where there is a choice"
+    );
+    assert_eq!(title, "@mira");
+    canvas.update_in(lib.cx, |c, _, cx| {
+        c.show_text(&id, "asset", 1.0);
+        cx.notify();
+    });
+    lib.cx.run_until_parked();
+    let told = super::asset_tests::spoken(lib.cx);
+    assert!(
+        told.iter()
+            .any(|t| t == "Paragraph Character · 4 files · version 1"),
+        "{told:?}"
+    );
+    assert!(
+        told.iter().any(|t| t == "Button Choose another asset"),
+        "{told:?}"
+    );
+
+    // The Asset output into the node that takes a whole one: it says what it sends.
+    let of = canvas.update_in(lib.cx, |c, _, cx| c.reference_for_test(&id, cx));
+    lib.cx.run_until_parked();
+    let (.., notes) = card(&mut lib, &of);
+    assert_eq!(notes, ["Sends 3 pictures and a voice"]);
+
+    // Another asset with less: the wired socket stays, the others go.
+    canvas.update_in(lib.cx, |c, _, cx| c.give_for_test(&id, &harbour.id, cx));
+    lib.cx.run_until_parked();
+    let (outputs, inputs, title, _) = card(&mut lib, &id);
+    assert_eq!(
+        (outputs, inputs, title),
+        (
+            vec!["Asset".into(), "Picture".into()],
+            vec!["asset".to_owned()],
+            "@harbour".into()
+        )
+    );
+    lib.cx.dispatch_action(crate::actions::Undo);
+    assert_eq!(card(&mut lib, &id).2, "@mira");
+
+    // Not on this PC: it says so and helps.
+    std::fs::remove_dir_all(lib.dir.join("assets/items")).expect("the library");
+    lib.engine.asset_library().refresh().expect("read again");
+    canvas.update_in(lib.cx, |c, _, cx| c.ask_again(cx));
+    lib.wait("the news", |s| {
+        super::asset_tests::spoken(s.cx)
+            .iter()
+            .any(|t| t.contains("@mira is not on this PC"))
+    });
+    assert!(lib.hears("Button Import…") && lib.hears("Button Choose another…"));
+}
+
+/// A socket for a whole asset has the picker too: it adds the node and the wire in one step.
+#[gpui_kit::test]
+fn a_socket_for_an_asset_chooses_one(cx: &mut TestAppContext) {
+    let dir = Dir::new("asset-socket");
+    let mut lib = Lib::start(&dir, &["tom"], cx);
+    people(&mut lib);
+    let canvas = template(&mut lib, "h3-reference-to-video.graft", "");
+    let mira = lib.named("mira");
+    let of = canvas.update_in(lib.cx, |c, _, cx| c.reference_for_test("", cx));
+    let before = canvas.read_with(lib.cx, |c, _| c.shown_doc().nodes.len());
+    canvas.update_in(lib.cx, |c, _, cx| c.give_for_test(&of, &mira.id, cx));
+    lib.cx.run_until_parked();
+    let (.., notes) = canvas.read_with(lib.cx, |c, _| c.card_of(&of));
+    assert_eq!(notes, ["Sends 3 pictures and a voice"]);
+    lib.cx.dispatch_action(crate::actions::Undo);
+    assert_eq!(
+        canvas.read_with(lib.cx, |c, _| c.shown_doc().nodes.len()),
+        before
     );
 }

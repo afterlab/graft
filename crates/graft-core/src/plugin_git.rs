@@ -217,6 +217,9 @@ pub struct ExportOptions {
     /// assets is refused, so that nobody gives away a file or leaves one out without knowing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assets: Option<bool>,
+    /// With `assets: true`: the names of those whose files stay out all the same, as if it were false for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leave_assets: Vec<String>,
 }
 
 /// One store entry nothing uses.

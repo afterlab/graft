@@ -91,6 +91,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                     let json = constant(node, &name).or(p.default.as_ref());
                     let adds = matches!(edit, RowEdit::Add(_));
                     let mut widget = values::widget_for(p, ty.as_ref()).filter(|_| !adds);
+                    widget = widget.or_else(|| super::asset_node::socket_widget(ty.as_ref()));
                     // What a model picker lists, which may follow another input (a text encoder's family).
                     if let Some(WidgetKind::Model { archs, .. }) = widget.as_mut() {
                         *archs = graft_graph::model_archs(spec, node, p).iter().map(|a| SharedString::from(a.to_string())).collect();
@@ -140,7 +141,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         NodeTypeRef::Subgraph(sg) => Some(sg.to_string().into()),
         NodeTypeRef::Plugin { .. } => None,
     };
-    CanvasNode {
+    let mut view = CanvasNode {
         id: id.to_string().into(),
         title: title.into(),
         call,
@@ -154,7 +155,12 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         summary: spec.as_ref().map(|s| crate::display::prose(&s.description, &port_ids(s))).unwrap_or_default().into(),
         media,
         ..CanvasNode::default()
+    };
+    if graft_graph::assets::is_asset_node(&node.ty) {
+        let path = editor.path();
+        super::asset_node::shape(&mut view, node, doc, used_outputs, path.as_deref().and_then(std::path::Path::parent));
     }
+    view
 }
 
 /// A flow node's body props (If `then` and `else`, the `body` of Map, Loop and Retry) as selects of the
@@ -487,6 +493,11 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
     for w in &wires {
         let from = format!("{} · {}", nodes[w.from.0 as usize].title, nodes[w.from.0 as usize].outputs[w.from.1 as usize].label);
         nodes[w.to.0 as usize].inputs[w.to.1 as usize].source = Some(from.into());
+        let note = super::asset_node::sends(&nodes[w.to.0 as usize].inputs[w.to.1 as usize], &nodes[w.from.0 as usize], &doc.assets);
+        if note.is_some() {
+            nodes[w.to.0 as usize].inputs[w.to.1 as usize].note = note;
+            rows::relayout(&mut nodes[w.to.0 as usize]);
+        }
     }
     let mut graph = CanvasGraph::new(nodes, wires, reroutes, frames);
     graph.named = super::wires::named_pairs(&graph, doc_nodes);

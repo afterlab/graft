@@ -6,7 +6,7 @@ use graft_graph::assets::AssetTable;
 use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 use graft_types::{AssetId, FileKind, Sha256};
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::Path;
 use std::rc::Rc;
 
 use super::events::InputTarget;
@@ -28,9 +28,9 @@ struct Shown {
 }
 
 impl Shown {
-    fn draw(&self, n: usize, folder: &Option<PathBuf>, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn draw(&self, n: usize, window: &mut Window, cx: &mut App) -> AnyElement {
         let side = px(tk::canvas::SENT_PICTURE);
-        let small = (self.id.as_ref().zip(self.face.as_ref())).and_then(|(id, face)| thumbs::of(id, face, folder, window, cx));
+        let small = (self.id.as_ref().zip(self.face.as_ref())).and_then(|(id, face)| thumbs::of(id, face, window, cx));
         let none = thumbs::Small::None;
         let small = if self.face.is_none() { Some(&none) } else { small.as_ref() };
         let label: SharedString = format!("{}: {}", self.title, self.under).into();
@@ -49,8 +49,8 @@ impl Shown {
     }
 }
 
-fn row(files: &[Shown], folder: &Option<PathBuf>, window: &mut Window, cx: &mut App) -> Div {
-    let files: Vec<AnyElement> = files.iter().enumerate().map(|(n, f)| f.draw(n, folder, window, cx)).collect();
+fn row(files: &[Shown], window: &mut Window, cx: &mut App) -> Div {
+    let files: Vec<AnyElement> = files.iter().enumerate().map(|(n, f)| f.draw(n, window, cx)).collect();
     div().flex().flex_wrap().gap(px_space(Space::S)).children(files)
 }
 
@@ -69,13 +69,12 @@ fn quiet(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Stateful<Di
 struct Gets {
     held: Held,
     gets: Rc<PromptAssets>,
-    folder: Option<PathBuf>,
     scroll: ScrollHandle,
     copied: bool,
 }
 
-pub(super) fn gets(gets: Rc<PromptAssets>, folder: Option<PathBuf>, window: &mut Window, cx: &mut App) {
-    dialog::open(window, cx, |held, _, _| Gets { held, gets, folder, scroll: ScrollHandle::new(), copied: false });
+pub(super) fn gets(gets: Rc<PromptAssets>, window: &mut Window, cx: &mut App) {
+    dialog::open(window, cx, |held, _, _| Gets { held, gets, scroll: ScrollHandle::new(), copied: false });
 }
 
 /// Where the labels of the files stand in the text that is sent.
@@ -138,7 +137,7 @@ impl Render for Gets {
         Dialog::new("model-gets", names::GETS, &self.held)
             .width(Width::Large)
             .text(names::limits(&p))
-            .children((!files.is_empty()).then(|| row(&files, &self.folder, window, cx)))
+            .children((!files.is_empty()).then(|| row(&files, window, cx)))
             .child(div().type_role(TypeRole::UiSmallStrong).child("Text"))
             .child(text)
             .children(loras)
@@ -163,11 +162,10 @@ struct Details {
     chip: Chip,
     gets: Option<Rc<PromptAssets>>,
     files: Vec<Shown>,
-    folder: Option<PathBuf>,
 }
 
 /// Every file of the name, with what became of it.
-fn files_of(chip: &Chip, table: &AssetTable) -> Vec<Shown> {
+fn files_of(chip: &Chip, table: &AssetTable, folder: Option<&Path>) -> Vec<Shown> {
     let bound = table.get(chip.name.as_ref()).map(|b| b.files.as_slice()).unwrap_or_default();
     let used = |sha: &Sha256, label: &str| chip.said.iter().flat_map(|s| &s.asset.files).find(|f| f.sha256 == *sha && f.label == label);
     let shown = |f: &graft_types::BoundFile| {
@@ -176,7 +174,7 @@ fn files_of(chip: &Chip, table: &AssetTable) -> Vec<Shown> {
             Some(_) => "stays out".to_owned(),
             None => words::file_kind(f.kind).to_owned(),
         };
-        Shown { id: Some(chip.id.clone()), face: Some(Face { sha256: f.sha256.clone(), kind: f.kind, path: f.path.clone() }), kind: f.kind, title: f.label.clone().into(), under: under.into() }
+        Shown { id: Some(chip.id.clone()), face: Some(Face::of(f, folder)), kind: f.kind, title: f.label.clone().into(), under: under.into() }
     };
     bound.iter().map(shown).collect()
 }
@@ -186,11 +184,11 @@ pub(super) fn details(canvas: &Entity<CanvasView>, target: InputTarget, chip: Ch
     // The canvas is being updated: it is read when that is done.
     window.defer(cx, move |window, cx| {
         let Some(view) = canvas.upgrade() else { return };
-        let (files, folder) = {
+        let files = {
             let view = view.read(cx);
-            (files_of(&chip, &view.editor.doc().assets), view.actions.folder.borrow().clone())
+            files_of(&chip, &view.editor.doc().assets, view.workflow_folder().as_deref())
         };
-        dialog::open(window, cx, |held, _, _| Details { held, canvas, target, chip, gets, files, folder });
+        dialog::open(window, cx, |held, _, _| Details { held, canvas, target, chip, gets, files });
     });
 }
 
@@ -231,15 +229,14 @@ impl Render for Details {
         });
         let loras: Vec<_> = loras.collect();
         let gets = self.gets.clone().map(|gets| {
-            let folder = self.folder.clone();
             let open = widgets::button("name-gets", names::GETS, ButtonKind::Secondary, true);
             widgets::with_icon(open, Icon::Eye, ColorRole::Muted).on_click(move |_, window, cx| {
                 dialog::close(window, cx);
-                super::name_dialogs::gets(gets.clone(), folder.clone(), window, cx);
+                super::name_dialogs::gets(gets.clone(), window, cx);
             })
         });
         let files = std::mem::take(&mut self.files);
-        let shown = row(&files, &self.folder, window, cx);
+        let shown = row(&files, window, cx);
         self.files = files;
         Dialog::new("name-details", format!("@{}", chip.name), &self.held)
             .width(Width::Large)

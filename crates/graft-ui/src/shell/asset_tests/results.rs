@@ -69,7 +69,7 @@ impl Lib<'_> {
             .expect("open")
     }
 
-    fn save_dialog(&mut self) {
+    pub fn save_dialog(&mut self) {
         let view = self.the_dialog();
         view.update_in(self.cx, |d, window, cx| d.save(window, cx));
         self.wait("saved and closed", |s| {

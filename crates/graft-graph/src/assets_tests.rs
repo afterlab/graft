@@ -287,3 +287,34 @@ fn a_name_becomes_plain_words_in_one_text() {
         assert_eq!((said(&s, node), names(&s).len()), (want.to_owned(), left));
     }
 }
+
+/// The names in a prompt bring what the socket for references needs, so it is not missing.
+#[test]
+fn names_fill_the_socket_for_references() {
+    struct Takes;
+    impl SpecSource for Takes {
+        fn spec(&self, _: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
+            let spec = json!({"id": "Encode", "version": "1.0", "title": "Encode", "category": "x", "implementations": [],
+                "inputs": [{"name": "text", "ty": "String"}, {"name": "image", "ty": "Image"}, {"name": "sound", "ty": "Audio"}],
+                "names_in": ["text"], "references": {"shape": "slots", "picture": ["image"], "sound": ["sound"]}});
+            Some(Arc::new(serde_json::from_value(spec).unwrap()))
+        }
+        fn arch_parent(&self, _: &ArchId) -> Option<ArchId> {
+            None
+        }
+    }
+    let missing = |words: &str| -> Vec<String> {
+        let doc = doc(json!({"n": text(words)}), json!({"mira": binding(1, 7)}));
+        let found = Session::new(doc, Arc::new(Takes), Arc::new(NoModels))
+            .0
+            .validate();
+        let found = found.0.into_iter().filter(|d| d.code == "input.required");
+        found.filter_map(|d| Some(d.port?.to_string())).collect()
+    };
+    assert_eq!(missing("a pier"), ["image", "sound"]);
+    assert_eq!(
+        missing("@mira on a pier"),
+        ["sound"],
+        "she has a picture and no voice"
+    );
+}

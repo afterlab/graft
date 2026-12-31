@@ -751,6 +751,8 @@ pub mod assets {
     pub const ROW_PICTURE_HIGH: f32 = 48.0;
     pub const ROW_LABEL: f32 = 130.0;
     pub const ROW_NAME: f32 = 200.0;
+    /// The list in the question of Export Workflow before it scrolls.
+    pub const SHARE_LIST_HEIGHT: f32 = 320.0;
     /// The place to drop files on, while there are none.
     pub const DROP: f32 = 96.0;
     /// Under this width of the window its fields stand under each other.

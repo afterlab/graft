@@ -10,11 +10,12 @@ use graft_types::{AssetBinding, AssetId, FileInput, FileSource, InPortRef, NewAs
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::assets::bind;
+use super::asset_node;
+use super::assets::{bind, name_in};
 use super::controls::number::Spot;
 use super::controls::{Key, NameAct, chips, rich};
 use super::events::InputTarget;
-use super::model::{CanvasGraph, Value};
+use super::model::{CanvasGraph, Value, WidgetKind};
 use super::names::{self, Names, Source, Way};
 use super::project::is_fixed;
 use super::rows;
@@ -53,12 +54,12 @@ fn text_of(row: &super::model::InputRow) -> Option<&str> {
 impl CanvasView {
     /// The chips are right again after each change of the library.
     pub(super) fn follow_names(&mut self, cx: &mut Context<Self>) {
-        *self.actions.folder.borrow_mut() = self.workflow_folder();
         at_list::on_change(cx, |this, cx| this.ask_names(cx));
         self.ask_names(cx);
     }
 
-    fn workflow_folder(&self) -> Option<std::path::PathBuf> {
+    /// Where the workflow on screen is, once it has a file.
+    pub(crate) fn workflow_folder(&self) -> Option<std::path::PathBuf> {
         Some(self.editor.path()?.parent()?.to_owned())
     }
 
@@ -68,7 +69,7 @@ impl CanvasView {
 
     /// Gives every text of `graph` its chips; true when one changed. What a chip said before stays until more is known.
     pub(super) fn name_rows(&self, graph: &mut CanvasGraph, cx: &App) -> bool {
-        *self.actions.folder.borrow_mut() = self.workflow_folder();
+        let folder = self.workflow_folder();
         let known = self.named.known.get(&self.editor.uid());
         let settled = known.is_some_and(|k| k.of == self.name_stamp(cx));
         let library = at_list::all_names(cx);
@@ -79,6 +80,7 @@ impl CanvasView {
             known: &table,
             report: known.and_then(|k| k.report.as_deref()),
             settled,
+            folder: folder.as_deref(),
             library: Some(&*library).filter(|_| settled && !rich::completing(cx)),
         };
         let shown = self.shared.graph.try_borrow().ok();
@@ -86,6 +88,19 @@ impl CanvasView {
         for node in graph.nodes.iter_mut().filter(|n| !is_fixed(&n.id)) {
             let mut new = false;
             for i in 0..node.inputs.len() {
+                if let Some(WidgetKind::Asset { view: Some(view) }) = &node.inputs[i].widget {
+                    let here = |n: &&graft_graph::NodeAsset| n.scope == *self.editor.scope() && n.node.as_str() == node.id.as_ref() && n.asset.name == view.name.as_ref() && n.asset.version == view.version;
+                    let library = self.engine.as_ref().map(|e| e.asset_library().get(&view.id));
+                    let own_files = doc.assets.get(view.name.as_ref()).is_some_and(|b| !b.files.is_empty() && b.files.iter().all(|f| f.path.is_some()));
+                    let known = library.map(|asset| view.looked_up(asset.as_ref(), own_files));
+                    let said = from.report.and_then(|r| r.nodes.iter().find(here));
+                    let told = said.map(|said| view.told(said)).or(known);
+                    if let Some(told) = told.filter(|t| *t != **view) {
+                        node.inputs[i].widget = Some(WidgetKind::Asset { view: Some(Rc::new(told)) });
+                        new = true;
+                    }
+                    continue;
+                }
                 let row = &node.inputs[i];
                 let named = text_of(row).and_then(|text| {
                     let at = InPortRef { node: NodeId::new(node.id.as_ref()), port: PortName::new(row.port.name.as_ref()) };
@@ -173,27 +188,27 @@ impl CanvasView {
 
     /// Where Tab stops under the text `key`.
     pub(super) fn name_stops(&self, key: Key) -> Vec<Spot> {
+        let acts = self.name_presses(key).into_iter().enumerate();
+        acts.filter(|(_, act)| act.is_some()).map(|(n, _)| chips::stop(key, n)).collect()
+    }
+
+    /// What each part under the text `key`, or of an Asset node, does.
+    fn name_presses(&self, key: Key) -> Vec<Option<NameAct>> {
         let graph = self.shared.graph.borrow();
         let node = &graph.nodes[key.0 as usize];
-        let Some(named) = &node.inputs[key.1 as usize].named else { return Vec::new() };
-        let (parts, _) = names::layout(named, node.width - 2.0 * graft_tokens::space(graft_tokens::Space::M));
-        let stops = parts.iter().enumerate().filter(|(_, (part, _))| part.act(named).is_some());
-        stops.map(|(n, _)| chips::stop(key, n)).collect()
+        let width = node.width - 2.0 * graft_tokens::space(graft_tokens::Space::M);
+        let row = &node.inputs[key.1 as usize];
+        match (&row.widget, &row.named) {
+            (Some(WidgetKind::Asset { view }), _) => asset_node::layout(view.as_deref(), width).0.iter().map(|(part, _)| part.act()).collect(),
+            (_, Some(named)) => names::layout(named, width).0.iter().map(|(part, _)| part.act(named)).collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// Enter or Space on a part under a text; false for a stop that is none.
     pub(super) fn press_name(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((chips::STOPS, n)) = spot.cell else { return false };
-        let act = {
-            let graph = self.shared.graph.borrow();
-            let node = &graph.nodes[spot.key.0 as usize];
-            let named = node.inputs[spot.key.1 as usize].named.clone();
-            named.and_then(|named| {
-                let (parts, _) = names::layout(&named, node.width - 2.0 * graft_tokens::space(graft_tokens::Space::M));
-                parts.get(n as usize)?.0.act(&named)
-            })
-        };
-        if let Some(act) = act {
+        if let Some(act) = self.name_presses(spot.key).into_iter().nth(n as usize).flatten() {
             self.name_act(spot.key, act, window, cx);
         }
         true
@@ -202,15 +217,20 @@ impl CanvasView {
     // ----- what the buttons do -----
 
     pub(super) fn name_act(&mut self, key: Key, act: NameAct, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(target), Some(named)) = (self.target_of(key), self.input_row(key).and_then(|r| r.named)) else { return };
+        let (Some(target), Some(row)) = (self.target_of(key), self.input_row(key)) else { return };
+        if let NameAct::Own(way) = &act {
+            return self.own_way(target, &row, way, window, cx);
+        }
+        let Some(named) = row.named else { return };
         match act {
+            NameAct::Own(_) => {}
             NameAct::Details(i) => {
                 let Some(chip) = named.chips.get(i).cloned() else { return };
                 super::name_dialogs::details(&cx.entity(), target, chip, named.gets.clone(), window, cx);
             }
             NameAct::Gets => {
                 if let Some(gets) = &named.gets {
-                    super::name_dialogs::gets(gets.clone(), self.workflow_folder(), window, cx);
+                    super::name_dialogs::gets(gets.clone(), window, cx);
                 }
             }
             NameAct::Meant => self.write_meant(key, &named, cx),
@@ -220,6 +240,59 @@ impl CanvasView {
                 }
             }
         }
+    }
+
+    /// A button of an Asset node, or of a socket that takes a whole asset.
+    fn own_way(&mut self, target: InputTarget, row: &super::model::InputRow, way: &Way, window: &mut Window, cx: &mut Context<Self>) {
+        let view = match &row.widget {
+            Some(WidgetKind::Asset { view }) => view.clone(),
+            _ => return,
+        };
+        match (way, &view) {
+            // One that is gone is replaced wherever the workflow names it; else only this node changes.
+            (Way::Choose, Some(view)) if view.missing => self.name_way(&target, &view.name.clone(), way, window, cx),
+            (Way::Choose, _) => {
+                let me = cx.entity().downgrade();
+                picker::choose("Choose an asset", None, window, cx, move |id, _, cx| {
+                    me.update(cx, |v, cx| v.give_asset(&target, &id, cx)).ok();
+                });
+            }
+            (_, Some(view)) => self.name_way(&target, &view.name.clone(), way, window, cx),
+            _ => {}
+        }
+    }
+
+    /// The asset `id` for the input at `target`: the Asset node takes it, a socket gets an Asset node for it.
+    pub(super) fn give_asset(&mut self, target: &InputTarget, id: &AssetId, cx: &mut Context<Self>) {
+        let Some(asset) = self.engine.as_ref().and_then(|e| e.asset_library().get(id)) else {
+            return after::failed("It is not in the library any more", cx);
+        };
+        let Some(key) = self.key_of(target) else { return };
+        let row = self.input_row(key);
+        if !row.is_some_and(|r| r.bare) {
+            return self.wire_asset(target, &asset, "asset", cx);
+        }
+        let doc = self.editor.doc();
+        let scope = self.editor.scope().clone();
+        let node = NodeId::new(target.node.as_ref());
+        let name = name_in(&doc, &asset);
+        let mut ops = Vec::new();
+        if !doc.assets.contains_key(&name) {
+            ops.push(bind(&name, &asset, asset.current));
+        }
+        let mut set = |port: &str, value: &str| {
+            let to = InPortRef { node: node.clone(), port: PortName::new(port) };
+            ops.push(EditOp::SetInput { scope: scope.clone(), to, value: value.into() });
+        };
+        set("asset", &name);
+        // The files of another asset have other names.
+        let chosen = doc.node(&scope, &node).map(|n| n.inputs.clone()).unwrap_or_default();
+        for port in ["picture", "video", "sound", "text", "file"] {
+            if matches!(chosen.get(&PortName::new(port)), Some(graft_graph::Input::Const { value }) if value.as_str().is_some_and(|v| !v.is_empty())) {
+                set(port, "");
+            }
+        }
+        self.name_step(format!("Choose @{name}"), ops, cx);
     }
 
     /// "Did you mean @mira?": yes.
@@ -262,7 +335,7 @@ impl CanvasView {
         }
     }
 
-    fn name_step(&mut self, label: String, ops: Vec<EditOp>, cx: &mut Context<Self>) {
+    pub(super) fn name_step(&mut self, label: String, ops: Vec<EditOp>, cx: &mut Context<Self>) {
         if ops.is_empty() {
             return;
         }

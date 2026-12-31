@@ -15,6 +15,7 @@
 //! (`number`), which follows the same rule.
 
 pub mod abc;
+pub(crate) mod asset;
 pub mod bbox;
 pub mod caption;
 pub(crate) mod chips;
@@ -94,6 +95,8 @@ pub enum NameAct {
     Details(usize),
     /// What helps with chip `n`.
     Way(usize, super::names::Way),
+    /// The same for the asset of an Asset node, or of a socket that takes one.
+    Own(super::names::Way),
     /// The name that was meant goes into the text.
     Meant,
     /// The text and the files as they are sent.
@@ -173,8 +176,6 @@ pub struct RowActions {
     pub zoom: Rc<Cell<f32>>,
     /// Raised when the next change to a text is an undo step of its own (a paste, a cut, a completion).
     pub step: Rc<Cell<bool>>,
-    /// The folder of the open workflow: where the files are that it brought along.
-    pub folder: Rc<RefCell<Option<std::path::PathBuf>>>,
     /// The number being typed, and where Tab stops.
     pub(crate) numbers: Rc<number::Numbers>,
     /// The variables saved in Preferences > Variables (names, whether secret, whether set), as last read: what the
@@ -210,7 +211,7 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Variable
         | WidgetKind::Folder { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } | WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Crop { .. } => set == WidgetSet::Kit,
-        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } | WidgetKind::Fields => false,
+        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } | WidgetKind::Fields | WidgetKind::Asset { .. } => false,
     }
 }
 

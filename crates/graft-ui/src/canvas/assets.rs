@@ -4,7 +4,7 @@
 use gpui_kit::*;
 use graft_graph::{EditOp, GraphDoc, Input, Item, SelectOp, SpecSource as _, Transaction};
 use graft_types::asset_names::{free_name, name_key};
-use graft_types::{Asset, AssetId, NodeId, NodeTypeRef, PluginName, PortName};
+use graft_types::{Asset, AssetId, InPortRef, NodeId, NodeTypeRef, OutPortRef, PluginName, PortName};
 use std::collections::BTreeMap;
 
 use super::view::CanvasView;
@@ -22,7 +22,7 @@ pub struct AssetUser {
 
 /// The name an asset has in `doc`: the one it has there already, its own, or the next free one when the workflow means
 /// something else by it.
-fn name_in(doc: &GraphDoc, asset: &Asset) -> String {
+pub(super) fn name_in(doc: &GraphDoc, asset: &Asset) -> String {
     let known = doc.assets.iter().find(|(_, b)| b.id == asset.id);
     if let Some((name, _)) = known {
         return name.clone();
@@ -78,12 +78,24 @@ impl CanvasView {
         at: Option<Point<Pixels>>,
         cx: &mut Context<Self>,
     ) -> Result<NodeId, String> {
+        let at = at.map(|at| self.graph_point(at));
+        self.add_asset(asset, at, None, cx)
+    }
+
+    /// The same at a place of the graph; `wire`: the input its output of that name goes to.
+    pub(super) fn add_asset(
+        &mut self,
+        asset: &Asset,
+        at: Option<Point<f32>>,
+        wire: Option<(InPortRef, &str)>,
+        cx: &mut Context<Self>,
+    ) -> Result<NodeId, String> {
         let plugin = PluginName::new("graft.std");
         let newest = self.editor.catalog().versions(&plugin, "Asset").pop();
         let version = newest.ok_or("this Graft has no Asset node")?.version;
         let ty: NodeTypeRef = format!("{plugin}@{version}/Asset").parse()?;
         let mut at = match at {
-            Some(at) => self.graph_point(at),
+            Some(at) => at,
             None => {
                 // Its middle in the middle, not its corner.
                 let half = graft_tokens::size(graft_tokens::Size::NodeCardWidth) / 2.0;
@@ -124,6 +136,17 @@ impl CanvasView {
             title: None,
             props: Default::default(),
         });
+        if let Some((to, port)) = wire {
+            let from = OutPortRef {
+                node: id.clone(),
+                port: PortName::new(port),
+            };
+            ops.push(EditOp::Connect {
+                scope: scope.clone(),
+                from,
+                to,
+            });
+        }
         let tx = Transaction {
             ops,
             label: Some(format!("Add @{name}")),
@@ -135,19 +158,15 @@ impl CanvasView {
         Ok(id)
     }
 
-    /// A card of the Assets tab was dropped at a window position.
-    pub(super) fn drop_asset(
-        &mut self,
-        id: &AssetId,
-        at: Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        let asset = self.engine.as_ref().and_then(|e| e.asset_library().get(id));
-        let added = match &asset {
-            Some(asset) => self.use_asset(asset, Some(at), cx).map(|_| ()),
-            None => Err("it is not in the library any more".to_owned()),
+    /// An Asset node for `asset` left of the node at `target`, wired into its input, in one undo step.
+    pub(super) fn wire_asset(&mut self, target: &super::events::InputTarget, asset: &Asset, output: &str, cx: &mut Context<Self>) {
+        let at = {
+            let graph = self.shared.graph.borrow();
+            let node = graph.find(&target.node).map(|ix| graph.nodes[ix as usize].pos);
+            node.map(|p| point(p.x - graft_tokens::size(graft_tokens::Size::NodeCardWidth) - graft_tokens::size(graft_tokens::Size::NodeColumnGap), p.y))
         };
-        if let Err(e) = added {
+        let to = InPortRef { node: NodeId::new(target.node.as_ref()), port: PortName::new(target.port.as_ref()) };
+        if let Err(e) = self.add_asset(asset, at, Some((to, output)), cx) {
             crate::assets_tab::after::failed(format!("The asset was not added: {e}"), cx);
         }
     }

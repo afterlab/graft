@@ -402,6 +402,7 @@ pub async fn export_workflow(c: &Call<'_>, a: Args) -> ToolResult {
     let options = graft_core::ExportOptions {
         vendor_plugins: a.vendor_plugins,
         assets: Some(false),
+        ..Default::default()
     };
     let mut report = (c.engine)
         .export_workflow_with(doc, a.path, options)

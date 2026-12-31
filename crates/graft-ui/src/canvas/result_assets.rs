@@ -132,6 +132,23 @@ impl CanvasView {
         inputs.unwrap_or_default().iter().enumerate().filter_map(file).collect()
     }
 
+    /// The file of asset `id` for a file field, as if it had been chosen there.
+    pub(super) fn take_file(&mut self, target: super::events::InputTarget, id: AssetId, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let widget = self.key_of(&target).and_then(|key| self.input_row(key)).and_then(|r| r.widget);
+        let Some(WidgetKind::File { kind, extensions }) = widget else { return };
+        let (view, extensions) = (cx.weak_entity(), extensions.to_vec());
+        let then: crate::assets_tab::from::Chosen = std::rc::Rc::new(move |path, _, cx| {
+            let value = Value::Text(path.to_string_lossy().into_owned().into());
+            view.update(cx, |view, cx| {
+                if let Some(key) = view.key_of(&target) {
+                    view.commit_value(key, value, false, cx);
+                }
+            })
+            .ok();
+        });
+        window.defer(cx, move |window, cx| crate::assets_tab::from::take(id, holds(kind), &extensions, at, then, window, cx));
+    }
+
     /// "From Assets…" of a file field: the chosen file's path becomes the input, one edit.
     pub(super) fn take_from_assets(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = self.target_of(key) else {

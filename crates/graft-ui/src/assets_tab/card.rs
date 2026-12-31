@@ -58,7 +58,12 @@ pub(super) fn picture(
     let place = size(width, picture_high(width));
     let face = thumbs::face(small, kind, place, corners, true, window, cx);
     let id: SharedString = a.id.as_str().to_owned().into();
+    // The words of a text start beside the tick, so that it covers none.
+    let beside = tk::Space::S;
+    let ticks = theme::px_space(beside) * 2.0 + theme::px_size(tk::Size::Control);
+    let words = places.is_some() && matches!(small, Some(Small::Text(..)));
     face.relative()
+        .when(words, |d| d.pl(ticks))
         // In the tab the sign is a button.
         .children(
             (places.is_none() && kind == FileKind::Video).then(|| play_plate(Icon::PlayFilled)),

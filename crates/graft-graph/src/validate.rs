@@ -345,7 +345,7 @@ fn check_node(
         }
     }
     if mode != NodeMode::Muted {
-        check_required(out, scope, id, node, &spec);
+        check_required(out, typer.doc, scope, id, node, &spec);
     }
     check_flow(out, typer, scope, id, node, &spec);
 }
@@ -592,7 +592,43 @@ fn check_constant(
     }
 }
 
-fn check_required(out: &mut Out, scope: &Scope, id: &NodeId, node: &Node, spec: &NodeSpec) {
+/// Whether the names in the texts of `node` bring files for its socket `port`. A text that comes over a wire counts when
+/// the workflow has names at all: what it says shows only in a run, which looks again.
+fn names_bring(doc: &GraphDoc, node: &Node, spec: &NodeSpec, port: &PortName) -> bool {
+    use graft_types::asset_names::find_names;
+    let Some(takes) = spec.references.as_ref().filter(|_| !doc.assets.is_empty()) else {
+        return false;
+    };
+    let kinds = [FileKind::Picture, FileKind::Video, FileKind::Sound];
+    let fits = |b: &AssetBinding| {
+        let mut files = b.files.iter();
+        files.any(|f| match takes.input.as_ref() == Some(port) {
+            true => kinds.contains(&f.kind),
+            false => takes.sockets(f.kind).contains(port),
+        })
+    };
+    let known = assets::known(&doc.assets);
+    let mut texts = node.inputs.iter().filter(|(p, _)| spec.takes_names(p));
+    texts.any(|(_, input)| match input {
+        Input::Const { value } => {
+            let names = find_names(value.as_str().unwrap_or_default(), &known);
+            let mut bound = names
+                .iter()
+                .filter_map(|n| assets::entry(&doc.assets, &n.name));
+            bound.any(|(_, b)| fits(b))
+        }
+        _ => doc.assets.values().any(fits),
+    })
+}
+
+fn check_required(
+    out: &mut Out,
+    doc: &GraphDoc,
+    scope: &Scope,
+    id: &NodeId,
+    node: &Node,
+    spec: &NodeSpec,
+) {
     let filled = |name: &str| {
         node.inputs
             .iter()
@@ -610,7 +646,9 @@ fn check_required(out: &mut Out, scope: &Scope, id: &NodeId, node: &Node, spec: 
                 Some(missing) => missing,
                 None => continue,
             },
-            None if filled(p.name.as_str()) > 0 => continue,
+            None if filled(p.name.as_str()) > 0 || names_bring(doc, node, spec, &p.name) => {
+                continue;
+            }
             None => (
                 p.name.clone(),
                 format!("{} needs a value or a link", p.name),
