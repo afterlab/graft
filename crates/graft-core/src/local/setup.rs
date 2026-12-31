@@ -22,9 +22,19 @@ impl LocalEngine {
         })
     }
 
-    /// Whether all that is left to set up is what an update of Graft's own packs changed in environments that were built
-    /// before, and Graft may go online. (A plugin of somebody else that changed is a question for the person.)
+    /// [`Self::only_updates_left`], and Graft may go online to fetch it.
     pub fn setup_is_update(&self) -> bool {
+        self.only_updates_left() && !self.network().offline
+    }
+
+    /// Preferences keep Graft from going online.
+    pub fn works_offline(&self) -> bool {
+        self.network().offline
+    }
+
+    /// Whether all that is left to set up is what an update of Graft's own packs changed in environments that were built
+    /// before. (A plugin of somebody else that changed is a question for the person.)
+    pub fn only_updates_left(&self) -> bool {
         let packs = crate::builtin_pack_roots();
         let ours = |e: &EnvInfo| {
             let mut plugins = e.plugins.iter();
@@ -41,7 +51,6 @@ impl LocalEngine {
             .chain(open)
             .all(|e| e.state == EnvState::Outdated && ours(&e))
             && self.needs_env_setup()
-            && !self.network().offline
     }
 
     /// What the setup would download, sizes measured where the locks have none (estimated while
@@ -218,7 +227,7 @@ mod tests {
         drop(engine);
         std::fs::write(dir.join("data/network.toml"), "offline = true\n").expect("settings");
         assert!(
-            !start().setup_is_update(),
+            !start().setup_is_update() && start().only_updates_left(),
             "not when Graft may not go online"
         );
         let _ = std::fs::remove_dir_all(&dir);

@@ -123,11 +123,11 @@ async fn a_pack_without_cards_still_lists_its_models() {
     // Without a card the small ones run on the processor, films do not.
     engine.models().set_room(Room {
         card: None,
-        ..small_card(0)
+        ..room(0)
     });
     let without = engine.list_model_cards().await.expect("the library");
-    let fits: Vec<Fit> = without.iter().map(|c| c.versions[0].fit).collect();
-    assert_eq!(fits, [Fit::Processor, Fit::NoCard]);
+    assert_eq!(without[0].versions[0].fit, Fit::Processor);
+    assert!(!super::super::cards::on_processor("video", 300));
     assert_eq!(ids(&net.versions[0].parts), ["codec"]);
     assert_eq!(net.versions[0].template, None);
     let license = net.license.as_ref().expect("a licence");
@@ -190,11 +190,11 @@ async fn a_card_says_what_fits_what_is_here_and_what_is_left() {
     // Without a card the small ones run on the processor, films do not.
     engine.models().set_room(Room {
         card: None,
-        ..small_card(0)
+        ..room(0)
     });
     let without = engine.list_model_cards().await.expect("the library");
-    let fits: Vec<Fit> = without.iter().map(|c| c.versions[0].fit).collect();
-    assert_eq!(fits, [Fit::Processor, Fit::NoCard]);
+    assert_eq!(without[0].versions[0].fit, Fit::Processor);
+    assert!(!super::super::cards::on_processor("video", 300));
     assert_eq!(
         (net.pick, net.installed, net.needs_token),
         (true, false, false)

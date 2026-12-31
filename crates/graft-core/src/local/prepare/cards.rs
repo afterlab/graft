@@ -25,7 +25,7 @@ const SECTIONS: [&str; 8] = [
 /// masks, depth. A larger one takes hours, and so does a video of any size; for 3D nobody has tried.
 const PROCESSOR_BYTES: u64 = 4_500_000_000;
 
-fn on_processor(section: &str, largest: u64) -> bool {
+pub(super) fn on_processor(section: &str, largest: u64) -> bool {
     largest <= PROCESSOR_BYTES && !matches!(section, "video" | "3d")
 }
 

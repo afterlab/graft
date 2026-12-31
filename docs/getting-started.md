@@ -132,7 +132,8 @@ unsaved work first, and it never deletes your models, outputs, plugins, settings
 General. A copy built from source does not update itself.
 
 The Python packages are checked after an update. When up to 50 MB of new ones are needed, Graft fetches them by itself and the
-status bar says so. For more it offers **Set up Python** there, and a run that needs them asks.
+status bar says so. Without internet it says that they were not updated, and Graft goes on. For more it offers
+**Update Python parts** there, and a run that needs them asks.
 
 ### What an update replaces
 
