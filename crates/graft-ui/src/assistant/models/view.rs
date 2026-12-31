@@ -184,6 +184,8 @@ fn picker(panel: &AssistantPanel, window: &Window, cx: &mut Cx) -> AnyElement {
     let typed = !query.is_empty();
     let (enter, delete, escape) = (hub.clone(), hub.clone(), hub.clone());
     let (now_enter, now_delete) = (now.clone(), now);
+    // The keyboard goes back to the box.
+    let (leave, chosen) = (cx.entity(), cx.entity());
     let panel_box = div()
         .id("assistant-picker")
         .role(Role::ListBox)
@@ -212,9 +214,15 @@ fn picker(panel: &AssistantPanel, window: &Window, cx: &mut Cx) -> AnyElement {
                     cx.stop_propagation();
                 })
         })
-        .capture_action(move |_: &Enter, _, cx| {
-            enter.update(cx, |h, cx| h.take_at(now_enter.as_deref(), cx));
+        .capture_action(move |_: &Enter, window, cx| {
             cx.stop_propagation();
+            let closed = enter.update(cx, |h, cx| {
+                h.take_at(now_enter.as_deref(), cx);
+                h.picker.is_none()
+            });
+            if closed {
+                chosen.update(cx, |p, cx| p.focus_box(window, cx));
+            }
         })
         .capture_action(move |_: &Escape, window, cx| {
             cx.stop_propagation();
@@ -225,7 +233,7 @@ fn picker(panel: &AssistantPanel, window: &Window, cx: &mut Cx) -> AnyElement {
             });
             if !asked {
                 escape.update(cx, |h, cx| h.close_picker(cx));
-                window.focus_next(cx);
+                leave.update(cx, |p, cx| p.focus_box(window, cx));
             }
         })
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -478,7 +486,7 @@ fn row(
             );
         }
         // On the row of the highlight only: a list of bins says nothing.
-        (Dl::Idle, false) if id.is_some() && selected && !asking => {
+        (Dl::Idle, false) if id.is_some() && !asking => {
             let ask = {
                 let (hub, id) = (hub.clone(), id.clone().unwrap_or_default());
                 move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
@@ -489,7 +497,8 @@ fn row(
                     });
                 }
             };
-            actions = actions.child(button("pick-remove", Icon::Trash, "Delete").on_click(ask));
+            let bin = button("pick-remove", Icon::Trash, "Delete").on_click(ask);
+            actions = actions.child(bin.when(!selected, |b| b.invisible()));
         }
         _ => {}
     }

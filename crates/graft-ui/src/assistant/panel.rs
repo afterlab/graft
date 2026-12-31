@@ -118,6 +118,7 @@ impl AssistantPanel {
         outputs: Entity<OutputsPanel>,
         cx: &mut Context<Self>,
     ) -> Self {
+        attach::be_target(cx.entity().downgrade(), cx);
         let subscriptions = vec![
             cx.subscribe(&graph, |this, _, event: &CanvasEvent, cx| {
                 if matches!(event, CanvasEvent::WorkflowsChanged) {
@@ -455,7 +456,11 @@ impl AssistantPanel {
             .flex()
             .flex_col()
             .children(rows)
-            .when(last, |b| b.pb(room::under(view)))
+            .when(last, |b| {
+                b.debug_selector(|| "assistant-newest".into())
+                    .child(div().debug_selector(|| "assistant-end".into()))
+                    .pb(room::under(view))
+            })
             .when(last && fresh, |b| b.min_h(room::whole(view, over)))
             .into_any_element()
     }
@@ -977,12 +982,10 @@ impl Render for AssistantPanel {
         let side = self.side_view(cx);
         let (width, view) = (self.width.clone(), cx.entity_id());
         // The list of chats follows the panel's own width: when it changed, draw once more with the new one.
-        let (height, me) = (self.height.clone(), cx.entity().downgrade());
+        let height = self.height.clone();
         let measure = canvas(
-            move |bounds, window, cx| {
+            move |bounds, window, _| {
                 height.set(bounds.size.height);
-                let area = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-                attach::mark_target(me, area, cx);
                 if width.replace(bounds.size.width) != bounds.size.width {
                     window.on_next_frame(move |_, cx| cx.notify(view));
                 }
@@ -1076,6 +1079,7 @@ impl Render for AssistantPanel {
                             .flex_1()
                             .min_h_0()
                             .w_full()
+                            .debug_selector(|| "assistant-view".into())
                             .child(measure_messages)
                             .child(body),
                     )

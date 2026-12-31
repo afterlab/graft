@@ -514,6 +514,8 @@ impl AssistantPanel {
                     }
                 }
                 ClipboardEntry::ExternalPaths(files) => paths.extend_from_slice(files.paths()),
+                // On Wayland, files copied in a file manager arrive as their addresses.
+                ClipboardEntry::String(text) => paths.extend(attach::files_of(text.text())),
                 _ => {}
             }
         }
@@ -670,11 +672,7 @@ impl AssistantPanel {
         if self.composer.pictures.is_empty() {
             return None;
         }
-        let what = match self.composer.pictures.len() {
-            1 => "It gets only its name.",
-            _ => "It gets only their names.",
-        };
-        let says = format!("{blind} cannot see pictures. {what}");
+        let says = format!("{blind} cannot see pictures, only their names.");
         Some(note(Icon::Info, says, true).children(slots::switch_model(self, cx)))
     }
 

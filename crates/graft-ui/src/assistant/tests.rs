@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 mod cards;
 mod chats;
+mod look;
 
 use super::panel::AssistantPanel;
 use super::rows::Kind;

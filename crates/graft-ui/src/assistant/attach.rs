@@ -100,6 +100,17 @@ pub fn take(path: &Path, room: usize) -> Result<Taken, Refused> {
     }
 }
 
+/// The files a pasted text is the list of: every line of it is a `file://` address. None for any other text.
+pub fn files_of(text: &str) -> Vec<PathBuf> {
+    let lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    let file = |line: &str| {
+        let address = url::Url::parse(line).ok()?;
+        (address.scheme() == "file").then_some(())?;
+        address.to_file_path().ok()
+    };
+    lines.map(file).collect::<Option<_>>().unwrap_or_default()
+}
+
 /// Bytes of text the message still takes.
 pub fn room_for_text(files: &[TextFile]) -> usize {
     let used: usize = files.iter().map(|f| f.text.len()).sum();
@@ -182,16 +193,20 @@ impl Facts {
 pub(super) struct Piece {
     pub path: PathBuf,
     pub text: Option<SharedString>,
+    /// Only the beginning of the text is in the message.
+    pub cut: bool,
 }
 
 pub(super) fn pieces(draft: &Draft) -> Vec<Piece> {
     let pictures = draft.pictures.iter().map(|p| Piece {
         path: p.clone(),
         text: None,
+        cut: false,
     });
     let files = draft.files.iter().map(|f| Piece {
         path: f.path.clone(),
         text: Some(f.text.clone().into()),
+        cut: f.is_cut(),
     });
     pictures.chain(files).collect()
 }
@@ -200,6 +215,7 @@ pub(super) fn pieces_of(pictures: &[PathBuf]) -> Vec<Piece> {
     let piece = |p: &PathBuf| Piece {
         path: p.clone(),
         text: None,
+        cut: false,
     };
     pictures.iter().map(piece).collect()
 }
@@ -256,6 +272,7 @@ fn tile(id: ElementId, piece: &Piece, facts: &Facts, marked: bool) -> Stateful<D
     };
     // A text file is in the message whatever became of the file.
     let line = match &piece.text {
+        Some(text) if piece.cut => format!("First {}", size_label(text.len() as u64)),
         Some(text) if facts.gone => size_label(text.len() as u64),
         _ => facts.line(),
     };
@@ -508,6 +525,8 @@ impl AssistantPanel {
                 .on_key_down(cx.listener(Self::strip_key))
                 .w_full()
                 .max_h(most)
+                // In line with the text under it.
+                .pl(theme::px_space(tk::Space::S))
                 .overflow_y_scroll()
                 .flex()
                 .flex_wrap()
@@ -839,32 +858,29 @@ impl Dragged {
     }
 }
 
-/// The panel that takes nodes dropped on it from the canvas, and the area it was drawn in last.
-struct Target(WeakEntity<AssistantPanel>, Hitbox);
+/// The panel that takes nodes dropped on it from the canvas.
+struct Target(WeakEntity<AssistantPanel>);
 impl Global for Target {}
 
-/// Called while the panel is drawn.
-pub(super) fn mark_target(panel: WeakEntity<AssistantPanel>, area: Hitbox, cx: &mut App) {
-    cx.set_global(Target(panel, area));
+pub(super) fn be_target(panel: WeakEntity<AssistantPanel>, cx: &mut App) {
+    cx.set_global(Target(panel));
 }
 
-/// Nodes were let go over the panel: their results are attached. `false`: not over the panel, or there are none.
+/// Nodes were let go: over the panel, which shows its target then, their results are attached. `false`: they were let go
+/// somewhere else, or have none.
 pub fn drop_results(files: Vec<PathBuf>, window: &mut Window, cx: &mut App) -> bool {
-    let Some(target) = cx.try_global::<Target>() else {
+    let Some(panel) = cx.try_global::<Target>().map(|t| t.0.clone()) else {
         return false;
     };
-    // A panel that is not on screen has no area in the frame that is shown.
-    if files.is_empty() || !target.1.is_hovered(window) {
-        return false;
-    }
-    let panel = target.0.clone();
-    panel
-        .update(cx, |this, cx| {
-            this.dragged = None;
-            this.add_pictures(files, cx);
-            this.focus_box(window, cx);
-        })
-        .is_ok()
+    let took = panel.update(cx, |this, cx| {
+        if this.dragged.take().is_none() || files.is_empty() {
+            return false;
+        }
+        this.add_pictures(files, cx);
+        this.focus_box(window, cx);
+        true
+    });
+    took.unwrap_or(false)
 }
 
 impl AssistantPanel {
@@ -1000,6 +1016,25 @@ mod tests {
         let full = take(&put("b.txt", b"more"), 0).unwrap_err();
         assert!(full.says.contains("as much text"), "{full:?}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn files_copied_in_a_file_manager_are_files_and_other_text_is_text() {
+        #[cfg(not(windows))]
+        let (text, path) = (
+            "file:///a/my%20cat.png\r\nfile:///a/b.py\r\n",
+            "/a/my cat.png",
+        );
+        #[cfg(windows)]
+        let (text, path) = (
+            "file:///C:/a/my%20cat.png\r\nfile:///C:/a/b.py\r\n",
+            "C:\\a\\my cat.png",
+        );
+        let files = files_of(text);
+        assert_eq!((files.len(), files[0].as_path()), (2, Path::new(path)));
+        assert!(files_of(&format!("see {text}")).is_empty());
+        assert!(files_of("https://example.org/a.png").is_empty());
+        assert!(files_of("").is_empty());
     }
 
     #[test]

@@ -193,15 +193,12 @@ fn program(row: &Program, known: &Known) -> Item {
     let sign_in = match known.signed_in.get(&row.agent) {
         Some(true) => "Signed in".to_owned(),
         Some(false) => "Not signed in".to_owned(),
-        None => format!("Uses your sign-in in {}", row.agent.program()),
+        None => "Uses your sign-in".to_owned(),
     };
     Item {
         current: known.current == Some(pick.id().as_str()),
         title: row.title.to_owned(),
-        about: format!(
-            "{sign_in} · Messages and workflow go to {}",
-            row.agent.company()
-        ),
+        about: format!("Messages go to {} · {sign_in}", row.agent.company()),
         size: 0,
         fit: None,
         recommended: false,
@@ -493,7 +490,7 @@ mod tests {
         let all = list(None, &HashMap::new());
         // Nothing is on this PC: the program comes before every download.
         assert_eq!(all[0].pick, Pick::Program(Agent::Codex));
-        assert!(all[0].about.contains("go to OpenAI") && all[0].about.contains("your sign-in"));
+        assert!(all[0].about == "Messages go to OpenAI · Uses your sign-in");
         assert!(
             all[0]
                 .notice
@@ -501,10 +498,10 @@ mod tests {
                 .is_some_and(|n| n.contains("OpenAI"))
         );
         let out = list(None, &HashMap::from([(Agent::Codex, false)]));
-        assert!(out[0].about.starts_with("Not signed in"));
+        assert!(out[0].about.ends_with("Not signed in"));
         let used = list(Some("codex"), &HashMap::from([(Agent::Codex, true)]));
         assert!(used[0].current && used[0].section == Section::InUse);
-        assert!(used[0].about.starts_with("Signed in"));
+        assert!(used[0].about.ends_with("· Signed in"));
         assert_eq!(
             Pick::Program(Agent::Codex).choice(),
             Some(Choice::Outside(Agent::Codex))

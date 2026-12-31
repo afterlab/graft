@@ -156,7 +156,7 @@ fn reading(
         .border_color(theme::color(tk::ColorRole::Border))
         .rounded(theme::px_radius(tk::Radius::Medium))
         // The copy button stands in this room, over no code.
-        .pt(theme::px_size(tk::Size::ControlRoomy) + theme::px_space(tk::Space::Xs));
+        .pt(theme::px_size(tk::Size::ControlRoomy));
     let style = TextViewStyle::default()
         .paragraph_gap(theme::rem_of(tk::chat::PARAGRAPH_GAP))
         .heading_font_size(heading)
@@ -344,7 +344,8 @@ impl AssistantPanel {
             .items_end()
             .gap(theme::px_space(tk::Space::Xxs))
             .when(!pieces.is_empty(), |m| {
-                m.child(self.shown_pieces(pieces, &turn.id, cx).justify_end())
+                let tiles = self.shown_pieces(pieces, &turn.id, cx).justify_end();
+                m.child(tiles.pb(theme::px_space(tk::Space::Xs)))
             })
             .children(text)
             .child(bar(lit).when(lit, |b| {
