@@ -120,6 +120,17 @@ fn a_press_elsewhere_brings_the_view_there_and_the_map_stands_still(cx: &mut Tes
 }
 
 #[gpui_kit::test]
+fn with_reduced_motion_a_jump_is_at_once(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    let at = block(&mut stage, "n28").center();
+    stage.cx.update(|_, cx| cx.set_reduce_motion(true));
+    stage.hover(at);
+    stage.cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    stage.cx.run_until_parked();
+    assert!((view(&stage).center.x - 3300.0).abs() < 200.0);
+}
+
+#[gpui_kit::test]
 fn a_double_click_goes_to_a_node_or_shows_everything(cx: &mut TestAppContext) {
     let mut stage = open(cx);
     let at = block(&mut stage, "n28").center();
