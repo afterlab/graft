@@ -797,7 +797,7 @@ three files of kind `toy_denoiser` with arch `toydiff`.
 5. **Progress, preview and cancel.** `step = ctx.step_callback(steps, arch=model.arch)` and `step(i, x0)` after
    every step: the app shows progress, the x0 estimate as a live preview (through `preview_matrices.json`, an
    identity map for this RGB-space model), and the run stops within one step when cancelled. `toy-cancel.graft`
-   slows each step to 200 ms so you can watch the preview and cancel it: Run > Cancel Run (Ctrl+.) in the app, or
+   slows each step to 200 ms so you can watch the preview and cancel it: Run > Cancel All Runs (Ctrl+.) in the app, or
    Ctrl+C in `graft run` (exit code 3).
 
 ## Worked example 3: LoRA hooks and quantised variants

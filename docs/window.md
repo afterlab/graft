@@ -43,7 +43,7 @@ each of those widths); Window > Reset Layout brings the first layout back.
 ## Run widget
 
 The Run widget floats on the canvas: Run, the number of runs, and a menu with more ways to run. Type any number from 1 to 9999
-to queue that many runs, each with its own seeds. While a run goes, Run becomes Stop. Drag the widget to another edge, or hide it
+to queue that many runs, each with its own seeds. While a run goes, Run becomes Stop, which cancels every run, like Ctrl+.; Esc never does. Drag the widget to another edge, or hide it
 in the View menu. Ctrl+Enter runs and Ctrl+. stops, wherever the widget is.
 
 ## Workflows and Templates
@@ -113,13 +113,24 @@ A node without its file says in its field what it needs. Its list offers the dow
 ## Queue and Log
 
 **Queue** lists the running job, the ones waiting and the history. Select a job to see its results and how long each node took.
-A failed job shows its error and the node first. **Log** has the messages of the engine and the nodes.
+A failed job shows its error and the node first.
+
+A batch is one row and one card: how many of its runs are done, failed and cancelled, the time so far and about how long is left.
+Its details go to the previous and the next failed run, show only the failed ones, and run all failed ones again with their
+inputs and seeds, also after a restart. **Cancel Run** stops one run and the batch goes on, **Cancel Batch** stops that batch.
+Cancelled runs come back with **Bring Back** as long as Graft is open.
+[More about batches](workflows.md#the-queue).
+
+**Log** has the messages of the engine and the nodes. Click a line to read all of it, copy it, or show the run it is about.
 A node with a warning mark ran and has something to say, such as a setting that had no effect: hover it to read it.
 
 ## Status bar
 
-The status bar shows the running job, how much graphics memory and RAM are in use and how busy the graphics card is. Point at the readings for a short history
+The status bar shows the running job (of a batch, how far all of it is and about how long is left), how much graphics memory and RAM are in use and how busy the graphics card is. Point at the readings for a short history
 and the loaded models; click to keep it open.
+When several runs have ended, it says how many were done and failed and how long they took, until you click it.
+
+Quitting or closing the window while runs wait or go asks first and says how many end.
 
 ## Preferences
 
