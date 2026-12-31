@@ -188,6 +188,10 @@ impl PrefsWindow {
             let kept = async move { store.set(secret.account, &text).map_err(|e| Problem::at("secret", format!("The keychain did not take it: {e}"))) };
             answer(&view, cx, kept, move |this, (), cx| {
                 this.secrets.insert(secret.row, Ok(true));
+                // Downloads that wait for the token go on.
+                if secret.account == HF_TOKEN_ACCOUNT {
+                    crate::models::downloads::token_stored(cx);
+                }
                 this.saved(secret.row, cx);
             })
         });

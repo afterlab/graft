@@ -5,7 +5,7 @@
 //! log line.
 
 use super::{DownloadError, ErrorKind};
-use graft_types::fs_util;
+use graft_types::fs_util::{self, size_label};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
@@ -90,10 +90,7 @@ fn fetch_once(
     let mut last: Option<DownloadError> = None;
     for attempt in 1..=ATTEMPTS {
         if sink.cancel.load(Ordering::Relaxed) {
-            return Err(DownloadError::new(
-                ErrorKind::Cancelled,
-                "the download was cancelled; what arrived is kept and resumes next time",
-            ));
+            return Err(cancelled());
         }
         let have = fs::metadata(part).map(|m| m.len()).unwrap_or(0);
         if have > size {
@@ -103,14 +100,18 @@ fn fetch_once(
         if attempt > 1 {
             let wait = Duration::from_secs(1u64 << attempt.min(5));
             (sink.note)(format!(
-                "connection lost, retrying in {} s (attempt {attempt} of {ATTEMPTS}); {have} of {size} bytes kept",
-                wait.as_secs()
+                "connection lost, retrying in {} s (attempt {attempt} of {ATTEMPTS}); {} of {} kept",
+                wait.as_secs(),
+                size_label(have),
+                size_label(size)
             ));
             sleep_unless_cancelled(wait, sink.cancel);
         } else if have > 0 && have < size {
             (sink.note)(format!(
-                "resuming {} at {have} of {size} bytes",
-                file_label(part)
+                "resuming {} at {} of {}",
+                file_label(part),
+                size_label(have),
+                size_label(size)
             ));
         }
         // The bytes already on disk enter the hash first.
@@ -130,7 +131,11 @@ fn fetch_once(
             Ok(done) => {
                 last = Some(DownloadError::new(
                     ErrorKind::Network,
-                    format!("the connection closed after {done} of {size} bytes"),
+                    format!(
+                        "the connection closed after {} of {}",
+                        size_label(done),
+                        size_label(size)
+                    ),
                 ))
             }
             Err(e) if e.kind.is_transient() => last = Some(e),
@@ -139,6 +144,28 @@ fn fetch_once(
     }
     Err(last
         .unwrap_or_else(|| DownloadError::new(ErrorKind::Network, "the download did not complete")))
+}
+
+pub(super) fn cancelled() -> DownloadError {
+    DownloadError::new(
+        ErrorKind::Cancelled,
+        "the download was cancelled; what arrived is kept and resumes next time",
+    )
+}
+
+/// The sha256 of a file; `None` when `cancel` came first.
+pub(super) fn hash_of(path: &Path, cancel: &AtomicBool) -> std::io::Result<Option<String>> {
+    let (mut file, mut hasher) = (File::open(path)?, Sha256::new());
+    let mut buf = vec![0u8; BUF];
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        match file.read(&mut buf)? {
+            0 => return Ok(Some(hex(hasher))),
+            n => hasher.update(&buf[..n]),
+        }
+    }
 }
 
 fn sleep_unless_cancelled(d: Duration, cancel: &AtomicBool) {
@@ -264,10 +291,7 @@ fn get(
     loop {
         if sink.cancel.load(Ordering::Relaxed) {
             let _ = file.sync_all();
-            return Err(DownloadError::new(
-                ErrorKind::Cancelled,
-                "the download was cancelled; what arrived is kept and resumes next time",
-            ));
+            return Err(cancelled());
         }
         let n = match body.read(&mut buf) {
             Ok(n) => n,

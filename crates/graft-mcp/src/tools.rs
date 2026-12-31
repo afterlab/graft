@@ -470,12 +470,18 @@ pub fn static_tools() -> Vec<Tool> {
                     "instead": {"type": "array", "items": {"type": "string"}, "description": "Model ids from a row's others, taken in place of its own."},
                     "then_run": {"type": "boolean", "default": false, "description": "Run the workflow once it is ready."},
                     "wait": {"type": "boolean", "default": false, "description": "Answer when it is over or paused, with progress notifications. Giving the call up does not stop the download."},
-                    "id": {"type": "string", "description": "A preparation that has begun (preparation.id)."},
+                    "id": {"type": "string", "description": "One that has begun: preparation.id or list_downloads."},
                     "action": {"type": "string", "enum": ["pause", "resume", "cancel"], "description": "With id. resume also retries files that failed."},
                 }),
                 &[],
             ),
             false,
+        ),
+        tool(
+            "list_downloads",
+            "Every model download: id, state, files, problems, how much is here, time left. Pause, resume or cancel: prepare_workflow (id, action).",
+            object(json!({}), &[]),
+            true,
         ),
     ]
 }

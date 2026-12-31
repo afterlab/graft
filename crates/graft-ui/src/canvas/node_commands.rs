@@ -42,6 +42,8 @@ impl CanvasView {
             .on_action(cx.listener(|this, _: &actions::RemovePart, window, cx| this.remove_part(window, cx)))
             .on_action(cx.listener(|this, _: &actions::NextSocket, _, cx| this.step_socket(1, cx)))
             .on_action(cx.listener(|this, _: &actions::OpenSocket, window, cx| this.open_lit_socket(window, cx)))
+            .on_action(cx.listener(|this, _: &actions::NodeBefore, _, cx| this.go_along_wire(false, cx)))
+            .on_action(cx.listener(|this, _: &actions::NodeAfter, _, cx| this.go_along_wire(true, cx)))
             .on_action(cx.listener(|this, _: &actions::SocketUp, _, cx| this.move_lit_socket(-1, cx)))
             .on_action(cx.listener(|this, _: &actions::SocketDown, _, cx| this.move_lit_socket(1, cx)))
             .on_action(cx.listener(|this, _: &actions::NudgeLeft, _, cx| this.nudge(-1.0, 0.0, cx)))

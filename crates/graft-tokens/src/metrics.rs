@@ -96,6 +96,11 @@ pub enum Size {
     ProgressTrack,
     TooltipMaxWidth,
     MenuMinWidth,
+    /// The shared list (dropdowns, completions): the tallest its rows get before they scroll, its widest, and a row
+    /// with a picture.
+    PickListMax,
+    PickListMaxWidth,
+    PickListPictureRow,
     PanelMinWidth,
     PropertiesLabelWidth,
     SetupProgressWidth,
@@ -279,6 +284,9 @@ pub fn size(s: Size) -> f32 {
         ProgressTrack => 6.0,
         TooltipMaxWidth => 320.0,
         MenuMinWidth => 200.0,
+        PickListMax => 468.0,
+        PickListMaxWidth => 480.0,
+        PickListPictureRow => 40.0,
         PanelMinWidth => 300.0,
         PropertiesLabelWidth => 96.0,
         SetupProgressWidth => 144.0,
@@ -627,6 +635,19 @@ pub mod dialog {
     pub const BESIDE_MIN: f32 = 180.0;
 }
 
+/// The model library: its cards, its lists and the downloads.
+pub mod library {
+    /// The tile with a maker's initials: in a list, on a card, on a download, on the model's page.
+    pub const TILE_LIST: f32 = 28.0;
+    pub const TILE_CARD: f32 = 32.0;
+    pub const TILE_DOWNLOAD: f32 = 40.0;
+    pub const TILE_PAGE: f32 = 56.0;
+    /// How much of its colour fills a tile.
+    pub const TILE_FILL: f32 = 0.16;
+    /// The column of sizes in a table of files.
+    pub const SIZE_COLUMN: f32 = 72.0;
+}
+
 /// The Preferences window.
 pub mod prefs {
     pub const WIDTH: f32 = 1000.0;
@@ -653,6 +674,10 @@ pub mod timing {
     pub const TOAST: Duration = Duration::from_millis(4000);
     /// How long a setting says "Saved" after a change.
     pub const SAVED_NOTE: Duration = Duration::from_millis(2500);
+    /// Work in the background that takes longer than this says that it goes on.
+    pub const BUSY_AFTER: Duration = Duration::from_millis(400);
+    /// Typing that stops for this long and goes on is a new undo step.
+    pub const TYPING_PAUSE: Duration = Duration::from_millis(1000);
     /// How often the memory picture is asked for besides the engine's change events (RAM moves without them).
     pub const MEMORY_POLL: Duration = Duration::from_millis(2000);
     /// The engine's events reach the window in batches, one in this time at most: every second frame at 60 Hz, so a

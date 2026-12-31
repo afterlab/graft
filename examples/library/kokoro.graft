@@ -1,0 +1,99 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000514",
+  "meta": {
+    "title": "The hunter speaks",
+    "description": "The hunter on the open radio channel, in a British voice of Kokoro 82M: change the line, the voice or the speed.",
+    "tags": [
+      "storm-thieves",
+      "kokoro",
+      "speech"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.media": "^0.1",
+      "graft.tts": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_speak": {
+      "type": "graft.tts@1.0/KokoroSpeak",
+      "title": "Kokoro speak",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "kokoro",
+            "folder": true
+          }
+        },
+        "text_front_end": {
+          "value": {
+            "name": "*",
+            "kind": "g2p_model",
+            "arch": "spacy_en",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "Glass tanker, this is the hunter. You are carrying the last storm on earth. Slow down... before it learns your name."
+        },
+        "voice": {
+          "value": "bm_george"
+        },
+        "speed": {
+          "value": 0.9
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        },
+        "filename_prefix": {
+          "value": "storm-thieves/kokoro"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_prev": {
+      "type": "graft.media@1.0/PreviewAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_speak": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_prev": {
+          "pos": [
+            375,
+            450
+          ]
+        }
+      }
+    }
+  }
+}

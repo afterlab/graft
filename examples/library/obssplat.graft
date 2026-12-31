@@ -1,0 +1,203 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000511",
+  "meta": {
+    "title": "The hunter's camera",
+    "description": "A dash camera of 160 by 88 pixels and 8 frames a second, made four times larger and twice as smooth by ObsSplat: as it was on the left, upscaled on the right.",
+    "tags": [
+      "storm-thieves",
+      "obssplat",
+      "upscale",
+      "video"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.media": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.restore@1.0/LoadObsSplatModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*obssplat*",
+            "kind": "diffusion_model",
+            "arch": "obssplat"
+          }
+        }
+      }
+    },
+    "n_video": {
+      "type": "graft.media@1.1/LoadVideoClip",
+      "title": "The hunter's dash camera",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/dashcam.mp4"
+          }
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.restore@1.0/ObsSplatUpscaleVideo",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "video": {
+          "from": "n_video:video"
+        },
+        "scale": {
+          "value": 4
+        },
+        "time": {
+          "value": 2
+        }
+      }
+    },
+    "n_slow": {
+      "type": "graft.media@1.0/ChangeVideoSpeed",
+      "title": "The camera as it was",
+      "inputs": {
+        "video": {
+          "from": "n_video:video"
+        },
+        "speed": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_half": {
+      "type": "graft.media@1.0/CropPadVideo",
+      "inputs": {
+        "video": {
+          "from": "n_slow:video"
+        },
+        "crop_right": {
+          "value": 81
+        },
+        "pad_right": {
+          "value": 1
+        },
+        "pad_color": {
+          "value": "#e8e2d4"
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.media@1.0/OverlayVideo",
+      "inputs": {
+        "base": {
+          "from": "n_up:video"
+        },
+        "overlay": {
+          "from": "n_half:video"
+        },
+        "x": {
+          "value": 0
+        },
+        "y": {
+          "value": 0
+        },
+        "scale": {
+          "value": 4
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_split:video"
+        },
+        "filename_prefix": {
+          "value": "storm-thieves/obssplat-split"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    },
+    "n_save_up": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_up:video"
+        },
+        "filename_prefix": {
+          "value": "storm-thieves/obssplat"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_video": {
+          "pos": [
+            0,
+            175
+          ]
+        },
+        "n_up": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_slow": {
+          "pos": [
+            375,
+            375
+          ]
+        },
+        "n_half": {
+          "pos": [
+            750,
+            575
+          ]
+        },
+        "n_split": {
+          "pos": [
+            1125,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1500,
+            0
+          ]
+        },
+        "n_save_up": {
+          "pos": [
+            750,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

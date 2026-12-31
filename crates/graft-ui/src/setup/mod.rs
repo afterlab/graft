@@ -687,6 +687,8 @@ mod start_tests {
             outputs_dir: dir.join("out"),
             ..Config::defaults()
         };
+        // The engine works on its own threads.
+        cx.executor().allow_parking();
         let engine = LocalEngine::start(config, true).unwrap();
         assert!(engine.needs_env_setup());
         let bridge = cx.new(|cx| EngineBridge::new(Some(engine), None, cx));
@@ -694,6 +696,11 @@ mod start_tests {
         assert!(!screen.read_with(cx, |s, _| s.is_open()));
         screen.update(cx, |s, cx| s.show(cx));
         assert!(screen.read_with(cx, |s, _| s.is_open()));
+        // Its answer comes before the window goes.
+        while screen.read_with(cx, |s, _| s.plan.is_none()) {
+            cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

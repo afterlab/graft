@@ -285,7 +285,9 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
                 _ if named => (super::controls::rich::leaf(&value).to_owned().into(), row.unavailable),
                 _ => (value.clone(), false),
             };
-            let ink = if faint { theme::color(ColorRole::Faint) } else { value_ink };
+            // A model or a file that is not here says so in the warning ink.
+            let absent = !value.is_empty() && (needs.is_some() || (named && row.unavailable));
+            let ink = if absent { theme::color(ColorRole::Warn) } else if faint { theme::color(ColorRole::Faint) } else { value_ink };
             // The same chip as the live card: "missing" for a model that is not installed, else its architecture.
             let note: Option<SharedString> = match (needs, row.unavailable) {
                 (Some(_), _) => None,

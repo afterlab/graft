@@ -300,6 +300,14 @@ impl Form {
             .any(|s| s.read(cx).focus_handle(cx).is_focused(window))
     }
 
+    /// The field after (or before) the one with the cursor.
+    pub fn beside(&self, back: bool, window: &Window, cx: &App) -> Option<FocusHandle> {
+        let handles: Vec<FocusHandle> = self.inputs.iter().map(|s| s.read(cx).focus_handle(cx)).collect();
+        let here = handles.iter().position(|h| h.is_focused(window))?;
+        let next = if back { here.checked_sub(1)? } else { here + 1 };
+        handles.get(next).cloned()
+    }
+
     pub fn first_focus(&self, cx: &App) -> FocusHandle {
         self.inputs[0].read(cx).focus_handle(cx)
     }

@@ -31,8 +31,6 @@ pub enum ModelsEvent {
     AddLoader(Arc<LoaderRequest>),
     /// Picker mode: the user chose this file for the loader input.
     Picked(graft_registry::ModelEntry),
-    /// "Download" on a model a plugin declares (plugin name, model id).
-    Download { plugin: String, model: String },
     /// Picker mode: "Model Info" on a file shows it in the Models panel.
     Info(PathBuf),
     /// "Unload" on a loaded model (worker environment, key, name).
@@ -147,6 +145,12 @@ pub struct ModelsPanel {
     pub(super) scanning: bool,
     pub(super) notice: Option<String>,
     pub(super) scroll: UniformListScrollHandle,
+    /// The pointer is over the panel.
+    pub(super) hovered: bool,
+    /// Where the keyboard is: a line of the panel's list, a visible row of the picker.
+    pub(super) cursor: Option<usize>,
+    /// Files on one line of the picker (the LoRA grid has several).
+    pub(super) columns: usize,
     subscriptions: Vec<Subscription>,
 }
 
@@ -213,6 +217,9 @@ impl ModelsPanel {
             scanning: false,
             notice: None,
             scroll: UniformListScrollHandle::new(),
+            hovered: false,
+            cursor: None,
+            columns: 1,
             subscriptions,
         };
         // The first read is synchronous so a picker opens with its list filled.
@@ -245,15 +252,36 @@ impl ModelsPanel {
         let mut panel = Self::with_mode(bridge, mode, cx);
         panel.kind = Some(kind);
         panel.refilter();
+        panel.keep_ring(None);
         panel
     }
 
-    /// Escape: from a model's details or the Storage page back to the list, else out of the panel.
-    pub(super) fn escape(&mut self, cx: &mut Context<Self>) {
-        match self.page {
-            Page::List => cx.emit(ModelsEvent::Closed),
-            _ => self.show_page(Page::List, cx),
+    /// The keyboard of a picker stays on `name`, else it is on the file that is set, else on the first.
+    fn keep_ring(&mut self, name: Option<String>) {
+        let Mode::Picker { current, .. } = &self.mode else {
+            return;
+        };
+        let at = |name: &Option<String>| {
+            let is = |ix: &usize| Some(&self.rows[*ix].entry.name) == name.as_ref();
+            self.visible.iter().position(is)
+        };
+        let kept = at(&name);
+        self.cursor = Some(kept.or_else(|| at(current)).unwrap_or(0));
+        // A list read again under the pointer stays where it was scrolled to.
+        if kept.is_none() {
+            self.show_ring(ScrollStrategy::Center);
         }
+    }
+
+    /// Scrolls the picker to the file the keyboard is on.
+    pub(super) fn show_ring(&self, strategy: ScrollStrategy) {
+        let line = self.cursor.unwrap_or(0) / self.columns.max(1);
+        self.scroll.scroll_to_item(line, strategy);
+    }
+
+    /// The fill of the file the keyboard is on, as in every dropdown.
+    pub(super) fn ring_fill(&self, ix: usize) -> Option<Hsla> {
+        (self.cursor == Some(ix)).then(|| theme::hsla(tk::menu_highlight(false)))
     }
 
     pub(super) fn is_picker(&self) -> bool {
@@ -283,12 +311,8 @@ impl ModelsPanel {
             window,
             |this, state, event: &InputEvent, _, cx| {
                 if matches!(event, InputEvent::Change) {
-                    this.query = state.read(cx).value().to_string().to_lowercase();
-                    this.refilter();
-                    if let Some(get) = super::downloads::get_view().filter(|_| !this.is_picker()) {
-                        get.update(cx, |g, cx| g.set_query(&this.query, cx));
-                    }
-                    cx.notify();
+                    let query = state.read(cx).value().to_string();
+                    this.searched(&query, cx);
                 }
             },
         ));
@@ -329,6 +353,8 @@ impl ModelsPanel {
                 None => self.kinds.push((row.kind.clone(), 1)),
             }
         }
+        let ringed = self.cursor.and_then(|c| self.visible.get(c));
+        let ringed = ringed.map(|ix| self.rows[*ix].entry.name.clone());
         self.rows = rows;
         self.declared = declared;
         // A kind with nothing installed shows everything, except in a picker: its input would only
@@ -342,6 +368,7 @@ impl ModelsPanel {
             self.kind = None;
         }
         self.refilter();
+        self.keep_ring(ringed);
         self.sync_info(cx);
         self.ensure_polling(cx);
         cx.notify();
@@ -532,7 +559,10 @@ impl ModelsPanel {
         // A group that comes in above keeps the lines on screen in place, but a list at its top stays there.
         let top = self.list.logical_scroll_top();
         self.list.splice(head..old - tail, new - head - tail);
-        if top.item_ix == 0 && top.offset_in_item <= px(0.) {
+        // Downloads that come because a button in the list was pressed: what is under the pointer stays there.
+        let started = |lines: &[Line]| lines.contains(&Line::Body(Group::Downloads));
+        let pressed = self.hovered && started(&lines) && !started(&self.lines);
+        if top.item_ix == 0 && top.offset_in_item <= px(0.) && !pressed {
             self.list.scroll_to(ListOffset::default());
         }
         self.lines = lines;
@@ -624,8 +654,12 @@ impl ModelsPanel {
     }
 
     pub(super) fn add_loader(&mut self, request: Arc<LoaderRequest>, cx: &mut Context<Self>) {
-        self.notice = Some(format!("Added to the workflow: {}", request.model.name));
         cx.emit(ModelsEvent::AddLoader(request));
+    }
+
+    /// What came of it: the loader is in the workflow, or why not.
+    pub fn say(&mut self, text: String, cx: &mut Context<Self>) {
+        self.notice = Some(text);
         cx.notify();
     }
 
@@ -736,6 +770,7 @@ mod tests {
     use super::*;
     use crate::models::downloads;
     use core::prelude::v1::test;
+    use gpui_kit::{VisualTestContext, point, px, size};
     use graft_core::{Residency, Tier};
     use graft_engine::{MemoryState, ResidentModel};
     use serde_json::json;
@@ -831,6 +866,49 @@ mod tests {
     }
 
     const END: [&str; 2] = ["v Available to download", "Body(Available)"];
+
+    /// Arrows move the ring while the search keeps the keyboard, Return takes the file, a new look at the disk keeps the place.
+    #[gpui_kit::test]
+    fn a_picker_works_with_the_keyboard(cx: &mut TestAppContext) {
+        let (bridge, _) = panel(cx);
+        let files = || {
+            ["a", "b", "c", "d"]
+                .map(|n| row("vae", &format!("{n}.safetensors")))
+                .to_vec()
+        };
+        let index = std::env::temp_dir().join(format!("graft-keys-{}.json", std::process::id()));
+        let models = ModelRegistry::open(Vec::new(), index).expect("open");
+        let (picker, cx) = cx.add_window_view(|_, cx| {
+            let set = Some("b.safetensors".to_owned());
+            let mut p = ModelsPanel::picker(bridge, "vae", Vec::new(), set, false, cx);
+            p.registry = Some(Arc::new(models));
+            p.apply((files(), Vec::new()), cx);
+            p
+        });
+        let taken = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = taken.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&picker, move |_, event: &ModelsEvent, _| {
+                if let ModelsEvent::Picked(entry) = event {
+                    seen.borrow_mut().push(entry.name.clone());
+                }
+            })
+            .detach();
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter down");
+        picker.update(cx, |p, cx| {
+            let mut more = files();
+            more.insert(0, row("vae", "0.safetensors"));
+            p.apply((more, Vec::new()), cx);
+        });
+        cx.simulate_keystrokes("enter down down down enter");
+        cx.simulate_input("a.s");
+        cx.simulate_keystrokes("enter");
+        let taken = taken.borrow().clone();
+        let names: Vec<&str> = taken.iter().map(|n| &n[..1]).collect();
+        assert_eq!(names, ["b", "c", "d", "a"]);
+    }
 
     /// Issue #150: a text encoder input lists the files of its family, and nothing else when there is none.
     #[gpui_kit::test]
@@ -974,12 +1052,97 @@ mod tests {
                 p.selected_row().map(|r| r.leaf.as_str()),
                 Some("two.safetensors")
             );
-            p.escape(cx);
-            assert_eq!(p.page, Page::List);
+            p.show_page(Page::List, cx);
             p.ask_trash(PathBuf::from("/models/loras/two.safetensors"), cx);
             assert_eq!(p.page, Page::Details, "the question is in the details");
             p.gone("Moved two.safetensors to the trash.".into(), cx);
             assert_eq!((p.page, p.selected.is_none()), (Page::List, true));
         });
+    }
+
+    /// The pickers of a model and of a LoRA (as a list and as a grid): the wheel and the keys reach the last file.
+    #[gpui_kit::test]
+    fn the_last_file_of_a_long_picker_is_reached(cx: &mut TestAppContext) {
+        let (bridge, _) = panel(cx);
+        let index = std::env::temp_dir().join(format!("graft-reach-{}.json", std::process::id()));
+        let registry = Arc::new(ModelRegistry::open(Vec::new(), index).expect("open"));
+        for kind in ["checkpoint", "lora"] {
+            let registry = registry.clone();
+            let rows = || (0..200).map(|i| row(kind, &format!("file {i:03}.safetensors")));
+            let picked = std::rc::Rc::new(std::cell::RefCell::new(None));
+            let heard = picked.clone();
+            let mut made = None;
+            let given = bridge.clone();
+            let (_, cx) = cx.add_window_view(|window, cx| {
+                let current = Some("file 100.safetensors".to_owned());
+                let picker =
+                    cx.new(|cx| ModelsPanel::picker(given, kind, Vec::new(), current, false, cx));
+                picker.update(cx, |p, cx| {
+                    p.registry = Some(registry);
+                    p.apply((rows().collect(), Vec::new()), cx)
+                });
+                cx.subscribe(&picker, move |_, _, e: &ModelsEvent, _| {
+                    if let ModelsEvent::Picked(entry) = e {
+                        *heard.borrow_mut() = Some(entry.name.clone());
+                    }
+                })
+                .detach();
+                made = Some(picker.clone());
+                gpui_kit::component::Root::new(picker, window, cx)
+            });
+            let picker = made.expect("a picker");
+            cx.simulate_resize(size(px(520.0), px(480.0)));
+            // Opened in a window of this size.
+            picker.update(cx, |p, _| p.keep_ring(None));
+            let grids: &[bool] = if kind == "lora" {
+                &[false, true]
+            } else {
+                &[false]
+            };
+            for grid in grids {
+                cx.update(|_, cx| crate::models::picker::lora::set_grid(*grid, cx));
+                let settle = |cx: &mut VisualTestContext| {
+                    for _ in 0..3 {
+                        cx.update(|window, _| window.refresh());
+                        cx.run_until_parked();
+                    }
+                };
+                settle(cx);
+                assert_eq!(
+                    picker.read_with(cx, |p, _| p.cursor),
+                    Some(100),
+                    "on the one in use"
+                );
+                assert!(cx.debug_bounds("pick-file-100").is_some(), "{kind} {grid}");
+                for _ in 0..800 {
+                    cx.simulate_event(gpui_kit::ScrollEvent {
+                        position: point(px(200.0), px(300.0)),
+                        delta: gpui_kit::ScrollDelta::Lines(point(0.0, -3.0)),
+                        ..Default::default()
+                    });
+                }
+                settle(cx);
+                assert!(
+                    cx.debug_bounds("pick-file-199").is_some(),
+                    "{kind} {grid}, wheel"
+                );
+                cx.simulate_keystrokes("home");
+                settle(cx);
+                assert!(cx.debug_bounds("pick-file-0").is_some());
+                cx.simulate_keystrokes("end enter");
+                settle(cx);
+                assert!(cx.debug_bounds("pick-file-199").is_some());
+                assert_eq!(picked.take().as_deref(), Some("file 199.safetensors"));
+                cx.simulate_keystrokes("home");
+                let down = "down ".repeat(if *grid { 70 } else { 199 });
+                cx.simulate_keystrokes(down.trim());
+                settle(cx);
+                let line = picker.read_with(cx, |p, _| {
+                    (p.cursor.unwrap_or(0) / p.columns, 199 / p.columns)
+                });
+                assert_eq!(line.0, line.1);
+                picker.update(cx, |p, _| p.keep_ring(None));
+            }
+        }
     }
 }
