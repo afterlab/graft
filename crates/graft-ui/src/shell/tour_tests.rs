@@ -32,7 +32,7 @@ fn every_step_stands_beside_what_it_is_about(cx: &mut TestAppContext) {
         cx.dispatch_action(help::ShowTour);
         let title = shell.read_with(cx, |s, cx| {
             assert!(
-                !s.start_covers(),
+                !s.canvas_covered(),
                 "the tour is about a workflow, not about Start"
             );
             s.panels.graph().read(cx).workflows()[0].title.clone()
