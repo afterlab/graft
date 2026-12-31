@@ -78,6 +78,7 @@ pub enum Phase {
     Failed {
         failed: u32,
         done: u32,
+        cancelled: u32,
         why: Option<SharedString>,
     },
     /// `stopped`: there was an engine, and it went away.
@@ -526,14 +527,22 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
             words: vec![word(Act::ShowResults, "Show")],
             ..Deck::default()
         },
-        Phase::Failed { failed, done, why } => Deck {
+        Phase::Failed {
+            failed,
+            done,
+            cancelled,
+            why,
+        } => Deck {
             mark: Some(Mark::Error),
-            title: match (failed, done) {
+            title: match (failed, done + cancelled) {
                 (1, 0) => "The run failed".into(),
                 (n, _) => format!("{n} failed").into(),
             },
             line: match why {
-                Some(why) if *failed == 1 && *done == 0 => vec![Piece::Plain(why.clone())],
+                Some(why) if *failed == 1 && done + cancelled == 0 => {
+                    vec![Piece::Plain(why.clone())]
+                }
+                _ if *cancelled > 0 => plain(format!("{done} done · {cancelled} cancelled")),
                 _ => plain(format!("{done} done")),
             },
             words: vec![
@@ -651,8 +660,19 @@ mod tests {
         let failed = Phase::Failed {
             failed: 3,
             done: 377,
+            cancelled: 0,
             why: None,
         };
+        let stopped = Phase::Failed {
+            failed: 3,
+            done: 10,
+            cancelled: 7,
+            why: None,
+        };
+        assert_eq!(
+            deck(&stopped, false, false, &all).unwrap().line,
+            [Piece::Plain("10 done · 7 cancelled".into())]
+        );
         let shown = deck(&failed, false, false, &|a| a != Act::RunFailedAgain).unwrap();
         assert_eq!(labels(&shown), ["Show"]);
         assert_eq!(shown.glyphs, [Glyph::Close(Some(Act::Close))]);

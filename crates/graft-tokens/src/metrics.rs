@@ -636,6 +636,9 @@ pub mod timing {
     pub const TOAST: Duration = Duration::from_millis(4000);
     /// How often the memory picture is asked for besides the engine's change events (RAM moves without them).
     pub const MEMORY_POLL: Duration = Duration::from_millis(2000);
+    /// The engine's events reach the window in batches, one in this time at most: every second frame at 60 Hz, so a
+    /// chatty node leaves the frames between to what moves.
+    pub const EVENT_PACE: Duration = Duration::from_millis(32);
     /// How long the resident-model card stays after the pointer left both it and the status-bar segment
     /// (moving between them crosses a frame where neither is hovered).
     pub const MEMORY_GRACE: Duration = Duration::from_millis(250);

@@ -178,6 +178,7 @@ fn state(name: &str) -> Option<RunState> {
             Phase::Failed {
                 failed: 3,
                 done: 377,
+                cancelled: 0,
                 why: None,
             },
         ),
@@ -186,6 +187,7 @@ fn state(name: &str) -> Option<RunState> {
             Phase::Failed {
                 failed: 1,
                 done: 0,
+                cancelled: 0,
                 why: Some("Out of memory while decoding the picture".into()),
             },
         ),

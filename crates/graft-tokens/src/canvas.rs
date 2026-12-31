@@ -281,6 +281,8 @@ pub mod run_pill {
 
     /// What the engine does reaches the widget at most this often.
     pub const EVERY: Duration = Duration::from_millis(250);
+    /// A bar without a share is drawn this often while it sweeps.
+    pub const SWEEP: Duration = Duration::from_millis(33);
     /// The times it shows move this often.
     pub const TICK: Duration = Duration::from_millis(1000);
     /// A second press of Run this soon is the same press.

@@ -23,7 +23,7 @@ mod tests;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use graft_tokens::{ColorRole, Elevation, Radius, TypeRole, activity, canvas::run_pill as pill};
+use graft_tokens::{ColorRole, Elevation, Radius, TypeRole, canvas::run_pill as pill};
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -130,8 +130,9 @@ pub struct RunWidget {
     /// Counts the presses of minus and plus; a held press repeats until the count moves on.
     hold: u64,
     pressed: Option<Instant>,
+    /// The bar sweeps, and the pictures for it are being asked for.
+    sweeps: bool,
     sweeping: bool,
-    drawn: Option<Instant>,
     /// The keyboard's places: Run, minus, plus, menu; then the deck's buttons.
     row_focus: [FocusHandle; 4],
     deck_focus: [FocusHandle; 5],
@@ -212,8 +213,8 @@ impl RunWidget {
             eaten: false,
             hold: 0,
             pressed: None,
+            sweeps: false,
             sweeping: false,
-            drawn: None,
             row_focus: std::array::from_fn(|_| stop(cx)),
             deck_focus: std::array::from_fn(|_| stop(cx)),
             _watch: vec![on_input, keys],
@@ -268,28 +269,24 @@ impl RunWidget {
         let sweeps = (self.deck.as_ref())
             .and_then(|d| d.bar)
             .is_some_and(|b| b.share.part().is_none() && !b.held);
-        self.extent.sweeps.set(sweeps && !cx.reduce_motion());
+        self.sweeps = sweeps && !cx.reduce_motion();
         self.sweep(cx);
         cx.notify();
     }
 
-    /// While the bar has no share to show it moves with the canvas, which draws while a node works. Only when the
-    /// canvas stands still does the widget ask for pictures of its own.
+    /// While the bar has no share to show it moves. The canvas keeps the widget from picture to picture, also while a
+    /// node glows, so the widget asks for its own.
     fn sweep(&mut self, cx: &mut Context<Self>) {
-        if self.sweeping || !self.extent.sweeps.get() {
+        if self.sweeping || !self.sweeps {
             return;
         }
         self.sweeping = true;
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor()
-                    .timer(activity::REDRAW_INTERVAL)
-                    .await;
+                cx.background_executor().timer(pill::SWEEP).await;
                 let goes = this.update(cx, |this, cx| {
-                    this.sweeping = this.extent.sweeps.get();
-                    let rested = (this.drawn)
-                        .is_none_or(|d| d.elapsed() * 3 > activity::REDRAW_INTERVAL * 2);
-                    if this.sweeping && rested {
+                    this.sweeping = this.sweeps;
+                    if this.sweeping {
                         cx.notify();
                     }
                     this.sweeping
@@ -732,7 +729,6 @@ fn glyph(icon: Icon, size: f32, ink: Hsla) -> Svg {
 
 impl Render for RunWidget {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.drawn = Some(Instant::now());
         let canvas = self.canvas.read(cx);
         let dock = canvas.run_dock();
         let (Some((rect, vertical)), Some(bounds)) =

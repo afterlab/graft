@@ -440,8 +440,10 @@ impl RunFeed {
             _ => step.map_or(Share::Unknown, |s| Share::of(s, pixels)),
         };
         if let Some(stop) = &session.stop {
+            // Of several runs that stop, the one that goes now, as in the Queue.
+            let going = session.now().is_some_and(|j| stop.jobs.contains(j));
             return Phase::Stopping {
-                run: (total != Some(1)).then_some(stop.at),
+                run: (total != Some(1)).then_some(if going { at } else { stop.at }),
                 since: clock(now.saturating_duration_since(stop.since)).into(),
                 share,
             };
@@ -498,6 +500,7 @@ fn ended_phase(session: &Session, runs: &Progress) -> Phase {
         return Phase::Failed {
             failed: tally.failed,
             done: tally.ok,
+            cancelled: tally.cancelled,
             why: why.map(|w| w.to_owned().into()),
         };
     }

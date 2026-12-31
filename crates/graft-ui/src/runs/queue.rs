@@ -295,6 +295,13 @@ impl QueuePanel {
         self.history.summary()
     }
 
+    /// What the queue came to was seen: the status bar says it no longer.
+    pub(crate) fn summary_seen(&mut self, cx: &mut Context<Self>) {
+        if self.history.summary_seen().is_some() {
+            cx.notify();
+        }
+    }
+
     /// The summary in the status bar was clicked: the run it is about shows, a failed one first.
     pub(crate) fn open_summary(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = self.history.summary_seen().and_then(|s| s.show) {
