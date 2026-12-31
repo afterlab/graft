@@ -641,7 +641,7 @@ fn timeline(
     let list = div().flex_none().w_full().flex().flex_col();
     if past.nodes.is_empty() {
         let text = match past.status.as_str() {
-            "queued" => "It starts when the jobs before it are done.",
+            "queued" => "It has not started yet.",
             "running" => "Starting.",
             "succeeded" => "The times of its nodes are not kept for older runs.",
             _ => return None,

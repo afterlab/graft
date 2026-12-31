@@ -102,7 +102,7 @@ subgraph or on the node outside, also for an input that is a dropdown already.
   "Random" gives the text "Random".
 - Every node that runs the subgraph shows the new list at once. A value that was picked follows its option to a new name.
   When you remove an option that is picked somewhere or is the default, the dialog says where and what the value becomes
-  before you press Apply. One undo takes it all back.
+  before you press Save. One undo takes it all back.
 - A value that is not in the list, for example typed before the list was made, stays and is shown as "… (not an option)"
   until you pick one. A wire into the input can carry any text.
 
@@ -202,9 +202,9 @@ it stops:
   every tab and also what an agent or the command line queued.
 
 A running job stops mid-node (between sampler steps, upscale tiles or VAE decode tiles, within about a second). A node that does
-not stop within 5 seconds has its worker stopped and restarted. **Bring Back** (in the Queue, the status bar and the Run menu)
-queues again what the last stop took out, each run in its place of its batch and with its seeds; press it again for the stop
-before that.
+not stop within 5 seconds has its worker stopped and restarted. **Bring Back** (in the Queue, the status bar and the Run menu;
+**Resume** when they are the runs the Run widget offers to resume) queues again what the last stop took out, each run in its place
+of its batch and with its seeds; press it again for the stop before that.
 
 ### Pause, resume and what is kept
 

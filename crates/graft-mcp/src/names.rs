@@ -49,7 +49,13 @@ pub fn lines(report: &AssetReport, leaves: bool) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for p in &report.prompts {
         for n in &p.names {
-            let line = format!("@{} in {}: {}", n.asset.name, p.path, sent(n));
+            // The words of a schedule change during the run, the files do not.
+            let whole = if n.whole_run {
+                ", for the whole run"
+            } else {
+                ""
+            };
+            let line = format!("@{} in {}: {}{whole}", n.asset.name, p.path, sent(n));
             out.push(line + &notes(&n.notes, leaves));
         }
     }

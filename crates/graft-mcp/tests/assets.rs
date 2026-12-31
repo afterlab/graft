@@ -579,6 +579,10 @@ async fn an_edit_says_what_a_name_became() {
     let edited: Value = serde_json::from_str(&edited).unwrap();
     let said = edited["assets"][0].as_str().unwrap();
     assert!(said.starts_with("@mira in n_pos: Picture 2"), "{said}");
+    assert!(!said.contains("whole run"), "{said}");
+    let set = json!({"op": "set_input", "to": "n_pos:text", "value": "[@mira:a man:0.5] waves"});
+    let edited = c.ok("edit_graph", json!({"doc": doc, "ops": [set]})).await;
+    assert!(edited.contains("Picture 2, for the whole run"), "{edited}");
 
     // An older version by its name alone: the workflow knows the name, so nothing is asked.
     let bind = json!({"op": "bind_asset", "name": "mira", "version": 1});

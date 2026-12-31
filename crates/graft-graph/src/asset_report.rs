@@ -43,6 +43,9 @@ pub struct AssetInPrompt {
     /// One of several a wildcard draws from; with `sent` `nothing` this run drew another one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub one_of: bool,
+    /// It stands in a schedule (`[@mira:@tom:0.5]`): the words change during the run, its files hold for all of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub whole_run: bool,
     /// What is worth knowing: what was left out and why, or why the run stops.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<AssetNote>,
