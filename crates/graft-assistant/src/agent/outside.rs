@@ -337,6 +337,7 @@ async fn tool(run: &mut Run<'_>, ask: Ask) {
     });
     let began = Instant::now();
     let (state, answer) = run.call(&ask.name, &ask.args).await;
+    let worked = began.elapsed().saturating_sub(run.waited);
     let Answer {
         text,
         failed,
@@ -357,7 +358,7 @@ async fn tool(run: &mut Run<'_>, ask: Ask) {
             (u.state, u.result) = (state, text);
             (u.pictures, u.jobs) = (pictures, jobs);
             u.preparation = preparation;
-            u.seconds = began.elapsed().as_secs_f64();
+            u.seconds = worked.as_secs_f64();
         }
     });
     run.talk.save();
@@ -490,11 +491,12 @@ fn message(run: &Run<'_>, new: bool, goes_on: bool) -> Message {
     }
     if goes_on {
         GO_ON.clone_into(&mut draft.text);
+        draft.files.clear();
         if !new {
             draft.pictures.clear();
         }
     }
-    let _ = write!(text, "{}\n\n{}", draft.text.trim(), run.now);
+    let _ = write!(text, "{}\n\n{}", draft.said(), run.now);
     Message {
         text: text.trim().to_owned(),
         pictures: draft.pictures,

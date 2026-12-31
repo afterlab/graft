@@ -99,7 +99,11 @@ impl Chats {
             return Ok(());
         };
         if chat.head.title.is_empty() {
-            chat.head.title = title(&first.draft.text);
+            let file = first.draft.files.first().map(super::TextFile::name);
+            chat.head.title = match file.filter(|_| first.draft.text.trim().is_empty()) {
+                Some(name) => title(&name),
+                None => title(&first.draft.text),
+            };
         }
         chat.head.updated = fs_util::rfc3339_now();
         self.write(chat)

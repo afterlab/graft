@@ -49,6 +49,44 @@ fn small() -> GraphDoc {
 }
 
 #[test]
+fn the_text_of_a_file_is_in_the_message_of_its_turn() {
+    let file = crate::chats::TextFile {
+        path: "/x/steps.py".into(),
+        text: "steps = 20".into(),
+        size: 10,
+    };
+    let asked = Turn {
+        draft: Draft {
+            files: vec![file],
+            ..Draft::from("Look")
+        },
+        ..Turn::default()
+    };
+    let said = turn(&asked, None);
+    assert_eq!(
+        said[0]["text"],
+        "Look\n\n<file name=\"steps.py\">\nsteps = 20\n</file>"
+    );
+}
+
+#[test]
+fn a_picture_that_is_gone_is_named_and_not_opened() {
+    let here = std::env::temp_dir().join(format!("graft-here-{}.png", std::process::id()));
+    std::fs::write(&here, "x").unwrap();
+    let asked = Turn {
+        draft: Draft {
+            pictures: vec![here.clone(), "/gone/cat.png".into()],
+            ..Draft::from("Look")
+        },
+        ..Turn::default()
+    };
+    let said = turn(&asked, None);
+    std::fs::remove_file(&here).unwrap();
+    assert_eq!(said[0]["pictures"], json!([here]));
+    assert_eq!(said[0]["text"], "Look\n\n(The picture cat.png is gone.)");
+}
+
+#[test]
 fn a_node_is_one_line_without_its_defaults() {
     let lines = graph::lines(&small(), &types(), &Which::All);
     let expected = [

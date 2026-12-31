@@ -55,6 +55,8 @@ pub(super) struct Run<'a> {
     /// Time the model may still take.
     left: Duration,
     refused: HashMap<String, u32>,
+    /// How long the last call waited for the user's answers: no time of the tool's.
+    pub waited: Duration,
     /// Part of the room that is used; less after the chat did not fit.
     share: f64,
     /// Tokens more for an answer the length of one step was too short for.
@@ -94,6 +96,7 @@ pub(super) async fn run(talk: &Talk, id: &str, stop: &Stop) -> End {
         calls: 0,
         left: talk.shared.limits.model_time,
         refused: HashMap::new(),
+        waited: Duration::ZERO,
         share: 1.0,
         more: 0,
     };
@@ -477,7 +480,8 @@ impl Run<'_> {
                 None => {
                     let began = Instant::now();
                     let (state, answer) = self.call(&name, &args).await;
-                    (state, answer, began.elapsed().as_secs_f64())
+                    let worked = began.elapsed().saturating_sub(self.waited);
+                    (state, answer, worked.as_secs_f64())
                 }
             };
             if state == ToolState::Failed {
@@ -533,6 +537,7 @@ impl Run<'_> {
         let work = tools.call(name, args);
         tokio::pin!(work);
         let mut shown = started.jobs().len();
+        let (mut waited, mut asked) = (Duration::ZERO, None);
         let answer = loop {
             tokio::select! {
                 // An answer that is there counts, also when Stop came at the same moment.
@@ -540,11 +545,21 @@ impl Run<'_> {
                 answer = &mut work => break Some(answer),
                 () = self.stop.wait() => break self.end_tool(&started, &mut work).await,
                 Ok(event) = events.recv() => {
+                    match &event {
+                        EngineEvent::ApprovalRequested { req } if is_ours(&req.origin) => {
+                            asked.get_or_insert_with(Instant::now);
+                        }
+                        EngineEvent::ApprovalResolved { .. } => {
+                            waited += asked.take().map_or(Duration::ZERO, |a: Instant| a.elapsed());
+                        }
+                        _ => {}
+                    }
                     self.question(event);
                     shown = self.show_runs(&started, shown);
                 }
             }
         };
+        self.waited = waited;
         let Some(answer) = answer else {
             return (ToolState::Stopped, not_done("the user stopped it"));
         };

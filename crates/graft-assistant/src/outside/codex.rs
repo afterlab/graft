@@ -11,7 +11,10 @@ use super::{
     served,
 };
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
     process::{ChildStdin, ChildStdout, Command},
@@ -69,6 +72,7 @@ impl Backend for Codex {
         let link = Link {
             wire,
             thread,
+            folder: start.folder.clone(),
             tell,
             orders: orders.clone(),
             turn: None,
@@ -233,9 +237,28 @@ fn trouble(error: &Value) -> Trouble {
     }
 }
 
+/// A picture as Codex opens it: itself, or its PNG in `folder`.
+fn readable(path: PathBuf, folder: &Path, n: usize) -> PathBuf {
+    if !super::odd_picture(&path) {
+        return path;
+    }
+    let png = folder.join(format!("picture-{n}.png"));
+    let made = graft_mcp::outputs::thumbnail(&path, super::PICTURE_SIDE)
+        .and_then(|bytes| std::fs::write(&png, bytes).map_err(|e| e.to_string()));
+    match made {
+        Ok(()) => png,
+        Err(e) => {
+            tracing::warn!("{}: {e}", path.display());
+            path
+        }
+    }
+}
+
 struct Link {
     wire: Wire,
     thread: String,
+    /// Where it works, and where a picture is put that has to become a PNG first.
+    folder: PathBuf,
     tell: mpsc::UnboundedSender<Heard>,
     orders: mpsc::UnboundedSender<Order>,
     /// The turn that goes on.
@@ -277,8 +300,13 @@ impl Link {
             Order::Say(message) => {
                 let mut input =
                     vec![json!({"type": "text", "text": message.text, "text_elements": []})];
-                let picture = |p| json!({"type": "localImage", "path": p});
-                input.extend(message.pictures.into_iter().map(picture));
+                for (n, path) in message.pictures.into_iter().enumerate() {
+                    let folder = self.folder.clone();
+                    let path = tokio::task::spawn_blocking(move || readable(path, &folder, n))
+                        .await
+                        .unwrap_or_default();
+                    input.push(json!({"type": "localImage", "path": path}));
+                }
                 (self.stop, self.said) = (false, None);
                 let params = json!({"threadId": self.thread, "input": input});
                 self.starting = self.wire.ask("turn/start", params).await;
