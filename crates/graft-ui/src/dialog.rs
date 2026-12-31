@@ -32,6 +32,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::actions::{CloseOverlay, ctx};
+use crate::follow::Follow;
 use crate::theme::{self, StyledExt};
 use crate::widgets::{ButtonKind, button};
 
@@ -50,7 +51,7 @@ struct Kept {
     /// Keep Editing, the safe answer of "Discard what you typed?".
     keep: FocusHandle,
     before: Option<FocusHandle>,
-    scroll: ScrollHandle,
+    follow: Follow,
     /// What had the keyboard inside the dialog when it asked about what was typed.
     typing: RefCell<Option<FocusHandle>>,
     drawn: Cell<bool>,
@@ -67,7 +68,7 @@ impl Held {
             main: stop(cx),
             keep: stop(cx),
             before: window.focused(cx),
-            scroll: ScrollHandle::new(),
+            follow: Follow::default(),
             typing: RefCell::new(None),
             drawn: Cell::new(false),
             dirty: Cell::new(false),
@@ -383,7 +384,22 @@ impl RenderOnce for Dialog {
             .child(div().flex_1().min_w_0().children(aside))
             .children(buttons);
 
-        let frame = kept.frame.clone();
+        let parts: Vec<_> = self
+            .content
+            .into_iter()
+            .enumerate()
+            .map(|(i, content)| {
+                let part = kept.follow.part(i.to_string(), cx);
+                div()
+                    .relative()
+                    .flex_none()
+                    .w_full()
+                    .track_focus(&part)
+                    .child(content)
+                    .child(kept.follow.watch(&part))
+            })
+            .collect();
+        let (frame, follow) = (kept.frame.clone(), kept.follow.clone());
         let (by_action, by_key) = (escape.clone(), escape);
         let (by_field, by_frame) = (accept.clone(), accept);
         let width = theme::scaled(match self.width {
@@ -415,7 +431,7 @@ impl RenderOnce for Dialog {
                         cx.stop_propagation();
                     }
                     // A button that has the keyboard is pressed by its own Enter.
-                    "enter" if frame.is_focused(window) => {
+                    "enter" if frame.is_focused(window) || follow.at_rest(window) => {
                         if let Some(accept) = &by_frame {
                             accept(&(), window, cx);
                         }
@@ -444,7 +460,7 @@ impl RenderOnce for Dialog {
                     .type_role(tk::TypeRole::Title)
                     .child(self.title),
             )
-            .when(!self.content.is_empty(), |d| {
+            .when(!parts.is_empty(), |d| {
                 let id = SharedString::from(format!("{}-content", self.id));
                 // A long content scrolls; the title and the buttons stay in view.
                 d.child(
@@ -453,7 +469,7 @@ impl RenderOnce for Dialog {
                         .min_h_0()
                         .flex()
                         .flex_col()
-                        .vertical_scrollbar(&kept.scroll)
+                        .vertical_scrollbar(&kept.follow.scroll)
                         .child(
                             div()
                                 .id(id)
@@ -462,12 +478,8 @@ impl RenderOnce for Dialog {
                                 .flex_col()
                                 .gap(theme::px_space(tk::Space::M))
                                 .overflow_y_scroll()
-                                .track_scroll(&kept.scroll)
-                                .children(
-                                    self.content
-                                        .into_iter()
-                                        .map(|c| div().flex_none().w_full().child(c)),
-                                ),
+                                .track_scroll(&kept.follow.scroll)
+                                .children(parts),
                         ),
                 )
             })
@@ -551,6 +563,14 @@ pub fn holds_window(window: &mut Window, cx: &mut App) -> bool {
         .and_then(|l| l.last())
         .map(|l| l.held.clone());
     top.is_some_and(|held| held.asks_first(window, cx))
+}
+
+/// The form on top, for tests that fill it in.
+#[cfg(test)]
+pub(crate) fn top_form(window: &Window, cx: &App) -> Option<Entity<form::FormView>> {
+    let id = window.window_handle().window_id();
+    let layers = cx.try_global::<Layers>()?.0.get(&id)?;
+    layers.last()?.view.clone().downcast().ok()
 }
 
 /// The open dialogs, for a window's root to draw above everything else.

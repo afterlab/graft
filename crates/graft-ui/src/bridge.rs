@@ -378,6 +378,11 @@ impl EngineBridge {
         self.memory.as_ref()
     }
 
+    /// What Graft holds on the disk, as the engine said last.
+    pub(crate) fn storage(&self) -> Option<&StorageState> {
+        self.storage.as_ref()
+    }
+
     /// Why the queue starts no job.
     pub(crate) fn queue_pause(&self) -> Option<&QueuePause> {
         self.storage.as_ref()?.paused.as_ref()

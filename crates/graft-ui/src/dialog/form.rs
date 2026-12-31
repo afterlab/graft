@@ -1,7 +1,7 @@
 //! A dialog of fields with Cancel and Save: a path, an address, a key, a variable. Nothing is kept until Save, a problem
 //! stands under the field it is about, and what was typed is not lost by a stray Escape.
 
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{Input, InputEvent, InputState, SelectAll};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
@@ -304,6 +304,22 @@ impl FormView {
             _subscriptions: subscriptions,
         };
         this.before = this.values(cx);
+        // What the first field holds is selected: typing replaces it.
+        if let Some(first) = this
+            .lines
+            .first()
+            .filter(|l| l.input.is_some() && !l.field.value.is_empty())
+        {
+            let first = first.focus.clone();
+            // The dialog takes the keyboard at its first draw.
+            window.on_next_frame(move |window, _| {
+                window.on_next_frame(move |window, cx| {
+                    if first.is_focused(window) {
+                        window.dispatch_action(Box::new(SelectAll), cx);
+                    }
+                })
+            });
+        }
         this
     }
 
@@ -443,9 +459,7 @@ impl FormView {
 
     fn line(&self, line: &Line, cx: &mut Context<Self>) -> Div {
         let (name, label) = (line.field.name, line.field.label.clone());
-        let title = div()
-            .type_role(tk::TypeRole::NodeLabel)
-            .child(label.clone());
+        let title = div().type_role(tk::TypeRole::RowTitle).child(label.clone());
         let about = (!line.field.about.is_empty()).then(|| {
             div()
                 .type_role(tk::TypeRole::UiSmall)
