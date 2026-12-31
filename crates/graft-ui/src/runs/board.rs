@@ -411,6 +411,7 @@ pub struct RunBoard {
     gone: HashSet<JobId>,
     /// Titles given before the engine's first event for the job arrived.
     titles: Vec<(JobId, String)>,
+    works: HashMap<JobId, u64>,
     /// Batch tags given before the engine's first event for the job arrived.
     tags: Vec<(JobId, BatchTag)>,
 }
@@ -639,8 +640,15 @@ impl RunBoard {
     /// The workflow, as the estimates know it, that these jobs run.
     pub fn set_work(&mut self, ids: &[JobId], work: u64) {
         for id in ids {
-            if let Some(job) = self.known(id) {
-                job.work = Some(work);
+            if self.gone.contains(id) {
+                continue;
+            }
+            match self.known(id) {
+                Some(job) => job.work = Some(work),
+                // The app's answer can be ahead of the engine's events.
+                None => {
+                    self.works.insert(id.clone(), work);
+                }
             }
         }
     }
@@ -732,6 +740,7 @@ impl RunBoard {
             Some(&place) => place,
             None => {
                 let mut job = JobRun::new(id.clone());
+                job.work = self.works.remove(id);
                 if let Some(at) = self.titles.iter().position(|(j, _)| j == id) {
                     job.title = self.titles.swap_remove(at).1;
                 }
@@ -1028,6 +1037,18 @@ mod tests {
         }
         end(&mut board, &jobs[0], JobStatus::Cancelled);
         assert_eq!(board.batch(tag.id).unwrap().tally, Tally::default());
+    }
+
+    #[test]
+    fn the_answer_can_come_before_the_job_is_heard_of() {
+        let mut board = RunBoard::default();
+        let job = JobId("j".into());
+        board.set_work(std::slice::from_ref(&job), 5);
+        board.apply(&RunEvent::JobQueued {
+            job: job.clone(),
+            batch: None,
+        });
+        assert_eq!(board.job(&job).unwrap().work, Some(5));
     }
 
     #[test]

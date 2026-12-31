@@ -735,6 +735,28 @@ mod tests {
     // gpui_kit::* brings gpui's own `test` attribute through `super::*`, which recurses; ask for the std one.
     use core::prelude::v1::test;
 
+    /// Test 12: a time is said from the third run that computed something, and only from runs of the same workflow.
+    #[test]
+    fn three_runs_that_computed_something_make_an_estimate() {
+        let mut history = History::default();
+        let mut add = |id: &str, work: u64, computed: bool, ms: u64| {
+            history.record(Past {
+                work: Some(work),
+                computed,
+                ms: Some(ms),
+                bytes: 100,
+                ..past(id)
+            });
+            history.usual(1)
+        };
+        assert_eq!(add("a", 1, true, 9_000), None);
+        assert_eq!(add("b", 1, true, 1_000), None);
+        assert_eq!(add("cached", 1, false, 2), None);
+        assert_eq!(add("other", 2, true, 50), None);
+        assert_eq!(add("c", 1, true, 10_000), Some((9_000, 100)));
+        assert_eq!(add("cached too", 1, false, 2), Some((9_000, 100)));
+    }
+
     fn past(id: &str) -> Past {
         Past {
             id: id.into(),

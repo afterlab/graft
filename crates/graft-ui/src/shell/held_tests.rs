@@ -250,6 +250,9 @@ fn undo_takes_back_what_was_added(cx: &mut TestAppContext) {
     );
     s.finish(3);
     s.says("3 runs done");
+    // Three runs are enough to say how long the next ones take.
+    s.act(|s, _, cx| s.set_run_count(6, cx));
+    s.says("New seed each run | about");
 }
 
 /// G7 and test 10.

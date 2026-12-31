@@ -34,8 +34,8 @@ pub(crate) struct RunFeed {
     /// The node named last, for the moment between two nodes, and how far the run that goes has come.
     node: Option<(JobId, SharedString)>,
     far: Option<(JobId, f32)>,
-    /// Each workflow as it was when its runs ended: the message goes with the next edit.
-    ended: HashMap<u64, Arc<GraphDoc>>,
+    /// Each workflow as it was when its runs ended, and its number of runs: the message goes when either is changed.
+    ended: HashMap<u64, (Arc<GraphDoc>, u32)>,
     /// The refused Run last seen, and the workflow it was about.
     block: Option<((u64, Revision), Arc<GraphDoc>)>,
     last: Option<u32>,
@@ -428,16 +428,19 @@ impl RunFeed {
         })
     }
 
-    /// How the last runs ended, until that was read or the workflow is edited.
+    /// How the last runs ended, until that was read, or the workflow or its number of runs is changed: then what is
+    /// known of the next runs has its place.
     fn ended(&mut self, uid: u64, work: &Arc<GraphDoc>, cx: &mut Context<Self>) -> Option<Phase> {
         let varies = self.varies(uid, cx);
         let session = self.tally.session(uid).filter(|s| !s.closed)?;
         let runs = self.bridge.read(cx).board().together(&session.parts);
-        let seed = self.canvas.read(cx).can_vary();
+        let canvas = self.canvas.read(cx);
+        let (seed, count) = (canvas.can_vary(), canvas.run_count());
         let ended = ended_phase(session, &runs, seed, varies);
-        // Failures stay until they were looked at; the rest goes with the next edit.
-        let was = self.ended.entry(uid).or_insert_with(|| work.clone());
-        if !same_work(was, work) && !matches!(ended, Phase::Failed { .. }) {
+        // Failures stay until they were looked at.
+        let was = self.ended.entry(uid);
+        let (was, asked) = was.or_insert_with(|| (work.clone(), count));
+        if !(same_work(was, work) && *asked == count) && !matches!(ended, Phase::Failed { .. }) {
             self.close(cx);
             return None;
         }

@@ -232,7 +232,7 @@ impl RunWidget {
         }
     }
 
-    /// What the deck says, its second line and its words, for a test.
+    /// What the deck says, its second line, its words and its time, for a test.
     #[cfg(test)]
     pub(crate) fn said(&self) -> String {
         let Some(deck) = &self.deck else {
@@ -243,9 +243,8 @@ impl RunWidget {
             state::Piece::Link(_, t) => t,
         });
         let words = deck.words.iter().map(|w| &w.label);
-        let all: Vec<&str> = (std::iter::once(&deck.title).chain(line).chain(words))
-            .map(|t| t.as_ref())
-            .collect();
+        let all = std::iter::once(&deck.title).chain(line).chain(words);
+        let all: Vec<&str> = (all.chain(&deck.time)).map(|t| t.as_ref()).collect();
         all.join(" | ")
     }
 
