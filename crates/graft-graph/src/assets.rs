@@ -256,8 +256,9 @@ pub(crate) fn binding_ops(
 
 /// The edits that mark mentions as plain text.
 fn stay_text(doc: &GraphDoc, stays: &[(Site, NameUse)]) -> Vec<EditOp> {
-    let mut by_input: BTreeMap<(Scope, NodeId, PortName), Vec<(Option<usize>, usize)>> =
-        BTreeMap::new();
+    // Of each input the item, when it holds a list, and the place in the text.
+    type Places = Vec<(Option<usize>, usize)>;
+    let mut by_input: BTreeMap<(Scope, NodeId, PortName), Places> = BTreeMap::new();
     let mut by_bank: BTreeMap<&String, Vec<(usize, usize)>> = BTreeMap::new();
     for (site, m) in stays {
         match site {
@@ -329,6 +330,43 @@ fn changed_range(old: &str, new: &str) -> std::ops::Range<usize> {
         .map(|(c, _)| c.len_utf8())
         .sum();
     head..new.len() - tail
+}
+
+impl GraphDoc {
+    /// The names of `known` that the document's own texts write.
+    pub fn names_written(&self, known: &KnownNames) -> BTreeSet<String> {
+        let all = texts(self).into_iter();
+        all.flat_map(|(_, text)| find_names(text, known))
+            .map(|m| m.name)
+            .collect()
+    }
+
+    /// Binds the names that the values of one run write (`--set`, `--input`). What reads like one of them elsewhere in the
+    /// document was text and stays it.
+    pub fn bind_for_run<'a>(
+        &mut self,
+        values: impl IntoIterator<Item = &'a Value>,
+        library: &KnownNames,
+        find: &dyn Fn(&str) -> Option<AssetBinding>,
+    ) {
+        let own = known(&self.assets);
+        let mut new = AssetTable::new();
+        for (_, text) in values.into_iter().flat_map(strings) {
+            for m in find_names(text, library) {
+                if !m.escaped
+                    && own.get(&m.name).is_none()
+                    && let Some(binding) = find(&m.name)
+                {
+                    let have = self.assets.values().find(|b| b.id == binding.id);
+                    new.insert(m.name, have.cloned().unwrap_or(binding));
+                }
+            }
+        }
+        if !new.is_empty() {
+            keep_as_text(self, &new);
+            self.assets.extend(new);
+        }
+    }
 }
 
 /// Fits the names of what is pasted to those of the document: an asset the document has already goes by its name there, a

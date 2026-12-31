@@ -35,6 +35,7 @@ mod typer;
 mod unknown;
 mod validate;
 
+pub use asset_report::*;
 pub use cfg_scale::{counts_cfg_from_0, raise_given};
 pub use constant::*;
 pub use diag::*;

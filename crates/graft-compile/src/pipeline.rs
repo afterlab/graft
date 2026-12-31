@@ -3,7 +3,7 @@
 use crate::assemble::{self, Built};
 use crate::flat::{Facts, Flat, FlowInfo};
 use crate::prune::{self, Tgt};
-use crate::{Ctx, State, check, fold, inline, maps, modes, seeds, sizes};
+use crate::{Ctx, State, assets, check, fold, inline, maps, modes, seeds, sizes};
 use graft_types::{PortName, SubgraphId};
 use std::collections::BTreeMap;
 
@@ -11,15 +11,20 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, mut flat: Flat, tgts: &[Tgt]) ->
     modes::drop_muted(&mut flat);
     prune::keep_reachable(&mut flat, tgts);
     prune::report_needed(&mut flat, &mut st.diags);
+    let mut tgts = tgts.to_vec();
+    assets::nodes(cx, st, &mut flat, &mut tgts);
     let mut typed = check::run(cx, st, &mut flat);
-    check::hidden_targets(&mut st.diags, &flat, tgts);
+    check::hidden_targets(&mut st.diags, &flat, &tgts);
+    let written = assets::written(cx, &flat);
     seeds::resolve(cx, st, &mut flat, &typed);
-    let (failed, folded) = fold::run(cx, &mut flat, &typed, tgts);
-    prune::keep_reachable(&mut flat, tgts);
+    let (failed, folded) = fold::run(cx, &mut flat, &typed, &tgts);
+    prune::keep_reachable(&mut flat, &tgts);
     fold::report(st, &flat, failed);
+    assets::prompts(cx, st, &mut flat, &mut typed, &mut tgts, &written);
+    check::left_empty(&mut st.diags, &flat, &typed);
     sizes::exact(cx, &mut flat, &mut typed);
     let groups = maps::group(&flat, &typed);
-    let mut built = assemble::build(cx, st, &flat, &typed, &groups, tgts);
+    let mut built = assemble::build(cx, st, &flat, &typed, &groups, &tgts);
     built.folded = fold::needed(&flat, &folded);
     built
 }

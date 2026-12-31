@@ -311,13 +311,14 @@ impl Asset {
                 .collect(),
             called: None,
             description: None,
+            loras: Vec::new(),
             extra: Map::new(),
         })
     }
 }
 
 /// One name in the `assets` table of a workflow: which asset and version it means, by identity and content and not
-/// by name. `called`, `description` and the files' `path` are there only when the workflow brings the asset along.
+/// by name. `called`, `description`, `loras` and the files' `path` are there only when the workflow brings the asset along.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AssetBinding {
     pub id: AssetId,
@@ -328,6 +329,8 @@ pub struct AssetBinding {
     pub called: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loras: Vec<AssetLora>,
     #[serde(flatten)]
     #[schemars(skip)]
     pub extra: Map<String, Value>,

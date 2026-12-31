@@ -1,5 +1,6 @@
 //! Every workflow that ships with Graft compiles to the plan and the cache keys it had: its templates, its examples, the
-//! packs' examples and the workflows saved by older versions.
+//! packs' examples and the workflows saved by older versions. That holds with a library too whose assets are named like the
+//! words in them.
 //!
 //! `GRAFT_PLANS=<file> cargo test -p graft-compile --test same_plans` compares with another commit: the first run writes the
 //! file, a later one (after a change of the compiler) says which workflows differ from it and where. The implementation
@@ -13,10 +14,12 @@ use graft_compile::*;
 use graft_graph::{GraphDoc, SpecSource};
 use graft_registry::NodeRegistry;
 use graft_std::{BankSource, StdFolder};
+use graft_types::asset_names::KnownNames;
 use graft_types::*;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use support::{Models, Specs};
 
 fn repo() -> PathBuf {
@@ -118,6 +121,7 @@ fn compiled(
     specs: &Specs,
     dir: &Path,
     seeds: &JsonSeedState,
+    assets: &dyn AssetSource,
 ) -> Result<Plan, String> {
     let same = |(p, _): (PluginName, String)| (p.clone(), format!("code of {p}"));
     let opts = CompileOptions {
@@ -132,7 +136,7 @@ fn compiled(
         impl_hashes: &specs.impl_hashes().into_iter().map(same).collect(),
         environments: &specs.environments(),
     };
-    compile(doc, specs, &opts).map_err(|d| {
+    compile_with(doc, specs, &opts, assets).0.map_err(|d| {
         let line = |d: &graft_graph::Diagnostic| {
             format!("{:?} {} {:?} {}", d.severity, d.code, d.node, d.message)
         };
@@ -181,17 +185,45 @@ fn lines(plan: &Plan) -> Vec<String> {
     out
 }
 
+/// A library with an asset for every word in a workflow, "@" or not.
+struct NamedLikeWords(Arc<KnownNames>);
+
+impl NamedLikeWords {
+    fn of(name: &str) -> Self {
+        let text = std::fs::read_to_string(repo().join(name))
+            .unwrap()
+            .to_lowercase();
+        let words = text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+        let names = words
+            .filter(|w| w.len() > 1)
+            .map(|w| (w.to_owned(), vec!["face".to_owned()]));
+        Self(Arc::new(KnownNames::new(names)))
+    }
+}
+
+impl AssetSource for NamedLikeWords {
+    fn get(&self, id: &AssetId) -> Option<Asset> {
+        panic!("{id} was looked up for a workflow that names no asset")
+    }
+    fn state(&self, file: &AssetFile) -> FileState {
+        panic!("{} was looked for", file.name)
+    }
+    fn names(&self) -> Arc<KnownNames> {
+        self.0.clone()
+    }
+}
+
 /// The plan in lines with every seed 7, or the errors.
-fn plan_of(name: &str, specs: &Specs) -> Vec<String> {
+fn plan_of(name: &str, specs: &Specs, assets: &dyn AssetSource) -> Vec<String> {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("same-plans")
         .join(name.replace('/', "_"));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("poses.txt"), "standing\nsitting").unwrap(); // the contract example's bank
     let plan = open(name, specs, &dir).and_then(|doc| {
-        let first = compiled(&doc, specs, &dir, &JsonSeedState::in_memory())?;
+        let first = compiled(&doc, specs, &dir, &JsonSeedState::in_memory(), assets)?;
         let seeds = first.seeds.into_keys().map(|k| (k, 7)).collect();
-        compiled(&doc, specs, &dir, &JsonSeedState::of_run(seeds))
+        compiled(&doc, specs, &dir, &JsonSeedState::of_run(seeds), assets)
     });
     let out = match plan {
         Ok(plan) => lines(&plan),
@@ -214,8 +246,16 @@ fn every_workflow_compiles_as_it_did() {
         let (names, specs) = (&names, &specs);
         let part = |k: usize| {
             let mine = names.iter().skip(k).step_by(4);
-            mine.map(|n| (n.clone(), plan_of(n, specs)))
-                .collect::<Vec<_>>()
+            let both = |n: &String| {
+                let plan = plan_of(n, specs, &NoAssets);
+                assert_eq!(
+                    plan,
+                    plan_of(n, specs, &NamedLikeWords::of(n)),
+                    "{n} with a library"
+                );
+                (n.clone(), plan)
+            };
+            mine.map(both).collect::<Vec<_>>()
         };
         let parts: Vec<_> = (0..4).map(|k| s.spawn(move || part(k))).collect();
         parts.into_iter().flat_map(|p| p.join().unwrap()).collect()
