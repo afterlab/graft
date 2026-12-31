@@ -1,9 +1,10 @@
 //! The message box: text of one to eight lines, pictures, nodes and results named with "@", the button that sends or
 //! stops, and what waits over it (the next message, a question before a message is changed).
 
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::input::{
     Backspace, Enter, Escape, IndentInline, InlineToken, InputContent, InputEvent, MoveDown,
-    MoveUp, OutdentInline, Textarea, TextareaState,
+    MoveRight, MoveUp, OutdentInline, Textarea, TextareaState,
 };
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -12,14 +13,19 @@ use graft_assistant::State;
 use graft_assistant::chats::{Draft, Entry, TextFile};
 use graft_graph::TurnEdits;
 use graft_tokens as tk;
+use std::cell::Cell;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use super::panel::AssistantPanel;
 use super::{attach, slots, transcript};
+use crate::assets_tab::at_list;
 use crate::bridge::Severity;
 use crate::file_dialog::{self, Purpose};
 use crate::icons::{Icon, icon};
+use crate::pick_list::{self, PickList};
+use crate::popup;
 use crate::snack;
 use crate::theme::{self, StyledExt as _};
 
@@ -41,21 +47,44 @@ pub(super) struct Composer {
     pub at: Option<Mention>,
     /// The model was told that a message is coming.
     prepared: bool,
+    /// Where the box is drawn: the "@" list opens over it.
+    boxed: Rc<Cell<Bounds<Pixels>>>,
 }
 
-/// The list "@" opens.
+/// The list "@" opens: the shared one, with the groups Assets, Nodes and Results.
 pub(super) struct Mention {
     /// What is written for it, with the "@".
     range: Range<usize>,
-    pub chosen: usize,
     pub items: Vec<Named>,
-    pub(super) scroll: ScrollHandle,
+    list: Entity<PickList>,
 }
 
 #[derive(Clone)]
 pub(super) enum Named {
+    Asset(at_list::Row),
     Node { id: String, title: String },
     Picture { path: PathBuf, name: String },
+}
+
+/// An asset the message names; it stays text, as in a prompt.
+const ASSET: &str = "asset:";
+/// How many assets "@" shows before a letter is written.
+const UNASKED: usize = 5;
+
+impl Named {
+    fn item(&self, found: Option<pick_list::Item>) -> pick_list::Item {
+        match self {
+            Named::Asset(_) => found
+                .expect("an asset has a row of its own")
+                .group("Assets"),
+            Named::Node { title, .. } => pick_list::Item::new(title.clone())
+                .icon(Icon::Tree)
+                .group("Nodes"),
+            Named::Picture { name, .. } => pick_list::Item::new(name.clone())
+                .icon(Icon::Image)
+                .group("Results"),
+        }
+    }
 }
 
 /// "@" and what follows it, up to the cursor.
@@ -329,7 +358,7 @@ impl AssistantPanel {
         if composing {
             return;
         }
-        if self.composer.at.take().is_some() {
+        if self.list_key("escape", window, cx) {
         } else if self.running() {
             self.stop(cx);
         } else if self.composer.editing.is_some() {
@@ -345,12 +374,7 @@ impl AssistantPanel {
         if self.picker_open(cx) {
             return;
         }
-        if let Some(at) = &mut self.composer.at {
-            at.chosen = at
-                .chosen
-                .checked_sub(1)
-                .unwrap_or(at.items.len().saturating_sub(1));
-            at.scroll.scroll_to_item(at.chosen);
+        if self.list_key("up", window, cx) {
         } else if self.empty_box(cx) {
             let last = self.shown.as_ref().and_then(|s| s.chat.turns().next_back());
             let Some(draft) = last.map(|t| t.draft.clone()) else {
@@ -373,26 +397,21 @@ impl AssistantPanel {
         }
     }
 
-    fn down(&mut self, _: &MoveDown, _: &mut Window, cx: &mut Context<Self>) {
-        if self.picker_open(cx) {
-            return;
+    fn down(&mut self, _: &MoveDown, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.picker_open(cx) && self.list_key("down", window, cx) {
+            cx.stop_propagation();
         }
-        let Some(at) = &mut self.composer.at else {
-            return;
-        };
-        at.chosen = (at.chosen + 1) % at.items.len().max(1);
-        at.scroll.scroll_to_item(at.chosen);
-        cx.stop_propagation();
-        cx.notify();
+    }
+
+    /// The Right arrow on an asset with files goes on with them; anywhere else it is the text's.
+    fn right(&mut self, _: &MoveRight, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.picker_open(cx) && self.list_key("right", window, cx) {
+            cx.stop_propagation();
+        }
     }
 
     fn enter(&mut self, enter: &Enter, window: &mut Window, cx: &mut Context<Self>) {
-        if self.picker_open(cx) {
-            return;
-        }
-        let Some(at) = &self.composer.at else { return };
-        if !enter.shift {
-            self.name(at.chosen, window, cx);
+        if !self.picker_open(cx) && !enter.shift && self.list_key("enter", window, cx) {
             cx.stop_propagation();
         }
     }
@@ -401,11 +420,19 @@ impl AssistantPanel {
         if self.picker_open(cx) {
             return;
         }
-        match &self.composer.at {
-            Some(at) => self.name(at.chosen, window, cx),
-            None => window.focus_next(cx),
+        if !self.list_key("tab", window, cx) {
+            window.focus_next(cx);
         }
         cx.stop_propagation();
+    }
+
+    /// Passes a key to the "@" list while it is open; false when it has no use for it.
+    fn list_key(&mut self, key: &'static str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(list) = self.composer.at.as_ref().map(|at| at.list.clone()) else {
+            return false;
+        };
+        let stroke = Keystroke::parse(key).expect("a key");
+        list.update(cx, |list, cx| list.key(&stroke, window, cx))
     }
 
     // ---- "@" -----------------------------------------------------------------------------------
@@ -433,8 +460,17 @@ impl AssistantPanel {
             self.composer.at = None;
             return;
         };
-        let query = query.to_lowercase();
-        let fits = |name: &str| name.to_lowercase().contains(&query);
+        let query = query.to_owned();
+        self.offer(range, &query, cx);
+    }
+
+    /// Shows what "@" and `query` can name, at `range` of the text.
+    fn offer(&mut self, range: Range<usize>, query: &str, cx: &mut Context<Self>) {
+        let low = query.to_lowercase();
+        let fits = |name: &str| name.to_lowercase().contains(&low);
+        let found = at_list::find(query, cx);
+        // Behind a dot only the files of that asset are meant.
+        let others = !query.contains('.');
         let nodes = self.names(cx).all().into_iter();
         let nodes = nodes.map(|(id, title)| Named::Node { id, title });
         let recent = self
@@ -444,22 +480,172 @@ impl AssistantPanel {
         let recent = recent
             .into_iter()
             .map(|(path, name)| Named::Picture { path, name });
-        let items: Vec<Named> = nodes
+        let rest: Vec<Named> = nodes
             .chain(recent)
             .filter(|n| match n {
-                Named::Node { title, .. } => fits(title),
-                Named::Picture { name, .. } => fits(name),
+                Named::Node { title, .. } => others && fits(title),
+                Named::Picture { name, .. } => others && fits(name),
+                Named::Asset(_) => false,
             })
             .collect();
-        self.composer.at = (!items.is_empty()).then_some(Mention {
-            range,
-            chosen: 0,
-            items,
-            scroll: ScrollHandle::new(),
+        // A name written in full needs no list of assets. With nothing written only the first few stand here, so that
+        // the nodes and results are in sight; the list's foot opens all of them.
+        let (mut assets, mut rows) = (Vec::new(), Vec::new());
+        if !found.done() {
+            for (asset, row) in found.rows.iter().zip(found.items()) {
+                let again = |n: &Named| matches!(n, Named::Asset(a) if a.asset.id == asset.asset.id && a.file == asset.file);
+                if query.is_empty() && (assets.len() == UNASKED || assets.iter().any(again)) {
+                    continue;
+                }
+                assets.push(Named::Asset(asset.clone()));
+                rows.push(row);
+            }
+        }
+        let mut rows = rows.into_iter();
+        let items: Vec<Named> = assets.into_iter().chain(rest).collect();
+        if items.is_empty() {
+            self.composer.at = None;
+            return;
+        }
+        let shown: Vec<pick_list::Item> = items
+            .iter()
+            .map(|n| n.item(matches!(n, Named::Asset(_)).then(|| rows.next()).flatten()))
+            .collect();
+        let trigger = self.composer.boxed.get();
+        let list = match self.composer.at.take() {
+            Some(at) => at.list,
+            None => self.named_list(trigger, cx),
+        };
+        let start = range.start;
+        let foot = at_list::foot(query.split('.').next().unwrap_or_default(), {
+            let panel = cx.weak_entity();
+            move |name, window, cx| {
+                panel
+                    .update(cx, |this, cx| this.write_name(start, name, window, cx))
+                    .ok();
+            }
+        });
+        list.update(cx, |list, cx| {
+            list.set_trigger(trigger, cx);
+            list.set_quiet(found.may_end_here());
+            list.set_foot(foot);
+            list.renew(shown);
+            cx.notify();
+        });
+        self.composer.at = Some(Mention { range, items, list });
+    }
+
+    fn named_list(&self, trigger: Bounds<Pixels>, cx: &mut Context<Self>) -> Entity<PickList> {
+        let (picked, more) = (cx.weak_entity(), cx.weak_entity());
+        let list = PickList::beside_text(
+            "Name an asset, a node or a result",
+            Vec::new(),
+            trigger,
+            cx,
+            move |row, window, cx| {
+                picked
+                    .update(cx, |this, cx| match row {
+                        Some(row) => this.name(row, window, cx),
+                        None => {
+                            this.composer.at = None;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+            },
+        );
+        list.update(cx, |list, _| {
+            list.on_more(move |row, window, cx| {
+                more.update(cx, |this, cx| this.open_files(row, window, cx))
+                    .ok();
+            })
+        });
+        list
+    }
+
+    /// "@mira." is written and the list goes on with the files.
+    fn open_files(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(at), Some(input)) = (&self.composer.at, self.composer.input.clone()) else {
+            return;
+        };
+        let Some(Named::Asset(asset)) = at.items.get(row) else {
+            return;
+        };
+        let (range, text) = (at.range.clone(), format!("{}.", asset.text()));
+        input.update(cx, |input, cx| {
+            input.set_selected_range(range, cx);
+            input.replace(text, window, cx);
+        });
+        self.typed(cx);
+    }
+
+    /// "@name " where the caret is, after a space when a word stands before it.
+    pub(super) fn write_at_caret(
+        &mut self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(input) = self.composer.input.clone() else {
+            return;
+        };
+        let at = input.read(cx).cursor();
+        let spaced = input.read(cx).value()[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|c| !c.is_whitespace());
+        if spaced {
+            input.update(cx, |input, cx| input.insert(" ", window, cx));
+        }
+        let at = input.read(cx).cursor();
+        self.put_name(at..at, name, window, cx);
+        self.focus_box(window, cx);
+    }
+
+    /// Writes the name of an asset that was just made in place of the word at `start`.
+    fn write_name(
+        &mut self,
+        start: usize,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(input) = self.composer.input.clone() else {
+            return;
+        };
+        let text = input.read(cx).value();
+        let word = text.get(start..).and_then(|t| t.strip_prefix('@'));
+        let end = word.map_or(text.len(), |w| {
+            let end = w.find(|c: char| !(c.is_alphanumeric() || c == '_'));
+            start + 1 + end.unwrap_or(w.len())
+        });
+        self.put_name(start.min(end)..end, name, window, cx);
+        self.focus_box(window, cx);
+    }
+
+    /// "@name " in place of `range`, as one piece.
+    fn put_name(
+        &mut self,
+        range: Range<usize>,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(input) = self.composer.input.clone() else {
+            return;
+        };
+        let token = InlineToken::new(format!("{ASSET}{name}"), format!("@{name}"));
+        input.update(cx, |input, cx| {
+            if input
+                .replace_range_with_token(range, token, window, cx)
+                .is_ok()
+            {
+                input.insert(" ", window, cx);
+            }
         });
     }
 
-    /// Takes a row of the list: a node becomes a chip in the text, a result a picture over it.
+    /// Takes a row of the list: an asset or a node becomes a chip in the text, a result a picture over it.
     fn name(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(at) = self.composer.at.take() else {
             return;
@@ -468,6 +654,10 @@ impl AssistantPanel {
             return;
         };
         match named {
+            Named::Asset(asset) => {
+                let text = asset.text();
+                self.put_name(at.range, &text[1..], window, cx);
+            }
             Named::Node { id, title } => {
                 let token = InlineToken::new(format!("{NODE}{id}"), format!("@{title}"));
                 input.update(cx, |input, cx| {
@@ -557,6 +747,10 @@ impl AssistantPanel {
             });
         let boxed = div()
             .id("assistant-box")
+            .on_prepaint({
+                let seen = self.composer.boxed.clone();
+                move |bounds, _, _| seen.set(bounds)
+            })
             .w_full()
             .flex()
             .flex_col()
@@ -570,6 +764,7 @@ impl AssistantPanel {
             .cursor_text()
             .on_click(cx.listener(|this, _, window, cx| this.focus_box(window, cx)))
             .children(strip)
+            .children(self.named_tiles(window, cx))
             .child(
                 div()
                     .w_full()
@@ -577,7 +772,6 @@ impl AssistantPanel {
                     .child(field),
             )
             .children(self.cannot_see(cx))
-            .children(self.goes_with(cx))
             .child(
                 div()
                     .w_full()
@@ -585,11 +779,27 @@ impl AssistantPanel {
                     .items_center()
                     .gap(theme::px_space(tk::Space::Xs))
                     .child(
-                        transcript::press("assistant-add", Icon::Plus, "Attach files")
+                        transcript::press("assistant-add", Icon::Plus, "Attach files or an asset")
+                            .debug_selector(|| "assistant-add".into())
                             .tab_index(0)
-                            .on_click(cx.listener(|this, _, window, cx| {
+                            .on_click(cx.listener(|_, e: &ClickEvent, window, cx| {
                                 cx.stop_propagation();
-                                this.choose_pictures(window, cx)
+                                let (files, assets) = (cx.weak_entity(), cx.weak_entity());
+                                let rows = vec![
+                                    popup::Item::new("Attach Files…", move |window, cx| {
+                                        files
+                                            .update(cx, |this, cx| this.choose_pictures(window, cx))
+                                            .ok();
+                                    }),
+                                    popup::Item::new("From Assets…", move |window, cx| {
+                                        assets
+                                            .update(cx, |this, cx| {
+                                                this.name_from_assets(window, cx)
+                                            })
+                                            .ok();
+                                    }),
+                                ];
+                                popup::open(rows, e.position(), window, cx);
                             })),
                     )
                     .child(slots::model_button(self, window, cx))
@@ -605,6 +815,7 @@ impl AssistantPanel {
             .capture_action(cx.listener(Self::escape))
             .capture_action(cx.listener(Self::up))
             .capture_action(cx.listener(Self::down))
+            .capture_action(cx.listener(Self::right))
             .capture_action(cx.listener(Self::backspace))
             .capture_action(cx.listener(Self::enter))
             .capture_action(cx.listener(Self::tab))
@@ -619,7 +830,7 @@ impl AssistantPanel {
             .children(self.next_message(running, cx))
             .children(self.editing_note(cx))
             .child(boxed)
-            .children(self.named_list(cx))
+            .children(self.composer.at.as_ref().map(|at| at.list.clone()))
     }
 
     fn send_button(&self, running: bool, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -685,13 +896,6 @@ impl AssistantPanel {
         Some(note(Icon::Info, says, true).children(slots::switch_model(self, cx)))
     }
 
-    /// Assets the text names go to another vendor with it: said before sending.
-    fn goes_with(&self, cx: &App) -> Option<Div> {
-        let text = self.composer.input.as_ref()?.read(cx).value();
-        let says = self.talk.as_ref()?.goes_with(&text)?;
-        Some(note(Icon::Info, says, true))
-    }
-
     /// "Next: …": written while an answer comes, sent when it has ended.
     fn next_message(&self, running: bool, cx: &mut Context<Self>) -> Option<Div> {
         let next = self.shown.as_ref()?.next.as_ref()?;
@@ -748,52 +952,6 @@ impl AssistantPanel {
                 .child(choice("assistant-take-back", "Take back", false, cx))
                 .child(choice("assistant-keep", "Keep", true, cx)),
         )
-    }
-
-    /// The nodes and results "@" offers, over the box.
-    fn named_list(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        let at = self.composer.at.as_ref()?;
-        let rows = at.items.iter().enumerate().map(|(i, named)| {
-            let (glyph, text, what) = match named {
-                Named::Node { title, .. } => (Icon::Tree, title, "Node"),
-                Named::Picture { name, .. } => (Icon::Image, name, "Result"),
-            };
-            crate::rows::row(("assistant-named", i), i == at.chosen)
-                .role(Role::ListBoxOption)
-                .aria_label(format!("{text}, {what}"))
-                .child(crate::rows::glyph(glyph))
-                .child(crate::rows::name(text.clone()))
-                .child(crate::rows::note(what))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        window.prevent_default();
-                        this.name(i, window, cx);
-                    }),
-                )
-        });
-        Some(deferred(
-            div()
-                .id("assistant-named-list")
-                .role(Role::ListBox)
-                .absolute()
-                .bottom_full()
-                .left_0()
-                .right_0()
-                .mb(theme::px_space(tk::Space::Xs))
-                .max_h(theme::px_size(tk::Size::ChatListMax))
-                .overflow_y_scroll()
-                .track_scroll(&at.scroll)
-                .occlude()
-                .py(theme::px_space(tk::Space::Xs))
-                .rounded(theme::px_radius(tk::Radius::Medium))
-                .border_1()
-                .border_color(theme::color(tk::ColorRole::Border))
-                .bg(theme::color(tk::ColorRole::SurfaceRaised))
-                .elevation(tk::Elevation::Popup)
-                .children(rows),
-        ))
     }
 
     /// The State says whether a turn goes on.

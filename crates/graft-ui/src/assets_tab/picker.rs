@@ -92,18 +92,49 @@ pub fn choose(
     cx: &mut App,
     then: impl Fn(AssetId, &mut Window, &mut App) + 'static,
 ) {
+    open(title.into(), None, holds, window, cx, Rc::new(then));
+}
+
+/// The same with a line under the title that says what choosing does.
+pub fn choose_noted(
+    title: impl Into<SharedString>,
+    note: impl Into<SharedString>,
+    holds: Option<FileKind>,
+    window: &mut Window,
+    cx: &mut App,
+    then: impl Fn(AssetId, &mut Window, &mut App) + 'static,
+) {
+    open(
+        title.into(),
+        Some(note.into()),
+        holds,
+        window,
+        cx,
+        Rc::new(then),
+    );
+}
+
+fn open(
+    title: SharedString,
+    note: Option<SharedString>,
+    holds: Option<FileKind>,
+    window: &mut Window,
+    cx: &mut App,
+    then: Then,
+) {
     let Some(engine) = super::engine(cx) else {
         return;
     };
-    let title = title.into();
-    dialog::open(window, cx, |held, window, cx| {
-        Picker::new(engine, title, holds, held, Rc::new(then), window, cx)
+    let view = dialog::open(window, cx, |held, window, cx| {
+        Picker::new(engine, title, holds, held, then, window, cx)
     });
+    view.update(cx, |this, _| this.note = note);
 }
 
 pub struct Picker {
     engine: Arc<LocalEngine>,
     title: SharedString,
+    note: Option<SharedString>,
     holds: Option<FileKind>,
     held: Held,
     then: Then,
@@ -152,6 +183,7 @@ impl Picker {
         let mut this = Self {
             engine,
             title,
+            note: None,
             holds,
             held,
             then,
@@ -386,6 +418,7 @@ impl Render for Picker {
         Dialog::new("pick-asset", self.title.clone(), &self.held)
             .width(Width::Large)
             .first(self.search.focus_handle(cx))
+            .children(self.note.clone().map(|n| super::explains("picker-note", n)))
             .child(field)
             .child(body)
             .cancel("Cancel", |_, window, cx| dialog::close(window, cx))

@@ -484,6 +484,15 @@ impl MediaHost {
         self.selected
     }
 
+    /// The file shown large, of a list the selected one.
+    pub fn shown_path(&self, cx: &App) -> Option<std::path::PathBuf> {
+        let at = match &self.body {
+            Body::Still(v) => v.read(cx).selected(),
+            _ => self.selected,
+        };
+        self.sources.get(at).map(|s| s.path.clone())
+    }
+
     /// The picture a list of stills shows large.
     #[cfg(test)]
     pub fn shown_still(&self, cx: &App) -> Option<usize> {

@@ -17,13 +17,14 @@
 //! | `models` | the model picker, the first screen, the sentences of a failure, the choice in the config (what the first four slots show) |
 
 pub(crate) mod attach;
-mod cards;
+pub(crate) mod cards;
 mod composer;
 mod entry;
 mod history;
 mod lines;
 mod links;
 mod models;
+mod named;
 mod panel;
 mod room;
 mod rows;
@@ -33,6 +34,7 @@ mod tests;
 mod transcript;
 
 pub use attach::drop_results;
+pub(crate) use cards::asset::pictures as asset_pictures;
 pub use entry::{Ask, ask};
 pub use panel::AssistantPanel;
 

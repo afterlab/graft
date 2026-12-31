@@ -253,7 +253,7 @@ fn text_result(text: String) -> Div {
 /// A result that is not a picture: its kind and name, and a click that shows it in Outputs.
 fn tile(ix: usize, path: PathBuf, name: String, kind: Kind, cx: &mut Cx) -> Stateful<Div> {
     let (me, shown) = (cx.entity(), path.clone());
-    div()
+    let tile = div()
         .id(("result", ix))
         .role(Role::Button)
         .aria_label(format!("Show {name} in Outputs"))
@@ -276,7 +276,8 @@ fn tile(ix: usize, path: PathBuf, name: String, kind: Kind, cx: &mut Cx) -> Stat
         .on_click(move |_, window, cx| {
             me.update(cx, |this, cx| this.show_result(shown.clone(), cx));
             window.dispatch_action(Box::new(crate::actions::ShowOutputs), cx);
-        })
+        });
+    crate::assets_tab::from::offer(tile, vec![path])
 }
 
 impl AssistantPanel {

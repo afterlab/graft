@@ -219,6 +219,8 @@ pub(crate) fn top(window: &Window, cx: &App) -> Option<Entity<AssetDialog>> {
 
 impl Drop for AssetDialog {
     fn drop(&mut self) {
+        // The results this dialog was made with may be cleaned up again.
+        self.engine.hold_files(super::from::HOLD, &[]);
         for file in &self.pasted {
             std::fs::remove_file(file).ok();
         }

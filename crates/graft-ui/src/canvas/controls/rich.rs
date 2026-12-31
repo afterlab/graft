@@ -712,8 +712,30 @@ fn file(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         .cursor_pointer()
         .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
         .child(icon_rem(Icon::FolderOpen, Size::IconSmall, ColorRole::Muted))
-        .on_click(move |_, window, cx| act(RowAct::PickFile(key), window, cx));
-    field(is_focused).child(div().flex_1().min_w_0().child(text)).child(browse).into_any_element()
+        .on_click({
+            let act = act.clone();
+            move |_, window, cx| act(RowAct::PickFile(key), window, cx)
+        });
+    // A folder is no file of an asset.
+    let assets = (!matches!(row.kind, WidgetKind::Folder { .. })).then(|| {
+        div()
+            .id(id("from-assets", key))
+            .debug_selector(move || format!("from-assets-{}-{}", key.0, key.1))
+            .role(Role::Button)
+            .aria_label("From Assets…")
+            .tooltip(|window, cx| crate::popup::tooltip("From Assets…", window, cx))
+            .w(rem_size(Size::NodeStepButton))
+            .h_full()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
+            .child(icon_rem(Icon::Bookmark, Size::IconSmall, ColorRole::Muted))
+            .on_click(move |_, window, cx| act(RowAct::FromAssets(key), window, cx))
+    });
+    field(is_focused).child(div().flex_1().min_w_0().child(text)).children(assets).child(browse).into_any_element()
 }
 
 /// The last path component of a file value (its folder shows in the hover card).

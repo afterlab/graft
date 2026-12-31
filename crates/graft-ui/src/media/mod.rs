@@ -29,6 +29,7 @@ pub use node::{FrameRange, LiveParts, MediaViewer, NodeMedia};
 #[cfg(feature = "dev")]
 pub use node::MediaHost;
 pub use kind::{MediaKind, MediaSource};
+pub(crate) use kind::{kind_for, mime_for_file};
 pub use still::StillViewer;
 #[cfg(feature = "dev")]
 pub use still::StillLayout;

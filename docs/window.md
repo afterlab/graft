@@ -299,6 +299,24 @@ files. Your files stay on this PC; Graft sends them nowhere.
 
 In the dialog, Alt+Up and Alt+Down move a file. Under reduced motion no film starts by itself; its play button does it.
 
+**Results become assets** wherever they show: in Outputs, the viewer and the full view, on a node, in compare, in the chat and in the details
+of a run. Right-click one (or press the Menu key or Shift+F10), or use the viewer's three-dot menu:
+
+- **Save as Asset…** opens the dialog with the file, a free name and, where Graft knows it, the prompt on offer as the description. Several
+  chosen results can be one asset or several.
+- **Add to Asset** puts it into one you have: one of the last used, or **Choose…**.
+
+Graft takes a copy, also of a preview that is only temporary, so deleting or clearing the output later does not touch the asset. Undo takes
+the save or the addition back.
+
+**From Assets…** stands beside every file field and in a node's menu. It shows what the field takes (pictures, videos, sounds, texts or any
+file). The field takes the file as it is now; an Asset node follows later versions.
+
+**In the chat**, **@** names assets, nodes and results. While a program that is not on this PC answers, a tile over the box says what of each
+named asset goes to whom; its cross takes the name out again. **+** also offers **From Assets…**. An asset the Assistant made or changed has
+a card with its picture and **Undo**, and before it deletes something or a program reads your assets, it asks; nothing is deleted or sent
+before your answer.
+
 ## Queue and Log
 
 **Queue** lists the running job, the ones waiting and the history. Select a job to see its results and how long each node took.

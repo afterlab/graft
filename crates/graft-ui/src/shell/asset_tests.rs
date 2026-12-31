@@ -13,6 +13,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod results;
+
 use super::Shell;
 use super::layout_tests::Dir;
 use crate::actions;
@@ -46,12 +48,23 @@ pub(super) fn spoken(cx: &mut VisualTestContext) -> Vec<String> {
 
 impl<'a> Lib<'a> {
     pub fn start(dir: &Dir, names: &[&str], cx: &'a mut TestAppContext) -> Self {
+        Self::start_with(dir, names, Vec::new(), cx)
+    }
+
+    /// With the node packs in `packs` read too (their manifests; nothing runs them).
+    fn start_with(
+        dir: &Dir,
+        names: &[&str],
+        packs: Vec<PathBuf>,
+        cx: &'a mut TestAppContext,
+    ) -> Self {
         std::fs::write(dir.0.join("network.toml"), "offline = true\n").expect("settings");
         let config = Config {
             data_dir: dir.0.clone(),
             network_file: Some(dir.0.join("network.toml")),
             outputs_dir: dir.0.join("out"),
             workflows_dir: Some(dir.0.join("flows")),
+            plugin_dirs: packs,
             ..Config::defaults()
         };
         let engine = LocalEngine::start(config, true).expect("an engine");

@@ -39,6 +39,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
   not on this PC gets names of what the workflow uses; your list, and pictures and texts of an asset, only after a question that says what goes where; and
   never a file, a path or a file name ([what goes](docs/outside-agents.md#what-of-your-assets-goes-to-it), [MCP](docs/mcp.md#your-assets)).
   After an edit it is told what each @name became.
+- **Results become assets** in Outputs, the viewer and full view, on a node, in compare, in the chat and in the details of a run: **Save as
+  Asset…** or **Add to Asset**, for one or several, also of a temporary preview, with Undo. **From Assets…** fills any file field. In the chat,
+  **@** names assets, nodes and results, a tile says what goes to which company before it is sent, and assets the Assistant made or changed
+  have a card with their picture and Undo ([The window](docs/window.md#assets)).
 - `graft assets` lists, shows, adds, edits, deletes, exports and imports assets from the command line. `graft validate` says what each name becomes, and
   `graft graph export --assets include|leave-out` says whether the files of assets go along.
 - **@name in a prompt:** write "@mira walks in the rain" and the model gets Mira's files: with MiniMax H3 (Ref2VA) the pictures, videos and voice as numbered
