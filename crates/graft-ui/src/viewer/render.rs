@@ -161,6 +161,10 @@ impl OutputsPanel {
                 })
             };
             items.push(Item::new("Full View", open).keys(if item.viewable() { "Space" } else { "Enter" }));
+        } else {
+            items.push(act("Close the Full View", |p, _, cx| {
+                p.close_full(cx);
+            }).keys("Esc"));
         }
         if self.a.is_some_and(|a| a != id) {
             let label = if self.b == Some(id) {
@@ -179,7 +183,6 @@ impl OutputsPanel {
             p.select_a(id, cx);
             p.set_mode(ViewMode::Manifest, cx)
         }));
-        items.push(Item::separator());
         items.push(
             act("Paint Mask", |p, id, cx| {
                 p.select_a(id, cx);
@@ -401,11 +404,12 @@ impl OutputsPanel {
             .w_full()
             .flex_none()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(theme::px_space(tk::Space::Xs))
             .px(theme::px_space(tk::Space::Xs))
             .py(theme::px_space(tk::Space::Xs));
-        let narrow = self.frame.get().size.width < px(ZOOM_PERCENT_MIN);
+        let narrow = self.frame.get().size.width < theme::scaled(ZOOM_PERCENT_MIN);
         Some(
             row.children(self.zoom_buttons(!narrow, cx))
                 .child(div().flex_1())
@@ -633,7 +637,7 @@ impl OutputsPanel {
 }
 
 /// A panel narrower than this shows the zoom buttons without the percentage between them.
-const ZOOM_PERCENT_MIN: f32 = 260.0;
+const ZOOM_PERCENT_MIN: f32 = 280.0;
 
 /// So many models are named under an output; Settings lists them all.
 const MODELS_NAMED: usize = 3;

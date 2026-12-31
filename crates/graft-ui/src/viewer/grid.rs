@@ -162,30 +162,32 @@ impl OutputsPanel {
         if tally.marked() == 0 && self.mark_filter.is_none() {
             return None;
         }
-        let tab = |id: &'static str, label: String, said: String, pick: Option<MarkFilter>, cx: &mut Context<Self>| {
+        let tab = |id: &'static str, glyph: Option<Icon>, label: String, said: String, pick: Option<MarkFilter>, cx: &mut Context<Self>| {
             let on = self.mark_filter == pick;
+            let ink = if on { tk::ColorRole::Foreground } else { tk::ColorRole::Muted };
+            let tip = SharedString::from(said.clone());
             self.button(text_button(id, label, on, true))
+                .children(glyph.map(|g| icon(g, tk::Size::IconSmall, ink)))
+                .flex_row_reverse()
                 .role(Role::Tab)
                 .aria_label(said)
                 .aria_selected(on)
+                .tooltip(move |window, cx| popup::tooltip(tip.clone(), window, cx))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.show_marked(pick, cx)))
         };
-        let (kept, rejected, left) = (tally.kept, tally.rejected, tally.unmarked);
+        let (all, kept, rejected, left) = (tally.all(), tally.kept, tally.rejected, tally.unmarked);
         let tabs = div()
             .id("mark-tabs")
             .role(Role::TabList)
             .aria_label("Outputs by mark")
             .flex()
             .flex_wrap()
-            .px(theme::px_space(tk::Space::S))
+            .px(rows::inset())
             .pb(theme::px_space(tk::Space::Xs))
-            .child(tab("mark-all", format!("All {}", tally.all()), format!("All, {}", tally.all()), None, cx))
-            .child(tab("mark-kept", format!("\u{2713} {kept}"), format!("Kept, {kept}"), Some(MarkFilter::Keep), cx).tooltip(|window, cx| popup::tooltip("Kept", window, cx)))
-            .child(
-                tab("mark-rejected", format!("\u{2715} {rejected}"), format!("Rejected, {rejected}"), Some(MarkFilter::Reject), cx)
-                    .tooltip(|window, cx| popup::tooltip("Rejected", window, cx)),
-            )
-            .child(tab("mark-left", format!("To go {left}"), format!("To go, {left}"), Some(MarkFilter::Unmarked), cx));
+            .child(tab("mark-all", None, format!("All {all}"), format!("All, {all}"), None, cx))
+            .child(tab("mark-kept", Some(Icon::Check), kept.to_string(), format!("Kept, {kept}"), Some(MarkFilter::Keep), cx))
+            .child(tab("mark-rejected", Some(Icon::Close), rejected.to_string(), format!("Rejected, {rejected}"), Some(MarkFilter::Reject), cx))
+            .child(tab("mark-left", None, format!("To go {left}"), format!("To go, {left}"), Some(MarkFilter::Unmarked), cx));
         let clear = (self.mark_filter == Some(MarkFilter::Reject) && rejected > 0 && self.chosen.is_empty()).then(|| {
             let label = format!("Move {rejected} rejected to the trash\u{2026}");
             div().px(theme::px_space(tk::Space::S)).pb(theme::px_space(tk::Space::Xs)).child(
@@ -334,7 +336,8 @@ impl OutputsPanel {
                 })
             })
             .child(div().size_full().when(dim, |d| d.opacity(REJECTED)).child(face(item)))
-            .when(chosen, |d| d.child(div().absolute().inset_0().bg(theme::hsla(tk::selection_wash()))))
+            // The one in the view keeps its colours.
+            .when(chosen && !is_a, |d| d.child(div().absolute().inset_0().bg(theme::hsla(tk::selection_wash()))))
             // The selection's edge lies over the picture, so no thumbnail changes size.
             .child(
                 div()

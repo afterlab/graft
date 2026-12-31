@@ -165,7 +165,10 @@ pub(super) fn paint_tile(image: &Arc<RenderImage>, (x, y): (u32, u32), tile: u32
     };
     let (x0, y0, x1, y1) = with_edge(x, y, tile, size);
     let whole = Bounds::from_corners(place(x0, y0), place(x1, y1));
-    let own = Bounds::from_corners(place(x * tile, y * tile), place(((x + 1) * tile).min(size.0), ((y + 1) * tile).min(size.1)));
+    // Neighbours meet on a whole screen pixel: on a part of one both would draw it, a line in what is seen through.
+    let scale = window.scale_factor();
+    let snap = |p: Point<Pixels>| p.map(|v| px((f32::from(v) * scale).round() / scale));
+    let own = Bounds::from_corners(snap(place(x * tile, y * tile)), snap(place(((x + 1) * tile).min(size.0), ((y + 1) * tile).min(size.1))));
     window.with_content_mask(Some(ContentMask { bounds: own.intersect(&region) }), |window| {
         if let Err(e) = window.paint_image(whole, whole, Corners::default(), image.clone(), 0, false) {
             tracing::warn!("could not paint an output image: {e}");

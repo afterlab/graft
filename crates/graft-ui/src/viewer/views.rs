@@ -400,7 +400,9 @@ impl OutputsPanel {
         if (slider.read(cx).value().end() - share).abs() > 0.005 {
             slider.update(cx, |s, cx| s.set_value(share, window, cx));
         }
-        let row = || div().w_full().flex().items_center().gap(theme::px_space(tk::Space::Xs)).px(theme::px_space(tk::Space::S)).pb(theme::px_space(tk::Space::Xs));
+        // In the full view there is room for one row, and the slider needs no whole window.
+        let full = self.full.is_some();
+        let row = || div().map(|d| if full { d.flex_none() } else { d.w_full() }).flex().items_center().gap(theme::px_space(tk::Space::Xs)).px(theme::px_space(tk::Space::S)).pb(theme::px_space(tk::Space::Xs));
         let note = |text: String| div().flex_none().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(text);
         let act = |id: &'static str, glyph: Icon, on: bool, enabled: bool, said: &'static str| {
             self.button(icon_button(id, glyph, on, enabled)).aria_label(said).tooltip(move |window, cx| popup::tooltip(said, window, cx))
@@ -408,7 +410,7 @@ impl OutputsPanel {
         let brush = row()
             .child(act("mask-paint", Icon::Edit, !erase, true, "Paint (E)").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = false, cx))))
             .child(act("mask-erase", Icon::Erase, erase, true, "Erase (E)").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(|m| m.erase = true, cx))))
-            .child(div().flex_1().min_w_0().px(theme::px_space(tk::Space::S)).child(Slider::new(&slider).accessibility_label("Brush size")))
+            .child(div().map(|d| if full { d.w(theme::px_size(tk::Size::MenuMinWidth)) } else { d.flex_1().min_w_0() }).px(theme::px_space(tk::Space::S)).child(Slider::new(&slider).accessibility_label("Brush size")))
             .child(note(format!("{radius:.0} px")));
         let steps = row()
             .child(act("mask-undo", Icon::Undo, false, can_undo, "Undo the last stroke (Ctrl+Z)").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::undo, cx))))
@@ -416,9 +418,9 @@ impl OutputsPanel {
             .child(act("mask-invert", Icon::Swap, false, true, "Invert").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::invert, cx))))
             .child(self.button(text_button("mask-clear", "Clear", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mask_edit(MaskEditor::clear, cx))))
             .child(note(format!("{coverage:.1} %")))
-            .child(div().flex_1())
+            .when(!full, |d| d.child(div().flex_1()))
             .child(self.button(text_button("mask-save", "Save Mask", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_mask(cx))));
-        div().debug_selector(|| "mask-toolbar".into()).w_full().flex_none().bg(theme::color(tk::ColorRole::Surface)).child(brush).child(steps)
+        div().debug_selector(|| "mask-toolbar".into()).w_full().flex_none().flex().when(!full, |d| d.flex_col()).bg(theme::color(tk::ColorRole::Surface)).child(brush).child(steps)
     }
 }
 

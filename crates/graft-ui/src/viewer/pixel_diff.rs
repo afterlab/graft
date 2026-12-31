@@ -13,8 +13,6 @@ pub use crate::media::compare::Gain;
 
 pub struct PixelDiff {
     pub image: Loaded,
-    /// The compared region (the overlap of the two pictures).
-    pub size: (u32, u32),
     /// Mean absolute channel difference, 0..255.
     pub mean: f32,
     pub max: u8,
@@ -29,7 +27,6 @@ pub fn compute(a: &RgbaImage, b: &RgbaImage, gain: Gain) -> PixelDiff {
     let b = scaled.as_ref().unwrap_or(b);
     let result = diff::compute(Pixels { data: a.as_raw(), size: a.dimensions() }, Pixels { data: b.as_raw(), size: b.dimensions() }, gain);
     PixelDiff {
-        size: result.image.dimensions(),
         image: Loaded::new(result.image, 0),
         mean: result.stats.mean_all,
         max: result.stats.max,
@@ -50,9 +47,9 @@ mod tests {
     #[test]
     fn a_larger_copy_is_scaled_before_it_is_compared() {
         let same = compute(&halves(64, 48), &halves(128, 96), Gain::X1);
-        assert_eq!(same.size, (64, 48));
+        assert_eq!(same.image.dims, (64, 48));
         assert!(same.mean < 1.0, "{}", same.mean);
         let other = compute(&halves(64, 48), &halves(48, 64), Gain::X1);
-        assert_eq!(other.size, (48, 48), "of another shape: what both cover");
+        assert_eq!(other.image.dims, (48, 48), "of another shape: what both cover");
     }
 }

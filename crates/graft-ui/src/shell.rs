@@ -930,6 +930,9 @@ impl Render for Shell {
             }))
             .on_action(
                 cx.listener(|this, _: &actions::ToggleFullView, window, cx| {
+                    if this.covered(cx) {
+                        return;
+                    }
                     this.panels.outputs().update(cx, |o, cx| {
                         if !o.close_full(cx) {
                             o.open_full(window, cx)
