@@ -11,7 +11,7 @@ use crate::viewer::item::{self, ItemId, OutputItem, Thumb};
 use crate::viewer::trash;
 
 /// Thumbnails made at a time.
-const AT_ONCE: usize = 4;
+const AT_ONCE: usize = 2;
 /// Thumbnails kept in memory (each at most 256 x 256 pixels, 256 kB); the ones off screen for the longest go first.
 const HELD: usize = 400;
 /// Deletions Undo remembers.

@@ -615,7 +615,8 @@ impl OutputsPanel {
                 Ok(Err(e)) => e.to_string(),
                 Err(_) => "it was closed by the system".to_owned(),
             };
-            let text = format!("The file dialog did not open: {failed}. Drop the files on this panel instead.");
+            tracing::warn!("no file dialog: {failed}");
+            let text = "The file dialog did not open. Drop the files on this panel instead.";
             this.update(cx, |panel, cx| panel.say(Severity::Error, text, cx)).ok();
         })
         .detach();
