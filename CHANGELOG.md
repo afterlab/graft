@@ -18,6 +18,10 @@ category. Nodes waiting in the queue keep their normal border; the "queued" tag 
 history of your own offers the common ones. Search puts a match in the name first ("upscale" finds the upscalers before DyPE), leaves out
 letters-scattered matches when a word is found, and shows names in full. Find Node shows the prompt, model or frame of look-alikes and the
 view follows the row you are on.
+- **Tidy Up and Align** (Graph menu): lays the selection or the whole graph out by its links, or lines the selected nodes up and spaces
+them evenly, each as one undo step. New frames and subgraphs ask for their name at once.
+- **A larger prompt editor** (the button on a prompt, Ctrl+E or Graph menu): the positive and negative prompts side by side in a wide
+panel, with the same highlighting, completion and token count.
 - **Living wires:** while a workflow runs, dashes run along the wires that feed the running node, in each wire's own colour, and the outputs
   they come from light up. A node that finishes sends one pulse along its wires to the nodes that read its result; a cached node sends none.
   It works through reroutes, Set and Get, bypassed and collapsed nodes and subgraphs. Preferences > Canvas > Living wires turns it off, and

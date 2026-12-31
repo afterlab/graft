@@ -139,7 +139,10 @@ mod socket_control;
 mod sockets;
 pub mod settings;
 #[cfg(test)]
+mod arranging_tests;
+#[cfg(test)]
 mod editing_tests;
+#[cfg(test)]
 mod finding_tests;
 #[cfg(test)]
 mod fitting_tests;
@@ -152,8 +155,11 @@ pub mod values;
 mod untouched_tests;
 mod view;
 mod viewer_hooks;
+mod arranging;
+mod prompt_panel;
 mod suggest;
 mod travel;
+#[cfg(test)]
 mod travel_tests;
 pub mod viewport;
 mod wires;

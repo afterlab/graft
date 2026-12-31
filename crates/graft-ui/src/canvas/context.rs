@@ -813,6 +813,12 @@ impl CanvasView {
                 self.selected_nodes().iter().filter_map(|id| graph.find(id.as_str())).any(|i| graph.nodes[i as usize].call.is_some())
             }
             _ if is(&a::ResetNodeDefaults) => self.can_reset(),
+            _ if is(&a::TidyUp) => !self.is_empty(),
+            _ if is(&a::LargePrompt) => {
+                let graph = self.shared.graph.borrow();
+                self.selected_nodes().iter().filter_map(|id| graph.find(id.as_str())).any(|ix| !super::prompt_panel::prompts_of(&graph, ix).is_empty())
+            }
+            _ if action.as_any().downcast_ref::<a::AlignNodes>().is_some() => action.as_any().downcast_ref::<a::AlignNodes>().is_some_and(|a| self.selected_nodes().len() >= super::arranging::needs(a.how)),
             _ if is(&a::AddPart) => self.selected_indices().into_iter().any(|ix| !self.add_rows(ix).is_empty()),
             _ if is(&a::RemovePart) => self.selected_indices().into_iter().any(|ix| self.has_removable_part(ix)),
             _ if is(&crate::help::PublishSubgraph) => !self.editor.scope().is_root() || matches!(self.selected_type(), Some(graft_types::NodeTypeRef::Subgraph(_))),

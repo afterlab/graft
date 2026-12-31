@@ -62,7 +62,12 @@ each of those widths); Window > Reset Layout brings the first layout back.
 - The info icon in a node's header shows what the node does. A node with a problem, or with something to report from its last run, shows
   that when you point at it. A model that is not installed is named in the warning colour, with a Download button when Graft knows the file.
 - Files dropped on the canvas are copied in the background, so a pile of large pictures does not hold up the window.
-- Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph.
+- Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph. A new frame or subgraph asks for its name; Esc
+  keeps the one it has.
+- **Tidy Up** and **Align** (Graph menu) lay the selection, or the whole graph, out by its links, or line the selected nodes up and space
+  them evenly. Each is one Undo; locked nodes stay. The Assistant and MCP clients tidy with the same code (`tidy_workflow`).
+- **A larger prompt editor:** the button on a prompt's name, Ctrl+E or Graph > Larger Prompt Editor opens the positive and negative prompts
+  side by side. What you type is in the workflow at once; Tab goes to the other prompt and Esc closes.
 - Sound has its own views inside nodes: a waveform that plays while a run is still making it, the stems of a separation node with
   solo, mute and gain on each (Apply adds the mix as nodes), a lyrics editor and a music caption form, and an ABC score you edit as text
   with a live re-render ([Stem separation](families/stems.md), [ACE Music V1 Flash](families/ace-flash.md), [YuE2](families/yue2.md)).

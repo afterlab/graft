@@ -41,11 +41,14 @@ fn text_of(value: &Value) -> SharedString {
 
 /// The frame of a field several lines tall, as high as its text needs.
 fn area_frame(text: &str, width: f32, is_focused: bool) -> Div {
+    area_box(is_focused).h(rem_of(rows::prompt_field(text, width))).flex_none()
+}
+
+/// The box of such a field, whatever its height.
+fn area_box(is_focused: bool) -> Div {
     let border = if is_focused { ColorRole::Accent } else { ColorRole::Border };
     div()
         .w_full()
-        .h(rem_of(rows::prompt_field(text, width)))
-        .flex_none()
         .rounded(rem_of(tk::canvas::NODE_CONTROL_RADIUS))
         .bg(theme::color(ColorRole::Field))
         .border_1()
@@ -163,7 +166,19 @@ fn prompt_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     let Some(WidgetState::Area(state)) = row.state.clone() else { return div().into_any_element() };
     let text = text_of(row.value);
     let is_focused = focused(&WidgetState::Area(state.clone()), window, cx);
-    let frame = area_frame(&text, row.width, is_focused);
+    prompt_body(row, area_frame(&text, row.width, is_focused), state, is_focused, cx)
+}
+
+/// The same field as tall as the larger editor gives it.
+pub(crate) fn large_prompt(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
+    let Some(WidgetState::Area(state)) = row.state.clone() else { return div().into_any_element() };
+    let is_focused = focused(&WidgetState::Area(state.clone()), window, cx);
+    let frame = area_box(is_focused).flex_1().min_h_0();
+    prompt_body(row, frame, state, is_focused, cx)
+}
+
+fn prompt_body(row: &RowCtx, frame: Div, state: Entity<TextareaState>, is_focused: bool, cx: &mut App) -> AnyElement {
+    let text = text_of(row.value);
     if is_focused {
         let live = state.read(cx).value();
         let popup = completion_popup(row, &state, &live, cx);

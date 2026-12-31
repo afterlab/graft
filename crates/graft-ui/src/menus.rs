@@ -233,6 +233,15 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Unpack Subgraph", UngroupNodes),
                 item("Frame Selection", FrameSelection),
                 item("Align to Grid", AlignToGrid),
+                item("Tidy Up", TidyUp),
+                MenuItem::submenu(menu(
+                    "Align",
+                    AlignHow::ALL
+                        .into_iter()
+                        .map(|how| item(how.label(), AlignNodes { how }))
+                        .collect(),
+                )),
+                item("Larger Prompt Editor", LargePrompt),
                 sep(),
                 item("Add Part", AddPart),
                 item("Remove Last Part", RemovePart),

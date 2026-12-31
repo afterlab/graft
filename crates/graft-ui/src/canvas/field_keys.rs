@@ -91,6 +91,9 @@ impl CanvasView {
             cx.stop_propagation();
             return;
         }
+        if self.panel_key_press(key, m.shift, window, cx) {
+            return cx.stop_propagation();
+        }
         let at = self.field_at(window, cx);
         let done = match (key, at) {
             // The open field of a number closes by itself.
@@ -110,7 +113,7 @@ impl CanvasView {
 
     /// Undo and Redo while a text on a card is edited.
     pub(super) fn field_undo(&mut self, undo: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.widgets.focused_key(window, cx).is_none() {
+        if self.widgets.focused_key(window, cx).is_none() && self.panel_focus(window, cx).is_none() {
             return;
         }
         self.sync_widgets(window, cx);

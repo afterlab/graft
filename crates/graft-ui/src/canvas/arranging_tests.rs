@@ -1,0 +1,162 @@
+//! Tidy Up, Align, naming what was just made and the larger prompt editor, on a shipped template.
+
+use std::path::Path;
+
+use gpui_kit::component::Root;
+use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, point, px, size};
+use graft_graph::{Item, Scope, SelectOp};
+use graft_types::NodeId;
+use serde_json::json;
+
+use super::controls::WidgetSet;
+use super::geometry;
+use super::untouched_tests::{constant, doc, frames, look};
+use super::view::{CanvasOptions, CanvasView};
+use crate::actions::AlignHow;
+
+fn canvas(cx: &mut TestAppContext) -> (Entity<CanvasView>, &mut VisualTestContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::apply(cx);
+        crate::actions::install(cx);
+    });
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let plugins = std::fs::read_dir(root.join("python/plugins")).unwrap().flatten().map(|p| p.path()).collect();
+    let graph = root.join("assets/templates/sdxl-text-to-image.graft");
+    let mut canvas = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let options = CanvasOptions { graph: Some(graph), plugins, zoom: Some(1.0), widgets: WidgetSet::Rem, ..CanvasOptions::default() };
+        let view = cx.new(|cx| CanvasView::with_engine(options, None, cx));
+        canvas = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    cx.simulate_resize(size(px(1400.0), px(900.0)));
+    let canvas = canvas.expect("the window made its canvas");
+    frames(&canvas, cx);
+    look(&canvas, 1.0, cx);
+    canvas.update_in(cx, |v, window, cx| window.focus(&v.focus, cx));
+    (canvas, cx)
+}
+
+fn select(canvas: &Entity<CanvasView>, ids: &[&str], cx: &mut VisualTestContext) {
+    canvas.update(cx, |v, cx| {
+        let items = ids.iter().map(|id| Item::Node(Scope::Root, NodeId::new(*id))).collect();
+        v.select(SelectOp::Set(items), cx);
+    });
+    frames(canvas, cx);
+}
+
+/// Where the nodes are saved.
+fn places(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> Vec<(String, [f32; 2])> {
+    let doc = doc(canvas, cx);
+    doc.scope_layout(&Scope::Root).map(|l| l.nodes.iter().map(|(id, n)| (id.to_string(), n.pos)).collect()).unwrap_or_default()
+}
+
+fn overlaps(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> bool {
+    canvas.read_with(cx, |v, _| {
+        let graph = v.shared.graph.borrow();
+        let all: Vec<_> = graph.nodes.iter().map(geometry::node_bounds).collect();
+        all.iter().enumerate().any(|(i, a)| all[i + 1..].iter().any(|b| a.intersects(b)))
+    })
+}
+
+#[gpui_kit::test]
+fn tidy_up_lays_the_graph_out_in_one_step(cx: &mut TestAppContext) {
+    let (canvas, cx) = canvas(cx);
+    canvas.update(cx, |v, cx| {
+        let ids = ["n_save", "n_base"].map(NodeId::new).to_vec();
+        let op = graft_graph::EditOp::MoveNodes { scope: Scope::Root, ids, delta: [-900.0, 700.0] };
+        v.transact(graft_graph::Transaction { ops: vec![op], label: None, coalesce: None }, cx);
+    });
+    let messy = places(&canvas, cx);
+    cx.dispatch_action(crate::actions::TidyUp);
+    frames(&canvas, cx);
+    assert_ne!(places(&canvas, cx), messy);
+    assert!(!overlaps(&canvas, cx));
+    let tidy = places(&canvas, cx);
+    let x = |id: &str| tidy.iter().find(|p| p.0 == id).unwrap().1[0];
+    assert!(x("n_ckpt") < x("n_base") && x("n_base") < x("n_save"), "{tidy:?}");
+    cx.simulate_keystrokes("ctrl-z");
+    frames(&canvas, cx);
+    assert_eq!(places(&canvas, cx), messy, "one step");
+}
+
+#[gpui_kit::test]
+fn selected_nodes_line_up(cx: &mut TestAppContext) {
+    let (canvas, cx) = canvas(cx);
+    select(&canvas, &["n_ckpt", "n_base", "n_save"], cx);
+    let before = places(&canvas, cx);
+    cx.dispatch_action(crate::actions::AlignNodes { how: AlignHow::Top });
+    frames(&canvas, cx);
+    let tops = canvas.read_with(cx, |v, _| {
+        let graph = v.shared.graph.borrow();
+        ["n_ckpt", "n_base", "n_save"].map(|id| graph.nodes[graph.find(id).unwrap() as usize].pos.y)
+    });
+    assert!(tops.iter().all(|y| (y - tops[0]).abs() < 1.0), "{tops:?}");
+    cx.simulate_keystrokes("ctrl-z");
+    frames(&canvas, cx);
+    assert_eq!(places(&canvas, cx), before);
+    let enabled = |how, cx: &mut VisualTestContext| canvas.update(cx, |v, cx| v.menu_enabled(&crate::actions::AlignNodes { how }, cx));
+    select(&canvas, &["n_ckpt", "n_base"], cx);
+    assert!(enabled(AlignHow::Left, cx) && !enabled(AlignHow::SpaceAcross, cx));
+    select(&canvas, &[], cx);
+    for action in [&crate::actions::AddPart as &dyn gpui_kit::Action, &crate::actions::RemovePart, &crate::help::PublishSubgraph, &crate::actions::LargePrompt] {
+        assert!(!canvas.update(cx, |v, cx| v.menu_enabled(action, cx)), "{}", action.name());
+    }
+}
+
+/// A frame and a subgraph are named as soon as they are made; Escape keeps the name they came with.
+#[gpui_kit::test]
+fn a_new_frame_and_subgraph_ask_for_their_name(cx: &mut TestAppContext) {
+    let (canvas, cx) = canvas(cx);
+    let naming = |cx: &mut VisualTestContext| canvas.read_with(cx, |v, _| v.rename.is_some());
+    for (command, name) in [(true, "Frame"), (false, "Subgraph")] {
+        select(&canvas, &["n_save"], cx);
+        canvas.update(cx, |v, cx| if command { v.frame_selection(cx) } else { v.group(cx) });
+        frames(&canvas, cx);
+        assert!(naming(cx), "{name}");
+        cx.simulate_keystrokes("escape");
+        frames(&canvas, cx);
+        assert!(!naming(cx));
+        let title = match command {
+            true => doc(&canvas, cx).scope_layout(&Scope::Root).unwrap().frames.values().last().unwrap().title.clone(),
+            false => doc(&canvas, cx).subgraphs.values().next().unwrap().title.clone(),
+        };
+        assert_eq!(title, name);
+    }
+}
+
+/// The larger editor shows the positive and the negative prompt side by side; what is typed is in the workflow at
+/// once, Tab goes to the other, Undo works and Escape closes.
+#[gpui_kit::test]
+fn the_larger_editor_edits_both_prompts(cx: &mut TestAppContext) {
+    let (canvas, cx) = canvas(cx);
+    let text = |id: &str, cx: &mut VisualTestContext| constant(&doc(&canvas, cx), &Scope::Root, id, "text");
+    let before = (text("n_pos", cx), text("n_neg", cx));
+    // Asked for from the negative one: both show, the positive first, and the cursor is in the negative.
+    select(&canvas, &["n_neg"], cx);
+    cx.simulate_keystrokes("ctrl-e");
+    frames(&canvas, cx);
+    let panel = cx.debug_bounds("large-prompt").expect("the editor is open");
+    assert!(panel.size.width > px(600.0), "{panel:?}");
+    cx.simulate_input(" grain");
+    frames(&canvas, cx);
+    assert_eq!(text("n_neg", cx), json!(format!("{} grain", before.1.as_str().unwrap())));
+    cx.simulate_keystrokes("tab");
+    cx.simulate_input(" at dusk");
+    frames(&canvas, cx);
+    assert_eq!(text("n_pos", cx), json!(format!("{} at dusk", before.0.as_str().unwrap())));
+    cx.simulate_keystrokes("ctrl-z");
+    frames(&canvas, cx);
+    assert_eq!(text("n_pos", cx), before.0, "Undo takes the typing back, in the editor too");
+    cx.simulate_keystrokes("escape");
+    frames(&canvas, cx);
+    assert!(cx.debug_bounds("large-prompt").is_none());
+    assert!(canvas.read_with(cx, |v, _| v.large_prompt.is_none()));
+    // A click beside it closes it too.
+    cx.simulate_keystrokes("ctrl-e");
+    frames(&canvas, cx);
+    cx.simulate_click(point(px(20.0), px(20.0)), Default::default());
+    frames(&canvas, cx);
+    assert!(canvas.read_with(cx, |v, _| v.large_prompt.is_none()));
+}

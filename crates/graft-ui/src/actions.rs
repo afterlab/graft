@@ -128,6 +128,10 @@ actions!(
         UngroupNodes,
         FrameSelection,
         AlignToGrid,
+        // Graph > Tidy Up: the selection or the whole graph, laid out by its links.
+        TidyUp,
+        // Graph > New: the larger editor of a node's prompts.
+        LargePrompt,
         BypassNodes,
         MuteNodes,
         // Node menu (canvas context).
@@ -170,6 +174,53 @@ actions!(
         NudgeDown,
     ]
 );
+
+/// Where Graph > Align takes the selected nodes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlignHow {
+    Left,
+    CentreAcross,
+    Right,
+    Top,
+    CentreDown,
+    Bottom,
+    SpaceAcross,
+    SpaceDown,
+}
+
+impl AlignHow {
+    pub const ALL: [AlignHow; 8] = [
+        AlignHow::Left,
+        AlignHow::CentreAcross,
+        AlignHow::Right,
+        AlignHow::Top,
+        AlignHow::CentreDown,
+        AlignHow::Bottom,
+        AlignHow::SpaceAcross,
+        AlignHow::SpaceDown,
+    ];
+
+    /// The menu row.
+    pub fn label(self) -> &'static str {
+        match self {
+            AlignHow::Left => "Align Left",
+            AlignHow::CentreAcross => "Align Centres in a Column",
+            AlignHow::Right => "Align Right",
+            AlignHow::Top => "Align Top",
+            AlignHow::CentreDown => "Align Centres in a Row",
+            AlignHow::Bottom => "Align Bottom",
+            AlignHow::SpaceAcross => "Distribute Horizontally",
+            AlignHow::SpaceDown => "Distribute Vertically",
+        }
+    }
+}
+
+/// Graph > Align > a way to line the selected nodes up.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct AlignNodes {
+    pub how: AlignHow,
+}
 
 /// Open Preferences at a page: Edit > Preferences… (Ctrl+,), Window > Approvals…, Help > Keyboard
 /// Shortcuts… and Connect an AI Agent (MCP)…, the status bar's Approvals and Agent items, the start screen's
@@ -401,6 +452,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("shift-a", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
     shortcut!("space", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
     shortcut!("secondary-f", Some(ctx::CANVAS), "Find node", FindNode),
+    shortcut!("secondary-e", Some(ctx::CANVAS), "Larger prompt editor", LargePrompt),
     shortcut!("secondary-=", Some(ctx::CANVAS), "Zoom in", ZoomIn),
     shortcut!("secondary--", Some(ctx::CANVAS), "Zoom out", ZoomOut),
     shortcut!("secondary-0", Some(ctx::CANVAS), "Zoom to 100%", ZoomReset),

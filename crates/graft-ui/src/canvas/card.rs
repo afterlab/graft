@@ -224,7 +224,10 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
     if let Some(text) = input.port.adds() {
         return add_row(text.clone(), here, ctx.actions);
     }
-    let buttons = row_buttons(&input.port, here, input.changed, ctx.actions);
+    let mut buttons = row_buttons(&input.port, here, input.changed, ctx.actions);
+    if matches!(input.widget, Some(WidgetKind::Prompt)) {
+        buttons.push(row_button("row-large", here, Icon::Fit, "Open in a larger editor".into(), RowAct::LargePrompt(key), ctx.actions));
+    }
     if !rows::captioned(input) {
         let line = div()
             .h(rem_size(Size::NodeRow))

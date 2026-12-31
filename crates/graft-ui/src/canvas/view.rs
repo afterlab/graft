@@ -152,6 +152,10 @@ pub struct CanvasView {
     pub(super) flows: super::workflows::Workflows,
     /// The open rename field of a node title, if any.
     pub(super) rename: Option<Rename>,
+    /// A frame or subgraph was just made: its name is asked for at once (Escape keeps the one it has).
+    pub(super) name_new: bool,
+    /// The larger prompt editor, when it is open.
+    pub(super) large_prompt: Option<super::prompt_panel::LargePrompt>,
     /// Sticky notes: the open text editor and the drag of one.
     pub(super) notes: super::notes::Notes,
     /// Nodes whose "Advanced" fold is open (view state, not saved in the document).
@@ -389,6 +393,8 @@ impl CanvasView {
             snap_bypass: false,
             flows: super::workflows::Workflows::single(),
             rename: None,
+            name_new: false,
+            large_prompt: None,
             notes: Default::default(),
             folds: HashSet::new(),
             issue_cache: (seen_key, issues),
@@ -571,6 +577,7 @@ impl CanvasView {
             let graph = self.shared.graph.clone();
             self.widgets.rebind(remap, &graph.borrow(), window, cx);
         }
+        self.sync_large_prompt(window, cx);
         let focused = self.widgets.focused_key(window, cx);
         if self.probed_focus.is_some_and(|before| before != focused) {
             self.end_coalescing();
@@ -658,6 +665,10 @@ impl Render for CanvasView {
         }
         self.watch_visibility(window, cx);
         self.watch_space(window, cx);
+        if std::mem::take(&mut self.name_new) {
+            // After the menu that asked has given the keyboard back.
+            cx.defer_in(window, |this, window, cx| this.open_rename(window, cx));
+        }
         let root = div()
             .id("canvas-view")
             .key_context(ctx::CANVAS)

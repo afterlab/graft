@@ -179,6 +179,9 @@ pub enum Size {
     PaletteTailMax,
     /// The node search list.
     PaletteWidth,
+    /// The larger prompt editor.
+    LargePromptWidth,
+    LargePromptHeight,
     /// Level column of a log line.
     LogLevelColumn,
     /// A template card on the start screen.
@@ -347,6 +350,8 @@ pub fn size(s: Size) -> f32 {
         ContextLabelColumn => 45.0,
         PaletteTailMax => 120.0,
         PaletteWidth => 380.0,
+        LargePromptWidth => 920.0,
+        LargePromptHeight => 420.0,
         LogLevelColumn => 43.2,
         StartCardWidth => 270.0,
         StartContentMax => 1200.0,
