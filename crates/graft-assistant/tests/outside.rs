@@ -1241,7 +1241,7 @@ async fn a_program_makes_an_asset_and_asks_before_it_deletes_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_result_that_is_an_asset_needs_the_same_yes() {
     for agent in Agent::ALL {
-        let app = app("handed", agent).await;
+        let app = app("handed-on", agent).await;
         let assets = shelf(&app).await;
         let talk = app.talk();
         let ops = r#"{"op": "add_node", "id": "hers", "type": "Asset", "inputs": {"asset": {"value": "mira"}}}, {"op": "add_node", "id": "show", "type": "PreviewText", "inputs": {"text": {"from": "hers:text"}}}"#;
