@@ -249,3 +249,40 @@ fn a_screen_reader_keeps_the_canvas(cx: &mut TestAppContext) {
         "{told:?}"
     );
 }
+
+/// The tick on the picture of a text covers none of its words.
+#[gpui_kit::test]
+fn a_text_card_starts_beside_its_tick(cx: &mut TestAppContext) {
+    let dir = Dir::new("name-card");
+    let mut lib = Lib::start(&dir, &["tom"], cx);
+    let tick = format!("tick-{}", lib.named("tom").id.as_str());
+    lib.wait("the words", |s| s.cx.debug_bounds("asset-words").is_some());
+    let words = lib.cx.debug_bounds("asset-words").expect("the words");
+    let tick = lib
+        .cx
+        .debug_bounds(Box::leak(tick.into_boxed_str()))
+        .expect("the tick");
+    assert!(words.left() >= tick.right(), "{words:?} {tick:?}");
+}
+
+/// A name that stood in the text before it meant anything stays a plain word when the same is written again, and the
+/// cursor stays where it is.
+#[gpui_kit::test]
+fn an_older_word_leaves_the_cursor_alone(cx: &mut TestAppContext) {
+    let dir = Dir::new("name-older");
+    let mut lib = Lib::start(&dir, &["tom"], cx);
+    let text = "@tom was here, and @tom again.";
+    let canvas = field(
+        &mut lib,
+        json!({"p": {"type": "graft.std@1.0/StringTemplate", "inputs": {"template": {"value": text}}}}),
+        json!({}),
+        "template",
+    );
+    lib.keys("ctrl-end");
+    write(&mut lib, " Now @tom walks on");
+    let full = "\\@tom was here, and \\@tom again. Now @tom walks on";
+    assert_eq!(words(&canvas, &lib, "template"), full);
+    let (shown, _) = canvas.update_in(lib.cx, |c, window, cx| c.field_for_test(window, cx));
+    assert_eq!(shown, full);
+    assert_eq!(bound(&canvas, &lib), ["tom"]);
+}

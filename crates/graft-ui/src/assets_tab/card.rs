@@ -413,8 +413,9 @@ impl AssetsView {
             }))
             .when(!deleted, |d| {
                 let label = format!("@{}", a.name);
-                d.on_drag(AssetDrag(a.clone()), move |_, _, _, cx| {
+                d.on_drag(AssetDrag(a.clone()), move |_, held, _, cx| {
                     cx.new(|_| DragGhost {
+                        held,
                         label: label.clone(),
                     })
                 })

@@ -107,6 +107,15 @@ fn every_state_says_itself() {
 }
 
 #[test]
+fn files_and_a_lora_have_a_tick_each() {
+    let lora = |used: bool| json!({"loras": [{"name": "mira_look", "sha256": "9".repeat(64), "strength": 0.8, "used": used}]});
+    let both = one(lora(true), h3());
+    assert_eq!((both.line.as_ref(), both.sign), ("3 pictures, voice · Picture 1 to 3, Audio 1 ✓ · LoRA ✓", Sign::None));
+    // One for another family stays out, and nothing is said of it here.
+    assert_eq!(one(lora(false), h3()).line, "3 pictures, voice · Picture 1 to 3, Audio 1");
+}
+
+#[test]
 fn places_are_counted_together() {
     let of = |labels: &[&str]| places(labels.iter().copied());
     assert_eq!(of(&["<Picture 4>", "<Picture 5>"]), "Picture 4, 5");

@@ -284,7 +284,11 @@ pub fn face(
             .type_role(tk::TypeRole::Value)
             .text_color(theme::color(tk::ColorRole::Foreground).opacity(tk::assets::TEXT_INK))
             .when(text.is_empty(), |d| d.child("An empty text"))
-            .child(text.clone()),
+            .child(
+                div()
+                    .debug_selector(|| "asset-words".into())
+                    .child(text.clone()),
+            ),
         Some(Small::Text(..) | Small::None) => field.child(plain(glyph)),
     }
 }

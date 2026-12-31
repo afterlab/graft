@@ -259,7 +259,8 @@ fn rank(k: &Known, key: &str) -> Option<u8> {
             Some(2)
         }
         Some(_) => Some(3),
-        None => k.words.contains(key).then_some(4),
+        // One letter is in nearly every tag.
+        None => (key.chars().nth(1).is_some() && k.words.contains(key)).then_some(4),
     }
 }
 

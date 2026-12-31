@@ -362,8 +362,8 @@ pub fn name_highlights(text: &str, names: &KnownNames, wrong: &[SharedString]) -
     let style = |bad: bool| {
         let ink = crate::theme::color(if bad { tk::canvas::NAME_PROBLEM_ROLE } else { tk::canvas::NAME_ROLE });
         HighlightStyle {
+            // No other weight: a field would have to measure the whole text again with each key.
             color: Some(ink),
-            font_weight: Some(FontWeight(f32::from(tk::font(TypeRole::UiSmallStrong).weight))),
             underline: Some(UnderlineStyle { thickness: px(tk::size(tk::Size::Hairline)), color: Some(ink), wavy: bad }),
             ..HighlightStyle::default()
         }
