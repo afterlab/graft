@@ -12,6 +12,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   workflow. Below are good first choices and all templates by kind, with a search by name, model or task, and all of it works with the
   keyboard ([The window](docs/window.md#start-page)).
 - **Find an Action (Ctrl+K)** finds every menu item, recent workflow and setting by typing a part of its name.
+- **What's New:** after an update Graft says once which version it is, with a button that shows what is new in a few lines. Help > What's New shows
+  it again.
 - **The tour points at what it is about:** the prompt, Run, Outputs, Models and the Assistant, on a real workflow. It goes back too, and works
   with the keyboard.
 - **Memory limits in Preferences > Performance:** how models use the graphics card, and how much RAM models, results and other programs get.
@@ -226,6 +228,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
   same way; files and disks stay in decimal units.
 - Fit says whether it goes to the selection or shows everything, and leaves room for the status over Run.
 - Where the canvas has little room the minimap folds to its bar and opens over the canvas when you ask for it. It and the Run widget never cover each other.
+  In a low canvas (a small window at 200 %) the bar is one button beside the Run widget, so that the workflow keeps the room above them.
+- **A first download is told in plain words:** "Getting Python", "Getting the Python parts" and "Setting up Python" instead of the names of packages, with
+  speed and time left for Python too. While the models of a workflow are on their way, Run says so with the percentage and the time left instead of "2 models are
+  missing", and the Models panel no longer offers to download them.
+- A card of Start and the Model library says "and Python" beside its size while Python is not set up, as its button counts it.
+- **Write what you want to see** puts the cursor into the prompt.
+- The Model library has an icon of its own; the Queue had the same one.
+- `graft run` prints memory as the window does: a GB of memory is 2^30 bytes.
 
 ### Fixed
 
@@ -296,6 +306,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The names in menus were cut to nothing at 200 % interface size.
 - The canvas could be dragged so far that the workflow was lost.
 - The reason of a failure that is cut in the Run widget shows whole when the pointer rests on it.
+- A download whose connection was lost went on showing its last speed for up to a minute. After five seconds without a byte it says "waiting for the
+  connection", and the bar no longer jumps back to the last finished file while it tries again.
+- Zoomed out below 60 %, as a workflow opens in a small window, the first click on a field of a node did nothing. One click now goes into a prompt, opens a
+  list or turns a switch at every size.
+- One download that cannot be read no longer empties the whole list of downloads: the others stay, and the lost one is named.
+- When the changed plugin is not one of Graft's own, the status bar says "Update Python parts" too, not "Set up Python".
+- Save As and every other button that opens a file dialog says so when the system has none (Linux without a desktop portal), instead of doing nothing.
+- A wide workflow in a small window no longer opens with a node under the minimap.
+- In Installed, the note about models no run used stands at the left when there are no copies to tell of.
 
 ## [0.1.4] - 2026-12-26
 
