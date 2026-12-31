@@ -147,8 +147,11 @@ impl Item {
 /// How well a row answers the filter: every word is in it somewhere; the label itself comes first, then one that starts
 /// with it.
 fn rank(item: &Item, words: &[String]) -> Option<u32> {
+    if words.is_empty() {
+        return Some(0);
+    }
     let label = item.label.to_lowercase();
-    if !words.is_empty() && label == words.join(" ") {
+    if label == words.join(" ") {
         return Some(0);
     }
     let rest = [&item.detail, &item.sub, &item.group, &item.words].map(|t| t.to_lowercase());

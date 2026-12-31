@@ -28,7 +28,12 @@ struct Known {
     asset: Arc<AssetSummary>,
     key: String,
     words: String,
+    /// Its row, made when it is first shown.
+    row: Shown,
 }
+
+/// The row of an asset, made once for all lists.
+type Shown = Rc<std::cell::OnceCell<Item>>;
 
 /// The library as the list needs it.
 #[derive(Default)]
@@ -95,6 +100,7 @@ pub(crate) fn set(used: Vec<AssetSummary>, cx: &mut App) {
             key: name_key(&a.name),
             words: words.collect::<Vec<_>>().join(" ").to_lowercase(),
             asset: Arc::new(a),
+            row: Shown::default(),
         }
     };
     let used: Vec<Known> = used.into_iter().map(known).collect();
@@ -158,10 +164,11 @@ pub fn named(name: &str, cx: &App) -> Option<Arc<AssetSummary>> {
 }
 
 /// One row: an asset, or one of its files.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Row {
     pub asset: Arc<AssetSummary>,
     pub file: Option<usize>,
+    shown: Shown,
 }
 
 impl Row {
@@ -193,6 +200,7 @@ pub fn find(query: &str, cx: &App) -> Found {
     let asset = |at: usize| Row {
         asset: lib.all[at].asset.clone(),
         file: None,
+        shown: lib.all[at].row.clone(),
     };
     let of = |rows, recent, of| Found {
         rows,
@@ -224,6 +232,7 @@ pub fn find(query: &str, cx: &App) -> Found {
         let row = |(_, i)| Row {
             asset: asset.clone(),
             file: Some(i),
+            shown: Shown::default(),
         };
         let name = asset.name.clone();
         return of(files.into_iter().map(row).collect(), 0, Some(name));
@@ -250,7 +259,8 @@ fn rank(k: &Known, key: &str) -> Option<u8> {
             Some(2)
         }
         Some(_) => Some(3),
-        None => k.words.contains(key).then_some(4),
+        // One letter is in nearly every tag.
+        None => (key.chars().nth(1).is_some() && k.words.contains(key)).then_some(4),
     }
 }
 
@@ -295,11 +305,14 @@ impl Found {
         let row = |(at, row): (usize, &Row)| match row.file {
             Some(f) => picker::file_item(&row.asset, f),
             None => {
-                let item = picker::item(&row.asset);
-                let item = match row.asset.files.len() {
-                    0 | 1 => item,
-                    _ => item.more("files"),
+                let make = || {
+                    let item = picker::item(&row.asset);
+                    match row.asset.files.len() {
+                        0 | 1 => item,
+                        _ => item.more("files"),
+                    }
                 };
+                let item = row.shown.get_or_init(make).clone();
                 match self.recent {
                     0 => item,
                     n if at < n => item.group("Recent"),

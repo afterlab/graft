@@ -214,7 +214,7 @@ impl CanvasView {
         let margin = px_space(Space::L);
         let width = px_size(Size::LargePromptWidth).min(canvas.size.width - margin * 2.0);
         let height = px_size(Size::LargePromptHeight).min(canvas.size.height - margin * 2.0);
-        let column = (width - px_space(Space::M) * (count + 1.0)) / count;
+        let column = (width - px_size(Size::Hairline) * 2.0 - px_space(Space::M) * (count + 1.0)) / count;
         let fields: Vec<(Option<Key>, Entity<TextareaState>)> = panel.fields.iter().map(|f| (self.panel_key(f), f.state.clone())).collect();
         let columns: Vec<AnyElement> = fields
             .into_iter()

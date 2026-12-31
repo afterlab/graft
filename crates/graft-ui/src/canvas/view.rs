@@ -731,7 +731,7 @@ impl Render for CanvasView {
             }));
         #[cfg(feature = "dev")]
         let root = self.harness_actions(root, cx);
-        let [back, cards, over, chrome] = self.layers.clone().map(|layer| layer.cached(StyleRefinement::default().absolute().size_full()));
+        let [back, cards, over, chrome] = self.layers.clone().map(|layer| crate::kept::kept(layer, StyleRefinement::default().absolute().size_full()));
         let root = root.on_key_up(cx.listener(|this, e: &KeyUpEvent, window, cx| {
             if e.keystroke.key == "space" {
                 this.release_space(window, cx);

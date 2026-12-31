@@ -1176,7 +1176,7 @@ impl Render for LibraryView {
                     window.on_next_frame(move |_, cx| cx.notify(me));
                 }
             })
-            .child(self.still.clone().cached(whole))
+            .child(crate::kept::kept(self.still.clone(), whole))
             .child(self.stage.clone())
     }
 }

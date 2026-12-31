@@ -52,6 +52,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Assets with every model that takes references:** FLUX.2, FLUX 3, FLUX.1 Kontext, Krea 2 edit, Ideogram 4.6, MOSS-Image, H3-Image edit, Qwen-Image
   2.1 edit, SenseNova, TaoMate, Wan (MAGREF, HuMo, VACE, SCAIL-2, Animate, S2V, InfiniteTalk, Fun Control). In a speech node a name at the start of the
   text chooses the voice. A plain encoder that reads words only names the node that takes files.
+- **The "@" list:** @ in any prompt, text node or the larger editor shows your assets with their pictures at once; Enter puts the name in, the Right arrow
+  chooses one file. A name is coloured and says what the model gets of it, and a chip under the prompt shows the same with a way out when something is
+  wrong: a missing asset, no description, a later version, another name. **What the model gets** shows the references and the text as they are sent. Assets and
+  results can be dropped on the canvas, a prompt, a file field or a socket, and each of these is in a menu too
+  ([The window](docs/window.md#names-in-a-prompt)).
 - **Asset node** (`Utilities > Assets`): the files of an asset as picture, video, sound, text or file, or the whole asset for the new node "MiniMax H3 references
   of an asset".
 - A workflow keeps the version of an asset it was made with, in the new table `assets`; only names in it are assets, so an "@word" in an older workflow stays the text it was.
@@ -142,6 +147,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Writing in a prompt is instant in any workflow:** a key press looks at the text it changed and no longer at every node. With 1,500 nodes, a prompt of
+  2,000 words and 5,000 assets it takes 3 ms instead of 211.
 - **Python setup no longer covers the window at every start.** Later is remembered, and a run that needs Python offers it. It says what is
   downloaded and what it takes on the disk. When Python was set up before and an update of Graft needs no more than 50 MB of new packages, they are fetched
   without a question and the status bar says so.
@@ -233,6 +240,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A workflow with many missing models no longer stops the window for seconds after an edit.
+- The window no longer waits for the disk while unsaved work is kept for recovery.
+- A screen reader no longer loses the canvas, the tabs and the lists while they stand still.
 - The Models panel offers the sizes that fit your graphics card from the start. Its rows and its button could name different files until the workflow was
   changed.
 - A selection box held at the edge of the canvas no longer moves the workflow out of view.

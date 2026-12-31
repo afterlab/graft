@@ -426,14 +426,16 @@ fn fewer(n: &AssetInPrompt, p: &PromptAssets) -> String {
         (used < all && p.takes.iter().any(|t| t.kind == kind)).then_some((kind, used, all))
     });
     let parts: Vec<_> = part.collect();
-    let Some((kind, ..)) = parts.first() else {
+    let Some((kind, _, all)) = parts.first() else {
         return "some of it stays out".into();
     };
     let out = parts.iter().map(|(kind, used, all)| format!("{used} of {}", amount(*kind, *all)));
     let sent = p.references.iter().filter(|r| r.kind == *kind).count();
     let most = p.takes.iter().find(|t| t.kind == *kind).and_then(|t| t.most);
+    // Others took the places when it would have fitted alone.
+    let shared = if most.is_some_and(|most| *all <= most) { " in all" } else { "" };
     let limit = match (most, p.takes_in_all) {
-        (Some(most), _) if sent >= most => format!("this model takes {}", amount(*kind, most)),
+        (Some(most), _) if sent >= most => format!("this model takes {}{shared}", amount(*kind, most)),
         (_, Some(all)) => format!("this model takes {all} in all"),
         (Some(most), None) => format!("this model takes {}", amount(*kind, most)),
         (None, None) => "there is no room for more".into(),

@@ -1701,9 +1701,9 @@ impl Render for AssetsView {
                     window.on_next_frame(move |_, cx| cx.notify(me));
                 }
             })
-            .child(self.still.clone().cached(whole()))
+            .child(crate::kept::kept(self.still.clone(), whole()))
             .child(self.stage.clone())
-            .child(self.over.clone().cached(whole()))
+            .child(crate::kept::kept(self.over.clone(), whole()))
             // Where files that are dragged over the page would go.
             .child(
                 div()

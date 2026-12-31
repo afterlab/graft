@@ -1324,8 +1324,9 @@ impl AssetDialog {
             .child(icon(Icon::List, tk::Size::IconSmall, tk::ColorRole::Muted))
             .on_drag(RowDrag(key), {
                 let label = file.to_string();
-                move |_, _, _, cx| {
+                move |_, held, _, cx| {
                     cx.new(|_| DragGhost {
+                        held,
                         label: label.clone(),
                     })
                 }

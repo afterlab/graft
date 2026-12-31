@@ -128,11 +128,13 @@ pub struct ModelDrag(pub Arc<LoaderRequest>);
 /// What follows the pointer while a row is dragged.
 pub struct DragGhost {
     pub label: String,
+    /// Where in the row the pointer took hold: what follows it is drawn from the row's corner.
+    pub held: Point<Pixels>,
 }
 
 impl Render for DragGhost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let label = div()
             .px(theme::px_space(tk::Space::S))
             .py(theme::px_space(tk::Space::Xs))
             .rounded(theme::px_radius(tk::Radius::Small))
@@ -142,6 +144,12 @@ impl Render for DragGhost {
             .elevation(tk::Elevation::Drag)
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
-            .child(self.label.clone())
+            .child(self.label.clone());
+        // Below the pointer, so that it does not cover what is dropped on.
+        let beside = theme::px_space(tk::Space::L);
+        div()
+            .pl(self.held.x + beside)
+            .pt(self.held.y + beside)
+            .child(label)
     }
 }

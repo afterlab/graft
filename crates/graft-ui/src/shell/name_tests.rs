@@ -148,7 +148,7 @@ fn nothing_else_is_in_its_way(cx: &mut TestAppContext) {
     assert!(!open(&mut lib));
 }
 
-fn repo(path: &str) -> std::path::PathBuf {
+pub(super) fn repo(path: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).join(path)
 }
 

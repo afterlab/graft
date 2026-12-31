@@ -15,7 +15,7 @@ use super::count;
 use super::state::{Live, Nothing, Phase, RunState, Share, clock, took};
 use super::tally::{Session, Tally};
 use crate::bridge::{BridgeEvent, EngineBridge};
-use crate::canvas::{BlockAction, CanvasView, RunBlock};
+use crate::canvas::{BlockAction, CanvasView, Here, RunBlock};
 use crate::runs::{Part, Progress, RunBoard, time_left_words};
 use crate::shell::Shell;
 use crate::theme;
@@ -483,14 +483,18 @@ impl RunFeed {
             cx.background_executor().timer(QUIET).await;
             let Ok(source) = this.read_with(cx, |this, cx| {
                 let canvas = this.canvas.read(cx);
-                (canvas.active_uid() == uid).then(|| canvas.validate_source())
+                (canvas.active_uid() == uid)
+                    .then(|| (canvas.validate_source(), canvas.validation()))
             }) else {
                 return;
             };
             let answer = match source {
-                Some(source) => {
-                    let ask = async move { engine.check_run(&source).await };
-                    crate::rt::spawn(ask).recv().await.ok()
+                Some((source, own)) => {
+                    let ask = async move {
+                        let check = engine.check_run(&source).await.ok()?;
+                        Some((check, Here::of(own())))
+                    };
+                    crate::rt::spawn(ask).recv().await.ok().flatten()
                 }
                 None => None,
             };
@@ -498,10 +502,10 @@ impl RunFeed {
                 this.checking = None;
                 let canvas = this.canvas.read(cx);
                 // The tab changed, or the engine could not tell: the next look asks anew.
-                if let Some(Ok(check)) = answer
+                if let Some((check, own)) = answer
                     && canvas.active_uid() == uid
                 {
-                    let block = canvas.block_of(&check.diagnostics).map(|b| b.0);
+                    let block = canvas.block_of(&check.diagnostics, &own).map(|b| b.0);
                     let known = Check {
                         work: asked,
                         block,

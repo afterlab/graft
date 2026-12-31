@@ -68,8 +68,9 @@ impl CanvasView {
                     });
                 }
                 if by_node.len() != view.files.by_node.len() || by_node.iter().any(|(k, v)| view.files.by_node.get(k).is_none_or(|o| o.len() != v.len())) {
-                    view.files.by_node = by_node;
-                    view.refresh(cx);
+                    let old = std::mem::replace(&mut view.files.by_node, by_node);
+                    let nodes: Vec<String> = old.into_keys().chain(view.files.by_node.keys().cloned()).collect();
+                    view.show_issues_of(nodes.iter().map(String::as_str));
                 }
                 cx.notify();
             },

@@ -86,7 +86,11 @@ pub(crate) fn chips(key: Key, names: &Names, width: f32, actions: &RowActions, w
         let shown = match part {
             Part::Chip(i) => {
                 let told: SharedString = tip(&names.chips[i]).into();
-                shown.tooltip(move |window, cx| crate::popup::tooltip(told.clone(), window, cx))
+                // The press that opens the details leaves the pointer here: nothing is said above them.
+                shown.tooltip(move |window, cx| match crate::dialog::is_open(window, cx) {
+                    true => cx.new(|_| Empty).into(),
+                    false => crate::popup::tooltip(told.clone(), window, cx),
+                })
             }
             _ => shown,
         };

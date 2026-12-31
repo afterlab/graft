@@ -52,7 +52,7 @@ impl<'a> Lib<'a> {
     }
 
     /// With the node packs in `packs` read too (their manifests; nothing runs them).
-    fn start_with(
+    pub fn start_with(
         dir: &Dir,
         names: &[&str],
         packs: Vec<PathBuf>,

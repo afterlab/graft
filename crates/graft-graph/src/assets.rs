@@ -181,6 +181,15 @@ impl GraphDoc {
     }
 }
 
+/// Whether every name of the library in `text` means an asset of the workflow already, so that writing it binds none.
+pub(crate) fn all_bound(text: &str, library: &KnownNames, table: &AssetTable) -> bool {
+    let own = known(table);
+    let names = find_names(text, library);
+    names
+        .iter()
+        .all(|m| m.escaped || own.get(&m.name).is_some())
+}
+
 /// What binds the names an edit wrote: `find` gives the library's name and binding of a word.
 pub(crate) fn binding_ops(
     before: &GraphDoc,

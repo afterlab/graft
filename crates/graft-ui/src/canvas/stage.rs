@@ -6,7 +6,7 @@ use super::view::{CanvasOptions, CanvasView};
 use super::viewport::Viewport;
 use crate::editor::Catalog;
 use gpui_kit::component::Root;
-use gpui_kit::{AppContext as _, Context, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, Window, point, px, size};
+use gpui_kit::{App, AppContext as _, Context, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, Window, point, px, size};
 use graft_graph::GraphDoc;
 use std::sync::Arc;
 
@@ -239,6 +239,35 @@ impl CanvasView {
     pub(crate) fn ask_again(&mut self, cx: &mut Context<Self>) {
         self.named = Default::default();
         self.ask_names(cx);
+    }
+
+    /// Everything the canvas knows about the workflow on screen.
+    pub(crate) fn projected(&self) -> String {
+        format!("{:#?}", self.shared.graph.borrow().nodes)
+    }
+
+    /// Looks at the whole workflow anew.
+    pub(crate) fn project_anew(&mut self, cx: &mut Context<Self>) {
+        self.refresh(cx);
+    }
+
+    /// The text as the field with the cursor holds it, and whether an input method is at work in it.
+    pub(crate) fn field_for_test(&self, window: &Window, cx: &App) -> (String, bool) {
+        let key = self.widgets.focused_key(window, cx).expect("a field has the cursor");
+        let Some(super::controls::WidgetState::Area(s)) = self.widgets.state(key) else { panic!("the field holds no text") };
+        let s = s.read(cx);
+        (s.value().to_string(), s.is_composing())
+    }
+
+    /// What an input method writes into the field with the cursor: letters that may still change, or the final ones.
+    pub(crate) fn compose_for_test(&mut self, text: &str, done: bool, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_kit::EntityInputHandler as _;
+        let key = self.widgets.focused_key(window, cx).expect("a field has the cursor");
+        let Some(super::controls::WidgetState::Area(s)) = self.widgets.state(key) else { panic!("the field holds no text") };
+        s.update(cx, |s, cx| match done {
+            true => s.replace_text_in_range(None, text, window, cx),
+            false => s.replace_and_mark_text_in_range(None, text, None, window, cx),
+        });
     }
 
     /// The outputs of a node by their names, the inputs it shows, its title, and the lines under wired inputs.

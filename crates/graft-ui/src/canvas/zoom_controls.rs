@@ -205,7 +205,7 @@ impl CanvasView {
         let canvas = self.canvas_bounds()?;
         let r = self.map_card_geometry()?.bounds;
         let at = r.origin - canvas.origin;
-        let view = AnyView::from(self.map_card.clone()).cached(StyleRefinement::default().size_full());
+        let view = crate::kept::kept(self.map_card.clone(), StyleRefinement::default().size_full());
         Some(div().absolute().left(at.x).top(at.y).w(r.size.width).h(r.size.height).child(view).into_any_element())
     }
 
