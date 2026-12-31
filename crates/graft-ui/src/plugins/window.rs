@@ -9,6 +9,7 @@ use graft_core::{
 use graft_tokens as tk;
 use std::sync::Arc;
 
+use crate::dialog::{self, Ask, While};
 use crate::rt;
 
 pub enum PluginsEvent {
@@ -19,7 +20,7 @@ pub enum PluginsEvent {
 
 impl EventEmitter<PluginsEvent> for PluginsWindow {}
 
-/// What the confirmation box would install, and how.
+/// What the dialog would install, and how.
 #[derive(Clone)]
 pub(super) struct Pending {
     pub resolved: ResolvedPlugin,
@@ -32,7 +33,7 @@ pub(super) struct Pending {
     pub switch: bool,
 }
 
-/// What the review step knows about the plugin in the confirmation box.
+/// What the review step knows about the plugin in the dialog.
 #[derive(Clone)]
 pub(super) enum Review {
     Loading,
@@ -42,7 +43,9 @@ pub(super) enum Review {
 
 pub struct PluginsWindow {
     pub(super) engine: Option<Arc<LocalEngine>>,
-    pub(super) focus: FocusHandle,
+    pub(super) held: While,
+    pub(super) install_held: While,
+    pub(super) gc_held: While,
     pub(super) url: Entity<InputState>,
     pub(super) plugins: Vec<PluginInfo>,
     /// Tags and branches of the repository typed (or of the plugin being pinned).
@@ -71,7 +74,9 @@ impl PluginsWindow {
         });
         let mut this = Self {
             engine,
-            focus: cx.focus_handle(),
+            held: While::default(),
+            install_held: While::default(),
+            gc_held: While::default(),
             url,
             plugins: Vec::new(),
             versions: None,
@@ -84,10 +89,6 @@ impl PluginsWindow {
         };
         this.refresh();
         this
-    }
-
-    pub fn focus_handle(&self) -> FocusHandle {
-        self.focus.clone()
     }
 
     pub(super) fn refresh(&mut self) {
@@ -330,7 +331,15 @@ impl PluginsWindow {
         self.pin_for = Some(name);
     }
 
-    pub(super) fn remove(&mut self, name: String, cx: &mut Context<Self>) {
+    pub(super) fn ask_remove(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let ask = Ask::new(format!("Remove {name}?"), "Remove").text("Its nodes no longer run in your workflows. Its files stay in the plugin store until you remove unused versions.");
+        let view = cx.entity();
+        dialog::confirm(ask, window, cx, move |_, cx| {
+            view.update(cx, |this, cx| this.remove(name, cx))
+        });
+    }
+
+    fn remove(&mut self, name: String, cx: &mut Context<Self>) {
         let Some(engine) = self.engine.clone() else {
             return;
         };

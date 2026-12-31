@@ -379,7 +379,7 @@ see [Porting a model](porting-a-model.md).
 
 ## Model folders
 
-Add your folders in Edit > Preferences… > Models > Model folders (Add Folder; Up, Down and Remove reorder and
+Add your folders in Edit > Preferences… > Models (Add Folder…; Up, Down and Remove… reorder and
 drop them), or in `~/.config/graft/config.toml` (on Windows `%APPDATA%\graft\config\config.toml`):
 
 ```toml
@@ -480,7 +480,7 @@ cannot accept them for you and ships no token of its own. To download one:
 
 1. Open the model's page on Hugging Face with your own account and accept its terms there.
 2. Make a **read** token in your Hugging Face account settings (Access Tokens).
-3. Paste it in Preferences > Models, or run `graft models token set`. It is kept in the OS keychain.
+3. Paste it in Preferences > Models > Hugging Face token > Set…, or run `graft models token set`. It is kept in the OS keychain.
 
 Each user uses their own token, and Graft sends it to huggingface.co only, and only for models that are gated. The download
 question marks a gated model and names its licence. If a download is refused, see

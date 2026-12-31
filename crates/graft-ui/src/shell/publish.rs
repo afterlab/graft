@@ -4,8 +4,8 @@
 
 use super::*;
 use crate::canvas::InputTarget;
+use crate::dialog::Dialog;
 use crate::fields_editor::{FieldsEditor, FieldsEvent};
-use crate::widgets::{modal, text_button};
 
 /// What waits on the answer: the run that was asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +44,6 @@ impl Shell {
                 this.close_fields_editor(window, cx);
             },
         ));
-        editor.update(cx, |e, cx| e.focus_first(window, cx));
         self.fields_editor = Some(editor);
         cx.notify();
     }
@@ -91,7 +90,6 @@ impl Shell {
             doc,
             resume,
         });
-        self.publish_focus = true;
         cx.notify();
         true
     }
@@ -126,45 +124,33 @@ impl Shell {
     }
 
     /// The question, while it is open.
-    pub(crate) fn publish_dialog(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+    pub(crate) fn publish_dialog(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Dialog> {
+        let held = self
+            .dialogs
+            .publish
+            .open(self.publish_ask.is_some(), window, cx)?;
         let ask = self.publish_ask.as_ref()?;
-        let line = |text: String, ink: tk::ColorRole| {
-            div()
-                .type_role(tk::TypeRole::Ui)
-                .text_color(theme::color(ink))
-                .child(text)
-        };
         let sites = ask.sites.iter().map(|s| {
             div()
                 .type_role(tk::TypeRole::Value)
                 .text_color(theme::color(tk::ColorRole::Foreground))
                 .child(s.clone())
         });
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::S))
-            .child(div().type_role(tk::TypeRole::Title).child(format!("{} will send to these sites", ask.title)))
-            .child(line("This workflow came from outside this computer and sends pictures or data over the network. It will contact:".into(), tk::ColorRole::Muted))
-            .child(div().flex().flex_col().gap(theme::px_space(tk::Space::Xxs)).pl(theme::px_space(tk::Space::S)).children(sites))
-            .child(line("A key from Preferences > Variables goes only to the sites its \"Only send to\" names. You are asked once for this workflow, until its addresses change.".into(), tk::ColorRole::Muted))
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(theme::px_space(tk::Space::S))
-                    .pt(theme::px_space(tk::Space::S))
-                    .child(text_button("publish-cancel", "Cancel", false, true).on_click(cx.listener(|this, _, window, cx| {
-                        this.publish_cancel(window, cx);
-                    })))
-                    .child(
-                        text_button("publish-run", "Run", true, true)
-                            .border_1()
-                            .border_color(theme::color(tk::ColorRole::Accent))
-                            .on_click(cx.listener(|this, _, window, cx| this.publish_allow(window, cx))),
-                    ),
-            );
-        Some(modal("publish-ask", 1.8, body))
+        Some(
+            Dialog::new("publish-ask", format!("{} will send to these sites", ask.title), &held)
+                .text("This workflow came from outside this computer and sends pictures or data over the network. It will contact:")
+                .child(div().flex().flex_col().gap(theme::px_space(tk::Space::Xxs)).pl(theme::px_space(tk::Space::S)).children(sites))
+                .text("A key from Preferences > Variables goes only to the sites its \"Only send to\" names. You are asked once for this workflow, until its addresses change.")
+                .cautious(true)
+                .cancel("Cancel", cx.listener(|this, _: &(), window, cx| {
+                    this.publish_cancel(window, cx);
+                }))
+                .main("Run", true, cx.listener(|this, _: &(), window, cx| this.publish_allow(window, cx))),
+        )
     }
 }
 

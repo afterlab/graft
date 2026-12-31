@@ -96,6 +96,8 @@ icons! {
     Send => "arrow-up",
     ToNewest => "arrow-down",
     Download => "download-simple",
+    Globe => "globe",
+    Keyboard => "keyboard",
 }
 
 impl Icon {

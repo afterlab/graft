@@ -48,8 +48,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   cache; when that is not enough the queue pauses, says so in the Run widget, the status bar, the Queue, `graft run` and MCP, and goes on by
   itself once there is room, instead of failing run after run.
 - `graft storage status` shows what previews and the disk cache take and their limits; `graft storage clear previews` or `cache` empties them.
-  The limits are `[storage] temp_gb`, `[storage] keep_free_gb` and `[cache] disk_gb` in the config file
-  ([Troubleshooting](docs/troubleshooting.md#common-problems)).
+  The limits are in Preferences > Storage ([Troubleshooting](docs/troubleshooting.md#common-problems)).
 - Templates "Describe a picture", "Cut out a picture", "Depth map" and "Camera move over a still picture".
 - Graft now offers the pose model of Wan 2.2 Animate (ViTPose-H whole-body), Florence-2 large and the WD EVA02 tagger, 249 files in all.
 - **Model cards:** Graft's packs describe their downloads as 84 models with a maker, a line on what each is good for, its versions, what else it
@@ -63,6 +62,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Preferences has one rule: a Save button means you are in a dialog, everywhere else it is already saved.** Switches, choices and shortcuts
+  are saved when you change them, and the row says so. Folders, addresses, keys and variables have a dialog with Save and Cancel; the form
+  under the list of variables is gone. Closing a dialog with something typed in it asks first.
+- **Preferences is sorted anew:** clear groups in plain words on every page, a search over all settings that says how many each page has,
+  Reset on a changed setting, and Reset Page… for all of them. It works in a small window, at 200 % and with the keyboard alone.
+- **Preferences > Storage:** what previews and kept results take, their limits, Clear…, and how much free space Graft leaves. A queue that
+  waits for disk space has a button to it.
+- **One kind of dialog:** unsaved work, plugins, Python setup, approvals, About, help and the editors of fields look and work alike: Escape and
+  Enter, Tab stays inside, the keyboard goes back to where it was, and what goes for good is never the answer Enter gives.
+- The Queue shows a workflow of a thousand nodes as fast as a small one, and the window is drawn again only when something it shows changed.
+- The Assistant's lines and its list of models no longer cut the names of model files.
 - **Run stays Run:** while runs go, Run in the Run widget reads Add, in the same place, and queues that many more. Stop is no longer under it
   but in a second part that opens above the row and says what goes on: which run, the time left, the node and its step, and how many failed.
 - **Stop and Cancel say what they stop:** Stop in the Run widget and Ctrl+. are for the workflow on screen and ask first when more runs are to

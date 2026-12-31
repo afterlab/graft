@@ -448,3 +448,48 @@ fn the_status_bar_says_that_the_queue_waits_for_disk_space(cx: &mut TestAppConte
     assert!(cx.debug_bounds("status-paused").is_none());
     assert_eq!(tab(cx), crate::canvas::TabActivity::Queued);
 }
+
+/// The status bar and the title bar are drawn again when they say something else, not for every event.
+#[gpui_kit::test]
+fn the_shell_draws_again_only_for_what_it_shows(cx: &mut TestAppContext) {
+    let dir = Dir::new("redraw");
+    let (shell, events, cx) = open(&dir.0, cx);
+    let job = JobId("job".into());
+    let drawn = std::rc::Rc::new(std::cell::Cell::new(0));
+    let (count, watched) = (drawn.clone(), shell.clone());
+    let _watch = cx.update(|_, cx| cx.observe(&watched, move |_, _| count.set(count.get() + 1)));
+    let say = |cx: &mut VisualTestContext, run: RunEvent| {
+        events
+            .try_send(EngineEvent::Run { run })
+            .expect("the bridge listens");
+        cx.run_until_parked();
+        drawn.replace(0)
+    };
+    let step = |step: u32| RunEvent::NodeProgress {
+        job: job.clone(),
+        node: "n".into(),
+        step,
+        total: 8,
+        activity: String::new(),
+        message: None,
+    };
+    let log = |message: &str| RunEvent::Log {
+        level: "info".into(),
+        source: "worker".into(),
+        message: message.into(),
+    };
+    say(cx, log("the first event"));
+    say(cx, RunEvent::JobStarted { job: job.clone() });
+    assert!(say(cx, step(1)) > 0, "the bar says the step");
+    assert_eq!(say(cx, log("hello")), 0);
+    let preview = RunEvent::NodePreview {
+        job: job.clone(),
+        node: "n".into(),
+        step: 1,
+        width: 1,
+        height: 1,
+        rgb: vec![9; 3],
+    };
+    assert_eq!(say(cx, preview), 0);
+    assert!(say(cx, step(2)) > 0, "the bar says the next step");
+}

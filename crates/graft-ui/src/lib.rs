@@ -28,6 +28,7 @@ mod chrome;
 pub mod dev;
 #[allow(dead_code)]
 mod diagnostics;
+mod dialog;
 mod display;
 mod docops;
 mod editor;
@@ -35,6 +36,7 @@ mod feed;
 mod fields_editor;
 mod file_dialog;
 mod folders;
+mod follow;
 mod frame;
 mod frames;
 #[allow(dead_code)]
