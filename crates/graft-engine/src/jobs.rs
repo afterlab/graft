@@ -191,6 +191,12 @@ pub enum RunEvent {
         height: u32,
         rgb: Vec<u8>,
     },
+    /// The task of a node with live inputs has begun: until the node's next state its live values, the place its sound is
+    /// heard at and the wish to finish may be sent to it (`steer`). Provisional.
+    NodeLive {
+        job: JobId,
+        node: String,
+    },
     /// A node warned in plain words while it ran, for example that a setting had no effect in this run.
     /// Sent again when the node's result comes from the cache. The same text is in the log.
     NodeWarning {

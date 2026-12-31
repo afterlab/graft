@@ -99,6 +99,7 @@ fn job_of(event: &RunEvent) -> Option<&JobId> {
         | RunEvent::NodeAudio { job, .. }
         | RunEvent::NodeText { job, .. }
         | RunEvent::NodeImage { job, .. }
+        | RunEvent::NodeLive { job, .. }
         | RunEvent::NodeWarning { job, .. }
         | RunEvent::JobFinished { job, .. }
         | RunEvent::NodeOutputs { job, .. } => Some(job),

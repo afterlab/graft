@@ -3,7 +3,7 @@
 use super::{LocalEngine, run::Source};
 use crate::{
     ApprovalDecision, ApprovalRequest, BundleReport, CoreError, DocId, DocInfo, DocSource,
-    EngineApi, EventStream, FileTarget, GraphSource, ModelEntry, ModelQuery, NodeQuery,
+    EngineApi, EventStream, FileTarget, GraphSource, LiveUpdate, ModelEntry, ModelQuery, NodeQuery,
     NodeSummary, Preparation, PrepareAction, PreparePlan, PrepareRequest, RecipeInfo, Result,
     RunRequest, util::other,
 };
@@ -96,6 +96,13 @@ impl EngineApi for LocalEngine {
             .ok_or_else(|| CoreError::UnknownJob { job: job.clone() })?;
         self.runtime.cancel(&job);
         Ok(())
+    }
+
+    async fn steer(&self, job: JobId, update: LiveUpdate) -> Result<()> {
+        self.runtime
+            .snapshot(&job)
+            .ok_or_else(|| CoreError::UnknownJob { job: job.clone() })?;
+        self.runtime.steer(&job, update).map_err(other)
     }
 
     async fn job_status(&self, job: JobId) -> Result<JobSnapshot> {

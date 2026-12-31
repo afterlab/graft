@@ -72,6 +72,11 @@ pub(crate) fn run_ident(
     digest(&parts.iter().map(Vec::as_slice).collect::<Vec<_>>())
 }
 
+/// Another identity in the place of `id`, that no other run gives.
+pub(crate) fn fresh(id: &Ident) -> Ident {
+    digest(&[id, uuid::Uuid::now_v7().as_bytes()])
+}
+
 /// The identity of item `index` of a list (or of output `tag` of a node).
 pub(crate) fn sub_ident(id: &Ident, tag: &str, index: u64) -> Ident {
     digest(&[id, tag.as_bytes(), &index.to_le_bytes()])

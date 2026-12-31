@@ -21,7 +21,12 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
     if job.state.cancel.is_set() {
         return Err(Fail::Cancelled);
     }
-    let key = inst.key_of(n);
+    if inst.key_of(n).is_some()
+        && let Err(f) = inst.live_inputs(i).await
+    {
+        return Err(ended(&job, &path, f));
+    }
+    let key = inst.cache_key(i);
     if let Some(k) = &key
         && job.cache == CacheMode::Use
         && let Some(hit) = store::lookup(&job, k, n.spec.cache == CachePolicy::Disk, &path)
@@ -53,7 +58,8 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
         }
         Ok((outs, false)) => {
             let outs = Arc::new(outs);
-            if let Some(k) = key
+            // Asked again: a live node may have been steered meanwhile.
+            if let Some(k) = inst.cache_key(i)
                 && job.cache != CacheMode::Off
             {
                 store::save(&job, k, n, outs.clone(), &path);
@@ -69,17 +75,20 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
             memory::after_use(&inst, i, &outs);
             Ok(outs)
         }
-        Err(f) => {
-            match &f {
-                // An upstream failure: this node never ran.
-                Fail::Error {
-                    node: Some(origin), ..
-                } if *origin != path => job.set_node(&path, NodeRunState::Skipped),
-                _ => job.fail(&path, &f),
-            }
-            Err(f)
-        }
+        Err(f) => Err(ended(&job, &path, f)),
     }
+}
+
+/// Reports that the node at `path` gave no result.
+fn ended(job: &crate::exec::JobCtx, path: &str, f: Fail) -> Fail {
+    match &f {
+        // An upstream failure: this node never ran.
+        Fail::Error {
+            node: Some(origin), ..
+        } if *origin != path => job.set_node(path, NodeRunState::Skipped),
+        _ => job.fail(path, &f),
+    }
+    f
 }
 
 /// The key under which a Save's files are remembered (`saved::SavedOutputs`): its path, the folder it
@@ -129,7 +138,7 @@ async fn execute(
                 activity: "region".into(),
             },
         );
-        return regions::run(inst, n, &inst.body.regions[*r], path)
+        return regions::run(inst, n, &inst.body.regions[*r], inst.is_live(i), path)
             .await
             .map(|o| (o, false));
     }

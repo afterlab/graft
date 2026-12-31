@@ -148,6 +148,9 @@ impl EngineApi for SwitchEngine {
     async fn cancel(&self, job: JobId) -> Result<()> {
         self.engine().cancel(job).await
     }
+    async fn steer(&self, job: JobId, update: graft_core::LiveUpdate) -> Result<()> {
+        self.engine().steer(job, update).await
+    }
     async fn job_status(&self, job: JobId) -> Result<JobSnapshot> {
         self.engine().job_status(job).await
     }

@@ -155,6 +155,10 @@ pub trait EngineApi: Send + Sync {
     async fn validate(&self, src: GraphSource) -> Result<Diagnostics>;
     async fn run(&self, req: RunRequest) -> Result<Vec<JobId>>;
     async fn cancel(&self, job: JobId) -> Result<()>;
+    /// Tells a running node what changed: values of its live inputs, how far its sound has been heard, or to finish with
+    /// what it has (provisional). The document stays as it is. Refused with a sentence, and nothing has changed then, for a
+    /// node that is not running or takes no changes, and for a value its input does not take.
+    async fn steer(&self, job: JobId, update: crate::LiveUpdate) -> Result<()>;
     async fn job_status(&self, job: JobId) -> Result<JobSnapshot>;
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>>;
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>>;

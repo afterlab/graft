@@ -589,6 +589,7 @@ fn print_events(rt: &Runtime) -> tokio::task::JoinHandle<()> {
                 RunEvent::NodeImage {
                     node, port, index, ..
                 } => say(format!("event   image {node}.{port}: picture {index}")),
+                RunEvent::NodeLive { node, .. } => say(format!("event   live {node}")),
                 RunEvent::NodeWarning { node, message, .. } => {
                     say(format!("event   warning {node}: {message}"))
                 }

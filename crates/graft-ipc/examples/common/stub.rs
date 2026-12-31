@@ -496,6 +496,11 @@ impl EngineApi for StubEngine {
         }
         Ok(())
     }
+    async fn steer(&self, _job: JobId, _update: LiveUpdate) -> Result<()> {
+        Err(CoreError::Other {
+            message: "this node is not running, or it takes no changes while it runs".into(),
+        })
+    }
     async fn job_status(&self, job: JobId) -> Result<JobSnapshot> {
         self.state
             .lock()

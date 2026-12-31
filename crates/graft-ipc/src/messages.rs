@@ -119,6 +119,10 @@ pub(crate) enum ApiCall {
     Cancel {
         job: JobId,
     },
+    Steer {
+        job: JobId,
+        update: LiveUpdate,
+    },
     JobStatus {
         job: JobId,
     },
@@ -232,6 +236,7 @@ impl ApiCall {
             Self::Validate { .. } => "validate",
             Self::Run { .. } => "run",
             Self::Cancel { .. } => "cancel",
+            Self::Steer { .. } => "steer",
             Self::JobStatus { .. } => "job_status",
             Self::Outputs { .. } => "outputs",
             Self::ListModels { .. } => "list_models",
@@ -299,6 +304,7 @@ pub(crate) async fn call_engine(
         ApiCall::Validate { src } => value(engine.validate(src).await?),
         ApiCall::Run { req } => value(engine.run(req).await?),
         ApiCall::Cancel { job } => value(engine.cancel(job).await?),
+        ApiCall::Steer { job, update } => value(engine.steer(job, update).await?),
         ApiCall::JobStatus { job } => value(engine.job_status(job).await?),
         ApiCall::Outputs { job } => value(engine.outputs(job).await?),
         ApiCall::ListModels { q } => value(engine.list_models(q).await?),

@@ -577,6 +577,7 @@ impl Printer {
                 | RunEvent::JobStarted { job }
                 | RunEvent::NodeState { job, .. }
                 | RunEvent::NodeProgress { job, .. }
+                | RunEvent::NodeLive { job, .. }
                 | RunEvent::NodeWarning { job, .. }
                 | RunEvent::NodeOutputs { job, .. }
                 | RunEvent::JobFinished { job, .. } => self.ids.contains(job),

@@ -296,6 +296,7 @@ hit equals a miss.
 | `validate(GraphSource) -> Diagnostics` | `GraphSource`: open doc / inline graph / recipe slug |
 | `run(RunRequest) -> Vec<JobId>` | `count` (1 to `MAX_RUN_COUNT` = 9999, else refused) queues N jobs; each job compiles when it starts, so a random seed is drawn per run and an increment seed advances by one per run; fixed seeds stay |
 | `cancel`, `job_status`, `outputs` | |
+| `steer(job, LiveUpdate { node, values?, playback?, finish? })` | provisional: tells a running node what changed (§8, Live inputs). An error is a sentence for the user, and nothing has changed then: no such run, the node is not running, the input is not live or is linked, the value does not fit |
 | `list_models(ModelQuery)`, `list_recipes` | |
 | `list_variables() -> Vec<VariableName>` | `{name, secret, set}` of every variable (`graft_core::Variables`); never a value |
 | `request_approval(ApprovalRequest) -> ApprovalDecision` | remembered approvals first (every engine); headless engines then honour the requesting job's CLI grants (`RunRequest.approvals`, origin `cli`) and deny the rest with an explanation ([mcp-cli.md §2](mcp-cli.md)) |
@@ -347,7 +348,7 @@ worker stop: the status bar's VRAM and RAM and the resident-model card stay live
 runs, `ctx.stream` or `ctx.audio_chunk`: interleaved little-endian f32; the app plays it in the node's media slot or in the output node it feeds until the
 file arrives; never dropped), `node_text {node, port, text}` (a piece of the text a node writes while it runs, `ctx.stream`: it adds to what came
 before on that port; never dropped; `graft run --json` leaves it out, like `node_audio`), `node_image {node, port, index, RGB8 ≤ 512 px}` (a picture a node finished while it
-still runs, `ctx.stream`; `index` counts the pictures of the port, and each takes the place of the one before), `node_warning {node, message}` (a node's `ctx.log.warning`, for the person who runs it: the app marks the node until it
+still runs, `ctx.stream`; `index` counts the pictures of the port, and each takes the place of the one before), `node_live {node}` (provisional: a node with live inputs has started and may be steered until its next state), `node_warning {node, message}` (a node's `ctx.log.warning`, for the person who runs it: the app marks the node until it
 runs again, `graft run` prints it; sent again when the result comes from the cache, from the disk cache of an earlier session too (the entry keeps it); also in `log`), `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
 {status, outputs, error}`, `worker_state`, `log`. Delivery: every subscriber has its own unbounded queue, so no
 job, node-state, document or approval event is ever dropped; a subscriber more than 8192 events behind misses only
@@ -418,6 +419,10 @@ Runtime details (`crates/graft-engine`):
   worker's free RAM without a budget. Otherwise (or with an unknown size) no prefetch is sent and the
   reason is logged once per set.
   `RuntimeConfig.run_order = Fifo` turns the scoring off (development comparison).
+- **Live inputs** (provisional). While a node with `live` inputs runs, `steer` sends it new values, the place where its sound is heard and the wish to finish. The plan and
+  the cache keys of the job stay as they were. Once a task got new values or was told to finish, its result and everything made from it in that job is kept under no
+  key that says otherwise, neither in memory nor on disk, so a later run never takes it for the result of the values it started with. Nodes behind a live node look in the cache only
+  after it has ended. A take that was only listened to is cached like any other.
 - **Cancel.** Every worker task of a job waits on the job's cancel flag (`Runtime::cancel`, or the first
   failure): a cancel that comes before the task's `Execute` was sent (while it waits in the run queue,
   while its worker starts, while its inputs move) ends it at once without starting it (a worker start

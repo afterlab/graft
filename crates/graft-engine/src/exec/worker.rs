@@ -5,8 +5,9 @@ use super::{Fail, Instance, JobCtx, Outs, convert, job::folder_input};
 use crate::{
     hold::{Hold, Holder},
     jobs::*,
+    live::{LiveTask, Steered},
     sched::TaskInfo,
-    value::{Held, Ident, Val, Value, sub_ident},
+    value::{Held, Ident, Val, Value, fresh, sub_ident},
 };
 use graft_compile::{CacheKey, PlanInput, PlanNode};
 use graft_graph::{EditOp, Scope, Transaction};
@@ -210,10 +211,12 @@ fn for_the_user(l: &LogLine) -> bool {
     l.level == "warn" && l.logger.as_deref() == Some(NODE_LOGGER)
 }
 
-/// Passes a task's events on; ends with the task, and gives the warnings the node wrote.
+/// Passes a task's events on; ends with the task, and gives the warnings the node wrote. `live`: the task takes changes from
+/// its start on, and hears again what an attempt before it was told.
 fn forward(
     inst: Arc<Instance>,
     path: String,
+    mut live: Option<(LiveTask, Steered)>,
     mut rx: mpsc::UnboundedReceiver<TaskEvent>,
 ) -> tokio::task::JoinHandle<Vec<String>> {
     tokio::spawn(async move {
@@ -221,14 +224,24 @@ fn forward(
         let mut warned = Vec::new();
         while let Some(ev) = rx.recv().await {
             match ev {
-                TaskEvent::Started => job.set_node(
-                    &path,
-                    NodeRunState::Running {
-                        step: 0,
-                        total: 0,
-                        activity: String::new(),
-                    },
-                ),
+                TaskEvent::Started => {
+                    // Before the state: who sees the node run may steer it.
+                    if let Some((task, before)) = live.take() {
+                        job.state.live.begin(&path, task, before);
+                        job.emit(RunEvent::NodeLive {
+                            job: job.id().clone(),
+                            node: path.clone(),
+                        });
+                    }
+                    job.set_node(
+                        &path,
+                        NodeRunState::Running {
+                            step: 0,
+                            total: 0,
+                            activity: String::new(),
+                        },
+                    )
+                }
                 TaskEvent::Progress(p) => {
                     job.progress(&path, p.step, p.total, p.activity, p.message)
                 }
@@ -323,6 +336,7 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
     let info = task_info(inst, n, &call);
     let auto = memory_mode(inst, n, &call.inputs) == "auto";
     let mut retried = false;
+    let mut steered = Steered::default();
     job.take_turn().await;
     tokio::select! {
         () = rt.make_way(&sched, &info) => {}
@@ -391,14 +405,16 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             return Err(Fail::Cancelled);
         }
         let (tx, rx) = mpsc::unbounded_channel();
-        let fwd = forward(inst.clone(), path.to_owned(), rx);
+        let live = LiveTask::new(n, &handle, task).map(|t| (t, std::mem::take(&mut steered)));
+        let fwd = forward(inst.clone(), path.to_owned(), live, rx);
         let outcome = execute(&job, &handle, req, tx).await;
         let warned = fwd.await.unwrap_or_default();
+        steered = job.state.live.end(path);
         drop(imported);
         drop(lease);
         match outcome {
             Ok(TaskOutcome::Done { outputs, stats }) => {
-                if let Some(key) = call.key {
+                if let Some(key) = call.key.filter(|_| !steered.any()) {
                     let mut known = crate::lock(&rt.warned);
                     if warned.is_empty() {
                         known.remove(&key);
@@ -408,10 +424,15 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                 }
                 let holder = Holder::new(&rt, &call.env, handle.worker_id(), stats.sizes);
                 note_sizes(&rt, &holder, &call.inputs);
+                // What was steered is not what its inputs give: nobody may take it for that.
+                let ident = match steered.any() {
+                    true => fresh(&call.ident),
+                    false => call.ident,
+                };
                 return Ok(outputs
                     .into_iter()
                     .map(|(p, d)| {
-                        let id = sub_ident(&call.ident, p.as_str(), 0);
+                        let id = sub_ident(&ident, p.as_str(), 0);
                         (p, Value::from_worker(&holder, d, id))
                     })
                     .collect());

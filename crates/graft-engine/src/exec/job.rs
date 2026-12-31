@@ -73,6 +73,8 @@ pub(crate) struct JobState {
     pub priority: i32,
     pub snap: Mutex<JobSnapshot>,
     pub cancel: Cancel,
+    /// Its running tasks with live inputs.
+    pub live: crate::live::LiveTasks,
     /// One-click fix for the failure (out of memory: a more conservative memory mode); set before the
     /// failing node reports, copied into `ErrorSummary.fix`.
     pub fix: Mutex<Option<Transaction>>,
@@ -100,6 +102,7 @@ impl JobState {
             priority,
             snap: Mutex::new(snap),
             cancel: Cancel::new(),
+            live: Default::default(),
             fix: Mutex::default(),
             started: Mutex::default(),
             status: watch::channel(JobStatus::Queued).0,

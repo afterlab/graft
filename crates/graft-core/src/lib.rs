@@ -55,11 +55,12 @@ pub use remembered::subject_hash;
 pub use variables::{VariableError, VariableInfo, VariableName, Variables};
 
 pub use graft_engine::{
-    CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, MemUse, MemoryState, NodeRunState,
-    OutputKind, OutputRecord, ResidentModel, StepEvent, StepRequest, StepRun, StepStop, StepWriter,
+    CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, LiveUpdate, MemUse, MemoryState,
+    NodeRunState, OutputKind, OutputRecord, ResidentModel, StepEvent, StepRequest, StepRun,
+    StepStop, StepWriter,
 };
 pub use graft_graph as graph;
-pub use graft_protocol::{ErrorInfo, ErrorKind, FreeMode, Residency, Tier};
+pub use graft_protocol::{ErrorInfo, ErrorKind, FreeMode, Playback, Residency, Tier};
 pub use graft_registry::{
     ASSISTANT_FOLDERS, LanguageModel, ModelEntry, ModelQuery, NodeQuery, NodeSummary,
     language_model,

@@ -434,6 +434,9 @@ impl EngineApi for IpcEngine {
     async fn cancel(&self, job: JobId) -> Result<()> {
         self.rpc(ApiCall::Cancel { job }).await
     }
+    async fn steer(&self, job: JobId, update: LiveUpdate) -> Result<()> {
+        self.rpc(ApiCall::Steer { job, update }).await
+    }
     async fn job_status(&self, job: JobId) -> Result<JobSnapshot> {
         self.rpc(ApiCall::JobStatus { job }).await
     }

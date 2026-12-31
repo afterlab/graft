@@ -8,6 +8,7 @@ mod hold;
 pub mod jobs;
 mod ledger;
 pub mod limits;
+mod live;
 pub mod manifest;
 pub mod memory;
 mod outputs;
@@ -22,6 +23,7 @@ mod value;
 
 pub use jobs::*;
 pub use limits::ResultLimits;
+pub use live::LiveUpdate;
 pub use manifest::*;
 pub use memory::{
     ClearReport, FreeReport, MemUse, MemoryState, ResidentModel, ResultsUse, UnloadReport,

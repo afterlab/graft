@@ -7,7 +7,7 @@ use super::{
     Fail, Instance, Outs,
     body::{RKind, RegionData},
 };
-use crate::value::{Value, run_ident, sub_ident};
+use crate::value::{Value, fresh, run_ident, sub_ident};
 use futures::FutureExt;
 use graft_compile::{Exhausted, PlanInput, PlanNode};
 use graft_types::*;
@@ -33,6 +33,7 @@ pub(crate) async fn run(
     inst: &Arc<Instance>,
     n: &PlanNode,
     r: &Arc<RegionData>,
+    live: bool,
     path: &str,
 ) -> Result<Outs, Fail> {
     let mut ins = BTreeMap::new();
@@ -49,6 +50,7 @@ pub(crate) async fn run(
         inst,
         n,
         r,
+        live,
         path,
         key: inst.key_of(n),
         ident,
@@ -93,6 +95,8 @@ struct Cx<'a> {
     inst: &'a Arc<Instance>,
     n: &'a PlanNode,
     r: &'a Arc<RegionData>,
+    /// It holds or reads something live.
+    live: bool,
     path: &'a str,
     key: Option<graft_compile::CacheKey>,
     ident: crate::value::Ident,
@@ -111,6 +115,7 @@ impl Cx<'_> {
             params,
             self.key,
             index,
+            self.live,
             &self.n.path.0,
             self.path,
             tag,
@@ -122,7 +127,12 @@ impl Cx<'_> {
     }
 
     fn list(&self, port: &PortName, items: Vec<Value>) -> Value {
-        Value::from_items(items, sub_ident(&self.ident, port.as_str(), 0))
+        let steered = self.live && self.inst.job.state.live.steered();
+        let ident = match steered {
+            true => fresh(&self.ident),
+            false => self.ident,
+        };
+        Value::from_items(items, sub_ident(&ident, port.as_str(), 0))
     }
 
     async fn map(

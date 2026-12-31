@@ -11,7 +11,8 @@ use crate::{
 };
 use futures::future::{BoxFuture, FutureExt, Shared};
 use graft_compile::{
-    Body, CacheKey, Exhausted, PlanInput, PlanNode, PlanOutput, Region, RegionKind, element_key,
+    Body, CacheKey, ExecTarget, Exhausted, PlanInput, PlanNode, PlanOutput, Region, RegionKind,
+    element_key,
 };
 use graft_types::{Coercion, PortName};
 use std::{
@@ -46,6 +47,8 @@ pub(crate) struct BodyData {
     pub outputs: Vec<PlanOutput>,
     /// A side-effect node or a node reading one.
     pub effectful: Vec<bool>,
+    /// A node with live inputs, one that holds such a node, or a node reading one of these.
+    pub live: Vec<bool>,
     /// Output nodes and side-effect nodes: they run even when no output reads them.
     pub targets: Vec<usize>,
 }
@@ -65,11 +68,15 @@ impl BodyData {
             regions,
             outputs,
         } = body;
-        let regions = regions.into_iter().map(RegionData::new).collect();
+        let regions: Vec<Arc<RegionData>> = regions.into_iter().map(RegionData::new).collect();
         let mut effectful = vec![false; nodes.len()];
+        let mut live = vec![false; nodes.len()];
         for (i, n) in nodes.iter().enumerate() {
             effectful[i] = n.spec.effect.is_some()
                 || n.inputs.values().filter_map(link_of).any(|j| effectful[j]);
+            live[i] = n.spec.inputs.iter().any(|p| p.live)
+                || matches!(&n.exec, ExecTarget::Region(r) if regions[*r].live())
+                || n.inputs.values().filter_map(link_of).any(|j| live[j]);
         }
         let targets = nodes
             .iter()
@@ -82,6 +89,7 @@ impl BodyData {
             regions,
             outputs,
             effectful,
+            live,
             targets,
         })
     }
@@ -95,6 +103,11 @@ impl BodyData {
 }
 
 impl RegionData {
+    fn live(&self) -> bool {
+        let mut bodies = std::iter::once(&self.body).chain(&self.otherwise);
+        bodies.any(|b| b.live.contains(&true))
+    }
+
     fn new(r: Region) -> Arc<Self> {
         let Region {
             kind,
@@ -137,6 +150,8 @@ pub(crate) struct Instance {
     /// Region instances: the region node's run-time key and the element index (body node keys are
     /// `element_key(region key, index, node key)`).
     region: Option<(Option<CacheKey>, u64)>,
+    /// A region that reads something live: so may everything in it.
+    live: bool,
     /// Body node paths start with `from`; shown with `to` (`n_map/` → `n_map[2]/`).
     from: String,
     to: String,
@@ -164,6 +179,7 @@ impl Instance {
             body,
             params: BTreeMap::new(),
             region: None,
+            live: false,
             from: String::new(),
             to: String::new(),
             slots: Mutex::default(),
@@ -187,13 +203,14 @@ impl Instance {
     }
 
     /// An instance of a region body. `raw` is the region node's plan path, `shown` its display path,
-    /// `tag` the bracketed part (`[2]`) or empty for an `If` branch.
+    /// `tag` the bracketed part (`[2]`) or empty for an `If` branch, `live` whether the region reads something live.
     pub fn child(
         &self,
         body: Arc<BodyData>,
         params: BTreeMap<PortName, Value>,
         key: Option<CacheKey>,
         index: u64,
+        live: bool,
         raw: &str,
         shown: &str,
         tag: &str,
@@ -203,6 +220,7 @@ impl Instance {
             body,
             params,
             region: Some((key, index)),
+            live,
             from: format!("{raw}/"),
             to: format!("{shown}{tag}/"),
             slots: Mutex::default(),
@@ -265,6 +283,29 @@ impl Instance {
             Some((Some(region), index)) => n.key.map(|k| element_key(&region, index, &k)),
             Some((None, _)) => None,
         }
+    }
+
+    /// The key the result of node `i` may be taken from and kept under: none for what comes from a live node once one was
+    /// steered, because the key says what the values at the start give.
+    pub fn cache_key(&self, i: usize) -> Option<CacheKey> {
+        let steered = self.is_live(i) && self.job.state.live.steered();
+        self.key_of(&self.body.nodes[i]).filter(|_| !steered)
+    }
+
+    pub fn is_live(&self, i: usize) -> bool {
+        self.live || self.body.live[i]
+    }
+
+    /// Waits for the live nodes that node `i` reads, so that `cache_key` knows whether they were steered.
+    pub async fn live_inputs(self: &Arc<Self>, i: usize) -> Result<(), Fail> {
+        for pi in self.body.nodes[i].inputs.values() {
+            if let PlanInput::Link { node, .. } = pi
+                && self.body.live[*node]
+            {
+                self.node(*node).await?;
+            }
+        }
+        Ok(())
     }
 
     pub fn node(self: &Arc<Self>, i: usize) -> NodeFut {
