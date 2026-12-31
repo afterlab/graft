@@ -19,6 +19,7 @@ use super::{Hint, RunWidget, pill};
 use crate::bridge::EngineBridge;
 use crate::canvas::{CanvasOptions, RunBlock, RunDock};
 use crate::layout_store::LayoutStore;
+use crate::panels::PanelKind;
 use crate::shell::Shell;
 
 struct Dir(PathBuf);
@@ -434,6 +435,27 @@ fn the_first_run_does_not_move_the_widget(cx: &mut TestAppContext) {
     b.wait(Duration::from_secs(1));
     assert!(matches!(b.phase(), Phase::Live(_)));
     assert_eq!(b.bounds("run-widget-run"), place);
+    let queue = |s: &Shell, cx: &gpui_kit::App| s.panel_region_open(PanelKind::Queue, cx);
+    assert!(!b.shell.read_with(b.cx, queue));
+}
+
+/// Neither does a Run that cannot start, which the log has as an error.
+#[gpui_kit::test]
+fn a_refused_run_does_not_move_the_widget(cx: &mut TestAppContext) {
+    let mut b = bench("refused", cx);
+    let place = b.bounds("run-widget-run");
+    let said = |b: &mut Bench, source: &str| {
+        b.tell(RunEvent::Log {
+            level: "error".into(),
+            source: source.into(),
+            message: "Not run: Text needs a value".into(),
+        });
+        b.wait(Duration::from_secs(1));
+        (b.shell).read_with(b.cx, |s, cx| s.panel_region_open(PanelKind::Log, cx))
+    };
+    assert!(!said(&mut b, "run"));
+    assert_eq!(b.bounds("run-widget-run"), place);
+    assert!(said(&mut b, "plugins"), "another error opens the Log");
 }
 
 /// What keeps the workflow from running stays when only the number of runs is changed.
