@@ -5,6 +5,36 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Double click opens a result in its own app:** on a thumbnail or the large view in Outputs, on the result a node shows and on a result in the
+  Queue, for every kind of file (a material opens its folder). O does the same. When no app opens the file, or it is gone, Graft says so.
+- **Outputs lists everything:** the thumbnails and their search now cover every file of your outputs folders instead of the newest 400. Only
+  the rows on screen are drawn, and thumbnails are kept in the cache folder, so a list of thousands opens and scrolls at once.
+- **"New output":** a run that finishes no longer takes away what you are doing. While you zoom, compare, paint a mask, read the settings, play
+  something or look at an older output, a button offers the new one.
+- **Mask painter:** undo and redo, and a mask that is not saved stays with its picture when you select another one.
+- **Deleted outputs go to the system's trash** with the files saved beside them, with Undo in the message (Ctrl+Z).
+- Keys in Outputs: up and down by a row, Home, End, Page Up and Page Down, Space to play, Enter and Esc for the question whether to delete, Esc out
+  of a comparison. The Tab key reaches the thumbnails and the buttons under the view.
+- Dragging a clip, sound, text, SVG drawing, splat or material from Outputs onto the canvas adds the node that loads it.
+- Outputs shows the time, the models and the prompt of the selected result.
+
+### Changed
+
+- JPEG, WebP, GIF, BMP and TIFF outputs can be zoomed, compared and masked like PNG.
+- Comparing in Outputs has one menu with the modes the two outputs can show, zoom buttons in every picture mode, and pictures of the same
+  shape are compared at one size, also in the Compare node.
+- Thumbnails show the whole picture, and long names are cut in the middle.
+- Double click on a 3D model, splat, material or SVG drawing no longer resets the view; F and the button do.
+
+### Fixed
+
+- The right-click menu of a thumbnail, and other menus opened with the right button, take the arrow keys, Enter and Esc.
+- The question whether to delete an output no longer stays when another output is selected.
+- The numbers under sounds, 3D models, materials and drawings can be read in full in a narrow panel (point at them).
+- "Open Files…" says when the system's file dialog does not open.
+
 ## [0.1.4] - 2026-12-26
 
 ### Added
