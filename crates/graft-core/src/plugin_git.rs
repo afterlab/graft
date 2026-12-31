@@ -213,6 +213,10 @@ pub struct ExportOptions {
     /// so it opens and installs without a network.
     #[serde(default)]
     pub vendor_plugins: bool,
+    /// Whether the files of the assets the workflow names go along, with their descriptions. `None`: a workflow with
+    /// assets is refused, so that nobody gives away a file or leaves one out without knowing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assets: Option<bool>,
 }
 
 /// One store entry nothing uses.

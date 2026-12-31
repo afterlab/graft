@@ -392,6 +392,7 @@ fn plan(node: &str, env: &str, device: Device, model_bytes: u64) -> Plan {
         seeds_given: false,
         diagnostics: Default::default(),
         folded: Vec::new(),
+        assets: Default::default(),
     }
 }
 

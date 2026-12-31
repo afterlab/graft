@@ -55,6 +55,105 @@
         "archs"
       ]
     },
+    "AssetBinding": {
+      "description": "One name in the `assets` table of a workflow: which asset and version it means, by identity and content and not\nby name. `called`, `description`, `loras` and the files' `path` are there only when the workflow brings the asset along.",
+      "type": "object",
+      "properties": {
+        "called": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoundFile"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/AssetKind"
+        },
+        "loras": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetLora"
+          }
+        },
+        "version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "kind",
+        "files"
+      ]
+    },
+    "AssetKind": {
+      "description": "What an asset is, a word for finding it and for what a prompt calls it by default.",
+      "type": "string",
+      "enum": [
+        "character",
+        "place",
+        "object",
+        "style",
+        "picture",
+        "video",
+        "sound",
+        "text",
+        "other"
+      ]
+    },
+    "AssetLora": {
+      "description": "A LoRA the asset points to. The file stays in the Model library and is never copied or exported.",
+      "type": "object",
+      "properties": {
+        "family": {
+          "description": "The architecture it was trained for (`qwen_image`); it applies to models of that family only.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "source": {
+          "description": "The page it came from, for someone who does not have it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "strength": {
+          "type": "number",
+          "format": "double",
+          "default": 1.0
+        },
+        "words": {
+          "description": "Its trigger words.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sha256",
+        "name",
+        "family"
+      ]
+    },
     "Bank": {
       "description": "A wildcard bank carried by the document.",
       "anyOf": [
@@ -100,6 +199,31 @@
             "name"
           ]
         }
+      ]
+    },
+    "BoundFile": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/FileKind"
+        },
+        "label": {
+          "type": "string"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "kind",
+        "sha256"
       ]
     },
     "CoalesceKey": {
@@ -640,7 +764,7 @@
           ]
         },
         {
-          "description": "Locks or unlocks each node. A locked node refuses `move_nodes`, `remove_nodes`,\n`dissolve_nodes` and position changes through `set_node_layout` (`node.locked`).",
+          "description": "Locks or unlocks each node. A locked node cannot be moved, removed or dissolved (`node.locked`).",
           "type": "object",
           "properties": {
             "ids": {
@@ -668,7 +792,7 @@
           ]
         },
         {
-          "description": "\"Dissolve\": removes the nodes and feeds each consumer of their outputs from the producer of\nthe node's first linked input that fits it (the bypass rule). One undo step; the change set\nlists the new links in `links_added`.",
+          "description": "Removes the nodes and feeds each consumer of their outputs from the node's first linked input that\nfits it (the bypass rule); `links_added` lists the new links.",
           "type": "object",
           "properties": {
             "ids": {
@@ -1320,6 +1444,61 @@
           ]
         },
         {
+          "description": "\"@name\" means this version of an asset. Writing a new name does it by itself.",
+          "type": "object",
+          "properties": {
+            "asset": {
+              "description": "The engine fills it in.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AssetBinding"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "bind_asset"
+            },
+            "version": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "id",
+            "version"
+          ]
+        },
+        {
+          "description": "\"@name\" is plain text again.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "unbind_asset"
+            }
+          },
+          "required": [
+            "op",
+            "name"
+          ]
+        },
+        {
           "description": "The inverse of structural edits: puts the named scopes (and the interface) back exactly as\nthey were. Valid anywhere, but meant for undo.",
           "type": "object",
           "properties": {
@@ -1352,10 +1531,28 @@
         }
       ]
     },
+    "FileKind": {
+      "description": "What a file is by its content (its ending does not count).",
+      "type": "string",
+      "enum": [
+        "picture",
+        "video",
+        "sound",
+        "text",
+        "other"
+      ]
+    },
     "Fragment": {
       "description": "Copy/paste payload. JSON on the clipboard; `Paste` remaps ids that collide.",
       "type": "object",
       "properties": {
+        "assets": {
+          "description": "The assets the copied texts and Asset nodes name (`GraphDoc::assets`).",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/AssetBinding"
+          }
+        },
         "format": {
           "type": "string"
         },

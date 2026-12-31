@@ -394,8 +394,13 @@ async fn gate_closed(gate: Option<&mut watch::Receiver<bool>>) -> bool {
 /// `minor`: the client's protocol minor; an event it cannot read would end its connection.
 async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<ServerMsg>, minor: u16) {
     while let Ok(event) = events.recv().await {
-        use graft_core::EngineEvent::{OutputsMarked, Storage};
-        if minor < STORAGE_SINCE && matches!(event, Storage { .. } | OutputsMarked { .. }) {
+        use graft_core::EngineEvent::{AssetsChanged, OutputsMarked, Storage};
+        let since = match event {
+            AssetsChanged { .. } => ASSETS_SINCE,
+            Storage { .. } | OutputsMarked { .. } => STORAGE_SINCE,
+            _ => 0,
+        };
+        if minor < since {
             continue;
         }
         if out.send(ServerMsg::Event { event }).await.is_err() {
@@ -448,6 +453,9 @@ mod tests {
                 removed: Vec::new(),
             };
             events.try_send(storage).unwrap();
+            events
+                .try_send(EngineEvent::AssetsChanged { ids: Vec::new() })
+                .unwrap();
             let (paths, mark) = (Vec::new(), None);
             events
                 .try_send(EngineEvent::OutputsMarked { paths, mark })
@@ -461,6 +469,6 @@ mod tests {
             }
             count
         };
-        assert_eq!((told(1).await, told(STORAGE_SINCE).await), (1, 3));
+        assert_eq!((told(1).await, told(STORAGE_SINCE).await), (1, 4));
     }
 }

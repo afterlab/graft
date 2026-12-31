@@ -450,7 +450,8 @@
         "layout box",
         "place object",
         "region prompt"
-      ]
+      ],
+      "names_in": []
     },
     {
       "id": "Flux3PromptUpsample",
@@ -2204,6 +2205,6 @@
       "pick": true
     }
   ],
-  "manifest_hash": "e12f5213fbee0620176995a2c81fd2a1b731a197927b228bf367ac2c1cc1c053",
-  "code_hash": "e36b1f97dec547185d50f4960eff56bd24838e55fd9f12e502e0d9625d5a6478"
+  "manifest_hash": "388baf572640264e6cef52a25329a981d2f9daa40e7a99c11b82fbcd9cfd38a7",
+  "code_hash": "e991a7b3c13a2fac59a10a3a5398df90bbba1e3d526d17265a73b157bde15056"
 }

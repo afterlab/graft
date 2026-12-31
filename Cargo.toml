@@ -20,6 +20,7 @@ graft-graph = { path = "crates/graft-graph" }
 graft-compile = { path = "crates/graft-compile" }
 graft-std = { path = "crates/graft-std" }
 graft-mesh = { path = "crates/graft-mesh" }
+graft-assets = { path = "crates/graft-assets" }
 graft-registry = { path = "crates/graft-registry" }
 graft-protocol = { path = "crates/graft-protocol" }
 graft-workers = { path = "crates/graft-workers" }
@@ -76,6 +77,7 @@ tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "pr
 toml = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-normalization = "0.1"
 uuid = { version = "1", features = ["v7", "serde"] }
 # Installer and updates (Velopack); the version matches the `vpk` tool the release workflow packs with.
 velopack = "=1.2.161"

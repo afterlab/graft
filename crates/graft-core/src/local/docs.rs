@@ -236,6 +236,7 @@ impl LocalEngine {
         );
         let doc_dir = target.parent().map(PathBuf::from).unwrap_or_default();
         let (changes, missing) = self.collect_inputs(&graph, &doc_dir, old_dir.as_deref())?;
+        self.take_assets_along(&graph, &doc_dir, old_dir.as_deref())?;
         for site in &missing {
             tracing::warn!(
                 "saving {}: input {} ({}) is missing",
@@ -260,6 +261,7 @@ impl LocalEngine {
         // The plugins it uses are recorded as installed now (source, version, commit).
         let mut snapshot = (*entry.session.snapshot()).clone();
         self.stamp_requires(&mut snapshot);
+        snapshot.drop_unused_assets();
         write_atomic(&target, snapshot.to_json_pretty().as_bytes())
             .map_err(|e| io_err(target.display(), e))?;
         entry.session.mark_saved(target.clone());
@@ -388,6 +390,7 @@ impl LocalEngine {
             .get_mut(doc)
             .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
         let before = entry.session.revision();
+        let tx = self.bind_assets(&entry.session, tx);
         let applied = entry
             .session
             .apply(tx, origin.clone(), base)

@@ -137,6 +137,7 @@ pub(crate) fn plan(nodes: Vec<PlanNode>) -> Plan {
         seeds: BTreeMap::new(),
         diagnostics: Default::default(),
         folded: Vec::new(),
+        assets: Default::default(),
     }
 }
 

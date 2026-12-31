@@ -1232,6 +1232,16 @@
             "$ref": "#/$defs/Migration"
           }
         },
+        "names_in": {
+          "description": "The text inputs in which \"@name\" means an asset. Absent: every String input with the prompt field. PROVISIONAL\nin 0.1.5.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
         "output_node": {
           "description": "A default compile target (save, preview).",
           "type": "boolean",
@@ -1261,6 +1271,17 @@
           "type": "boolean",
           "default": false
         },
+        "references": {
+          "description": "How the node takes reference files, so that a name of an asset in its prompt (\"@mira\") brings them along.\nPROVISIONAL in 0.1.5. A declaration this Graft cannot read counts as none: the node then reads words only.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReferenceSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "require_any": {
           "description": "Groups of inputs of which at least one must be set (a constant or a link), for inputs that\nare individually optional (`RandomChoice`: `bank` or `bank_file`). An unmet group is\n`input.required` naming every port of the group.",
           "type": "array",
@@ -1278,6 +1299,13 @@
             "device": "any",
             "models": [],
             "vram_hint_mb": null
+          }
+        },
+        "text_through": {
+          "description": "Text inputs handed on unchanged, and the output each comes out of (Prompt LoRAs: `text` to `text`): a name in\nsuch a text works at the encoder the text ends in. PROVISIONAL in 0.1.5.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
           }
         },
         "title": {
@@ -1637,6 +1665,246 @@
             "subgraph"
           ]
         }
+      ]
+    },
+    "ReferenceShape": {
+      "oneOf": [
+        {
+          "description": "It reads words only (`instead` may name the node that takes references).",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "Free sockets on the node itself, or on the node its conditioning runs into.",
+          "type": "string",
+          "const": "slots"
+        },
+        {
+          "description": "One socket that a chain of small nodes ends in, one node for each file.",
+          "type": "string",
+          "const": "list"
+        },
+        {
+          "description": "The small node of a `list`.",
+          "type": "string",
+          "const": "link"
+        },
+        {
+          "description": "Nodes between the encoder and what reads its conditioning, one for each file.",
+          "type": "string",
+          "const": "after"
+        },
+        {
+          "description": "The text is spoken: a name is said as a word.",
+          "type": "string",
+          "const": "spoken"
+        }
+      ]
+    },
+    "ReferenceSize": {
+      "description": "The node that sizes a picture before it becomes a reference.",
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "string"
+        },
+        "node": {
+          "description": "Of the same plugin, or `<plugin>/<id>`.",
+          "type": "string"
+        },
+        "output": {
+          "type": "string"
+        },
+        "set": {
+          "description": "Its settings with one reference, and those that differ with several.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "set_several": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "node",
+        "input",
+        "output"
+      ]
+    },
+    "ReferenceSpec": {
+      "description": "How a node takes reference files ([`NodeSpec::references`]). Which fields count depends on the shape.",
+      "type": "object",
+      "properties": {
+        "all": {
+          "description": "The most files of all kinds together.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "asset": {
+          "description": "`link`: the socket for a whole asset (`Opaque<graft.asset>`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "input": {
+          "description": "`list`: the socket the chain ends in. `link`: the socket the chain comes in at.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "instead": {
+          "description": "`none`: the node to use for references instead, `<plugin>/<id>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "latent": {
+          "description": "`after`: the small node takes the picture encoded, here.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "most": {
+          "description": "The most files of a kind; a kind with sockets and no number here takes as many as there are sockets.",
+          "type": "object",
+          "properties": {
+            "other": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "picture": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "sound": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "text": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "video": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "node": {
+          "description": "`list` and `after`: the small node, of the same plugin, or `<plugin>/<id>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pairs": {
+          "description": "The encoder of the negative prompt, of the same type and without references of its own, gets the same ones.",
+          "type": "boolean"
+        },
+        "picture": {
+          "description": "Sockets for a picture each, in their order (a list input takes any number). For `link` and `after`: the one socket.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "shape": {
+          "$ref": "#/$defs/ReferenceShape"
+        },
+        "size": {
+          "description": "`after`: a node that sizes the picture first.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReferenceSize"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sound": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sound_needs_picture": {
+          "description": "A sound needs a picture or a video beside it.",
+          "type": "boolean"
+        },
+        "subject": {
+          "description": "What the prompt calls an asset with several files (`<Subject {n}>`), after a sentence that says which they are.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "description": "`after`: the small node wants the latent the sampler starts from, here.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "vae": {
+          "description": "`after`: the small node encodes the picture itself, with this VAE.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "video": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "video_sound": {
+          "description": "A video's own sound is a reference too and takes the number of a sound before the next one. For `link`: the\nswitch that turns it off.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "words": {
+          "description": "What the prompt calls a file of each kind: `<Picture {n}>`; `{nth}` is \"first\", \"second\". A kind without words\nis described instead.",
+          "type": "object",
+          "properties": {
+            "other": {
+              "type": "string"
+            },
+            "picture": {
+              "type": "string"
+            },
+            "sound": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "video": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "shape"
       ]
     },
     "ResourceSpec": {

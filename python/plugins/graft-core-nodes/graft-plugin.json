@@ -3311,6 +3311,9 @@
         "qwen3-vl",
         "vision language"
       ],
+      "names_in": [
+        "prompt"
+      ],
       "category_labels": {
         "text": "Text and Prompts",
         "text/llm": "Language Model"
@@ -5348,6 +5351,7 @@
         "json prompt",
         "structured prompt"
       ],
+      "names_in": [],
       "category_labels": {
         "text": "Text and Prompts"
       }
@@ -7089,6 +7093,9 @@
         "rewrite prompt",
         "text generation",
         "upsampler"
+      ],
+      "names_in": [
+        "prompt"
       ],
       "category_labels": {
         "text": "Text and Prompts",
@@ -12855,6 +12862,83 @@
       }
     },
     {
+      "id": "MiniMaxH3AssetReference",
+      "version": "1.0",
+      "title": "MiniMax H3 references of an asset",
+      "category": "conditioning/video",
+      "description": "Add a whole asset to a MiniMax H3 Ref2VA list: wire the Asset output of an Asset node, and every picture, video and sound of it becomes a reference, in its order. In the prompt, @name calls them by their numbers. Before a run Graft puts one MiniMax H3 reference node for each file in its place. At most 9 pictures, 3 videos, 3 audio clips and 12 references in all.",
+      "inputs": [
+        {
+          "name": "references",
+          "ty": "Opaque<graft.core.h3_references>",
+          "description": "References to add to (none: a new list).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "asset",
+          "ty": "Opaque<graft.asset>",
+          "description": "The Asset output of an Asset node.",
+          "constraints": {}
+        },
+        {
+          "name": "video_sound",
+          "ty": "Bool",
+          "description": "Condition on the sound of its videos too.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "references",
+          "ty": "Opaque<graft.core.h3_references>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3.nodes:minimax_h3_asset_reference",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "asset",
+        "character",
+        "element",
+        "h3",
+        "identity",
+        "minimax",
+        "ref2va",
+        "subject reference",
+        "voice reference"
+      ],
+      "references": {
+        "shape": "link",
+        "input": "references",
+        "asset": "asset",
+        "node": "MiniMaxH3Reference"
+      },
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
       "id": "MiniMaxH3ImageCanvas",
       "version": "1.0",
       "title": "Canvas (MiniMax H3-Image)",
@@ -13032,6 +13116,26 @@
         "subject reference",
         "voice reference"
       ],
+      "references": {
+        "shape": "link",
+        "input": "references",
+        "picture": [
+          "image"
+        ],
+        "video": [
+          "video"
+        ],
+        "sound": [
+          "audio"
+        ],
+        "video_sound": "video_sound",
+        "most": {
+          "picture": 9,
+          "video": 3,
+          "sound": 3
+        },
+        "all": 12
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -13986,6 +14090,9 @@
         "LoraTagLoader",
         "prompt lora"
       ],
+      "text_through": {
+        "text": "text"
+      },
       "category_labels": {
         "loaders": "Loaders",
         "loaders/lora": "LoRA"
@@ -17890,6 +17997,10 @@
         "t2va",
         "video prompt"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeMiniMaxH3References"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18280,6 +18391,24 @@
         "subject to video",
         "voice clone video"
       ],
+      "references": {
+        "shape": "list",
+        "node": "MiniMaxH3Reference",
+        "input": "references",
+        "words": {
+          "picture": "<Picture {n}>",
+          "video": "<Video {n}>",
+          "sound": "<Audio {n}>"
+        },
+        "most": {
+          "picture": 9,
+          "video": 3,
+          "sound": 3
+        },
+        "all": 12,
+        "subject": "<Subject {n}>",
+        "sound_needs_picture": true
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18820,6 +18949,18 @@
         "reference image",
         "TextEncodeQwenImageEditPlus"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "image_1",
+          "image_2",
+          "image_3"
+        ],
+        "words": {
+          "picture": "Picture {n}"
+        },
+        "pairs": true
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -33041,6 +33182,6 @@
       "template": "dust-text-to-3d"
     }
   ],
-  "manifest_hash": "7721c355fe4536c58e9cc74358ea5c9bc35ce116eb7e2ad5cb943f7a35674a7f",
-  "code_hash": "1f22d505c9e7160bc412120f90f9d837755330c8ff2f8734e98acfadadde7c3b"
+  "manifest_hash": "4b6965c261136d7f3f3625842e4c25a95112da5cb5cc031351eaefc3e3f6ee62",
+  "code_hash": "d426b073d460825388a7e1827d18758fdb9d7b955771f6d1af2853df313cd235"
 }

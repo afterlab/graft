@@ -302,6 +302,7 @@ fn initial_manifest(inner: &Inner, plan: &Plan, job: &JobId) -> RunManifest {
             );
         }
     }
+    let (assets, prompts) = asset_records(&plan.assets);
     RunManifest {
         format: MANIFEST_FORMAT.into(),
         version: MANIFEST_VERSION,
@@ -312,6 +313,8 @@ fn initial_manifest(inner: &Inner, plan: &Plan, job: &JobId) -> RunManifest {
         seeds: plan.seeds.iter().map(|(k, v)| (k.0.clone(), *v)).collect(),
         models,
         plugins: plugins.into_values().collect(),
+        assets,
+        prompts,
         workers: Vec::new(),
         outputs: Vec::new(),
         timings: Timings::default(),
@@ -346,6 +349,8 @@ async fn run_job(
         outputs_dir: bits.outputs_dir.unwrap_or_else(|| inner.outputs_dir()),
         doc: bits.doc,
         graph_json: serde_json::to_string(&plan.resolved).unwrap_or_default(),
+        names: graft_graph::assets::known(&plan.resolved.assets),
+        said: Mutex::default(),
         manifest: Mutex::new(manifest),
         outputs: Mutex::default(),
         started: Instant::now(),

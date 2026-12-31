@@ -100,6 +100,7 @@ def _common(extra: list[In]) -> list[In]:
         In("prompt", "String", default="", multiline=True, widget=g.w.prompt()),
         In("images", "Image", optional=True, description="Pictures shown to the model before the prompt (a VL model file)."),
     ]),
+    names_in=["prompt"],
     outputs=[Out("text", "String")],
     device="gpu", models=["llm"],
 )
@@ -128,6 +129,7 @@ def llm_generate(ctx: g.Context, *, llm: g.ModelHandle, system: str = "", prompt
         In("prompt", "String", default="Describe this image.", multiline=True, widget=g.w.prompt()),
         In("system", "String", default="", multiline=True, widget=g.w.prompt(), advanced=True, description="System turn; empty uses the preset's."),
     ]),
+    names_in=["prompt"],
     outputs=[Out("texts", "List<String>", label="Descriptions"), Out("text", "String", label="First description")],
     device="gpu", models=["llm"],
 )

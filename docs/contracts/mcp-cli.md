@@ -15,7 +15,9 @@ Code: `crates/graft-ipc`, `crates/graft-mcp`, `crates/graft` (binary).
 - **Token.** The server writes a random 32-byte token to `<data>/run/engine.token` (user-only
   permissions); clients send it in `hello`. Wrong token → connection closed.
 - **Framing** = the worker protocol framing (u32 LE length + named msgpack). Protocol `"graft-ipc"`
-  version `(1, 2)` (1.1: `cancel`; 1.2: `storage`, `clear_storage`, `queue` and the event `storage`, which an older client is not sent).
+  version `(1, 2)`. A minor adds calls and events: 1.1 `cancel`; 1.2 `storage`, `clear_storage`, `queue`, `asset_call`, `asset_report`
+  and the events `storage` and `assets_changed`. Neither side sends the other what its minor cannot read; a client says instead that
+  the running Graft is older.
 - **Messages.** Client: `hello {protocol, version, token, client}`, `request {id, call: ApiCall}` (one
   variant per `EngineApi` method), `subscribe`, `handover`. Server: `welcome {version, headless}`,
   `response {id, result}`, `event {EngineEvent}`, `handover {reconnect_after_ms}`. `IpcEngine` implements

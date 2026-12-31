@@ -37,6 +37,7 @@ impl LocalEngine {
 
     /// New limits, which hold at once (`[storage]` and `[cache] disk_gb` of the config file are for the next start).
     pub async fn set_storage_limits(&self, limits: StorageLimits) -> StorageState {
+        self.asset_library().set_keep_free(limits.keep_free);
         self.runtime.set_storage_limits(limits).await
     }
 

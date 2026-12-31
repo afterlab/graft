@@ -22,6 +22,7 @@ pub(super) const LABELS: &[(&str, &str)] = &[
     ("utils/path", "Paths"),
     ("utils/flow", "Flow"),
     ("utils/memory", "Memory"),
+    ("utils/assets", "Assets"),
     ("publish", "Publish and Web"),
     ("3d", "3D"),
     ("3d/mesh", "Mesh"),
@@ -29,6 +30,18 @@ pub(super) const LABELS: &[(&str, &str)] = &[
 
 /// Search keywords: synonyms and the names other tools use for the node.
 const KEYWORDS: &[(&str, &[&str])] = &[
+    (
+        "Asset",
+        &[
+            "character",
+            "element",
+            "reference image",
+            "image asset",
+            "library",
+            "@name",
+            "voice",
+        ],
+    ),
     ("Int", &["PrimitiveInt", "integer", "number"]),
     ("Float", &["PrimitiveFloat", "decimal", "number"]),
     (

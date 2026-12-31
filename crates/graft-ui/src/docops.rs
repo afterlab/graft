@@ -249,6 +249,7 @@ impl Shell {
                         target.clone(),
                         graft_core::ExportOptions {
                             vendor_plugins: vendor,
+                            ..Default::default()
                         },
                     )
                     .await;

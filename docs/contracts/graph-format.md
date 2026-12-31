@@ -117,6 +117,14 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   `{"<name>": {"entries": ["…", "…"]}}` (embedded) or `{"<name>": {"sha256": "…", "name": "poses.txt",
   "sources": [...]}}` (a reference resolved like a `ModelRef`). `__name__` looks here first, then in the
   wildcard folders (`wildcard_dirs`, then `<data>/wildcards`). Saving a recipe for sharing embeds the banks it uses.
+- **`assets`** (optional, since 0.1.5, provisional): what "@name" means in this workflow's texts and Asset nodes:
+  `{"mira": {"id": "as_…", "version": 3, "kind": "character", "files": [{"label": "face", "kind": "picture", "sha256": "…"}]}}`. The text itself stays
+  as written. **Only a name in this table is an asset**: any other "@word" is text, whatever the library of the computer holds, so a workflow saved before
+  0.1.5 means what it meant. A name gets in by the edit that writes it: the engine compares the texts before and after, and a new "@word"
+  the library knows is bound in the same undo step (the app, `edit_graph`, a paste; for one run `--set` and `--input`); the same word in a text
+  that stood there before is then marked as text (`\@mira`). `bind_asset {name, id, version}` takes another version, `unbind_asset {name}` makes
+  it text. One workflow holds one version of an asset. A name nothing uses leaves the table on save. `called`, `description`, `loras` and the
+  files' `path` are there only when the workflow brings the asset along (bundles, below). Graft 0.1.4 keeps the table and reads "@mira" as text.
 - **`layout`** is per scope (`"root"` or a subgraph id) and is ignored by validation, compile, cache
   keys and graph identity. Coordinates are graph units (logical pixels at zoom 1 with the default rem
   size). Reroutes are layout only: a link is identified by its destination port and `routes` lists the
@@ -164,6 +172,10 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   Plugin Sources) the bundle also carries `plugins/<host>/<path>@<commit>/…`, the repository files of
   every pinned git plugin; opening it puts each tree whose content hash matches the pin into the plugin
   store, so installing it needs no network.
+  **Assets** (`ExportOptions.assets`): `true` puts the files of the named versions into `inputs/<hash>/<asset>-<label>.<ending>` and their `path`,
+  `called`, `description` and LoRAs (name, hash and source, never the file) into the table, and the workflow runs from those copies on a computer that has
+  none of them. `false` leaves name, id, version, type, labels and hashes. Without either a workflow with assets is not exported, and the
+  message names both. Saving such a workflow in another folder takes its copies along.
   Export refuses a document with a missing input (`file.missing`); a zip is written under a
   temporary name and renamed. Opening a bundle (`import_workflow`, or `open_document` on a `.zip`)
   unpacks a zip into a new folder next to it (or a chosen one) and opens it; a folder bundle opens in

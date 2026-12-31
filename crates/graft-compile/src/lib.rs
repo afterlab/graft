@@ -2,10 +2,11 @@
 //! own module: resolve and override (`prepare`, `inline`) → inline subgraphs and resolve named wires
 //! (Set/Get become direct links, `inline`) → modes
 //! (`modes`) → type and capability check (`check`) → seeds and `auto` constants (`seeds`) → constant
-//! folding (`fold`) → pruning (`prune`) → exact output sizes (`sizes`) → implicit-map lifting (`maps`) →
+//! folding (`fold`) → pruning (`prune`) → names of assets (`assets`; its nodes are put in before the type check) → exact output sizes (`sizes`) → implicit-map lifting (`maps`) →
 //! plan assembly with cache keys and placement (`assemble`, `hash`, `place`). Flow bodies run the same steps (`pipeline`).
 
 mod assemble;
+mod assets;
 mod check;
 mod diags;
 mod files;
@@ -28,7 +29,8 @@ mod seed_state;
 mod seeds;
 mod sizes;
 
-pub use files::InputDir;
+pub use assets::{AssetSource, NoAssets};
+pub use files::{InputDir, KnownHashes};
 pub use hash::element_key;
 pub use key::*;
 pub use plan::*;
@@ -134,6 +136,9 @@ pub(crate) struct Ctx<'a> {
     pub specs: &'a dyn SpecSource,
     pub opts: &'a CompileOptions<'a>,
     models: RefCell<HashMap<ModelRef, Option<ResolvedModel>>>,
+    pub assets: &'a dyn AssetSource,
+    /// The assets of the document's table that were looked up.
+    pub found: RefCell<BTreeMap<String, Arc<assets::Found>>>,
 }
 
 /// The resolver as the graph crate reads models.
@@ -174,6 +179,7 @@ pub(crate) struct State {
     pub diags: diags::Diags,
     pub seeds: BTreeMap<NodePath, u64>,
     pub edits: Vec<Edit>,
+    pub assets: graft_graph::AssetReport,
 }
 
 /// Compiles a document into a plan. Errors come back as diagnostics (the warnings with them); a plan
@@ -183,6 +189,17 @@ pub fn compile(
     specs: &dyn SpecSource,
     opts: &CompileOptions<'_>,
 ) -> Result<Plan, Diagnostics> {
+    compile_with(doc, specs, opts, &NoAssets).0
+}
+
+/// [`compile`] with a library of assets. The report says what each name of the workflow's table became, also when there is
+/// no plan.
+pub fn compile_with(
+    doc: &GraphDoc,
+    specs: &dyn SpecSource,
+    opts: &CompileOptions<'_>,
+    assets: &dyn AssetSource,
+) -> (Result<Plan, Diagnostics>, graft_graph::AssetReport) {
     let mut st = State::default();
     let mut work = doc.clone();
     prepare::prepare(&mut work, specs, opts, &mut st.diags);
@@ -191,6 +208,8 @@ pub fn compile(
         specs,
         opts,
         models: RefCell::default(),
+        assets,
+        found: RefCell::default(),
     };
     let flat = inline::root(&cx);
     let tgts = prune::root_targets(&flat, &opts.targets, &mut st.diags);
@@ -198,7 +217,7 @@ pub fn compile(
     if st.diags.has_errors() {
         let mut errors = st.diags.take();
         errors.label_ports(doc, specs);
-        return Err(errors);
+        return (Err(errors), st.assets);
     }
     let resolved = resolved::apply((*cx.doc).clone(), &st.edits, &mut st.diags);
     let Body {
@@ -208,7 +227,7 @@ pub fn compile(
     } = built.body;
     let mut diagnostics = st.diags.take();
     diagnostics.label_ports(doc, specs);
-    Ok(Plan {
+    let plan = Plan {
         graph_id: doc.id.clone(),
         nodes,
         regions,
@@ -218,5 +237,7 @@ pub fn compile(
         seeds_given: !cx.opts.seeds.given().is_empty(),
         diagnostics,
         folded: built.folded,
-    })
+        assets: st.assets.clone(),
+    };
+    (Ok(plan), st.assets)
 }
