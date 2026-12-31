@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000512",
   "meta": {
     "title": "The stunt, taken apart",
-    "description": "Shot in a garage above old mattresses, flown over a canyon: BiRefNet cuts the driver out, the matte carries them onto another background. Load your own picture and place.",
+    "description": "Shot in a dull store room, set on the edge of a canyon: BiRefNet cuts the driver out and leaves a hole in the room. Load your own picture and place.",
     "tags": [
       "storm-thieves",
       "birefnet",
@@ -53,23 +53,9 @@
         }
       }
     },
-    "n_mask": {
-      "type": "graft.core@1.0/ImageComposite",
-      "inputs": {
-        "destination": {
-          "from": "n_black:image"
-        },
-        "source": {
-          "from": "n_white:image"
-        },
-        "mask": {
-          "from": "n_cut:mask"
-        }
-      }
-    },
     "n_save": {
       "type": "graft.core@1.0/SaveImage",
-      "title": "Save the three steps",
+      "title": "Save both side by side",
       "inputs": {
         "images": {
           "from": "n_join:image"
@@ -79,35 +65,6 @@
         },
         "format": {
           "value": "png"
-        }
-      }
-    },
-    "n_black": {
-      "type": "graft.media@1.0/TextImage",
-      "inputs": {
-        "text": {
-          "value": "."
-        },
-        "width": {
-          "value": 1472
-        },
-        "height": {
-          "value": 800
-        },
-        "background": {
-          "value": "#101114"
-        },
-        "color": {
-          "value": "#101114"
-        },
-        "stroke": {
-          "value": 0
-        },
-        "shadow": {
-          "value": false
-        },
-        "size": {
-          "value": 0.5
         }
       }
     },
@@ -138,7 +95,8 @@
         "size": {
           "value": 0.5
         }
-      }
+      },
+      "title": "The colour of the hole"
     },
     "n_storm": {
       "type": "graft.core@1.0/LoadImage",
@@ -169,16 +127,16 @@
       "type": "graft.core@1.0/ImageCrop",
       "inputs": {
         "image": {
-          "from": "n_final:image"
+          "from": "n_hole:image"
         },
         "x": {
-          "value": 0
+          "value": 252
         },
         "y": {
           "value": 0
         },
         "width": {
-          "value": 680
+          "value": 968
         },
         "height": {
           "value": 800
@@ -189,36 +147,16 @@
       "type": "graft.core@1.0/ImageCrop",
       "inputs": {
         "image": {
-          "from": "n_mask:image"
+          "from": "n_final:image"
         },
         "x": {
-          "value": 684
+          "value": 252
         },
         "y": {
           "value": 0
         },
         "width": {
-          "value": 352
-        },
-        "height": {
-          "value": 800
-        }
-      }
-    },
-    "n_c3": {
-      "type": "graft.core@1.0/ImageCrop",
-      "inputs": {
-        "image": {
-          "from": "n_image:image"
-        },
-        "x": {
-          "value": 1040
-        },
-        "y": {
-          "value": 0
-        },
-        "width": {
-          "value": 432
+          "value": 968
         },
         "height": {
           "value": 800
@@ -233,9 +171,6 @@
         },
         "items.1": {
           "from": "n_c2:image"
-        },
-        "items.2": {
-          "from": "n_c3:image"
         }
       }
     },
@@ -270,6 +205,21 @@
           "value": "png"
         }
       }
+    },
+    "n_hole": {
+      "type": "graft.core@1.0/ImageComposite",
+      "title": "The room without the driver",
+      "inputs": {
+        "destination": {
+          "from": "n_image:image"
+        },
+        "source": {
+          "from": "n_white:image"
+        },
+        "mask": {
+          "from": "n_cut:mask"
+        }
+      }
     }
   },
   "layout": {
@@ -278,67 +228,55 @@
         "n_image": {
           "pos": [
             0,
-            575
-          ]
-        },
-        "n_cut": {
-          "pos": [
-            375,
-            1000
-          ]
-        },
-        "n_mask": {
-          "pos": [
-            750,
             0
-          ]
-        },
-        "n_save": {
-          "pos": [
-            2250,
-            0
-          ]
-        },
-        "n_black": {
-          "pos": [
-            0,
-            0
-          ]
-        },
-        "n_white": {
-          "pos": [
-            375,
-            425
           ]
         },
         "n_storm": {
           "pos": [
             0,
-            950
+            375
+          ]
+        },
+        "n_white": {
+          "pos": [
+            0,
+            750
+          ]
+        },
+        "n_cut": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_hole": {
+          "pos": [
+            750,
+            0
           ]
         },
         "n_final": {
           "pos": [
             750,
-            375
+            425
           ]
         },
         "n_c1": {
           "pos": [
             1125,
-            425
+            0
           ]
         },
         "n_c2": {
           "pos": [
             1125,
-            0
+            425
           ]
         },
-        "n_c3": {
+        "n_save2": {
           "pos": [
-            375,
-            0
+            1125,
+            850
           ]
         },
         "n_list": {
@@ -353,10 +291,10 @@
             0
           ]
         },
-        "n_save2": {
+        "n_save": {
           "pos": [
-            1125,
-            850
+            2250,
+            0
           ]
         }
       }

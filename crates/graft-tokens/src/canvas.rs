@@ -90,13 +90,81 @@ pub const LABEL_NAMES: [&str; 8] = [
     "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink",
 ];
 
-/// Minimap (`Size::MinimapWidth` × `Size::MinimapHeight`, bottom-right of the canvas): backdrop
-/// opacity over `SurfaceSunken`, uncoloured node blocks (`Muted`), frame fills (their label
-/// colour) and the viewport rectangle's fill (`Accent`).
-pub const MINIMAP_OPACITY: f32 = 0.92;
-pub const MINIMAP_NODE_OPACITY: f32 = 0.55;
-pub const MINIMAP_FRAME_OPACITY: f32 = 0.22;
-pub const MINIMAP_VIEW_FILL_OPACITY: f32 = 0.10;
+/// The minimap card (screen px): the map over its bar in one card like the Run widget's (`run_pill` has the bar).
+pub mod minimap {
+    use std::time::Duration;
+
+    /// The card's width and the map's height: at first, the least and the most a drag of its corner gives.
+    pub const SIZE: [f32; 2] = [240.0, 140.0];
+    pub const MIN: [f32; 2] = [200.0, 112.0];
+    pub const MAX: [f32; 2] = [360.0, 240.0];
+    /// How far Shift and an arrow resize it.
+    pub const SIZE_STEP: f32 = 20.0;
+    /// A canvas narrower than this shows the bar alone, and so does one less than `FOLD_HEIGHT` cards high.
+    pub const MIN_CANVAS: f32 = 1000.0;
+    pub const FOLD_HEIGHT: f32 = 2.0;
+    /// The most of the canvas' width a card takes.
+    pub const SHARE: f32 = 0.36;
+
+    /// The bar's buttons, as high as those of the Run row, and the percentage; in a card narrower than `NARROW` they
+    /// are closer.
+    pub const BUTTON: [f32; 2] = [32.0, 36.0];
+    pub const PERCENT: f32 = 56.0;
+    pub const NARROW: f32 = 236.0;
+    pub const BUTTON_NARROW: f32 = 28.0;
+    pub const PERCENT_NARROW: f32 = 46.0;
+    pub const GAP_NARROW: f32 = 1.0;
+    /// The part of the corner that resizes the card, and the lines that show it.
+    pub const GRIP: f32 = 14.0;
+    pub const GRIP_LINE: f32 = 6.0;
+
+    /// Between the content and the map's edge; the largest scale, so that a small workflow stays small.
+    pub const PAD: f32 = 10.0;
+    pub const SCALE_MAX: f32 = 0.12;
+    /// Wires are drawn up to so many nodes; past `SINGLE_NODES` the blocks of one colour are one shape.
+    pub const WIRE_NODES: usize = 200;
+    pub const SINGLE_NODES: usize = 800;
+    /// The least side of a block, its corners when it is wide enough, and the stripe of what the node makes with the
+    /// least size of a block that has one.
+    pub const BLOCK_MIN: f32 = 1.5;
+    pub const BLOCK_RADIUS: f32 = 1.5;
+    pub const STRIPE: f32 = 2.5;
+    pub const STRIPE_FROM: [f32; 2] = [8.0, 7.0];
+    /// The outline of a waiting block; the ring of a running or selected one and its distance from the block.
+    pub const THIN: f32 = 0.75;
+    pub const RING: f32 = 1.5;
+    pub const RING_GAP: f32 = 0.5;
+    /// The mark of a failed node: the disc and the arm of its cross.
+    pub const MARK: f32 = 11.0;
+    pub const MARK_ARM: f32 = 2.0;
+    /// The frame around what the canvas shows: its least size, its line (thicker while it is dragged) and corners.
+    pub const VIEW_MIN: [f32; 2] = [12.0, 9.0];
+    pub const VIEW_LINE: f32 = 1.25;
+    pub const VIEW_LINE_HELD: f32 = 2.0;
+    pub const VIEW_RADIUS: f32 = 2.5;
+    pub const VIEW_ALPHA: f32 = 0.8;
+    /// How much is dimmed outside it: less where the blocks are small.
+    pub const DIM: f32 = 0.36;
+    pub const DIM_MANY: f32 = 0.2;
+
+    /// How much of its colour a block has over the map's fill: at rest, waiting, finished, from the cache, the part of
+    /// a running one that is still to do; frames and their outline; wires.
+    pub const REST: f32 = 0.57;
+    pub const DONE: f32 = 0.66;
+    pub const CACHED: f32 = 0.57;
+    pub const TO_DO: f32 = 0.45;
+    pub const FRAME_FILL: f32 = 0.16;
+    pub const FRAME_LINE: f32 = 0.5;
+    pub const WIRE: f32 = 0.28;
+    /// With high contrast a finished block and one from the cache keep their full colour, and a wire this much.
+    pub const WIRE_CLEAR: f32 = 0.6;
+
+    /// A jump of the view takes this long.
+    pub const JUMP: Duration = Duration::from_millis(140);
+}
+
+/// The least of the content (screen px) that stays in view when the canvas or the minimap is dragged.
+pub const KEEP_IN_VIEW: f32 = 48.0;
 
 pub const FRAME_FILL_OPACITY: f32 = 0.07;
 pub const FRAME_BORDER_OPACITY: f32 = 0.45;
@@ -172,9 +240,6 @@ pub const SEED_DIGITS: usize = 16;
 /// Advance of one Geist Mono glyph (every glyph, digits included) as a share of the font size.
 pub const MONO_ADVANCE: f32 = 0.6;
 
-/// A canvas narrower than this (logical px) collapses the minimap, so it never covers node content.
-pub const MINIMAP_MIN_CANVAS: f32 = 1000.0;
-
 /// Socket shapes, each a share of the socket dot's diameter (`Size::NodeSocketDot`, hovered or not).
 pub mod socket {
     /// A hovered socket, or the one a dragged wire would connect to: a soft halo of its own colour
@@ -206,15 +271,12 @@ pub mod socket {
 /// The floating Run widget (screen px): a card with the node cards' radius and a drop shadow, made of the Run row
 /// (`LENGTH` long, `ROW` high: Run, minus, the typed count, plus, a divider and the more button) and, beyond it, the
 /// deck that says what goes on. On the left and right edges the row is a column (`COLUMN` wide) and the deck stands
-/// beside it. `THICKNESS` is the height of the zoom controls box under the minimap.
+/// beside it.
 pub mod run_pill {
     use std::time::Duration;
 
-    /// The zoom controls beside the minimap: the box's height, the space around its buttons, a button and the
-    /// space between two.
-    pub const THICKNESS: f32 = 44.0;
+    /// The space around the buttons, and between two.
     pub const PAD: f32 = 4.0;
-    pub const STEP: f32 = 32.0;
     pub const GAP: f32 = 2.0;
     /// Distance of the Run widget from the canvas edge.
     pub const INSET: f32 = 12.0;

@@ -8,6 +8,7 @@ use graft_tokens::{self as tk, canvas, zoom};
 
 use super::gesture::Gesture;
 use super::view::CanvasView;
+use super::viewport::Viewport;
 
 /// A zoom on its way: what is left of it, as a logarithm, so that notches add up.
 struct Ease {
@@ -26,7 +27,7 @@ pub struct Travel {
     following: Option<Task<()>>,
     activation: Option<Subscription>,
     /// The view a fit of the selection chose: asked again while it stands, the whole workflow is fitted.
-    pub(super) selection_fit: Option<super::viewport::Viewport>,
+    pub(super) selection_fit: Option<Viewport>,
 }
 
 /// How often a moving view is drawn again.
@@ -42,6 +43,80 @@ impl CanvasView {
                 }
             }));
         }
+    }
+
+    /// Goes to another view, over a moment; at once with reduced motion. Whatever else moves the view ends it.
+    pub(super) fn jump(&mut self, to: Viewport, cx: &mut Context<Self>) {
+        self.travel.ease = None;
+        let from = self.viewport;
+        let to = self.kept_in_view(from, to);
+        if cx.reduce_motion() || from == to {
+            self.viewport = to;
+            self.travel.easing = None;
+            cx.notify();
+            return;
+        }
+        let began = cx.background_executor().now();
+        self.travel.easing = Some(cx.spawn(async move |this, cx| {
+            let mut last = from;
+            loop {
+                cx.background_executor().timer(TICK).await;
+                let going = this.update(cx, |v, cx| {
+                    if v.viewport != last {
+                        return false;
+                    }
+                    let now = cx.background_executor().now();
+                    let t = (now.saturating_duration_since(began).as_secs_f32() / canvas::minimap::JUMP.as_secs_f32()).min(1.0);
+                    let at = 1.0 - (1.0 - t) * (1.0 - t);
+                    let mix = |a: f32, b: f32| a + (b - a) * at;
+                    last = Viewport {
+                        center: point(mix(from.center.x, to.center.x), mix(from.center.y, to.center.y)),
+                        zoom: mix(from.zoom.ln(), to.zoom.ln()).exp(),
+                    };
+                    if t >= 1.0 {
+                        last = to;
+                    }
+                    v.viewport = last;
+                    cx.notify();
+                    t < 1.0
+                });
+                if !going.unwrap_or(false) {
+                    break;
+                }
+            }
+        }));
+    }
+
+    /// The view's middle goes to a place at once: a drag on the minimap.
+    pub(super) fn centre_on(&mut self, center: Point<f32>, cx: &mut Context<Self>) {
+        (self.travel.ease, self.travel.easing) = (None, None);
+        self.viewport = self.kept_in_view(self.viewport, Viewport { center, ..self.viewport });
+        cx.notify();
+    }
+
+    /// `to`, but never so far off that nothing of the workflow is left in view. A view that is off already (it was
+    /// saved so) may stay where it is and come back.
+    pub(super) fn kept_in_view(&self, from: Viewport, to: Viewport) -> Viewport {
+        let (Some(content), Some(bounds)) = (self.content_bounds(), self.shared.bounds.get()) else { return to };
+        let keep = f32::from(crate::theme::scaled(canvas::KEEP_IN_VIEW));
+        let axis = |lo: f32, hi: f32, seen: Pixels, from: f32, at: f32| {
+            let half = f32::from(seen) / to.zoom / 2.0;
+            let strip = (keep / to.zoom).min(hi - lo).min(half);
+            at.clamp((lo + strip - half).min(from), (hi - strip + half).max(from))
+        };
+        let center = point(
+            axis(content.left(), content.right(), bounds.size.width, from.center.x, to.center.x),
+            axis(content.top(), content.bottom(), bounds.size.height, from.center.y, to.center.y),
+        );
+        Viewport { center, ..to }
+    }
+
+    /// The view follows a drag, the wheel or the arrows by so much of the screen.
+    pub(super) fn pan(&mut self, by: Point<Pixels>) {
+        let from = self.viewport;
+        let mut to = from;
+        to.pan_by(by);
+        self.viewport = self.kept_in_view(from, to);
     }
 
     /// Zooms by `factor` about `anchor`, over a moment; at once with reduced motion.
@@ -93,14 +168,14 @@ impl CanvasView {
         // Some systems turn Shift and the wheel into a sideways wheel themselves.
         let turned = d.x + d.y;
         let by = if e.modifiers.secondary(cx) { point(Pixels::ZERO, turned) } else { point(turned, Pixels::ZERO) };
-        self.viewport.pan_by(by);
+        self.pan(by);
         true
     }
 
     /// Arrows with nothing selected move the view a tenth of the canvas.
     pub(super) fn pan_step(&mut self, dx: f32, dy: f32, cx: &mut Context<Self>) {
         let Some(bounds) = self.shared.bounds.get() else { return };
-        self.viewport.pan_by(point(bounds.size.width * (-dx * canvas::PAN_STEP), bounds.size.height * (-dy * canvas::PAN_STEP)));
+        self.pan(point(bounds.size.width * (-dx * canvas::PAN_STEP), bounds.size.height * (-dy * canvas::PAN_STEP)));
         cx.notify();
     }
 
