@@ -129,6 +129,8 @@ pub struct Shell {
     /// The question before a workflow from someone else sends over the network (which sites; Run or Cancel).
     pub(crate) publish_ask: Option<publish::PublishAsk>,
     /// The question was just opened: the next draw gives it the keyboard.
+    /// What the status bar said of the engine at its last news, and which news of the runs that was.
+    status_seen: (u64, status::StatusSeen),
     /// Where the keyboard was before each question of the shell's own.
     pub(crate) dialogs: Dialogs,
     _subscriptions: Vec<Subscription>,
@@ -238,7 +240,7 @@ impl Shell {
                 this.follow_until(cx);
                 this.follow_queue(cx);
                 this.restart_if_idle(window, cx);
-                cx.notify();
+                this.redraw_if_said(cx);
             }),
         ];
         let mut subscriptions = subscriptions;
@@ -325,6 +327,7 @@ impl Shell {
             fields_editor: None,
             _fields_subscription: None,
             publish_ask: None,
+            status_seen: Default::default(),
             dialogs: Dialogs::default(),
             _subscriptions: subscriptions,
         };

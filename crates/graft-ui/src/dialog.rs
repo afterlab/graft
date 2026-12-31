@@ -248,8 +248,7 @@ impl Dialog {
         self
     }
 
-    /// The button that changes nothing; Escape presses it too. In a dialog without a main button it is the one to press
-    /// ("Close"). Its id is "<dialog>-cancel".
+    /// The button that changes nothing; Escape presses it too. Its id is "<dialog>-cancel".
     pub fn cancel(
         mut self,
         label: impl Into<SharedString>,
@@ -409,11 +408,7 @@ impl RenderOnce for Dialog {
             if let Some(c) = self.cancel {
                 buttons.push(place(
                     Press { act: leave, ..c },
-                    if self.main.is_some() {
-                        ButtonKind::Secondary
-                    } else {
-                        ButtonKind::Primary
-                    },
+                    ButtonKind::Secondary,
                     Some(&kept.cancel),
                     self.busy,
                 ));

@@ -84,6 +84,8 @@ pub struct EngineBridge {
     /// The readable name of each log source tag seen (worker environments and node paths resolved once).
     source_names: std::collections::HashMap<String, String>,
     events_seen: u64,
+    /// Counts the changes of the jobs and of what the queue waits for: a view of them draws again when it is another.
+    runs_changed: u64,
     /// The jobs the engine reported, with their nodes and timings (Queue panel, status bar).
     board: RunBoard,
     /// What was cancelled this session and did not come back, the last press at the end.
@@ -92,6 +94,8 @@ pub struct EngineBridge {
     memory: Option<MemoryState>,
     /// What Graft holds on the disk, after the last change.
     storage: Option<StorageState>,
+    /// Counts the changes of `memory`.
+    memory_changed: u64,
     connected: bool,
     /// Declared model downloads asked for from this app, with their progress.
     downloads: crate::models::DownloadBoard,
@@ -111,6 +115,23 @@ const PACE: std::time::Duration = if cfg!(test) {
 const MEMORY_POLL: std::time::Duration = graft_tokens::timing::MEMORY_POLL;
 
 impl EventEmitter<BridgeEvent> for EngineBridge {}
+
+/// Whether an event changes what is said of the jobs. Pictures and sound of a running node do not, and neither does a
+/// line of the log.
+fn changes_runs(event: &EngineEvent) -> bool {
+    match event {
+        EngineEvent::Run { run } => !matches!(
+            run,
+            RunEvent::NodePreview { .. }
+                | RunEvent::NodeImage { .. }
+                | RunEvent::NodeAudio { .. }
+                | RunEvent::NodeText { .. }
+                | RunEvent::Log { .. }
+        ),
+        EngineEvent::Storage { .. } => true,
+        _ => false,
+    }
+}
 
 impl EngineBridge {
     /// Attach to `events` (an engine's `subscribe()` stream, or a dev feed). `engine` is only held
@@ -172,10 +193,12 @@ impl EngineBridge {
             lines: 0,
             source_names: Default::default(),
             events_seen: 0,
+            runs_changed: 0,
             board: RunBoard::default(),
             cancelled: Vec::new(),
             memory: None,
             storage: None,
+            memory_changed: 0,
             connected,
             downloads: Default::default(),
             unwritten: None,
@@ -321,7 +344,7 @@ impl EngineBridge {
     /// Name the jobs a Run started after the graph they run.
     pub fn name_jobs(&mut self, jobs: &[graft_engine::JobId], title: &str, cx: &mut Context<Self>) {
         self.board.set_title(jobs, title);
-        cx.notify();
+        self.note_runs(cx);
     }
 
     /// The jobs of one batch, in run order from `tag.index`.
@@ -332,7 +355,7 @@ impl EngineBridge {
         cx: &mut Context<Self>,
     ) {
         self.board.set_batch(jobs, tag);
-        cx.notify();
+        self.note_runs(cx);
     }
 
     /// Remembers runs that are being cancelled, each with its workflow tab.
@@ -344,7 +367,7 @@ impl EngineBridge {
         });
         let runs = runs.collect();
         self.cancelled.push(Cancelled { runs });
-        cx.notify();
+        self.note_runs(cx);
     }
 
     /// A run ended by itself before the engine could stop it: it was not cancelled, so it does not come back.
@@ -363,7 +386,7 @@ impl EngineBridge {
     /// The engine was told to stop these jobs; each ends when its node lets go.
     pub fn stopping(&mut self, jobs: &[JobId], cx: &mut Context<Self>) {
         self.board.stopping(jobs);
-        cx.notify();
+        self.note_runs(cx);
     }
 
     /// Queues again what the last press cancelled, each run in its place of its batch.
@@ -387,7 +410,7 @@ impl EngineBridge {
             let tab = run.and_then(|r| r.tab);
             back.push(CameBack { old, new, tab });
         }
-        cx.notify();
+        self.note_runs(cx);
         back
     }
 
@@ -414,12 +437,26 @@ impl EngineBridge {
     pub(crate) fn set_memory(&mut self, state: MemoryState, cx: &mut Context<Self>) {
         if self.memory.as_ref() != Some(&state) {
             self.memory = Some(state);
+            self.memory_changed += 1;
             cx.notify();
         }
     }
 
     pub fn is_connected(&self) -> bool {
         self.connected
+    }
+
+    pub fn memory_changed(&self) -> u64 {
+        self.memory_changed
+    }
+
+    pub fn runs_changed(&self) -> u64 {
+        self.runs_changed
+    }
+
+    fn note_runs(&mut self, cx: &mut Context<Self>) {
+        self.runs_changed += 1;
+        cx.notify();
     }
 
     pub fn events_seen(&self) -> u64 {
@@ -535,6 +572,7 @@ impl EngineBridge {
         cx: &mut Context<Self>,
     ) {
         self.events_seen += 1;
+        self.runs_changed += u64::from(changes_runs(&event));
         match &event {
             EngineEvent::Run { run } => {
                 self.ingest_run(run);
@@ -598,7 +636,10 @@ impl EngineBridge {
             }
             // The card of the assistant's chat draws it.
             EngineEvent::Preparation { .. } => {}
-            EngineEvent::Memory { state } => self.memory = Some(state.clone()),
+            EngineEvent::Memory { state } => {
+                self.memory = Some(state.clone());
+                self.memory_changed += 1;
+            }
             // The runtime logs a pause itself.
             EngineEvent::Storage { state, .. } => self.storage = Some(state.clone()),
             EngineEvent::SelectionChanged { .. } => {}
@@ -621,7 +662,7 @@ impl EngineBridge {
                     && !snap.graph_title.is_empty()
                 {
                     bridge.board.name_untitled(&id, &snap.graph_title);
-                    cx.notify();
+                    bridge.note_runs(cx);
                 }
             },
         );

@@ -2,6 +2,7 @@
 //! questions before a plugin is installed or old versions go.
 
 use gpui_kit::component::input::Input;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
 
@@ -9,7 +10,7 @@ use super::sections::{short, small};
 use super::window::{PluginsEvent, PluginsWindow};
 use crate::dialog::{Dialog, Width};
 use crate::theme;
-use crate::widgets::{ButtonKind, button, section_title, text_button};
+use crate::widgets::{ButtonKind, button, section_title};
 
 impl PluginsWindow {
     fn add_section(&mut self, cx: &mut Context<Self>) -> Div {
@@ -31,12 +32,26 @@ impl PluginsWindow {
                     .gap(theme::px_space(tk::Space::S))
                     .child(div().flex_1().min_w_0().child(Input::new(&self.url)))
                     .child(
-                        text_button("plugins-install-newest", "Install", true, idle)
-                            .on_click(cx.listener(|this, _, _, cx| this.install_newest(cx))),
+                        button(
+                            "plugins-install-newest",
+                            "Install…",
+                            ButtonKind::Primary,
+                            idle,
+                        )
+                        .when(idle, |b| {
+                            b.on_click(cx.listener(|this, _, _, cx| this.install_newest(cx)))
+                        }),
                     )
                     .child(
-                        text_button("plugins-list-versions", "Other version…", false, idle)
-                            .on_click(cx.listener(|this, _, _, cx| this.list_versions(cx))),
+                        button(
+                            "plugins-list-versions",
+                            "Other version…",
+                            ButtonKind::Secondary,
+                            idle,
+                        )
+                        .when(idle, |b| {
+                            b.on_click(cx.listener(|this, _, _, cx| this.list_versions(cx)))
+                        }),
                     ),
             )
     }
@@ -75,10 +90,15 @@ impl PluginsWindow {
                 format!("{name}  {kind} {commit}")
             };
             rows = rows.child(
-                text_button(("plugins-version", i), label, false, !self.busy)
-                    .border_1()
-                    .border_color(theme::color(tk::ColorRole::Border))
-                    .on_click(cx.listener(move |this, _, _, cx| this.choose(pick.clone(), cx))),
+                button(
+                    ("plugins-version", i),
+                    label,
+                    ButtonKind::Secondary,
+                    !self.busy,
+                )
+                .when(!self.busy, |b| {
+                    b.on_click(cx.listener(move |this, _, _, cx| this.choose(pick.clone(), cx)))
+                }),
             );
         }
         Some(
@@ -104,7 +124,9 @@ impl Render for PluginsWindow {
             ButtonKind::Secondary,
             !self.busy,
         )
-        .on_click(cx.listener(|_, _, _, cx| cx.emit(PluginsEvent::Reload)));
+        .when(!self.busy, |b| {
+            b.on_click(cx.listener(|_, _, _, cx| cx.emit(PluginsEvent::Reload)))
+        });
         let held = self.held.open(true, window, cx);
         let window_dialog = held.map(|held| {
             Dialog::new("plugins-window", "Plugins", &held)

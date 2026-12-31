@@ -12,7 +12,7 @@ use super::window::{PluginsWindow, Review};
 use crate::dialog::{Dialog, Held, Width};
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
-use crate::widgets::{chip, key_value, section_title, text_button};
+use crate::widgets::{ButtonKind, button, chip, key_value, section_title};
 
 pub(super) fn short(c: &str) -> String {
     c.chars().take(12).collect()
@@ -295,6 +295,10 @@ impl PluginsWindow {
     }
 
     pub(super) fn installed_section(&mut self, cx: &mut Context<Self>) -> Div {
+        let idle = !self.busy;
+        let act = |id: (&'static str, usize), label: &'static str| {
+            button(id, label, ButtonKind::Secondary, idle)
+        };
         let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::Xs));
         for (i, p) in self.plugins.clone().into_iter().enumerate() {
             let src = p.source.clone();
@@ -364,26 +368,25 @@ impl PluginsWindow {
                         .items_center()
                         .gap(theme::px_space(tk::Space::Xxs))
                         .when(git, |d| {
-                            d.child(
-                                text_button(("plugins-update", i), "Update", false, !self.busy)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.update(name_u.clone(), cx)
-                                    })),
-                            )
+                            d.child(act(("plugins-update", i), "Update…").when(idle, |b| {
+                                b.on_click(cx.listener(move |this, _, _, cx| {
+                                    this.update(name_u.clone(), cx)
+                                }))
+                            }))
                             .child(
-                                text_button(("plugins-pin", i), "Pin…", false, !self.busy)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                act(("plugins-pin", i), "Pin…").when(idle, |b| {
+                                    b.on_click(cx.listener(move |this, _, _, cx| {
                                         this.pin(name_p.clone(), cx)
-                                    })),
+                                    }))
+                                }),
                             )
                         })
                         .when(removable, |d| {
-                            d.child(
-                                text_button(("plugins-remove", i), "Remove…", false, !self.busy)
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.ask_remove(name_r.clone(), window, cx)
-                                    })),
-                            )
+                            d.child(act(("plugins-remove", i), "Remove…").when(idle, |b| {
+                                b.on_click(cx.listener(move |this, _, window, cx| {
+                                    this.ask_remove(name_r.clone(), window, cx)
+                                }))
+                            }))
                         }),
                 );
             let broken = p.issues.iter().any(|i| i.severity == Level::Error);
@@ -428,8 +431,15 @@ impl PluginsWindow {
                     .child(section_title(format!("Installed ({})", self.plugins.len()))),
             )
             .child(
-                text_button("plugins-gc", "Remove unused versions…", false, !self.busy)
-                    .on_click(cx.listener(|this, _, _, cx| this.unused_versions(cx))),
+                button(
+                    "plugins-gc",
+                    "Remove unused versions…",
+                    ButtonKind::Secondary,
+                    idle,
+                )
+                .when(idle, |b| {
+                    b.on_click(cx.listener(|this, _, _, cx| this.unused_versions(cx)))
+                }),
             );
         div()
             .flex()
