@@ -16,7 +16,7 @@ use super::card::play_plate;
 use super::shelf::Place;
 use super::tab::AssetsView;
 use super::thumbs::{self, Small};
-use super::{after, dialog, read_out, tag_chip, words};
+use super::{after, dialog, explains, read_out, tag_chip, words};
 use crate::chrome::icon_button;
 use crate::dialog::{Ask, confirm};
 use crate::file_dialog::{Purpose, open_files};
@@ -850,9 +850,8 @@ impl AssetsView {
                 .flex_wrap()
                 .items_center()
                 .gap(theme::px_space(tk::Space::Xs))
-                .child(read_out(
+                .child(explains(
                     "asset-no-words",
-                    quiet(""),
                     format!("There is none. Models that read words only get nothing at @{name}."),
                 ))
                 .when(!d.deleted, |r| {
@@ -867,9 +866,8 @@ impl AssetsView {
                 div().type_role(tk::TypeRole::Read),
                 v.description.clone(),
             ))
-            .child(read_out(
+            .child(explains(
                 "asset-words-for",
-                quiet(""),
                 format!("Models that read words only get this at @{name}."),
             ))
     }
@@ -924,9 +922,8 @@ impl AssetsView {
             .flex_col()
             .gap(theme::px_space(tk::Space::Xs))
             .child(table(rows))
-            .child(read_out(
+            .child(explains(
                 "asset-loras-stay",
-                quiet(""),
                 "The files stay in the Model library and are never exported.",
             ))
     }
@@ -1050,11 +1047,7 @@ impl AssetsView {
 
     fn used_by(&self, d: &PageData, cx: &mut Context<Self>) -> Div {
         if d.uses.is_empty() {
-            return div().child(read_out(
-                "asset-unused",
-                quiet(""),
-                "No workflow uses it yet.",
-            ));
+            return div().child(explains("asset-unused", "No workflow uses it yet."));
         }
         let current = d.asset.current;
         let _ = cx;
@@ -1102,7 +1095,7 @@ impl AssetsView {
                     .flex_wrap()
                     .items_center()
                     .gap(theme::px_space(tk::Space::Xs))
-                    .child(read_out("asset-behind", quiet(""), who))
+                    .child(explains("asset-behind", who))
                     .child(link(
                         "asset-update",
                         if one { "Update it" } else { "Update them" },
@@ -1163,9 +1156,8 @@ impl AssetsView {
             .flex_col()
             .gap(theme::px_space(tk::Space::Xs))
             .child(table(rows))
-            .child(read_out(
+            .child(explains(
                 "asset-keeps",
-                quiet(""),
                 "A workflow keeps the version it was made with.",
             ))
     }

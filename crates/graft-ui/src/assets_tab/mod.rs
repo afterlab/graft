@@ -95,6 +95,15 @@ pub(super) fn read_out(
         .child(text)
 }
 
+/// The same, small and quiet: what a page or a dialog explains.
+pub(super) fn explains(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Stateful<Div> {
+    let small = div()
+        .min_w_0()
+        .type_role(tk::TypeRole::UiSmall)
+        .text_color(theme::color(tk::ColorRole::Muted));
+    read_out(id, small, text)
+}
+
 /// Runs `then` with the answer of a call, on the window's thread.
 pub(super) fn when<T: Send + 'static>(
     answer: async_channel::Receiver<T>,

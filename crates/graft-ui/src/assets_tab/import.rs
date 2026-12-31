@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::card::tick_box;
-use super::{after, files, read_out, words};
+use super::{after, explains, files, read_out, words};
 use crate::dialog::{self, Dialog, Held, Width};
 use crate::file_dialog::{Purpose, open_files};
 use crate::icons::icon;
@@ -330,11 +330,7 @@ impl Render for ImportDialog {
             ))
             .child(table(rows))
             .children(error)
-            .aside(read_out(
-                "import-foot",
-                small("", tk::ColorRole::Muted),
-                foot,
-            ))
+            .aside(explains("import-foot", foot))
             .cancel("Cancel", |_, window, cx| dialog::close(window, cx))
             .main(
                 main,
