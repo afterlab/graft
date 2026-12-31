@@ -118,6 +118,25 @@ pub(crate) fn validate(
     diagnostics
 }
 
+/// The problems of these nodes alone, as [`validate`] finds them: not those of a whole scope, such as a cycle.
+pub(crate) fn problems_of(
+    typer: &Typer,
+    nodes: &[(Scope, NodeId)],
+    specs: &dyn SpecSource,
+) -> Vec<Diagnostic> {
+    let mut out = Out(Vec::new());
+    for (scope, id) in nodes {
+        if let Some(node) = typer.doc.node(scope, id) {
+            let framed = typer.doc.frame_modes(scope);
+            let mode = framed.get(id).copied().unwrap_or(node.mode);
+            check_node(&mut out, typer, scope, id, node, mode);
+        }
+    }
+    let mut diagnostics = Diagnostics(out.0);
+    diagnostics.label_ports(typer.doc, specs);
+    diagnostics.0
+}
+
 /// Named wires (Set and Get) of one scope: a name that is empty or fed by a link, a name two Sets
 /// give, and a Get whose name no Set in this scope gives (names do not cross subgraph boundaries).
 fn check_named(out: &mut Out, scope: &Scope, nodes: &NodeMap) {

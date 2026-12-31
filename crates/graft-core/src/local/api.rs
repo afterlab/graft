@@ -83,8 +83,9 @@ impl EngineApi for LocalEngine {
         let graph = source.graph.clone();
         let session = match &src {
             GraphSource::Doc { doc } => self
-                .with_session(doc, |s| s.validate())
-                .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?,
+                .with_session(doc, |s| s.validation())
+                .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?(
+            ),
             _ => self.new_session(graph).1.diagnostics,
         };
         self.check(source, session).await

@@ -176,6 +176,16 @@ impl Session {
     ) -> Applied {
         let before = std::mem::replace(&mut self.doc, Arc::new(doc));
         self.revision += 1;
+        if let Some(words) = self.words_changed(&before) {
+            return Applied {
+                revision: self.revision,
+                inverse,
+                id_map,
+                changes: words.changes(before.assets != self.doc.assets),
+                diagnostics: words.news(),
+                fitting: Vec::new(),
+            };
+        }
         let changes = changes::diff(&before, &self.doc, &*self.specs, &*self.models);
         let structural = !(changes.nodes_added.is_empty()
             && changes.nodes_removed.is_empty()
@@ -298,6 +308,14 @@ impl Session {
         if library.is_empty() || !tx.ops.iter().any(writes) {
             return tx;
         }
+        // Typing on in a text whose names are all bound.
+        if let [EditOp::SetInput { to, value, .. }] = tx.ops.as_slice()
+            && to.port.as_str() != assets::NODE_NAME
+            && let Some(text) = value.as_str()
+            && assets::all_bound(text, library, &self.doc.assets)
+        {
+            return tx;
+        }
         let Ok(out) = self.run(&tx, false) else {
             return tx;
         };
@@ -365,6 +383,17 @@ impl Session {
 
     pub fn validate(&self) -> Diagnostics {
         validate::validate(&self.doc, &*self.specs, &*self.models)
+    }
+
+    /// [`Self::validate`] to be made elsewhere, so that nobody waits for the document meanwhile.
+    pub fn validation(&self) -> impl FnOnce() -> Diagnostics + Send + use<> {
+        let (doc, specs, models) = (self.doc.clone(), self.specs.clone(), self.models.clone());
+        move || validate::validate(&doc, &*specs, &*models)
+    }
+
+    /// What changed since `before`, when that is only the words of one text and the assets its names mean.
+    pub fn words_changed(&self, before: &GraphDoc) -> Option<WordsChanged> {
+        words::changed(before, &self.doc, &*self.specs, &*self.models)
     }
 
     /// Socket types of one node instance after binding its variables from its links.
