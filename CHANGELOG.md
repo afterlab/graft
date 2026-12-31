@@ -33,8 +33,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   buttons under the view.
 - Dragging a clip, sound, text, SVG drawing, splat or material from Outputs onto the canvas adds the node that loads it.
 - **Assistant, attachments:** text and code files beside pictures; paste files copied in a file manager, drop files anywhere on the panel, drag
-  results from Outputs or a node with a result from the canvas. Tiles show name and size, a click shows one large, and all of it works with the keyboard. What
-  the Assistant cannot read (video, sound, 3D, PDF) is refused with what to attach instead.
+  results from Outputs or a node with a result from the canvas. Tiles show name and size, a click shows one large, and all of it works with
+  the keyboard. What the Assistant cannot read (video, sound, 3D, PDF) is refused with what to attach instead.
 - **Disk space is looked after:** Graft leaves 10 GB of the disk free. Below that it deletes old previews, then the oldest results of the disk
   cache; when that is not enough the queue pauses, says so in the Run widget, the status bar, the Queue, `graft run` and MCP, and goes on by
   itself once there is room, instead of failing run after run.
