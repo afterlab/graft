@@ -180,6 +180,24 @@ async fn it_makes_an_asset_of_a_result() {
     }
 }
 
+/// "Save the last picture as harbour": the model is told what the last run made and how to take it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_after_a_run_says_what_it_made() {
+    let mut steps = keep("harbour", "output:1");
+    steps.push(Step::say("Yes."));
+    let app = app("results", steps).await;
+    let talk = app.talk();
+    ask(&talk, "Save the result as harbour").await;
+    let first = app.fake.asked()[0].params["messages"][1]["text"].clone();
+    assert!(!first.as_str().unwrap().contains("last run"), "{first}");
+    ask(&talk, "Is there a result?").await;
+    let now = read(&app);
+    assert!(
+        now.contains("results of the last run: output:1 (text, show)"),
+        "{now}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn it_adds_a_voice_that_was_attached() {
     let steps = vec![

@@ -957,6 +957,13 @@ pub struct Thing {
     pub gone: bool,
 }
 
+impl Thing {
+    /// `picture`, `video`, `sound`, `text` or `file`.
+    pub fn kind(&self) -> &'static str {
+        word(&self.mime, &self.path)
+    }
+}
+
 /// What `from` counts.
 #[derive(Clone, Debug, Default)]
 pub struct Things {
@@ -1483,7 +1490,7 @@ pub fn definitions(paths: bool) -> [(&'static str, String, Value); 2] {
         (
             "edit_asset",
             format!(
-                "Make or change an asset. files: from is {from}; label: what it shows (face, voice). rename: to. set: kind, called, description, tags. undo: name a_1. Deleting and replacing ask the user."
+                "Keep a result as an asset (do make), or change one. files: from is {from}; label: what it shows (face, voice). rename: to. set: kind, called, description, tags. undo: name a_1. Deleting and replacing ask the user."
             ),
             object(
                 json!({

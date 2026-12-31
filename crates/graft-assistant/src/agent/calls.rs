@@ -211,27 +211,8 @@ impl Tools<'_> {
         })
     }
 
-    /// What the runs of this workflow made, the newest first; when it has none, what any made.
     fn results(&self) -> Vec<assets::Thing> {
-        let title = self
-            .engine
-            .with_session(&self.doc, |s| {
-                let (title, path) = (&s.snapshot().meta.title, s.path());
-                [
-                    title.clone(),
-                    graft_core::types::docfile::run_title(title, path.map(|p| p.as_path())),
-                ]
-            })
-            .unwrap_or_default();
-        let ours = |j: &JobSnapshot| title.contains(&j.graph_title);
-        let mut jobs = self.engine.runtime().jobs();
-        jobs.retain(|j| !j.outputs.is_empty());
-        // Job ids sort by time.
-        jobs.sort_by(|a, b| b.job.cmp(&a.job));
-        if jobs.iter().any(ours) {
-            jobs.retain(ours);
-        }
-        assets::results(jobs.into_iter().map(|j| j.outputs))
+        results(self.engine, &self.doc)
     }
 
     /// The tool's answer as text, and whether it is a refusal.
@@ -788,4 +769,26 @@ fn only(args: &Value, names: &[&str]) -> Value {
         Some(((*n).to_owned(), v.clone()))
     });
     Value::Object(given.collect())
+}
+
+/// What the runs of this workflow made, the newest first; when it has none, what any made.
+pub(super) fn results(engine: &LocalEngine, doc: &DocId) -> Vec<assets::Thing> {
+    let title = engine
+        .with_session(doc, |s| {
+            let (title, path) = (&s.snapshot().meta.title, s.path());
+            [
+                title.clone(),
+                graft_core::types::docfile::run_title(title, path.map(|p| p.as_path())),
+            ]
+        })
+        .unwrap_or_default();
+    let ours = |j: &JobSnapshot| title.contains(&j.graph_title);
+    let mut jobs = engine.runtime().jobs();
+    jobs.retain(|j| !j.outputs.is_empty());
+    // Job ids sort by time.
+    jobs.sort_by(|a, b| b.job.cmp(&a.job));
+    if jobs.iter().any(ours) {
+        jobs.retain(ours);
+    }
+    assets::results(jobs.into_iter().map(|j| j.outputs))
 }

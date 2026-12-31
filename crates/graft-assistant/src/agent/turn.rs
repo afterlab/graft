@@ -157,6 +157,9 @@ async fn now(talk: &Talk, id: &str, access: &Access) -> String {
     if let Some(line) = attached(&lock(&talk.inner).chat, &said) {
         let _ = write!(out, "\n{line}");
     }
+    if let Some(line) = last_results(&calls::results(engine, &doc)) {
+        let _ = write!(out, "\n{line}");
+    }
     let assets = named_assets(engine, &said.text);
     let mut about = access.named(&assets);
     // Whether there is one with a name like it is a word about the list.
@@ -172,6 +175,24 @@ async fn now(talk: &Talk, id: &str, access: &Access) -> String {
         true => graft_mcp::assets::without_paths(&out),
         false => out,
     }
+}
+
+/// How edit_asset takes what the last run made. The call is written out: a small model takes "save the last picture as
+/// harbour" for the name of a file otherwise.
+fn last_results(all: &[graft_mcp::assets::Thing]) -> Option<String> {
+    let newest = &all.first()?.job;
+    let mine = all.iter().enumerate().take_while(|(_, t)| t.job == *newest);
+    let there = mine.filter(|(_, t)| !t.gone).take(3);
+    let one = |(i, t): (usize, &graft_mcp::assets::Thing)| {
+        format!("output:{} ({}, {})", i + 1, t.kind(), t.node)
+    };
+    let all: Vec<String> = there.map(one).collect();
+    (!all.is_empty()).then(|| {
+        format!(
+            "results of the last run: {}. To save one as a name: edit_asset {{\"do\": \"make\", \"name\": …, \"files\": [{{\"from\": \"output:1\"}}]}}, never filename_prefix, which names the files of later runs",
+            all.join(", ")
+        )
+    })
 }
 
 /// How edit_asset takes the files of this message: "attached to this message: attachment:3 (picture)".
