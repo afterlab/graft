@@ -61,13 +61,17 @@ struct Kept {
 
 impl Held {
     pub fn new(window: &Window, cx: &mut App) -> Self {
+        Self::after(window.focused(cx), cx)
+    }
+
+    fn after(before: Option<FocusHandle>, cx: &mut App) -> Self {
         let stop = |cx: &mut App| cx.focus_handle().tab_stop(true);
         Self(Rc::new(Kept {
             frame: cx.focus_handle(),
             cancel: stop(cx),
             main: stop(cx),
             keep: stop(cx),
-            before: window.focused(cx),
+            before,
             follow: Follow::default(),
             typing: RefCell::new(None),
             drawn: Cell::new(false),
@@ -81,6 +85,12 @@ impl Held {
         if let Some(before) = &self.0.before {
             window.focus(before, cx);
         }
+    }
+
+    /// The dialog itself, where Enter presses the main button: for [`Dialog::first`] while that button cannot be pressed
+    /// yet.
+    pub fn frame(&self) -> FocusHandle {
+        self.0.frame.clone()
     }
 
     /// Whether something was typed that closing would lose. If so the dialog asks, and stays.
@@ -111,6 +121,34 @@ impl Held {
     #[cfg(test)]
     pub(crate) fn has_keyboard(&self, window: &Window, cx: &App) -> bool {
         self.0.frame.contains_focused(window, cx)
+    }
+}
+
+/// The [`Held`] of a dialog its owner draws while something of its own is open.
+#[derive(Default)]
+pub struct While(Option<Held>);
+
+impl While {
+    /// Another question takes the place of the one on screen: the keyboard starts anew, and still goes back to where it
+    /// was before the first.
+    pub fn renew(&mut self, cx: &mut App) {
+        if let Some(held) = self.0.take() {
+            self.0 = Some(Held::after(held.0.before.clone(), cx));
+        }
+    }
+
+    /// At every draw: the dialog's `Held` while it is open. When it closes, the keyboard goes back unless something else
+    /// took it.
+    pub fn open(&mut self, open: bool, window: &mut Window, cx: &mut App) -> Option<Held> {
+        if open {
+            return Some(self.0.get_or_insert_with(|| Held::new(window, cx)).clone());
+        }
+        if let Some(held) = self.0.take()
+            && held.0.frame.contains_focused(window, cx)
+        {
+            window.defer(cx, move |window, cx| held.give_back(window, cx));
+        }
+        None
     }
 }
 
@@ -147,6 +185,7 @@ pub struct Dialog {
     others: Vec<Press>,
     main: Option<Press>,
     danger: bool,
+    cautious: bool,
     busy: bool,
     dirty: bool,
     first: Option<FocusHandle>,
@@ -165,6 +204,7 @@ impl Dialog {
             others: Vec::new(),
             main: None,
             danger: false,
+            cautious: false,
             busy: false,
             dirty: false,
             first: None,
@@ -208,7 +248,8 @@ impl Dialog {
         self
     }
 
-    /// The button that changes nothing; Escape presses it too. Its id is "<dialog>-cancel".
+    /// The button that changes nothing; Escape presses it too. In a dialog without a main button it is the one to press
+    /// ("Close"). Its id is "<dialog>-cancel".
     pub fn cancel(
         mut self,
         label: impl Into<SharedString>,
@@ -243,6 +284,12 @@ impl Dialog {
     /// The main button takes something away for good: it is red, and the keyboard starts on Cancel.
     pub fn danger(mut self) -> Self {
         self.danger = true;
+        self
+    }
+
+    /// The keyboard starts on Cancel: for a yes that should not come from an Enter typed for something else.
+    pub fn cautious(mut self, cautious: bool) -> Self {
+        self.cautious = cautious;
         self
     }
 
@@ -282,12 +329,28 @@ impl RenderOnce for Dialog {
         if !kept.drawn.replace(true) {
             let can = self.main.as_ref().is_some_and(|m| m.enabled) && !self.busy;
             let first = self.first.clone().unwrap_or_else(|| match () {
-                _ if can && !self.danger => kept.main.clone(),
+                _ if can && !self.danger && !self.cautious => kept.main.clone(),
                 _ if self.cancel.is_some() && !self.busy => kept.cancel.clone(),
                 _ => kept.frame.clone(),
             });
             // After this draw: a handle takes the keyboard only once it is part of the window.
             window.defer(cx, move |window, cx| window.focus(&first, cx));
+        } else {
+            // The button that had the keyboard is gone, or cannot be pressed now: the dialog itself keeps it.
+            let press =
+                |b: &Option<Press>| b.as_ref().is_some_and(|b| b.enabled) && !self.busy && !asking;
+            let lost = |handle: &FocusHandle, there: bool| !there && handle.is_focused(window);
+            if lost(&kept.cancel, press(&self.cancel))
+                || lost(&kept.main, press(&self.main))
+                || lost(&kept.keep, asking)
+            {
+                let to = if asking {
+                    kept.keep.clone()
+                } else {
+                    kept.frame.clone()
+                };
+                window.defer(cx, move |window, cx| window.focus(&to, cx));
+            }
         }
 
         let held = self.held.clone();
@@ -346,7 +409,11 @@ impl RenderOnce for Dialog {
             if let Some(c) = self.cancel {
                 buttons.push(place(
                     Press { act: leave, ..c },
-                    ButtonKind::Secondary,
+                    if self.main.is_some() {
+                        ButtonKind::Secondary
+                    } else {
+                        ButtonKind::Primary
+                    },
                     Some(&kept.cancel),
                     self.busy,
                 ));

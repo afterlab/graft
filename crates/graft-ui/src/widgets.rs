@@ -172,38 +172,3 @@ pub fn switch(id: impl Into<ElementId>, name: impl Into<SharedString>, on: bool)
                 .bg(theme::color(knob)),
         )
 }
-
-/// A dialog frame centred over a scrim that covers its (relatively positioned) parent and takes every
-/// pointer event, so nothing underneath can be clicked while it is open.
-pub fn modal(id: impl Into<ElementId>, width_scale: f32, body: impl IntoElement) -> Stateful<Div> {
-    div()
-        .id(id)
-        .role(Role::Dialog)
-        .absolute()
-        .inset_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(theme::hsla(
-            tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY),
-        ))
-        .occlude()
-        .child(
-            div()
-                .w(theme::px_size(tk::Size::PanelMinWidth) * width_scale)
-                .max_w_full()
-                .max_h_full()
-                .flex()
-                .flex_col()
-                .gap(theme::px_space(tk::Space::M))
-                .p(theme::px_space(tk::Space::L))
-                .rounded(theme::px_radius(tk::Radius::Large))
-                .border_1()
-                .border_color(theme::color(tk::ColorRole::BorderHover))
-                .bg(theme::color(tk::ColorRole::SurfaceRaised))
-                .elevation(tk::Elevation::Dialog)
-                .text_color(theme::color(tk::ColorRole::Foreground))
-                .type_role(tk::TypeRole::Ui)
-                .child(body),
-        )
-}
