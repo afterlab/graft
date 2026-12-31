@@ -30,8 +30,6 @@ pub(crate) mod card;
 pub(crate) mod catalog;
 mod lists;
 mod page;
-#[cfg(test)]
-mod tests;
 pub(crate) mod try_it;
 
 use catalog::{Catalog, Filter, Line, SECTIONS};
@@ -204,6 +202,28 @@ impl LibraryView {
             .update(cx, |s, cx| s.set_value(words.clone(), window, cx));
         self.query = words;
         self.go(Place::Search, window, cx);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn place(&self) -> &Place {
+        &self.place
+    }
+
+    /// The card the keyboard comes to.
+    #[cfg(test)]
+    pub(crate) fn at_card(&self) -> Option<SharedString> {
+        self.grid.cursor().cloned()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn on_a_card(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        let at = self.grid.cursor().cloned();
+        at.is_some_and(|id| self.grid.handle(&id, cx).is_focused(window))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn room_to_scroll(&self) -> Pixels {
+        self.scroll.max_offset().y
     }
 
     #[cfg(test)]
@@ -489,9 +509,7 @@ impl LibraryView {
             .min_w(theme::scaled(tk::library::SEARCH_MIN))
             .child(
                 Input::new(&self.search)
-                    .with_size(gpui_kit::component::Size::Size(theme::px_size(
-                        tk::Size::ListRow,
-                    )))
+                    .large()
                     .rounded(theme::px_radius(tk::Radius::Medium))
                     .aria_label("Search the models, or paste a link")
                     .cleanable(true)
@@ -640,7 +658,8 @@ impl LibraryView {
         let body = match self.rows(columns) {
             Some(_) if !self.read => Empty.into_any_element(),
             Some(rows) => {
-                self.grid.set(rows, self.entered);
+                let high = card * tk::library::COVER_RATIO + theme::scaled(tk::library::CARD_WORDS);
+                self.grid.set(rows, self.entered, high + gap);
                 self.entered = false;
                 if let Some(left) = self.restore.take() {
                     self.grid.list.scroll_to(left.top);
@@ -692,9 +711,8 @@ impl LibraryView {
                         .on_prepaint(move |b, _, _| view.set(b))
                         .overflow_y_scroll()
                         .track_scroll(&self.scroll)
-                        .px(margin)
-                        .pb(margin)
-                        .child(page),
+                        // Not on the scrolled element itself: its end would count as something to scroll to.
+                        .child(div().px(margin).pb(margin).child(page)),
                     &self.scroll,
                 )
                 .into_any_element()

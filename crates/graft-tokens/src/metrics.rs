@@ -653,6 +653,8 @@ pub mod library {
     /// What a card is at least wide, its picture's height by its width, and the same for the pictures of a page.
     pub const CARD_MIN: f32 = 260.0;
     pub const COVER_RATIO: f32 = 33.0 / 80.0;
+    /// About what stands under the picture of a card is high: how long the list is before its rows were drawn.
+    pub const CARD_WORDS: f32 = 165.0;
     pub const PAGE_RATIO: f32 = 0.55;
     /// The room left and right of a page, and what it takes at most.
     pub const MARGIN: f32 = 32.0;
@@ -679,7 +681,7 @@ pub mod library {
     pub const WAVE: f32 = 26.0;
     pub const WAVE_FILL: f32 = 0.6;
     /// How dark the field under words on a picture is, and how strong the words of a quiet mark.
-    pub const SHADE: f32 = 0.6;
+    pub const SHADE: f32 = 0.75;
     pub const MARK_INK: f32 = 0.85;
     /// The column of sizes in a table of files.
     pub const SIZE_COLUMN: f32 = 72.0;

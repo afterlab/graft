@@ -514,4 +514,4 @@ pub fn is_link(text: &str) -> bool {
 
 #[cfg(test)]
 #[path = "catalog_tests.rs"]
-mod tests;
+pub(crate) mod tests;

@@ -55,13 +55,14 @@ impl<H: Clone + PartialEq> Default for Grid<H> {
 
 impl<H: Clone + PartialEq> Grid<H> {
     /// Takes the rows as they are now. A list that only changed keeps its place; `anew`: another page starts at its top.
-    pub fn set(&mut self, rows: Vec<Row<H>>, anew: bool) {
+    /// `height`: about what a row of cards takes, so that the scrollbar is right before the rows were drawn.
+    pub fn set(&mut self, rows: Vec<Row<H>>, anew: bool, height: Pixels) {
         if self.scale != theme::ui_scale() {
             self.scale = theme::ui_scale();
             self.list.remeasure();
         }
         if anew {
-            self.list.reset(rows.len());
+            self.list.reset_with_uniform_height(rows.len(), height);
         } else if rows != self.rows {
             let (old, new) = (self.rows.len(), rows.len());
             let head = (self.rows.iter().zip(&rows))
@@ -176,7 +177,7 @@ mod tests {
         all.push(Row::Other("Video"));
         all.extend(rows(ids("f g h"), 3));
         let mut grid = Grid::default();
-        grid.set(all, true);
+        grid.set(all, true, px(300.0));
         grid
     }
 
@@ -217,9 +218,13 @@ mod tests {
         let mut grid = grid();
         assert!(grid.is_cursor(&"a".into()));
         grid.touch(&"g".into());
-        grid.set(vec![Row::Cards(vec!["x".into(), "g".into()])], false);
+        grid.set(
+            vec![Row::Cards(vec!["x".into(), "g".into()])],
+            false,
+            px(300.0),
+        );
         assert!(grid.is_cursor(&"g".into()));
-        grid.set(vec![Row::Cards(vec!["x".into()])], false);
+        grid.set(vec![Row::Cards(vec!["x".into()])], false, px(300.0));
         assert!(grid.is_cursor(&"x".into()));
         assert_eq!(grid.list.item_count(), 1);
     }

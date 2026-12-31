@@ -275,7 +275,7 @@ impl Concern {
 }
 
 /// The question about a plan, for a picture or a test.
-#[cfg(any(test, feature = "dev"))]
+#[cfg(feature = "dev")]
 pub(crate) fn show_question(title: String, plan: PreparePlan, window: &mut Window, cx: &mut App) {
     let Some(concern) = Concern::of(&plan) else {
         return;

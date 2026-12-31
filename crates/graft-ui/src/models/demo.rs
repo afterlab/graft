@@ -5,9 +5,10 @@
 //! these downloads), `question-licence`, `question-token`, `question-space` (the one question before a download).
 
 use graft_core::{
-    Preparation, PrepareDownload, PrepareFile, PrepareFileState, PrepareHelp, PreparePlan,
-    PrepareProblem, PrepareState,
+    Preparation, PrepareFile, PrepareFileState, PrepareHelp, PrepareProblem, PrepareState,
 };
+#[cfg(feature = "dev")]
+use graft_core::{PrepareDownload, PreparePlan};
 use graft_graph::Origin;
 use graft_types::{LicenseInfo, LicenseTerms};
 
@@ -156,6 +157,7 @@ pub(crate) fn licence(terms: LicenseTerms) -> LicenseInfo {
 }
 
 /// What the question is about: a licence with limits, a missing token, or a disk that is too small.
+#[cfg(feature = "dev")]
 pub(crate) fn plan(what: &str) -> PreparePlan {
     let row = |title: &str, mb: u64, terms| PrepareDownload {
         plugin: "graft.example".into(),

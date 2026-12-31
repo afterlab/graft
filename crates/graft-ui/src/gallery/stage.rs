@@ -306,8 +306,32 @@ fn filling(place: Bounds<Pixels>, shape: f32) -> Bounds<Pixels> {
 
 #[cfg(test)]
 mod tests {
-    use super::{filling, next};
-    use gpui_kit::{Bounds, point, px, size};
+    use super::{Stage, filling, next};
+    use gpui_kit::{AppContext as _, Bounds, TestAppContext, point, px, size};
+    use std::path::Path;
+
+    /// The stage has a film from the moment the card is looked at; its pictures come after a moment.
+    #[gpui_kit::test]
+    fn with_reduced_motion_no_film_starts(cx: &mut TestAppContext) {
+        let stage = cx.new(Stage::new);
+        for (still, films) in [(true, 0), (false, 1)] {
+            cx.update(|cx| cx.set_reduce_motion(still));
+            stage.update(cx, |s, cx| {
+                s.enter("a".into(), Path::new("a.webm"), 1.0, cx)
+            });
+            assert_eq!(
+                stage.read_with(cx, |s, _| s.film().into_iter().count()),
+                films
+            );
+        }
+        stage.update(cx, |s, cx| s.leave(&"b".into(), cx));
+        assert!(
+            stage.read_with(cx, |s, _| s.film().is_some()),
+            "another card was left"
+        );
+        stage.update(cx, |s, cx| s.leave(&"a".into(), cx));
+        assert!(stage.read_with(cx, |s, _| s.film().is_none()));
+    }
 
     #[test]
     fn a_film_waits_for_its_frames_and_runs_into_its_start() {

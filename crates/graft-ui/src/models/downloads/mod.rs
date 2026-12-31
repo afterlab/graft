@@ -23,7 +23,7 @@ use crate::bridge::EngineBridge;
 use crate::theme;
 
 pub(crate) use ask::say;
-#[cfg(any(test, feature = "dev"))]
+#[cfg(feature = "dev")]
 pub(crate) use ask::show_question;
 pub(crate) use ask::{clear, control_all, declared, download, prepare, press, token_stored};
 pub(crate) use get::{GetModels, Said, engine, view as get_view};
