@@ -337,6 +337,25 @@ async fn those_of_one_line_come_one_after_the_other() {
     engine.shutdown().await;
 }
 
+/// The order is that of the calls, whichever task the computer begins first.
+#[tokio::test]
+async fn a_line_keeps_the_order_of_the_calls() {
+    let home = Home::new("line-order");
+    let engine = home.engine().await;
+    let first = engine.stand_in_line("one");
+    let mut second = engine.stand_in_line("one");
+    let mut third = engine.stand_in_line("one");
+    let held = first.await;
+    let soon = Duration::from_millis(20);
+    assert!(tokio::time::timeout(soon, &mut third).await.is_err());
+    assert!(tokio::time::timeout(soon, &mut second).await.is_err());
+    drop(held);
+    assert!(tokio::time::timeout(soon, &mut third).await.is_err());
+    drop(second.await);
+    third.await;
+    engine.shutdown().await;
+}
+
 /// An agent's `download_models` is in the same list, and Pause there ends its wait with what arrived kept.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agents_download_is_in_the_list() {

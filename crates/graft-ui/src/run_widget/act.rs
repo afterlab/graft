@@ -1,23 +1,15 @@
-//! What the widget's buttons do. The widget knows only [`RunActions`]: it draws the buttons the app can serve
-//! ([`RunActions::can`]) and hands over what was pressed.
-//!
-//! Pause, Resume, held runs, taking back added runs, running failed runs again, varying the seed and restarting the
-//! engine are drawn and tested, and stay hidden until [`ShellActions`] serves them: move the act out of the `false` arm
-//! of `can` and give it its arm in `act`.
+//! What the widget's buttons do. The widget knows only [`RunActions`], to which it hands over what was pressed.
 
 use gpui_kit::*;
 use graft_engine::JobId;
 
 use super::feed::RunFeed;
-use super::state::Act;
-use crate::canvas::BlockAction;
+use super::state::{Act, Phase};
+use crate::canvas::{BlockAction, RunBlock};
 use crate::panels::PanelKind;
 use crate::shell::Shell;
 
 pub(crate) trait RunActions {
-    /// Whether the app can do this: a button it cannot serve is not drawn.
-    fn can(&self, act: Act) -> bool;
-
     fn act(&self, act: Act, window: &mut Window, cx: &mut App);
 }
 
@@ -28,29 +20,6 @@ pub(super) struct ShellActions {
 }
 
 impl RunActions for ShellActions {
-    fn can(&self, act: Act) -> bool {
-        match act {
-            Act::Run
-            | Act::RunUntilStopped
-            | Act::StopThis
-            | Act::StopAll
-            | Act::StopAfterThis
-            | Act::ShowBlocker
-            | Act::SetUp
-            | Act::ShowFailed
-            | Act::ShowResults
-            | Act::Close => true,
-            Act::Pause
-            | Act::Resume
-            | Act::LetGo
-            | Act::UndoAdd
-            | Act::VarySeed
-            | Act::RunFailedAgain
-            | Act::OpenOutputFolder
-            | Act::RestartEngine => false,
-        }
-    }
-
     fn act(&self, act: Act, window: &mut Window, cx: &mut App) {
         let Some(shell) = self.shell.upgrade() else {
             return;
@@ -60,9 +29,48 @@ impl RunActions for ShellActions {
             Act::RunUntilStopped => shell.update(cx, |s, cx| s.run_until_cancelled(cx)),
             Act::StopThis | Act::StopAll => {
                 let all = act == Act::StopAll;
-                let (uid, jobs) = self.feed.update(cx, |f, cx| f.stop(all, cx));
-                shell.update(cx, |s, cx| s.stop_runs_of(uid, all, jobs, cx));
+                let (uid, jobs, hold) = self.feed.update(cx, |f, cx| f.stop(all, cx));
+                shell.update(cx, |s, cx| s.stop_runs_of(uid, all, hold, jobs, cx));
             }
+            Act::StopEverything => shell.update(cx, |s, cx| s.cancel_run(cx)),
+            Act::Pause => shell.update(cx, |s, cx| s.pause_queue(cx)),
+            Act::Resume => {
+                let (uid, held) = self.feed.update(cx, |f, cx| {
+                    let stopped = matches!(f.state(cx).phase, Phase::Stopped { .. });
+                    (f.uid(cx), stopped)
+                });
+                shell.update(cx, |s, cx| s.resume_runs(uid, held, cx));
+            }
+            Act::LetGo => {
+                let uid = self.feed.read(cx).uid(cx);
+                shell.update(cx, |s, cx| {
+                    let of = s.of_tab(uid, cx);
+                    s.bridge.update(cx, |b, cx| {
+                        let runs = b.take_held(of, cx);
+                        b.let_go(uid, runs, cx);
+                    });
+                    s.count_batches(cx);
+                });
+                // What had been stopped is read with it.
+                self.feed.update(cx, |f, cx| f.close(cx));
+            }
+            Act::KeepHeld => shell.update(cx, |s, cx| {
+                s.bridge.update(cx, |b, cx| b.keep_held(cx));
+                s.count_batches(cx);
+            }),
+            Act::UndoAdd => {
+                let jobs = self.feed.update(cx, |f, cx| f.take_added(cx));
+                shell.update(cx, |s, cx| s.take_back(jobs, cx));
+            }
+            Act::VarySeed => {
+                let graph = shell.read(cx).panels.graph().clone();
+                graph.update(cx, |c, cx| c.vary_seeds(cx));
+            }
+            Act::RunFailedAgain => {
+                let jobs = self.feed.read(cx).failed(cx);
+                shell.update(cx, |s, cx| s.run_again(&jobs, cx));
+            }
+            Act::OpenOutputFolder => shell.update(cx, |s, cx| s.open_outputs(cx)),
             Act::StopAfterThis => {
                 self.feed.update(cx, |f, cx| f.after_this(cx));
                 shell.update(cx, |s, cx| {
@@ -70,7 +78,10 @@ impl RunActions for ShellActions {
                     cx.notify();
                 });
             }
-            Act::ShowBlocker => shell.update(cx, |s, cx| s.show_blocker(window, cx)),
+            Act::ShowBlocker => shell.update(cx, |s, cx| {
+                let checked = self.feed.update(cx, |f, cx| f.blocker(cx));
+                s.show_blocker(checked, window, cx)
+            }),
             Act::SetUp => shell.update(cx, |s, cx| {
                 let setup = s.setup.clone();
                 setup.update(cx, |setup, cx| setup.show(cx));
@@ -83,14 +94,6 @@ impl RunActions for ShellActions {
                 shell.update(cx, |s, cx| s.show_panel(PanelKind::Outputs, window, cx));
             }
             Act::Close => self.feed.update(cx, |f, cx| f.close(cx)),
-            Act::Pause
-            | Act::Resume
-            | Act::LetGo
-            | Act::UndoAdd
-            | Act::VarySeed
-            | Act::RunFailedAgain
-            | Act::OpenOutputFolder
-            | Act::RestartEngine => {}
         }
         // What was pressed shows at once, not with the next word from the engine.
         self.feed.update(cx, |f, cx| f.tell_now(cx));
@@ -128,7 +131,15 @@ impl Shell {
 
     /// Cancels these runs of the workflow `uid` and no others. With `all`, its Run Until Cancelled ends too, and its
     /// Runs still on their way to the engine (they wait for the Python setup) are given up.
-    fn stop_runs_of(&mut self, uid: u64, all: bool, jobs: Vec<JobId>, cx: &mut Context<Self>) {
+    /// With `hold` they are kept for Resume.
+    fn stop_runs_of(
+        &mut self,
+        uid: u64,
+        all: bool,
+        hold: bool,
+        jobs: Vec<JobId>,
+        cx: &mut Context<Self>,
+    ) {
         if all {
             if self.until.as_ref().is_some_and(|u| u.uid() == uid) {
                 self.until = None;
@@ -141,13 +152,42 @@ impl Shell {
                 }
             }
         }
-        self.cancel_jobs(&jobs, cx);
+        self.stop_jobs(&jobs, hold, cx);
         cx.notify();
     }
 
+    /// The history counts held runs as open, and those that were let go as stopped.
+    fn count_batches(&mut self, cx: &mut Context<Self>) {
+        let queue = self.panels.queue().clone();
+        queue.update(cx, |q, cx| q.batches_changed(cx));
+    }
+
+    /// Opens the folder the runs save to.
+    fn open_outputs(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine() else {
+            return;
+        };
+        let folder = engine.runtime().outputs_dir();
+        // It is made with the first file.
+        let there = std::fs::create_dir_all(&folder);
+        match there.and_then(|()| graft_types::fs_util::canonicalize(&folder)) {
+            Ok(folder) => cx.open_with_system(&folder),
+            Err(e) => self.tell(format!("{} does not open: {e}", folder.display()), cx),
+        }
+    }
+
     /// Show of a workflow that cannot run: the node, and the place that fixes it.
-    fn show_blocker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(block) = self.blocked.clone() else {
+    fn show_blocker(
+        &mut self,
+        checked: Option<RunBlock>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let refused = self
+            .blocked
+            .clone()
+            .filter(|b| !b.path.is_empty() || checked.is_none());
+        let Some(block) = refused.or(checked) else {
             return;
         };
         let graph = self.panels.graph().clone();

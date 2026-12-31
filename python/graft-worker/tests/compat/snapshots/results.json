@@ -461,6 +461,10 @@
             "state": {"type": "StorageState", "required": true},
             "removed": {"type": "list<string>"}
           },
+          "outputs_marked": {
+            "paths": {"type": "list<string>", "required": true},
+            "mark": {"type": "OutputMark | null", "required": true}
+          },
           "preparation": {
             "preparation": {"type": "Preparation", "required": true}
           },
@@ -880,6 +884,7 @@
         }
       },
       "OutputKind": {"values": ["saved", "preview"]},
+      "OutputMark": {"values": ["keep", "reject"]},
       "OutputRecord": {
         "fields": {
           "job": {"type": "string", "required": true},
@@ -899,7 +904,7 @@
           "removed": {"type": "boolean"}
         }
       },
-      "PauseReason": {"values": ["disk_space"]},
+      "PauseReason": {"values": ["disk_space", "user", "agent"]},
       "Platform": {"values": ["windows", "linux", "macos"]},
       "PluginChange": {
         "fields": {
@@ -1045,9 +1050,9 @@
         "fields": {
           "reason": {"type": "PauseReason", "required": true},
           "message": {"type": "string", "required": true},
-          "folder": {"type": "string", "required": true},
-          "free": {"type": "integer", "required": true, "min": 0},
-          "needed": {"type": "integer", "required": true, "min": 0}
+          "folder": {"type": "string", "required": true, "default": ""},
+          "free": {"type": "integer", "required": true, "min": 0, "default": 0},
+          "needed": {"type": "integer", "required": true, "min": 0, "default": 0}
         }
       },
       "RecipeMeta": {
@@ -1405,15 +1410,18 @@
       "list_documents": "list<DocInfo>",
       "list_downloads": "list<Preparation>",
       "list_models": "list<ModelRow>",
+      "list_outputs": "OutputsPage",
       "list_plugins": "list<PluginInfo>",
       "list_templates": "list<TemplateRow>",
       "list_variables": "list<VariableName>",
+      "mark_outputs": "Marked",
       "open_graph": "Opened",
       "open_template": "Opened",
       "plugin_capabilities": "Capabilities",
       "plugin_gc": "PluginGcReport",
       "plugin_versions": "PluginVersions",
       "prepare_workflow": "Prepared",
+      "queue": "QueueStatus",
       "reload_plugins": "ReloadReport",
       "run": "RunAnswer",
       "save_graph": "Saved",
@@ -2178,6 +2186,19 @@
         }
       },
       "LicenseTerms": {"values": ["free", "non_commercial", "limits"]},
+      "ListedOutput": {
+        "fields": {
+          "path": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "modified": {"type": "string", "required": true},
+          "mark": {"type": "OutputMark | null"}
+        }
+      },
+      "Marked": {
+        "fields": {
+          "marked": {"type": "integer", "required": true, "min": 0}
+        }
+      },
       "Migration": {
         "fields": {
           "from": {"type": "integer", "required": true, "min": 0, "max": 65535},
@@ -2443,6 +2464,7 @@
         }
       },
       "OutputKind": {"values": ["saved", "preview"]},
+      "OutputMark": {"values": ["keep", "reject"]},
       "OutputRecord": {
         "fields": {
           "job": {"type": "string", "required": true},
@@ -2469,6 +2491,16 @@
           "outputs": {"type": "list<Output>", "required": true}
         }
       },
+      "OutputsPage": {
+        "fields": {
+          "outputs": {"type": "list<ListedOutput>", "required": true},
+          "total": {"type": "integer", "required": true, "min": 0},
+          "kept": {"type": "integer", "required": true, "min": 0},
+          "rejected": {"type": "integer", "required": true, "min": 0},
+          "unmarked": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "PauseReason": {"values": ["disk_space", "user", "agent"]},
       "Platform": {"values": ["windows", "linux", "macos"]},
       "PluginCapabilities": {
         "fields": {
@@ -2753,6 +2785,22 @@
         "fields": {
           "plan": {"type": "PreparePlan | null"},
           "preparation": {"type": "Preparation | null"}
+        }
+      },
+      "QueuePause": {
+        "fields": {
+          "reason": {"type": "PauseReason", "required": true},
+          "message": {"type": "string", "required": true},
+          "folder": {"type": "string", "required": true, "default": ""},
+          "free": {"type": "integer", "required": true, "min": 0, "default": 0},
+          "needed": {"type": "integer", "required": true, "min": 0, "default": 0}
+        }
+      },
+      "QueueStatus": {
+        "fields": {
+          "paused": {"type": "QueuePause | null"},
+          "running": {"type": "integer", "required": true, "min": 0},
+          "waiting": {"type": "integer", "required": true, "min": 0}
         }
       },
       "RecipeMeta": {

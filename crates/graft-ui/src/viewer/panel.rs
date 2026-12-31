@@ -5,9 +5,11 @@
 
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::VirtualListScrollHandle;
 use gpui_kit::component::resizable::ResizableState;
+use gpui_kit::component::slider::SliderState;
 use gpui_kit::*;
-use graft_core::EngineEvent;
+use graft_core::{EngineEvent, MarkFilter, OutputMarks};
 use graft_engine::{OutputRecord, RunEvent};
 use graft_graph::GraphDoc;
 use std::{
@@ -18,12 +20,14 @@ use std::{
     sync::Arc,
 };
 
-use super::item::{self, ItemId, Loaded, OutputItem};
+use super::arrange::{Grouping, Runs};
+use super::full::FullView;
+use super::item::{self, ItemId, OutputItem};
 use super::mask::MaskEditor;
 use super::options::{self, ViewerOptions};
-use super::pixel_diff::{self, Gain, PixelDiff};
+use super::pixel_diff::{self, Gain};
+use super::pixels::{Loaded, PixelState};
 use super::route::{Group, MediaKind};
-use super::trash::Trashed;
 use crate::media::compare::same_shape;
 use crate::media::{CompareMode, MediaEvent, MediaViewer};
 use super::surface::{PointerEvent, Xform};
@@ -85,18 +89,14 @@ pub enum ViewerEvent {
     MaskSaved { path: PathBuf },
 }
 
-#[derive(Clone)]
-pub(super) enum PixelState {
-    Loading,
-    Ready(Arc<Loaded>),
-    Failed(String),
-}
-
 pub(super) struct DiffState {
     pub a: ItemId,
     pub b: ItemId,
     pub gain: Gain,
-    pub result: Arc<PixelDiff>,
+    pub image: Rc<Loaded>,
+    pub mean: f32,
+    pub max: u8,
+    pub changed_percent: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -139,6 +139,12 @@ pub struct OutputsPanel {
     pub(super) a: Option<ItemId>,
     pub(super) b: Option<ItemId>,
     pub(super) pixels: HashMap<ItemId, PixelState>,
+    /// Pictures being decoded now.
+    decoding: usize,
+    /// The person goes through the outputs one by one: the next ones are read ahead.
+    stepping: bool,
+    /// Screen pixels per logical one, from the last paint.
+    pub(super) scale: f32,
     pub(super) mode: ViewMode,
     pub(super) xform: Xform,
     pub(super) wipe: f32,
@@ -161,6 +167,20 @@ pub struct OutputsPanel {
     pub(super) query: String,
     search: Option<(Entity<InputState>, Subscription)>,
     pub(super) filter: Option<Group>,
+    /// Only the outputs with this mark, or without one.
+    pub(super) mark_filter: Option<MarkFilter>,
+    pub(super) grouping: Grouping,
+    pub(super) runs: Runs,
+    /// Keep and Reject, shared with the agents.
+    pub(super) marks: Arc<OutputMarks>,
+    /// More than one output is chosen, not to compare: at least two, A among them.
+    pub(super) chosen: HashSet<ItemId>,
+    /// Where a range of a Shift+click begins.
+    anchor: Option<ItemId>,
+    /// The view over the whole window, while it is open.
+    pub(super) full: Option<Entity<FullView>>,
+    /// The mask's brush size.
+    pub(super) brush: Option<(Entity<SliderState>, Subscription)>,
     /// The divider between the viewer and the thumbnails, and where the person left it (a share of the height).
     pub(super) split: Entity<ResizableState>,
     pub(super) split_at: Option<f32>,
@@ -168,8 +188,13 @@ pub struct OutputsPanel {
     pub(super) split_area: Rc<Cell<Bounds<Pixels>>>,
     /// The output Delete was asked for, until it is confirmed or cancelled.
     pub(super) confirm_delete: Option<ItemId>,
-    /// What was deleted here, newest last: Undo brings it back.
-    trashed: Vec<(Trashed, OutputItem)>,
+    /// The same question about several.
+    pub(super) confirm_many: Vec<ItemId>,
+    /// What was done to the outputs, newest last: Undo takes it back.
+    changes: Vec<(u64, changes::Change)>,
+    change_id: u64,
+    /// Files are being copied or moved.
+    pub(super) working: Option<String>,
     /// The output whose right-click menu is open, and which menu that is.
     pub(super) menu_for: Option<(ItemId, EntityId)>,
     /// The thumbnails: how many are being made, those on screen that wait, how many are held, and the paints so far.
@@ -177,7 +202,8 @@ pub struct OutputsPanel {
     wanted: VecDeque<ItemId>,
     held: usize,
     pub(super) paints: u64,
-    pub(super) grid_scroll: UniformListScrollHandle,
+    pub(super) grid_scroll: VirtualListScrollHandle,
+    pub(super) strip_scroll: VirtualListScrollHandle,
     /// Columns and whole rows on screen, from the last paint.
     pub(super) grid_shape: (usize, usize),
     /// Outputs whose details are being read.
@@ -214,8 +240,11 @@ pub struct OutputsPanel {
 impl EventEmitter<PanelEvent> for OutputsPanel {}
 impl EventEmitter<ViewerEvent> for OutputsPanel {}
 
+mod changes;
+mod choose;
 mod list;
 mod media_sync;
+mod sharpen;
 #[cfg(test)]
 mod tests;
 
@@ -237,12 +266,16 @@ impl OutputsPanel {
         let more = super::render::more_in_player(cx.weak_entity());
         media.update(cx, |m, cx| m.set_row_extra(Some(more), cx));
         let media_events = cx.subscribe(&media, |this, _, event: &MediaEvent, cx| this.on_media_event(event, cx));
+        let marks = bridge.read(cx).engine().map(|e| e.marks().clone()).unwrap_or_default();
         let mut panel = Self {
             focus: cx.focus_handle().tab_stop(true),
             items: Vec::new(),
             a: None,
             b: None,
             pixels: HashMap::new(),
+            decoding: 0,
+            stepping: false,
+            scale: 1.0,
             mode: ViewMode::Single,
             xform: Xform::default(),
             wipe: startup.wipe.unwrap_or(0.5),
@@ -260,17 +293,29 @@ impl OutputsPanel {
             query: String::new(),
             search: None,
             filter: None,
+            mark_filter: None,
+            grouping: Grouping::default(),
+            runs: Runs::default(),
+            marks,
+            chosen: HashSet::new(),
+            anchor: None,
+            full: None,
+            brush: None,
             split: cx.new(|_| ResizableState::default()),
             split_at: None,
             split_area: Rc::new(Cell::new(Bounds::default())),
             confirm_delete: None,
-            trashed: Vec::new(),
+            confirm_many: Vec::new(),
+            changes: Vec::new(),
+            change_id: 0,
+            working: None,
             menu_for: None,
             making: 0,
             wanted: VecDeque::new(),
             held: 0,
             paints: 0,
-            grid_scroll: UniformListScrollHandle::new(),
+            grid_scroll: VirtualListScrollHandle::new(),
+            strip_scroll: VirtualListScrollHandle::new(),
             grid_shape: (1, 1),
             reading: HashSet::new(),
             scanning: true,
@@ -292,6 +337,7 @@ impl OutputsPanel {
             _media_events: media_events,
         };
         panel.split_at = panel.ui_dir(cx).and_then(|dir| super::split::load(&dir));
+        panel.grouping = panel.ui_dir(cx).map(|dir| Grouping::load(&dir)).unwrap_or_default();
         // Listing the outputs folder stats every file: it runs off the UI thread, and counts as a
         // pending load so the preset selection waits for it.
         let (dir, ui_dir, files) = (panel.outputs_dir.clone(), panel.ui_dir(cx), startup.files.clone());
@@ -333,13 +379,6 @@ impl OutputsPanel {
         which.and_then(|id| self.item(id))
     }
 
-    pub(super) fn pixels_of(&self, which: Option<ItemId>) -> Option<Arc<Loaded>> {
-        match self.pixels.get(&which?) {
-            Some(PixelState::Ready(l)) => Some(l.clone()),
-            _ => None,
-        }
-    }
-
     /// The newest pictures, for a message to the Assistant: file and name.
     pub fn recent_pictures(&self, most: usize) -> Vec<(PathBuf, String)> {
         let pictures = self.items.iter().filter(|i| i.mime.starts_with("image/") && i.problem.is_none());
@@ -354,13 +393,6 @@ impl OutputsPanel {
     }
 
     // ---- the list ------------------------------------------------------------------------------
-
-    /// The outputs that pass the search and the kind filter, with their places in the list.
-    pub(super) fn visible(&self) -> impl Iterator<Item = (usize, &OutputItem)> {
-        self.items.iter().enumerate().filter(|(_, i)| {
-            self.filter.is_none_or(|g| Group::of(i.media()) == g) && self.query.split_whitespace().all(|w| i.key.contains(w))
-        })
-    }
 
     /// The kinds present, in a fixed order.
     pub(super) fn groups(&self) -> Vec<Group> {
@@ -419,10 +451,11 @@ impl OutputsPanel {
 
     fn insert_item(&mut self, mut new: OutputItem, seq: i64, after: After, cx: &mut Context<Self>) {
         new.seq = seq;
+        new.mark = self.marks.get(&new.path, new.modified);
         let id = match self.items.iter().position(|i| i.path == new.path) {
             Some(at) => {
                 (new.id, new.seq) = (self.items[at].id, self.items[at].seq);
-                self.pixels.remove(&new.id);
+                self.drop_pixels(new.id, cx);
                 let old = std::mem::replace(&mut self.items[at], new);
                 self.drop_thumb(old, cx);
                 self.items[at].id
@@ -435,7 +468,7 @@ impl OutputsPanel {
             }
         };
         if self.a == Some(id) || self.b == Some(id) {
-            self.ensure_pixels(id, cx);
+            self.sharpen(cx);
         }
         match after {
             After::Open => {
@@ -479,7 +512,8 @@ impl OutputsPanel {
             || self.b.is_some()
             || self.xform != Xform::default()
             || self.drag.is_some()
-            || self.confirm_delete.is_some()
+            || self.asks()
+            || !self.chosen.is_empty()
             || self.media.read(cx).busy(cx)
     }
 
@@ -518,6 +552,10 @@ impl OutputsPanel {
         if matches!(event, EngineEvent::FoldersChanged) {
             self.outputs_dir = None;
             return self.refresh(cx);
+        }
+        if let EngineEvent::OutputsMarked { paths, .. } = event {
+            self.read_marks(paths);
+            return cx.notify();
         }
         if let EngineEvent::Storage { removed, .. } = event {
             for path in removed {
@@ -635,45 +673,6 @@ impl OutputsPanel {
         .detach();
     }
 
-    fn ensure_pixels(&mut self, id: ItemId, cx: &mut Context<Self>) {
-        let Some(item) = self.item(id).filter(|i| i.viewable()) else { return };
-        if self.pixels.contains_key(&id) {
-            return;
-        }
-        let path = item.path.clone();
-        self.pixels.insert(id, PixelState::Loading);
-        cx.spawn(async move |this, cx| {
-            let decoded = cx.background_executor().spawn(async move { item::decode_loaded(&path) }).await;
-            this.update(cx, |panel, cx| panel.pixels_ready(id, decoded, cx)).ok();
-        })
-        .detach();
-    }
-
-    fn pixels_ready(&mut self, id: ItemId, decoded: Result<Loaded, String>, cx: &mut Context<Self>) {
-        if self.a != Some(id) && self.b != Some(id) {
-            self.pixels.remove(&id);
-            return;
-        }
-        match decoded {
-            Ok(l) => {
-                self.pixels.insert(id, PixelState::Ready(Arc::new(l)));
-            }
-            Err(e) => {
-                self.pixels.insert(id, PixelState::Failed(e));
-            }
-        }
-        if self.mode == ViewMode::Mask && self.a == Some(id) {
-            self.start_mask(cx);
-        }
-        self.recompute_diff(cx);
-        cx.notify();
-    }
-
-    fn trim_pixels(&mut self) {
-        let keep = [self.a, self.b];
-        self.pixels.retain(|id, _| keep.contains(&Some(*id)));
-    }
-
     // ---- selection and modes ---------------------------------------------------------------
 
     /// The modes that show something for what is selected, in the order of the switcher.
@@ -706,7 +705,16 @@ impl OutputsPanel {
         };
     }
 
+    /// Chooses one output, and nothing else but the one it is compared with.
     pub(super) fn select_a(&mut self, id: ItemId, cx: &mut Context<Self>) {
+        self.chosen.clear();
+        self.confirm_many.clear();
+        self.anchor = Some(id);
+        self.show(id, cx);
+    }
+
+    /// Shows an output, whatever is chosen.
+    fn show(&mut self, id: ItemId, cx: &mut Context<Self>) {
         if self.b == Some(id) {
             self.b = None;
         }
@@ -719,11 +727,11 @@ impl OutputsPanel {
         self.new_output = self.new_output.filter(|new| *new != id);
         self.confirm_delete = None;
         self.settle_mode();
-        self.trim_pixels();
-        self.ensure_pixels(id, cx);
-        self.ensure_details(id, cx);
         self.xform = Xform::default();
-        self.diff = None;
+        self.trim_pixels(cx);
+        self.sharpen(cx);
+        self.ensure_details(id, cx);
+        self.drop_diff(cx);
         self.recompute_diff(cx);
         if self.mode == ViewMode::Mask {
             self.start_mask(cx);
@@ -748,47 +756,23 @@ impl OutputsPanel {
             return;
         }
         self.b = if self.b == Some(id) { None } else { Some(id) };
-        self.confirm_delete = None;
+        self.chosen.clear();
+        self.keep_all(cx);
         // Picking B is asking to compare.
         if self.b.is_some() && self.mode == ViewMode::Single {
             self.mode = ViewMode::Wipe;
         }
         self.settle_mode();
-        self.trim_pixels();
+        self.trim_pixels(cx);
+        self.sharpen(cx);
         if let Some(b) = self.b {
-            self.ensure_pixels(b, cx);
             self.ensure_details(b, cx);
         }
-        self.diff = None;
+        self.drop_diff(cx);
         self.recompute_diff(cx);
         self.sync_media(cx);
         self.hold_selected(cx);
         cx.notify();
-    }
-
-    /// Moves the selection as a key asks, by `step` in the thumbnails, and brings it into view.
-    pub(super) fn step_selection(&mut self, step: Step, cx: &mut Context<Self>) {
-        let ids: Vec<ItemId> = self.visible().map(|(_, i)| i.id).collect();
-        let Some(last) = ids.len().checked_sub(1) else { return };
-        let (columns, rows) = self.grid_shape;
-        let at = self.a.and_then(|id| ids.iter().position(|i| *i == id));
-        let next = match (at, step) {
-            (_, Step::First) | (None, _) => 0,
-            (_, Step::Last) => last,
-            (Some(at), Step::By(by)) => at.saturating_add_signed(by).min(last),
-            // Above the first row and below the last there is nothing to go to.
-            (Some(at), Step::Rows(by)) => {
-                let by = by * columns as isize;
-                at.checked_add_signed(by).unwrap_or(at % columns).min(if at / columns == last / columns { at } else { last })
-            }
-            (Some(at), Step::Pages(by)) => {
-                let by = by * (columns * rows.max(1)) as isize;
-                at.checked_add_signed(by).unwrap_or(at % columns).min(last)
-            }
-        };
-        if Some(ids[next]) != self.a {
-            self.select_a(ids[next], cx);
-        }
     }
 
     pub(super) fn set_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
@@ -813,15 +797,17 @@ impl OutputsPanel {
         self.set_mode(modes[(at + 1) % modes.len()], cx);
     }
 
-    /// Esc: the question whether to delete goes first, then what the view shows besides the output. False when there is
-    /// neither.
+    /// Esc: the question whether to delete goes first, then the choice of several, what the view shows besides the output,
+    /// and the full view. False when there is none of them.
     pub(super) fn escape(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.confirm_delete.take().is_some() {
-            cx.notify();
+        if self.asks() {
+            self.keep_all(cx);
+        } else if !self.chosen.is_empty() {
+            self.choose_none(cx);
         } else if self.mode != ViewMode::Single || self.b.is_some() {
             self.back_to_single(cx);
         } else {
-            return false;
+            return self.close_full(cx);
         }
         true
     }
@@ -846,7 +832,7 @@ impl OutputsPanel {
 
     /// The picture's scale on screen, in percent of its own pixels.
     pub(super) fn zoom_percent(&self) -> Option<u32> {
-        let dims = self.pixels_of(self.a)?.rgba.dimensions();
+        let dims = self.dims_of(self.a)?;
         let bounds = Some(self.bounds.get()).filter(|b| !b.is_empty())?;
         Some((Xform::fit_scale(bounds, dims) * self.xform.zoom * 100.0).round() as u32)
     }
@@ -897,8 +883,8 @@ impl OutputsPanel {
     }
 
     pub(super) fn actual_size(&mut self, cx: &mut Context<Self>) {
-        if let Some(l) = self.pixels_of(self.a) {
-            self.xform = Xform::actual(self.bounds.get(), l.rgba.dimensions());
+        if let Some(dims) = self.dims_of(self.a).filter(|_| self.shows_pixels()) {
+            self.xform = Xform::actual(self.bounds.get(), dims);
         } else {
             self.media.update(cx, |m, cx| m.actual_size(cx));
         }
@@ -913,15 +899,18 @@ impl OutputsPanel {
         if self.diff.as_ref().is_some_and(|d| d.a == a && d.b == b && d.gain == self.gain) {
             return;
         }
-        let (Some(pa), Some(pb)) = (self.pixels_of(Some(a)), self.pixels_of(Some(b))) else { return };
+        // Every pixel counts: the whole files are read first.
+        let whole = |id| self.pixels_of(Some(id)).filter(|l| l.level() == 0).map(|l| l.rgba().clone());
+        let (Some(pa), Some(pb)) = (whole(a), whole(b)) else { return };
         let gain = self.gain;
         self.diff_pending = true;
         cx.spawn(async move |this, cx| {
-            let result = cx.background_executor().spawn(async move { pixel_diff::compute(&pa.rgba, &pb.rgba, gain) }).await;
+            let result = cx.background_executor().spawn(async move { pixel_diff::compute(&pa, &pb, gain) }).await;
             this.update(cx, |panel, cx| {
                 panel.diff_pending = false;
                 if panel.a == Some(a) && panel.b == Some(b) && panel.gain == gain {
-                    panel.diff = Some(DiffState { a, b, gain, result: Arc::new(result) });
+                    let image = Rc::new(result.image);
+                    panel.diff = Some(DiffState { a, b, gain, image, mean: result.mean, max: result.max, changed_percent: result.changed_percent });
                 }
                 cx.notify();
             })
@@ -933,7 +922,7 @@ impl OutputsPanel {
     // ---- pointer ----------------------------------------------------------------------------
 
     pub(super) fn pointer(&mut self, surface: u8, event: PointerEvent, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let dims = self.pixels_of(self.a).map(|l| l.rgba.dimensions());
+        let dims = self.dims_of(self.a);
         match event {
             PointerEvent::Down { button, at, clicks, keys } => {
                 window.focus(&self.focus, cx);

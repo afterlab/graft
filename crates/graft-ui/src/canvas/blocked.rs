@@ -48,6 +48,16 @@ impl CanvasView {
     /// The engine refused a Run with these diagnostics: the status line for the first error that names
     /// a node, and the socket pulse when it names an input.
     pub fn run_blocked(&mut self, diagnostics: &Diagnostics, cx: &mut Context<Self>) -> Option<RunBlock> {
+        let (block, socket) = self.block_of(diagnostics)?;
+        if let Some((scope, node, port)) = socket {
+            self.pulse = Some(Pulse { scope, node, port, since: Instant::now() });
+            cx.notify();
+        }
+        Some(block)
+    }
+
+    /// What keeps the workflow on screen from running, and the socket it is about.
+    pub fn block_of(&self, diagnostics: &Diagnostics) -> Option<(RunBlock, Option<(Scope, String, String)>)> {
         let errors: Vec<&Diagnostic> = diagnostics.0.iter().filter(|d| d.severity == Severity::Error).collect();
         let details: Vec<String> = errors.iter().map(|d| self.diagnostic_line(d).1).collect();
         // The first error that names a node leads (a click pans to it); else the first error of the graph.
@@ -57,12 +67,14 @@ impl CanvasView {
         let (path, text) = self.diagnostic_line(first);
         let more = errors.len() - 1;
         let text = if more > 0 { format!("{text} (+{more} more)") } else { text };
-        if let (Some(node), Some(port)) = (first.node.as_ref(), first.port.as_ref()) {
-            self.pulse = Some(Pulse { scope: first.scope.clone(), node: node.to_string(), port: port.to_string(), since: Instant::now() });
-            cx.notify();
-        }
+        let socket = first.node.as_ref().zip(first.port.as_ref()).map(|(node, port)| (first.scope.clone(), node.to_string(), port.to_string()));
         let action = self.block_action(first);
-        Some(RunBlock { text: text.into(), path, details, action, stamp: (self.editor.uid(), self.editor.revision()) })
+        Some((RunBlock { text: text.into(), path, details, action, stamp: (self.editor.uid(), self.editor.revision()) }, socket))
+    }
+
+    /// A Run refused for the workflow as a whole, before the engine was asked.
+    pub fn block_whole(&self, title: &str, what: &str) -> RunBlock {
+        RunBlock { text: format!("{title}: {what}").into(), path: String::new(), details: Vec::new(), action: None, stamp: (self.editor.uid(), self.editor.revision()) }
     }
 
     /// A missing model as the canvas says it: the engine's own line has no model to download and names the

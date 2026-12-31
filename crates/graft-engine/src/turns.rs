@@ -1,7 +1,9 @@
-//! The worker slot: one for all jobs with worker nodes and for the steps of the assistant (`step`). It goes to the first
-//! waiting job in the queue's order, which can still change while they wait. A step comes behind every job: it gets the
-//! slot when no job waits and gives it back as soon as one does. So that a long queue does not silence the assistant, a
-//! step that waited while a job ran has the slot for a while (`RuntimeConfig.step_share`) before the next job.
+//! Whose turn it is. Every job takes a place here once it is compiled. There is one worker slot, for all jobs with worker
+//! nodes and for the steps of the assistant (`step`): it goes to the first waiting job in the queue's order, which can
+//! still change while they wait. A step comes behind every job: it gets the slot when no job waits and gives it back as
+//! soon as one does. So that a long queue does not silence the assistant, a step that waited while a job ran has the slot
+//! for a while (`RuntimeConfig.step_share`) before the next job. Jobs without worker nodes start at once beside the
+//! others, but the runs of one batch start one after the other ([`Lane`]).
 
 use crate::{
     exec::Cancel,
@@ -11,17 +13,79 @@ use crate::{
 use graft_protocol::CancelReason;
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     sync::{Arc, Mutex},
 };
 use tokio::sync::oneshot;
 
-/// A compiled job that waits for the worker slot.
+/// Which jobs go one after the other: the runs of a batch, and a batch with the other runs of its open workflow.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Lane {
+    /// The batch, by its first job.
+    pub batch: Option<JobId>,
+    pub doc: Option<String>,
+}
+
+impl Lane {
+    fn shared(&self, other: &Lane) -> bool {
+        let same_batch = self.batch.is_some() && self.batch == other.batch;
+        let batched = self.batch.is_some() || other.batch.is_some();
+        same_batch || (batched && self.doc.is_some() && self.doc == other.doc)
+    }
+}
+
+/// The lanes of the jobs before one, for a look at all that wait in one pass.
+#[derive(Default)]
+struct Taken<'a> {
+    batches: HashSet<&'a JobId>,
+    docs: HashSet<&'a str>,
+    batched_docs: HashSet<&'a str>,
+}
+
+impl<'a> Taken<'a> {
+    fn add(&mut self, lane: &'a Lane) {
+        self.batches.extend(&lane.batch);
+        if let Some(doc) = &lane.doc {
+            self.docs.insert(doc);
+            if lane.batch.is_some() {
+                self.batched_docs.insert(doc);
+            }
+        }
+    }
+
+    /// A job before it shares its lane ([`Lane::shared`]).
+    fn holds(&self, lane: &Lane) -> bool {
+        lane.batch
+            .as_ref()
+            .is_some_and(|b| self.batches.contains(b))
+            || lane.doc.as_deref().is_some_and(|doc| match lane.batch {
+                Some(_) => self.docs.contains(doc),
+                None => self.batched_docs.contains(doc),
+            })
+    }
+}
+
+/// What a job asks for when it takes its place.
+pub(crate) struct Ask {
+    pub job: JobId,
+    pub priority: i32,
+    pub seq: u64,
+    pub lane: Lane,
+    pub worker: bool,
+    /// It runs already and found only now that it needs the worker: no pause and no lane keeps it from ending.
+    pub begun: bool,
+}
+
+/// A compiled job that waits for its turn.
 struct Waiting {
-    job: JobId,
-    priority: i32,
-    seq: u64,
+    ask: Ask,
     start: oneshot::Sender<Slot>,
+}
+
+impl Waiting {
+    fn order(&self) -> (Reverse<i32>, u64) {
+        (Reverse(self.ask.priority), self.ask.seq)
+    }
 }
 
 #[derive(Default)]
@@ -31,6 +95,8 @@ pub(crate) struct Turns(Mutex<State>);
 struct State {
     holder: Option<Holder>,
     waiting: Vec<Waiting>,
+    /// The jobs that go now, with the worker slot or without.
+    going: Vec<(JobId, Lane)>,
     /// The steps that wait, by their number.
     steps: VecDeque<(u64, oneshot::Sender<StepSlot>)>,
     /// A job had the slot last.
@@ -48,13 +114,35 @@ enum Holder {
     },
 }
 
-/// The worker slot in the hands of a job or a step; dropped, it goes to the next one.
-pub(crate) struct Slot(Arc<Turns>);
+/// The turn of a job or a step, with the worker slot when it needs it; dropped, the next one has its turn.
+pub(crate) struct Slot {
+    turns: Arc<Turns>,
+    job: Option<JobId>,
+    worker: bool,
+}
+
+impl Slot {
+    pub fn has_worker(&self) -> bool {
+        self.worker
+    }
+
+    /// The job goes on with the worker slot of `other`.
+    pub fn take_worker(&mut self, mut other: Slot) {
+        self.worker |= std::mem::take(&mut other.worker);
+    }
+}
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        crate::lock(&self.0.0).holder = None;
-        self.0.call_next();
+        let mut state = crate::lock(&self.turns.0);
+        if self.worker {
+            state.holder = None;
+        }
+        if let Some(job) = &self.job {
+            state.going.retain(|(j, _)| j != job);
+        }
+        drop(state);
+        self.turns.call_next();
     }
 }
 
@@ -70,7 +158,7 @@ pub(crate) struct StepSlot {
 impl StepSlot {
     /// The share of the time is over: a waiting job gets the slot, now or when one comes.
     pub fn share_over(&self) {
-        let mut state = crate::lock(&self.slot.0.0);
+        let mut state = crate::lock(&self.slot.turns.0);
         if let Some(Holder::Step { shares, .. }) = &mut state.holder {
             *shares = false;
         }
@@ -79,8 +167,45 @@ impl StepSlot {
 }
 
 impl State {
-    fn job_can_go(&self) -> bool {
-        !self.held && !self.waiting.is_empty()
+    /// The job that gets the worker slot next. The order holds: while the first one waits for the run before it, no
+    /// other takes its place.
+    fn next_worker(&self) -> Option<usize> {
+        let waits = |w: &Waiting| w.ask.worker && (w.ask.begun || !self.held);
+        let first = (0..self.waiting.len())
+            .filter(|&i| waits(&self.waiting[i]))
+            .min_by_key(|&i| (!self.waiting[i].ask.begun, self.waiting[i].order()))?;
+        let ask = &self.waiting[first].ask;
+        let blocked = !ask.begun && self.going.iter().any(|(_, lane)| lane.shared(&ask.lane));
+        (!blocked).then_some(first)
+    }
+
+    /// The jobs without worker nodes whose turn it is.
+    fn free_to_go(&self) -> Vec<JobId> {
+        if self.held || self.waiting.iter().all(|w| w.ask.worker) {
+            return Vec::new();
+        }
+        let mut order: Vec<&Waiting> = self.waiting.iter().collect();
+        order.sort_by_key(|w| w.order());
+        let mut taken = Taken::default();
+        self.going.iter().for_each(|(_, lane)| taken.add(lane));
+        let mut go = Vec::new();
+        for w in order {
+            if !w.ask.worker && !taken.holds(&w.ask.lane) {
+                go.push(w.ask.job.clone());
+            }
+            taken.add(&w.ask.lane);
+        }
+        go
+    }
+
+    /// Takes a waiting job out, as one that goes.
+    fn start(&mut self, at: usize) -> Waiting {
+        let next = self.waiting.swap_remove(at);
+        if !next.ask.begun {
+            let lane = next.ask.lane.clone();
+            self.going.push((next.ask.job.clone(), lane));
+        }
+        next
     }
 
     fn pause_step(&self) {
@@ -88,7 +213,7 @@ impl State {
             pause,
             shares: false,
         }) = &self.holder
-            && self.job_can_go()
+            && self.next_worker().is_some()
         {
             pause.cancel(CancelReason::User);
         }
@@ -96,19 +221,23 @@ impl State {
 }
 
 impl Turns {
-    /// Takes a place among the waiting jobs; the slot comes through the receiver.
-    pub fn join(self: &Arc<Self>, job: JobId, priority: i32, seq: u64) -> oneshot::Receiver<Slot> {
+    /// Takes a place among the waiting jobs; the turn comes through the receiver.
+    pub fn join(self: &Arc<Self>, ask: Ask) -> oneshot::Receiver<Slot> {
         let (start, slot) = oneshot::channel();
         let mut state = crate::lock(&self.0);
-        state.waiting.push(Waiting {
-            job,
-            priority,
-            seq,
-            start,
-        });
+        let new = Waiting { ask, start };
+        // A new job frees nobody: only itself can have its turn now.
+        let waits = !new.ask.worker
+            && (state.held
+                || (state.going.iter()).any(|(_, lane)| lane.shared(&new.ask.lane))
+                || (state.waiting.iter())
+                    .any(|w| w.order() < new.order() && w.ask.lane.shared(&new.ask.lane)));
+        state.waiting.push(new);
         state.pause_step();
         drop(state);
-        self.call_next();
+        if !waits {
+            self.call_next();
+        }
         slot
     }
 
@@ -126,12 +255,24 @@ impl Turns {
     }
 
     pub fn job_runs(&self) -> bool {
-        matches!(crate::lock(&self.0).holder, Some(Holder::Job))
+        !crate::lock(&self.0).going.is_empty()
     }
 
-    /// A job was cancelled while it waited.
-    pub fn leave(&self, job: &JobId) {
-        crate::lock(&self.0).waiting.retain(|w| w.job != *job);
+    /// These jobs were cancelled while they waited: none of them gets a turn because one before it left first.
+    pub fn leave(self: &Arc<Self>, jobs: &BTreeSet<&JobId>) {
+        let mut state = crate::lock(&self.0);
+        let before = state.waiting.len();
+        let (gone, stay) = std::mem::take(&mut state.waiting)
+            .into_iter()
+            .partition(|w| jobs.contains(&w.ask.job));
+        state.waiting = stay;
+        let left = state.waiting.len() < before;
+        drop(state);
+        let gone: Vec<Waiting> = gone;
+        drop(gone);
+        if left {
+            self.call_next();
+        }
     }
 
     /// Takes a place behind the jobs, and behind the steps that came before.
@@ -148,40 +289,54 @@ impl Turns {
 
     fn call_next(self: &Arc<Self>) {
         let mut state = crate::lock(&self.0);
-        if state.holder.is_some() {
-            return;
+        let mut go = Vec::new();
+        for job in state.free_to_go() {
+            if let Some(at) = state.waiting.iter().position(|w| w.ask.job == job) {
+                go.push(state.start(at));
+            }
         }
-        let jobs_wait = state.job_can_go();
-        if (!jobs_wait || state.after_job)
-            && let Some((_, start)) = state.steps.pop_front()
-        {
-            let pause = Arc::new(Cancel::new());
-            state.after_job = false;
-            state.holder = Some(Holder::Step {
-                pause: pause.clone(),
-                shares: jobs_wait,
-            });
-            drop(state);
-            drop(start.send(StepSlot {
-                slot: Slot(self.clone()),
-                pause,
-                shares: jobs_wait,
-            }));
-            return;
+        if state.holder.is_none() {
+            let next = state.next_worker();
+            if (next.is_none() || state.after_job)
+                && let Some((_, start)) = state.steps.pop_front()
+            {
+                let pause = Arc::new(Cancel::new());
+                state.after_job = false;
+                state.holder = Some(Holder::Step {
+                    pause: pause.clone(),
+                    shares: next.is_some(),
+                });
+                drop(state);
+                drop(start.send(StepSlot {
+                    slot: Slot {
+                        turns: self.clone(),
+                        job: None,
+                        worker: true,
+                    },
+                    pause,
+                    shares: next.is_some(),
+                }));
+                return self.tell(go);
+            }
+            if let Some(next) = next {
+                go.push(state.start(next));
+                state.after_job = true;
+                state.holder = Some(Holder::Job);
+            }
         }
-        if !jobs_wait {
-            return;
-        }
-        let order = |&i: &usize| (Reverse(state.waiting[i].priority), state.waiting[i].seq);
-        let Some(first) = (0..state.waiting.len()).min_by_key(order) else {
-            return;
-        };
-        let next = state.waiting.swap_remove(first);
-        state.after_job = true;
-        state.holder = Some(Holder::Job);
         drop(state);
-        // A job cancelled just now does not take it: the slot drops and goes to the one after.
-        drop(next.start.send(Slot(self.clone())));
+        self.tell(go);
+    }
+
+    /// A job cancelled just now does not take its turn: the slot drops and goes to the one after.
+    fn tell(self: &Arc<Self>, go: Vec<Waiting>) {
+        for Waiting { ask, start } in go {
+            drop(start.send(Slot {
+                turns: self.clone(),
+                worker: ask.worker,
+                job: (!ask.begun).then_some(ask.job),
+            }));
+        }
     }
 }
 
@@ -204,7 +359,12 @@ impl Runtime {
         let mut order: Vec<(i32, u64, &JobId)> = q
             .iter()
             .map(|j| (j.state.priority, j.seq, &j.state.id))
-            .chain(turns.waiting.iter().map(|w| (w.priority, w.seq, &w.job)))
+            .chain(
+                turns
+                    .waiting
+                    .iter()
+                    .map(|w| (w.ask.priority, w.ask.seq, &w.ask.job)),
+            )
             .collect();
         order.sort_by_key(|(priority, seq, _)| (Reverse(*priority), *seq));
         order.into_iter().map(|(_, _, id)| id.clone()).collect()
@@ -222,8 +382,8 @@ impl Runtime {
             group.push((&state.id, seq));
         }
         for w in turns.waiting.iter_mut() {
-            let group = by_priority.entry(w.priority).or_default();
-            group.push((&w.job, &mut w.seq));
+            let group = by_priority.entry(w.ask.priority).or_default();
+            group.push((&w.ask.job, &mut w.ask.seq));
         }
         for group in by_priority.into_values() {
             reorder(group, &first);
@@ -239,27 +399,50 @@ mod tests {
         JobId(name.into())
     }
 
+    fn ask(name: &str, priority: i32, seq: u64) -> Ask {
+        Ask {
+            job: job(name),
+            priority,
+            seq,
+            lane: Lane::default(),
+            worker: true,
+            begun: false,
+        }
+    }
+
+    /// A run of a batch of an open workflow, without worker nodes.
+    fn light(name: &str, seq: u64, batch: Option<&str>, doc: Option<&str>) -> Ask {
+        Ask {
+            lane: Lane {
+                batch: batch.map(job),
+                doc: doc.map(str::to_owned),
+            },
+            worker: false,
+            ..ask(name, 0, seq)
+        }
+    }
+
     #[test]
     fn the_slot_goes_to_the_first_in_the_changed_order() {
         let turns = Arc::new(Turns::default());
         let mut ready: Vec<_> = ["a", "b", "c", "d"]
             .iter()
             .zip(0..)
-            .map(|(name, seq)| (*name, turns.join(job(name), 0, seq)))
+            .map(|(name, seq)| (*name, turns.join(ask(name, 0, seq))))
             .collect();
-        let mut urgent = turns.join(job("urgent"), 1, 9);
+        let mut urgent = turns.join(ask("urgent", 1, 9));
         let (_, mut first) = ready.remove(0);
         let running = first.try_recv().expect("the slot was free");
         assert!(urgent.try_recv().is_err(), "one job at a time");
 
         // "b" is cancelled, "d" moves before "c".
-        turns.leave(&job("b"));
+        turns.leave(&BTreeSet::from([&job("b")]));
         ready.remove(0);
         let (d, c) = (job("d"), job("c"));
         let first = HashMap::from([(&d, 0), (&c, 1)]);
         let mut state = crate::lock(&turns.0);
-        let same = state.waiting.iter_mut().filter(|w| w.priority == 0);
-        reorder(same.map(|w| (&w.job, &mut w.seq)).collect(), &first);
+        let same = state.waiting.iter_mut().filter(|w| w.ask.priority == 0);
+        reorder(same.map(|w| (&w.ask.job, &mut w.ask.seq)).collect(), &first);
         drop(state);
 
         drop(running);
@@ -279,8 +462,8 @@ mod tests {
     fn a_paused_queue_keeps_its_places_and_lets_the_assistant_work() {
         let turns = Arc::new(Turns::default());
         turns.hold(true);
-        let mut second = turns.join(job("b"), 0, 2);
-        let mut first = turns.join(job("a"), 0, 1);
+        let mut second = turns.join(ask("b", 0, 2));
+        let mut first = turns.join(ask("a", 0, 1));
         assert!(first.try_recv().is_err() && second.try_recv().is_err());
         let mut step = turns.join_step(1);
         let step = step.try_recv().expect("no job can go");
@@ -295,5 +478,78 @@ mod tests {
         assert!(second.try_recv().is_err());
         turns.hold(false);
         assert!(second.try_recv().is_ok());
+    }
+
+    #[test]
+    fn the_runs_of_a_batch_start_one_after_the_other() {
+        let turns = Arc::new(Turns::default());
+        let mut a: Vec<_> = (0..3)
+            .map(|n| turns.join(light(&format!("a{n}"), n, Some("a0"), Some("doc"))))
+            .collect();
+        let mut added = turns.join(light("b0", 3, Some("b0"), Some("doc")));
+        let mut single = turns.join(light("s", 4, None, Some("doc")));
+        let mut other = turns.join(light("o", 5, None, Some("another")));
+        let first = a[0].try_recv().expect("nothing goes before it");
+        assert!(other.try_recv().is_ok(), "another workflow goes beside it");
+        assert!(
+            a[1].try_recv().is_err() && added.try_recv().is_err() && single.try_recv().is_err()
+        );
+        // The second is cancelled, the queue pauses, and the run that goes ends.
+        turns.leave(&BTreeSet::from([&job("a1")]));
+        turns.hold(true);
+        drop(first);
+        assert!(a[2].try_recv().is_err(), "a pause holds it");
+        turns.hold(false);
+        let third = a[2].try_recv().expect("its turn");
+        assert!(added.try_recv().is_err());
+        drop(third);
+        drop(added.try_recv().expect("runs added later come after"));
+        assert!(single.try_recv().is_ok());
+        assert!(crate::lock(&turns.0).going.is_empty());
+    }
+
+    /// Two runs of a workflow that are of no batch go side by side, as before.
+    #[test]
+    fn single_runs_do_not_wait_for_each_other() {
+        let turns = Arc::new(Turns::default());
+        let mut one = turns.join(light("1", 1, None, Some("doc")));
+        let mut two = turns.join(light("2", 2, None, Some("doc")));
+        let _one = one.try_recv().expect("at once");
+        assert!(two.try_recv().is_ok());
+    }
+
+    #[test]
+    fn a_run_that_goes_gets_the_worker_also_while_the_queue_is_paused() {
+        let turns = Arc::new(Turns::default());
+        let mut run = turns.join(light("a", 1, Some("a"), None));
+        let mut run = run.try_recv().expect("it starts");
+        let mut next = turns.join(ask("b", 0, 0));
+        drop(next.try_recv().expect("the slot was free"));
+        turns.hold(true);
+        let mut later = turns.join(ask("c", 0, 2));
+        let begun = Ask {
+            begun: true,
+            ..ask("a", 0, 1)
+        };
+        let worker = turns.join(begun).try_recv().expect("the run ends first");
+        run.take_worker(worker);
+        assert!(run.has_worker());
+        turns.hold(false);
+        assert!(later.try_recv().is_err(), "it has the worker");
+        drop(run);
+        assert!(later.try_recv().is_ok());
+    }
+
+    #[test]
+    fn a_long_batch_is_cancelled_in_no_time() {
+        let turns = Arc::new(Turns::default());
+        let names: Vec<JobId> = (0..9999).map(|n| job(&format!("j{n}"))).collect();
+        let since = std::time::Instant::now();
+        let mut all: Vec<_> = (names.iter().zip(0..))
+            .map(|(name, seq)| turns.join(light(&name.0, seq, Some("j0"), Some("doc"))))
+            .collect();
+        turns.leave(&names.iter().collect());
+        assert!(all[1..].iter_mut().all(|r| r.try_recv().is_err()));
+        assert!(since.elapsed().as_secs() < 5, "{:?}", since.elapsed());
     }
 }

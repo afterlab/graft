@@ -7,6 +7,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::*;
 use graft_tokens as tk;
 
+use super::arrange::Grouping;
 use super::item::ItemId;
 use super::keys::*;
 use super::panel::{OutputsPanel, Step, ViewMode};
@@ -22,6 +23,7 @@ use crate::icons::{Icon, icon};
 use crate::popup::{self, Item};
 use crate::rows;
 use crate::theme::{self, StyledExt};
+use graft_core::{MarkFilter, OutputMark};
 use graft_types::fs_util::size_label;
 
 /// A panel narrower than this many minimum panel widths stacks the two sides of a comparison.
@@ -72,7 +74,7 @@ impl OutputsPanel {
         ]
     }
 
-    /// Open Files, Refresh and the kind filter: what is about the whole list.
+    /// Open Files, Refresh, the full view and what the list shows.
     fn list_menu(&self, cx: &mut Context<Self>) -> Vec<Item> {
         let me = cx.entity();
         let (open, refresh) = (me.clone(), me.clone());
@@ -80,22 +82,47 @@ impl OutputsPanel {
             Item::new("Open Files…", move |_, cx| open.update(cx, |p, cx| p.open_dialog(cx))),
             Item::new("Refresh", move |_, cx| refresh.update(cx, |p, cx| p.refresh(cx))),
         ];
+        items.push(Item::separator());
+        items.extend(self.filter_menu(cx));
+        items
+    }
+
+    /// Which outputs the list shows, and how it groups them.
+    pub(super) fn filter_menu(&self, cx: &mut Context<Self>) -> Vec<Item> {
+        let me = cx.entity();
+        let mut items = Vec::new();
         let groups = self.groups();
         if groups.len() > 1 || self.filter.is_some() {
-            items.push(Item::separator());
             let on = self.filter;
             let row = |label: &'static str, pick: Option<Group>| {
                 let me = me.clone();
                 Item::new(label, move |_, cx| {
                     me.update(cx, |p, cx| {
                         p.filter = pick;
-                        cx.notify();
+                        p.show_marked(p.mark_filter, cx);
                     })
                 })
                 .checked(on == pick)
             };
             items.push(row("All Outputs", None));
             items.extend(groups.iter().map(|g| row(g.label(), Some(*g))));
+            items.push(Item::separator());
+        }
+        let on = self.mark_filter;
+        for (label, pick) in [
+            ("Any Mark", None),
+            ("Kept", Some(MarkFilter::Keep)),
+            ("Rejected", Some(MarkFilter::Reject)),
+            ("Not Marked Yet", Some(MarkFilter::Unmarked)),
+        ] {
+            let me = me.clone();
+            items.push(Item::new(label, move |_, cx| me.update(cx, |p, cx| p.show_marked(pick, cx))).checked(on == pick));
+        }
+        items.push(Item::separator());
+        for grouping in Grouping::ALL {
+            let me = me.clone();
+            let row = Item::new(grouping.label(), move |_, cx| me.update(cx, |p, cx| p.set_grouping(grouping, cx)));
+            items.push(row.checked(self.grouping == grouping));
         }
         items
     }
@@ -114,12 +141,31 @@ impl OutputsPanel {
         let Some(item) = self.item(id) else {
             return Vec::new();
         };
+        if self.chosen.contains(&id) {
+            return self.menu_of_many(cx);
+        }
         let me = cx.entity();
         let act = |label: &'static str, f: fn(&mut Self, ItemId, &mut Context<Self>)| {
             let me = me.clone();
             Item::new(label, move |_, cx| me.update(cx, |p, cx| f(p, id, cx)))
         };
         let mut items = Vec::new();
+        if self.full.is_none() || self.a != Some(id) {
+            let me = me.clone();
+            let open = move |window: &mut Window, cx: &mut App| {
+                me.update(cx, |p, cx| {
+                    if p.a != Some(id) {
+                        p.select_a(id, cx);
+                    }
+                    p.open_full(window, cx)
+                })
+            };
+            items.push(Item::new("Full View", open).keys(if item.viewable() { "Space" } else { "Enter" }));
+        } else {
+            items.push(act("Close the Full View", |p, _, cx| {
+                p.close_full(cx);
+            }).keys("Esc"));
+        }
         if self.a.is_some_and(|a| a != id) {
             let label = if self.b == Some(id) {
                 "Stop Comparing"
@@ -129,13 +175,14 @@ impl OutputsPanel {
             items.push(
                 act(label, |p, id, cx| p.select_b(id, cx)).keys("Ctrl+Click"),
             );
-            items.push(Item::separator());
         }
+        items.push(Item::separator());
+        items.extend(self.mark_items(&[id], cx));
+        items.push(Item::separator());
         items.push(act("Settings", |p, id, cx| {
             p.select_a(id, cx);
             p.set_mode(ViewMode::Manifest, cx)
         }));
-        items.push(Item::separator());
         items.push(
             act("Paint Mask", |p, id, cx| {
                 p.select_a(id, cx);
@@ -165,6 +212,12 @@ impl OutputsPanel {
             }
         }
         items.push(Item::separator());
+        items.push(act("Copy Image", |p, id, cx| p.copy_image(id, cx)).keys("Ctrl+C").enabled(item.viewable()));
+        items.push(act("Copy File Path", |p, id, cx| crate::viewer::clipboard::copy_paths(&p.paths_of(&[id]), cx)).keys("Ctrl+Shift+C"));
+        items.push(act("Save a Copy…", |p, id, cx| p.paths_of(&[id]).iter().for_each(|path| crate::opener::save_copy(path, cx))));
+        items.push(act("Move to Folder…", |p, id, cx| p.send_to_folder(vec![id], true, cx)));
+        items.extend(self.asset_items(&[id], cx));
+        items.push(Item::separator());
         items.push(act("Show in Folder", |p, id, cx| p.show_in_folder(id, cx)));
         items.push(act("Open with System App", |p, id, cx| p.open_external(id, cx)).keys("O"));
         items.push(Item::separator());
@@ -174,9 +227,64 @@ impl OutputsPanel {
         items
     }
 
+    /// Keep and Reject; the one that holds has a check, and a press takes it away.
+    fn mark_items(&self, ids: &[ItemId], cx: &mut Context<Self>) -> Vec<Item> {
+        let all = |mark| ids.iter().all(|id| self.item(*id).is_some_and(|i| i.mark == mark));
+        [("Keep", OutputMark::Keep, "K"), ("Reject", OutputMark::Reject, "X")]
+            .map(|(label, mark, keys)| {
+                let (me, ids, on) = (cx.entity(), ids.to_vec(), all(Some(mark)));
+                let put = move |_: &mut Window, cx: &mut App| me.update(cx, |p, cx| p.mark_these(&ids, (!on).then_some(mark), cx));
+                Item::new(label, put).checked(on).keys(keys)
+            })
+            .into()
+    }
+
+    /// The menu of several chosen outputs: it says how many each row is about.
+    pub(super) fn menu_of_many(&self, cx: &mut Context<Self>) -> Vec<Item> {
+        let ids: Vec<ItemId> = self.items.iter().map(|i| i.id).filter(|id| self.chosen.contains(id)).collect();
+        let (me, n) = (cx.entity(), ids.len());
+        let act = |label: String, f: fn(&mut Self, Vec<ItemId>, &mut Context<Self>)| {
+            let (me, ids) = (me.clone(), ids.clone());
+            Item::new(label, move |_, cx| me.update(cx, |p, cx| f(p, ids.clone(), cx)))
+        };
+        let mut items = Vec::new();
+        if let [first, second] = ids[..] {
+            let me = me.clone();
+            items.push(Item::new("Compare These Two", move |_, cx| {
+                me.update(cx, |p, cx| {
+                    p.select_a(first, cx);
+                    p.select_b(second, cx)
+                })
+            }));
+            items.push(Item::separator());
+        }
+        items.extend(self.mark_items(&ids, cx));
+        items.push(Item::separator());
+        items.push(act(format!("Copy {n} File Paths"), |p, ids, cx| crate::viewer::clipboard::copy_paths(&p.paths_of(&ids), cx)).keys("Ctrl+Shift+C"));
+        items.push(act(format!("Copy {n} to Folder…"), |p, ids, cx| p.send_to_folder(ids, false, cx)));
+        items.push(act(format!("Move {n} to Folder…"), |p, ids, cx| p.send_to_folder(ids, true, cx)));
+        items.extend(self.asset_items(&ids, cx));
+        items.push(Item::separator());
+        items.push(act(format!("Delete {n}…"), |p, ids, cx| p.ask_delete_many(ids, cx)).keys("Del"));
+        items
+    }
+
+    /// The place of the Assets rows in both menus, after what copies and moves the files: "Save as Asset…" and
+    /// "Add to Asset", with a separator before them. `ids`: the outputs the menu is about.
+    fn asset_items(&self, _ids: &[ItemId], _cx: &mut Context<Self>) -> Vec<Item> {
+        Vec::new()
+    }
+
+    pub(super) fn copy_image(&mut self, id: ItemId, cx: &mut Context<Self>) {
+        match self.item(id).filter(|i| i.viewable()).map(|i| i.path.clone()) {
+            Some(path) => crate::viewer::clipboard::copy_image(&path, cx),
+            None => self.say(Severity::Info, "Only a picture can be copied as one. Ctrl+Shift+C copies the file path.", cx),
+        }
+    }
+
     /// The row over the view while it shows something else than the output alone: what it shows (with the
     /// compare modes in a menu), what belongs to that, and the way back.
-    fn mode_row(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn mode_row(&self, cx: &mut Context<Self>) -> Option<Div> {
         let comparing = self.b.is_some();
         if !comparing && self.mode == ViewMode::Single {
             return None;
@@ -232,7 +340,7 @@ impl OutputsPanel {
 
     /// The row that chooses the guides and the scopes, while they are on and the view can show them. The scopes
     /// read one picture, so they leave while two are compared or a mask is painted.
-    fn overlay_row(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn overlay_row(&self, cx: &mut Context<Self>) -> Option<Div> {
         if !overlay::shown() || !self.takes_overlays() {
             return None;
         }
@@ -292,20 +400,48 @@ impl OutputsPanel {
         if player && shown && item.problem.is_none() {
             return None;
         }
-        let mut row = div()
+        let row = div()
             .w_full()
             .flex_none()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(theme::px_space(tk::Space::Xs))
             .px(theme::px_space(tk::Space::Xs))
             .py(theme::px_space(tk::Space::Xs));
-        if self.mode != ViewMode::Mask && self.shows_pixels() {
+        let narrow = self.frame.get().size.width < theme::scaled(ZOOM_PERCENT_MIN);
+        Some(
+            row.children(self.zoom_buttons(!narrow, cx))
+                .child(div().flex_1())
+                .child(
+                    self.button(icon_button("full-view", Icon::Fit, false, true))
+                        .aria_label("Full View")
+                        .tooltip(|window, cx| popup::tooltip("Full View (Space)", window, cx))
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.open_full(window, cx))),
+                )
+                .child(self.more_button(id, cx)),
+        )
+    }
+
+    /// The button of the output's menu.
+    pub(super) fn more_button(&self, id: ItemId, cx: &mut Context<Self>) -> Stateful<Div> {
+        self.button(icon_button("output-more", Icon::MoreVertical, false, true))
+            .aria_label("More actions")
+            .tooltip(|window, cx| popup::tooltip("More actions", window, cx))
+            .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| popup::open(this.menu(id, cx), e.position(), window, cx)))
+    }
+
+    /// Fit, 100 %, smaller and larger, with the size between them when there is room; nothing when the view is no picture.
+    pub(super) fn zoom_buttons(&self, percent: bool, cx: &mut Context<Self>) -> Option<Div> {
+        (self.mode != ViewMode::Mask && self.shows_pixels()).then(|| {
             let fitted = self.xform == Xform::default();
             // The percentage is the first thing to go when the sidebar is narrow, so the menu button stays in reach.
-            let percent = self.zoom_percent().map_or(String::new(), |p| format!("{p} %"));
-            let percent = (self.frame.get().size.width >= px(ZOOM_PERCENT_MIN)).then_some(percent);
-            row = row
+            let percent = percent.then(|| self.zoom_percent().map_or(String::new(), |p| format!("{p} %")));
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::Xs))
                 .child(self.button(text_button("fit", "Fit", fitted, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.fit(cx))))
                 .child(self.button(text_button("actual", "100 %", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.actual_size(cx))))
                 .child(
@@ -327,18 +463,8 @@ impl OutputsPanel {
                         .aria_label("Zoom in")
                         .tooltip(|window, cx| popup::tooltip("Zoom in", window, cx))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.zoom_by(ZOOM_STEP, cx))),
-                );
-        }
-        Some(
-            row.child(div().flex_1()).child(
-                self.button(icon_button("output-more", Icon::MoreVertical, false, true))
-                    .aria_label("More actions")
-                    .tooltip(|window, cx| popup::tooltip("More actions", window, cx))
-                    .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
-                        popup::open(this.menu(id, cx), e.position(), window, cx)
-                    })),
-            ),
-        )
+                )
+        })
     }
 
     /// A button of the viewer: the Tab key reaches it and a ring shows it, a click leaves the keyboard with the panel.
@@ -357,7 +483,7 @@ impl OutputsPanel {
     }
 
     /// "New output" over the view, when a finished run did not take what the person is looking at away.
-    fn new_output_button(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn new_output_button(&self, cx: &mut Context<Self>) -> Option<Div> {
         self.new_output?;
         let button = icon_text_button("new-output", Icon::Gallery, "New output", true)
             .debug_selector(|| "new-output".into())
@@ -411,17 +537,41 @@ impl OutputsPanel {
         )
     }
 
-    /// "Delete graft_00012.png?" with its two answers, under the actions until one is pressed.
-    fn confirm(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let id = self.confirm_delete?;
-        let item = self.item(id)?;
-        // What Graft wrote beside it (its settings, a mesh's poster, a material's maps) goes too.
-        let what = match item.manifest() {
-            Some(_) => format!("Move {} and the files saved with it to the trash?", item.name),
-            None => format!("Move {} to the trash?", item.name),
+    /// "Move graft_00012.png to the trash?" with its answers, until one is pressed.
+    pub(super) fn confirm(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let (what, yes) = match self.confirm_delete.and_then(|id| self.item(id)) {
+            // What Graft wrote beside it (its settings, a mesh's poster, a material's maps) goes too.
+            Some(item) if item.manifest().is_some() => (format!("Move {} and the files saved with it to the trash?", item.name), "Delete".to_owned()),
+            Some(item) => (format!("Move {} to the trash?", item.name), "Delete".to_owned()),
+            None if self.confirm_many.is_empty() => return None,
+            None => {
+                let n = self.confirm_many.len();
+                let kept = self.confirm_many.iter().filter(|id| self.item(**id).is_some_and(|i| i.mark == Some(OutputMark::Keep))).count();
+                let hidden = self.confirm_many.iter().filter(|id| !self.visible().any(|(_, i)| i.id == **id)).count();
+                let mut what = format!("Move {n} outputs and the files saved with them to the trash?");
+                if kept > 0 {
+                    what.push_str(&format!(" {kept} of them you marked Keep."));
+                }
+                if hidden > 0 {
+                    what.push_str(&format!(" {hidden} of them the filter hides."));
+                }
+                (what, format!("Delete {n}"))
+            }
         };
+        // Of two that are compared, which one is said; both are a choice.
+        let pair = self.confirm_delete.and(self.a.zip(self.b));
+        let yes = match pair {
+            Some((a, _)) => if self.confirm_delete == Some(a) { "Delete A".to_owned() } else { "Delete B".to_owned() },
+            None => yes,
+        };
+        let both = pair.map(|(a, b)| {
+            self.button(icon_text_button("delete-both", Icon::Trash, "Delete Both", true))
+                .text_color(theme::color(tk::ColorRole::Error))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.delete(vec![a, b], cx)))
+        });
         Some(
             div()
+                .debug_selector(|| "delete-question".into())
                 .flex_none()
                 .mx(rows::inset())
                 .my(theme::px_space(tk::Space::Xs))
@@ -435,26 +585,29 @@ impl OutputsPanel {
                 .child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .gap(theme::px_space(tk::Space::Xs))
                         .child(
-                            self.button(icon_text_button("delete-yes", Icon::Trash, "Delete", true))
+                            self.button(icon_text_button("delete-yes", Icon::Trash, yes, true))
                                 .tooltip(|window, cx| popup::tooltip("Delete (Enter)", window, cx))
                                 .text_color(theme::color(tk::ColorRole::Error))
-                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    this.delete(id, cx)
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.confirm_it(cx);
                                 })),
                         )
-                        .child(self.button(text_button("delete-no", "Cancel", false, true)).on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.confirm_delete = None;
-                                cx.notify();
-                            }),
-                        )),
+                        .children(both)
+                        .child(self.button(text_button("delete-no", "Cancel", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.keep_all(cx)))),
                 ),
         )
     }
 
-    fn notice_line(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+    /// Files are being copied or moved.
+    pub(super) fn working_line(&self) -> Option<Div> {
+        let text = self.working.clone()?;
+        Some(div().flex_none().px(rows::inset()).py(theme::px_space(tk::Space::Xs)).child(rows::note(text)))
+    }
+
+    pub(super) fn notice_line(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let notice = self.notice.as_ref()?;
         let (glyph, ink) = match notice.severity {
             Severity::Info | Severity::Debug => (Icon::Info, tk::ColorRole::Muted),
@@ -484,7 +637,7 @@ impl OutputsPanel {
 }
 
 /// A panel narrower than this shows the zoom buttons without the percentage between them.
-const ZOOM_PERCENT_MIN: f32 = 260.0;
+const ZOOM_PERCENT_MIN: f32 = 280.0;
 
 /// So many models are named under an output; Settings lists them all.
 const MODELS_NAMED: usize = 3;
@@ -494,7 +647,7 @@ const ZOOM_STEP: f32 = 1.25;
 
 /// The local date and time of `time` as `2026-12-17 06:12`, as the Queue reads its times (a file made at 01:12 local
 /// time is from that day, whatever the date in UTC).
-fn local_time(time: std::time::SystemTime) -> String {
+pub(super) fn local_time(time: std::time::SystemTime) -> String {
     time_in(time, &jiff::tz::TimeZone::system())
 }
 
@@ -503,7 +656,7 @@ fn time_in(time: std::time::SystemTime, zone: &jiff::tz::TimeZone) -> String {
 }
 
 /// The prompt under the facts: one line, all of it in the tooltip.
-fn prompt_line(prompt: String) -> Stateful<Div> {
+pub(super) fn prompt_line(prompt: String) -> Stateful<Div> {
     let line = prompt.split_whitespace().collect::<Vec<_>>().join(" ");
     let all = SharedString::from(prompt);
     div()
@@ -519,7 +672,7 @@ fn prompt_line(prompt: String) -> Stateful<Div> {
 }
 
 /// The facts of an output the box shows under its name: size, file size, time, seed, length and models.
-fn facts_of(item: &super::item::OutputItem) -> Vec<String> {
+pub(super) fn facts_of(item: &super::item::OutputItem) -> Vec<String> {
     let mut facts = vec![item.dims_label(), size_label(item.bytes)];
     facts.extend(item.modified.map(local_time));
     if let Some(manifest) = item.manifest() {
@@ -560,12 +713,46 @@ impl Render for OutputsPanel {
         )
         .absolute()
         .inset_0();
+        self.scale = window.scale_factor();
+        // The view grew, or zoomed in.
+        self.sharpen(cx);
         self.compact = self.frame.get().size.width
             < theme::px_size(tk::Size::PanelMinWidth) * COMPACT_PANEL_WIDTHS;
-        let panel = rows::body(&self.focus)
-            .id("outputs")
-            .relative()
-            .key_context(ctx::OUTPUTS)
+        // The full view has the keyboard and the picture: nothing is drawn twice.
+        if self.full.is_some() {
+            return div().id("outputs").size_full().bg(theme::color(tk::ColorRole::Surface)).child(measure);
+        }
+        let panel = Self::with_keys(rows::body(&self.focus).id("outputs").relative(), cx)
+            // A thumbnail dropped back on the panel does nothing; a file from outside opens here.
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                let new: Vec<_> = paths
+                    .paths()
+                    .iter()
+                    .filter(|p| !this.items.iter().any(|i| i.path == **p))
+                    .cloned()
+                    .collect();
+                this.drop_paths(&new, cx);
+            }))
+            .child(measure);
+        if self.items.is_empty() {
+            return panel.child(self.body(window, cx));
+        }
+        let viewer = self.viewer(window, cx);
+        // Until the panel has been measured (it was closed) the divider has nothing to share out.
+        let measured = self.frame.get().size.height >= theme::px_size(tk::Size::OutputViewMin);
+        // A mask takes the room of the thumbnails.
+        let grid = if self.mode == ViewMode::Mask { None } else { self.grid(window, cx).filter(|_| measured) };
+        let Some(grid) = grid else {
+            return panel.child(div().flex_1().min_h_0().w_full().child(viewer));
+        };
+        panel.child(self.split_view(viewer, grid, cx))
+    }
+}
+
+impl OutputsPanel {
+    /// The keys of the panel and of the full view.
+    pub(super) fn with_keys(root: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        root.key_context(ctx::OUTPUTS)
             .on_action(cx.listener(|this, _: &PreviousOutput, _, cx| this.step_selection(Step::By(-1), cx)))
             .on_action(cx.listener(|this, _: &NextOutput, _, cx| this.step_selection(Step::By(1), cx)))
             .on_action(cx.listener(|this, _: &OutputAbove, _, cx| this.step_selection(Step::Rows(-1), cx)))
@@ -579,9 +766,26 @@ impl Render for OutputsPanel {
                     this.open_external(id, cx)
                 }
             }))
-            .on_action(cx.listener(|this, _: &PlayPause, _, cx| {
-                if !this.play_pause(cx) {
-                    cx.propagate()
+            .on_action(cx.listener(|this, _: &ExtendLeft, _, cx| this.extend_selection(Step::By(-1), cx)))
+            .on_action(cx.listener(|this, _: &ExtendRight, _, cx| this.extend_selection(Step::By(1), cx)))
+            .on_action(cx.listener(|this, _: &ExtendUp, _, cx| this.extend_selection(Step::Rows(-1), cx)))
+            .on_action(cx.listener(|this, _: &ExtendDown, _, cx| this.extend_selection(Step::Rows(1), cx)))
+            .on_action(cx.listener(|this, _: &ExtendToFirst, _, cx| this.extend_selection(Step::First, cx)))
+            .on_action(cx.listener(|this, _: &ExtendToLast, _, cx| this.extend_selection(Step::Last, cx)))
+            .on_action(cx.listener(|this, _: &ChooseAll, _, cx| this.choose_all(cx)))
+            .on_action(cx.listener(|this, _: &KeepOutput, _, cx| this.mark(Some(OutputMark::Keep), cx)))
+            .on_action(cx.listener(|this, _: &RejectOutput, _, cx| this.mark(Some(OutputMark::Reject), cx)))
+            .on_action(cx.listener(|this, _: &UnmarkOutput, _, cx| this.mark(None, cx)))
+            .on_action(cx.listener(|this, _: &CopyImage, _, cx| match (this.chosen.is_empty(), this.a) {
+                (true, Some(id)) => this.copy_image(id, cx),
+                _ => this.copy_paths(cx),
+            }))
+            .on_action(cx.listener(|this, _: &CopyFilePath, _, cx| this.copy_paths(cx)))
+            // Space plays what plays; a picture opens over the window, and closes there.
+            .on_action(cx.listener(|this, _: &PlayPause, window, cx| {
+                if this.asks() || this.play_pause(cx) {
+                } else if !this.close_full(cx) {
+                    this.open_full(window, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &Leave, _, cx| {
@@ -589,9 +793,10 @@ impl Render for OutputsPanel {
                     cx.propagate()
                 }
             }))
-            .on_action(cx.listener(|this, _: &Confirm, _, cx| match this.confirm_delete {
-                Some(id) => this.delete(id, cx),
-                None => cx.propagate(),
+            .on_action(cx.listener(|this, _: &Confirm, window, cx| {
+                if !this.confirm_it(cx) {
+                    this.open_full(window, cx);
+                }
             }))
             .on_action(cx.listener(|this, _: &UndoEdit, _, cx| {
                 if !this.undo(cx) {
@@ -612,7 +817,10 @@ impl Render for OutputsPanel {
                 }
             }))
             .on_action(cx.listener(|this, _: &DeleteOutput, _, cx| {
-                if let Some(id) = this.a {
+                if !this.chosen.is_empty() {
+                    let ids = this.targets();
+                    this.ask_delete_many(ids, cx)
+                } else if let Some(id) = this.a {
                     this.ask_delete(id, cx)
                 }
             }))
@@ -625,35 +833,18 @@ impl Render for OutputsPanel {
             .on_action(cx.listener(|this, _: &ToggleErase, _, cx| {
                 this.mask_edit(|m| m.erase = !m.erase, cx)
             }))
-            // A thumbnail dropped back on the panel does nothing; a file from outside opens here.
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
-                let new: Vec<_> = paths
-                    .paths()
-                    .iter()
-                    .filter(|p| !this.items.iter().any(|i| i.path == **p))
-                    .cloned()
-                    .collect();
-                this.drop_paths(&new, cx);
-            }))
-            .child(measure);
-        if self.items.is_empty() {
-            return panel.child(self.body(cx));
-        }
-        let viewer = self.viewer(cx);
-        // Until the panel has been measured (it was closed) the divider has nothing to share out.
-        let measured = self.frame.get().size.height >= theme::px_size(tk::Size::OutputViewMin);
-        let grid = self.grid(window, cx).filter(|_| measured);
-        let Some(grid) = grid else {
-            return panel.child(div().flex_1().min_h_0().w_full().child(viewer));
-        };
-        panel.child(self.split_view(viewer, grid, cx))
     }
-}
 
-impl OutputsPanel {
+    fn copy_paths(&mut self, cx: &mut Context<Self>) {
+        let ids = self.targets();
+        if !ids.is_empty() {
+            crate::viewer::clipboard::copy_paths(&self.paths_of(&ids), cx);
+        }
+    }
+
     /// One bordered box: the view, the row of controls, then what is known of the output.
-    fn viewer(&mut self, cx: &mut Context<Self>) -> Div {
-        let body = self.body(cx);
+    fn viewer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let body = self.body(window, cx);
         let stage = div().relative().flex_1().min_h_0().w_full().bg(theme::color(tk::ColorRole::Canvas)).child(body).children(self.new_output_button(cx));
         div()
             .size_full()
@@ -668,8 +859,9 @@ impl OutputsPanel {
             .child(stage)
             .children(self.controls(cx))
             .children(self.confirm(cx))
+            .children(self.working_line())
             .children(self.notice_line(cx))
-            .children(self.facts())
+            .children(self.facts().filter(|_| self.mode != ViewMode::Mask))
     }
 
     /// The viewer above the thumbnails with a divider between them: drag to move it, double click to reset.
