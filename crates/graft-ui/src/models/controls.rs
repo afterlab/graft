@@ -94,10 +94,12 @@ pub(crate) fn small(text: impl Into<SharedString>, ink: tk::ColorRole) -> Div {
 
 /// "Fits your card" and what the licence allows, side by side; they wrap in a narrow place.
 pub(crate) fn about_line(fit: Option<Fit>, licence: Option<&LicenseInfo>) -> Div {
-    let fit = fit.map(|fit| match fit {
-        Fit::Fits => small("Fits your card", tk::ColorRole::Ok),
-        Fit::Slower => small("Slower on your card", tk::ColorRole::Warn),
-        Fit::NoCard => small("Needs a graphics card", tk::ColorRole::Warn),
+    let fit = fit.map(|fit| {
+        let ink = match fit {
+            Fit::Fits => tk::ColorRole::Ok,
+            Fit::Slower | Fit::Processor | Fit::NoCard => tk::ColorRole::Warn,
+        };
+        small(words::fit(fit), ink)
     });
     let licence = licence.map(|l| {
         let ink = match l.terms {

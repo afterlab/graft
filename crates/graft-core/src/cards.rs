@@ -86,7 +86,9 @@ pub enum Fit {
     Fits,
     /// Part of it waits in memory, so it runs slower.
     Slower,
-    /// Graft found no graphics card.
+    /// Graft found no graphics card, and this one is small enough for the processor: slow, but it works.
+    Processor,
+    /// Graft found no graphics card, and on the processor this one would take hours.
     NoCard,
 }
 

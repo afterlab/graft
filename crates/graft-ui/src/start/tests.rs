@@ -77,7 +77,9 @@ fn the_first_model_is_one_this_pc_holds() {
     let pick = |cards: &[ModelCardInfo]| recommended(&choices(cards, &of)).map(|c| c.id.clone()).unwrap();
     assert_eq!(pick(&library(Fit::Fits)), "z-image-turbo");
     assert_eq!(pick(&library(Fit::Slower)), "sd-1-5", "a small card: the one that fits it");
-    assert_eq!(pick(&library(Fit::NoCard)), "sd-1-5", "no card: the lightest");
+    let mut none = library(Fit::NoCard);
+    none[0].versions[0].fit = Fit::Processor;
+    assert_eq!(pick(&none), "sd-1-5", "no card: the one that runs without");
     let mut one = library(Fit::Fits);
     one[2].ready = true;
     assert_eq!(pick(&one), "sdxl", "what is here needs no download");
