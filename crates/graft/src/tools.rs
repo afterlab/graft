@@ -1,30 +1,57 @@
 //! The smaller subcommands: validate, nodes, models, env, graph.
 
 use crate::{
-    cli::{EnvCmd, GraphCmd, ModelsCmd, NodesCmd},
+    cli::{AssetFiles, EnvCmd, GraphCmd, ModelsCmd, NodesCmd},
     diag,
     engine::{self, Mode},
     exit::{self, CliError, CliResult},
     graph_io, json_out,
 };
-use graft_core::{DocSource, GraphSource, ModelQuery, NodeQuery, graph::GraphDoc};
+use graft_core::{
+    CoreError, DocSource, GraphSource, ModelQuery, NodeQuery, RunRequest, RunTargets,
+    graph::{GraphDoc, Origin},
+};
 use std::path::{Path, PathBuf};
 
 pub async fn validate(graph: PathBuf, json: bool) -> CliResult {
     let doc = graph_io::load_graph(&graph)?;
     let session = engine::open(Mode::Auto, false, "graft validate", engine::load_config()?).await?;
-    let result = session
-        .api
-        .validate(GraphSource::Graph { graph: doc })
-        .await;
+    let names = !doc.assets.is_empty();
+    let source = GraphSource::Graph { graph: doc };
+    let result = session.api.validate(source.clone()).await;
+    let report = match names && !json {
+        true => session.api.asset_report(request(source)).await.ok(),
+        false => None,
+    };
     session.close().await;
     let diagnostics = result?;
     diag::print(&diagnostics, json);
+    // What each name becomes; the JSON is the list of problems alone, as ever.
+    for line in report
+        .iter()
+        .flat_map(|r| graft_mcp::names::lines(r, false))
+    {
+        println!("{line}");
+    }
     Ok(if diagnostics.has_errors() {
         exit::INVALID
     } else {
         exit::OK
     })
+}
+
+fn request(source: GraphSource) -> RunRequest {
+    RunRequest {
+        source,
+        inputs: Default::default(),
+        set: Vec::new(),
+        targets: RunTargets::AllOutputs,
+        count: 1,
+        priority: 0,
+        approvals: Vec::new(),
+        cache: Default::default(),
+        origin: Origin::Cli,
+    }
 }
 
 pub async fn nodes(cmd: NodesCmd) -> CliResult {
@@ -183,7 +210,14 @@ pub async fn graph(cmd: GraphCmd) -> CliResult {
             graph,
             out,
             vendor_plugins,
-        } => export(graph, out, vendor_plugins).await,
+            assets,
+        } => {
+            let options = graft_core::ExportOptions {
+                vendor_plugins,
+                assets: assets.map(|a| a == AssetFiles::Include),
+            };
+            export(graph, out, options).await
+        }
         GraphCmd::Import { bundle, into } => import(bundle, into).await,
         GraphCmd::FromPng { png, output } => {
             if output.exists() {
@@ -213,12 +247,21 @@ pub async fn graph(cmd: GraphCmd) -> CliResult {
     }
 }
 
+/// What to say when a workflow has assets and nobody said what becomes of their files.
+fn which(names: &std::collections::BTreeSet<String>) -> String {
+    let names: Vec<String> = names.iter().map(|n| format!("@{n}")).collect();
+    format!(
+        "this workflow uses {}. --assets include puts their files and descriptions into the bundle; --assets leave-out only their names and fingerprints",
+        names.join(", ")
+    )
+}
+
 /// Absolute paths: the engine that serves the request may be the app, in another working directory.
 fn absolute(path: &Path) -> CliResult<PathBuf> {
     std::path::absolute(path).map_err(|e| CliError::failed(format!("{}: {e}", path.display())))
 }
 
-async fn export(graph: PathBuf, out: PathBuf, vendor_plugins: bool) -> CliResult {
+async fn export(graph: PathBuf, out: PathBuf, options: graft_core::ExportOptions) -> CliResult {
     let (graph, out) = (absolute(&graph)?, absolute(&out)?);
     let session = engine::open(
         Mode::Auto,
@@ -242,17 +285,23 @@ async fn export(graph: PathBuf, out: PathBuf, vendor_plugins: bool) -> CliResult
             .map(|d| d.doc)
             .collect();
         let doc = session.api.open_document(source).await?;
-        let report = session
+        let used = session
             .api
-            .export_workflow_with(
-                doc.clone(),
-                out,
-                graft_core::ExportOptions {
-                    vendor_plugins,
-                    ..Default::default()
-                },
-            )
-            .await;
+            .get_graph(doc.clone())
+            .await?
+            .1
+            .asset_names_used();
+        let report = match options.assets.is_none() && !used.is_empty() {
+            true => Err(CoreError::Other {
+                message: which(&used),
+            }),
+            false => {
+                session
+                    .api
+                    .export_workflow_with(doc.clone(), out, options)
+                    .await
+            }
+        };
         if !open_before.contains(&doc) {
             let _ = session.api.close_document(doc).await;
         }

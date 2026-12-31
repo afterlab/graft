@@ -159,6 +159,65 @@ fn a_library_from_the_command_line() {
     assert_eq!(h.ok(&["assets", "list"]), "no assets");
 }
 
+/// What names become is said by the check, and an export wants to know about their files.
+#[test]
+fn a_workflow_with_names_is_checked_and_exported() {
+    let h = Home::new("n");
+    let story = h.file("private story.txt", "She drives.");
+    h.ok(&[
+        "assets",
+        "add",
+        &story,
+        "--name",
+        "mira",
+        "--label",
+        "life",
+        "--description",
+        "a driver",
+    ]);
+    let shown: serde_json::Value =
+        serde_json::from_str(&h.ok(&["assets", "show", "mira", "--json"])).unwrap();
+    let (asset, now) = (&shown["asset"], &shown["asset"]["versions"][0]);
+    let graph = serde_json::json!({
+        "format": "graft.graph", "version": 1, "id": "names", "meta": {"title": "Names"},
+        "nodes": {
+            "hers": {"type": "graft.std@1.0/Asset", "inputs": {"asset": {"value": "mira"}}},
+            "show": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": "hers:text"}}},
+        },
+        "assets": {"mira": {"id": asset["id"], "version": 1, "kind": asset["kind"], "files": [
+            {"label": "life", "kind": "text", "sha256": now["files"][0]["sha256"]},
+        ]}},
+    });
+    let graph = h.file("names.graft", &graph.to_string());
+    assert_eq!(
+        h.ok(&["validate", &graph]),
+        "ok: no diagnostics\n@mira in hers: life (text)"
+    );
+    // For scripts it is the list of problems alone, as before.
+    assert_eq!(h.ok(&["validate", &graph, "--json"]), "[]");
+
+    let (code, _, err) = h.graft(&["graph", "export", &graph, "no.zip"]);
+    assert_eq!(code, 1);
+    assert!(
+        err.contains("uses @mira. --assets include") && err.contains("--assets leave-out"),
+        "{err}"
+    );
+    assert!(!h.0.join("no.zip").exists());
+    let without = h.ok(&[
+        "graph",
+        "export",
+        &graph,
+        "without",
+        "--assets",
+        "leave-out",
+    ]);
+    assert!(without.contains("0 input file(s)"), "{without}");
+    let with = h.ok(&["graph", "export", &graph, "with", "--assets", "include"]);
+    assert!(with.contains("1 input file(s)"), "{with}");
+    let text = |dir: &str| std::fs::read_to_string(h.0.join(dir).join("workflow.graft")).unwrap();
+    assert!(text("with").contains("a driver") && !text("without").contains("a driver"));
+}
+
 #[test]
 fn a_mistake_is_said_and_has_its_exit_code() {
     let h = Home::new("c");

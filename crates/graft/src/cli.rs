@@ -455,6 +455,9 @@ pub enum GraphCmd {
         /// Also put the source of every git plugin it uses into the bundle (opens offline).
         #[arg(long)]
         vendor_plugins: bool,
+        /// Whether the files of the assets it names go along. A workflow with assets is not exported without a word on this.
+        #[arg(long)]
+        assets: Option<AssetFiles>,
     },
     /// Open a bundle (a .zip is unpacked first) and print the path of its workflow document.
     Import {
@@ -464,6 +467,14 @@ pub enum GraphCmd {
         #[arg(long)]
         into: Option<PathBuf>,
     },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum AssetFiles {
+    /// Their files, descriptions and spoken texts, for a computer that does not have them.
+    Include,
+    /// Only their names and the fingerprints of their files.
+    LeaveOut,
 }
 
 #[derive(Subcommand)]
