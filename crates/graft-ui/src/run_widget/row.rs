@@ -397,13 +397,27 @@ impl RunWidget {
             .px(theme::px_space(Space::S))
             .py(theme::px_space(Space::Xxs))
             .type_role(TypeRole::UiSmall)
-            .whitespace_nowrap()
-            .child(hint.text());
+            .map(|d| match hint {
+                Hint::Line => d
+                    .debug_selector(|| "run-widget-whole".to_owned())
+                    .max_w(if frame.vertical {
+                        frame.deck_length
+                    } else {
+                        frame.size.width
+                    })
+                    .child(
+                        self.deck
+                            .as_ref()
+                            .map(|d| d.plain_line())
+                            .unwrap_or_default(),
+                    ),
+                _ => d.whitespace_nowrap().child(hint.text()),
+            });
         let (strip, gap) = (scaled(pill::HINT_STRIP), scaled(pill::HINT_GAP));
         let along = self.middle_of(hint, frame);
         let base = div().absolute().flex();
         let deck = self.extent.deck.get();
-        if frame.vertical && !matches!(hint, Hint::Deck(..)) {
+        if frame.vertical && !matches!(hint, Hint::Deck(..) | Hint::Line) {
             let high = scaled(pill::STEP_TALL);
             let beyond = frame.size.width + gap;
             return base
@@ -421,7 +435,7 @@ impl RunWidget {
                 .into_any_element();
         }
         // Over the button's middle; the ones at the end of the card end with it, so that no hint leaves the canvas.
-        let ends = matches!(hint, Hint::Menu | Hint::Deck(..));
+        let ends = matches!(hint, Hint::Menu | Hint::Deck(..) | Hint::Line);
         if frame.vertical {
             let below = deck + scaled(2.0 * pill::HAIRLINE) + gap;
             // The deck's end away from the column, or its end at the column.

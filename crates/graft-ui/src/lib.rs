@@ -248,6 +248,8 @@ pub fn run_with(launch: Launch) {
             // The 3D viewer's display mode and toggles, as last chosen.
             media::mesh::look::init(&data_dir);
             let events = match &engine {
+                // A demo feed stands in for the engine's own events.
+                Some(_) if events.is_some() => events,
                 Some(e) => Some(e.subscribe()),
                 None => events,
             };

@@ -21,7 +21,7 @@
 //! | `blocked` | a Run refused for a needed node: the status line, the socket pulse, the Log lines |
 //! | `activity`, `activity_paint`, `activity_edge`, `runinfo` | the run look of nodes (glow, outline, progress, tags, previews), the off-screen indicator, what the engine reported per node |
 //! | `recovered` | unsaved work of the last session: its tabs, the line that says so, Discard |
-//! | `minimap`, `zoom_controls`, `settings` | minimap, floating zoom controls, settings kept between sessions |
+//! | `map_card`, `minimap`, `zoom_controls`, `settings` | the minimap card, what its map shows, the canvas side of it, settings kept between sessions |
 //! | `geometry`, `header` | node, row and socket positions from tokens; the header's title and category split |
 //! | `media_slots`, `clearance` | previews, compares and loader files in node bodies; grown nodes push the nodes below them clear |
 //! | `viewport` | pan/zoom transform and level-of-detail bands |
@@ -86,6 +86,7 @@ mod motion;
 pub mod locate;
 mod media_slots;
 mod menu_tree;
+mod map_card;
 mod minimap;
 pub mod model;
 mod node_commands;
@@ -104,6 +105,8 @@ mod borders;
 mod borders_tests;
 #[cfg(test)]
 mod living_tests;
+#[cfg(test)]
+mod map_tests;
 #[cfg(test)]
 mod number_tests;
 #[cfg(test)]

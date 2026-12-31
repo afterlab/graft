@@ -2,6 +2,7 @@
 //! widget sits, in a JSON file under the data directory (`ui/canvas.json`). An unreadable file gives
 //! the defaults, never an error; writes are atomic.
 
+use graft_tokens::canvas::minimap;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -33,7 +34,10 @@ pub struct CanvasSettings {
     /// The corner the minimap and its controls box sit in (the controls on the outer side).
     #[serde(default = "corner")]
     pub minimap_place: super::run_dock::RunDock,
-    /// The Snap, Fit and zoom box shows (alone in its corner when the minimap is off or has nothing to draw).
+    /// The minimap card's width and its map's height (design px), as its corner was dragged.
+    #[serde(default = "map_size")]
+    pub minimap_size: [f32; 2],
+    /// The bar with Snap, Fit and the zoom shows (alone in its corner when the minimap is off or has nothing to draw).
     #[serde(default = "shown")]
     pub controls_shown: bool,
     /// Prompt fields offer completions for `embedding:`, `__bank__` wildcards and LoRA names.
@@ -52,13 +56,17 @@ fn corner() -> super::run_dock::RunDock {
     super::run_dock::RunDock::BottomRight
 }
 
+fn map_size() -> [f32; 2] {
+    minimap::SIZE
+}
+
 fn on() -> bool {
     true
 }
 
 impl Default for CanvasSettings {
     fn default() -> Self {
-        Self { wire_style: WireStyle::default(), minimap: shown(), snap_to_grid: on(), show_grid: shown(), living_wires: on(), run_widget: Default::default(), run_widget_shown: shown(), minimap_place: corner(), controls_shown: shown(), prompt_complete: on(), preview_tabs: on() }
+        Self { wire_style: WireStyle::default(), minimap: shown(), snap_to_grid: on(), show_grid: shown(), living_wires: on(), run_widget: Default::default(), run_widget_shown: shown(), minimap_place: corner(), minimap_size: map_size(), controls_shown: shown(), prompt_complete: on(), preview_tabs: on() }
     }
 }
 
@@ -125,6 +133,9 @@ impl CanvasSettings {
     pub fn settle(&mut self) {
         if !self.minimap_place.is_corner() {
             self.minimap_place = corner();
+        }
+        for (i, side) in self.minimap_size.iter_mut().enumerate() {
+            *side = if side.is_finite() { side.round().clamp(minimap::MIN[i], minimap::MAX[i]) } else { minimap::SIZE[i] };
         }
         if self.run_held().is_some()
             && !self.run_place_offered(self.run_widget)
@@ -215,5 +226,9 @@ mod tests {
         let mut s: CanvasSettings = serde_json::from_str(r#"{"minimap_place":"left"}"#).unwrap();
         s.settle();
         assert_eq!(s.minimap_place, RunDock::BottomRight, "the minimap is never on an edge");
+        assert_eq!(s.minimap_size, minimap::SIZE);
+        let mut s: CanvasSettings = serde_json::from_str(r#"{"minimap_size":[9000,3]}"#).unwrap();
+        s.settle();
+        assert_eq!(s.minimap_size, [minimap::MAX[0], minimap::MIN[1]], "a size outside the limits");
     }
 }
