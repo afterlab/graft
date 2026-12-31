@@ -76,7 +76,7 @@
         "seed": {
           "value": {
             "mode": "fixed",
-            "value": 1
+            "value": 4
           }
         }
       }
@@ -131,7 +131,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "It has started to pour with rain, the first rain in forty years. Same people, same places, same camera. Everyone is soaked to the skin, wet hair stuck to their faces, clothes dark and dripping, they laugh and shout with joy, mouths open to the rain; the shaving foam is running down the man's neck; the bride's pot is overflowing with rainwater. Heavy rain streaks and splashes everywhere, the ground has become a brown stream full of rings, water runs off the umbrella. The sky is dark blue-grey storm cloud with one blue-white lightning bolt, cold blue light replaces the sun."
+          "value": "It has started to pour with rain, the first rain in forty years. Same people, same places, same camera. Everyone is soaked to the skin, wet hair stuck to their faces, clothes dark and dripping, they laugh and shout with joy, mouths open to the rain; the foam on the barber's shaving brush is washing away; the bride's pot is overflowing with rainwater. Heavy rain streaks and splashes everywhere, the ground has become a brown stream full of rings, water runs off the umbrella. The sky is dark blue-grey storm cloud with one blue-white lightning bolt, cold blue light replaces the sun."
         },
         "image_1": {
           "from": "n_img1:image"
