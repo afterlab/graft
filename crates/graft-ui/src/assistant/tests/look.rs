@@ -182,3 +182,37 @@ fn the_model_list_gives_the_keyboard_back(cx: &mut TestAppContext) {
     assert!(hub.read_with(w.cx, |h, _| h.picker.is_none()));
     assert!(w.in_box());
 }
+
+#[gpui_kit::test]
+fn a_panel_that_becomes_wide_lists_the_chats(cx: &mut TestAppContext) {
+    use crate::arrangement::PanelMove;
+    use gpui_kit::component::dock::DockPlacement::Bottom;
+    let mut w = Window::open("wide", vec![script("", vec![Step::say("Yes.")])], cx);
+    let shell = w.shell.clone();
+    shell.update_in(w.cx, |s, window, cx| {
+        let to = PanelMove::To(Bottom, None);
+        s.move_panel(crate::panels::PanelKind::Assistant, to, window, cx)
+    });
+    w.cx.run_until_parked();
+    assert!(w.read(|p| p.wide() && p.list_shown()));
+    w.until("the list", |p| p.history.heads.is_some());
+}
+
+#[gpui_kit::test]
+fn attachments_leave_room_in_a_low_panel(cx: &mut TestAppContext) {
+    let mut w = Window::open("low", vec![script("", vec![Step::say(&lines(20))])], cx);
+    w.ask("a list");
+    w.ended();
+    let path = w.dir.0.join("a.py");
+    std::fs::write(&path, "steps = 20").expect("a file");
+    w.cx.simulate_resize(size(px(1600.0), px(340.0)));
+    w.cx.run_until_parked();
+    let without = area(&mut w, "assistant-view").size.height;
+    w.act(|p, _, cx| p.add_pictures(vec![path], cx));
+    let with = area(&mut w, "assistant-view").size.height;
+    let tile = px(48.0);
+    assert!(
+        with > px(0.0) && without - with < tile,
+        "{without:?} to {with:?}"
+    );
+}
