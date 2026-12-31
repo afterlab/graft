@@ -4790,6 +4790,24 @@
         "kontext reference",
         "ReferenceLatent"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "latent"
+        ],
+        "words": {
+          "picture": "image {n}"
+        },
+        "most": {
+          "picture": 1
+        },
+        "latent": "latent",
+        "size": {
+          "node": "FluxKontextImageScale",
+          "input": "image",
+          "output": "image"
+        }
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/guidance": "Guidance"
@@ -12593,6 +12611,12 @@
         "swap character",
         "video edit"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference"
+        ]
+      },
       "category_labels": {
         "video": "Video",
         "video/loxi-edit": "Loxi-Edit"
@@ -15654,6 +15678,12 @@
         "scail-2",
         "WanSCAILToVideo"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -16230,6 +16260,19 @@
         "sensenova",
         "sensenova u1.6"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "image",
+          "image_2",
+          "image_3",
+          "image_4"
+        ],
+        "words": {
+          "picture": "<image>"
+        },
+        "more": "more_images"
+      },
       "category_labels": {
         "image": "Image",
         "image/sensenova": "SenseNova U1.6"
@@ -17748,6 +17791,19 @@
         "prompt",
         "qwen3-vl"
       ],
+      "references": {
+        "shape": "after",
+        "node": "ReferenceLatent",
+        "latent": "latent",
+        "size": {
+          "node": "FitIdeogram46Reference",
+          "input": "image",
+          "output": "image"
+        },
+        "words": {
+          "picture": "image {n}"
+        }
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -17825,6 +17881,10 @@
         "prompt",
         "qwen3-vl"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeKrea2Edit"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -17930,6 +17990,26 @@
         "qwen3-vl",
         "reference edit"
       ],
+      "references": {
+        "shape": "after",
+        "node": "Krea2EditReference",
+        "picture": [
+          "image"
+        ],
+        "vae": "vae",
+        "target": "target",
+        "words": {
+          "picture": "image {n}"
+        },
+        "most": {
+          "picture": 2
+        },
+        "also": [
+          "image",
+          "image_2"
+        ],
+        "pairs": true
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18066,6 +18146,10 @@
         "prompt",
         "qwen3-vl"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeMiniMaxH3ImageEdit"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18176,6 +18260,18 @@
         "reference",
         "TextEncodeQwenImageEditPlus"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "image_1",
+          "image_2",
+          "image_3",
+          "image_4"
+        ],
+        "words": {
+          "picture": "Picture {n}"
+        }
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18476,6 +18572,26 @@
         "negative prompt",
         "qwen3.5 prompt"
       ],
+      "references": {
+        "shape": "after",
+        "node": "ReferenceLatent",
+        "latent": "latent",
+        "size": {
+          "node": "ImageScale",
+          "input": "image",
+          "output": "image",
+          "set": {
+            "mode": "megapixels",
+            "megapixels": 1.0,
+            "divisible_by": 16,
+            "round": "down"
+          }
+        },
+        "words": {
+          "picture": "image {n}"
+        },
+        "pairs": true
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18552,6 +18668,10 @@
         "qwen image",
         "qwen2.5-vl"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeQwenImageEdit"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18628,6 +18748,10 @@
         "qwen image 2.1",
         "qwen3-vl"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeQwenImage21Edit"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18843,6 +18967,21 @@
         "TextEncodeQwenImageEditPlus",
         "ti2i"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "image_1",
+          "image_2",
+          "image_3",
+          "image_4",
+          "image_5",
+          "image_6"
+        ],
+        "words": {
+          "picture": "the {nth} image"
+        },
+        "pairs": true
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -21383,6 +21522,12 @@
         "motion transfer",
         "wan"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -21833,6 +21978,12 @@
         "wan",
         "WanAnimateToVideo"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -22161,6 +22312,12 @@
         "WanCameraImageToVideo",
         "WanFunControlToVideo"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -22360,6 +22517,15 @@
         "text image audio",
         "wan"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "references"
+        ],
+        "sound": [
+          "audio"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -22971,6 +23137,16 @@
         "WanInfiniteTalkToVideo",
         "wav2vec2"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ],
+        "sound": [
+          "audio",
+          "audio_2"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -23132,6 +23308,12 @@
         "subject to video",
         "wan"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "references"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -23401,6 +23583,15 @@
         "WanSoundImageToVideoExtend",
         "wav2vec2"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ],
+        "sound": [
+          "audio"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -23582,6 +23773,30 @@
         "wan vace",
         "WanVaceToVideo"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ],
+        "most": {
+          "picture": 4
+        },
+        "batch": true,
+        "size": {
+          "node": "ImageScale",
+          "input": "image",
+          "output": "image",
+          "set": {
+            "mode": "to_size",
+            "pad": true,
+            "pad_color": "#ffffff"
+          },
+          "take": [
+            "width",
+            "height"
+          ]
+        }
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -33182,6 +33397,6 @@
       "template": "dust-text-to-3d"
     }
   ],
-  "manifest_hash": "4b6965c261136d7f3f3625842e4c25a95112da5cb5cc031351eaefc3e3f6ee62",
-  "code_hash": "d426b073d460825388a7e1827d18758fdb9d7b955771f6d1af2853df313cd235"
+  "manifest_hash": "74ef1032676f415a38abe36ee031c32aabbe2f8857dab768fd3934a20137d042",
+  "code_hash": "332a6d80c965a3896f6cd2b6edcb39b29935eb01ab4b803b464e714aea9cdd7d"
 }

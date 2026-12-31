@@ -112,10 +112,16 @@ No category holds more than about 15 nodes directly. Every model loader declares
 `references` (SDK: `g.refs`) has a `shape`; an older Graft ignores the field, and a node without it reads words only:
 
 - `slots`: free sockets, in the order the node numbers them: `picture`, `video`, `sound` (lists of inputs; a variadic one takes any number). It may be a node the conditioning runs into later.
+  `more` is a list input for the pictures past the sockets; with `batch` the one picture socket takes all pictures as one batch,
+  and with `latent` it takes each picture encoded (VAE encode is added). `size` sizes a picture first, and `take` names
+  the inputs of this node that the sizing node gets as they are.
 - `list`: one socket, `input`, for a chain of small nodes of type `node`.
 - `link`: the small node of a list: the list comes in at `input`, one file at `picture`, `video` or `sound`; `video_sound` is the switch for a video's own sound. With `asset` (an `Opaque<graft.asset>` input) and `node` it stands for one `node` for each file of a whole asset.
 - `after`: nodes of type `node` behind the encoder, one for each picture: it goes in at `latent` (through VAE Encode) or `picture`, with `vae` and `target` (the sampler's latent) when named, and `size` a node that sizes it first.
-- `spoken`: the text is spoken: a name is said as a word.
+  `also` names sockets of the encoder that get the same pictures.
+- `spoken`: the text is spoken: a name is said as a word. With `sound`, a name at the very start of the text chooses the voice:
+  the asset's sound goes into that socket and its transcript into `said`, and the name is not spoken; with `said_needed` a
+  sound without a transcript stops the run.
 - `none`: words only; `instead` names the node that takes files.
 
 `most` (per kind) and `all` are the limits, `sound_needs_picture` says that a sound is never alone, and `pairs` that the encoder of the

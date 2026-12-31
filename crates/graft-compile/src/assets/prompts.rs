@@ -452,6 +452,11 @@ impl One<'_, '_> {
             });
         }
 
+        // A name at the very start of a spoken text chooses the voice.
+        let voice = spoken
+            .then(|| self.voice(flat, &found, &mentions, &mut said))
+            .flatten();
+
         // The words for each asset.
         let mut words: Vec<Words> = Vec::new();
         for (k, f) in found.iter().enumerate() {
@@ -461,6 +466,9 @@ impl One<'_, '_> {
                 spoken: f.spoken(),
                 name_only: spoken,
                 person: f.binding.kind == AssetKind::Character,
+                once: (place.as_ref())
+                    .and_then(|p| p.decl.words.get(&FileKind::Picture))
+                    .is_some_and(|w| !w.is_empty() && !w.contains('{')),
                 shared: (0..found.len())
                     .any(|j| j != k && used(j, &asked) && found[j].called == f.called),
                 ..Words::default()
@@ -496,6 +504,11 @@ impl One<'_, '_> {
                         problem,
                     }),
                 }
+            }
+            if let Some(v) = voice.as_ref().filter(|v| v.asset == k) {
+                let file = &f.files[v.file];
+                w.files
+                    .push((v.file, file.kind, file.label.clone(), String::new()));
             }
             words.push(w);
         }
@@ -581,7 +594,11 @@ impl One<'_, '_> {
         let mut seen = vec![false; found.len()];
         let mut report: Vec<String> = Vec::new();
         for (holder, mentions) in self.holders.iter().zip(&mentions) {
-            let mut new = text::render(&holder.text, mentions, &words, &mut seen);
+            let cut = voice
+                .as_ref()
+                .filter(|v| (v.at, &v.port) == (holder.at, &holder.port));
+            let cut = cut.map(|v| v.start);
+            let mut new = text::render(&holder.text, mentions, &words, &mut seen, cut);
             let here: BTreeSet<usize> = mentions
                 .iter()
                 .filter(|(m, _, f)| !m.quoted && !m.escaped && f.is_none())
@@ -611,6 +628,17 @@ impl One<'_, '_> {
         }
 
         // The plan.
+        if !stops(&said)
+            && let Some(v) = &voice
+            && let Err(why) = v.attach(cx, flat, self.encoder, &found[v.asset], touched)
+        {
+            let problem = Problem::new("asset.no_references", format!("{title}: {why}"));
+            said.push(Said {
+                of: Some(v.asset),
+                severity: Severity::Error,
+                problem,
+            });
+        }
         if !stops(&said) {
             for (holder, new) in self.holders.iter().zip(&report) {
                 flat.nodes[holder.at]
@@ -621,8 +649,16 @@ impl One<'_, '_> {
                 let partner = place.partner(flat).filter(|p| !self.named.contains(p));
                 match place.attach(cx, flat, t, tgts, &files, touched) {
                     Ok(()) => {
-                        if let Some(partner) = partner {
-                            place.copy_to(flat, partner, touched);
+                        let copied =
+                            partner.map(|p| place.copy_to(cx, flat, t, tgts, &files, p, touched));
+                        if let Some(Err(why)) = copied {
+                            let problem =
+                                Problem::new("asset.no_references", format!("{title}: {why}"));
+                            said.push(Said {
+                                of: None,
+                                severity: Severity::Error,
+                                problem,
+                            });
                         }
                     }
                     Err(why) => {
@@ -693,7 +729,7 @@ impl One<'_, '_> {
                 }
             } else if stops(&said) {
                 AssetSent::Nothing
-            } else if spoken {
+            } else if spoken && w.files.is_empty() {
                 AssetSent::Name
             } else if !w.files.is_empty() {
                 AssetSent::Files
@@ -778,6 +814,95 @@ impl One<'_, '_> {
         });
     }
 
+    /// The voice the text starts with: its sound, for a speech node that clones one.
+    fn voice(
+        &self,
+        flat: &Flat,
+        found: &[Arc<Found>],
+        mentions: &[Vec<(NameUse, usize, Option<usize>)>],
+        said: &mut Vec<Said>,
+    ) -> Option<Voice> {
+        let (holder, (m, k, file)) = self.holders.iter().zip(mentions).find_map(|(h, all)| {
+            let start = h.text.len() - h.text.trim_start().len();
+            let first = all.first()?;
+            (first.0.range.start == start && !first.0.quoted && !first.0.escaped)
+                .then_some((h, first))
+        })?;
+        let f = &found[*k];
+        let is_sound = |i: &usize| f.files[*i].kind == FileKind::Sound;
+        let chosen = match file {
+            Some(i) => Some(*i).filter(is_sound),
+            None => (0..f.files.len()).find(is_sound),
+        };
+        let node = &flat.nodes[self.encoder];
+        let title = short_title(&node.spec.title);
+        let decl = node.spec.references.clone()?;
+        let mut say = |severity, message: String| {
+            said.push(Said {
+                of: Some(*k),
+                severity,
+                problem: Problem::new("asset.no_references", message),
+            })
+        };
+        let Some(socket) = decl.sound.first().cloned() else {
+            if chosen.is_some() {
+                let message = format!(
+                    "{title} takes no voice clip: the name of @{} is spoken",
+                    f.name
+                );
+                say(Severity::Info, message);
+            }
+            return None;
+        };
+        let Some(chosen) = chosen else {
+            let message = format!("@{} has no sound: its name is spoken", f.name);
+            say(Severity::Info, message);
+            return None;
+        };
+        if let Err(p) = &f.files[chosen].path {
+            say(Severity::Error, p.message.clone());
+            return None;
+        }
+        let wired = super::is_set(node, &socket);
+        if wired {
+            let same = super::loaded_file(self.cx, flat, &node.inputs[&socket])
+                .is_some_and(|(_, sha)| sha == f.files[chosen].sha256);
+            if !same {
+                let message = format!(
+                    "{title} has another clip wired as its voice, so @{} is not used",
+                    f.name
+                );
+                say(Severity::Warning, message);
+            }
+        }
+        let text = decl.said.clone().filter(|p| {
+            !wired
+                && flat
+                    .constant(self.encoder, p)
+                    .is_none_or(|v| v.as_str().is_none_or(|s| s.trim().is_empty()))
+                && !matches!(node.inputs.get(p), Some(FIn::Link(..)))
+        });
+        if let Some(p) = &text
+            && f.files[chosen].said.is_none()
+            && decl.said_needed
+        {
+            let message = format!(
+                "{title} needs what the clip says, and the sound of @{} has no transcript. Write it at the file in Assets, or in {p}",
+                f.name
+            );
+            say(Severity::Error, message);
+        }
+        Some(Voice {
+            asset: *k,
+            file: chosen,
+            at: holder.at,
+            port: holder.port.clone(),
+            start: m.range.start,
+            socket: (!wired).then_some(socket),
+            said: text,
+        })
+    }
+
     /// Notes for what an asset has and the model does not get.
     fn left_out(
         &self,
@@ -854,6 +979,45 @@ impl One<'_, '_> {
                 });
             }
         }
+    }
+}
+
+/// The voice a speech node gets from an asset.
+struct Voice {
+    asset: usize,
+    file: usize,
+    /// The text whose first name it is, and where that name stands.
+    at: Idx,
+    port: PortName,
+    start: usize,
+    /// `None`: a clip is wired already.
+    socket: Option<PortName>,
+    /// The socket for what the clip says, when it is empty.
+    said: Option<PortName>,
+}
+
+impl Voice {
+    fn attach(
+        &self,
+        cx: &Ctx<'_>,
+        flat: &mut Flat,
+        encoder: Idx,
+        found: &Found,
+        touched: &mut BTreeSet<Idx>,
+    ) -> Result<(), String> {
+        let file = &found.files[self.file];
+        let Some(socket) = &self.socket else {
+            return Ok(());
+        };
+        let sound = super::load(cx, flat, encoder, file)?;
+        flat.nodes[encoder].inputs.insert(socket.clone(), sound);
+        if let (Some(p), Some(text)) = (&self.said, &file.said) {
+            flat.nodes[encoder]
+                .inputs
+                .insert(p.clone(), FIn::Const(json!(text)));
+        }
+        touched.insert(encoder);
+        Ok(())
     }
 }
 

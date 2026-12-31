@@ -157,6 +157,7 @@ def speech(audio: g.AudioValue, audio_2: g.AudioValue | None, order: str) -> lis
 
 @g.node(
     id="WanInfiniteTalkToVideo",
+    references=g.refs.slots(picture=["reference_image"], sound=["audio", "audio_2"]),
     version="1.1",
     title="Wan InfiniteTalk to video",
     category="conditioning/video",

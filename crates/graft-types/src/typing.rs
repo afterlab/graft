@@ -82,7 +82,9 @@ pub fn type_node(
         if let TypeParamKind::Arch { bound: Some(b) } = &tp.kind
             && !spec.inputs.iter().any(|i| i.ty.names(&tp.name))
         {
-            env.archs.entry(tp.name.clone()).or_insert_with(|| b.clone());
+            env.archs
+                .entry(tp.name.clone())
+                .or_insert_with(|| b.clone());
         }
     }
 

@@ -1723,6 +1723,13 @@
         "set_several": {
           "type": "object",
           "additionalProperties": true
+        },
+        "take": {
+          "description": "Inputs of the node that take references that the sizing node gets as they are (`width`, `height`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -1744,12 +1751,23 @@
           "format": "uint32",
           "minimum": 0
         },
+        "also": {
+          "description": "`after`: sockets of the encoder that get the same pictures (it looks at them itself).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "asset": {
           "description": "`link`: the socket for a whole asset (`Opaque<graft.asset>`).",
           "type": [
             "string",
             "null"
           ]
+        },
+        "batch": {
+          "description": "`slots`: the one picture socket takes all pictures as one batch.",
+          "type": "boolean"
         },
         "input": {
           "description": "`list`: the socket the chain ends in. `link`: the socket the chain comes in at.",
@@ -1766,7 +1784,14 @@
           ]
         },
         "latent": {
-          "description": "`after`: the small node takes the picture encoded, here.",
+          "description": "`after`: the small node takes the picture encoded, here. `slots`: the picture socket takes it encoded.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "more": {
+          "description": "`slots`: a list input for the pictures that have no socket of their own.",
           "type": [
             "string",
             "null"
@@ -1821,6 +1846,17 @@
           "items": {
             "type": "string"
           }
+        },
+        "said": {
+          "description": "`spoken`: the socket for what is said in the clip of the voice.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "said_needed": {
+          "description": "`spoken`: a voice without that text cannot be used.",
+          "type": "boolean"
         },
         "shape": {
           "$ref": "#/$defs/ReferenceShape"

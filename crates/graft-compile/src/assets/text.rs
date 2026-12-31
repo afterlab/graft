@@ -159,6 +159,8 @@ pub(crate) struct Words {
     pub shared: bool,
     /// It has a voice rather than a sound.
     pub person: bool,
+    /// Its files stand where their words do (`<image>`): each may be written only once.
+    pub once: bool,
 }
 
 impl Words {
@@ -209,8 +211,20 @@ impl Words {
         }
     }
 
+    /// What it is called where its files have a place already.
+    fn again(&self) -> String {
+        if self.called.is_empty() {
+            self.spoken.clone()
+        } else {
+            self.called.clone()
+        }
+    }
+
     /// The words for a mention of the whole asset.
     fn whole(&self, first: bool) -> String {
+        if self.once && !first && !self.files.is_empty() {
+            return self.again();
+        }
         if self.name_only {
             return self.spoken.clone();
         }
@@ -297,17 +311,26 @@ impl Words {
 
 /// The text with the words in the place of the names. `first` says which assets were not mentioned yet and is brought up to
 /// date; `file` is the place of a label in its asset.
+/// `voice`: the place of a name that only chose a voice, and is taken out.
 pub(crate) fn render(
     text: &str,
     mentions: &[(NameUse, usize, Option<usize>)],
     words: &[Words],
     seen: &mut [bool],
+    voice: Option<usize>,
 ) -> String {
     let mut out = String::new();
     let mut at = 0;
+    let mut placed = std::collections::BTreeSet::new();
     for (m, asset, file) in mentions {
         out.push_str(&text[at..m.range.start]);
         at = m.range.end;
+        if voice == Some(m.range.start) {
+            let rest = text[at..].trim_start();
+            let rest = rest.strip_prefix([':', ',']).unwrap_or(rest);
+            at = text.len() - rest.trim_start().len();
+            continue;
+        }
         let w = &words[*asset];
         if m.escaped {
             out.push_str(&text[m.range.start + 1..m.range.end]);
@@ -318,6 +341,7 @@ pub(crate) fn render(
             continue;
         }
         let new = match file {
+            Some(f) if w.once && !placed.insert((*asset, *f)) => w.again(),
             Some(f) => w.single(*f),
             None => w.whole(!std::mem::replace(&mut seen[*asset], true)),
         };

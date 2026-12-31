@@ -159,6 +159,15 @@ fn loaded_file(cx: &Ctx<'_>, flat: &Flat, v: &FIn) -> Option<(std::path::PathBuf
         return None;
     };
     let node = &flat.nodes[i];
+    // Encoded, sized or cropped on the way, it is still that file.
+    let changes = node.spec.id == "VAEEncode"
+        || matches!(
+            node.spec.category.as_str(),
+            "image/transform" | "conditioning/image"
+        );
+    if changes {
+        return loaded_file(cx, flat, node.inputs.get(&port("image"))?);
+    }
     let ours = [FileKind::Picture, FileKind::Video, FileKind::Sound]
         .into_iter()
         .filter_map(loader)

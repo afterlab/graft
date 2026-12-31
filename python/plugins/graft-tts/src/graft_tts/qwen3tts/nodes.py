@@ -28,6 +28,7 @@ def _device(ctx: g.Context) -> torch.device:
 
 @g.node(
     id="Qwen3TTSSpeak",
+    references=g.refs.spoken(sound="reference", said="reference_text"),
     version="1.0",
     title="Qwen3-TTS speak",
     category="audio/speech",
@@ -67,7 +68,6 @@ def _device(ctx: g.Context) -> torch.device:
         In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed(), advanced=True),
         g.residency_input(),
     ],
-    references=g.refs.spoken(),
     outputs=[Out("audio", "Audio")],
     device="gpu", models=["model"],
     cache="memory",

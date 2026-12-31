@@ -316,11 +316,15 @@ class refs:
     @staticmethod
     def slots(*, picture: list[str] = (), video: list[str] = (), sound: list[str] = (), words: dict[str, str] | None = None,  # type: ignore[assignment]
               most: dict[str, int] | None = None, all: int | None = None, subject: str | None = None, pairs: bool = False,
-              sound_needs_picture: bool = False) -> dict[str, Any]:
+              sound_needs_picture: bool = False, more: str | None = None, batch: bool = False, latent: str | None = None,
+              size: dict[str, Any] | None = None) -> dict[str, Any]:
         """Free sockets of the node, in the order it numbers them (a list input takes any number). It may be a node that the
-        conditioning runs into later. `pairs`: the encoder of the negative prompt gets the same files."""
+        conditioning runs into later. `pairs`: the encoder of the negative prompt gets the same files. `more`: a list input for
+        the pictures past the sockets. `batch`: the one picture socket takes all pictures as a batch. `latent`: the picture
+        socket takes the picture encoded (VAE encode is added). `size` (`refs.sized`): a node that sizes a picture first."""
         return refs._of("slots", picture=list(picture), video=list(video), sound=list(sound), words=words, most=most, all=all,
-                        subject=subject, pairs=pairs, sound_needs_picture=sound_needs_picture)
+                        subject=subject, pairs=pairs, sound_needs_picture=sound_needs_picture, more=more, batch=batch,
+                        latent=latent, size=size)
 
     @staticmethod
     def list_of(node: str, input: str, *, words: dict[str, str] | None = None, most: dict[str, int] | None = None, all: int | None = None,
@@ -341,23 +345,29 @@ class refs:
 
     @staticmethod
     def after(node: str, *, latent: str | None = None, picture: str | None = None, vae: str | None = None, target: str | None = None,
-              size: dict[str, Any] | None = None, words: dict[str, str] | None = None, most: dict[str, int] | None = None) -> dict[str, Any]:
+              size: dict[str, Any] | None = None, words: dict[str, str] | None = None, most: dict[str, int] | None = None,
+              also: list[str] = (), pairs: bool = False) -> dict[str, Any]:
         """Nodes between this encoder and what reads its conditioning, one `node` for each picture. It takes the picture encoded at
         `latent` (VAE encode is added), or itself at `picture`, with its `vae` and the sampler's latent at `target` when it has those.
-        `size` (`refs.sized`): a node that sizes the picture first."""
+        `size` (`refs.sized`): a node that sizes the picture first. `also`: sockets of the encoder that get the pictures too.
+        `pairs`: the encoder of the negative prompt gets the same files."""
         return refs._of("after", node=node, latent=latent, picture=[picture] if picture else [], vae=vae, target=target, size=size,
-                        words=words, most=most)
+                        words=words, most=most, also=list(also), pairs=pairs)
 
     @staticmethod
     def sized(node: str, input: str = "image", output: str = "image", set: dict[str, Any] | None = None,
-              set_several: dict[str, Any] | None = None) -> dict[str, Any]:
-        """For `after`: the node that sizes a picture, its settings, and those that differ with several references."""
-        return {"node": node, "input": input, "output": output, **_drop_empty({"set": set, "set_several": set_several})}
+              set_several: dict[str, Any] | None = None, take: list[str] = ()) -> dict[str, Any]:
+        """The node that sizes a picture, its settings, those that differ with several references, and the inputs of the node
+        that takes the references which it gets as they are (`take`)."""
+        return {"node": node, "input": input, "output": output,
+                **_drop_empty({"set": set, "set_several": set_several, "take": list(take)})}
 
     @staticmethod
-    def spoken() -> dict[str, Any]:
-        """The text is spoken: a name is said as a word."""
-        return refs._of("spoken")
+    def spoken(*, sound: str | None = None, said: str | None = None, said_needed: bool = False) -> dict[str, Any]:
+        """The text is spoken: a name is said as a word. With `sound`, a name at the very start of the text chooses the voice:
+        the asset's sound goes there, what the clip says into `said` when that is empty (`said_needed`: without it the voice
+        cannot be used)."""
+        return refs._of("spoken", sound=[sound] if sound else [], said=said, said_needed=said_needed)
 
     @staticmethod
     def words_only(instead: str | None = None) -> dict[str, Any]:

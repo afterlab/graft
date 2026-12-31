@@ -27,6 +27,8 @@ pub(crate) struct FoundFile {
     pub sha256: Sha256,
     pub path: Result<PathBuf, Problem>,
     pub has_sound: Option<bool>,
+    /// What is said in it.
+    pub said: Option<String>,
 }
 
 /// Why something cannot be used, with its code.
@@ -101,6 +103,11 @@ fn look(cx: &Ctx<'_>, name: &str, binding: &AssetBinding) -> Found {
                 kind: b.kind,
                 sha256: b.sha256.clone(),
                 has_sound: of_library.and_then(|f| f.has_sound),
+                said: of_library
+                    .and_then(|f| f.said.clone())
+                    .or_else(|| Some(b.extra.get("said")?.as_str()?.to_owned()))
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty()),
                 path,
             }
         })

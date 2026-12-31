@@ -282,7 +282,10 @@ fn every_workflow_compiles_as_it_did() {
         serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let mut wrong = Vec::new();
     // A workflow that had no plan then has nothing to compare with.
-    for (name, was) in old.iter().filter(|(_, l)| !l.iter().any(|l| l.starts_with("error"))) {
+    for (name, was) in old
+        .iter()
+        .filter(|(_, l)| !l.iter().any(|l| l.starts_with("error")))
+    {
         let is = now.get(name).cloned().unwrap_or_default();
         if let Some(k) = (0..was.len().max(is.len())).find(|k| was.get(*k) != is.get(*k)) {
             wrong.push(format!(

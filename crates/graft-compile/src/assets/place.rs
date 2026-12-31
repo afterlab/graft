@@ -74,7 +74,7 @@ pub(crate) fn of(cx: &Ctx<'_>, flat: &Flat, encoder: Idx) -> Result<Option<Place
         decl,
     };
     match place.decl.shape {
-        ReferenceShape::Slots => place.wired = in_sockets(cx, flat, at, &place.decl),
+        ReferenceShape::Slots => place.wired = in_sockets(cx, flat, at, &place.decl.clone()),
         ReferenceShape::List => {
             let own = &flat.nodes[at].plugin;
             let name = place.decl.node.as_deref().unwrap_or_default();
@@ -86,7 +86,15 @@ pub(crate) fn of(cx: &Ctx<'_>, flat: &Flat, encoder: Idx) -> Result<Option<Place
             place.wired = in_chain(cx, flat, &place)?;
         }
         _ => {
-            let (end, wired) = behind(cx, flat, &place);
+            let (end, mut wired) = behind(cx, flat, &place);
+            // Pictures wired to the encoder itself count when no reference node follows it yet.
+            if wired.is_empty() {
+                let own = ReferenceSpec {
+                    picture: place.decl.also.clone(),
+                    ..ReferenceSpec::default()
+                };
+                wired = in_sockets(cx, flat, at, &own);
+            }
             (place.end, place.wired) = (end, wired);
         }
     }
@@ -171,29 +179,33 @@ fn behind(cx: &Ctx<'_>, flat: &Flat, place: &Place) -> (Idx, Vec<Wired>) {
     let name = place.decl.node.as_deref().unwrap_or_default();
     let small = node_type(cx, own, name).map(|(p, s)| (p, s.id.clone()));
     let consumers = flat.consumers();
-    let (mut end, mut wired) = (place.at, Vec::new());
-    while let [(c, _, _)] = consumers[end].as_slice() {
-        let node = &flat.nodes[*c];
-        if small.as_ref() != Some(&(node.plugin.clone(), node.spec.id.clone())) {
+    let (mut at, mut end, mut wired) = (place.at, place.at, Vec::new());
+    // Along the prompt: other nodes that change it (guidance) stand between.
+    for _ in 0..flat.nodes.len() {
+        let mut next = consumers[at].iter().filter(|(c, _, out)| {
+            let gives = flat.nodes[at].spec.outputs.iter().find(|o| o.name == *out);
+            gives.is_some_and(|o| super::is_conditioning(&o.ty))
+                && conditioning_out(&flat.nodes[*c].spec).is_some()
+        });
+        let (Some(&(c, _, _)), None) = (next.next(), next.next()) else {
             break;
+        };
+        at = c;
+        let node = &flat.nodes[c];
+        if small.as_ref() != Some(&(node.plugin.clone(), node.spec.id.clone())) {
+            continue;
         }
         // The picture itself, or the one behind its VAE Encode.
         let socket = place.decl.picture.first().or(place.decl.latent.as_ref());
-        let picture = socket
+        let file = socket
             .and_then(|p| node.inputs.get(p))
-            .map(|v| flat.chase(v));
-        let file = picture.and_then(|v| match &v {
-            FIn::Link(e, _) if flat.nodes[*e].spec.id == "VAEEncode" => {
-                loaded_file(cx, flat, flat.nodes[*e].inputs.get(&port("image"))?)
-            }
-            v => loaded_file(cx, flat, v),
-        });
+            .and_then(|v| loaded_file(cx, flat, v));
         wired.push(Wired {
             kind: FileKind::Picture,
             sha256: file.map(|(_, sha)| sha),
             sound: Sound::No,
         });
-        end = *c;
+        end = c;
     }
     (end, wired)
 }
@@ -204,6 +216,13 @@ impl Place {
         let mut out = BTreeMap::new();
         for kind in [FileKind::Picture, FileKind::Video, FileKind::Sound] {
             let sockets = match self.decl.shape {
+                ReferenceShape::Slots
+                    if kind == FileKind::Picture
+                        && (self.decl.batch && !self.decl.picture.is_empty()
+                            || self.more_free(flat)) =>
+                {
+                    usize::MAX
+                }
                 ReferenceShape::Slots => {
                     let spec = &flat.nodes[self.at].spec;
                     let one = |p: &PortName| match spec.input_port(p)?.variadic.as_ref() {
@@ -235,6 +254,12 @@ impl Place {
         out
     }
 
+    /// Whether the list for further pictures can still be filled.
+    fn more_free(&self, flat: &Flat) -> bool {
+        let more = self.decl.more.as_ref();
+        more.is_some_and(|p| !is_set(&flat.nodes[self.at], p))
+    }
+
     /// Whether a video that is added brings its own sound as a reference.
     pub fn video_brings_sound(&self) -> bool {
         self.link.as_ref().is_some_and(|l| l.video_sound.is_some())
@@ -255,17 +280,74 @@ impl Place {
         }
         touched.insert(self.at);
         match self.decl.shape {
-            ReferenceShape::Slots => self.to_sockets(cx, flat, files),
+            ReferenceShape::Slots if self.decl.batch => self.to_batch(cx, flat, files),
+            ReferenceShape::Slots => self.to_sockets(cx, flat, t, files, touched),
             ReferenceShape::List => self.to_chain(cx, flat, files),
             _ => self.after(cx, flat, t, tgts, files, touched),
         }
+    }
+
+    /// `picture` through the node that sizes it, when the model wants one.
+    fn sized(
+        &self,
+        cx: &Ctx<'_>,
+        flat: &mut Flat,
+        picture: FIn,
+        several: bool,
+    ) -> Result<FIn, String> {
+        let Some(size) = &self.decl.size else {
+            return Ok(picture);
+        };
+        let own = flat.nodes[self.at].plugin.clone();
+        let mut inputs = vec![(size.input.clone(), picture)];
+        let sets = size
+            .set
+            .iter()
+            .chain(several.then_some(&size.set_several).into_iter().flatten());
+        inputs.extend(sets.map(|(p, v)| (p.clone(), FIn::Const(v.clone()))));
+        let node = &flat.nodes[self.at];
+        inputs.extend(size.take.iter().filter_map(|p| {
+            let set = node.inputs.get(p).cloned();
+            let default = || node.spec.input_port(p)?.default.clone().map(FIn::Const);
+            Some((p.clone(), set.or_else(default)?))
+        }));
+        let n = add(cx, flat, self.at, (&own, &size.node), inputs)?;
+        Ok(FIn::Link(n, size.output.clone()))
+    }
+
+    /// All pictures as one batch into one socket, on one size.
+    fn to_batch(&self, cx: &Ctx<'_>, flat: &mut Flat, files: &[&FoundFile]) -> Result<(), String> {
+        let socket = self.decl.picture[0].clone();
+        let node = &flat.nodes[self.at];
+        let wired = is_set(node, &socket).then(|| node.inputs[&socket].clone());
+        let several = usize::from(wired.is_some()) + files.len() > 1;
+        let mut all: Vec<FIn> = wired.into_iter().collect();
+        for file in files {
+            all.push(load(cx, flat, self.at, file)?);
+        }
+        let value = if several {
+            let mut items = Vec::new();
+            for (n, picture) in all.into_iter().enumerate() {
+                let picture = self.sized(cx, flat, picture, true)?;
+                items.push((port(&format!("items.{n}")), picture));
+            }
+            let core = PluginName::new(super::CORE);
+            let n = add(cx, flat, self.at, (&core, "ImageBatch"), items)?;
+            FIn::Link(n, port("image"))
+        } else {
+            all.remove(0)
+        };
+        flat.nodes[self.at].inputs.insert(socket, value);
+        Ok(())
     }
 
     fn to_sockets(
         &self,
         cx: &Ctx<'_>,
         flat: &mut Flat,
+        t: &Typed,
         files: &[&FoundFile],
+        touched: &mut BTreeSet<Idx>,
     ) -> Result<(), String> {
         for kind in [FileKind::Picture, FileKind::Video, FileKind::Sound] {
             let files: Vec<&&FoundFile> = files.iter().filter(|f| f.kind == kind).collect();
@@ -297,7 +379,7 @@ impl Place {
                 .filter(|k| is_set(&flat.nodes[self.at], &all[*k]))
                 .collect();
             let mut first = taken.last().map_or(0, |k| k + 1);
-            if all.len() - first < files.len() {
+            if all.len() - first < files.len() && first > taken.len() {
                 let wired: Vec<FIn> = (taken.iter())
                     .filter_map(|k| flat.nodes[self.at].inputs.remove(&all[*k]))
                     .collect();
@@ -306,9 +388,32 @@ impl Place {
                     flat.nodes[self.at].inputs.insert(all[k].clone(), v);
                 }
             }
-            for (socket, file) in all[first..].iter().zip(files) {
-                let link = load(cx, flat, self.at, file)?;
-                flat.nodes[self.at].inputs.insert(socket.clone(), link);
+            let several = self.wired.len() + files.len() > 1;
+            let mut rest = Vec::new();
+            for (n, file) in files.iter().enumerate() {
+                let mut link = load(cx, flat, self.at, file)?;
+                if kind == FileKind::Picture {
+                    link = self.sized(cx, flat, link, several)?;
+                    if self.decl.latent.is_some() {
+                        let vae = the_vae(flat, t, self.at)?;
+                        let encode = [(port("vae"), vae), (port("image"), link)];
+                        let core = PluginName::new(super::CORE);
+                        let e = add(cx, flat, self.at, (&core, "VAEEncode"), encode)?;
+                        link = FIn::Link(e, port("latent"));
+                    }
+                }
+                match all.get(first + n) {
+                    Some(socket) => drop(flat.nodes[self.at].inputs.insert(socket.clone(), link)),
+                    None => rest.push((port(&format!("items.{}", rest.len())), link)),
+                }
+            }
+            if let Some(more) = self.decl.more.clone().filter(|_| !rest.is_empty()) {
+                let std = PluginName::new("graft.std");
+                let list = add(cx, flat, self.at, (&std, "MakeList"), rest)?;
+                flat.nodes[self.at]
+                    .inputs
+                    .insert(more, FIn::Link(list, port("list")));
+                touched.insert(list);
             }
         }
         Ok(())
@@ -382,17 +487,12 @@ impl Place {
         let several = self.wired.len() + files.len() > 1;
         let core = PluginName::new(super::CORE);
         for file in files {
-            let mut picture = load(cx, flat, self.at, file)?;
-            if let Some(size) = &decl.size {
-                let mut inputs = vec![(size.input.clone(), picture)];
-                let sets = size
-                    .set
-                    .iter()
-                    .chain(several.then_some(&size.set_several).into_iter().flatten());
-                inputs.extend(sets.map(|(p, v)| (p.clone(), FIn::Const(v.clone()))));
-                let n = add(cx, flat, self.at, (&own, &size.node), inputs)?;
-                picture = FIn::Link(n, size.output.clone());
+            let loaded = load(cx, flat, self.at, file)?;
+            let free = decl.also.iter().find(|p| !is_set(&flat.nodes[self.at], p));
+            if let Some(socket) = free.cloned() {
+                flat.nodes[self.at].inputs.insert(socket, loaded.clone());
             }
+            let picture = self.sized(cx, flat, loaded, several)?;
             let mut inputs = vec![(goes_in.clone(), end.clone())];
             inputs.extend(target.clone());
             match (&decl.latent, &decl.vae, &vae) {
@@ -433,6 +533,11 @@ impl Place {
         let mut sockets: Vec<&PortName> =
             kinds.iter().flat_map(|k| self.decl.sockets(*k)).collect();
         sockets.extend(&self.decl.input);
+        sockets.extend(&self.decl.more);
+        sockets.extend(&self.decl.also);
+        if self.decl.shape == ReferenceShape::After {
+            sockets = self.decl.also.iter().collect();
+        }
         let mine = flat.nodes[at].inputs.iter();
         mine.filter(|(p, _)| sockets.iter().any(|s| s.as_str() == p.base()))
             .map(|(p, v)| (p.clone(), flat.chase(v)))
@@ -467,20 +572,51 @@ impl Place {
         None
     }
 
-    /// Wires what this node has as references to its partner too.
-    pub fn copy_to(&self, flat: &mut Flat, partner: Idx, touched: &mut BTreeSet<Idx>) {
+    /// Wires what this node has as references to its partner too; reference nodes behind the encoder are its own, so it gets
+    /// those of `files` as well.
+    pub fn copy_to(
+        &self,
+        cx: &Ctx<'_>,
+        flat: &mut Flat,
+        t: &Typed,
+        tgts: &mut [Tgt],
+        files: &[&FoundFile],
+        partner: Idx,
+        touched: &mut BTreeSet<Idx>,
+    ) -> Result<(), String> {
         let mine = self.references(flat, self.at);
         flat.nodes[partner].inputs.extend(mine);
         touched.insert(partner);
+        if self.decl.shape != ReferenceShape::After || !self.decl.also.is_empty() {
+            return Ok(());
+        }
+        match of(cx, flat, partner)? {
+            // Its own, different references stay as they are.
+            Some(other)
+                if other
+                    .wired
+                    .iter()
+                    .map(|w| &w.sha256)
+                    .eq(self.wired.iter().map(|w| &w.sha256)) =>
+            {
+                other.after(cx, flat, t, tgts, files, touched)
+            }
+            _ => Ok(()),
+        }
     }
 }
 
 /// Whether a first check may leave a socket empty because a name can still fill it.
 pub(crate) fn fills(decl: &ReferenceSpec, socket: &PortName) -> bool {
     let kinds = [FileKind::Picture, FileKind::Video, FileKind::Sound];
-    matches!(decl.shape, ReferenceShape::Slots | ReferenceShape::List)
-        && (decl.input.as_ref() == Some(socket)
-            || kinds.iter().any(|k| decl.sockets(*k).contains(socket)))
+    match decl.shape {
+        ReferenceShape::Slots | ReferenceShape::List => {
+            decl.input.as_ref() == Some(socket)
+                || kinds.iter().any(|k| decl.sockets(*k).contains(socket))
+        }
+        ReferenceShape::After => decl.also.contains(socket),
+        _ => false,
+    }
 }
 
 /// The one VAE loader of the workflow that fits the encoder's family.
@@ -489,33 +625,27 @@ fn the_vae(flat: &Flat, t: &Typed, encoder: Idx) -> Result<FIn, String> {
         Type::Conditioning(a) => Some(a.clone()),
         _ => None,
     });
-    let mut found = Vec::new();
-    for (i, node) in flat
-        .nodes
-        .iter()
-        .enumerate()
-        .filter(|(i, n)| n.alive && *i < t.outs.len())
-    {
-        let loads = !node.spec.inputs.iter().any(|p| {
-            matches!(
-                &p.ty,
-                TypeExpr::ArchVar {
-                    ctor: ArchCtor::Vae,
-                    ..
-                } | TypeExpr::Concrete(Type::Vae(_))
-            )
-        });
+    let mut all = Vec::new();
+    for (i, node) in flat.nodes.iter().enumerate().take(t.outs.len()) {
         for (out, ty) in &t.outs[i] {
-            if let Type::Vae(a) = ty
-                && loads
+            if node.alive
+                && let Type::Vae(a) = ty
                 && family
                     .as_ref()
                     .is_none_or(|f| a.is_within(f) || f.is_within(a))
             {
-                found.push(FIn::Link(i, out.clone()));
+                all.push(FIn::Link(i, out.clone()));
             }
         }
     }
+    // A node that only hands one of these on (tiling settings) is the same VAE; one that makes another family's VAE from
+    // a loaded one (FLUX 3) is not handed anything of this family.
+    let hands_on = |v: &FIn| {
+        let FIn::Link(i, _) = v else { return false };
+        let mut inputs = flat.nodes[*i].inputs.values();
+        inputs.any(|input| all.contains(&flat.chase(input)))
+    };
+    let found: Vec<FIn> = all.iter().filter(|v| !hands_on(v)).cloned().collect();
     match found.as_slice() {
         [one] => Ok(one.clone()),
         [] => Err("it needs a VAE to read a picture, and the workflow loads none of this family. Add Load VAE, or wire the picture yourself".into()),

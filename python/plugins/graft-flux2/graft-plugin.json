@@ -1484,7 +1484,26 @@
         "negative prompt",
         "prompt",
         "qwen3 prompt"
-      ]
+      ],
+      "references": {
+        "shape": "after",
+        "node": "graft.core/ReferenceLatent",
+        "latent": "latent",
+        "size": {
+          "node": "graft.core/ImageScale",
+          "input": "image",
+          "output": "image",
+          "set": {
+            "mode": "megapixels",
+            "megapixels": 1.0,
+            "divisible_by": 16,
+            "round": "down"
+          }
+        },
+        "words": {
+          "picture": "image {n}"
+        }
+      }
     },
     {
       "id": "TextEncodeFlux3",
@@ -1566,7 +1585,26 @@
         "negative prompt",
         "prompt",
         "qwen3-vl prompt"
-      ]
+      ],
+      "references": {
+        "shape": "after",
+        "node": "graft.core/ReferenceLatent",
+        "latent": "latent",
+        "size": {
+          "node": "Flux3ReferenceImage",
+          "input": "image",
+          "output": "image",
+          "set": {
+            "references": "one"
+          },
+          "set_several": {
+            "references": "several"
+          }
+        },
+        "words": {
+          "picture": "the {nth} image"
+        }
+      }
     }
   ],
   "subgraph_nodes": [],
@@ -2205,6 +2243,6 @@
       "pick": true
     }
   ],
-  "manifest_hash": "388baf572640264e6cef52a25329a981d2f9daa40e7a99c11b82fbcd9cfd38a7",
-  "code_hash": "e991a7b3c13a2fac59a10a3a5398df90bbba1e3d526d17265a73b157bde15056"
+  "manifest_hash": "f6a33ce21f7baf773906fda6099d3f9c42f2c6df97b43ac82eeedc5cb8999d1c",
+  "code_hash": "5fc9cbb45f05e02db8d61ebb1df5ecdc931703cf2ae4d93946922fcc5b018761"
 }

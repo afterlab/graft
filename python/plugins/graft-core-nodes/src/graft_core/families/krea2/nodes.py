@@ -107,6 +107,7 @@ def load_krea2(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight_dty
 
 @g.node(
     id="TextEncodeKrea2",
+    references=g.refs.words_only("TextEncodeKrea2Edit"),
     version="1.0",
     title="Text encode (Krea 2)",
     category="conditioning/text-encode",
@@ -134,6 +135,8 @@ def text_encode_krea2(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict
 
 @g.node(
     id="TextEncodeKrea2Edit",
+    references=g.refs.after("Krea2EditReference", picture="image", vae="vae", target="target", words={"picture": "image {n}"}, most={"picture": 2},
+                            also=["image", "image_2"], pairs=True),
     version="1.1",
     title="Text encode (Krea 2 edit)",
     category="conditioning/text-encode",

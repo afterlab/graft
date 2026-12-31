@@ -1067,3 +1067,508 @@ fn a_lora_for_sdxl_changes_the_text_encoder() {
         "n_pos": {"clip": from("lo:clip"), "text": value("m1ra, the girl waves")}});
     assert_eq!(got.keys(), run(&l, doc(hand)).keys());
 }
+
+// --- every family that takes references (5.2) ------------------------------------------------------------------------
+
+/// The files behind an input, however many nodes size, encode or collect them: `mira/face.png`.
+fn files_in(plan: &Plan, v: &PlanInput) -> Vec<String> {
+    let PlanInput::Link { node, .. } = v else {
+        return Vec::new();
+    };
+    let n = &plan.nodes[*node];
+    if let Some(PlanInput::Const(c)) = n.inputs.get(&PortName::new("file")) {
+        let path = format!("{c:?}");
+        let end = path.split(".png").next().filter(|_| path.contains(".png"));
+        let end = end.map(|p| (p, ".png")).or_else(|| {
+            let p = path.split(".wav").next().filter(|_| path.contains(".wav"));
+            p.map(|p| (p, ".wav"))
+        });
+        let Some((head, ext)) = end else {
+            return vec!["another".into()];
+        };
+        let mut parts = head.rsplit(['/', '\\']);
+        let (file, asset) = (parts.next().unwrap(), parts.next().unwrap());
+        return vec![format!("{asset}/{file}{ext}")];
+    }
+    n.inputs
+        .iter()
+        .filter(|(p, _)| matches!(p.base(), "image" | "latent" | "items" | "audio"))
+        .flat_map(|(_, v)| files_in(plan, v))
+        .collect()
+}
+
+impl Got {
+    /// The files of each input of a node, in the order of the node's numbers.
+    fn feeds(&self, node: &str, socket: &str) -> Vec<String> {
+        let plan = self.plan();
+        let mut all: Vec<_> = self
+            .node(node)
+            .inputs
+            .iter()
+            .filter(|(p, _)| p.base() == socket)
+            .collect();
+        all.sort_by_key(|(p, _)| p.variadic_index());
+        all.into_iter()
+            .flat_map(|(_, v)| files_in(plan, v))
+            .collect()
+    }
+
+    /// The files of the reference nodes of a type, in the order the conditioning runs through them.
+    fn chain(&self, ty: &str, socket: &str) -> Vec<String> {
+        let plan = self.plan();
+        let nodes: Vec<&PlanNode> = plan.nodes.iter().filter(|n| n.spec.id == ty).collect();
+        nodes
+            .iter()
+            .flat_map(|n| {
+                n.inputs
+                    .get(&PortName::new(socket))
+                    .map(|v| files_in(plan, v))
+            })
+            .flatten()
+            .collect()
+    }
+
+    /// The text of the input `port` of a node.
+    fn words(&self, node: &str, port: &str) -> String {
+        match &self.node(node).inputs[&PortName::new(port)] {
+            PlanInput::Const(ConstValue::String(s)) => s.clone(),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+/// A template with the text in `node` and the wires to the sockets in `out` taken away, run with the library. The
+/// nodes named in `gone` are removed.
+fn bare(l: &Library, template: &str, change: Value, out: &[(&str, &str)], gone: &[&str]) -> Got {
+    let mut change = change;
+    for id in gone {
+        change[*id] = Value::Null;
+    }
+    let mut doc = workflow(&format!("assets/templates/{template}.graft"), change);
+    for (node, port) in out {
+        doc["nodes"][node]["inputs"]
+            .as_object_mut()
+            .unwrap()
+            .remove(*port);
+    }
+    for node in doc["nodes"].as_object_mut().unwrap().values_mut() {
+        let ty = node["type"].as_str().unwrap();
+        let file = ty.ends_with("/LoadImage").then_some("input/fox.jpg");
+        let file = file.or_else(|| {
+            ty.ends_with("/LoadVideoClip")
+                .then_some("input/fox-walk.mp4")
+        });
+        if let Some(file) = file.filter(|_| node["inputs"].get("file").is_none()) {
+            node["inputs"]["file"] = value(json!({"path": file}));
+        }
+    }
+    run(l, doc)
+}
+
+const FACES: [&str; 3] = ["mira/face.png", "mira/body.png", "mira/side_view.png"];
+
+fn faces(n: usize) -> Vec<String> {
+    FACES[..n].iter().map(|s| (*s).to_owned()).collect()
+}
+
+fn text(v: &str) -> Value {
+    json!({"text": value(v)})
+}
+
+#[test]
+fn references_behind_the_encoder_of_each_family() {
+    let l = Library::new("after-families");
+
+    // FLUX.2: two wired; the character's three and the kettle follow, a sized and encoded reference each.
+    let got = bare(
+        &l,
+        "flux2-klein-identity-edit",
+        json!({"n_pos": text("@mira and @kettle")}),
+        &[],
+        &[],
+    );
+    assert_eq!(
+        got.words("n_pos", "text"),
+        "the woman from image 3, image 4 and image 5 and the object from image 6"
+    );
+    let mut all = vec!["another".to_owned(), "another".to_owned()];
+    all.extend(faces(3));
+    all.push("kettle/front.png".into());
+    assert_eq!(got.chain("ReferenceLatent", "latent"), all);
+
+    // Behind a guidance node the wired reference is still counted.
+    let got = bare(
+        &l,
+        "flux2-dev-text-to-image",
+        json!({"n_pos": text("@tom like image 1"), "n_img": load("image", "input/fox.jpg"),
+               "n_vae2": null,
+               "n_enc": {"type": "graft.core@1.0/VAEEncode", "inputs": {"vae": from("n_vae:vae"), "image": from("n_img:image")}},
+               "n_wired": {"type": "graft.core@1.0/ReferenceLatent", "inputs": {"conditioning": from("n_guide:conditioning"), "latent": from("n_enc:latent")}},
+               "n_sample": {"positive": from("n_wired:conditioning")}}),
+        &[],
+        &[],
+    );
+    assert_eq!(
+        got.words("n_pos", "text"),
+        "the person from image 2 like image 1"
+    );
+
+    // FLUX 3: sized as FLUX 3 takes several, encoded with the FLUX 3 VAE.
+    let got = bare(
+        &l,
+        "flux3-klein-img2img",
+        json!({"n_pos": text("@mira")}),
+        &[],
+        &[],
+    );
+    assert_eq!(
+        got.words("n_pos", "text"),
+        "the woman from the first image, the second image and the third image"
+    );
+    assert_eq!(got.chain("Flux3ReferenceImage", "image"), faces(3));
+    assert_eq!(got.chain("ReferenceLatent", "latent"), faces(3));
+    let plan = got.plan();
+    let sizer = plan
+        .nodes
+        .iter()
+        .find(|n| n.spec.id == "Flux3ReferenceImage")
+        .unwrap();
+    assert_eq!(
+        sizer.inputs[&PortName::new("references")],
+        PlanInput::Const(ConstValue::String("several".into()))
+    );
+
+    // Ideogram 4.6: through its Fit node.
+    let got = bare(
+        &l,
+        "ideogram-4.6-edit",
+        json!({"n_pos": text("@tom with a scarf")}),
+        &[],
+        &[],
+    );
+    assert_eq!(
+        got.words("n_pos", "text"),
+        "the person from image 2 with a scarf"
+    );
+    assert_eq!(
+        got.chain("FitIdeogram46Reference", "image"),
+        ["another".to_owned(), "tom/face.png".to_owned()]
+    );
+
+    // MOSS: the negative prompt gets the same pictures.
+    let got = bare(
+        &l,
+        "moss-edit",
+        json!({"n_pos": text("@tom waves")}),
+        &[],
+        &[],
+    );
+    assert_eq!(got.words("n_pos", "text"), "the person from image 2 waves");
+    let tom = ["another", "another", "tom/face.png", "tom/face.png"];
+    let mut have = got.chain("ReferenceLatent", "latent");
+    have.sort();
+    let mut want: Vec<String> = tom.iter().map(|s| (*s).to_owned()).collect();
+    want.sort();
+    assert_eq!(have, want);
+}
+
+#[test]
+fn krea_2_gives_its_encoder_and_its_reference_node_the_same_pictures() {
+    let l = Library::new("krea");
+    let got = bare(
+        &l,
+        "krea-2-edit",
+        json!({"n_pos": text("@mira at dusk"), "n_sample": {}, "n_base": {"positive": from("n_pos:conditioning")}}),
+        &[("n_pos", "image")],
+        &["n_load", "n_ref", "n_sample"],
+    );
+    assert_eq!(
+        got.words("n_pos", "text"),
+        "the woman from image 1 and image 2 at dusk"
+    );
+    assert_eq!(got.feeds("n_pos", "image"), faces(1));
+    assert_eq!(got.feeds("n_pos", "image_2"), ["mira/body.png"]);
+    assert_eq!(got.chain("Krea2EditReference", "image"), faces(2));
+    assert!(got.says("asset.too_many").contains("2 of 3 pictures"));
+}
+
+#[test]
+fn kontext_takes_one_picture_as_its_latent() {
+    let l = Library::new("kontext");
+    let got = bare(
+        &l,
+        "flux-kontext-edit",
+        json!({"n_pos": {"clip_text": value("@tom at night"), "t5_text": value("@tom at night")}, "n_base": {"latent": from("n_enc:latent")}}),
+        &[("n_ref", "latent")],
+        &[],
+    );
+    assert_eq!(
+        got.words("n_pos", "t5_text"),
+        "the person from image 1 at night"
+    );
+    assert_eq!(got.feeds("n_ref", "latent"), ["tom/face.png"]);
+    let plan = got.plan();
+    assert!(
+        plan.nodes
+            .iter()
+            .any(|n| n.spec.id == "FluxKontextImageScale")
+    );
+}
+
+#[test]
+fn encoders_with_sockets_of_each_family() {
+    let l = Library::new("slots-families");
+
+    let got = bare(
+        &l,
+        "h3-identity-by-editing",
+        json!({"n_edit": text("@mira smiles")}),
+        &[("n_edit", "image_1")],
+        &["n_portrait"],
+    );
+    assert_eq!(
+        got.words("n_edit", "text"),
+        "the woman from Picture 1, Picture 2 and Picture 3 smiles"
+    );
+    assert_eq!(got.feeds("n_edit", "image_1"), faces(1));
+    assert_eq!(got.feeds("n_edit", "image_3"), ["mira/side_view.png"]);
+
+    let got = bare(
+        &l,
+        "qwen-image-21-edit",
+        json!({"n_edit": text("@mira and @kettle")}),
+        &[],
+        &[],
+    );
+    assert_eq!(
+        got.words("n_edit", "text"),
+        "the woman from the second image, the third image and the fourth image and the object from the fifth image"
+    );
+    assert_eq!(got.feeds("n_edit", "image_5"), ["kettle/front.png"]);
+
+    // SenseNova: a placeholder where each picture goes, once; the fifth goes through the list.
+    let got = bare(
+        &l,
+        "sensenova-u1.6-edit",
+        json!({"n_edit": {"instruction": value("@many beside @mira. @mira smiles")}}),
+        &[("n_edit", "image")],
+        &["n_load"],
+    );
+    let said = got.words("n_edit", "instruction");
+    assert!(said.ends_with("the woman smiles"), "{said}");
+    assert_eq!(said.matches("<image>").count(), got.files().len(), "{said}");
+    assert_eq!(got.files().len(), 8);
+    let list = got
+        .plan()
+        .nodes
+        .iter()
+        .find(|n| n.spec.id == "MakeList")
+        .unwrap();
+    assert_eq!(list.inputs.len(), 4);
+
+    let got = bare(
+        &l,
+        "taomate-refvsr-upscale",
+        json!({"n_up": text("@tom in the snow")}),
+        &[("n_up", "picture_1")],
+        &["n_ref1"],
+    );
+    assert_eq!(
+        got.words("n_up", "text"),
+        "the person from <Picture 1> in the snow"
+    );
+    assert_eq!(got.feeds("n_up", "picture_1"), ["tom/face.png"]);
+}
+
+#[test]
+fn sockets_without_words_in_the_text() {
+    let l = Library::new("silent");
+    let mira = "the woman, a woman with short grey hair, walks";
+    let walk = json!({"n_pos": text("@mira walks")});
+
+    let got = bare(
+        &l,
+        "wan21-magref-reference-to-video",
+        walk.clone(),
+        &[("n_ref", "references.0")],
+        &["n_img"],
+    );
+    assert_eq!(got.words("n_pos", "text"), mira);
+    assert_eq!(got.feeds("n_ref", "references"), faces(3));
+
+    let got = bare(
+        &l,
+        "wan-humo-text-image-audio-to-video",
+        walk.clone(),
+        &[
+            ("n_humo", "references.0"),
+            ("n_humo", "audio"),
+            ("n_decode", "audio"),
+        ],
+        &["n_img", "n_audio"],
+    );
+    assert_eq!(got.feeds("n_humo", "references"), faces(3));
+    assert_eq!(got.feeds("n_humo", "audio"), ["mira/voice.wav"]);
+
+    for (template, node, socket, gone) in [
+        ("scail2-animate", "n_sc", "reference_image", "n_ref"),
+        (
+            "wan22-animate-replace",
+            "n_anim",
+            "reference_image",
+            "n_char",
+        ),
+        (
+            "loxi-edit-replace-character",
+            "n_edit",
+            "reference",
+            "n_ref",
+        ),
+        (
+            "wan22-s2v-speech-to-video",
+            "n_s2v",
+            "reference_image",
+            "n_ref",
+        ),
+        (
+            "wan21-infinitetalk-talking-video",
+            "n_it0",
+            "reference_image",
+            "n_ref",
+        ),
+    ] {
+        if node == "n_edit" {
+            continue; // Loxi has no prompt of its own
+        }
+        let mut out = vec![(node, socket)];
+        let mut taken = vec![gone];
+        if template == "scail2-animate" {
+            out.push((node, "character_mask"));
+            taken.push("n_bg");
+        }
+        let got = bare(&l, template, walk.clone(), &out, &taken);
+        assert_eq!(got.feeds(node, socket), faces(1), "{template}");
+        assert!(
+            got.says("asset.too_many").contains("1 of 3 pictures"),
+            "{template}"
+        );
+    }
+
+    let got = bare(&l, "wan22-fun-control", walk.clone(), &[], &[]);
+    assert_eq!(got.feeds("n_fc", "reference_image"), faces(1));
+
+    // VACE: several pictures become one batch, on one size, white around.
+    let got = bare(
+        &l,
+        "wan-vace",
+        walk,
+        &[("n_vace", "reference_image")],
+        &["n_ref"],
+    );
+    assert_eq!(got.feeds("n_vace", "reference_image"), faces(3));
+    let plan = got.plan();
+    let scale: Vec<_> = plan
+        .nodes
+        .iter()
+        .filter(|n| n.spec.id == "ImageScale")
+        .collect();
+    assert_eq!(scale.len(), 3);
+    assert_eq!(
+        scale[0].inputs[&PortName::new("width")],
+        PlanInput::Const(ConstValue::Int(832))
+    );
+}
+
+#[test]
+fn a_plain_encoder_names_the_node_that_takes_files() {
+    let l = Library::new("instead");
+    for (template, node, port, instead) in [
+        ("h3-text-to-video", "n_pos", "text", "references"),
+        ("h3-image-text-to-image", "n_pos", "text", "edit"),
+        ("qwen-image-img2img", "n_pos", "text", "Qwen-Image-Edit"),
+        (
+            "qwen-image-21-text-to-image",
+            "n_pos",
+            "text",
+            "with images",
+        ),
+        ("krea-2-img2img", "n_pos", "text", "Krea 2 edit"),
+    ] {
+        let got = bare(
+            &l,
+            template,
+            json!({node: {port: value("@mira walks")}}),
+            &[],
+            &[],
+        );
+        let said = got.says("asset.no_references");
+        assert!(
+            said.contains("reads words only (use "),
+            "{template}: {said}"
+        );
+        assert!(
+            said.to_lowercase().contains(&instead.to_lowercase()),
+            "{template}: {said}"
+        );
+    }
+}
+
+#[test]
+fn a_name_at_the_start_of_a_spoken_text_chooses_the_voice() {
+    let mut l = Library::new("voice");
+    let said = |a: &mut Asset| {
+        for f in &mut a.versions[0].files {
+            if f.kind == FileKind::Sound {
+                f.said = Some("Good morning.".into());
+            }
+        }
+    };
+    said(l.assets.iter_mut().find(|a| a.name == "mira").unwrap());
+    let say = |l: &Library, template: &str, words: &str, gone: &[&str]| {
+        bare(
+            l,
+            template,
+            json!({"n_speak": text(words)}),
+            &[("n_speak", "reference")],
+            gone,
+        )
+    };
+    for template in ["chatterbox-clone", "qwen3-tts-clone"] {
+        let got = say(&l, template, "@mira: Hello there, @mira said.", &["n_load"]);
+        assert_eq!(
+            got.words("n_speak", "text"),
+            "Hello there, Mira said.",
+            "{template}"
+        );
+        assert_eq!(
+            got.feeds("n_speak", "reference"),
+            ["mira/voice.wav"],
+            "{template}"
+        );
+    }
+    let got = say(&l, "qwen3-tts-clone", "@mira hello", &["n_load"]);
+    assert_eq!(got.words("n_speak", "reference_text"), "Good morning.");
+
+    // Anywhere else, the name is a word.
+    let got = say(&l, "chatterbox-clone", "Hello @mira", &[]);
+    assert_eq!(got.words("n_speak", "text"), "Hello Mira");
+
+    // OmniVoice needs the transcript.
+    let l2 = Library::new("voice-untold");
+    let got = bare(
+        &l2,
+        "omnivoice-clone",
+        json!({"n_speak": {"text": value("@mira hello"), "reference_text": value("")}}),
+        &[("n_speak", "reference")],
+        &["n_ref"],
+    );
+    assert!(
+        got.stops("asset.no_references")
+            .contains("has no transcript")
+    );
+
+    // An asset without a sound: said, and the name is spoken.
+    let got = say(&l, "chatterbox-clone", "@tom hello", &[]);
+    assert_eq!(got.words("n_speak", "text"), "Tom hello");
+    assert!(got.says("asset.no_references").contains("has no sound"));
+}

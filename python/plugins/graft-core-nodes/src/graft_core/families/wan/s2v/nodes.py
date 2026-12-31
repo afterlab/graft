@@ -152,6 +152,7 @@ def decode(ctx: g.Context, vae: g.ModelHandle, latent: torch.Tensor) -> torch.Te
 
 @g.node(
     id="WanSoundToVideo",
+    references=g.refs.slots(picture=["reference_image"], sound=["audio"]),
     version="1.1",
     title="Wan sound to video",
     category="conditioning/video",
