@@ -3,7 +3,10 @@
 use super::*;
 use crate::store::lock;
 use graft_types::{AssetCall, asset_names::name_key};
-use std::process::{Child, Command, Stdio};
+use std::{
+    collections::BTreeSet,
+    process::{Child, Command, Stdio},
+};
 
 /// This test program again, as another Graft on the library in `dir`.
 fn command(job: &str, dir: &Path) -> Command {
@@ -87,13 +90,39 @@ fn write_on(dir: &Path) {
     }
 }
 
+/// The items in the library, the deleted ones too, by the names in its folders.
+fn made(root: &Path) -> usize {
+    let layout = disk::Layout {
+        root: root.join("assets"),
+    };
+    let ids: BTreeSet<_> = [layout.items(), layout.deleted()]
+        .iter()
+        .flat_map(|d| disk::names(d).unwrap_or_default())
+        .filter_map(|n| disk::item_id(&n))
+        .collect();
+    ids.len()
+}
+
 #[test]
 fn killed_at_any_moment_the_library_is_whole() {
     let h = Home::new("killed");
     let mut last = 0;
     for round in 0..25u64 {
         let mut c = command("write until killed", &h.0).spawn().unwrap();
-        std::thread::sleep(Duration::from_millis(60 + round * 37 % 240));
+        // The clock starts when it has made one, however slow the computer is: every kill falls into its work.
+        let started = std::time::Instant::now();
+        while made(&h.0) <= last {
+            assert!(
+                c.try_wait().unwrap().is_none(),
+                "the writer ended by itself"
+            );
+            assert!(
+                started.elapsed() < Duration::from_secs(60),
+                "it writes nothing"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        std::thread::sleep(Duration::from_millis(round * 37 % 240));
         c.kill().unwrap();
         c.wait().unwrap();
         let lib = h.open();
@@ -103,7 +132,7 @@ fn killed_at_any_moment_the_library_is_whole() {
         lib.tidy();
         assert_eq!(check_whole(&lib), n);
     }
-    assert!(last > 10, "only {last} assets were made in all rounds");
+    assert!(last >= 25, "only {last} assets were made in all rounds");
     println!("{last} assets after 25 kills, all whole");
 }
 
