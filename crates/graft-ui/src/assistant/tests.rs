@@ -465,10 +465,11 @@ fn undo_takes_the_whole_turn_back(cx: &mut TestAppContext) {
     assert!(w.kinds().contains(&Kind::Steps), "four steps are one line");
     let button = |w: &mut Window, label: &str| {
         let talk = w.read(|p| p.talk.clone()).expect("a talk");
-        match label {
+        let stayed = match label {
             "Undo" => talk.undo(&id),
             _ => talk.redo(&id),
-        }
+        };
+        assert_eq!(stayed, None);
         w.cx.run_until_parked();
     };
     button(&mut w, "Undo");

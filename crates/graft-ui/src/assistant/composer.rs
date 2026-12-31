@@ -17,8 +17,10 @@ use std::path::{Path, PathBuf};
 
 use super::panel::AssistantPanel;
 use super::{attach, slots, transcript};
+use crate::bridge::Severity;
 use crate::file_dialog::{self, Purpose};
 use crate::icons::{Icon, icon};
+use crate::snack;
 use crate::theme::{self, StyledExt as _};
 
 /// A node the message names; pictures are cards over the text.
@@ -255,8 +257,10 @@ impl AssistantPanel {
         };
         if let (false, Some(talk)) = (keep, &self.talk) {
             for changed in self.changed_since(&turn) {
-                if talk.edits(&changed) == TurnEdits::Newest {
-                    talk.undo(&changed);
+                if talk.edits(&changed) == TurnEdits::Newest
+                    && let Some(stays) = talk.undo(&changed)
+                {
+                    snack::show(Severity::Info, stays, Vec::new(), cx);
                 }
             }
         }
@@ -569,6 +573,7 @@ impl AssistantPanel {
                     .child(field),
             )
             .children(self.cannot_see(cx))
+            .children(self.goes_with(cx))
             .child(
                 div()
                     .w_full()
@@ -674,6 +679,13 @@ impl AssistantPanel {
         }
         let says = format!("{blind} cannot see pictures, only their names.");
         Some(note(Icon::Info, says, true).children(slots::switch_model(self, cx)))
+    }
+
+    /// Assets the text names go to another vendor with it: said before sending.
+    fn goes_with(&self, cx: &App) -> Option<Div> {
+        let text = self.composer.input.as_ref()?.read(cx).value();
+        let says = self.talk.as_ref()?.goes_with(&text)?;
+        Some(note(Icon::Info, says, true))
     }
 
     /// "Next: …": written while an answer comes, sent when it has ended.
