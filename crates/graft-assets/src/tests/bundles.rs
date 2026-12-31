@@ -30,7 +30,9 @@ fn import(lib: &Library, file: &Path, choices: Vec<ImportChoice>) -> crate::Resu
 fn assets_go_to_another_pc_and_come_back() {
     let (h, there) = (Home::new("export"), Home::new("import"));
     let lib = h.open();
-    let film = h.file("CON.txt", "a film");
+    // Windows cannot even make this one.
+    let odd = if cfg!(windows) { "film.txt" } else { "CON.txt" };
+    let film = h.file(odd, "a film");
     let link = FileInput::of(FileSource::Path {
         path: film.clone(),
         link: true,
@@ -70,7 +72,7 @@ fn assets_go_to_another_pc_and_come_back() {
     assert_eq!((got.current, got.versions.len()), (2, 1));
     let files = &got.now().unwrap().files;
     assert!(files.iter().all(|f| f.link.is_none()));
-    assert_eq!(files[1].name, "_CON.txt");
+    assert_eq!(files[1].name, disk::safe_name(odd));
     assert_eq!(got.now().unwrap().loras, [lora]);
     check_whole(&other);
     // Again: nothing to add.

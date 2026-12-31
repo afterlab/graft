@@ -13,7 +13,7 @@ use graft_types::{
     ASSET_FORMAT, ASSET_FORMAT_VERSION, Asset, AssetBinding, AssetChange, AssetError, AssetFile,
     AssetId, AssetLora, AssetUndo, DamagedAsset, Sha256,
     asset_names::{KnownNames, free_name, name_key},
-    fs_util::rfc3339_now,
+    fs_util::{retry_busy, rfc3339_now},
 };
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -464,7 +464,7 @@ fn read_folder(dir: &Path, old: &Slots) -> io::Result<Slots> {
             continue;
         };
         let path = dir.join(&name);
-        let stamp = match fs::metadata(&path) {
+        let stamp = match retry_busy(|| fs::metadata(&path)) {
             Ok(m) => Stamp::of(&m),
             // Deleted between the listing and now.
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
@@ -503,7 +503,8 @@ pub(crate) fn read_item(
 ) -> std::result::Result<Option<(Asset, Option<String>)>, String> {
     let bytes = match fs::metadata(path) {
         Ok(m) if m.len() > MAX_ITEM => return Err("it is far too large for an item".into()),
-        Ok(_) => fs::read(path),
+        // Windows refuses for a moment while another Graft puts a new file in its place.
+        Ok(_) => retry_busy(|| fs::read(path)),
         Err(e) => Err(e),
     };
     let bytes = match bytes {

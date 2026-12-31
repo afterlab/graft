@@ -4,7 +4,10 @@ use crate::{
     Library, Result, disk,
     store::{Writer, files_of, parse_item},
 };
-use graft_types::{AssetId, fs_util::rfc3339};
+use graft_types::{
+    AssetId,
+    fs_util::{retry_busy, rfc3339},
+};
 use std::{
     collections::HashSet,
     fs,
@@ -108,7 +111,7 @@ impl Writer<'_> {
         let layout = &self.lib.layout;
         let mut out = Named::new();
         let mut add = |path: &Path, id: &AssetId| {
-            let (asset, _) = parse_item(&fs::read(path).ok()?, id).ok()?;
+            let (asset, _) = parse_item(&retry_busy(|| fs::read(path)).ok()?, id).ok()?;
             for f in files_of(&asset).filter(|f| f.link.is_none()) {
                 out.insert((f.sha256.as_str()[..16].to_owned(), f.name.clone()));
             }

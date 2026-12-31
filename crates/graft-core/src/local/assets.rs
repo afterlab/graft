@@ -7,7 +7,7 @@ use crate::{
 };
 use graft_assets::{Library, Options, uses};
 use graft_registry::{FolderWatcher, ModelQuery, ModelRegistry};
-use graft_types::{AssetCall, AssetId, AssetLora, AssetReply, AssetUse};
+use graft_types::{AssetCall, AssetId, AssetLora, AssetReply, AssetUse, docfile::canonical};
 use std::{collections::BTreeSet, path::PathBuf, sync::Arc, time::Duration};
 
 type Open = (DocId, Option<PathBuf>, Arc<graft_graph::GraphDoc>);
@@ -146,11 +146,11 @@ impl LocalEngine {
         let scan = self.assets.scan.clone();
         let saved = blocking(move || scan.used_by(&id, &folders)).await?;
         // An open document counts as it is in the window, not as it was saved.
-        out.extend(
-            saved
-                .into_iter()
-                .filter(|u| !u.path.as_ref().is_some_and(|p| open.contains(p))),
-        );
+        out.extend(saved.into_iter().filter(|u| {
+            !u.path
+                .as_ref()
+                .is_some_and(|p| open.contains(&canonical(p)))
+        }));
         Ok(out)
     }
 }
@@ -177,7 +177,7 @@ fn open_uses(open: Vec<Open>, id: &AssetId) -> (Vec<AssetUse>, BTreeSet<PathBuf>
                 });
             }
         }
-        paths.extend(path);
+        paths.extend(path.map(canonical));
     }
     (out, paths)
 }

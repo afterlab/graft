@@ -34,7 +34,7 @@ impl Home {
         let dir = std::env::temp_dir().join(format!("graft-lib-{name}-{}-{n}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        Self(fs::canonicalize(dir).unwrap())
+        Self(graft_types::fs_util::canonicalize(&dir).unwrap())
     }
 
     pub fn open(&self) -> Library {
