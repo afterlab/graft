@@ -98,6 +98,11 @@ icons! {
     Download => "download-simple",
     Globe => "globe",
     Keyboard => "keyboard",
+    Bookmark => "bookmark-simple",
+    Person => "user",
+    File => "file",
+    Asterisk => "asterisk",
+    TextAa => "text-aa",
 }
 
 impl Icon {
