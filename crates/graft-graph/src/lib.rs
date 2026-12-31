@@ -6,6 +6,8 @@
 
 mod apply;
 pub mod arrange;
+pub mod asset_report;
+pub mod assets;
 mod cfg_scale;
 mod changes;
 pub mod constant;

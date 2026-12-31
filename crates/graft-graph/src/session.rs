@@ -281,6 +281,31 @@ impl Session {
         tx
     }
 
+    /// `tx` with the edits that bind the names of assets it writes, so that both are one undo step: every "@word" and every
+    /// Asset node that is new and that `library` knows (`crate::assets`). `find` gives the binding a name has in the
+    /// library. A transaction that is refused comes back as it is.
+    pub fn with_assets(
+        &self,
+        mut tx: Transaction,
+        library: &asset_names::KnownNames,
+        find: &dyn Fn(&str) -> Option<AssetBinding>,
+    ) -> Transaction {
+        let writes = |op: &EditOp| match op {
+            EditOp::BindAsset { .. } | EditOp::UnbindAsset { .. } => false,
+            EditOp::SetInput { to, .. } if to.port.as_str() == assets::NODE_NAME => true,
+            op => serde_json::to_string(op).is_ok_and(|t| t.contains('@')),
+        };
+        if library.is_empty() || !tx.ops.iter().any(writes) {
+            return tx;
+        }
+        let Ok(out) = self.run(&tx, false) else {
+            return tx;
+        };
+        let ops = assets::binding_ops(&self.doc, &out.doc, library, find);
+        tx.ops.extend(ops);
+        tx
+    }
+
     /// The settings that fit the model wired into a Sampler, with the edits that give it all of them (the node menu's
     /// "Use the model's settings").
     pub fn model_settings(&self, scope: &Scope, node: &NodeId) -> Option<crate::Fitting> {

@@ -20,6 +20,10 @@ pub const LINK_FROM_BYTES: u64 = 500_000_000;
 /// The largest file that counts as a text.
 pub const MAX_TEXT_BYTES: u64 = 1_000_000;
 
+/// The opaque kind of a whole asset on a wire (`Opaque<graft.asset>`): the Asset node's output, taken by the reference
+/// nodes that declare a socket for it. The compiler puts the files in its place, so no such value exists in a run.
+pub const WHOLE_ASSET_KIND: &str = "graft.asset";
+
 string_id!(
     /// Asset id: `as_` and the 32 hex digits of a UUIDv7. It never changes, whatever the asset is called.
     AssetId
