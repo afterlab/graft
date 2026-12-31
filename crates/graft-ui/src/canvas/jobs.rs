@@ -273,6 +273,10 @@ impl CanvasView {
         };
         let told = |log: &super::runinfo::RunLog| (log.failures().len(), log.warnings().values().map(Vec::len).sum::<usize>());
         let before = told(log);
+        let preview = match event {
+            RunEvent::NodePreview { node, .. } => log.preview_size(node),
+            _ => None,
+        };
         log.take(event, image);
         if let Some(Some(pending)) = pending {
             log.queue(pending);
@@ -301,6 +305,11 @@ impl CanvasView {
         // A failure or warning joins (or leaves) the node's issues (its title band and hover card).
         if on_screen && failed {
             self.refresh(cx);
+        }
+        if on_screen && self.only_moves(event, preview) {
+            self.stamp = self.stamp.map(|_| self.stamp_now());
+            self.live.update(cx, |_, cx| cx.notify());
+            return;
         }
         cx.notify();
     }

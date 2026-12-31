@@ -5,6 +5,7 @@
 //! with reduced motion no frame is asked for.
 
 use gpui_kit::*;
+use graft_engine::RunEvent;
 use graft_tokens as tk;
 use graft_tokens::activity as act;
 use std::time::Instant;
@@ -13,8 +14,10 @@ use super::activity_paint;
 use super::borders::{self, Marks};
 use super::geometry;
 use super::living::{Living, Track};
-use super::model::CanvasGraph;
+use super::model::{CanvasGraph, CanvasNode};
 use super::paint;
+use super::runinfo::Visual;
+use super::runpaths;
 use super::view::CanvasView;
 use super::viewport::{Lod, Viewport};
 use super::wires;
@@ -122,19 +125,19 @@ fn flow(window: &mut Window, track: &Track, ink: tk::Rgba, strength: f32, swell:
     strokes(window, whole(), width * act::FLOW_GLOW_WIDTH, false, faded(glow * strength), vp, canvas);
     let near = vis.dilate(act::FLOW_DASH);
     let shown = dashes(track.length(), t).filter(|s| near.contains(&track.place(*s)));
-    strokes(window, shown.map(|s| track.stretch(s, s + act::FLOW_DASH)), width, true, faded(strength), vp, canvas);
+    strokes(window, shown.map(|s| track.stretch(s, s + act::FLOW_DASH)), width * act::FLOW_DASH_WIDTH, true, faded(strength), vp, canvas);
 }
 
 /// A pulse `t` (0 to 1) of its way along a wire: a bright head with a tail that fades behind it.
 fn travel(window: &mut Window, track: &Track, ink: tk::Rgba, t: f32, vp: &Viewport, canvas: Bounds<Pixels>) {
-    let width = wires::stroke_width(true, vp.zoom);
+    let width = wires::stroke_width(false, vp.zoom);
     let head = t * (track.length() + act::TRAVEL_TAIL);
     let step = act::TRAVEL_TAIL / act::TRAVEL_TAIL_STEPS as f32;
     let bright = tk::hover_of(ink);
     for i in 0..act::TRAVEL_TAIL_STEPS {
         let share = 1.0 - (i as f32 + 0.5) / act::TRAVEL_TAIL_STEPS as f32;
         let to = head - i as f32 * step;
-        strokes(window, std::iter::once(track.stretch(to - step, to)), width, false, theme::hsla(bright.with_alpha(share * share)), vp, canvas);
+        strokes(window, std::iter::once(track.stretch(to - step, to)), width * act::TRAVEL_TAIL_WIDTH, false, theme::hsla(bright.with_alpha(share * share)), vp, canvas);
     }
     if head > track.length() {
         return;
@@ -145,7 +148,7 @@ fn travel(window: &mut Window, track: &Track, ink: tk::Rgba, t: f32, vp: &Viewpo
         color: theme::hsla(bright.with_alpha(act::TRAVEL_GLOW_ALPHA)),
         offset: point(Pixels::ZERO, Pixels::ZERO),
         blur_radius: px(act::TRAVEL_GLOW_BLUR * vp.zoom),
-        spread_radius: d / 2.0,
+        spread_radius: px(act::TRAVEL_GLOW_SPREAD * vp.zoom),
         inset: false,
     };
     window.paint_drop_shadows(dot, Corners::all(d / 2.0), &[light]);
@@ -197,7 +200,6 @@ impl CanvasView {
         let t = if still { 0.0 } else { activity_paint::clock().as_secs_f64() };
         let graph = self.shared.graph.clone();
         let graph = graph.borrow();
-        self.paint_wires_in_motion(&graph, now, still, swell, t, window, canvas);
         for &ix in self.glowing.iter() {
             let Some(node) = graph.nodes.get(ix as usize) else { continue };
             // The glow reaches past the card.
@@ -218,6 +220,8 @@ impl CanvasView {
                 }
             }
         }
+        // Over the glow, so a wire stays clear up to the socket it feeds.
+        self.paint_wires_in_motion(&graph, now, still, swell, t, window, canvas);
     }
 
     fn paint_wires_in_motion(&mut self, graph: &CanvasGraph, now: Instant, still: bool, swell: f32, t: f64, window: &mut Window, canvas: Bounds<Pixels>) {
@@ -253,7 +257,36 @@ impl CanvasView {
         }
     }
 
+    /// What the card of `node` shows of its run at this moment.
+    fn visual_now(&self, node: &CanvasNode) -> Option<Visual> {
+        let paths: Vec<String> = self.scene.prefixes.iter().map(|p| super::activity::join(p, &node.id)).collect();
+        self.runs.visual_any(&paths, node.call.is_some())
+    }
+
+    /// Whether `event` changes nothing but the marks of a running node that `motion` paints: no layer has to be drawn
+    /// again for it. `before`: the size of the preview the node showed until now.
+    pub(super) fn only_moves(&self, event: &RunEvent, before: Option<(u32, u32)>) -> bool {
+        let (path, same) = match event {
+            RunEvent::NodeProgress { node, .. } => (node, true),
+            RunEvent::NodePreview { node, width, height, .. } => (node, before == Some((*width, *height))),
+            _ => return false,
+        };
+        // The hover card tells how far the node is.
+        if !same || self.card_rect.get().is_some() || self.seen != (self.editor.revision(), self.editor.scope().clone()) {
+            return false;
+        }
+        let graph = self.shared.graph.borrow();
+        let ix = runpaths::locate(&self.scene.prefixes, graph.nodes.iter().map(|n| &*n.id), path).and_then(|id| graph.find(id));
+        ix.is_some_and(|ix| graph.nodes[ix as usize].media.is_none() && self.scene.activity.is_running(ix) && self.shared.painted.borrow().moving.contains(&ix))
+    }
+
     fn paint_over_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Pictures no layer shows any more leave the GPU atlas.
+        for image in self.take_retired_previews() {
+            if window.drop_image(image).is_ok() {
+                super::runinfo::count_dropped();
+            }
+        }
         if let Some(canvas) = self.shared.bounds.get() {
             if Lod::for_zoom(self.viewport.zoom) != Lod::Silhouette {
                 self.paint_on_cards(canvas, window, cx);
@@ -276,8 +309,13 @@ impl CanvasView {
         let painted = self.shared.painted.borrow();
         for &ix in painted.nodes.iter().filter(|ix| painted.moving.contains(ix)) {
             let Some(node) = graph.nodes.get(ix as usize) else { continue };
-            if self.scene.activity.nodes.get(&ix).is_some_and(activity_paint::sweeps) && !still {
-                activity_paint::sweep(window, node, &vp, canvas);
+            // As the run log has it now: a step does not draw the cards again.
+            if let Some(v) = self.visual_now(node).filter(|_| self.scene.activity.is_running(ix)) {
+                activity_paint::preview(window, &v, node, &vp, canvas);
+                activity_paint::mark(window, cx, node, &v, !still, &vp, canvas);
+                if activity_paint::sweeps(&v) && !still {
+                    activity_paint::sweep(window, node, &vp, canvas);
+                }
             }
             let agent = self.agent.strength(self.editor.scope(), &node.id, still);
             borders::paint(window, node, Marks::of(node, ix, &self.scene, self.hover.node, agent), &vp, canvas);

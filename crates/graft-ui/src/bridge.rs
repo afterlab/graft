@@ -73,8 +73,7 @@ pub struct EngineBridge {
     _memory_poll: Task<()>,
 }
 
-/// The engine's events are taken in once in this time at most, which is once per frame: a burst of them is one
-/// update of the window. (A test takes them as they come: its clock stands still.)
+/// The engine's events are taken in once in this time at most, so a burst of them is one update of the window. (A test takes them as they come: its clock stands still.)
 const PACE: std::time::Duration = if cfg!(test) {
     std::time::Duration::ZERO
 } else {

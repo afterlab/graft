@@ -7,7 +7,6 @@ use gpui_kit::*;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::Arc;
 
 use super::activity_paint;
 use super::borders;
@@ -48,8 +47,9 @@ pub struct Shared {
 #[derive(Default)]
 pub struct Painted {
     pub nodes: Vec<u32>,
-    /// Those whose border, sockets and sweeping bar `motion` paints. A card with another one on top stands still, for a
-    /// moving part lies over every card.
+    /// Those `motion` paints the rest of: what a running node shows of its run, its border and its sockets. So a step
+    /// or a preview draws this one card's marks again and not every card. A card with another one on top is not
+    /// among them, for `motion` paints over every card.
     pub moving: HashSet<u32>,
 }
 
@@ -161,10 +161,6 @@ pub struct CanvasElement {
     pub agent: HashMap<u32, f32>,
     /// The nodes whose shadow and glow `motion` paints.
     pub glowing: Rc<HashSet<u32>>,
-    /// Nothing moves (reduced motion).
-    pub still: bool,
-    /// Preview images to release from the GPU atlas.
-    pub retired: Vec<Arc<RenderImage>>,
     /// The resize cursor over a resize handle (`false`), or for the whole window while a resize
     /// drag is under way (`true`).
     pub cursor: Option<(CursorStyle, bool)>,
@@ -222,17 +218,11 @@ impl Element for CanvasElement {
         let shape = Shape::new(self.wire_style, vp.zoom);
         let graph = self.shared.graph.clone();
         let graph = graph.borrow();
-        for image in self.retired.drain(..) {
-            if window.drop_image(image).is_ok() {
-                super::runinfo::count_dropped();
-            }
-        }
         let (decor, activity) = (&self.scene.decor, &self.scene.activity);
-        let moves = |ix: &u32| self.agent.contains_key(ix) || (!self.still && activity.nodes.get(ix).is_some_and(activity_paint::sweeps));
         let moving: HashSet<u32> = if lod == Lod::Silhouette {
             HashSet::new()
         } else {
-            self.glowing.iter().copied().filter(|ix| moves(ix) && !lies_under(&graph, &state.nodes, *ix)).collect()
+            state.nodes.iter().copied().filter(|ix| self.glowing.contains(ix) && !lies_under(&graph, &state.nodes, *ix)).collect()
         };
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             // Each painted node finds its card (and media card) in one lookup, not a scan of every card.
@@ -268,13 +258,14 @@ impl Element for CanvasElement {
                 if lod != Lod::Silhouette {
                     decor::lit_row(window, &graph, ix, decor, &vp, bounds);
                 }
-                if let Some(v) = activity.nodes.get(&ix) {
+                let apart = moving.contains(&ix);
+                if let Some(v) = activity.nodes.get(&ix).filter(|_| !(apart && activity.is_running(ix))) {
                     if lod != Lod::Silhouette {
                         activity_paint::preview(window, v, &graph.nodes[ix as usize], &vp, bounds);
                     }
-                    activity_paint::mark(window, cx, &graph.nodes[ix as usize], v, moving.contains(&ix), &vp, bounds);
+                    activity_paint::mark(window, cx, &graph.nodes[ix as usize], v, false, &vp, bounds);
                 }
-                if moving.contains(&ix) {
+                if apart {
                     continue;
                 }
                 // The one border, over everything that filled the card.

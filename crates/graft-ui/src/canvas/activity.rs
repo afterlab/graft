@@ -37,7 +37,7 @@ impl Activity {
     }
 }
 
-fn join(prefix: &str, id: &str) -> String {
+pub(super) fn join(prefix: &str, id: &str) -> String {
     if prefix.is_empty() { id.to_owned() } else { format!("{prefix}/{id}") }
 }
 

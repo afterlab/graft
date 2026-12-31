@@ -202,6 +202,32 @@ fn a_moving_frame_leaves_the_cards_alone(cx: &mut TestAppContext) {
     assert!(before.iter().zip(after).all(|(b, a)| a > *b), "{before:?} {after:?}");
 }
 
+/// Steps and previews of a running node in view draw its marks again, not the cards.
+#[gpui_kit::test]
+fn a_step_leaves_the_cards_alone(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    run(&mut stage, "b");
+    let step = |node: &str, step| RunEvent::NodeProgress { job: job(), node: node.into(), step, total: 9, activity: String::new(), message: None };
+    let preview = |side: u32| RunEvent::NodePreview { job: job(), node: "b".into(), step: 1, width: side, height: side, rgb: vec![9; (side * side * 3) as usize] };
+    let hear = |stage: &mut Stage, event: RunEvent| {
+        let before = drawn(stage)[1];
+        stage.view.update(stage.cx, |v, cx| v.on_run_event(&event, None, cx));
+        stage.cx.run_until_parked();
+        drawn(stage)[1] - before
+    };
+    assert_eq!(hear(&mut stage, step("b", 1)), 0);
+    assert!(hear(&mut stage, preview(8)) > 0, "the card grows for the first preview");
+    assert_eq!(hear(&mut stage, preview(8)), 0);
+    assert_eq!(hear(&mut stage, step("b", 2)), 0);
+    assert!(hear(&mut stage, preview(4)) > 0, "a preview of another size can change the card");
+    let tag = |stage: &Stage| stage.view.read_with(stage.cx, |v, _| v.runs.visual("b", false).map(|v| v.tag.to_string()));
+    assert_eq!(tag(&stage).as_deref(), Some("2/9"));
+    assert!(stage.view.read_with(stage.cx, |v, _| v.parked_retired.is_empty()), "replaced pictures are released");
+    // Out of view the pill at the edge tells the step.
+    run(&mut stage, "far");
+    assert!(hear(&mut stage, step("far", 1)) > 0);
+}
+
 #[gpui_kit::test]
 fn nothing_moves_where_nobody_sees_it(cx: &mut TestAppContext) {
     let mut stage = open(cx);

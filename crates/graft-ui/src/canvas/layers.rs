@@ -54,6 +54,8 @@ pub struct Scene {
     pub activity: Rc<Activity>,
     /// The outputs that feed a running node.
     pub lit: Rc<HashSet<Socket>>,
+    /// The engine paths the nodes on screen run under.
+    pub prefixes: Rc<Vec<String>>,
 }
 
 /// What a layer drawn alone (a field in a card changed) can change for the others.
@@ -89,7 +91,7 @@ impl CanvasView {
         let activity = self.activity();
         self.sync_living(&activity);
         let lit = self.living.sources(&self.shared.graph.borrow());
-        self.scene = Scene { decor: Rc::new(self.decor(bounds)), activity, lit: Rc::new(lit) };
+        self.scene = Scene { decor: Rc::new(self.decor(bounds)), activity, lit: Rc::new(lit), prefixes: Rc::new(self.run_prefixes()) };
         let stamp = self.stamp_now();
         if self.stamp.replace(stamp) != Some(stamp) && part != Part::Back {
             // The layers under this one are drawn as they were: all of them take part in the next frame.
@@ -154,8 +156,6 @@ impl CanvasView {
             wire_style: self.settings.wire_style,
             agent,
             glowing: self.glowing.clone(),
-            still: cx.reduce_motion(),
-            retired: self.take_retired_previews(),
             cursor: self.resize_cursor(),
             renaming: self.renaming().0,
         }

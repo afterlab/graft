@@ -54,15 +54,17 @@ pub const PROGRESS_STILL_ALPHA: f32 = 0.5;
 
 /// Living wires. While a node runs, dashes travel along the wires into it, in the colour of each wire: the length
 /// of a dash, the gap after it (graph units) and how fast they move (graph units a second).
-pub const FLOW_DASH: f32 = 9.0;
+pub const FLOW_DASH: f32 = 11.0;
 pub const FLOW_GAP: f32 = 15.0;
-pub const FLOW_SPEED: f32 = 72.0;
+pub const FLOW_SPEED: f32 = 78.0;
+/// How thick a dash is, in wire widths.
+pub const FLOW_DASH_WIDTH: f32 = 1.9;
 /// Such a wire's own line steps back to this opacity, so the dashes on it stand out.
-pub const FLOW_LINE_ALPHA: f32 = 0.38;
+pub const FLOW_LINE_ALPHA: f32 = 0.3;
 /// The soft glow along it: its width in wire widths and its opacity at the pulse's low and high point.
-pub const FLOW_GLOW_WIDTH: f32 = 4.5;
-pub const FLOW_GLOW_LOW: f32 = 0.07;
-pub const FLOW_GLOW_HIGH: f32 = 0.16;
+pub const FLOW_GLOW_WIDTH: f32 = 6.0;
+pub const FLOW_GLOW_LOW: f32 = 0.1;
+pub const FLOW_GLOW_HIGH: f32 = 0.22;
 /// How long dashes take to appear and to go.
 pub const FLOW_FADE: Duration = Duration::from_millis(240);
 /// The light around a socket that feeds a running node: its size in dots and its opacity.
@@ -71,16 +73,18 @@ pub const FLOW_SOCKET_ALPHA: f32 = 0.34;
 
 /// When a node finishes, one pulse of light travels along each of its output wires: its speed (graph units a
 /// second), and the shortest and longest time a wire takes whatever its length.
-pub const TRAVEL_SPEED: f32 = 900.0;
-pub const TRAVEL_MIN: Duration = Duration::from_millis(380);
-pub const TRAVEL_MAX: Duration = Duration::from_millis(760);
-/// The tail it draws (graph units), in how many steps the tail fades, and the light around its head: the size of
-/// the head in wire widths, the blur (graph units) and its opacity.
-pub const TRAVEL_TAIL: f32 = 72.0;
-pub const TRAVEL_TAIL_STEPS: usize = 8;
-pub const TRAVEL_HEAD: f32 = 2.4;
-pub const TRAVEL_GLOW_BLUR: f32 = 9.0;
-pub const TRAVEL_GLOW_ALPHA: f32 = 0.75;
+pub const TRAVEL_SPEED: f32 = 760.0;
+pub const TRAVEL_MIN: Duration = Duration::from_millis(440);
+pub const TRAVEL_MAX: Duration = Duration::from_millis(820);
+/// The tail it draws (graph units), how thick it is (in wire widths) and in how many steps it fades, and the light
+/// around its head: the size of the head (in wire widths), the blur and the spread (graph units) and its opacity.
+pub const TRAVEL_TAIL: f32 = 90.0;
+pub const TRAVEL_TAIL_WIDTH: f32 = 2.4;
+pub const TRAVEL_TAIL_STEPS: usize = 10;
+pub const TRAVEL_HEAD: f32 = 5.2;
+pub const TRAVEL_GLOW_BLUR: f32 = 10.0;
+pub const TRAVEL_GLOW_SPREAD: f32 = 4.0;
+pub const TRAVEL_GLOW_ALPHA: f32 = 0.8;
 /// A node that finished before the pulse reached it sends its own on when it arrives, at most this much late.
 pub const TRAVEL_LAG: Duration = Duration::from_millis(600);
 /// A node that finishes again and again (the elements of a list, the rounds of a loop) sends one pulse in this time.

@@ -139,6 +139,11 @@ impl RunLog {
         self.previews.len()
     }
 
+    /// The size of the preview node `path` shows.
+    pub fn preview_size(&self, path: &str) -> Option<(u32, u32)> {
+        self.previews.get(path).map(|p| (p.width, p.height))
+    }
+
     /// What the first of `paths` that streamed something has streamed.
     pub fn live_any(&self, paths: &[String]) -> Option<&Live> {
         paths.iter().find_map(|p| self.live.get(p))
