@@ -300,6 +300,19 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 sep(),
                 item("Reset Layout", ResetLayout),
             ];
+            // The large pages stand under the panels.
+            let under = window
+                .iter()
+                .position(|i| matches!(i, MenuItem::Action { name, .. } if name == "Plugins…"));
+            let at = under.map_or(window.len(), |ix| ix - 1);
+            let pages = crate::pages::BigPage::there().map(|(page, action)| MenuItem::Action {
+                name: page.title().into(),
+                action,
+                os_action: None,
+                checked: false,
+                disabled: false,
+            });
+            window.splice(at..at, pages);
             if !PanelKind::Assistant.enabled() {
                 let there = |i: &MenuItem| matches!(i, MenuItem::Action { name, .. } if name == "Assistant");
                 window.retain(|i| !there(i));

@@ -289,6 +289,13 @@ impl CanvasView {
             })
         });
         let on_screen = uid == self.editor.uid();
+        if let RunEvent::JobFinished { status: JobStatus::Succeeded, outputs, .. } = event {
+            let saved: Vec<_> = outputs.iter().filter(|r| r.kind == graft_engine::OutputKind::Saved).cloned().collect();
+            let path = self.editor_of(uid).and_then(|e| e.path());
+            if let (Some(path), Some(picture)) = (path, crate::recipes::pick_image(&saved)) {
+                cx.emit(super::events::CanvasEvent::Made { path, picture });
+            }
+        }
         match event {
             // Running a workflow keeps its preview.
             RunEvent::JobQueued { .. } => self.keep_preview(uid, cx),

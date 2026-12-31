@@ -63,6 +63,17 @@ fn every_step_stands_beside_what_it_is_about(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_start_page_covers_the_canvas(cx: &mut TestAppContext) {
+    let dir = Dir::new("start-covers");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    cx.simulate_resize(size(px(1600.0), px(1000.0)));
+    shell.update_in(cx, |s, window, cx| s.show_start_first(window, cx));
+    let button = drawn(cx, "start-new").expect("the page is drawn");
+    let window = Bounds::new(Default::default(), size(px(1600.0), px(1000.0)));
+    assert_eq!(button.intersect(&window), button, "and in sight");
+}
+
+#[gpui_kit::test]
 fn the_tour_goes_back_and_escape_ends_it(cx: &mut TestAppContext) {
     let dir = Dir::new("tour-back");
     let (_shell, _events, cx) = open(&dir.0, cx);

@@ -177,10 +177,6 @@ pub enum Size {
     PaletteTailMax,
     /// Level column of a log line.
     LogLevelColumn,
-    /// A template card on the start screen.
-    StartCardWidth,
-    /// Widest content column of the start screen.
-    StartContentMax,
     /// Label column of the viewer metadata tables.
     ViewerLabelColumn,
     /// Tallest metadata block in the viewer before it scrolls.
@@ -342,8 +338,6 @@ pub fn size(s: Size) -> f32 {
         ContextLabelColumn => 45.0,
         PaletteTailMax => 120.0,
         LogLevelColumn => 43.2,
-        StartCardWidth => 270.0,
-        StartContentMax => 1200.0,
         ViewerLabelColumn => 153.6,
         ViewerMetaMax => 600.0,
         ModelsInfoWidth => 420.0,
@@ -633,6 +627,23 @@ pub mod dialog {
     pub const LARGE: f32 = 760.0;
     /// The least height a dialog beside something on screen gets; with less room it stands in the middle.
     pub const BESIDE_MIN: f32 = 180.0;
+}
+
+/// The Start page.
+pub mod start {
+    /// The list of sections at the left. Under NARROW the sections stand over the page instead.
+    pub const NAV: f32 = 208.0;
+    pub const NARROW: f32 = 720.0;
+    pub const CONTENT_MAX: f32 = 1336.0;
+    pub const SEARCH: f32 = 240.0;
+    /// The least width of a template's card and of a recent workflow's.
+    pub const CARD: f32 = 250.0;
+    pub const RECENT: f32 = 196.0;
+    pub const RECENT_PICTURE: f32 = 110.0;
+    /// Height of a cover by its width.
+    pub const COVER: f32 = 33.0 / 80.0;
+    /// The card of the first picture has its own picture from this width on.
+    pub const HERO: f32 = 640.0;
 }
 
 /// The model library: its cards, its lists and the downloads.

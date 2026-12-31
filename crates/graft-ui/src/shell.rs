@@ -183,10 +183,10 @@ impl Shell {
                         this.set_start(false, cx);
                         this.open_any(path.clone(), cx);
                     }
-                    StartEvent::ConnectAgent => {
-                        this.show_prefs(crate::prefs::Page::Agents, window, cx)
+                    StartEvent::Dismissed => {
+                        this.set_start(false, cx);
+                        this.focus_canvas(window, cx);
                     }
-                    StartEvent::Dismissed => this.set_start(false, cx),
                 },
             ),
             // The recent workflows changed.
@@ -758,9 +758,10 @@ impl Shell {
 
     pub fn set_start(&mut self, open: bool, cx: &mut Context<Self>) {
         self.start_open = open;
-        if open {
-            self.start.update(cx, |start, cx| start.refresh(cx));
-        }
+        self.start.update(cx, |start, cx| match open {
+            true => start.refresh(cx),
+            false => start.closed(cx),
+        });
         cx.notify();
     }
 
@@ -779,7 +780,7 @@ impl Shell {
         source: Option<std::path::PathBuf>,
         cx: &mut Context<Self>,
     ) {
-        self.start_open = false;
+        self.set_start(false, cx);
         let doc = (*graph).clone();
         self.graph_do(cx, |c, cx| c.open_workflow(doc, source, cx));
     }

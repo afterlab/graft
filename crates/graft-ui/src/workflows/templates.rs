@@ -416,7 +416,7 @@ fn list(
             });
         let starters = templates
             .iter()
-            .filter(|t| of(&t.tags) && found(group, &template_key(t)))
+            .filter(|t| of(&t.tags) && found(group, &t.key()))
             .map(|t| {
                 let needs = match t.needs.as_slice() {
                     [] => String::new(),
@@ -451,11 +451,6 @@ fn list(
 
 /// The lower-case text the search looks in: the name, the task and the models, not the description, which names much
 /// that the template is not for.
-fn template_key(t: &Template) -> String {
-    let (tags, needs) = (t.tags.join(" "), t.needs.join(" "));
-    format!("{} {tags} {needs}", t.title).to_lowercase()
-}
-
 fn about(description: &str, detail: &str) -> String {
     match (description.is_empty(), detail.is_empty()) {
         (true, _) => detail.to_owned(),

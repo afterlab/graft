@@ -130,7 +130,8 @@ impl Render for Workspace {
             .w_full()
             .h(header_height())
             .flex_none();
-        let whole = StyleRefinement::default().absolute().size_full();
+        // Without its place it would stand under the canvas, out of sight.
+        let whole = StyleRefinement::default().absolute().inset_0();
         let bounds = self.canvas_bounds.clone();
         div()
             .size_full()
