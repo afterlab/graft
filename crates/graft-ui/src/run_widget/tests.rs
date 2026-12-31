@@ -374,6 +374,22 @@ fn each_button_without_a_word_says_what_it_does(cx: &mut TestAppContext) {
     }
 }
 
+/// Beside its two buttons the reason of a failure is cut: a rest on it shows all of it.
+#[gpui_kit::test]
+fn a_cut_reason_can_be_read_whole(cx: &mut TestAppContext) {
+    let mut b = bench("reason", cx);
+    b.scene("failed-one");
+    b.wait(pill::EVERY);
+    let at = b.bounds("run-widget-line").unwrap().center();
+    b.cx.simulate_mouse_move(at, None, Modifiers::none());
+    b.wait(pill::HINT_DELAY);
+    let (whole, card) = (
+        b.bounds("run-widget-whole").unwrap(),
+        b.bounds("run-widget").unwrap(),
+    );
+    assert!(whole.bottom() <= card.top() && whole.size.width <= card.size.width);
+}
+
 #[gpui_kit::test]
 fn the_list_sets_the_count_with_one_click(cx: &mut TestAppContext) {
     let mut b = bench("list", cx);

@@ -88,6 +88,8 @@ icons! {
     Erase => "backspace",
     Swap => "swap",
     Grid => "dots-nine",
+    Magnet => "magnet-straight",
+    Minimap => "minimap",
     Star => "star",
     Frame => "browser",
     Shield => "shield",

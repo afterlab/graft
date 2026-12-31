@@ -156,8 +156,6 @@ pub enum Size {
     SnapRadius,
     /// How near the edge of the canvas a drag pulls the view along (screen px).
     EdgePanZone,
-    MinimapWidth,
-    MinimapHeight,
     /// Controls inside a node row (slider, number, select trigger, seed, text).
     NodeControl,
     /// Empty media slot of a loader node (room for the pick-or-drop prompt).
@@ -170,8 +168,6 @@ pub enum Size {
     NodeStepButton,
     /// Value cell beside a node slider.
     NodeSliderValue,
-    /// The zoom controls' percentage button: wide enough for "100%" in the mono face, so it never changes width.
-    ZoomPercent,
     ToggleTrackWidth,
     ToggleTrackHeight,
     ToggleKnob,
@@ -338,15 +334,12 @@ pub fn size(s: Size) -> f32 {
         DragThreshold => 4.0,
         SnapRadius => 24.0,
         EdgePanZone => 32.0,
-        MinimapWidth => 200.0,
-        MinimapHeight => 140.0,
         NodeControl => 22.0,
         MediaSlotLoaderEmpty => 66.0,
         MediaSlotEmpty => 44.0,
         CompareRoomyWidth => 450.0,
         NodeStepButton => 16.0,
         NodeSliderValue => 42.0,
-        ZoomPercent => 48.0,
         ToggleTrackWidth => 28.0,
         ToggleTrackHeight => 16.0,
         ToggleKnob => 12.0,

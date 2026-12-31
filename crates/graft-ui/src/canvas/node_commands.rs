@@ -207,12 +207,6 @@ impl CanvasView {
         cx.notify();
     }
 
-    pub(super) fn toggle_minimap(&mut self, cx: &mut Context<Self>) {
-        let on = !self.settings.minimap;
-        self.log(format_args!("minimap {}", if on { "shown" } else { "hidden" }));
-        self.set_minimap_enabled(on, cx);
-    }
-
     pub(super) fn toggle_run_widget(&mut self, cx: &mut Context<Self>) {
         self.set_run_widget_shown(!self.settings.run_widget_shown, cx);
     }

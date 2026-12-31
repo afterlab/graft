@@ -29,7 +29,7 @@ use std::time::Instant;
 
 use crate::bridge::EngineBridge;
 use crate::canvas::run_dock::{RunExtent, narrow, pill_size};
-use crate::canvas::widgets::{Press, tracker};
+use crate::canvas::widgets::{Press, drop_places, tracker};
 use crate::canvas::{CanvasView, RunDock};
 use crate::icons::Icon;
 use crate::shell::Shell;
@@ -67,6 +67,8 @@ pub(crate) enum Hint {
     Menu,
     /// A button of the deck.
     Deck(&'static str),
+    /// The deck's second line, whole: beside two buttons it is cut.
+    Line,
 }
 
 impl Hint {
@@ -82,6 +84,7 @@ impl Hint {
             Hint::Menu => "More ways to run".into(),
             Hint::Deck("Stop") => crate::frame::hint("Stop", &crate::actions::CancelRun).into(),
             Hint::Deck(text) => text.into(),
+            Hint::Line => SharedString::default(),
         }
     }
 }
@@ -876,31 +879,12 @@ impl Render for RunWidget {
                     }))
             };
         let place = place.children(self.hint.map(|h| self.hint_element(h, &frame)));
-        let mut root = div()
+        let root = div()
             .size_full()
             .relative()
             .text_color(theme::color(ColorRole::Foreground))
-            .type_role(TypeRole::Ui);
-        for (lit, r) in targets {
-            let at = r.origin - rect.origin;
-            let accent = theme::color(ColorRole::Accent);
-            root = root.child(
-                div()
-                    .absolute()
-                    .left(at.x)
-                    .top(at.y)
-                    .w(r.size.width)
-                    .h(r.size.height)
-                    .rounded(theme::px_radius(Radius::Medium))
-                    .border_2()
-                    .border_color(if lit {
-                        accent
-                    } else {
-                        theme::color(ColorRole::Border).opacity(pill::TARGET_ALPHA * 2.0)
-                    })
-                    .bg(accent.opacity(if lit { pill::TARGET_ALPHA } else { 0.0 })),
-            );
-        }
+            .type_role(TypeRole::Ui)
+            .children(drop_places(targets, rect.origin));
         root.child(place)
             .children(
                 self.drag

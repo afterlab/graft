@@ -349,6 +349,7 @@ impl CanvasView {
         if on_screen && self.only_moves(event, preview) {
             self.stamp = self.stamp.map(|_| self.stamp_now());
             self.live.update(cx, |_, cx| cx.notify());
+            self.tell_map(cx);
             return;
         }
         cx.notify();
