@@ -1,6 +1,6 @@
 //! N7: results become assets wherever they show, and file fields take from them.
 
-use gpui_kit::{Focusable as _, Modifiers, TestAppContext};
+use gpui_kit::{Focusable as _, Modifiers, MouseButton, TestAppContext};
 use graft_core::{EngineApi as _, GraphSource, JobStatus, RunRequest, StoragePart};
 use graft_engine::{JobId, OutputRecord, RunEvent};
 use serde_json::json;
@@ -263,4 +263,117 @@ fn a_loader_takes_the_file_of_an_asset(cx: &mut TestAppContext) {
             .read_with(s.cx, |c, _| c.written_now())
             .contains("face.png")
     });
+}
+
+impl Lib<'_> {
+    /// Where the thumbnails of the Outputs panel are drawn, the newest first.
+    fn thumbnails(&mut self) -> Vec<gpui_kit::Point<gpui_kit::Pixels>> {
+        self.cx.update(|window, _| window.refresh());
+        self.cx.run_until_parked();
+        let names: Vec<&'static str> = (0..24).map(|i| &*format!("output-{i}").leak()).collect();
+        let mut at: Vec<_> = names
+            .into_iter()
+            .filter_map(|n| self.cx.debug_bounds(n))
+            .map(|b| b.center())
+            .collect();
+        at.sort_by(|a, b| (a.y, a.x).partial_cmp(&(b.y, b.x)).expect("numbers"));
+        at
+    }
+
+    fn right_click(&mut self, at: gpui_kit::Point<gpui_kit::Pixels>) {
+        self.cx
+            .simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+        self.cx
+            .simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+        self.cx.run_until_parked();
+    }
+
+    fn click(&mut self, selector: &'static str) {
+        self.wait(selector, |s| s.cx.debug_bounds(selector).is_some());
+        let at = self.cx.debug_bounds(selector).expect("drawn").center();
+        self.cx.simulate_click(at, Modifiers::default());
+        self.cx.run_until_parked();
+    }
+
+    fn files_in_dialog(&mut self) -> usize {
+        let view = self.the_dialog();
+        view.read_with(self.cx, |d, _| d.draft.rows.len())
+    }
+
+    fn close_dialog(&mut self) {
+        self.cx
+            .update(|window, cx| crate::dialog::close(window, cx));
+        self.wait("closed", |s| {
+            s.cx.update(|window, cx| dialog::top(window, cx).is_none())
+        });
+    }
+}
+
+/// A thumbnail, the button under the view, the full view, several at once and two compared.
+#[gpui_kit::test]
+fn every_place_in_outputs_offers_it(cx: &mut TestAppContext) {
+    let dir = Dir::new("asset-places");
+    let mut lib = Lib::start(&dir, &["tom"], cx);
+    let first = lib.preview("one");
+    let second = lib.preview("two");
+    lib.show_in_outputs(&first.path);
+    lib.show_in_outputs(&second.path);
+    let thumbs = lib.thumbnails();
+    assert_eq!(thumbs.len(), 2);
+    // A right click on a thumbnail.
+    lib.right_click(thumbs[1]);
+    lib.menu("Save as Asset…");
+    assert_eq!(lib.files_in_dialog(), 1);
+    lib.close_dialog();
+    // The button under the view.
+    lib.click("output-more");
+    lib.menu("Save as Asset…");
+    lib.close_dialog();
+    // The full view has the same button.
+    let outputs = lib
+        .shell
+        .read_with(lib.cx, |s, _| s.panels.outputs().clone());
+    outputs.update_in(lib.cx, |p, window, cx| p.open_full(window, cx));
+    lib.wait("the full view", |s| {
+        s.cx.debug_bounds("outputs-full").is_some()
+    });
+    lib.click("output-more");
+    lib.menu("Save as Asset…");
+    lib.close_dialog();
+    outputs.update_in(lib.cx, |p, _, cx| p.close_full(cx));
+    lib.cx.run_until_parked();
+    // Two compared: each alone, or both.
+    let thumbs = lib.thumbnails();
+    let other = thumbs[1];
+    lib.right_click(other);
+    lib.menu("Compare with This");
+    lib.click("output-more");
+    lib.menu("Save Both as Assets…");
+    assert_eq!(lib.files_in_dialog(), 2);
+    lib.close_dialog();
+    // Several chosen: one asset or one each.
+    lib.cx.simulate_click(thumbs[0], Modifiers::default());
+    lib.cx.simulate_click(thumbs[1], Modifiers::shift());
+    lib.cx.run_until_parked();
+    lib.right_click(thumbs[0]);
+    lib.menu("Save 2 as Assets…");
+    assert_eq!(lib.files_in_dialog(), 2);
+}
+
+/// The tiles of a run in the queue.
+#[gpui_kit::test]
+fn a_result_in_the_run_details_is_offered(cx: &mut TestAppContext) {
+    let dir = Dir::new("asset-queue");
+    let mut lib = Lib::start(&dir, &["tom"], cx);
+    lib.preview("in the queue");
+    lib.cx.dispatch_action(actions::ShowQueue);
+    lib.cx.run_until_parked();
+    lib.wait("the tile", |s| {
+        s.cx.update(|window, _| window.refresh());
+        s.cx.debug_bounds("result-0").is_some()
+    });
+    let at = lib.cx.debug_bounds("result-0").expect("drawn").center();
+    lib.right_click(at);
+    lib.menu("Save as Asset…");
+    assert_eq!(lib.files_in_dialog(), 1);
 }

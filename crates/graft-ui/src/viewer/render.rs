@@ -438,6 +438,7 @@ impl OutputsPanel {
     /// The button of the output's menu.
     pub(super) fn more_button(&self, id: ItemId, cx: &mut Context<Self>) -> Stateful<Div> {
         self.button(icon_button("output-more", Icon::MoreVertical, false, true))
+            .debug_selector(|| "output-more".into())
             .aria_label("More actions")
             .tooltip(|window, cx| popup::tooltip("More actions", window, cx))
             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| popup::open(this.menu(id, cx), e.position(), window, cx)))
