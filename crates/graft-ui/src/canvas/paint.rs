@@ -283,7 +283,7 @@ pub fn lock_glyph(window: &mut Window, cx: &mut App, node: &CanvasNode, vp: &Vie
 /// snapped to. A required input with no value or link gets a calm Error ring; `pulse` is the socket a
 /// refused Run points at and how far its pulse has gone (0 to 1).
 #[allow(clippy::too_many_arguments)]
-pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport, canvas: Bounds<Pixels>, hovered: Option<Socket>, dim: &std::collections::HashSet<Socket>, pulse: Option<(Socket, f32)>) {
+pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport, canvas: Bounds<Pixels>, hovered: Option<Socket>, dim: &std::collections::HashSet<Socket>, lit: &std::collections::HashSet<Socket>) {
     let node = &graph.nodes[ix as usize];
     let outputs = node.outputs.iter().enumerate().map(|(i, p)| (Side::Output, i, p, graph.output_used(ix, i as u16)));
     let inputs = node.inputs.iter().enumerate().filter(|(i, _)| geo::has_socket(node, *i)).map(|(i, r)| (Side::Input, i, &r.port, graph.input_link(ix, i as u16).is_some()));
@@ -308,6 +308,9 @@ pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport,
             let halo = Bounds::new(point(c.x - px(h / 2.0), c.y - px(h / 2.0)), size(px(h), px(h)));
             window.paint_quad(rounded(halo, px(h / 2.0), theme::hsla(ink.with_alpha(ink.a * socket::HALO_ALPHA)), None));
         }
+        if lit.contains(&here) {
+            super::motion::lit_socket(window, c, d, ink);
+        }
         let e = d * (1.0 + 2.0 * socket::EDGE_STROKE);
         let edge = Bounds::new(point(c.x - px(e / 2.0), c.y - px(e / 2.0)), size(px(e), px(e)));
         let edge_radius = if port.shape == SocketShape::Square { px(e * socket::SQUARE_RADIUS) } else { px(e / 2.0) };
@@ -317,13 +320,15 @@ pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport,
         if missing {
             missing_ring(window, c, d, 1.0, socket::MISSING_ALPHA);
         }
-        if let Some((_, t)) = pulse.filter(|(s, _)| *s == here) {
-            // Each swell grows the ring and fades it out.
-            let phase = (t * socket::MISSING_PULSE_COUNT).fract();
-            let grow = 1.0 + (socket::MISSING_PULSE_GROWTH - 1.0) * phase;
-            missing_ring(window, c, d, grow, socket::MISSING_ALPHA * (1.0 - phase));
-        }
     }
+}
+
+/// The ring around the socket a refused Run points at, `t` (0 to 1) into its time: each swell grows it and fades it out.
+pub fn refused(window: &mut Window, graph: &CanvasGraph, at: Socket, t: f32, vp: &Viewport, canvas: Bounds<Pixels>) {
+    let c = vp.to_screen(geo::socket_anchor(&graph.nodes[at.node as usize], at.side, at.index as usize), canvas);
+    let phase = (t * socket::MISSING_PULSE_COUNT).fract();
+    let grow = 1.0 + (socket::MISSING_PULSE_GROWTH - 1.0) * phase;
+    missing_ring(window, c, tk::size(Size::NodeSocketDot) * vp.zoom, grow, socket::MISSING_ALPHA * (1.0 - phase));
 }
 
 /// A ring around a socket dot of diameter `d`, `grow` times the missing-ring size.

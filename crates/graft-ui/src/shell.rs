@@ -629,6 +629,11 @@ impl Shell {
             .update(cx, |panel, cx| panel.put(&ask, window, cx));
     }
 
+    /// Whether the start screen covers the whole canvas.
+    pub(crate) fn start_covers(&self) -> bool {
+        self.start_open
+    }
+
     /// What covers the canvas: the start screen, with its notices over it.
     pub(crate) fn over_canvas(&self) -> Vec<AnyElement> {
         self.start_open
@@ -739,6 +744,7 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::frames::begin();
         self.leave_question_to_chat(cx);
         if std::mem::take(&mut self.publish_focus) {
             window.focus(&self.focus, cx);
@@ -1081,5 +1087,6 @@ impl Render for Shell {
                 cx,
             ))
             .children(crate::popup::overlay(cx))
+            .children(crate::frames::end())
     }
 }

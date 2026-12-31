@@ -96,9 +96,9 @@ fn spec_of(n: &CanvasNode) -> Json {
     })
 }
 
-/// The fixture's manifest and document.
-pub fn build() -> (PluginManifest, GraphDoc) {
-    let g = fixture::build();
+/// The manifest and document of a fixture of `nodes` nodes.
+pub fn build(nodes: usize) -> (PluginManifest, GraphDoc) {
+    let g = fixture::build(nodes);
     let mut specs: BTreeMap<String, Json> = BTreeMap::new();
     for n in &g.nodes {
         specs.entry(spec_id(&n.title)).or_insert_with(|| spec_of(n));
