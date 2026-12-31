@@ -57,10 +57,13 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `set_selection` | Selecting on the canvas (click, drag a box, Ctrl+A). |
 | `validate_graph` | Graph > Validate. |
 | `save_graph` | File > Save (Ctrl+S) and Save As… (Ctrl+Shift+S). |
-| `run` | The Run widget in the canvas, Run > Run (Ctrl+Enter); `count` is the widget's count (the number field; Run > Run Count…), and Run > Run Until Cancelled keeps going. |
+| `run` | The Run widget in the canvas, Run > Run (Ctrl+Enter); `count` is the widget's count (the number field; Run > Run Count…), and Run > Run Until Stopped keeps going. |
 | `job_status` | The Queue panel (Window > Queue) and the status bar's running segment; node badges on the canvas. |
-| `cancel_job` | Cancel in the Queue panel or Run > Cancel This Run for one job, Cancel Batch for a batch; the Run widget's Stop (Ctrl+.) for the workflow on screen, Run > Cancel All Runs for all. |
+| `cancel_job` | Stop in the Queue panel or Run > Stop This Run for one job, Stop Batch for a batch; the Run widget's Stop (Ctrl+.) for the workflow on screen, Run > Stop All Runs for all. |
+| `queue` | Pause and Resume in the Run widget, Run > Pause the Queue and Resume the Queue, Resume in the Queue panel; the counts are in the Queue and the status bar. |
 | `get_outputs` | The Outputs panel (Window > Outputs) and the image in Save and Preview nodes. |
+| `list_outputs` | The Outputs panel, with its filters by kind and by mark. |
+| `mark_outputs` | Keep (K) and Reject (X) in the Outputs panel and its full view; U takes a mark away. |
 | `list_assets`, `edit_asset` | The Assets tab. |
 | `close_document` | The tab's close button, File > Close Workflow (Ctrl+W); several at once with File > Close Several or a tab's menu. |
 | `set_active_document` | Clicking a tab, Ctrl+Tab (last used first), Ctrl+PageDown and Ctrl+PageUp, Alt+1 to Alt+9. |

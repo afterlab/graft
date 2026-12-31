@@ -150,12 +150,11 @@ async fn keep_back(c: &Call<'_>, jobs: &mut [graft_core::JobSnapshot]) {
         let texts = job.outputs.iter().filter(|o| o.text.is_some());
         let texts: Vec<graft_core::OutputRecord> = texts.cloned().collect();
         let kept = crate::shown::withheld(c, &texts).await;
-        let mut n = 0;
-        for o in job.outputs.iter_mut().filter(|o| o.text.is_some()) {
+        let shown = job.outputs.iter_mut().filter(|o| o.text.is_some());
+        for (n, o) in shown.enumerate() {
             if let Some(why) = kept.get(&n) {
                 o.text = Some(format!("not shown: {why}"));
             }
-            n += 1;
         }
     }
 }
@@ -164,6 +163,11 @@ pub(crate) async fn cancel_job(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::CancelJob = parse("cancel_job", a)?;
     c.engine.cancel(JobId(a.job_id)).await?;
     Ok(Reply::json(&Nothing {}))
+}
+
+pub(crate) async fn queue(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::Queue = parse("queue", a)?;
+    Ok(Reply::json(&c.engine.queue(a.action, c.origin()).await?))
 }
 
 fn single(snap: &graft_core::JobSnapshot, approvals: &[ApprovalNote], timed_out: bool) -> Reply {

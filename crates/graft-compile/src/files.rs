@@ -88,3 +88,32 @@ impl InputDir {
         Ok(sha)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_whose_hash_is_known_is_not_read() {
+        let dir = std::env::temp_dir().join(format!("graft-known-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["known.png", "other.png"] {
+            std::fs::write(dir.join(name), "content").unwrap();
+        }
+        let sha = Sha256::new("ab".repeat(32));
+        let known = sha.clone();
+        let files = InputDir::new(&dir).with_known(Arc::new(move |p| {
+            p.ends_with("known.png").then(|| known.clone())
+        }));
+        let hash = |files: &InputDir, name: &str| {
+            files.hash_of(&serde_json::from_value(serde_json::json!({"path": name})).unwrap())
+        };
+        assert_eq!(hash(&files, "known.png").unwrap(), sha);
+        assert_eq!(hash(&files.at(&dir), "known.png").unwrap(), sha);
+        assert_ne!(hash(&files, "other.png").unwrap(), sha);
+        // One that is gone is missing, whoever knew it.
+        std::fs::remove_file(dir.join("known.png")).unwrap();
+        assert!(hash(&files, "known.png").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

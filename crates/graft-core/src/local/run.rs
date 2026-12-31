@@ -4,7 +4,8 @@
 
 use super::{
     LocalEngine,
-    again::{Queued, Request},
+    again::{Queued, Request, plain_seeds},
+    journal::RunPlace,
 };
 use crate::{
     ApprovalKind, ApprovalRequest, CoreError, GraphSource, Result, RunConsent, RunRequest,
@@ -99,7 +100,7 @@ fn root_diagnostic(severity: Severity, code: &str, message: String) -> Diagnosti
     }
 }
 
-fn engine_gone() -> CoreError {
+pub(super) fn engine_gone() -> CoreError {
     other("the engine is shutting down")
 }
 
@@ -130,10 +131,12 @@ impl LocalEngine {
         }
     }
 
-    fn compile_plan(
+    /// `ahead`: how many runs of a batch come before it that have not been compiled.
+    pub(super) fn compile_plan(
         &self,
         input: &CompileInput,
         seeds: &JsonSeedState,
+        ahead: u32,
     ) -> (std::result::Result<Plan, Diagnostics>, AssetReport) {
         let files = self.file_hashes.at(input.input_dir.clone());
         let banks = BankSource::new(self.config.wildcard_folders())
@@ -146,10 +149,10 @@ impl LocalEngine {
             inputs: input.inputs.clone(),
             set: input.set.clone(),
             seeds,
-            // Every run of a request compiles with 0: the engine commits a job's increment seeds the moment it has
+            // Every run that is queued compiles with 0: the engine commits a job's increment seeds the moment it has
             // compiled it, so the next job of the batch already starts one past them. (A batch compiled all at
             // once would pass the index instead.)
-            run_index: 0,
+            run_index: ahead,
             models: &*self.resolver,
             files: &files,
             folder: &folder,
@@ -183,11 +186,7 @@ impl LocalEngine {
     /// What a run of this graph (every output, no overrides) would be refused with, or the warnings
     /// its plan carries: the pre-flight `validate` shares with `run`.
     pub(super) async fn preflight(&self, source: Source) -> Result<Diagnostics> {
-        let parts = RunRequestParts {
-            inputs: BTreeMap::new(),
-            set: Vec::new(),
-            targets: Targets::AllOutputs,
-        };
+        let parts = RunRequestParts::plain(&RunTargets::AllOutputs);
         let input = Arc::new(self.compile_input(source, &parts)?);
         match self.compile_blocking(input, None).await {
             Ok(plan) => Ok(plan.diagnostics),
@@ -220,7 +219,7 @@ impl LocalEngine {
     ) -> Result<(std::result::Result<Plan, Diagnostics>, AssetReport)> {
         let me = self.me.upgrade().ok_or_else(engine_gone)?;
         tokio::task::spawn_blocking(move || {
-            me.compile_plan(&input, seeds.as_deref().unwrap_or(&me.seeds))
+            me.compile_plan(&input, seeds.as_deref().unwrap_or(&me.seeds), 0)
         })
         .await
         .map_err(|e| other(format!("compiler panicked: {e}")))
@@ -245,7 +244,11 @@ impl LocalEngine {
         self.compile_input(source, &parts)
     }
 
-    fn compile_input(&self, source: Source, parts: &RunRequestParts) -> Result<CompileInput> {
+    pub(super) fn compile_input(
+        &self,
+        source: Source,
+        parts: &RunRequestParts,
+    ) -> Result<CompileInput> {
         let Source {
             mut graph,
             dir,
@@ -328,8 +331,13 @@ impl LocalEngine {
             _ => None,
         };
         let files = self.files_of(&input);
+        let place = RunPlace {
+            title: title.clone(),
+            path: doc_path,
+            graph: input.graph.id.clone(),
+        };
         let mut request = Request::new(input, consent, title, req.priority, req.cache);
-        (request.doc, request.files) = (doc, files);
+        (request.doc, request.files, request.place) = (doc, files, place);
         let request = Arc::new(request);
         let runs = (0..req.count).map(|_| (request.clone(), None));
         Ok(self.enqueue_batch(runs.collect()))
@@ -341,23 +349,31 @@ impl LocalEngine {
         runs: Vec<(Arc<Request>, Option<Arc<JsonSeedState>>)>,
     ) -> Vec<JobId> {
         let total = runs.len() as u32;
-        let mut ids: Vec<JobId> = Vec::new();
-        for (request, seeds) in runs {
-            let job = JobId::fresh();
-            let batch = (total > 1).then(|| graft_engine::JobBatch {
-                first: ids.first().cloned().unwrap_or_else(|| job.clone()),
-                index: ids.len() as u32 + 1,
+        let first = JobId::fresh();
+        let batch = |index| {
+            (total > 1).then(|| graft_engine::JobBatch {
+                first: first.clone(),
+                index,
                 total,
-            });
-            self.enqueue_run(
-                job.clone(),
-                Queued {
-                    request,
-                    batch,
-                    seeds,
-                },
-            );
-            ids.push(job);
+            })
+        };
+        let runs = runs.into_iter().zip(1..).map(|((request, seeds), index)| {
+            let job = match index {
+                1 => first.clone(),
+                _ => JobId::fresh(),
+            };
+            let run = Queued {
+                request,
+                batch: batch(index),
+                seeds,
+            };
+            (job, run)
+        });
+        let runs: Vec<(JobId, Queued)> = runs.collect();
+        self.keep_open(&runs);
+        let ids = runs.iter().map(|(job, _)| job.clone()).collect();
+        for (job, run) in runs {
+            self.enqueue_run(job, run);
         }
         ids
     }
@@ -373,7 +389,7 @@ impl LocalEngine {
         let compile_for_job = Box::new(move || match weak.upgrade() {
             Some(engine) => {
                 let (plan, assets) =
-                    engine.compile_plan(&input, seeds.as_deref().unwrap_or(&engine.seeds));
+                    engine.compile_plan(&input, seeds.as_deref().unwrap_or(&engine.seeds), 0);
                 if plan.is_ok() {
                     engine.assets_used(&assets.used());
                 }
@@ -382,7 +398,9 @@ impl LocalEngine {
                     && !plan.seeds.is_empty()
                     && let Some(run) = crate::util::lock(&engine.runs).get_mut(&id)
                 {
-                    run.seeds = Some(Arc::new(JsonSeedState::of_run(plan.seeds.clone())));
+                    let seeds = Arc::new(JsonSeedState::of_run(plan.seeds.clone()));
+                    engine.journal.seeds(&id, plain_seeds(&seeds));
+                    run.seeds = Some(seeds);
                 }
                 plan
             }
@@ -524,13 +542,22 @@ impl LocalEngine {
 }
 
 /// The parts of a `RunRequest` that shape the compile.
-struct RunRequestParts {
+pub(super) struct RunRequestParts {
     inputs: BTreeMap<PortName, serde_json::Value>,
     set: Vec<(String, serde_json::Value)>,
     targets: Targets,
 }
 
 impl RunRequestParts {
+    /// The workflow as it is.
+    pub fn plain(targets: &RunTargets) -> Self {
+        Self {
+            inputs: BTreeMap::new(),
+            set: Vec::new(),
+            targets: targets_of(targets),
+        }
+    }
+
     fn of(req: &RunRequest) -> Self {
         Self {
             inputs: req.inputs.clone(),

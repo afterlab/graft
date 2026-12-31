@@ -59,6 +59,9 @@ was wrong).
 | `aliases` | optional: ids this node had before (§5). A subgraph node entry (`subgraph_nodes`) has `aliases` and `migrations` too, and the ports of its graph take `aliases` in the graph's `interface` |
 | `type_params[]` | `{name, kind: {arch: {bound?}} \| {type: {}}, bind?: {from_input: port} \| {from_model_file: port} \| {from_input_or_model_file: {input, file}}}` |
 | `require_any[]` | groups of inputs that are individually optional but of which at least one must be set (constant or link): `[["bank", "bank_file"]]`; an unmet group is one `input.required` naming the ports |
+| `references` | how the node takes reference files, so that a name of an asset in its prompt ("@mira") brings them (3.2). Provisional, since 0.1.5 |
+| `text_through` | `{input: output}`: a text input that is handed on unchanged (Prompt LoRAs); names in it count for the node that reads the output. Provisional |
+| `names_in[]` | the text inputs in which "@name" means an asset; absent: every `String` input with the prompt widget; empty: none (a structured caption). Provisional |
 | `ports_from` | flow nodes: `{subgraph: {props: ["body"]}}` |
 | `implementations[]` | `{worker: rust\|python\|native\|wsl2\|comfy_compat, entry, priority, platforms}`, `priority`, `platforms` and the workers other than `python` for Graft's own nodes only: `native`, `wsl2` and `comfy_compat` are names without a worker yet, and provisional; the scheduler picks the highest-priority available one (e.g. a native upscaler where the Python env is absent) |
 | `resources` | `{device: gpu\|cpu\|any, models: [ports carrying models], vram_hint_mb, chain}`; `chain` marks GPU chain members to co-locate |
@@ -99,10 +102,27 @@ another label for a path in it. `diagnostics` is in development builds only, `ex
 | `restore` Restoration | `audio` Audio, `faces` Faces, `kandinsky-imagesr` Kandinsky ImageSR, `kandinsky-vsr` Kandinsky VSR, `obssplat` ObsSplat, `perspective` Perspective, `prepass` Video pre-pass, `relayvsr` RelayVSR, `seedvr2` SeedVR2, `taomate` TaoMate-RefVSR |
 | `sampling` Sampling | `advanced` Advanced, `guidance` Guidance, `resolution` Resolution, `schedulers` Schedulers and Sigmas, `sigmas` Sigmas |
 | `text` Text and Prompts | `character` Character, `combine` Combine, `io` Load and Save, `llm` Language Model, `select` Select and Random, `transform` Transform |
-| `utils` Utilities | `flow` Flow, `lists` Lists, `logic` Logic, `math` Math, `memory` Memory, `path` Paths, `primitives` Primitives |
+| `utils` Utilities | `assets` Assets, `flow` Flow, `lists` Lists, `logic` Logic, `math` Math, `memory` Memory, `path` Paths, `primitives` Primitives |
 | `video` Video | `effects` Effects, `loxi-edit` Loxi-Edit, `ltx` LTX, `parallax` Parallax, `reframe` Reframe, `subtitles` Subtitles, `text` Titles |
 
 No category holds more than about 15 nodes directly. Every model loader declares `residency` (`g.residency_input()`).
+
+### 3.2 References (provisional)
+
+`references` (SDK: `g.refs`) has a `shape`; an older Graft ignores the field, and a node without it reads words only:
+
+| Shape | Meaning |
+|---|---|
+| `slots` | free sockets, in the order the node numbers them: `picture`, `video`, `sound` (lists of inputs; a variadic one takes any number). It may be a node the conditioning runs into later |
+| `list` | one socket, `input`, for a chain of small nodes of type `node` |
+| `link` | the small node of a list: the list comes in at `input`, one file at `picture`, `video` or `sound`; `video_sound` is the switch for a video's own sound. With `asset` (an `Opaque<graft.asset>` input) and `node` it stands for one `node` for each file of a whole asset |
+| `after` | nodes of type `node` behind the encoder, one for each picture: it goes in at `latent` (through VAE Encode) or `picture`, with `vae` and `target` (the sampler's latent) when named, and `size` a node that sizes it first |
+| `spoken` | the text is spoken: a name is said as a word |
+| `none` | words only; `instead` names the node that takes files |
+
+`most` (per kind) and `all` are the limits, `sound_needs_picture` says that a sound is never alone, and `pairs` that the encoder of the
+negative prompt gets the same files. `words` are what the prompt calls a file of each kind: `"<Picture {n}>"`, or `{nth}` for first, second.
+`subject` (`"<Subject {n}>"`) names an asset with several files. `python -m graft check` refuses a socket the node does not have.
 
 ## 4. Widget kinds (closed set; plugins never ship UI code)
 

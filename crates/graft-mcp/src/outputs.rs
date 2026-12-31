@@ -4,10 +4,10 @@ use crate::{
     args::{self, parse},
     call::Call,
     reply::{Reply, ToolResult},
-    results::{Output, Outputs},
+    results::{Marked, Output, Outputs},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use graft_core::JobId;
+use graft_core::{JobId, OutputMark, OutputQuery};
 use image::{ImageFormat, ImageReader, imageops::FilterType};
 use serde_json::{Map, Value};
 use std::{io::Cursor, path::Path};
@@ -98,6 +98,28 @@ pub(crate) async fn outputs_reply(
         reply = reply.image(png, "image/png");
     }
     Ok(reply)
+}
+
+pub(crate) async fn list_outputs(c: &Call<'_>, a: Option<Map<String, Value>>) -> ToolResult {
+    let a: args::ListOutputs = parse("list_outputs", a)?;
+    let all = OutputQuery::default();
+    let q = OutputQuery {
+        mark: a.mark,
+        limit: a.limit.unwrap_or(all.limit),
+    };
+    Ok(Reply::json(&c.engine.list_outputs(q).await?))
+}
+
+pub(crate) async fn mark_outputs(c: &Call<'_>, a: Option<Map<String, Value>>) -> ToolResult {
+    let a: args::MarkOutputs = parse("mark_outputs", a)?;
+    let mark = match a.mark {
+        args::Mark::Keep => Some(OutputMark::Keep),
+        args::Mark::Reject => Some(OutputMark::Reject),
+        args::Mark::None => None,
+    };
+    let marked = a.paths.len();
+    c.engine.mark_outputs(a.paths, mark).await?;
+    Ok(Reply::json(&Marked { marked }))
 }
 
 pub async fn get_outputs(c: &Call<'_>, a: Option<Map<String, Value>>) -> ToolResult {

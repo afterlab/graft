@@ -7,7 +7,7 @@ use graft_core::{
     CoreError, DocId, GraphSource, RunTargets,
     graph::{
         AssetInPrompt, AssetNote, AssetReport, AssetSent, Diagnostic, Diagnostics, GraphDoc,
-        NamedAsset,
+        NamedAsset, Severity,
     },
     types::asset_names::{KnownNames, close_name, unknown_names},
 };
@@ -137,8 +137,10 @@ fn outside(code: &str, message: &str) -> String {
 }
 
 /// The problems of a workflow as this reader may have them.
-pub fn problems(access: &crate::assets::Access, all: &mut [Diagnostic]) {
+pub fn problems(access: &crate::assets::Access, all: &mut Vec<Diagnostic>) {
     if access.leaves() {
+        // A hint that a word of a bank is an asset of the library, which this workflow does not use: that is the list.
+        all.retain(|d| d.code != "asset.unbound" || d.severity != Severity::Info);
         for d in all {
             d.message = outside(&d.code, &d.message);
         }
@@ -195,5 +197,56 @@ fn strings<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
         Value::Array(all) => all.iter().for_each(|v| strings(v, out)),
         Value::Object(all) => all.values().for_each(|v| strings(v, out)),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::{Access, Reader};
+
+    #[test]
+    fn a_problem_tells_a_program_nothing_of_the_library() {
+        let all: Vec<Diagnostic> = [
+            (
+                "asset.unbound",
+                "info",
+                "The bank people wrote @zoltan, which this workflow does not use yet. Add it",
+            ),
+            (
+                "asset.unbound",
+                "error",
+                "this workflow has no asset called @zoe. Choose it again in this node",
+            ),
+            (
+                "asset.lora",
+                "warning",
+                "@mira: her private-shoot.safetensors is made for SDXL",
+            ),
+            (
+                "asset.lora",
+                "warning",
+                "private-shoot.safetensors is missing",
+            ),
+        ]
+        .map(|(code, severity, message)| {
+            let d = serde_json::json!({"scope": "root", "code": code, "severity": severity, "message": message});
+            serde_json::from_value(d).unwrap()
+        })
+        .into();
+        let read = |reader| {
+            let mut all = all.clone();
+            problems(&Access::new(reader), &mut all);
+            all.into_iter().map(|d| d.message).collect::<Vec<_>>()
+        };
+        assert_eq!(read(Reader::Here).len(), 4);
+        assert_eq!(
+            read(Reader::Client),
+            [
+                "this workflow has no asset called @zoe. Choose it again in this node",
+                "@mira: a LoRA of it is not used here",
+                "a LoRA of an asset is not used here",
+            ]
+        );
     }
 }

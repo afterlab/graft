@@ -29,7 +29,7 @@ impl Drop for Stage {
 }
 
 /// An empty folder, with links in the way of the temporary folder resolved.
-fn folder(name: &str) -> PathBuf {
+pub(crate) fn folder(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("graft-storage-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -42,7 +42,7 @@ fn stage(name: &str, limits: StorageLimits) -> Stage {
     Stage { rt, dir }
 }
 
-fn runtime(dir: &Path, limits: StorageLimits) -> Runtime {
+pub(crate) fn runtime(dir: &Path, limits: StorageLimits) -> Runtime {
     let text = |name: &str| dir.join(name).to_string_lossy().into_owned();
     let workers = WorkersConfig::new(graft_protocol::WorkerDirs {
         temp: text("worker-temp"),
@@ -104,7 +104,7 @@ fn std_spec(id: &str) -> NodeSpec {
     found.expect("a node of graft.std")
 }
 
-fn node(path: &str, spec: NodeSpec, entry: &str, key: Option<u32>) -> PlanNode {
+pub(crate) fn node(path: &str, spec: NodeSpec, entry: &str, key: Option<u32>) -> PlanNode {
     PlanNode {
         path: NodePath(path.into()),
         ty: "t@1.0/Any".parse().unwrap(),
@@ -125,7 +125,7 @@ fn cache_key(path: &str, n: u32) -> CacheKey {
     CacheKey(*blake3::hash(format!("{path}{n}").as_bytes()).as_bytes())
 }
 
-fn plan(nodes: Vec<PlanNode>) -> Plan {
+pub(crate) fn plan(nodes: Vec<PlanNode>) -> Plan {
     let empty = json!({"format": "graft.graph", "version": 1, "id": "t", "nodes": {}});
     Plan {
         seeds_given: false,
@@ -137,6 +137,7 @@ fn plan(nodes: Vec<PlanNode>) -> Plan {
         seeds: BTreeMap::new(),
         diagnostics: Default::default(),
         folded: Vec::new(),
+        assets: Default::default(),
     }
 }
 
@@ -229,7 +230,7 @@ impl Stage {
     }
 
     fn set_free(&self, free: impl Fn(&Path) -> Option<u64> + Send + Sync + 'static) {
-        *crate::lock(&self.rt.inner.storage.free) = Arc::new(free);
+        self.rt.inner.storage.set_free(free);
     }
 }
 

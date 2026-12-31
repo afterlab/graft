@@ -100,6 +100,14 @@ pub(crate) struct Past {
     /// What a failed run needs to run again, also after a restart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub again: Option<KeptRun>,
+    /// Its workflow as the estimates know it (`canvas::CanvasView::work_id`), whether it computed anything, and the size
+    /// of the files it saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<u64>,
+    #[serde(default)]
+    pub computed: bool,
+    #[serde(default)]
+    pub bytes: u64,
     /// The files it saved.
     pub outputs: Vec<PathBuf>,
     /// The files it only previewed: they go when Graft closes, so the history file does not name them.
@@ -162,6 +170,9 @@ impl Past {
             nodes: nodes.collect(),
             batch: run.batch.map(|tag| PastBatch::new(tag, session)),
             again: None,
+            work: run.work,
+            computed: run.computed(),
+            bytes: run.bytes,
             outputs: files(OutputKind::Saved),
             previews: files(OutputKind::Preview),
         }
@@ -496,6 +507,49 @@ impl History {
         }
     }
 
+    /// The key of a batch: the one it has, when it began in an earlier session (the engine's batches keep their number).
+    pub(crate) fn key_of(&self, id: u64, session: u64) -> String {
+        let end = format!("-{id}");
+        let mut before = self.batches.iter().rev();
+        let known = before.find(|b| id > u64::MAX / 2 && b.key.ends_with(&end));
+        known.map_or_else(|| batch_key(id, session), |b| b.key.clone())
+    }
+
+    /// How long a run of this workflow usually takes, in milliseconds, and how much it saves: from its newest runs that
+    /// ended well and computed something. None before there are three of them.
+    pub(crate) fn usual(&self, work: u64) -> Option<(u64, u64)> {
+        const ENOUGH: usize = 3;
+        const NEWEST: usize = 20;
+        let of = |p: &&Arc<Past>| {
+            p.work == Some(work) && p.computed && p.status == "succeeded" && p.ms.is_some()
+        };
+        let runs: Vec<&Arc<Past>> = self.items.iter().filter(of).take(NEWEST).collect();
+        if runs.len() < ENOUGH {
+            return None;
+        }
+        let mut times: Vec<u64> = runs.iter().filter_map(|p| p.ms).collect();
+        times.sort_unstable();
+        let bytes = runs.iter().map(|p| p.bytes).sum::<u64>() / runs.len() as u64;
+        Some((times[times.len() / 2], bytes))
+    }
+
+    /// The failed runs of a batch, the first one first.
+    pub(crate) fn failed_of(&self, key: &str) -> Vec<JobId> {
+        let of = |p: &&Arc<Past>| p.failed() && p.batch.as_ref().is_some_and(|b| b.key == key);
+        let runs = self.items.iter().rev().filter(of);
+        runs.map(|p| JobId(p.id.clone())).collect()
+    }
+
+    /// The name of a batch's workflow and what its listed runs took together, those that ended by themselves.
+    pub(crate) fn took(&self, key: &str) -> (Option<String>, u64, u32) {
+        let of = |p: &&Arc<Past>| {
+            p.status != "cancelled" && p.batch.as_ref().is_some_and(|b| b.key == key)
+        };
+        let runs: Vec<&Arc<Past>> = self.items.iter().filter(of).collect();
+        let ms = runs.iter().filter_map(|p| p.ms).sum();
+        (runs.first().map(|p| p.title.clone()), ms, runs.len() as u32)
+    }
+
     /// How the runs of a batch ended so far.
     pub(crate) fn put_batch(&mut self, batch: Batch) {
         match self.batches.iter_mut().rev().find(|b| b.key == batch.key) {
@@ -680,6 +734,28 @@ mod tests {
     use super::*;
     // gpui_kit::* brings gpui's own `test` attribute through `super::*`, which recurses; ask for the std one.
     use core::prelude::v1::test;
+
+    /// Test 12: a time is said from the third run that computed something, and only from runs of the same workflow.
+    #[test]
+    fn three_runs_that_computed_something_make_an_estimate() {
+        let mut history = History::default();
+        let mut add = |id: &str, work: u64, computed: bool, ms: u64| {
+            history.record(Past {
+                work: Some(work),
+                computed,
+                ms: Some(ms),
+                bytes: 100,
+                ..past(id)
+            });
+            history.usual(1)
+        };
+        assert_eq!(add("a", 1, true, 9_000), None);
+        assert_eq!(add("b", 1, true, 1_000), None);
+        assert_eq!(add("cached", 1, false, 2), None);
+        assert_eq!(add("other", 2, true, 50), None);
+        assert_eq!(add("c", 1, true, 10_000), Some((9_000, 100)));
+        assert_eq!(add("cached too", 1, false, 2), Some((9_000, 100)));
+    }
 
     fn past(id: &str) -> Past {
         Past {

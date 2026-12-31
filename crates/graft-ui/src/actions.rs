@@ -81,6 +81,8 @@ actions!(
         ShowWorkflows,
         ShowTemplates,
         ShowOutputs,
+        // The selected output over the whole window; again: back.
+        ToggleFullView,
         ShowQueue,
         ShowModels,
         // The Assistant panel, with the cursor in its box; from there it closes the panel.
@@ -100,6 +102,8 @@ actions!(
         PickLoaderModel,
         // Run.
         RunGraph,
+        // Once, whatever the Run count says.
+        RunOnce,
         RunUntilCancelled,
         RunToSelected,
         // Stop: the runs of the workflow on screen, with a question when there are several.
@@ -109,6 +113,9 @@ actions!(
         // The run that goes now, and all runs of its batch.
         CancelThisRun,
         CancelThisBatch,
+        // No further run starts until Resume; the one that goes ends.
+        PauseQueue,
+        ResumeQueue,
         // What was cancelled last, queued again.
         BringBackRuns,
         // Run menu: memory control. Window menu: the Plugins window and Reload Plugins.
@@ -310,6 +317,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-1", Some(ctx::SHELL), "Show graph", ShowGraph),
     shortcut!("secondary-2", Some(ctx::SHELL), "Show queue", ShowQueue),
     shortcut!("secondary-3", Some(ctx::SHELL), "Show outputs", ShowOutputs),
+    shortcut!("f11", Some(ctx::SHELL), "Full view of the output", ToggleFullView),
     shortcut!("secondary-4", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
     shortcut!("secondary-i", Some(ctx::SHELL), "Show assistant", ShowAssistant),
@@ -355,12 +363,15 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("escape", Some(ctx::SHELL), "Close Preferences, a dialog or the picker", CloseOverlay),
     shortcut!("secondary-7", Some(ctx::SHELL), "Choose the model of the selected loader node", PickLoaderModel),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
+    shortcut!("", Some(ctx::SHELL), "Run once, whatever the count says", RunOnce),
     shortcut!("secondary-shift-enter", Some(ctx::SHELL), "Run to selected", RunToSelected),
     shortcut!("secondary-.", Some(ctx::SHELL), "Stop", CancelRun),
-    shortcut!("", Some(ctx::SHELL), "Cancel all runs", CancelAllRuns),
-    shortcut!("", Some(ctx::SHELL), "Cancel the run that goes now", CancelThisRun),
-    shortcut!("", Some(ctx::SHELL), "Cancel the batch that goes now", CancelThisBatch),
-    shortcut!("", Some(ctx::SHELL), "Bring back the cancelled runs", BringBackRuns),
+    shortcut!("", Some(ctx::SHELL), "Stop all runs", CancelAllRuns),
+    shortcut!("", Some(ctx::SHELL), "Stop the run that goes now", CancelThisRun),
+    shortcut!("", Some(ctx::SHELL), "Stop the batch that goes now", CancelThisBatch),
+    shortcut!("", Some(ctx::SHELL), "Pause the queue after this run", PauseQueue),
+    shortcut!("", Some(ctx::SHELL), "Resume the queue", ResumeQueue),
+    shortcut!("", Some(ctx::SHELL), "Bring back the stopped runs", BringBackRuns),
     shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM", FreeVram),
     shortcut!("secondary-alt-p", Some(ctx::SHELL), "Plugins", ShowPlugins),
     shortcut!("secondary-shift-r", Some(ctx::SHELL), "Reload plugins", ReloadPlugins),

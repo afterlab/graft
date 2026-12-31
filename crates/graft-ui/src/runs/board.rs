@@ -47,6 +47,12 @@ pub struct JobRun {
     pub stopping: bool,
     /// The batch this job is one run of (a Run with a count above 1, or Run Until Cancelled).
     pub batch: Option<BatchTag>,
+    /// The workflow it runs, as the estimates know it (`estimate`).
+    pub work: Option<u64>,
+    /// The size of the files it saved.
+    pub bytes: u64,
+    /// The nodes that only showed what they made.
+    previews: Vec<String>,
 }
 
 /// One run of a batch: the batch, the run's number from 1, and how many runs the batch has (none: Run
@@ -108,6 +114,9 @@ impl JobRun {
             text: None,
             stopping: false,
             batch: None,
+            work: None,
+            bytes: 0,
+            previews: Vec::new(),
         }
     }
 
@@ -131,6 +140,19 @@ impl JobRun {
             self.status,
             JobStatus::Queued | JobStatus::Compiling | JobStatus::Running
         )
+    }
+
+    /// Whether a node worked: not every result was there from an earlier run. What the engine does by itself in no time
+    /// does not count (it does not say that it runs).
+    pub fn worked(&self) -> bool {
+        self.nodes.iter().any(|n| n.started.is_some())
+    }
+
+    /// The same, and it was more than showing a preview once more.
+    pub fn computed(&self) -> bool {
+        const NO_TIME: u64 = 1000;
+        let shows = |n: &NodeEntry| self.previews.contains(&n.node) && n.ms.unwrap_or(0) < NO_TIME;
+        (self.nodes.iter()).any(|n| n.started.is_some() && !shows(n))
     }
 
     /// Seconds since the job began running (to its end once finished).
@@ -242,6 +264,9 @@ pub struct BatchState {
     pub ended: Option<Instant>,
     /// How long the runs that ended by themselves took together.
     ran_ms: u64,
+    /// How many runs worked, and computed something: the rest found every result there.
+    worked: u32,
+    computed: u32,
 }
 
 impl BatchState {
@@ -254,6 +279,8 @@ impl BatchState {
             started: None,
             ended: None,
             ran_ms: 0,
+            worked: 0,
+            computed: 0,
         }
     }
 
@@ -267,6 +294,8 @@ impl BatchState {
 
     fn count(&mut self, job: &JobRun) {
         self.tally.add(job.status);
+        self.worked += u32::from(job.worked());
+        self.computed += u32::from(job.computed());
         if let Some(start) = job.started {
             self.started = Some(self.started.map_or(start, |s| s.min(start)));
             if job.status != JobStatus::Cancelled {
@@ -283,6 +312,9 @@ pub struct Progress {
     pub title: String,
     pub total: Option<u32>,
     pub tally: Tally,
+    /// Runs that ended and worked, and those that computed something.
+    pub worked: u32,
+    pub computed: u32,
     pub running: usize,
     pub waiting: usize,
     /// All that wait or go were cancelled, and end as soon as their nodes let go.
@@ -379,6 +411,7 @@ pub struct RunBoard {
     gone: HashSet<JobId>,
     /// Titles given before the engine's first event for the job arrived.
     titles: Vec<(JobId, String)>,
+    works: HashMap<JobId, u64>,
     /// Batch tags given before the engine's first event for the job arrived.
     tags: Vec<(JobId, BatchTag)>,
 }
@@ -487,6 +520,8 @@ impl RunBoard {
             batch.tally.failed += runs.tally.failed;
             batch.tally.cancelled += runs.tally.cancelled;
             batch.ran_ms += runs.ran_ms;
+            batch.worked += runs.worked;
+            batch.computed += runs.computed;
             batch.started = batch.started.into_iter().chain(runs.started).min();
             batch.ended = batch.ended.max(runs.ended);
         }
@@ -529,6 +564,8 @@ impl RunBoard {
             title: batch.title,
             total: batch.total,
             tally: batch.tally,
+            worked: batch.worked,
+            computed: batch.computed,
             elapsed_ms: started.map(|s| until.saturating_duration_since(s).as_millis() as u64),
             left_ms: left,
             running: running.len(),
@@ -571,6 +608,46 @@ impl RunBoard {
                 batch.tally.cancelled = batch.tally.cancelled.saturating_sub(1);
                 if over {
                     batch.go_on(Instant::now());
+                }
+            }
+        }
+    }
+
+    /// These jobs, none of which started, are taken back: their end counts nowhere.
+    pub fn taken_back(&mut self, ids: &[JobId]) {
+        for id in ids {
+            if self.job(id).is_some_and(JobRun::live) {
+                self.returned.insert(id.clone());
+            }
+        }
+    }
+
+    /// A batch of an earlier session goes on: how its runs ended so far, and what those that ran took together.
+    pub fn restore(&mut self, tag: BatchTag, title: &str, tally: Tally, ran_ms: u64) {
+        let batch = self.batch_mut(tag);
+        if batch.tally.done() == 0 {
+            (batch.tally, batch.ran_ms) = (tally, ran_ms);
+            batch.computed = tally.ok + tally.failed;
+            batch.worked = batch.computed;
+            // The time until they go on is not counted.
+            let now = Instant::now();
+            batch.started = now.checked_sub(std::time::Duration::from_millis(ran_ms));
+            batch.ended = batch.started.map(|_| now);
+            title.clone_into(&mut batch.title);
+        }
+    }
+
+    /// The workflow, as the estimates know it, that these jobs run.
+    pub fn set_work(&mut self, ids: &[JobId], work: u64) {
+        for id in ids {
+            if self.gone.contains(id) {
+                continue;
+            }
+            match self.known(id) {
+                Some(job) => job.work = Some(work),
+                // The app's answer can be ahead of the engine's events.
+                None => {
+                    self.works.insert(id.clone(), work);
                 }
             }
         }
@@ -663,6 +740,7 @@ impl RunBoard {
             Some(&place) => place,
             None => {
                 let mut job = JobRun::new(id.clone());
+                job.work = self.works.remove(id);
                 if let Some(at) = self.titles.iter().position(|(j, _)| j == id) {
                     job.title = self.titles.swap_remove(at).1;
                 }
@@ -752,6 +830,10 @@ impl RunBoard {
                 j.saved = (outputs.iter())
                     .filter(|o| o.kind == OutputKind::Saved)
                     .count();
+                let files = outputs.iter().filter(|o| o.kind == OutputKind::Saved);
+                j.bytes = files.map(|o| o.bytes).sum();
+                let shown = outputs.iter().filter(|o| o.kind == OutputKind::Preview);
+                j.previews = shown.map(|o| o.node.clone()).collect();
                 let text = outputs.iter().find_map(|o| o.text.as_deref());
                 j.text = text.map(|t| t.chars().take(TEXT_SHOWN).collect());
                 j.error = error.clone();
@@ -955,6 +1037,37 @@ mod tests {
         }
         end(&mut board, &jobs[0], JobStatus::Cancelled);
         assert_eq!(board.batch(tag.id).unwrap().tally, Tally::default());
+    }
+
+    #[test]
+    fn the_answer_can_come_before_the_job_is_heard_of() {
+        let mut board = RunBoard::default();
+        let job = JobId("j".into());
+        board.set_work(std::slice::from_ref(&job), 5);
+        board.apply(&RunEvent::JobQueued {
+            job: job.clone(),
+            batch: None,
+        });
+        assert_eq!(board.job(&job).unwrap().work, Some(5));
+    }
+
+    #[test]
+    fn a_batch_of_an_earlier_session_keeps_the_time_it_took() {
+        let mut board = RunBoard::default();
+        let tag = BatchTag {
+            id: 7,
+            index: 3,
+            total: Some(5),
+        };
+        let tally = Tally {
+            ok: 2,
+            cancelled: 3,
+            ..Tally::default()
+        };
+        board.restore(tag, "portrait", tally, 4000);
+        let batch = board.batch(7).unwrap();
+        let took = batch.ended.unwrap() - batch.started.unwrap();
+        assert_eq!((batch.ran_ms, took.as_millis()), (4000, 4000));
     }
 
     #[test]

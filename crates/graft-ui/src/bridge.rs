@@ -7,7 +7,7 @@
 
 use async_channel::Receiver;
 use gpui_kit::*;
-use graft_core::{EngineEvent, LocalEngine, Preparation, PrepareState};
+use graft_core::{EngineEvent, LocalEngine, Preparation, PrepareState, RunPlace};
 use graft_engine::{JobId, MemoryState, QueuePause, RunEvent, StorageState};
 use graft_types::log_file::LogFile;
 use std::{
@@ -15,7 +15,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use crate::runs::{BatchTag, Drained, JobRun, RunBoard};
+use crate::runs::{BatchTag, Drained, JobRun, RunBoard, Tally};
 
 /// Log lines kept for the log console.
 const LOG_CAPACITY: usize = 2000;
@@ -43,24 +43,54 @@ pub struct LogLine {
     pub job: Option<JobId>,
 }
 
-/// Runs that one press cancelled, some of them before they had started: they can be queued again.
-struct Cancelled {
-    /// In the order they would have run.
-    runs: Vec<CancelledRun>,
+/// Runs that one press cancelled, some of them before they had started, in the order they would have run: they can be
+/// queued again.
+pub(crate) type Cancelled = Vec<CancelledRun>;
+
+#[derive(Clone, Debug)]
+pub(crate) struct CancelledRun {
+    pub job: JobId,
+    pub batch: Option<BatchTag>,
+    /// The workflow tab it is of; none when that was in an earlier session.
+    pub tab: Option<u64>,
+    /// It is held: the engine keeps it, also for the next start, until it is resumed or let go.
+    pub held: bool,
+    /// The workflow, to find it when it is opened again.
+    pub place: RunPlace,
 }
 
-struct CancelledRun {
-    job: JobId,
-    batch: Option<BatchTag>,
-    /// The workflow tab it is of.
-    tab: Option<u64>,
+/// Held runs that were let go: for a moment they can still be kept.
+struct LetGo {
+    uid: u64,
+    runs: Cancelled,
 }
 
-/// A run that came back: the cancelled job, the one queued for it, and the workflow tab it is of.
+/// A run that came back: the cancelled job, and the one queued for it.
 pub struct CameBack {
     pub old: JobId,
     pub new: JobId,
-    pub tab: Option<u64>,
+}
+
+/// How long held runs that were let go can still be kept.
+const UNDO: std::time::Duration = graft_tokens::canvas::run_pill::CHOICE;
+
+/// The runs held from an earlier session, those of one workflow as one press.
+fn held_before(engine: &LocalEngine) -> Vec<Cancelled> {
+    let mut all: Vec<Cancelled> = Vec::new();
+    for run in engine.held_runs() {
+        let run = CancelledRun {
+            job: run.job,
+            batch: run.batch.as_ref().map(BatchTag::of),
+            tab: None,
+            held: true,
+            place: run.place,
+        };
+        match all.iter_mut().find(|runs| runs[0].place.same(&run.place)) {
+            Some(runs) => runs.push(run),
+            None => all.push(vec![run]),
+        }
+    }
+    all
 }
 
 /// The app's log file (set once by the binary): every log line is also appended there.
@@ -88,8 +118,10 @@ pub struct EngineBridge {
     runs_changed: u64,
     /// The jobs the engine reported, with their nodes and timings (Queue panel, status bar).
     board: RunBoard,
-    /// What was cancelled this session and did not come back, the last press at the end.
+    /// What was cancelled and did not come back, the last press at the end: that of this session, and before it the runs
+    /// held from an earlier one.
     cancelled: Vec<Cancelled>,
+    let_go: Option<LetGo>,
     /// The VRAM and RAM picture and the resident models (status bar, resident-model card).
     memory: Option<MemoryState>,
     /// What Graft holds on the disk, after the last change.
@@ -188,6 +220,7 @@ impl EngineBridge {
         };
         let downloads = engine.as_ref().map(|e| e.preparations());
         let downloads = downloads.unwrap_or_default();
+        let cancelled = engine.as_ref().map(|e| held_before(e));
         let mut bridge = Self {
             engine,
             log: VecDeque::new(),
@@ -196,7 +229,8 @@ impl EngineBridge {
             events_seen: 0,
             runs_changed: 0,
             board: RunBoard::default(),
-            cancelled: Vec::new(),
+            cancelled: cancelled.unwrap_or_default(),
+            let_go: None,
             memory: None,
             storage: None,
             memory_changed: 0,
@@ -300,29 +334,134 @@ impl EngineBridge {
         self.note_runs(cx);
     }
 
-    /// Remembers runs that are being cancelled, each with its workflow tab.
-    pub fn remember_cancelled(&mut self, jobs: Vec<(JobId, Option<u64>)>, cx: &mut Context<Self>) {
-        let runs = jobs.into_iter().map(|(job, tab)| CancelledRun {
-            batch: self.board.job(&job).and_then(|j| j.batch),
-            job,
-            tab,
+    /// Remembers runs that are being cancelled, each with its workflow tab. With `hold` those the engine keeps wait for
+    /// Resume.
+    pub fn remember_cancelled(
+        &mut self,
+        jobs: Vec<(JobId, Option<u64>)>,
+        hold: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let runs = jobs.into_iter().map(|(job, tab)| {
+            let kept = self.engine.as_ref().and_then(|e| e.kept_open(&job));
+            CancelledRun {
+                batch: self.board.job(&job).and_then(|j| j.batch),
+                tab,
+                held: hold && kept.is_some(),
+                place: kept.unwrap_or_default(),
+                job,
+            }
         });
         let runs = runs.collect();
-        self.cancelled.push(Cancelled { runs });
+        self.cancelled.push(runs);
         self.note_runs(cx);
     }
 
-    /// A run ended by itself before the engine could stop it: it was not cancelled, so it does not come back.
-    fn not_cancelled(&mut self, job: &JobId) {
+    /// The batches the held runs are of, run by run, with their workflows' names.
+    pub(crate) fn held_batches(&self) -> Vec<(BatchTag, String)> {
+        let held = self.cancelled.iter().flatten().filter(|r| r.held);
+        held.filter_map(|r| Some((r.batch?, r.place.title.clone())))
+            .collect()
+    }
+
+    pub(crate) fn restore_batch(&mut self, tag: BatchTag, title: &str, tally: Tally, ran_ms: u64) {
+        self.board.restore(tag, title, tally, ran_ms);
+    }
+
+    /// The held runs `of` a workflow, in their order.
+    pub(crate) fn held(&self, of: impl Fn(&CancelledRun) -> bool) -> Vec<&CancelledRun> {
+        let runs = self.cancelled.iter().flatten();
+        runs.filter(|r| r.held && of(r)).collect()
+    }
+
+    /// Takes the held runs `of` a workflow, to resume them or to let them go. Nobody else can take them then.
+    pub(crate) fn take_held(
+        &mut self,
+        of: impl Fn(&CancelledRun) -> bool,
+        cx: &mut Context<Self>,
+    ) -> Cancelled {
+        let mut taken = Cancelled::new();
         for press in &mut self.cancelled {
-            press.runs.retain(|r| r.job != *job);
+            taken.extend(press.extract_if(.., |r| r.held && of(r)));
         }
-        self.cancelled.retain(|press| !press.runs.is_empty());
+        self.cancelled.retain(|press| !press.is_empty());
+        self.note_runs(cx);
+        taken
+    }
+
+    /// Takes what the last press cancelled.
+    pub(crate) fn take_cancelled(&mut self, cx: &mut Context<Self>) -> Cancelled {
+        self.note_runs(cx);
+        self.cancelled.pop().unwrap_or_default()
+    }
+
+    /// These did not come back after all.
+    pub(crate) fn return_cancelled(&mut self, runs: Cancelled, cx: &mut Context<Self>) {
+        if !runs.is_empty() {
+            self.cancelled.push(runs);
+            self.note_runs(cx);
+        }
+    }
+
+    /// Gives held runs up. For `UNDO` they can still be kept; Graft closing meanwhile keeps them too.
+    pub(crate) fn let_go(&mut self, uid: u64, runs: Cancelled, cx: &mut Context<Self>) {
+        self.really_let_go();
+        if runs.is_empty() {
+            return;
+        }
+        let first = runs[0].job.clone();
+        self.let_go = Some(LetGo { uid, runs });
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(UNDO).await;
+            this.update(cx, |bridge, cx| {
+                if bridge
+                    .let_go
+                    .as_ref()
+                    .is_some_and(|l| l.runs[0].job == first)
+                {
+                    bridge.really_let_go();
+                    bridge.note_runs(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+        self.note_runs(cx);
+    }
+
+    fn really_let_go(&mut self) {
+        if let (Some(gone), Some(engine)) = (self.let_go.take(), &self.engine) {
+            let jobs: Vec<JobId> = gone.runs.into_iter().map(|r| r.job).collect();
+            engine.let_go(&jobs);
+        }
+    }
+
+    /// How many runs of this workflow were let go a moment ago.
+    pub(crate) fn letting_go(&self, uid: u64) -> Option<u32> {
+        let gone = self.let_go.as_ref().filter(|l| l.uid == uid)?;
+        Some(gone.runs.len() as u32)
+    }
+
+    /// Undo of letting go.
+    pub(crate) fn keep_held(&mut self, cx: &mut Context<Self>) {
+        let runs = self.let_go.take().map(|l| l.runs).unwrap_or_default();
+        self.return_cancelled(runs, cx);
+    }
+
+    /// Jobs that had not started are taken back: they count nowhere.
+    pub(crate) fn taken_back(&mut self, jobs: &[JobId], cx: &mut Context<Self>) {
+        self.board.taken_back(jobs);
+        self.note_runs(cx);
+    }
+
+    /// The workflow, as the estimates know it, that these jobs run.
+    pub(crate) fn set_work(&mut self, jobs: &[JobId], work: u64) {
+        self.board.set_work(jobs, work);
     }
 
     /// How many runs Bring Back would queue again: those the last press cancelled.
     pub fn cancelled(&self) -> usize {
-        self.cancelled.last().map_or(0, |c| c.runs.len())
+        self.cancelled.last().map_or(0, Vec::len)
     }
 
     /// The engine was told to stop these jobs; each ends when its node lets go.
@@ -331,14 +470,14 @@ impl EngineBridge {
         self.note_runs(cx);
     }
 
-    /// Queues again what the last press cancelled, each run in its place of its batch.
-    pub fn bring_back(&mut self, cx: &mut Context<Self>) -> Vec<CameBack> {
-        let (Some(engine), Some(last)) = (self.engine.clone(), self.cancelled.pop()) else {
+    /// Queues cancelled runs again, each in its place of its batch.
+    pub(crate) fn bring_back(&mut self, runs: Cancelled, cx: &mut Context<Self>) -> Vec<CameBack> {
+        let Some(engine) = self.engine.clone() else {
             return Vec::new();
         };
-        let ids: Vec<JobId> = last.runs.iter().map(|r| r.job.clone()).collect();
+        let ids: Vec<JobId> = runs.iter().map(|r| r.job.clone()).collect();
         let mut runs: HashMap<JobId, CancelledRun> =
-            last.runs.into_iter().map(|r| (r.job.clone(), r)).collect();
+            runs.into_iter().map(|r| (r.job.clone(), r)).collect();
         let mut back = Vec::new();
         for (old, new) in engine.bring_back(&ids) {
             let run = runs.remove(&old);
@@ -349,8 +488,7 @@ impl EngineBridge {
             if let Some(tag) = tag.filter(|t| t.total.is_none()) {
                 self.board.set_batch(std::slice::from_ref(&new), tag);
             }
-            let tab = run.and_then(|r| r.tab);
-            back.push(CameBack { old, new, tab });
+            back.push(CameBack { old, new });
         }
         self.note_runs(cx);
         back
@@ -592,9 +730,10 @@ impl EngineBridge {
             }
             // The runtime logs a pause itself.
             EngineEvent::Storage { state, .. } => self.storage = Some(state.clone()),
-            EngineEvent::SelectionChanged { .. } => {}
-            // The Assets tab and the prompts read it.
-            EngineEvent::AssetsChanged { .. } => {}
+            // The Assets tab and the prompts read the one, the Outputs panel shows the other.
+            EngineEvent::SelectionChanged { .. }
+            | EngineEvent::AssetsChanged { .. }
+            | EngineEvent::OutputsMarked { .. } => {}
         }
         cx.emit(BridgeEvent(Arc::new(event), image));
         cx.notify();
@@ -622,10 +761,14 @@ impl EngineBridge {
 
     fn ingest_run(&mut self, run: &RunEvent) {
         self.board.apply(run);
+        // It had ended before it was stopped: there is nothing to come back.
         if let RunEvent::JobFinished { job, status, .. } = run
             && *status != graft_engine::JobStatus::Cancelled
         {
-            self.not_cancelled(job);
+            for press in &mut self.cancelled {
+                press.retain(|r| r.job != *job);
+            }
+            self.cancelled.retain(|press| !press.is_empty());
         }
         match run {
             RunEvent::JobFinished {
@@ -698,7 +841,7 @@ mod tests {
         let bridge = cx.new(|cx| EngineBridge::new(None, None, cx));
         bridge.update(cx, |b, cx| {
             let job = |n: usize| JobId(format!("j{n}"));
-            b.remember_cancelled((0..4).map(|n| (job(n), None)).collect(), cx);
+            b.remember_cancelled((0..4).map(|n| (job(n), None)).collect(), false, cx);
             for (n, status) in [Failed, Succeeded, Cancelled, Cancelled]
                 .into_iter()
                 .enumerate()

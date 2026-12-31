@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 /// The names, in the order the model reads them. Nothing else can be called.
-pub const TOOLS: [&str; 14] = [
+pub const TOOLS: [&str; 16] = [
     "search_nodes",
     "describe_node",
     "get_graph",
@@ -17,6 +17,8 @@ pub const TOOLS: [&str; 14] = [
     "prepare_workflow",
     "run",
     "open_template",
+    "list_outputs",
+    "mark_outputs",
     "list_assets",
     "edit_asset",
 ];
@@ -34,9 +36,9 @@ pub const OPS: [&str; 9] = [
     "set_node_title",
 ];
 
+/// Fields that are not named are refused: a step reads it so (docs/contracts/assistant-step.md), and the tools check it.
 fn object(properties: Value, required: &[&str]) -> Value {
-    let mut out =
-        json!({"type": "object", "properties": properties, "additionalProperties": false});
+    let mut out = json!({"type": "object", "properties": properties});
     if !required.is_empty() {
         out["required"] = json!(required);
     }
@@ -186,7 +188,7 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "list_models",
-            "The model files on this PC, and those that can be downloaded, by kind (checkpoint, diffusion_model, text_encoder, vae, lora, controlnet, upscale, ...), family or words. A file on this PC is shown in quotes: that name, without them, goes into a model input.",
+            "The model files on this PC, and those that can be downloaded, by kind (checkpoint, diffusion_model, text_encoder, vae, lora, controlnet, upscale, ...), family or words. A file on this PC is shown in quotes: that name, without them, goes into a model input. A download has a plugin and a model id for download_models.",
             object(
                 json!({"kind": text(), "arch": text(), "query": text()}),
                 &[],
@@ -221,10 +223,26 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "open_template",
-            "Open one of Graft's ready workflows in a new tab and go on there. Words find the closest ones, an exact name opens it.",
+            "Open one of Graft's ready workflows in a new tab and go on there: the surest start for something new. Words find the closest ones, an exact name opens it.",
             object(
                 json!({"name": {"type": "string", "description": "e.g. sdxl-text-to-image, or words: upscale photo"}}),
                 &["name"],
+            ),
+        ),
+        tool(
+            "list_outputs",
+            "The newest saved results, with their marks.",
+            object(
+                json!({"mark": {"enum": ["keep", "reject", "unmarked"]}}),
+                &[],
+            ),
+        ),
+        tool(
+            "mark_outputs",
+            "Mark results by path when the user says which. Deletes nothing.",
+            object(
+                json!({"paths": texts(), "mark": {"enum": ["keep", "reject", "none"]}}),
+                &["paths", "mark"],
             ),
         ),
     ];

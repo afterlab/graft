@@ -158,6 +158,8 @@ impl Tools<'_> {
             "prepare_workflow" => self.prepare(args).await,
             "run" => self.run(args).await,
             "open_template" => self.template(args).await,
+            "list_outputs" => self.outputs(args).await,
+            "mark_outputs" => self.mark(args).await,
             "list_assets" => self.list_assets(args).await,
             "edit_asset" => self.edit_asset(args).await,
             // Whatever the model is talked into: nothing but these.
@@ -496,6 +498,30 @@ impl Tools<'_> {
         let args = json!({"op": "set", "items": items});
         self.json("set_selection", args).await?;
         Ok(Answer::ok(format!("Selected: {}.", ids.join(", "))))
+    }
+
+    async fn outputs(&self, args: &Value) -> Result<Answer, String> {
+        let mut q = only(args, &["mark"]);
+        q["limit"] = json!(HITS);
+        let page = self.json("list_outputs", q).await?;
+        let mut out = format!(
+            "{} kept, {} rejected, {} without a mark.",
+            page["kept"], page["rejected"], page["unmarked"]
+        );
+        for o in page["outputs"].as_array().into_iter().flatten() {
+            let mark = o["mark"]
+                .as_str()
+                .map_or(String::new(), |m| format!(", {m}"));
+            let _ = write!(out, "\n{} ({}{mark})", str(&o["path"]), str(&o["modified"]));
+        }
+        Ok(Answer::ok(out))
+    }
+
+    async fn mark(&self, args: &Value) -> Result<Answer, String> {
+        let done = self
+            .json("mark_outputs", only(args, &["paths", "mark"]))
+            .await?;
+        Ok(Answer::ok(format!("Marked: {}.", done["marked"])))
     }
 
     async fn models(&self, args: &Value) -> Result<Answer, String> {

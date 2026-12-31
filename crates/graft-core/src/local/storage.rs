@@ -54,6 +54,16 @@ impl LocalEngine {
         self.runtime.queue_pause()
     }
 
+    /// Pauses the queue: the run that goes ends, no other starts. `agent`: an agent asks for it, not the person.
+    pub fn pause_queue(&self, agent: bool) -> QueuePause {
+        self.runtime.pause_queue(agent)
+    }
+
+    /// Ends the pause somebody made and looks at the disk again; gives the reason when the queue still waits.
+    pub async fn resume_queue(&self) -> Option<QueuePause> {
+        self.runtime.resume_queue().await
+    }
+
     /// `owner` (a viewer, a tab) shows these files: they stay until it names others.
     pub fn hold_files(&self, owner: &str, files: &[PathBuf]) {
         self.runtime.hold_files(owner, files);

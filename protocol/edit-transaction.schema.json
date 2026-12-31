@@ -764,7 +764,7 @@
           ]
         },
         {
-          "description": "Locks or unlocks each node. A locked node refuses `move_nodes`, `remove_nodes`,\n`dissolve_nodes` and position changes through `set_node_layout` (`node.locked`).",
+          "description": "Locks or unlocks each node. A locked node cannot be moved, removed or dissolved (`node.locked`).",
           "type": "object",
           "properties": {
             "ids": {
@@ -792,7 +792,7 @@
           ]
         },
         {
-          "description": "\"Dissolve\": removes the nodes and feeds each consumer of their outputs from the producer of\nthe node's first linked input that fits it (the bypass rule). One undo step; the change set\nlists the new links in `links_added`.",
+          "description": "Removes the nodes and feeds each consumer of their outputs from the node's first linked input that\nfits it (the bypass rule); `links_added` lists the new links.",
           "type": "object",
           "properties": {
             "ids": {
@@ -1444,7 +1444,7 @@
           ]
         },
         {
-          "description": "\"@name\" means this version of an asset of the library from now on. Writing a new name does it by itself.",
+          "description": "\"@name\" means this version of an asset. Writing a new name does it by itself.",
           "type": "object",
           "properties": {
             "asset": {

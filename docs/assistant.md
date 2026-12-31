@@ -64,6 +64,9 @@ the voice of @mira", "call her Mira Holm". Making, renaming and describing happe
 changed the asset since. Before it deletes an asset, or removes or replaces a file of one, it asks. A model that cannot see pictures reads their descriptions instead,
 and says so when there are none.
 
+After an edit it knows what each name became: which picture or voice the model gets, or why it does not get one. A word such as "@mirra" that is no
+asset stays text, and it is told which asset is called almost so.
+
 With Claude Agent or Codex more questions come, because then something leaves this PC
 ([what goes to them](outside-agents.md#what-of-your-assets-goes-to-it)).
 

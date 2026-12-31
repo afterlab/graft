@@ -142,9 +142,10 @@ impl QueuePanel {
             return Some(past.clone());
         }
         let run = self.bridge.read(cx).board().job(&id)?;
-        let mut now = Past::of(run, &[], self.session, |path| {
+        let now = Past::of(run, &[], self.session, |path| {
             self.title_of(&id, path, cx).to_string()
         });
+        let mut now = self.in_its_batch(now, run);
         if self.running.contains(&id) {
             now.status = "running".to_owned();
         }
@@ -234,9 +235,9 @@ impl QueuePanel {
             None
         } else if past.status == "running" {
             let label = if past.batch.is_some() {
-                "Cancel Run"
+                "Stop Run"
             } else {
-                "Cancel"
+                "Stop"
             };
             let cancel = text_button("details-cancel", label, false, true);
             Some(cancel.on_click(move |_, window, cx| {
@@ -296,7 +297,7 @@ impl QueuePanel {
         let board = self.bridge.read(cx).board();
         let of_batch = |j: &&JobRun| {
             let tag = j.batch.as_ref();
-            tag.is_some_and(|t| jobs_queue::batch_key(t.id, self.session) == *key)
+            tag.is_some_and(|t| self.key(t.id) == *key)
         };
         let live = board.live_jobs().find(of_batch).and_then(|j| j.batch);
         let live = live.and_then(|tag| Some((tag.id, board.progress(tag.id)?)));
@@ -305,7 +306,7 @@ impl QueuePanel {
         }
         let words = match &live {
             Some((_, now)) => progress_words(now).join(" · "),
-            None => batch_words(&batch),
+            None => batch_words(&batch, self.stopped_at(&batch, cx).as_deref()),
         };
         let bar = live.as_ref().filter(|(_, now)| now.total.is_some());
         let bar = bar.map(|(_, now)| progress_bar(now.fraction(), ColorRole::AccentHover));
@@ -357,7 +358,7 @@ impl QueuePanel {
         });
         let cancel = live.as_ref().filter(|(_, p)| !p.stopping).map(|(id, _)| {
             let batch = *id;
-            text_button("details-cancel-batch", "Cancel Batch", false, true).on_click(
+            text_button("details-cancel-batch", "Stop Batch", false, true).on_click(
                 move |_, window, cx| {
                     window.dispatch_action(Box::new(actions::CancelBatch { batch }), cx)
                 },
@@ -464,7 +465,7 @@ impl QueuePanel {
         });
         let live = self.bridge.read(cx).board().live_jobs().filter_map(|j| {
             let tag = j.batch?;
-            let of = jobs_queue::batch_key(tag.id, self.session) == key;
+            let of = self.key(tag.id) == key;
             of.then(|| RunCell {
                 index: tag.index,
                 id: j.id.clone(),

@@ -188,9 +188,9 @@ pub fn rfc3339_now() -> String {
     rfc3339(SystemTime::now())
 }
 
-/// A UTC time as RFC 3339.
-pub fn rfc3339(time: SystemTime) -> String {
-    let secs = time
+/// `at` in RFC 3339, UTC, to the second.
+pub fn rfc3339(at: SystemTime) -> String {
+    let secs = at
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs()) as i64;
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));

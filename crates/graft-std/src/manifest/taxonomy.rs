@@ -32,7 +32,15 @@ pub(super) const LABELS: &[(&str, &str)] = &[
 const KEYWORDS: &[(&str, &[&str])] = &[
     (
         "Asset",
-        &["character", "element", "reference image", "image asset", "library", "@name", "voice"],
+        &[
+            "character",
+            "element",
+            "reference image",
+            "image asset",
+            "library",
+            "@name",
+            "voice",
+        ],
     ),
     ("Int", &["PrimitiveInt", "integer", "number"]),
     ("Float", &["PrimitiveFloat", "decimal", "number"]),

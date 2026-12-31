@@ -60,7 +60,8 @@ message, without another question. Deleting an asset and removing or replacing i
 
 The local model may read all of your library, because nothing leaves this PC. When you switch to a program in the middle of a chat, what its
 tools said of assets is left out of the conversation that goes along; what was said in the answers is part of it. A result of a run is
-part of the workflow: the program sees its pictures as it always did. What the program does with something it was allowed to see is between you and its vendor.
+part of the workflow: the program sees its pictures as it always did. Only a result that is the asset itself, with no model between (an Asset
+node wired to a preview), needs the same yes as looking at the asset. What the program does with something it was allowed to see is between you and its vendor.
 
 ## What Graft never does
 

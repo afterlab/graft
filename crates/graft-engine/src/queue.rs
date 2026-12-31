@@ -1,7 +1,8 @@
 //! The job queue: `Queued → Compiling → Running → Succeeded | Failed | Cancelled`. A job is compiled
 //! when it reaches the head (latest seed state and model index) and commits its seeds then. Jobs with
 //! worker nodes run one at a time, in queue order; jobs of only Rust nodes, or whose outputs are all
-//! cached, run at once alongside, also while a worker job waits for its turn (`turns`).
+//! cached, run at once alongside, also while a worker job waits for its turn. The runs of a batch start one after the
+//! other (`turns`). A paused queue (`Inner::pause`) starts no job; the one that runs goes on.
 
 use crate::{
     CacheMode,
@@ -10,12 +11,12 @@ use crate::{
     manifest::*,
     outputs,
     runtime::{Inner, Queued},
-    turns::Slot,
+    turns::{Ask, Lane, Slot},
 };
 use graft_compile::{Body, ExecTarget, Plan, PlanNode};
 use graft_types::{ConstValue, ModelRef};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex},
     time::Instant,
 };
@@ -88,6 +89,13 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
         let resumed = inner.storage.resumed.notified();
         tokio::pin!(resumed);
         resumed.as_mut().enable();
+        if inner.paused_by().is_some() {
+            tokio::select! {
+                () = wake => {}
+                () = resumed => {}
+            }
+            continue;
+        }
         let outputs = next_outputs(&inner);
         if outputs.is_none() && inner.storage.paused().is_none() {
             wake.await;
@@ -162,9 +170,17 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
         }
         // The job takes its place here, so the dispatcher goes on to the jobs behind it: a Rust-only job
         // behind a waiting worker job starts at once.
-        let turn = needs_worker(&inner, &plan, spec.cache).then(|| {
-            set_status(&inner, &state, JobStatus::Queued);
-            inner.turns.join(state.id.clone(), state.priority, seq)
+        set_status(&inner, &state, JobStatus::Queued);
+        let turn = inner.turns.join(Ask {
+            job: state.id.clone(),
+            priority: state.priority,
+            seq,
+            lane: Lane {
+                batch: spec.batch.map(|b| b.first),
+                doc: spec.doc.clone(),
+            },
+            worker: needs_worker(&inner, &plan, spec.cache),
+            begun: false,
         });
         let bits = Bits {
             cache: spec.cache,
@@ -176,24 +192,21 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
     }
 }
 
-/// Waits for its turn when the job needs the worker slot (cancel ends the job unstarted), then runs the job.
+/// Waits for the job's turn (cancel ends the job unstarted), then runs it.
 pub(crate) async fn start_job(
     inner: Arc<Inner>,
     state: Arc<JobState>,
     plan: Plan,
     bits: Bits,
     seq: u64,
-    turn: Option<oneshot::Receiver<Slot>>,
+    turn: oneshot::Receiver<Slot>,
 ) {
-    let slot = match turn {
-        None => None,
-        Some(turn) => tokio::select! {
-            slot = turn => slot.ok(),
-            () = state.cancel.wait() => {
-                inner.turns.leave(&state.id);
-                None
-            }
-        },
+    let slot = tokio::select! {
+        slot = turn => slot.ok(),
+        () = state.cancel.wait() => {
+            inner.turns.leave(&BTreeSet::from([&state.id]));
+            None
+        }
     };
     if state.cancel.is_set() {
         finish_unstarted(&inner, &state, JobStatus::Cancelled, None);

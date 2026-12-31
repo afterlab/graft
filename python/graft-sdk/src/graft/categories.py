@@ -117,6 +117,7 @@ CATEGORIES: dict[str, str] = {
     "text/select": "Select and Random",
     "text/transform": "Transform",
     "utils": "Utilities",
+    "utils/assets": "Assets",
     "utils/flow": "Flow",
     "utils/lists": "Lists",
     "utils/logic": "Logic",
