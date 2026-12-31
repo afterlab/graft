@@ -597,6 +597,10 @@ pub mod dock {
     pub const SIDEBAR_MIN: f32 = 220.0;
     /// The sidebars leave the workspace (workflow tabs and canvas) at least this much width.
     pub const WORKSPACE_MIN: f32 = 360.0;
+    /// And at least this share of the window's width; the bottom panel leaves it the same share of the height.
+    pub const WORKSPACE_SHARE: f32 = 0.4;
+    /// The search field in a panel's row of filters; with less room the filters go to a line of their own.
+    pub const SEARCH_MIN: f32 = 160.0;
     /// The width of the strip over a divider that takes the pointer.
     pub const DIVIDER_HIT: f32 = 7.0;
     /// A divider's width while the pointer is over it or drags it.
@@ -704,6 +708,19 @@ pub mod library {
     pub const MARK_INK: f32 = 0.85;
     /// The column of sizes in a table of files.
     pub const SIZE_COLUMN: f32 = 72.0;
+    /// Installed: a line of the table and its columns, and the bar of what is chosen.
+    pub const TABLE_ROW: f32 = 52.0;
+    /// A model in the side panel.
+    pub const SIDE_ITEM: f32 = 44.0;
+    pub const COL_MAKES: f32 = 130.0;
+    pub const COL_SIZE: f32 = 72.0;
+    pub const COL_USED: f32 = 96.0;
+    pub const COL_BY: f32 = 96.0;
+    pub const COL_FOLDER: f32 = 120.0;
+    pub const COL_PRESS: f32 = 96.0;
+    pub const CHOSEN_BAR: f32 = 48.0;
+    /// The field with the icon of its kind on the page of a file without a picture.
+    pub const FILE_COVER: f32 = 160.0;
 }
 
 /// The Assets tab: its cards, the page of an asset and the dialog. The list at the left and the margins are the library's.

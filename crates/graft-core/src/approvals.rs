@@ -86,6 +86,12 @@ pub enum ApprovalKind {
         from: String,
         to: String,
     },
+    /// An agent moves model files to the system's trash (`trash_models`). Always a question, unless the person lets
+    /// agents do everything.
+    TrashModels {
+        title: String,
+        bytes: u64,
+    },
     /// An agent deletes an asset of the user's library, or removes or replaces files of one (`edit_asset`). The request's
     /// `details` have what a card draws: `asset` (its id), `files` (label, kind, sha256) and `used_by` (titles).
     AssetChange {
@@ -156,6 +162,7 @@ pub enum ApprovalKindTag {
     AgentTool,
     AgentAccount,
     RenameFile,
+    TrashModels,
     AssetChange,
     AssetRead,
 }
@@ -176,6 +183,7 @@ impl ApprovalKindTag {
             Self::AgentTool => "agent_tool",
             Self::AgentAccount => "agent_account",
             Self::RenameFile => "rename_file",
+            Self::TrashModels => "trash_models",
             Self::AssetChange => "asset_change",
             Self::AssetRead => "asset_read",
         }
@@ -197,6 +205,7 @@ impl FromStr for ApprovalKindTag {
             "sync_environment" => Self::SyncEnvironment,
             "side_effect" => Self::SideEffect,
             "rename_file" => Self::RenameFile,
+            "trash_models" => Self::TrashModels,
             _ => return Err(format!("unknown approval kind {s:?}")),
         })
     }
@@ -212,6 +221,7 @@ impl ApprovalKind {
             Self::AgentTool { .. } => ApprovalKindTag::AgentTool,
             Self::AgentAccount { .. } => ApprovalKindTag::AgentAccount,
             Self::RenameFile { .. } => ApprovalKindTag::RenameFile,
+            Self::TrashModels { .. } => ApprovalKindTag::TrashModels,
             Self::AssetChange { .. } => ApprovalKindTag::AssetChange,
             Self::AssetRead { .. } => ApprovalKindTag::AssetRead,
         }
@@ -220,7 +230,9 @@ impl ApprovalKind {
     /// Whether a yes is kept for next time, when the user was shown "remember" and answered `asked`.
     pub(crate) fn keeps(&self, asked: bool) -> bool {
         match self.tag() {
-            ApprovalKindTag::AgentTool | ApprovalKindTag::AssetRead => false,
+            ApprovalKindTag::AgentTool
+            | ApprovalKindTag::TrashModels
+            | ApprovalKindTag::AssetRead => false,
             ApprovalKindTag::AgentAccount => true,
             _ => asked,
         }
@@ -237,6 +249,7 @@ impl ApprovalKind {
             Self::AgentTool { agent, detail, .. } => format!("{agent}:{detail}"),
             Self::AgentAccount { agent, .. } => agent.clone(),
             Self::RenameFile { from, to } => format!("{from}:{to}"),
+            Self::TrashModels { title, .. } => title.clone(),
             Self::AssetChange {
                 action,
                 asset,

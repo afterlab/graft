@@ -250,6 +250,15 @@ impl EngineApi for SwitchEngine {
     async fn list_model_cards(&self) -> Result<Vec<graft_core::ModelCardInfo>> {
         self.engine().list_model_cards().await
     }
+    async fn installed_models(&self) -> Result<graft_core::InstalledModels> {
+        self.engine().installed_models().await
+    }
+    async fn trash_models(&self, req: graft_core::TrashModels) -> Result<graft_core::TrashReport> {
+        self.engine().trash_models(req).await
+    }
+    async fn restore_models(&self, id: String) -> Result<graft_core::TrashedModels> {
+        self.engine().restore_models(id).await
+    }
     async fn download_models(
         &self,
         req: graft_core::ModelDownloadRequest,

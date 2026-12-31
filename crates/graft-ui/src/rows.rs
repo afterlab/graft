@@ -140,7 +140,7 @@ pub fn fold_heading(
         .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
         .child(icon(caret, tk::Size::Icon, tk::ColorRole::Muted))
         .child(name(title))
-        .child(note(count.to_string()))
+        .children((count > 0).then(|| note(count.to_string())))
 }
 
 /// A panel's search field, under its header.
@@ -150,14 +150,34 @@ pub fn search(state: &Entity<InputState>) -> Div {
         .w_full()
         .px(inset())
         .py(theme::px_space(tk::Space::S))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(Input::new(state).small().prefix(icon(
-                    Icon::Search,
-                    tk::Size::IconSmall,
-                    tk::ColorRole::Faint,
-                ))),
-        )
+        .child(search_field(state).min_w_0())
+}
+
+/// A search field with filters beside it. With too little room they go to a line of their own, and the field stays.
+pub fn search_with(
+    state: &Entity<InputState>,
+    filters: impl IntoIterator<Item = AnyElement>,
+) -> Div {
+    div()
+        .flex_none()
+        .w_full()
+        .px(inset())
+        .py(theme::px_space(tk::Space::S))
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(theme::px_space(tk::Space::S))
+        .child(search_field(state).min_w(theme::scaled(tk::dock::SEARCH_MIN)))
+        .children(filters)
+}
+
+fn search_field(state: &Entity<InputState>) -> Div {
+    div()
+        .flex_1()
+        .debug_selector(|| "panel-search".into())
+        .child(Input::new(state).small().prefix(icon(
+            Icon::Search,
+            tk::Size::IconSmall,
+            tk::ColorRole::Faint,
+        )))
 }

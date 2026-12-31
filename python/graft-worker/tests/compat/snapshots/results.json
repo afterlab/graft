@@ -62,6 +62,10 @@
             "from": {"type": "string", "required": true},
             "to": {"type": "string", "required": true}
           },
+          "trash_models": {
+            "title": {"type": "string", "required": true},
+            "bytes": {"type": "integer", "required": true, "min": 0}
+          },
           "asset_change": {
             "action": {"type": "AssetAction", "required": true},
             "name": {"type": "string", "required": true},
@@ -1634,6 +1638,7 @@
       "get_graph": "GraphAnswer",
       "get_outputs": "Outputs",
       "install_plugin": "Installed",
+      "installed_models": "InstalledAnswer",
       "job_status": "JobAnswer",
       "list_assets": "string",
       "list_declared_models": "list<DeclaredModelRow>",
@@ -1700,6 +1705,10 @@
           "rename_file": {
             "from": {"type": "string", "required": true},
             "to": {"type": "string", "required": true}
+          },
+          "trash_models": {
+            "title": {"type": "string", "required": true},
+            "bytes": {"type": "integer", "required": true, "min": 0}
           },
           "asset_change": {
             "action": {"type": "AssetAction", "required": true},
@@ -2383,6 +2392,13 @@
           "platforms": {"type": "list<Platform>", "required": true, "default": []}
         }
       },
+      "InTrash": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "size": {"type": "integer", "required": true, "min": 0}
+        }
+      },
       "Input": {
         "variants": {
           "from": {
@@ -2413,6 +2429,31 @@
           "resolved": {"type": "ResolvedPlugin", "required": true},
           "installed": {"type": "PluginInfo | null", "required": true},
           "report": {"type": "ReloadReport", "required": true}
+        }
+      },
+      "InstalledAnswer": {
+        "fields": {
+          "files": {"type": "list<InstalledRow>", "required": true},
+          "copies": {"type": "list<list<string>>", "required": true},
+          "not_compared": {"type": "integer", "required": true, "min": 0},
+          "size": {"type": "integer", "required": true, "min": 0},
+          "free": {"type": "integer | null", "required": true, "min": 0},
+          "recorded_days": {"type": "integer", "required": true, "min": 0},
+          "in_trash": {"type": "list<InTrash>", "required": true},
+          "report": {"type": "TrashReport | null"}
+        }
+      },
+      "InstalledRow": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "kind": {"type": "string", "required": true},
+          "size": {"type": "integer", "required": true, "min": 0},
+          "cards": {"type": "list<string>"},
+          "unused_days": {"type": "integer | null", "required": true, "min": 0},
+          "used_by": {"type": "list<string>"},
+          "in_use": {"type": "boolean", "required": true},
+          "kept": {"type": "string | null"}
         }
       },
       "Interface": {
@@ -3325,6 +3366,12 @@
       },
       "Severity": {"values": ["info", "warning", "error"]},
       "SourceKind": {"values": ["git", "path", "link"]},
+      "Stayed": {
+        "fields": {
+          "path": {"type": "string", "required": true},
+          "why": {"type": "string", "required": true}
+        }
+      },
       "Subgraph": {
         "fields": {
           "title": {"type": "string", "required": true},
@@ -3382,6 +3429,21 @@
           "ops": {"type": "list<EditOp>", "required": true},
           "label": {"type": "string | null", "required": true},
           "coalesce": {"type": "CoalesceKey | null", "required": true}
+        }
+      },
+      "TrashReport": {
+        "fields": {
+          "moved": {"type": "TrashedModels | null"},
+          "stayed": {"type": "list<Stayed>"}
+        }
+      },
+      "TrashedModels": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "at_ms": {"type": "integer", "required": true, "min": 0},
+          "files": {"type": "list<list<string>>", "required": true}
         }
       },
       "TypeParam": {

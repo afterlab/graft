@@ -61,6 +61,54 @@ impl Place {
     }
 }
 
+/// Where the tab was, for the next session: how it is sorted, the list, and the asset whose page is open over it. A search
+/// is gone with its session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kept {
+    pub sort: AssetSort,
+    pub list: Place,
+    pub page: Option<(AssetId, Option<u32>)>,
+}
+
+impl Kept {
+    /// "name as_1@2 tag:rain film": the sorting, the page or "-", the list.
+    pub fn saved(&self) -> String {
+        let sort = match self.sort {
+            AssetSort::Used => "used",
+            AssetSort::Name => "name",
+            AssetSort::Made => "made",
+        };
+        let page = match &self.page {
+            Some((id, Some(version))) => format!("{id}@{version}"),
+            Some((id, None)) => id.to_string(),
+            None => "-".to_owned(),
+        };
+        format!("{sort} {page} {}", self.list.id().unwrap_or("all".into()))
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut parts = text.splitn(3, ' ');
+        let sort = match parts.next()? {
+            "used" => AssetSort::Used,
+            "name" => AssetSort::Name,
+            "made" => AssetSort::Made,
+            _ => return None,
+        };
+        let (id, version) = match parts.next()? {
+            page if page.contains('@') => {
+                let (id, version) = page.split_once('@')?;
+                (id, Some(version.parse().ok()?))
+            }
+            page => (page, None),
+        };
+        Some(Self {
+            sort,
+            page: AssetId::is_valid(id).then(|| (AssetId::new(id), version)),
+            list: Place::of(parts.next()?).unwrap_or(Place::All),
+        })
+    }
+}
+
 /// How the grid is sorted, in the order of its list.
 pub const SORTS: [(AssetSort, &str); 3] = [
     (AssetSort::Used, "Last used"),
@@ -173,6 +221,35 @@ mod tests {
             ("tin", Some("voices"), false)
         );
         assert!(Place::Deleted.query("", AssetSort::Used).deleted);
+    }
+
+    #[test]
+    fn where_the_tab_was_reads_back_as_itself() {
+        let id = AssetId::new(format!("as_{}", "0f".repeat(16)));
+        let pages = [None, Some((id.clone(), None)), Some((id, Some(3)))];
+        let lists = [
+            Place::All,
+            Place::Deleted,
+            Place::Kind(AssetKind::Sound),
+            Place::Tag("rain @ film".into()),
+        ];
+        for (sort, _) in SORTS {
+            for page in &pages {
+                for list in &lists {
+                    let kept = Kept {
+                        sort,
+                        list: list.clone(),
+                        page: page.clone(),
+                    };
+                    assert_eq!(Kept::parse(&kept.saved()), Some(kept));
+                }
+            }
+        }
+        for other in ["", "used", "color - all", "used as_1"] {
+            assert_eq!(Kept::parse(other), None, "{other}");
+        }
+        let newer = Kept::parse("name ../x a_newer_type").unwrap();
+        assert_eq!((newer.page, newer.list), (None, Place::All));
     }
 
     #[test]

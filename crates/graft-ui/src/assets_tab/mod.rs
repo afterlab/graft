@@ -40,6 +40,7 @@ use crate::canvas::CanvasView;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
 
+pub(crate) use shelf::Kept;
 pub use shelf::Place;
 pub use tab::AssetsView;
 

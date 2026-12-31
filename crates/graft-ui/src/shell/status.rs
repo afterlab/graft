@@ -7,19 +7,6 @@ use crate::queue::{span, tally_text};
 use gpui_kit::component::tooltip::Tooltip;
 use graft_engine::{PauseReason, QueuePause};
 
-fn panel_icon(kind: PanelKind) -> Icon {
-    match kind {
-        PanelKind::Workflows => Icon::Tree,
-        PanelKind::Templates => Icon::Star,
-        PanelKind::Queue => Icon::Stack,
-        PanelKind::Log => Icon::Terminal,
-        PanelKind::Outputs => Icon::Image,
-        PanelKind::Models => Icon::Cube,
-        PanelKind::Assistant => Icon::Chat,
-        PanelKind::Graph => Icon::Grid,
-    }
-}
-
 /// What the status bar says of the engine.
 #[derive(Default, PartialEq)]
 pub(super) struct StatusSeen {
@@ -125,7 +112,14 @@ impl Shell {
             .aria_label("Assets")
             .aria_toggled(if shown { Toggled::True } else { Toggled::False })
             .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
-            .on_click(cx.listener(|this, _, window, cx| this.show_assets(None, window, cx)))
+            // A second press leads back to the workflow, as it closes the panel of a button beside it.
+            .on_click(cx.listener(move |this, _, window, cx| match shown {
+                true => {
+                    this.pages.leave();
+                    this.show_panel(PanelKind::Graph, window, cx)
+                }
+                false => this.show_assets(None, window, cx),
+            }))
     }
 
     /// A panel's button: bright on a neutral fill while its region shows it, muted otherwise.
@@ -141,7 +135,7 @@ impl Shell {
     ) -> Stateful<Div> {
         let shown = self.panel_shown(kind, cx);
         let hint = frame::hint(label, kind.show_action().as_ref());
-        chrome::panel_button(("panel-button", kind as usize), panel_icon(kind), shown)
+        chrome::panel_button(("panel-button", kind as usize), kind.icon(), shown)
             .debug_selector(move || format!("panel-button {}", kind.name()))
             .aria_label(label.to_owned())
             .aria_toggled(if shown { Toggled::True } else { Toggled::False })

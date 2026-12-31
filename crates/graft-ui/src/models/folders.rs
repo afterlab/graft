@@ -167,42 +167,6 @@ fn expand(value: &str, base: &Path) -> PathBuf {
     }
 }
 
-/// Writes the model folder list to the user config file (`[models] roots`), keeping the rest of it.
-pub fn save_config(folders: &[ModelRoot]) -> Result<(), String> {
-    let file = graft_core::config::Layers::discover(&std::env::current_dir().unwrap_or_default())
-        .user_file
-        .ok_or("This system names no config folder, so the change lasts until Graft quits.")?;
-    let mut doc: toml_edit::DocumentMut = match std::fs::read_to_string(&file) {
-        Ok(text) => text
-            .parse()
-            .map_err(|e| format!("{}: {e}", file.display()))?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => toml_edit::DocumentMut::new(),
-        Err(e) => return Err(format!("{}: {e}", file.display())),
-    };
-    let roots = toml::Value::Array(
-        folders
-            .iter()
-            .filter_map(|r| toml::Value::try_from(r).ok())
-            .collect(),
-    );
-    let item = roots
-        .to_string()
-        .parse::<toml_edit::Value>()
-        .map(toml_edit::Item::Value)
-        .map_err(|e| e.to_string())?;
-    if !doc
-        .get("models")
-        .is_some_and(toml_edit::Item::is_table_like)
-    {
-        doc["models"] = toml_edit::table();
-    }
-    if let Some(t) = doc["models"].as_table_like_mut() {
-        t.insert("roots", item);
-    }
-    graft_types::fs_util::write_atomic(&file, doc.to_string().as_bytes())
-        .map_err(|e| format!("{}: {e}", file.display()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

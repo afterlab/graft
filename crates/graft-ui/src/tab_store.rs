@@ -32,6 +32,17 @@ pub struct UnfiledTab {
     pub pinned: bool,
 }
 
+/// A page in the tab row (the Model library), where it was.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedPage {
+    pub page: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub place: String,
+    /// It was on screen.
+    #[serde(default)]
+    pub shown: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedTabs {
     pub version: u32,
@@ -43,6 +54,8 @@ pub struct SavedTabs {
     /// In the order of the tab row.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unfiled: Vec<UnfiledTab>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<SavedPage>,
 }
 
 impl Default for SavedTabs {
@@ -52,6 +65,7 @@ impl Default for SavedTabs {
             tabs: Vec::new(),
             recent: Vec::new(),
             unfiled: Vec::new(),
+            pages: Vec::new(),
         }
     }
 }

@@ -2,7 +2,7 @@
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use graft_core::{Preparation, PrepareState};
+use graft_core::PrepareState;
 use graft_tokens as tk;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -21,31 +21,17 @@ use crate::widgets::{ButtonKind, button, with_icon};
 const FIRST: [&str; 3] = ["z-image-turbo", "wan-2-2-5b", "kokoro"];
 
 impl LibraryView {
-    /// A download under the name of its model, and what opens after it.
-    fn known(&self, p: &Preparation) -> (Preparation, Option<String>, Option<SharedString>) {
-        let entry = p.card.as_deref().and_then(|key| self.catalog.get(key));
-        let mut shown = p.clone();
-        let mut then = None;
-        if let Some(e) = entry
-            && !p.is_download()
-        {
-            shown.title = e.info.title.clone();
-            then = Some(format!("Then opens “{}”", p.title).into());
-        }
-        (shown, entry.map(|e| e.info.maker.clone()), then)
-    }
-
     pub(super) fn downloads(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Div {
         let all = self.bridge.read(cx).downloads().to_vec();
         let (open, over) = sorted(&all);
         let nothing = open.is_empty() && over.is_empty();
         let cards = open.into_iter().map(|p| {
-            let (p, maker, then) = self.known(p);
+            let (p, maker, then) = self.catalog.known(p);
             controls::download_card(&p, maker.as_deref(), then)
         });
         let cards: Vec<_> = cards.collect();
         let rows = over.iter().map(|p| {
-            let (shown, maker, _) = self.known(p);
+            let (shown, maker, _) = self.catalog.known(p);
             let id = p.id.clone();
             let opens = p.state == PrepareState::Done && !p.is_download();
             let open: Option<Open> = opens.then(|| -> Open {

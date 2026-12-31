@@ -90,6 +90,19 @@ fn word(w: &str) -> String {
     term(w).map_or_else(|| capitalise(w), str::to_owned)
 }
 
+/// The same inside a sentence: "text encoder", "LoRA".
+pub fn sentence(id: &str) -> String {
+    let small = |w: &str| match term(w) {
+        Some(shown) => shown.to_owned(),
+        None => w.to_lowercase(),
+    };
+    words(id)
+        .split(' ')
+        .map(small)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// A name made of words: `_`, spaces and `.` separate (`image.2` is "Image 2"); a hyphenated name that is a
 /// known term (`ip-adapter`) stays one word, any other hyphen separates words too.
 pub fn words(id: &str) -> String {

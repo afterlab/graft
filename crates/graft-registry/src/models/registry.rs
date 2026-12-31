@@ -6,7 +6,10 @@ use super::{
     detect::{DETECT_VERSION, detect_unreadable, detect_with},
     detect_folder::detect_folder,
     detect_plugin::{PluginModelRule, rules_fingerprint},
-    hash::{HashJob, HashProgress, HashReport, hash_file, hash_folder},
+    hash::{
+        Background, Go, HashJob, HashProgress, HashReport, HashState, hash_file_while,
+        hash_folder_while,
+    },
     header::{read_gguf_header, read_safetensors_header},
     hint::folder_hint,
     index,
@@ -16,12 +19,12 @@ use crate::{FolderWatcher, RegistryError};
 use graft_graph::{DeclaredModelRef, Loader, ModelStatus, ModelTypes, Node};
 use graft_types::{ArchId, ModelRef, PortName, Sha256};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     io,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, RwLock,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -40,7 +43,7 @@ pub(super) struct Inner {
     save_lock: Mutex<()>,
     /// Set by [`ModelRegistry::close`]: the index is not written any more.
     closed: AtomicBool,
-    hashing: AtomicBool,
+    hashing: Background,
 }
 
 #[derive(Default)]
@@ -101,7 +104,7 @@ impl ModelRegistry {
                 state: RwLock::new(state),
                 save_lock: Mutex::new(()),
                 closed: AtomicBool::new(false),
-                hashing: AtomicBool::new(false),
+                hashing: Background::default(),
             }),
         })
     }
@@ -264,9 +267,9 @@ impl ModelRegistry {
 
     /// The hash of an indexed entry: a file's SHA-256, or a folder's content hash (its files' hashes the
     /// index already holds are reused).
-    fn hash_entry(&self, entry: &ModelEntry, cancel: Option<&AtomicBool>) -> io::Result<Sha256> {
+    fn hash_entry(&self, entry: &ModelEntry, go: Go) -> io::Result<Sha256> {
         if !entry.is_folder() {
-            return hash_file(&entry.path, cancel);
+            return hash_file_while(&entry.path, go);
         }
         let files = walk::folder_files(&entry.path)
             .ok_or_else(|| io::Error::other("the model folder holds too many files"))?;
@@ -277,7 +280,7 @@ impl ModelRegistry {
                 .filter(|e| e.size == size && e.mtime_ns == mtime)
                 .and_then(|e| e.sha256.clone())
         };
-        hash_folder(&entry.path, &files, &known, cancel)
+        hash_folder_while(&entry.path, &files, &known, go)
     }
 
     /// Every indexed file matching the query, by name.
@@ -371,7 +374,7 @@ impl ModelRegistry {
         {
             return Ok(h.clone());
         }
-        let hash = self.hash_entry(&entry, None)?;
+        let hash = self.hash_entry(&entry, &|_| true)?;
         if !self.store_hash(&entry, hash.clone()) {
             return Err(io::Error::other(
                 "the file changed since the last scan; rescan first",
@@ -400,6 +403,44 @@ impl ModelRegistry {
         }
     }
 
+    /// The models without a hash, but not a folder nothing recognised.
+    fn unhashed(&self) -> Vec<ModelEntry> {
+        let s = self.inner.state.read().expect("registry state");
+        let open = |e: &&ModelEntry| {
+            e.sha256.is_none() && !(e.is_folder() && e.detected.unsupported.is_some())
+        };
+        s.entries.values().filter(open).cloned().collect()
+    }
+
+    /// How far the background hashing is.
+    pub fn hash_state(&self) -> HashState {
+        let (left, now) = (self.unhashed(), &self.inner.hashing);
+        let bytes: u64 = left.iter().map(|e| e.size).sum();
+        HashState {
+            files_left: left.len(),
+            bytes_left: bytes.saturating_sub(now.read.load(Ordering::Relaxed)),
+            held: now.held.load(Ordering::Relaxed),
+            stopped: now.stopped.load(Ordering::Relaxed),
+        }
+    }
+
+    /// While runs go, the background hashing leaves the disk and the processor to them. What a run itself needs is
+    /// still hashed ([`Self::hash_now`]).
+    pub fn hold_hashing(&self, hold: bool) {
+        self.inner.hashing.held.store(hold, Ordering::Relaxed);
+    }
+
+    /// Ends the background hashing until [`Self::go_on_hashing`]; what is known stays.
+    pub fn stop_hashing(&self) {
+        self.inner.hashing.stopped.store(true, Ordering::Relaxed);
+    }
+
+    /// Starts it again after [`Self::stop_hashing`].
+    pub fn go_on_hashing(&self) {
+        self.inner.hashing.stopped.store(false, Ordering::Relaxed);
+        drop(self.start_hashing(2, |_| {}));
+    }
+
     /// Hashes every file that has no hash yet on `threads` threads, smallest first, persisting the
     /// index after each file. Returns an empty report when another run is already active.
     pub fn hash_pending(
@@ -408,20 +449,46 @@ impl ModelRegistry {
         cancel: &AtomicBool,
         progress: &(dyn Fn(HashProgress) + Sync),
     ) -> HashReport {
-        if self.inner.hashing.swap(true, Ordering::AcqRel) {
+        let go = || !cancel.load(Ordering::Relaxed);
+        self.hash_while(threads, &go, progress)
+    }
+
+    fn hash_while(
+        &self,
+        threads: usize,
+        go: &(dyn Fn() -> bool + Sync),
+        progress: &(dyn Fn(HashProgress) + Sync),
+    ) -> HashReport {
+        let now = &self.inner.hashing;
+        if now.running.swap(true, Ordering::AcqRel) {
             return HashReport::default();
         }
-        let _guard = Guard(&self.inner.hashing);
-        let mut todo: Vec<ModelEntry> = self
-            .inner
-            .state
-            .read()
-            .expect("registry state")
-            .entries
-            .values()
-            .filter(|e| e.sha256.is_none())
-            .cloned()
-            .collect();
+        let _guard = Guard(&now.running);
+        let (mut all, mut tried) = (HashReport::default(), HashSet::new());
+        // Files that came while it worked, or while it was held for hours, are done too.
+        loop {
+            let mut todo = self.unhashed();
+            todo.retain(|e| tried.insert((e.path.clone(), e.size, e.mtime_ns)));
+            if todo.is_empty() || all.cancelled {
+                return all;
+            }
+            let one = self.hash_these(todo, threads, go, progress);
+            all.hashed += one.hashed;
+            all.bytes += one.bytes;
+            all.failed += one.failed;
+            all.elapsed += one.elapsed;
+            all.cancelled = one.cancelled;
+        }
+    }
+
+    fn hash_these(
+        &self,
+        mut todo: Vec<ModelEntry>,
+        threads: usize,
+        go: &(dyn Fn() -> bool + Sync),
+        progress: &(dyn Fn(HashProgress) + Sync),
+    ) -> HashReport {
+        let reading = &self.inner.hashing.read;
         todo.sort_by_key(|e| e.size);
         let started = Instant::now();
         let (next, done, bytes, failed) = (
@@ -435,7 +502,15 @@ impl ModelRegistry {
             for _ in 0..threads.clamp(1, 16) {
                 scope.spawn(|| {
                     while let Some(entry) = todo.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        let hash = match self.hash_entry(entry, Some(cancel)) {
+                        let own = AtomicU64::new(0);
+                        let piece = |read: u64| {
+                            own.fetch_add(read, Ordering::Relaxed);
+                            reading.fetch_add(read, Ordering::Relaxed);
+                            go()
+                        };
+                        let hash = self.hash_entry(entry, &piece);
+                        reading.fetch_sub(own.into_inner(), Ordering::Relaxed);
+                        let hash = match hash {
                             Ok(h) => h,
                             Err(e) if e.kind() == io::ErrorKind::Interrupted => return,
                             Err(_) => {
@@ -466,12 +541,13 @@ impl ModelRegistry {
             hashed: done.load(Ordering::Relaxed),
             bytes: bytes.load(Ordering::Relaxed) as u64,
             failed: failed.load(Ordering::Relaxed),
-            cancelled: cancel.load(Ordering::Relaxed),
+            cancelled: !go(),
             elapsed: started.elapsed(),
         }
     }
 
-    /// [`Self::hash_pending`] on a background thread.
+    /// [`Self::hash_pending`] on a background thread, held while runs go ([`Self::hold_hashing`]) and not at all once
+    /// the person stopped it.
     pub fn start_hashing(
         &self,
         threads: usize,
@@ -481,7 +557,13 @@ impl ModelRegistry {
         let (reg, flag) = (self.clone(), cancel.clone());
         let handle = std::thread::Builder::new()
             .name("graft-model-hash".into())
-            .spawn(move || reg.hash_pending(threads, &flag, &on_progress))
+            .spawn(move || {
+                let go = || reg.inner.hashing.go(&flag);
+                match go() {
+                    true => reg.hash_while(threads, &go, &on_progress),
+                    false => HashReport::default(),
+                }
+            })
             .expect("spawn hashing thread");
         HashJob { cancel, handle }
     }

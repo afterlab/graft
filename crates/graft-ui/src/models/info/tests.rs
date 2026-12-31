@@ -3,7 +3,7 @@
 use core::prelude::v1::test;
 use std::path::{Path, PathBuf};
 
-use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, WeakEntity};
+use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 use graft_registry::sidecar;
 use graft_tokens::timing;
 use serde_json::json;
@@ -31,7 +31,7 @@ fn pane<'a>(
     cx.update(gpui_kit::init);
     let mut made = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let pane = cx.new(|cx| InfoPane::new(WeakEntity::new_invalid(), cx));
+        let pane = cx.new(|cx| InfoPane::new(None, cx));
         made = Some(pane.clone());
         gpui_kit::component::Root::new(pane, window, cx)
     });

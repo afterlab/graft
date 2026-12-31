@@ -1,8 +1,8 @@
 //! Model downloads in the app. There is one list, the engine's ([`EngineBridge::downloads`]: a workflow's files, a single
-//! model, a link, the Assistant's models, an agent's), and one way onto it ([`ask`]). Its rows in the Models panel are
-//! the shared controls of the library ([`super::controls`]).
+//! model, a link, the Assistant's models, an agent's), and one way onto it ([`ask`]). It is drawn with the shared controls
+//! of the library ([`super::controls`]).
 //!
-//! Two more parts of that panel are here: Install by link ([`get`]), by Hugging Face repo, Civitai version or link; and
+//! Two more parts are here: Install by link ([`get`]), by Hugging Face repo, Civitai version or link; and
 //! the models the workflow on screen needs that are not installed ([`needs`]), with the sources the workflow recorded.
 //! Before a save, [`stamp_models`] records each model's hash, size and download sources in the workflow
 //! (`graft_core::sources::origins`).
@@ -13,14 +13,11 @@ mod needs;
 #[cfg(test)]
 mod tests;
 
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_core::{Preparation, PrepareFileState, PrepareState};
-use graft_tokens as tk;
 
-use super::controls::{self, Live};
+use super::controls::Live;
 use crate::bridge::EngineBridge;
-use crate::theme;
 
 pub(crate) use ask::say;
 #[cfg(feature = "dev")]
@@ -80,28 +77,6 @@ pub(crate) fn sorted(all: &[Preparation]) -> (Vec<&Preparation>, Vec<&Preparatio
     // What runs is on top; the last one that ended too.
     open.sort_by_key(|p| p.state != PrepareState::Downloading);
     (open, over.into_iter().rev().collect())
-}
-
-/// The downloads in the panel: the open ones as cards, the finished ones under them with Clear list.
-pub(super) fn rows(bridge: &Entity<EngineBridge>, cx: &App) -> Div {
-    let (open, over) = sorted(bridge.read(cx).downloads());
-    div()
-        .w_full()
-        .flex()
-        .flex_col()
-        .gap(theme::px_space(tk::Space::S))
-        .children(open.into_iter().map(|p| controls::download_row(p, None)))
-        .when(!over.is_empty(), |d| {
-            d.child(controls::finished_heading()).child(controls::table(
-                over.into_iter()
-                    .map(|p| controls::finished_row(p, None, None)),
-            ))
-        })
-}
-
-pub(super) fn count(bridge: &Entity<EngineBridge>, cx: &App) -> usize {
-    let all = bridge.read(cx).downloads().iter();
-    all.filter(|p| p.had_work()).count()
 }
 
 pub(crate) fn attach(bridge: &Entity<EngineBridge>, cx: &mut App) {

@@ -18,6 +18,7 @@ mod gitgc;
 mod gitplug;
 mod iface;
 mod install;
+mod installed;
 mod journal;
 #[cfg(windows)]
 mod junction;
@@ -39,6 +40,7 @@ pub use check::RunCheck;
 pub use docs::Renamer;
 pub use folders::FolderProblems;
 pub(crate) use install::{link_dir, remove_link};
+pub use installed::folder_kept;
 pub use journal::{HeldRun, RunPlace};
 pub use portable::{FileTarget, file_name};
 
@@ -93,6 +95,8 @@ pub struct LocalEngine {
     pub(crate) credentials: CredentialStore,
     /// The user's library of assets.
     pub(crate) assets: assets::AssetsPart,
+    /// When models were used, and which are in the trash.
+    pub(crate) shelf: installed::Shelf,
     /// Content hashes of input files, cached by (size, mtime).
     pub(crate) file_hashes: graft_compile::InputDir,
     /// Model files on their way, whoever asked for them.
@@ -224,6 +228,7 @@ impl LocalEngine {
             docs: Mutex::default(),
             credentials: CredentialStore::default(),
             assets,
+            shelf: installed::Shelf::new(&config.data_dir),
             transfers: Default::default(),
             preparing: Default::default(),
             file_hashes,
@@ -396,7 +401,24 @@ impl LocalEngine {
             self.journal.clone(),
         );
         self.handle.spawn(async move {
+            // While one of them goes, the content of new models is not read.
+            let mut going = BTreeSet::new();
             while let Some(event) = rx.recv().await {
+                match &event {
+                    RunEvent::JobStarted { job } => {
+                        going.insert(job.clone());
+                        if let Some(engine) = me.upgrade() {
+                            engine.models.hold_hashing(true);
+                            engine.run_uses(job);
+                        }
+                    }
+                    RunEvent::JobFinished { job, .. } if going.remove(job) && going.is_empty() => {
+                        if let Some(engine) = me.upgrade() {
+                            engine.models.hold_hashing(false);
+                        }
+                    }
+                    _ => {}
+                }
                 if let RunEvent::JobFinished {
                     job,
                     outputs,
@@ -432,10 +454,24 @@ impl LocalEngine {
     /// Memory pictures become `EngineEvent::Memory` (status bar, resident-model card).
     fn spawn_memory_forwarder(&self) {
         let (mut rx, hub) = (self.runtime.subscribe_memory(), self.hub.clone());
+        let me = self.me.clone();
         self.handle.spawn(async move {
+            let mut told: HashMap<String, std::time::Instant> = HashMap::new();
             loop {
                 match rx.recv().await {
-                    Ok(state) => hub.publish(EngineEvent::Memory { state }),
+                    Ok(state) => {
+                        // Once a minute is enough to say when a model was used.
+                        told.retain(|_, at| at.elapsed() < Duration::from_secs(60));
+                        let used = state.models.iter().filter(|m| m.in_use);
+                        let used = used.filter(|m| !told.contains_key(&m.label));
+                        let new: Vec<String> = used.map(|m| m.label.clone()).collect();
+                        if let Some(engine) = me.upgrade().filter(|_| !new.is_empty()) {
+                            let now = std::time::Instant::now();
+                            told.extend(new.iter().map(|name| (name.clone(), now)));
+                            tokio::task::spawn_blocking(move || engine.loaded_uses(&new));
+                        }
+                        hub.publish(EngineEvent::Memory { state })
+                    }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }

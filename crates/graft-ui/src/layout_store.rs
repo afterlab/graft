@@ -6,8 +6,8 @@
 
 use crate::arrangement::Arrangement;
 use crate::panels::PanelKind;
-use gpui_kit::Axis;
-use gpui_kit::component::dock::{DockAreaState, DockState, PanelInfo, PanelState};
+use gpui_kit::component::dock::{DockAreaState, DockPlacement, DockState, PanelInfo, PanelState};
+use gpui_kit::{Axis, Pixels};
 use graft_tokens::breakpoints::Breakpoint;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -133,6 +133,24 @@ impl LayoutStore {
     pub fn reset(&self) {
         let _ = std::fs::remove_file(&self.path);
     }
+}
+
+/// The layout with the sizes the user gave its regions, where the window shows them smaller.
+pub fn sized(
+    mut state: DockAreaState,
+    size: impl Fn(DockPlacement) -> Option<Pixels>,
+) -> DockAreaState {
+    for dock in [
+        &mut state.left_dock,
+        &mut state.right_dock,
+        &mut state.bottom_dock,
+    ] {
+        *dock = dock.take().map(|d| {
+            let size = size(d.placement()).unwrap_or(d.size());
+            DockState::new(d.panel().clone(), d.placement(), size, d.open())
+        });
+    }
+    state
 }
 
 /// A saved layout with the tabs the arrangement gives each region, in its order: sizes, what is open and the shown
