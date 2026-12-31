@@ -47,6 +47,8 @@ mod stop_tests;
 #[cfg(test)]
 mod tab_tests;
 mod tabs;
+#[cfg(test)]
+mod tour_tests;
 
 /// The questions the shell draws itself.
 #[derive(Default)]
@@ -174,7 +176,8 @@ impl Shell {
                 window,
                 |this, _, event: &StartEvent, window, cx| match event {
                     StartEvent::Open { graph, source } => {
-                        this.open_graph(graph.clone(), source.clone(), cx)
+                        this.open_graph(graph.clone(), source.clone(), cx);
+                        crate::help::first_workflow(cx);
                     }
                     StartEvent::OpenFile { path } => {
                         this.set_start(false, cx);
@@ -684,6 +687,50 @@ impl Shell {
         true
     }
 
+    /// The help page or the tour, which points at what this window has on screen now.
+    fn help_overlay(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<crate::dialog::Dialog> {
+        if !crate::help::is_open(cx) {
+            return crate::help::overlay(Default::default(), window, cx);
+        }
+        let places = |canvas: &crate::canvas::CanvasView| {
+            let run = canvas.run_widget_shown();
+            let run = run
+                .then(|| canvas.run_widget_rect(canvas.run_dock()))
+                .flatten();
+            (canvas.prompt_place(), run.map(|(rect, _)| rect))
+        };
+        let canvas = self.panels.graph().clone();
+        let (prompt, run) = places(canvas.read(cx));
+        // The canvas may move its view after this draw (a workflow that was just opened).
+        cx.on_next_frame(window, move |_, _, cx| {
+            if places(canvas.read(cx)) != (prompt, run) {
+                cx.notify();
+            }
+        });
+        let ground = crate::help::Ground {
+            covered: self.covered(cx) || crate::dialog::is_open(window, cx),
+            prompt,
+            run,
+        };
+        crate::help::overlay(ground, window, cx)
+    }
+
+    /// Help > Take the Tour. It points at a workflow: with none on screen an example opens first.
+    fn take_tour(&mut self, cx: &mut Context<Self>) {
+        self.set_start(false, cx);
+        if self.panels.graph().read(cx).is_empty() {
+            let first = self.start.read(cx).first_example(cx);
+            if let Some(graph) = first {
+                self.open_graph(Arc::new(graph), None, cx);
+            }
+        }
+        crate::help::begin(cx);
+    }
+
     /// A dialog or a screen covers the canvas.
     fn covered(&self, cx: &App) -> bool {
         self.start_open
@@ -1055,6 +1102,7 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &actions::ReloadPlugins, _, cx| this.reload_plugins(cx)),
             )
+            .on_action(cx.listener(|this, _: &crate::help::ShowTour, _, cx| this.take_tour(cx)))
             .on_action(
                 cx.listener(|this, _: &crate::diagnostics::CopySystemInfo, _, cx| {
                     this.tell(crate::diagnostics::copy(false, cx), cx)
@@ -1091,7 +1139,7 @@ impl Render for Shell {
                         crate::about::about_dialog(&held, close)
                     }),
             )
-            .children(crate::help::overlay(window, cx))
+            .children(self.help_overlay(window, cx))
             .child(self.setup.clone())
             .child(self.approvals.clone())
             .children(self.switcher_list(cx))

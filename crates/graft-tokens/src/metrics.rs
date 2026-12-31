@@ -623,6 +623,8 @@ pub mod dialog {
     pub const SMALL: f32 = 440.0;
     pub const MEDIUM: f32 = 560.0;
     pub const LARGE: f32 = 760.0;
+    /// The least height a dialog beside something on screen gets; with less room it stands in the middle.
+    pub const BESIDE_MIN: f32 = 180.0;
 }
 
 /// The Preferences window.

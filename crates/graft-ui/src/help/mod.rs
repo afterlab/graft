@@ -3,9 +3,7 @@
 //! ND (node help and publish) lives here too: a plugin's page `docs/nodes/<id>.md` opens in a dialog with F1 or
 //! Help > Node Help (and the node's context menu); `pack` writes a subgraph to the user's own node pack.
 //!
-//! The tour is a short dialog over the window: Add Node, Run, the outputs and the models.
-//! It shows once (a marker file under the data directory records that it was seen) and Help > Take
-//! the Tour opens it again.
+//! The tour (`tour`) points at the parts of the window one after the other.
 //!
 //! Mounts: `install` runs once at start-up (register actions and key handlers there) and
 //! `menu_items` adds rows to the menu named by the section (`crate::mounts`).
@@ -13,14 +11,16 @@
 mod pack;
 #[cfg(test)]
 mod pack_tests;
+mod tour;
 
 use std::path::PathBuf;
 
 use gpui_kit::*;
-use graft_tokens as tk;
+
+pub(crate) use tour::{Ground, begin, first_workflow, mark};
 
 use crate::dialog::{Dialog, While, Width};
-use crate::{layout_store, mounts::Section, theme};
+use crate::{layout_store, mounts::Section};
 
 actions!(graft, [ShowTour, ShowNodeHelp, PublishSubgraph]);
 
@@ -103,7 +103,7 @@ fn without_heading<'a>(text: &'a str, title: &str) -> &'a str {
 pub(crate) fn is_open(cx: &App) -> bool {
     cx.try_global::<NodeHelp>()
         .is_some_and(|h| h.page.is_some())
-        || cx.try_global::<Tour>().is_some_and(|t| t.step.is_some())
+        || tour::is_on(cx)
 }
 
 /// Closes the help page, or the tour (as Skip does).
@@ -111,7 +111,7 @@ pub(crate) fn close(cx: &mut App) {
     if cx.default_global::<NodeHelp>().page.take().is_some() {
         cx.refresh_windows();
     } else {
-        set_step(None, cx);
+        tour::end(cx);
     }
 }
 
@@ -135,59 +135,8 @@ pub(crate) fn publish_subgraph(
     Ok(said)
 }
 
-/// Each step: a title and one or two sentences.
-const STEPS: [(&str, &str); 4] = [
-    (
-        "Add a node",
-        "Press Space or Shift+A on the canvas, or choose Edit > Add Node, to search every node. Drag from a socket to connect two nodes.",
-    ),
-    (
-        "Run the graph",
-        "Press Ctrl+Enter or use the Run menu. Progress shows on the nodes and in the queue, and Ctrl+. cancels.",
-    ),
-    (
-        "Find your results",
-        "Finished images, video and audio collect in Outputs, in the right sidebar (Ctrl+3). Pick one to view it, right-click it for more, or drag it back onto the canvas.",
-    ),
-    (
-        "Get models",
-        "Press Ctrl+5 for Models, in the right sidebar, to see what is installed and download more. Help > Take the Tour shows this again.",
-    ),
-];
-
-/// Where the tour stands: the step on screen (`None` = closed) and the marker file.
-struct Tour {
-    step: Option<usize>,
-    marker: PathBuf,
-}
-
-impl Global for Tour {}
-
-fn marker_path() -> PathBuf {
-    layout_store::resolve_data_dir(None)
-        .join("ui")
-        .join("tour-seen")
-}
-
-fn mark_seen(tour: &Tour) {
-    if let Some(dir) = tour.marker.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    if let Err(e) = std::fs::write(&tour.marker, b"1") {
-        tracing::warn!("could not record that the tour was seen: {e}");
-    }
-}
-
 pub(crate) fn install(cx: &mut App) {
-    let marker = marker_path();
-    // A window under test starts without it: it would lie over everything the pointer does.
-    let skip = cfg!(test) || std::env::var_os("GRAFT_NO_TOUR").is_some();
-    let step = (!skip && !marker.exists()).then_some(0);
-    cx.set_global(Tour { step, marker });
-    cx.on_action(|_: &ShowTour, cx| {
-        cx.global_mut::<Tour>().step = Some(0);
-        cx.refresh_windows();
-    });
+    tour::install(cx);
 }
 
 pub(crate) fn menu_items(section: Section) -> Vec<MenuItem> {
@@ -204,19 +153,10 @@ pub(crate) fn menu_items(section: Section) -> Vec<MenuItem> {
     }
 }
 
-fn set_step(step: Option<usize>, cx: &mut App) {
-    let tour = cx.global_mut::<Tour>();
-    tour.step = step;
-    if step.is_none() {
-        mark_seen(tour);
-    }
-    cx.refresh_windows();
-}
-
 /// The open help page or the step of the tour, over the window; `None` draws nothing.
-pub(crate) fn overlay(window: &mut Window, cx: &mut App) -> Option<Dialog> {
+pub(crate) fn overlay(ground: Ground, window: &mut Window, cx: &mut App) -> Option<Dialog> {
     let page = cx.try_global::<NodeHelp>().and_then(|h| h.page.clone());
-    let step = cx.try_global::<Tour>().and_then(|t| t.step);
+    let step = tour::step(cx).filter(|_| !ground.covered);
     let mut held = std::mem::take(&mut cx.default_global::<NodeHelp>().held);
     let open = held.open(page.is_some() || step.is_some(), window, cx);
     cx.default_global::<NodeHelp>().held = held;
@@ -229,23 +169,7 @@ pub(crate) fn overlay(window: &mut Window, cx: &mut App) -> Option<Dialog> {
                 .cancel("Close", |_, _, cx| close(cx)),
         );
     }
-    let step = step?.min(STEPS.len() - 1);
-    let (title, text) = STEPS[step];
-    let last = step + 1 == STEPS.len();
-    let dialog = Dialog::new("tour", title, &held)
-        .text(text)
-        .aside(
-            div()
-                .text_color(theme::color(tk::ColorRole::Muted))
-                .child(format!("{} of {}", step + 1, STEPS.len())),
-        )
-        .cancel(if last { "Close" } else { "Skip" }, |_, _, cx| {
-            set_step(None, cx)
-        });
-    Some(match last {
-        true => dialog,
-        false => dialog.main("Next", true, move |_, _, cx| set_step(Some(step + 1), cx)),
-    })
+    Some(tour::dialog(step?, &ground, &held, cx))
 }
 
 #[cfg(test)]

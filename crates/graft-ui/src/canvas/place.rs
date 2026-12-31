@@ -42,6 +42,17 @@ pub fn estimate(spec: &NodeSpec) -> gpui_kit::Size<f32> {
 }
 
 impl CanvasView {
+    /// The node on screen with the first field for a prompt (none: no such node, or it is out of view).
+    pub(crate) fn prompt_place(&self) -> Option<Bounds<Pixels>> {
+        use super::model::WidgetKind;
+        let canvas = self.canvas_bounds()?;
+        let graph = self.shared.graph.borrow();
+        let asks = |n: &&super::model::CanvasNode| n.inputs.iter().any(|r| !r.linked && matches!(r.widget, Some(WidgetKind::Prompt | WidgetKind::Text { multiline: true })));
+        let first = graph.nodes.iter().filter(asks).min_by(|a, b| (a.pos.y, a.pos.x).partial_cmp(&(b.pos.y, b.pos.x)).unwrap_or(std::cmp::Ordering::Equal))?;
+        let place = self.viewport.rect_to_screen(geometry::node_bounds(first), canvas);
+        (canvas.contains(&place.origin) && canvas.contains(&place.center())).then(|| place.intersect(&canvas))
+    }
+
     /// The canvas corner the minimap group covers, with its margin (window px); none when it shows nothing.
     fn group_overlay(&self, canvas: Bounds<Pixels>) -> Option<Bounds<Pixels>> {
         let m = px_space(Space::M);

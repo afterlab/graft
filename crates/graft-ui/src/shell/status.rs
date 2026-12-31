@@ -127,6 +127,8 @@ impl Shell {
             .aria_toggled(if shown { Toggled::True } else { Toggled::False })
             .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
             .on_click(cx.listener(move |this, _, window, cx| this.press_panel(kind, window, cx)))
+            .relative()
+            .child(crate::help::mark(kind))
     }
 
     /// The Assistant's button; a mark breathes on it while a chat works, also when its panel is closed.

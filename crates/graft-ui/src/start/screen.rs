@@ -14,6 +14,9 @@ use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
 use crate::widgets::{chip, section_title, text_button};
 
+/// The template for a first look: small, and every machine can run it.
+const FIRST: &str = "sdxl-text-to-image";
+
 /// What the user chose on the start screen.
 #[derive(Clone, Debug)]
 pub enum StartEvent {
@@ -57,6 +60,12 @@ impl StartScreen {
 
     fn models(&self, cx: &App) -> Vec<graft_registry::ModelEntry> {
         self.bridge.read(cx).engine().map(|e| e.models().list(&graft_registry::ModelQuery::default())).unwrap_or_default()
+    }
+
+    /// The workflow the tour shows when none is open: a picture from words.
+    pub fn first_example(&self, cx: &App) -> Option<GraphDoc> {
+        let first = self.templates.iter().find(|t| t.name == FIRST).or(self.templates.first())?;
+        Some(first.instantiate(&self.models(cx)))
     }
 
     fn open_template(&mut self, ix: usize, cx: &mut Context<Self>) {
