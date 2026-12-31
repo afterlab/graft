@@ -393,12 +393,12 @@ class NothingFits(unittest.TestCase):
 
     def test_the_message_names_other_programs_on_the_card(self):
         raw, ours = torch.OutOfMemoryError(FullCard.TEXT), ModelOutOfMemory("encoder.safetensors does not fit")
-        with mock.patch.object(errors, "card_use", lambda _device: (22_000_000_000, 24_000_000_000)):
+        with mock.patch.object(errors, "card_use", lambda _device: (22 << 30, 24_564 << 20)):
             said = [errors.error_info(e) for e in (raw, ours)]
             host = errors.error_info(MemoryError("no host memory"))
         for info in said:
             self.assertEqual(info.kind, "out_of_memory")
-            self.assertTrue(info.message.endswith("Other programs are using 22.0 GB of the card's 24.0 GB"), info.message)
+            self.assertTrue(info.message.endswith("Other programs are using 22.0 GB of the card's 24 GB"), info.message)
             self.assertIn("Close the other program", info.hint)
         self.assertTrue(said[0].message.startswith("The graphics card is out of memory"))
         self.assertTrue(said[1].message.startswith("encoder.safetensors does not fit"))

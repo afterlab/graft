@@ -12,6 +12,7 @@ use gpui_kit::*;
 use std::{fmt::Write as _, time::UNIX_EPOCH};
 
 use crate::bridge::{EngineBridge, Severity};
+use crate::memory::{card_label, gib};
 use crate::mounts::Section;
 
 actions!(graft, [CopySystemInfo, CopyErrorReport]);
@@ -70,10 +71,6 @@ pub(crate) fn copy(report: bool, cx: &mut App) -> &'static str {
     said
 }
 
-fn gib(bytes: u64) -> String {
-    format!("{:.1} GiB", bytes as f64 / (1u64 << 30) as f64)
-}
-
 /// The machine and the app, one fact per line.
 fn system_info(bridge: Option<&Entity<EngineBridge>>, cx: &App) -> String {
     let mut out = String::new();
@@ -114,7 +111,7 @@ fn system_info(bridge: Option<&Entity<EngineBridge>>, cx: &App) -> String {
         let _ = writeln!(
             out,
             "VRAM: {} total, {} in use",
-            gib(vram.total),
+            card_label(vram.total),
             gib(vram.used)
         );
     }

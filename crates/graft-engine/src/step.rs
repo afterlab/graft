@@ -10,7 +10,7 @@ use crate::{
     turns::StepSlot,
 };
 use graft_protocol::{Call, CancelReason, ErrorInfo, ErrorKind, ModelCmd, TaskStats, Tier};
-use graft_types::fs_util::size_label;
+use graft_types::fs_util::memory_label;
 use graft_workers::{TaskEvent, TaskOutcome, WorkerError, WorkerHandle};
 use serde_json::Value;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
@@ -400,7 +400,7 @@ impl Inner {
         {
             Ok(()) => {
                 assistant.on_card = false;
-                let kept = size_label(keep);
+                let kept = memory_label(keep);
                 let message = format!(
                     "its model made way for {} ({kept} of RAM kept free)",
                     info.path

@@ -22,9 +22,9 @@ pub(super) enum Memory {
     ResultsOnCard,
 }
 
-/// GB (10^9 bytes, as every size on screen) as the MB (2^20 bytes) of the config.
+/// GB as the MB of the config, both as memory is counted (2^30 and 2^20 bytes).
 fn mb(gb: u64) -> u64 {
-    (gb * 1_000_000_000) >> 20
+    gb << 10
 }
 
 impl Memory {
@@ -87,7 +87,7 @@ impl Memory {
     /// The choices in their order: Automatic, the sizes this machine has room for with the one of the file among them,
     /// and what 0 stands for.
     fn choices(self, now: Option<u64>, ram: Option<u64>) -> Vec<(Option<u64>, String)> {
-        let sizes = self.offered().iter().filter(|gb| self == Memory::ResultsOnCard || ram.is_none_or(|r| **gb * 1_000_000_000 < r));
+        let sizes = self.offered().iter().filter(|gb| self == Memory::ResultsOnCard || ram.is_none_or(|r| **gb << 30 < r));
         let mut sizes: Vec<(u64, String)> = sizes.map(|gb| (mb(*gb), format!("{gb} GB"))).collect();
         if let Some(now) = now.filter(|n| *n > 0 && !sizes.iter().any(|(s, _)| s == n)) {
             sizes.push((now, crate::memory::size_text(now << 20)));
@@ -152,9 +152,9 @@ mod tests {
     #[test]
     fn the_sizes_fit_the_machine_and_the_one_of_the_file_is_kept() {
         let labels = |limit: Memory, now, ram| limit.choices(now, ram).into_iter().map(|(_, l)| l).collect::<Vec<_>>();
-        let small = Some(16_000_000_000);
+        let small = Some(16 << 30);
         assert_eq!(labels(Memory::Models, None, small), ["Automatic (9.6 GB)", "4 GB", "8 GB", "12 GB", "No limit"]);
-        assert_eq!(labels(Memory::Results, Some(3000), small), ["Automatic (2.0 GB)", "1 GB", "2 GB", "3.1 GB", "4 GB", "8 GB", "Nothing"]);
+        assert_eq!(labels(Memory::Results, Some(3000), small), ["Automatic (2.0 GB)", "1 GB", "2 GB", "2.9 GB", "4 GB", "8 GB", "Nothing"]);
         assert_eq!(labels(Memory::ResultsOnCard, None, small)[0], "Automatic");
     }
 

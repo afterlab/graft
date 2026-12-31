@@ -18,18 +18,11 @@ use crate::shell::Shell;
 
 const GRACE: Duration = graft_tokens::timing::MEMORY_GRACE;
 
-/// "10.9 GB" for a byte count: decimal units everywhere sizes are shown (downloads, the model picker, this card).
-pub fn gib(bytes: u64) -> String {
-    format!("{:.1} GB", bytes as f64 / 1e9)
-}
+pub use graft_types::fs_util::{card_label, memory_label as size_text};
 
-/// A size as the card shows it: GB from a gigabyte up, else MB.
-pub fn size_text(bytes: u64) -> String {
-    if bytes >= 1_000_000_000 {
-        gib(bytes)
-    } else {
-        format!("{} MB", bytes / 1_000_000)
-    }
+/// "10.9 GB" of memory (graphics memory or RAM), also when it is little: the same unit beside its total.
+pub fn gib(bytes: u64) -> String {
+    format!("{:.1} GB", bytes as f64 / f64::from(1 << 30))
 }
 
 /// Whether a memory is so full that the status bar and the card say so.
