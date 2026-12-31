@@ -103,6 +103,22 @@ class Store(unittest.TestCase):
         clip["frames"] = None
         self.assertEqual([s.parts for s in self.store.sizes([vid])], [[]])
 
+    def test_a_clip_that_stays_in_its_file_names_the_file(self):
+        class Source:
+            path = None
+
+        class Clip(g.VideoValue):
+            def __init__(self, path):
+                self.source = Source()
+                self.source.path = path
+
+        with tempfile.TemporaryDirectory() as temp:
+            self.store.temp_dir = temp
+            inside = os.path.join(temp, "j1", "t3-1.mp4")
+            vid = self.store.put([Clip(inside), Path(temp) / "j1" / "t3-2.wav", "/videos/mine.mp4", temp + "-other/x.png"], "Any")
+            self.assertEqual([s.files for s in self.store.sizes([vid])], [[inside, os.path.join(temp, "j1", "t3-2.wav")]])
+            self.assertEqual(self.store.sizes([vid]), [])  # told once
+
     def test_handles_survive_a_release_and_do_not_pile_up(self):
         descriptor = {"key": "unet", "arch": "sdxl"}
         desc = values.encode(g.ModelHandle(descriptor=descriptor, key="unet", arch="sdxl"), "Model<sdxl>", "w1", self.store)

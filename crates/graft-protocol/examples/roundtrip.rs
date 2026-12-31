@@ -536,6 +536,7 @@ fn worker_messages() -> Vec<WorkerMsg> {
                         bytes: 64 << 20,
                         vram: false,
                     }],
+                    files: vec!["/data/tmp/session-1/j1/t3-1.mp4".into()],
                 }],
             },
         },

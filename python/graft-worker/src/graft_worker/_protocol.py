@@ -1091,6 +1091,9 @@ class ValueSize:
     """The memory one resident value holds: every tensor storage and buffer it reaches. Models it refers to
     are not part of it (`ModelState` lists those)."""
 
+    # Files in the session's temporary folder it still reads from (a clip that stays in its file): the host keeps
+    # them as long as the value.
+    files: list[str] = None
     id: int
     parts: list[MemPart]
 
@@ -1098,12 +1101,14 @@ class ValueSize:
     def from_wire(cls, d: Any) -> ValueSize:
         d = _map_of(d)
         return cls(
+            files=_field_or(d, "files", _list(_str), "ValueSize", None),
             id=_field(d, "id", _int, "ValueSize"),
             parts=_field(d, "parts", _list(MemPart.from_wire), "ValueSize"),
         )
 
     def to_wire(self) -> dict[str, Any]:
         return {
+            "files": self.files,
             "id": self.id,
             "parts": _elist(MemPart.to_wire)(self.parts),
         }

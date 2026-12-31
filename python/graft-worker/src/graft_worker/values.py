@@ -36,7 +36,7 @@ class Resident:
     value: Any
     ty: str
     blocks: tuple[Any, ...] = ()  # keys into `ValueStore._blocks`
-    told: tuple[p.MemPart, ...] | None = None  # the size the host knows
+    told: tuple[tuple[p.MemPart, ...], tuple[str, ...]] | None = None  # the size and files the host knows
 
 
 @dataclass
@@ -59,6 +59,7 @@ class ValueStore:
         self._serial = 0
         self._next = 1
         self._lock = threading.Lock()
+        self.temp_dir = ""  # the session's temporary folder, set at init
         self.worker_id = ""  # set at init; ids named by another worker incarnation are not ours
         self._rebuilt: OrderedDict[tuple[str, int], Any] = OrderedDict()  # (worker, id) of a dead worker -> handle rebuilt from its descriptor
 
@@ -112,7 +113,8 @@ class ValueStore:
                 item = self._items.get(vid)
             if item is None:
                 continue
-            found = sizes.blocks(item.value)
+            files: set[str] = set()
+            found = sizes.blocks(item.value, self.temp_dir, files)
             with self._lock:
                 if self._items.get(vid) is not item:
                     continue
@@ -120,10 +122,11 @@ class ValueStore:
                 self._let_go(item.blocks)
                 item.blocks = held
                 parts = tuple(p.MemPart(storage=b.serial, bytes=b.bytes, vram=b.vram) for b in (self._blocks[k] for k in held))
-                if parts == item.told or (item.told is None and not parts):
+                told = (parts, tuple(sorted(files)))
+                if told == item.told or (item.told is None and not parts and not files):
                     continue
-                item.told = parts
-            out.append(p.ValueSize(id=vid, parts=list(parts)))
+                item.told = told
+            out.append(p.ValueSize(id=vid, parts=list(parts), files=list(told[1])))
         return out
 
     def next_id(self) -> int:
