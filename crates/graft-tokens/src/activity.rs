@@ -115,6 +115,8 @@ pub const TAG_PAD: f32 = 7.0;
 pub const TAG_DOT: f32 = 6.0;
 pub const TAG_TYPE: TypeRole = TypeRole::UiSmallStrong;
 pub const TAG_BACKDROP: f32 = 0.94;
+/// How much of a tag stands above the card's top edge where the title leaves it no room in the header.
+pub const TAG_OVER_EDGE: f32 = 0.7;
 /// Below this zoom a tag is a bare coloured dot (its text would be unreadable).
 pub const TAG_TEXT_MIN_ZOOM: f32 = 0.45;
 

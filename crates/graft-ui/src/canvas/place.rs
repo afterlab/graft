@@ -31,6 +31,11 @@ fn left_end(content: Bounds<f32>, area: Bounds<Pixels>, canvas: Bounds<Pixels>) 
     Viewport { center: point(x, y), zoom: z }
 }
 
+/// Whether `canvas` shows all of `r`.
+pub(super) fn holds(canvas: Bounds<Pixels>, r: Bounds<Pixels>) -> bool {
+    r.left() >= canvas.left() && r.top() >= canvas.top() && r.right() <= canvas.right() && r.bottom() <= canvas.bottom()
+}
+
 /// The size a node of `spec` is drawn at before it exists: the card width, its rows and fields.
 pub fn estimate(spec: &NodeSpec) -> gpui_kit::Size<f32> {
     let width = tk::size(Size::NodeCardWidth);
@@ -99,9 +104,10 @@ impl CanvasView {
         Bounds::from_corners(origin, end)
     }
 
-    /// The viewport that shows `content` whole and clear of the Run widget and the minimap group: the canvas beside
-    /// the group or above (below) it, whichever shows it larger.
-    pub(super) fn fit_clear(&self, content: Bounds<f32>, canvas: Bounds<Pixels>) -> Viewport {
+    /// Where content may be shown clear of the cards: all of the canvas without the Run widget's edge, the canvas beside the
+    /// minimap group and above (below) it, and of each the parts around the Run widget's deck where that stands beside its
+    /// column. A deck in the middle of a side covers little, so the whole parts are offered too: `covered` tells.
+    fn clear_areas(&self, canvas: Bounds<Pixels>) -> Vec<Bounds<Pixels>> {
         let whole = self.open_area(canvas);
         let (origin, end) = (whole.origin, whole.bottom_right());
         let areas = match self.group_overlay(canvas) {
@@ -120,18 +126,58 @@ impl CanvasView {
                 vec![beside, above]
             }
         };
+        let deck = self.side_deck(canvas);
+        let around = |a: Bounds<Pixels>| {
+            let parts = deck.map(|d| {
+                let beyond = match d.center().x < canvas.center().x {
+                    true => Bounds::from_corners(point(d.right().max(a.left()), a.top()), a.bottom_right()),
+                    false => Bounds::from_corners(a.origin, point(d.left().min(a.right()), a.bottom())),
+                };
+                let above = Bounds::from_corners(a.origin, point(a.right(), d.top().min(a.bottom())));
+                let below = Bounds::from_corners(point(a.left(), d.bottom().max(a.top())), a.bottom_right());
+                [beyond, above, below]
+            });
+            parts.into_iter().flatten().chain([a])
+        };
+        let all = areas.into_iter().flat_map(around);
+        let all: Vec<_> = all.filter(|a| a.size.width > px(1.0) && a.size.height > px(1.0)).collect();
+        if all.is_empty() { vec![whole] } else { all }
+    }
+
+    /// The room of the deck beside the Run widget's column on the left or right edge, with a margin.
+    fn side_deck(&self, canvas: Bounds<Pixels>) -> Option<Bounds<Pixels>> {
+        self.run_covers(canvas).filter(|_| self.run_dock().vertical()).map(|[_, deck]| deck.dilate(px_space(Space::S)))
+    }
+
+    /// How many cards of nodes the minimap group, the Run widget and its deck cover in the view `v`.
+    pub(super) fn covered(&self, v: &Viewport, canvas: Bounds<Pixels>) -> usize {
+        let mut over: Vec<Bounds<Pixels>> = self.run_covers(canvas).into_iter().flatten().collect();
+        over.extend(self.group_geometry(canvas).map(|g| g.bounds));
+        let graph = self.shared.graph.borrow();
+        let hit = |n: &&super::model::CanvasNode| {
+            let r = v.rect_to_screen(geometry::node_bounds(n), canvas);
+            over.iter().any(|o| o.intersects(&r))
+        };
+        graph.nodes.iter().filter(hit).count()
+    }
+
+    /// The viewport that shows `content` whole and clear of the Run widget and the minimap group, as large as that goes.
+    pub(super) fn fit_clear(&self, content: Bounds<f32>, canvas: Bounds<Pixels>) -> Viewport {
+        let deck = self.side_deck(canvas);
+        let graph = self.shared.graph.borrow();
+        let clear = |v: &Viewport| {
+            let mut nodes = graph.nodes.iter().map(geometry::node_bounds).filter(|n| n.intersects(&content));
+            deck.is_none_or(|d| !nodes.any(|n| v.rect_to_screen(n, canvas).intersects(&d)))
+        };
         let in_area = |area: Bounds<Pixels>| {
             let fit = Viewport::fit(content, area);
             // The view's centre is the canvas centre: shift it so the content sits in the middle of `area`.
             let d = canvas.center() - area.center();
             Viewport { center: point(fit.center.x + f32::from(d.x) / fit.zoom, fit.center.y + f32::from(d.y) / fit.zoom), zoom: fit.zoom }
         };
-        areas
-            .into_iter()
-            .filter(|a| a.size.width > px(1.0) && a.size.height > px(1.0))
-            .map(in_area)
-            .max_by(|a, b| a.zoom.total_cmp(&b.zoom))
-            .unwrap_or_else(|| in_area(whole))
+        let areas = self.clear_areas(canvas);
+        let views = areas.iter().map(|a| in_area(*a)).filter(clear);
+        views.max_by(|a, b| a.zoom.total_cmp(&b.zoom)).unwrap_or_else(|| in_area(areas[0]))
     }
 
     /// Whether Fit would zoom to the selection, as the menus and the hint name it: not when that is what shows.
@@ -168,6 +214,15 @@ impl CanvasView {
         self.jump(to, cx);
     }
 
+    /// After the nodes were moved for the user: the view stays when all of it shows clear of the cards, else it is fitted.
+    pub(super) fn show_all(&mut self, cx: &mut Context<Self>) {
+        let Some((canvas, content)) = self.shared.bounds.get().zip(self.content_bounds()) else { return };
+        let shown = self.viewport.rect_to_screen(content, canvas);
+        if !holds(canvas, shown) || self.covered(&self.viewport, canvas) > 0 {
+            self.fit_everything(cx);
+        }
+    }
+
     /// A widget moved, came or went: a view nobody moved since it was fitted is fitted around it.
     pub(super) fn refit(&mut self) {
         self.pending_fit |= self.auto_fit == Some(self.viewport);
@@ -198,15 +253,44 @@ impl CanvasView {
         let saved = self.editor.doc().scope_layout(self.editor.scope()).and_then(|l| l.viewport.clone()).is_some();
         let shown = self.viewport.rect_to_screen(content, canvas);
         let o = self.overlay(canvas);
-        let inside = shown.left() >= canvas.left() && shown.top() >= canvas.top() && shown.right() <= canvas.right() && shown.bottom() <= canvas.bottom();
-        if saved && inside && !shown.intersects(&o) {
+        if saved && holds(canvas, shown) && !shown.intersects(&o) {
             return;
         }
         self.viewport = self.fit_clear(content, canvas);
         // A workflow too large to read does not open as blank blocks: it shows its left end, where it starts.
         if self.viewport.zoom < zoom::LOD_COMPACT {
-            self.viewport = left_end(content, self.open_area(canvas), canvas);
+            self.viewport = self.open_left(content, canvas);
         }
+    }
+
+    /// The view of a wide workflow's left end that hides the fewest cards: in the middle of the canvas if that does, else
+    /// beside, above or below what is in the way.
+    fn open_left(&self, content: Bounds<f32>, canvas: Bounds<Pixels>) -> Viewport {
+        let areas = std::iter::once(self.open_area(canvas)).chain(self.clear_areas(canvas));
+        let views: Vec<Viewport> = areas.map(|area| left_end(content, area, canvas)).collect();
+        let first = |views: &[Viewport]| views.iter().map(|v| (self.covered(v, canvas), *v)).min_by_key(|v| v.0);
+        let Some((mut fewest, mut best)) = first(&views) else { return self.viewport };
+        // Up and down in small steps, as long as its top and, when it is low enough, its foot stay in the canvas.
+        let gap = px_space(Space::S);
+        let steps = (canvas.size.height / gap) as i32;
+        for by in (1..steps).flat_map(|n| [-n, n]) {
+            if fewest == 0 {
+                break;
+            }
+            for v in &views {
+                let v = Viewport { center: point(v.center.x, v.center.y + f32::from(gap) * by as f32 / v.zoom), zoom: v.zoom };
+                let r = v.rect_to_screen(content, canvas);
+                let low = r.size.height > canvas.size.height - gap * 2.0;
+                if r.top() < canvas.top() + gap || (!low && r.bottom() > canvas.bottom() - gap) || r.top() > canvas.center().y {
+                    continue;
+                }
+                let hidden = self.covered(&v, canvas);
+                if hidden < fewest {
+                    (fewest, best) = (hidden, v);
+                }
+            }
+        }
+        best
     }
 
     /// The nearest spot to `want` (a top-left corner, graph units) where a rectangle of `size` covers no

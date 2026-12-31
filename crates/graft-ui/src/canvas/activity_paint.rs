@@ -130,6 +130,9 @@ fn progress(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, mo
         let font = theme::zoomed_font_px(tk::TypeRole::Value, vp.zoom);
         let pad = px(tk::space(tk::Space::S) * vp.zoom);
         let width = text_width(window, &text, tk::TypeRole::Value, font);
+        if !beside_title(window, node, width + pad, r, vp) {
+            return pill(window, cx, &text, accent, Seat::Edge, node, r, vp);
+        }
         // The category sits in the same spot: cover all of it.
         let shown = super::header::fit(window, node, vp.zoom).category_width;
         let end = header_end(node, r, vp);
@@ -173,24 +176,63 @@ fn header_tag(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, 
     if vp.zoom < act::TAG_TEXT_MIN_ZOOM || (v.phase == ActivityPhase::Running && v.frac.is_some()) {
         return;
     }
-    let colour = ink(v.phase);
+    pill(window, cx, &v.tag, ink(v.phase), Seat::Header, node, r, vp);
+}
+
+/// Where a pill sits: in the header where the title leaves room, else on the card's top edge.
+#[derive(Clone, Copy, PartialEq)]
+enum Seat {
+    Header,
+    Edge,
+}
+
+/// Whether `width` at the header's right end leaves the title whole.
+fn beside_title(window: &mut Window, node: &CanvasNode, width: Pixels, r: Bounds<Pixels>, vp: &Viewport) -> bool {
+    let title = r.origin.x + px(super::header::title_end(window, node, vp.zoom) * vp.zoom);
+    header_end(node, r, vp) - width >= title
+}
+
+fn pill_width(window: &mut Window, label: &SharedString, zoom: f32) -> Pixels {
+    let (dot, pad) = (px((act::TAG_DOT * zoom).max(5.0)), px(act::TAG_PAD * zoom));
+    text_width(window, label, act::TAG_TYPE, theme::zoomed_font_px(act::TAG_TYPE, zoom)) + pad * 2.5 + dot
+}
+
+/// Whether the tag stands in the header and not on the card's edge.
+pub(super) fn tag_fits(window: &mut Window, node: &CanvasNode, label: &SharedString, r: Bounds<Pixels>, vp: &Viewport) -> bool {
+    let width = pill_width(window, label, vp.zoom) + px(act::TAG_PAD * vp.zoom);
+    beside_title(window, node, width, r, vp)
+}
+
+/// A dot and a word in a pill, at the header's right end. It never lies on the title: with too little room beside it, it
+/// moves up onto the card's edge.
+#[allow(clippy::too_many_arguments)]
+fn pill(window: &mut Window, cx: &mut App, label: &SharedString, colour: Hsla, seat: Seat, node: &CanvasNode, r: Bounds<Pixels>, vp: &Viewport) {
     let dot = px((act::TAG_DOT * vp.zoom).max(5.0));
-    let label: SharedString = v.tag.clone();
     let font = theme::zoomed_font_px(act::TAG_TYPE, vp.zoom);
     let height = px(act::TAG_HEIGHT * vp.zoom);
     let pad = px(act::TAG_PAD * vp.zoom);
-    let width = text_width(window, &label, act::TAG_TYPE, font) + pad * 2.0 + dot + pad / 2.0;
+    let width = pill_width(window, label, vp.zoom);
     let band = px(title_band() * vp.zoom).min(r.size.height);
     let end = header_end(node, r, vp);
-    let tag_r = Bounds::new(point(end - width, r.origin.y + (band - height) / 2.0), size(width, height));
-    // The whole category goes under the cover, however much wider than the tag it is.
-    let shown = px(super::header::fit(window, node, vp.zoom).category_width * vp.zoom).max(width);
-    cover(window, node, Bounds::new(point(end - shown - pad, r.origin.y), size(shown + pad, band)));
-    let back = theme::hsla(tk::color(ColorRole::SurfaceSunken).with_alpha(act::TAG_BACKDROP));
+    let inside = seat == Seat::Header && tag_fits(window, node, label, r, vp);
+    let top = match inside {
+        true => r.origin.y + (band - height) / 2.0,
+        false => r.origin.y - height * act::TAG_OVER_EDGE,
+    };
+    let tag_r = Bounds::new(point(end - width, top), size(width, height));
+    if inside {
+        // The whole category goes under the cover, however much wider than the tag it is.
+        let shown = px(super::header::fit(window, node, vp.zoom).category_width * vp.zoom).max(width);
+        cover(window, node, Bounds::new(point(end - shown - pad, r.origin.y), size(shown + pad, band)));
+    }
+    let back = match inside {
+        true => theme::hsla(tk::color(ColorRole::SurfaceSunken).with_alpha(act::TAG_BACKDROP)),
+        false => theme::color(ColorRole::SurfaceSunken),
+    };
     window.paint_quad(quad(tag_r, Corners::all(height / 2.0), back, Edges::all(px(tk::size(Size::Hairline))), colour, BorderStyle::Solid));
     let dot_at = point(tag_r.origin.x + pad, tag_r.origin.y + (height - dot) / 2.0);
     window.paint_quad(quad(Bounds::new(dot_at, size(dot, dot)), Corners::all(dot), colour, Edges::default(), transparent_black(), BorderStyle::Solid));
-    paint::text(window, cx, &label, act::TAG_TYPE, font, point(dot_at.x + dot + pad / 2.0, tag_r.origin.y + height / 2.0), colour, false);
+    paint::text(window, cx, label, act::TAG_TYPE, font, point(dot_at.x + dot + pad / 2.0, tag_r.origin.y + height / 2.0), colour, false);
 }
 
 /// The run preview in the node's own slot, under its rows (`geometry::preview_rect`): it follows the node's
