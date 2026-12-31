@@ -25,8 +25,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   which workflows use one, look at earlier versions, and let a model on your PC suggest a description. **Use** or dragging a card puts it in the
   workflow. A deleted asset comes back with Undo or from Deleted. All of it works with the keyboard ([The window](docs/window.md#assets)).
 - **Assets, the library:** characters, places, objects, styles, pictures, videos, sounds and texts in one place under `<data>/assets`, with versions, labels,
-  tags, search, Undo, 30 days in Deleted, links to large files, small pictures, and export and import as `.assets.zip` or from a Character card
-  ([contract](docs/contracts/core-api.md#11-assets-provisional)).
+  tags, search, Undo, 30 days in Deleted, links to large files, small pictures, and export and import as `.assets.zip` or from a Character card. Prompts,
+  the Assistant, agents and the command line use it ([contract](docs/contracts/core-api.md#11-assets-provisional)).
 - **Assets for the Assistant and other agents:** it finds an asset by name, type, tag or description, looks at it, uses it as @name, and makes new ones
   of a result or an attachment ("save the last picture as harbour"). Undo of the message takes that back too, and deleting or replacing asks first.
   Two tools do it, `list_assets` and `edit_asset`, for the local model, for Claude Agent and Codex in the chat and for MCP clients. A program that is

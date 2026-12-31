@@ -215,34 +215,43 @@ pub fn player(
         )
 }
 
-pub fn cover(c: Cover, places: &Places, window: &Window, cx: &mut App) -> Div {
-    let picture = c
+/// A picture as every page shows it: cut to its place, with its quiet word in the corner; the icon where there is none.
+pub struct Picture<'a> {
+    pub path: Option<&'a Path>,
+    pub alt: SharedString,
+    /// Drawn where there is no picture.
+    pub icon: Icon,
+    /// A quiet word in the corner.
+    pub mark: Option<&'static str>,
+    pub size: Size<Pixels>,
+    pub corners: Corners<Pixels>,
+}
+
+pub fn still(p: Picture, window: &Window, cx: &mut App) -> Div {
+    let picture = p
         .path
-        .and_then(|path| pictures::picture(path, c.size, window, cx));
-    let has = c.path.is_some();
+        .and_then(|path| pictures::picture(path, p.size, window, cx));
+    let has = p.path.is_some();
     let inset = theme::px_space(tk::Space::S);
     let round = |mut img: Img| {
         let radii = &mut img.style().corner_radii;
-        radii.top_left = Some(c.corners.top_left.into());
-        radii.top_right = Some(c.corners.top_right.into());
-        radii.bottom_left = Some(c.corners.bottom_left.into());
-        radii.bottom_right = Some(c.corners.bottom_right.into());
+        radii.top_left = Some(p.corners.top_left.into());
+        radii.top_right = Some(p.corners.top_right.into());
+        radii.bottom_left = Some(p.corners.bottom_left.into());
+        radii.bottom_right = Some(p.corners.bottom_right.into());
         img
     };
-    let sound = c
-        .sound
-        .map(|sound| player(&c.id, sound, places, window, cx));
     div()
         .relative()
         .flex_none()
-        .w(c.size.width)
-        .h(c.size.height)
+        .w(p.size.width)
+        .h(p.size.height)
         .flex()
         .items_center()
         .justify_center()
         .children(picture.map(|image| round(img(image).size_full().object_fit(ObjectFit::Cover))))
         .when(!has, |d| {
-            d.child(icon(c.icon, tk::Size::IconLarge, tk::ColorRole::Muted))
+            d.child(icon(p.icon, tk::Size::IconLarge, tk::ColorRole::Muted))
         })
         .when(has, |d| {
             // For whoever hears the card: what the picture shows.
@@ -250,16 +259,32 @@ pub fn cover(c: Cover, places: &Places, window: &Window, cx: &mut App) -> Div {
                 div()
                     .id("picture")
                     .role(Role::Image)
-                    .aria_label(c.alt)
+                    .aria_label(p.alt)
                     .absolute()
                     .inset_0(),
             )
         })
-        .child(places.mark(c.id, c.corners))
         .children(
-            c.mark
+            p.mark
                 .map(|text| div().absolute().top(inset).right(inset).child(mark(text))),
         )
+}
+
+pub fn cover(c: Cover, places: &Places, window: &Window, cx: &mut App) -> Div {
+    let inset = theme::px_space(tk::Space::S);
+    let sound = c
+        .sound
+        .map(|sound| player(&c.id, sound, places, window, cx));
+    let picture = Picture {
+        path: c.path,
+        alt: c.alt,
+        icon: c.icon,
+        mark: c.mark,
+        size: c.size,
+        corners: c.corners,
+    };
+    still(picture, window, cx)
+        .child(places.mark(c.id, c.corners))
         .children(sound.map(|s| {
             div()
                 .absolute()

@@ -1,6 +1,7 @@
 //! The Start page: its state, what it opens, and how its parts stand. Under [`tk::start::NARROW`] the list of sections
 //! at the left becomes a row of chips over the page.
 
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -420,10 +421,11 @@ impl StartScreen {
     fn nav(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let searching = !self.query.trim().is_empty();
         let on = |v: View| !searching && self.view == v;
-        let rule = || div().flex_none().h(theme::px_size(tk::Size::Hairline)).my(theme::px_space(tk::Space::S)).bg(theme::color(tk::ColorRole::Border));
+        let rule = || div().flex_none().h(theme::px_size(tk::Size::Hairline)).m(theme::px_space(tk::Space::S)).bg(theme::color(tk::ColorRole::Border));
         let sections = self.sections().into_iter().map(|(s, n)| {
             self.nav_row(format!("start-section {}", s.title()).into(), s.icon(), s.title(), on(View::One(s)))
-                .pl(theme::px_space(tk::Space::L))
+                .pl(theme::px_space(tk::Space::Xl))
+                .when(!on(View::One(s)), |d| d.text_color(theme::color(tk::ColorRole::Muted)))
                 .aria_label(SharedString::from(format!("{}, {n} templates", s.title())))
                 .child(div().flex_none().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(n.to_string()))
                 .on_click(cx.listener(move |this, _, window, cx| this.go(View::One(s), window, cx)))
@@ -448,7 +450,7 @@ impl StartScreen {
             .id("start-nav")
             .role(Role::Navigation)
             .aria_label("Start")
-            .w(theme::scaled(tk::start::NAV))
+            .w(theme::scaled(tk::library::SIDE_WIDTH))
             .h_full()
             .flex_none()
             .flex()
@@ -526,21 +528,24 @@ impl StartScreen {
                 }
             }))
             .map(|d| if narrow { d.w_full() } else { d.w(theme::scaled(tk::start::SEARCH)) })
-            .child(Input::new(&search).prefix(icon(Icon::Search, tk::Size::IconSmall, tk::ColorRole::Faint)));
+            .child(Input::new(&search).large().rounded(theme::px_radius(tk::Radius::Medium)).prefix(icon(Icon::Search, tk::Size::IconSmall, tk::ColorRole::Faint)));
         let (wide, field) = if narrow { (None, Some(field)) } else { (Some(field), None) };
         let words = div()
             .flex_1()
             .min_w(theme::scaled(tk::start::RECENT))
             .child(div().id("start-title").role(Role::Heading).type_role(tk::TypeRole::PageTitle).child(title))
             .child(div().id("start-about").role(Role::Status).aria_label(SharedString::from(about.clone())).text_color(theme::color(tk::ColorRole::Muted)).child(about));
+        // As tall as the search field.
+        let tall = theme::px_size(tk::Size::ListRow);
         let buttons = div()
             .flex()
             .items_center()
             .gap(theme::px_space(tk::Space::S))
             .children(wide)
-            .child(button("start-open", "Open…", ButtonKind::Secondary, true).on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))))
+            .child(button("start-open", "Open…", ButtonKind::Secondary, true).h(tall).on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))))
             .child(
                 with_icon(button("start-new", "New workflow", ButtonKind::Secondary, true), Icon::Plus, tk::ColorRole::Foreground)
+                    .h(tall)
                     .on_click(cx.listener(|this, _, _, cx| this.open_blank(cx))),
             );
         div()
@@ -553,13 +558,13 @@ impl StartScreen {
             .children(field)
     }
 
-    fn cards<'a>(&self, name: &'static str, all: impl IntoIterator<Item = &'a Template>, width: Pixels, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn cards<'a>(&self, name: &'static str, all: impl IntoIterator<Item = &'a Template>, width: Pixels, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let (cols, each) = columns(width, tk::start::CARD);
-        let cards: Vec<_> = all.into_iter().map(|t| self.template_card(t, (cols, each), cx)).collect();
+        let cards: Vec<_> = all.into_iter().map(|t| self.template_card(t, (cols, each), window, cx)).collect();
         grid(name, cols).children(cards)
     }
 
-    fn home(&mut self, width: Pixels, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn home(&mut self, width: Pixels, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut parts: Vec<AnyElement> = Vec::new();
         if !self.recent.is_empty() {
             let (cols, _) = columns(width, tk::start::RECENT);
@@ -572,7 +577,7 @@ impl StartScreen {
             parts.push(grid("Last workflows", cols).children(cards).into_any_element());
         }
         if self.first_shown(cx) {
-            parts.extend(self.first_picture(width, cx).map(IntoElement::into_any_element));
+            parts.extend(self.first_picture(width, window, cx).map(IntoElement::into_any_element));
         }
         let all = link_text("start-all", format!("All {} templates", self.templates.len()), tk::ColorRole::AccentHover)
             .on_click(cx.listener(|this, _, window, cx| this.go(View::All, window, cx)));
@@ -585,15 +590,15 @@ impl StartScreen {
             // The library is not read yet, or there is no engine: the plain list is there at once.
             let some = self.templates.iter().filter(|t| t.tags.iter().any(|t| t == "starter")).take(PICKS);
             parts.push(heading("Templates", Some(all)).into_any_element());
-            parts.push(self.cards("Templates to begin with", some, width, cx).into_any_element());
+            parts.push(self.cards("Templates to begin with", some, width, window, cx).into_any_element());
         } else {
             parts.push(heading("Good first choices", Some(all)).into_any_element());
-            parts.push(self.cards("Templates to begin with", picks, width, cx).into_any_element());
+            parts.push(self.cards("Templates to begin with", picks, width, window, cx).into_any_element());
         }
         parts
     }
 
-    fn listing(&self, width: Pixels, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn listing(&self, width: Pixels, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         if !self.query.trim().is_empty() {
             let found = self.found();
             if found.is_empty() {
@@ -610,16 +615,16 @@ impl StartScreen {
                     .child(clear);
                 return vec![none.into_any_element()];
             }
-            return vec![self.cards("Templates found", found, width, cx).into_any_element()];
+            return vec![self.cards("Templates found", found, width, window, cx).into_any_element()];
         }
         let of = |s: Section| self.templates.iter().filter(move |t| Section::of(&t.tags) == s);
         match self.view {
-            View::One(s) => vec![self.cards(s.title(), of(s), width, cx).into_any_element()],
+            View::One(s) => vec![self.cards(s.title(), of(s), width, window, cx).into_any_element()],
             _ => {
                 let mut parts = Vec::new();
                 for (s, _) in self.sections() {
                     parts.push(heading(s.title(), None).into_any_element());
-                    parts.push(self.cards(s.title(), of(s), width, cx).into_any_element());
+                    parts.push(self.cards(s.title(), of(s), width, window, cx).into_any_element());
                 }
                 parts
             }
@@ -630,13 +635,13 @@ impl StartScreen {
 impl Render for StartScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let narrow = self.width < theme::scaled(tk::start::NARROW);
-        let nav = if narrow { Pixels::ZERO } else { theme::scaled(tk::start::NAV) };
+        let nav = if narrow { Pixels::ZERO } else { theme::scaled(tk::library::SIDE_WIDTH) };
         let pad = theme::px_space(if narrow { tk::Space::L } else { tk::Space::Xxl });
         let width = (self.width - nav - pad * 2.0).min(theme::scaled(tk::start::CONTENT_MAX)).max(px(1.0));
         let header = self.header(narrow, window, cx);
         let parts = match self.view {
-            View::Home if self.query.trim().is_empty() => self.home(width, cx),
-            _ => self.listing(width, cx),
+            View::Home if self.query.trim().is_empty() => self.home(width, window, cx),
+            _ => self.listing(width, window, cx),
         };
         let notice = self.notice.clone().map(|text| {
             let text = SharedString::from(text);

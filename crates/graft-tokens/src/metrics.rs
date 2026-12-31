@@ -650,8 +650,7 @@ pub mod dialog {
 
 /// The Start page.
 pub mod start {
-    /// The list of sections at the left. Under NARROW the sections stand over the page instead.
-    pub const NAV: f32 = 208.0;
+    /// Under it the sections stand over the page, not in a list at the left.
     pub const NARROW: f32 = 720.0;
     pub const CONTENT_MAX: f32 = 1336.0;
     pub const SEARCH: f32 = 240.0;
@@ -659,8 +658,6 @@ pub mod start {
     pub const CARD: f32 = 250.0;
     pub const RECENT: f32 = 196.0;
     pub const RECENT_PICTURE: f32 = 110.0;
-    /// Height of a cover by its width.
-    pub const COVER: f32 = 33.0 / 80.0;
     /// The card of the first picture has its own picture from this width on.
     pub const HERO: f32 = 640.0;
 }
@@ -675,7 +672,7 @@ pub mod library {
     /// How much of its colour fills a tile.
     pub const TILE_FILL: f32 = 0.16;
     /// The list of places at the left, and the same with icons only in a page narrower than `NARROW`.
-    pub const SIDE_WIDTH: f32 = 200.0;
+    pub const SIDE_WIDTH: f32 = 208.0;
     pub const SIDE_ICONS: f32 = 48.0;
     pub const SIDE_ROW: f32 = 32.0;
     pub const NARROW: f32 = 720.0;
