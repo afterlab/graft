@@ -33,19 +33,22 @@ pub(in crate::assistant) fn first_screen(
 ) -> AnyElement {
     let hub = panel.hub.clone();
     let state = hub.read(cx);
+    // Said of the model on this PC only: a program's messages leave it.
+    let says = match (&state.pc, state.target()) {
+        (Some(_), None) => "Choose who answers",
+        _ => "Runs on this PC, nothing is sent anywhere.",
+    };
     let card = match (&state.pc, state.target()) {
         (None, _) => waiting_card(),
         (Some(pc), None) => no_card(&hub, state, pc, why, cx),
         (Some(pc), Some(model)) => model_card(&hub, state, pc, model, cx),
     };
-    div()
-        .size_full()
+    let inside = div()
+        .w_full()
         .flex()
         .flex_col()
         .items_center()
-        .justify_center()
         .gap(theme::px_space(tk::Space::M))
-        .px(theme::px_space(tk::Space::Xl))
         .child(icon(Icon::Chat, tk::Size::IconLarge, tk::ColorRole::Muted))
         .child(
             div()
@@ -58,7 +61,7 @@ pub(in crate::assistant) fn first_screen(
                 .type_role(tk::TypeRole::Read)
                 .text_center()
                 .text_color(theme::color(tk::ColorRole::Muted))
-                .child("Runs on this PC, nothing is sent anywhere."),
+                .child(says),
         )
         .child(
             div()
@@ -66,8 +69,8 @@ pub(in crate::assistant) fn first_screen(
                 .max_w(theme::px_size(tk::Size::PanelMinWidth))
                 .pt(theme::px_space(tk::Space::S))
                 .child(card),
-        )
-        .into_any_element()
+        );
+    transcript::centred("assistant-first", inside)
 }
 
 fn frame() -> Div {

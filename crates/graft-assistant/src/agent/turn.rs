@@ -534,7 +534,7 @@ impl Run<'_> {
         let work = tools.call(name, args);
         tokio::pin!(work);
         let mut shown = started.jobs().len();
-        let (mut began, mut asking) = (Instant::now(), false);
+        let (began, mut waited, mut asked) = (Instant::now(), Duration::ZERO, None);
         let answer = loop {
             tokio::select! {
                 // An answer that is there counts, also when Stop came at the same moment.
@@ -543,9 +543,11 @@ impl Run<'_> {
                 () = self.stop.wait() => break self.end_tool(&started, &mut work).await,
                 Ok(event) = events.recv() => {
                     match &event {
-                        EngineEvent::ApprovalRequested { req } if is_ours(&req.origin) => asking = true,
-                        EngineEvent::ApprovalResolved { .. } if std::mem::take(&mut asking) => {
-                            began = Instant::now();
+                        EngineEvent::ApprovalRequested { req } if is_ours(&req.origin) => {
+                            asked.get_or_insert_with(Instant::now);
+                        }
+                        EngineEvent::ApprovalResolved { .. } => {
+                            waited += asked.take().map_or(Duration::ZERO, |a: Instant| a.elapsed());
                         }
                         _ => {}
                     }
@@ -554,12 +556,9 @@ impl Run<'_> {
                 }
             }
         };
-        // Still asking: the answer to the question ended the call.
-        let took = if asking {
-            Duration::ZERO
-        } else {
-            began.elapsed()
-        };
+        // A "no" ends the tool before its event is read here.
+        waited += asked.map_or(Duration::ZERO, |a: Instant| a.elapsed());
+        let took = began.elapsed().saturating_sub(waited);
         let Some(answer) = answer else {
             return (ToolState::Stopped, not_done("the user stopped it"), took);
         };

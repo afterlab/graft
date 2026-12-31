@@ -22,6 +22,8 @@ impl CanvasView {
         match g {
             Gesture::Pending(p) => self.click(p, window, cx),
             Gesture::Marquee { from, to, additive } => self.finish_marquee(from, to, additive, cx),
+            // Let go over the Assistant: it gets the results, and the nodes stay where they were.
+            Gesture::Move(m) if crate::assistant::drop_results(self.results_of(&m), window, cx) => self.refresh(cx),
             Gesture::Move(m) => self.finish_move(m, cx),
             Gesture::Resize(r) => self.finish_resize(&r, cx),
             Gesture::Wire(w) => self.finish_wire(w, at, canvas, window, cx),

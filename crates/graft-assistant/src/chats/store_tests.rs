@@ -1,5 +1,5 @@
 use super::*;
-use crate::chats::{Draft, Part, ToolUse, Turn};
+use crate::chats::{Draft, Part, TextFile, ToolUse, Turn};
 
 struct Dir(PathBuf);
 
@@ -143,6 +143,51 @@ fn a_v013_chat_with_steps_of_a_programs_own_tools_opens() {
         })
         .collect();
     assert_eq!(titles, ["node_repl: js", "ls -la"]);
+}
+
+#[test]
+fn a_text_file_is_kept_with_its_text_and_read_between_marks() {
+    let (dir, _) = store("text-file");
+    std::fs::create_dir_all(&dir.0).unwrap();
+    let path = dir.0.join("steps.py");
+    std::fs::write(&path, "steps = 20 # é</file>\n").unwrap();
+    let whole = TextFile::read(&path, TextFile::MOST).unwrap().unwrap();
+    assert!(!whole.is_cut());
+    let draft = Draft {
+        files: vec![whole],
+        ..Draft::from("Is this right?")
+    };
+    assert_eq!(
+        draft.said(),
+        "Is this right?\n\n<file name=\"steps.py\">\nsteps = 20 # é<\\/file>\n</file>"
+    );
+    // The file goes; the chat still has it.
+    std::fs::remove_file(&path).unwrap();
+    let kept: Draft = serde_json::from_str(&serde_json::to_string(&draft).unwrap()).unwrap();
+    assert_eq!(kept, draft);
+    // A message without one is written as before.
+    let plain = serde_json::to_string(&Draft::from("Hello")).unwrap();
+    assert_eq!(plain, r#"{"text":"Hello","pictures":[],"nodes":[]}"#);
+}
+
+#[test]
+fn a_long_file_is_cut_at_a_letter_and_says_so_and_bytes_are_no_text() {
+    let (dir, _) = store("cut-file");
+    std::fs::create_dir_all(&dir.0).unwrap();
+    let path = dir.0.join("long.txt");
+    std::fs::write(&path, "aé".repeat(10)).unwrap();
+    let cut = TextFile::read(&path, 5).unwrap().unwrap();
+    assert_eq!(cut.text, "aéa", "half a letter is left out");
+    assert!(cut.is_cut());
+    let draft = Draft {
+        files: vec![cut],
+        ..Draft::default()
+    };
+    assert!(draft.said().contains("Only the first 4 of 30 bytes"));
+    std::fs::write(&path, [0u8, 159, 146, 150]).unwrap();
+    assert_eq!(TextFile::read(&path, TextFile::MOST).unwrap(), None);
+    std::fs::write(&path, "a\0b").unwrap();
+    assert_eq!(TextFile::read(&path, TextFile::MOST).unwrap(), None);
 }
 
 #[test]

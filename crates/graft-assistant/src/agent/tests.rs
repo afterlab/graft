@@ -504,7 +504,7 @@ async fn a_denied_question_is_an_answer_for_the_model() {
         unreachable!()
     };
     assert_eq!(app.assistant.at_work().unwrap().doc(), app.doc);
-    // The time of a step is that of its work, not of the person who read the question.
+    // The time of a step is that of its work, not of the person who thinks about the question.
     let asked = Duration::from_millis(1500);
     tokio::time::sleep(asked).await;
     talk.answer(&q.id, false, false);
@@ -519,6 +519,11 @@ async fn a_denied_question_is_an_answer_for_the_model() {
         run.state == ToolState::Failed && run.result.contains("not now"),
         "{}",
         run.result
+    );
+    assert!(
+        run.seconds < 0.7,
+        "{} s: the wait is not the run's",
+        run.seconds
     );
 }
 

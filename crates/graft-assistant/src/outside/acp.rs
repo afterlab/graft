@@ -46,8 +46,6 @@ const ASKS: &str = "default";
 const PLANS: &str = "plan";
 /// A larger picture is refused by the API.
 const PICTURE_BYTES: u64 = 5 << 20;
-/// The longer side of a picture that had to be made smaller.
-const PICTURE_SIDE: u32 = 1_568;
 
 pub(super) struct Acp;
 
@@ -316,12 +314,14 @@ fn picture(path: &Path) -> Option<(String, &'static str)> {
         "jpg" | "jpeg" => "image/jpeg",
         "webp" => "image/webp",
         "gif" => "image/gif",
+        // The API takes the four above: these go as PNG.
+        _ if super::odd_picture(path) => "",
         _ => return None,
     };
-    if std::fs::metadata(path).ok()?.len() <= PICTURE_BYTES {
+    if !mime.is_empty() && std::fs::metadata(path).ok()?.len() <= PICTURE_BYTES {
         return Some((STANDARD.encode(std::fs::read(path).ok()?), mime));
     }
-    let small = graft_mcp::outputs::thumbnail(path, PICTURE_SIDE).ok()?;
+    let small = graft_mcp::outputs::thumbnail(path, super::PICTURE_SIDE).ok()?;
     Some((STANDARD.encode(small), "image/png"))
 }
 

@@ -1,28 +1,24 @@
 //! The message box: text of one to eight lines, pictures, nodes and results named with "@", the button that sends or
 //! stops, and what waits over it (the next message, a question before a message is changed).
 
-use gpui_kit::component::attachment::{
-    Attachment, AttachmentActions, AttachmentContent, AttachmentMedia, AttachmentTitle,
-};
 use gpui_kit::component::input::{
-    Enter, Escape, IndentInline, InlineToken, InputContent, InputEvent, MoveDown, MoveUp,
-    OutdentInline, Textarea, TextareaState,
+    Backspace, Enter, Escape, IndentInline, InlineToken, InputContent, InputEvent, MoveDown,
+    MoveUp, OutdentInline, Textarea, TextareaState,
 };
-use gpui_kit::component::{Sizable as _, tooltip::Tooltip};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::State;
-use graft_assistant::chats::{Draft, Entry};
+use graft_assistant::chats::{Draft, Entry, TextFile};
 use graft_graph::TurnEdits;
 use graft_tokens as tk;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use super::panel::AssistantPanel;
-use super::{slots, transcript};
+use super::{attach, slots, transcript};
 use crate::file_dialog::{self, Purpose};
 use crate::icons::{Icon, icon};
-use crate::media::MediaKind;
 use crate::theme::{self, StyledExt as _};
 
 /// A node the message names; pictures are cards over the text.
@@ -33,6 +29,9 @@ pub(super) struct Composer {
     pub input: Option<Entity<TextareaState>>,
     typed: Option<Subscription>,
     pub pictures: Vec<PathBuf>,
+    /// Text files, with their text.
+    pub files: Vec<TextFile>,
+    pub strip: attach::Strip,
     /// The message that is being changed, by its turn.
     pub editing: Option<String>,
     /// A changed message waits for "Keep the changes?".
@@ -133,6 +132,7 @@ impl AssistantPanel {
             text: input.value().trim().to_owned(),
             pictures: self.composer.pictures.clone(),
             nodes,
+            files: self.composer.files.clone(),
         }
     }
 
@@ -153,6 +153,8 @@ impl AssistantPanel {
             }
         }
         self.composer.pictures = draft.pictures;
+        self.composer.files = draft.files;
+        self.composer.strip.refused = None;
         self.composer.at = None;
         let input = self.input(window, cx);
         input.update(cx, |input, cx| {
@@ -165,7 +167,9 @@ impl AssistantPanel {
 
     pub(super) fn empty_box(&self, cx: &App) -> bool {
         let empty = |i: &Entity<TextareaState>| i.read(cx).value().trim().is_empty();
-        self.composer.input.as_ref().is_none_or(empty) && self.composer.pictures.is_empty()
+        self.composer.input.as_ref().is_none_or(empty)
+            && self.composer.pictures.is_empty()
+            && self.composer.files.is_empty()
     }
 
     // ---- sending -------------------------------------------------------------------------------
@@ -173,7 +177,7 @@ impl AssistantPanel {
     /// Enter and the Send button.
     pub(super) fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let draft = self.draft(cx);
-        if draft.text.is_empty() && draft.pictures.is_empty() || self.composer.asking.is_some() {
+        if draft.is_empty() || self.composer.asking.is_some() || !self.all_there(cx) {
             return;
         }
         match self.composer.editing.clone() {
@@ -188,6 +192,16 @@ impl AssistantPanel {
     pub(super) fn send(&mut self, draft: Draft, cx: &mut Context<Self>) {
         let Some(talk) = self.talk.clone() else {
             return;
+        };
+        // A second message written while an answer comes goes under the one that waits, not in its place.
+        let waits = if self.running() {
+            talk.take_next()
+        } else {
+            None
+        };
+        let draft = match waits {
+            Some(first) => together(first, draft),
+            None => draft,
         };
         self.before_turn(cx);
         talk.send(draft);
@@ -344,6 +358,15 @@ impl AssistantPanel {
         cx.notify();
     }
 
+    /// Backspace in an empty box goes to the attachments over it.
+    fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
+        let input = self.composer.input.as_ref();
+        let empty = input.is_some_and(|i| i.read(cx).value().is_empty());
+        if empty && !self.picker_open(cx) && self.to_the_tiles(window, cx) {
+            cx.stop_propagation();
+        }
+    }
+
     fn down(&mut self, _: &MoveDown, _: &mut Window, cx: &mut Context<Self>) {
         if self.picker_open(cx) {
             return;
@@ -465,18 +488,9 @@ impl AssistantPanel {
 
     // ---- pictures ------------------------------------------------------------------------------
 
-    pub(super) fn add_pictures(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
-        for path in paths {
-            if crate::import::is_image_path(&path) && !self.composer.pictures.contains(&path) {
-                self.composer.pictures.push(path);
-            }
-        }
-        cx.notify();
-    }
-
     fn choose_pictures(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let dir = self.graph.read(cx).inputs_folder();
-        let chosen = file_dialog::open_files(Purpose::OpenMedia(MediaKind::Image), true, &dir, cx);
+        let chosen = file_dialog::open_files(Purpose::OpenAttachments, true, &dir, cx);
         cx.spawn_in(window, async move |this, cx| {
             let Some(paths) = chosen.await else { return };
             this.update_in(cx, |this, window, cx| {
@@ -499,13 +513,9 @@ impl AssistantPanel {
                         Err(e) => tracing::warn!("the pasted picture was not saved: {e}"),
                     }
                 }
-                ClipboardEntry::ExternalPaths(files) => {
-                    let pictures = files
-                        .paths()
-                        .iter()
-                        .filter(|p| crate::import::is_image_path(p));
-                    paths.extend(pictures.cloned());
-                }
+                ClipboardEntry::ExternalPaths(files) => paths.extend_from_slice(files.paths()),
+                // On Wayland, files copied in a file manager arrive as their addresses.
+                ClipboardEntry::String(text) => paths.extend(attach::files_of(text.text())),
                 _ => {}
             }
         }
@@ -524,6 +534,7 @@ impl AssistantPanel {
             true => tk::ColorRole::BorderActive,
             false => tk::ColorRole::Border,
         };
+        let strip = self.strip(window, cx);
         let me = cx.entity().downgrade();
         let field = Textarea::new(&input)
             .appearance(false)
@@ -550,7 +561,7 @@ impl AssistantPanel {
             .bg(theme::color(tk::ColorRole::SurfaceRaised))
             .cursor_text()
             .on_click(cx.listener(|this, _, window, cx| this.focus_box(window, cx)))
-            .children(self.pictures(cx))
+            .children(strip)
             .child(
                 div()
                     .w_full()
@@ -565,14 +576,14 @@ impl AssistantPanel {
                     .items_center()
                     .gap(theme::px_space(tk::Space::Xs))
                     .child(
-                        transcript::press("assistant-add", Icon::Plus, "Add a picture")
+                        transcript::press("assistant-add", Icon::Plus, "Attach files")
                             .tab_index(0)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.choose_pictures(window, cx)
                             })),
                     )
-                    .child(slots::model_button(self, cx))
+                    .child(slots::model_button(self, window, cx))
                     .child(div().flex_1())
                     .child(self.send_button(running, cx)),
             );
@@ -585,6 +596,7 @@ impl AssistantPanel {
             .capture_action(cx.listener(Self::escape))
             .capture_action(cx.listener(Self::up))
             .capture_action(cx.listener(Self::down))
+            .capture_action(cx.listener(Self::backspace))
             .capture_action(cx.listener(Self::enter))
             .capture_action(cx.listener(Self::tab))
             .capture_action(cx.listener(|_, _: &OutdentInline, window, cx| {
@@ -593,6 +605,7 @@ impl AssistantPanel {
             }))
             // Ctrl+Enter sends too; over here it must not start the workflow.
             .on_action(cx.listener(|_, _: &Enter, _, cx| cx.stop_propagation()))
+            .children(self.refusal(cx))
             .children(self.keep_or_take_back(cx))
             .children(self.next_message(running, cx))
             .children(self.editing_note(cx))
@@ -650,59 +663,28 @@ impl AssistantPanel {
             }))
     }
 
-    /// The pictures of the message, each a small card with a ×.
-    fn pictures(&self, cx: &mut Context<Self>) -> Option<Div> {
+    /// Pictures in the box and a model that only reads: said before sending, with one that can look at them.
+    fn cannot_see(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let blind = match &self.model {
+            Some(Ok(model)) if !model.sees => model.title.clone(),
+            _ => return None,
+        };
         if self.composer.pictures.is_empty() {
             return None;
         }
-        let cards = self.composer.pictures.iter().enumerate().map(|(i, path)| {
-            Attachment::new()
-                .id(("assistant-picture", i))
-                .small()
-                .bg(theme::color(tk::ColorRole::Field))
-                .type_role(tk::TypeRole::UiSmall)
-                .media(AttachmentMedia::new().src(path.clone()))
-                .content(AttachmentContent::new().title(AttachmentTitle::new(name_of(path))))
-                .actions(AttachmentActions::new().child(
-                    transcript::press(("remove-picture", i), Icon::Close, "Remove").on_click(
-                        cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            if i < this.composer.pictures.len() {
-                                this.composer.pictures.remove(i);
-                            }
-                            this.focus_box(window, cx);
-                            cx.notify();
-                        }),
-                    ),
-                ))
-        });
-        Some(
-            div()
-                .w_full()
-                .flex()
-                .flex_wrap()
-                .gap(theme::px_space(tk::Space::Xs))
-                .children(cards),
-        )
-    }
-
-    /// Pictures in the box and a model that only reads.
-    fn cannot_see(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let blind = matches!(&self.model, Some(Ok(model)) if !model.sees);
-        if self.composer.pictures.is_empty() || !blind {
-            return None;
-        }
-        Some(
-            note(Icon::Info, "This model cannot see pictures.")
-                .children(slots::switch_model(self, cx)),
-        )
+        let says = format!("{blind} cannot see pictures, only their names.");
+        Some(note(Icon::Info, says, true).children(slots::switch_model(self, cx)))
     }
 
     /// "Next: …": written while an answer comes, sent when it has ended.
     fn next_message(&self, running: bool, cx: &mut Context<Self>) -> Option<Div> {
         let next = self.shown.as_ref()?.next.as_ref()?;
         let text = match next.text.is_empty() {
-            true => super::lines::count(next.pictures.len(), "picture"),
+            true => match (next.pictures.len(), next.files.len()) {
+                (0, n) => super::lines::count(n, "file"),
+                (n, 0) => super::lines::count(n, "picture"),
+                (n, m) => super::lines::count(n + m, "file"),
+            },
             false => next.text.split_whitespace().collect::<Vec<_>>().join(" "),
         };
         // After a Stop or a failure it waits for a word from the user.
@@ -711,7 +693,7 @@ impl AssistantPanel {
                 .on_click(cx.listener(|this, _, _, cx| this.send_next(cx)))
         });
         Some(
-            note(Icon::Clock, format!("Next: {text}"))
+            note(Icon::Clock, format!("Next: {text}"), false)
                 .children(send)
                 .child(
                     transcript::press("assistant-next-remove", Icon::Close, "Take it back")
@@ -723,7 +705,7 @@ impl AssistantPanel {
     fn editing_note(&self, cx: &mut Context<Self>) -> Option<Div> {
         let editing = self.composer.editing.is_some() && self.composer.asking.is_none();
         editing.then(|| {
-            note(Icon::Edit, "Sending this replaces what followed").child(
+            note(Icon::Edit, "Sending this replaces what followed", false).child(
                 transcript::press("assistant-edit-leave", Icon::Close, "Cancel (Esc)").on_click(
                     cx.listener(|this, _, window, cx| {
                         this.leave_editing(window, cx);
@@ -742,7 +724,7 @@ impl AssistantPanel {
             )
         };
         Some(
-            note(Icon::Tree, "Keep the changes?")
+            note(Icon::Tree, "Keep the changes?", false)
                 .id("assistant-keep-changes")
                 .tooltip(|window, cx| {
                     Tooltip::new("The answer you replace changed the workflow").build(window, cx)
@@ -827,24 +809,75 @@ fn chip(text: SharedString) -> Div {
         .child(text)
 }
 
-/// A line over the box.
-fn note(glyph: Icon, text: impl Into<SharedString>) -> Div {
+/// Two messages that wait, as one.
+fn together(first: Draft, then: Draft) -> Draft {
+    let mut all = first;
+    if !all.text.is_empty() && !then.text.is_empty() {
+        all.text.push_str("\n\n");
+    }
+    all.text.push_str(&then.text);
+    for path in then.pictures {
+        if !all.pictures.contains(&path) {
+            all.pictures.push(path);
+        }
+    }
+    for id in then.nodes {
+        if !all.nodes.contains(&id) {
+            all.nodes.push(id);
+        }
+    }
+    let new = |f: &TextFile| !all.files.iter().any(|g| g.path == f.path);
+    let new: Vec<TextFile> = then.files.into_iter().filter(new).collect();
+    all.files.extend(new);
+    all
+}
+
+/// A line over or in the box; a `whole` one goes on in more lines, with its buttons under it when they do not fit.
+pub(super) fn note(glyph: Icon, text: impl Into<SharedString>, whole: bool) -> Div {
+    let words = div().flex_1().child(text.into());
+    let words = match whole {
+        true => words.min_w(theme::px_size(tk::Size::NodeMinWidth)),
+        false => words.min_w_0().truncate(),
+    };
     div()
         .w_full()
         .min_h(theme::px_size(tk::Size::ChatLine))
         .flex()
         .items_center()
+        .when(whole, |n| n.flex_wrap())
         .gap(theme::px_space(tk::Space::S))
         .pl(theme::px_space(tk::Space::Xs))
         .type_role(tk::TypeRole::Ui)
         .text_color(theme::color(tk::ColorRole::Muted))
         .child(icon(glyph, tk::Size::ChatIcon, tk::ColorRole::Muted))
-        .child(div().flex_1().min_w_0().truncate().child(text.into()))
+        .child(words)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::mention;
+    use super::{Draft, TextFile, mention, together};
+
+    #[test]
+    fn a_second_message_goes_under_the_one_that_waits() {
+        let file = |path: &str| TextFile {
+            path: path.into(),
+            ..TextFile::default()
+        };
+        let one = Draft {
+            pictures: vec!["a.png".into()],
+            files: vec![file("x.py")],
+            ..Draft::from("first")
+        };
+        let two = Draft {
+            pictures: vec!["a.png".into(), "b.png".into()],
+            files: vec![file("x.py"), file("y.py")],
+            ..Draft::from("second")
+        };
+        let both = together(one, two);
+        assert_eq!(both.text, "first\n\nsecond");
+        assert_eq!((both.pictures.len(), both.files.len()), (2, 2));
+        assert_eq!(together(Draft::default(), "only".into()).text, "only");
+    }
 
     #[test]
     fn what_at_means() {

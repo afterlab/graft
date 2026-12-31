@@ -234,6 +234,12 @@ pub enum Size {
     ChatStop,
     /// A picture in a message, and a result in the chat.
     ChatPicture,
+    /// The height of the picture on an attachment's tile (its width: `ChatPicture`).
+    ChatTile,
+    /// The × on it.
+    ChatTileClose,
+    /// The longer side of the one picture of a sent message.
+    ChatSent,
     /// The label column of a line's details.
     ChatDetailLabel,
     /// The tallest the list of nodes and results over the box gets.
@@ -360,6 +366,9 @@ pub fn size(s: Size) -> f32 {
         ChatSend => 26.0,
         ChatStop => 10.0,
         ChatPicture => 96.0,
+        ChatTile => 72.0,
+        ChatTileClose => 18.0,
+        ChatSent => 200.0,
         ChatDetailLabel => 84.0,
         ChatListMax => 240.0,
         ChatPanelWidth => 360.0,
@@ -367,7 +376,7 @@ pub fn size(s: Size) -> f32 {
         ChatThreadsWidth => 240.0,
         ChatThreadsMin => 180.0,
         ChatThreadsMax => 400.0,
-        ChatPicker => 340.0,
+        ChatPicker => 380.0,
         ChatPickerMax => 420.0,
     }
 }

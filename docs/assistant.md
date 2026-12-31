@@ -15,13 +15,44 @@ The first time, one card sets up Graft's Python parts and the model together. Gr
 - 8 GB: Qwen3.5 9B
 - less: Qwen3.5 4B
 
-The model button under the message box opens the picker: the models on this PC, models to download (pause, resume, cancel, remove), a
-file of your own, and Claude Agent or Codex. Gemma 4 can also look at pictures you add to a message. Qwen4 35B-A3B is in the list too: it
-has 256 experts a layer and uses 8 of them for each word, keeps the ones it uses most on the card and the rest in RAM, and needs a 24 GB card
-and 64 GB of RAM. In Graft's 20 assistant tasks it solved as many as Qwen3.8 27B, in about twice the time, so it is not suggested by itself;
-thinking did not solve more and is off.
+Qwen4 35B-A3B is in the list too: it has 256 experts a layer and uses 8 of them for each word, keeps the ones it uses most on the card and the
+rest in RAM, and needs a 24 GB card and 64 GB of RAM. In Graft's 20 assistant tasks it solved as many as Qwen3.8 27B, in about twice the
+time, so it is not suggested by itself; thinking did not solve more and is off.
 
 No NVIDIA card? The Assistant can answer with your own Claude Code or Codex instead ([Claude Agent and Codex](outside-agents.md)).
+
+## Choose a model
+
+The button under the message box names the model that answers; an arrow in front of the name says that messages leave this PC. It opens the
+list, in this order:
+
+- **In use:** the model that answers now.
+- **Ready on this PC:** models you have, and files of your own.
+- **Your own programs:** Claude Agent and Codex, where your messages go, and whether you are signed in. Graft does not ask the program for the
+  sign-in: it knows it from the last answer, and gives you the command to copy when you are signed out.
+- **Download:** the size, whether the model fits your card and what it is good at. A download shows its progress in its row, with pause,
+  resume and cancel; the button under the box shows the percentage while no model answers yet.
+- One line for the models this PC cannot run. Click it to see them.
+- **Use a model file…** for a language model you have as a file.
+
+Type to search. The arrow keys, Page Up, Page Down, Home and End move, Enter uses or downloads the model, Delete asks to move it to the trash,
+Escape closes the list.
+
+## Attach pictures and files
+
+The plus button, paste, or a drop anywhere on the panel: several files at once, from your file manager, from Outputs, or nodes dragged over
+from the canvas (their results are attached, the nodes stay where they were).
+
+- **Pictures:** PNG, JPEG, WebP, GIF, BMP and TIFF. Every model in the list can look at them. A model file of your own may not: the box says so
+  before you send, and offers a model that can.
+- **Text and code:** the message holds up to 24 KB of text. Of a longer file the beginning is sent, and the model is told so.
+- **Not:** video, sound, 3D files, PDF and office documents. The box says why and what to attach instead. For a workflow file it offers to open
+  it, since the Assistant works on the workflow on screen.
+
+Each attachment is a tile with its name and size. Click it, here or in a sent message, to see it large; there, the arrow keys go to the next
+one, and a double click or the button opens it in your system's app. The × removes a tile. With the keyboard: Backspace in an empty box goes to
+the last tile, the arrows move, Enter shows it large, Delete removes it, Escape goes back to the box. When a picture's file is gone, the box
+says so before you send.
 
 ## Chats
 

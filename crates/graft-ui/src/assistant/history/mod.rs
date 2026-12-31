@@ -40,7 +40,7 @@ pub(super) struct History {
     /// Where `side` is kept. None: nowhere.
     file: Option<PathBuf>,
     /// The chats, once they are read.
-    heads: Option<Vec<Head>>,
+    pub(super) heads: Option<Vec<Head>>,
     /// What the list was read for: the chat on screen as it was then, and the chats that answered.
     read_for: Option<String>,
     /// The chats whose answer goes on, and whether each waits for the model.
@@ -441,6 +441,10 @@ impl AssistantPanel {
 
     fn list_body(&mut self, cx: &mut Cx) -> AnyElement {
         if self.history.heads.is_none() {
+            // The panel became wide by being moved or dragged: nothing has asked for the list yet.
+            if self.history.read_for.is_none() {
+                self.keep_list(cx);
+            }
             return skeleton().into_any_element();
         }
         let parts = self.parts(cx);

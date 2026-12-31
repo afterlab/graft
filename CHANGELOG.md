@@ -84,6 +84,25 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The question whether to delete an output no longer stays when another output is selected.
 - The numbers under sounds, 3D models, materials and drawings can be read in full in a narrow panel (point at them).
 - "Open Files…" says when the system's file dialog does not open.
+### Added
+
+- **Assistant, attachments:** text and code files beside pictures; paste files copied in a file manager, drop files anywhere on the panel, drag
+  results from Outputs or nodes from the canvas. Tiles show name and size, a click shows one large, and all of it works with the keyboard. What
+  the Assistant cannot read (video, sound, 3D, PDF) is refused with what to attach instead.
+
+### Changed
+
+- **Assistant, reading:** there is always room between the last line and the message box, and a new question goes to the top of the chat while
+  its answer grows below it.
+- **Assistant, model list:** in groups (in use, ready on this PC, your own programs, download, what this PC cannot run on one line), with size,
+  fit, sign-in and where messages go, the download in its row, and more keys (Page Up, Page Down, Home, End, Delete).
+- **Assistant:** a second message written while an answer comes is added to the one that waits instead of replacing it; a fold of steps says how
+  many did not work; a question about a node that sends something names the node as the canvas does.
+
+### Fixed
+
+- **Assistant:** a picture whose file is gone no longer makes every later answer of the chat fail; the time a run waited for your answer is not
+  counted as its run time; the first screen and the empty chat scroll in a low panel; no empty picture frame stays under a run without pictures.
 
 ## [0.1.4] - 2026-12-26
 
