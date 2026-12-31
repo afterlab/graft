@@ -293,3 +293,68 @@ async fn every_template_opens_without_a_broken_link() {
         app.engine.close_document(new).await.unwrap();
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_preview_stays_while_it_is_shown_or_asked_for_and_is_named_when_it_went() {
+    let app = App::start("previews");
+    let turn = CoalesceKey::turn("1");
+    let doc = app.open("shown").await;
+    let node = json!({"ops": [{"op": "add_node", "id": "show", "type": "graft.std@1.0/PreviewText",
+                               "inputs": {"text": {"value": "a"}}}]});
+    app.ok(&doc, &turn, "edit_graph", node).await;
+    let run = |text: &str| {
+        let req = graft_core::RunRequest {
+            source: graft_core::GraphSource::Doc { doc: doc.clone() },
+            inputs: Default::default(),
+            set: vec![("show:text".into(), json!(text))],
+            targets: Default::default(),
+            count: 1,
+            priority: 0,
+            approvals: Vec::new(),
+            cache: Default::default(),
+            origin: Origin::Cli,
+        };
+        async {
+            let job = app.engine.run(req).await.unwrap().remove(0);
+            while app.local.job_snapshot(&job).unwrap().status != JobStatus::Succeeded {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            job
+        }
+    };
+    let file = |job: &graft_core::JobId| {
+        let record = app.local.job_snapshot(job).unwrap().outputs.remove(0);
+        (record.path.exists(), record.removed)
+    };
+    let clear = || app.engine.clear_storage(graft_core::StoragePart::Temp);
+    let (first, second) = (run("one").await, run("two").await);
+    let args = |job: &graft_core::JobId| json!({"job_id": job.0});
+
+    // The node shows the second one; nobody needs the first.
+    assert!(clear().await.unwrap().bytes > 0);
+    assert_eq!(
+        (file(&first), file(&second)),
+        ((false, true), (true, false))
+    );
+    let gone = app.ok(&doc, &turn, "get_outputs", args(&first)).await;
+    let gone = &gone["outputs"][0];
+    assert_eq!(gone["removed"], json!(true), "{gone}");
+    assert!(
+        gone["thumbnail"]
+            .as_str()
+            .unwrap()
+            .contains("preview no longer kept"),
+        "{gone}"
+    );
+
+    // A client that was just told the path can still read it after the workflow is closed.
+    let there = app.ok(&doc, &turn, "get_outputs", args(&second)).await;
+    assert!(there["outputs"][0].get("removed").is_none(), "{there}");
+    let third = run("three").await;
+    app.engine.close_document(doc.clone()).await.unwrap();
+    clear().await.unwrap();
+    assert_eq!(
+        (file(&second), file(&third)),
+        ((true, false), (false, true))
+    );
+}

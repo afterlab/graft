@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub(crate) const IPC_PROTOCOL: &str = "graft-ipc";
-pub(crate) const IPC_VERSION: (u16, u16) = (1, 1);
+pub(crate) const IPC_VERSION: (u16, u16) = (1, 2);
+/// The minor since which `storage`, `clear_storage` and the event `storage` exist: an older side cannot read them.
+pub(crate) const STORAGE_SINCE: u16 = 2;
 
 /// Largest frame either side accepts after the handshake.
 pub(crate) const MAX_FRAME: u32 = 64 * 1024 * 1024;
@@ -125,6 +127,10 @@ pub(crate) enum ApiCall {
     Outputs {
         job: JobId,
     },
+    Storage,
+    ClearStorage {
+        part: StoragePart,
+    },
     ListModels {
         q: ModelQuery,
     },
@@ -234,6 +240,8 @@ impl ApiCall {
             Self::Cancel { .. } => "cancel",
             Self::JobStatus { .. } => "job_status",
             Self::Outputs { .. } => "outputs",
+            Self::Storage => "storage",
+            Self::ClearStorage { .. } => "clear_storage",
             Self::ListModels { .. } => "list_models",
             Self::ListRecipes => "list_recipes",
             Self::ListVariables => "list_variables",
@@ -301,6 +309,8 @@ pub(crate) async fn call_engine(
         ApiCall::Cancel { job } => value(engine.cancel(job).await?),
         ApiCall::JobStatus { job } => value(engine.job_status(job).await?),
         ApiCall::Outputs { job } => value(engine.outputs(job).await?),
+        ApiCall::Storage => value(engine.storage().await?),
+        ApiCall::ClearStorage { part } => value(engine.clear_storage(part).await?),
         ApiCall::ListModels { q } => value(engine.list_models(q).await?),
         ApiCall::ListRecipes => value(engine.list_recipes().await?),
         ApiCall::ListVariables => value(engine.list_variables().await?),
