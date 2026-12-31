@@ -27,7 +27,7 @@ pub(super) fn info_button(
     cx: &mut Context<ModelsPanel>,
 ) -> Stateful<Div> {
     let path = path.to_path_buf();
-    icon_button(("model-info", ix), Icon::Info, false, true)
+    super::controls::tab_stop(icon_button(("model-info", ix), Icon::Info, false, true))
         .aria_label("Model Info")
         .tooltip(|window, cx| Tooltip::new("Model Info").build(window, cx))
         .on_click(cx.listener(move |_, _, _, cx| {
@@ -113,15 +113,20 @@ impl ModelsPanel {
                     Fold::Kind(kind) => crate::display::words(kind).into(),
                 };
                 let nested = matches!(fold, Fold::Kind(_));
-                rows::fold_heading(("models-heading", ix), title, open, count)
-                    .when(!nested, |d| {
-                        d.text_color(theme::color(tk::ColorRole::Foreground))
-                    })
-                    .when(nested, |d| {
-                        d.pl(rows::inset() + theme::px_space(tk::Space::M))
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| this.toggle(fold.clone(), cx)))
-                    .into_any_element()
+                let ringed = self.cursor == Some(ix) && !self.is_picker();
+                rows::ringed(
+                    rows::fold_heading(("models-heading", ix), title, open, count),
+                    ringed,
+                )
+                .tab_index(0)
+                .when(!nested, |d| {
+                    d.text_color(theme::color(tk::ColorRole::Foreground))
+                })
+                .when(nested, |d| {
+                    d.pl(rows::inset() + theme::px_space(tk::Space::M))
+                })
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle(fold.clone(), cx)))
+                .into_any_element()
             }
             Line::Model(row) => self.model_row(ix, row, cx).into_any_element(),
             Line::Empty => self.render_empty(cx).into_any_element(),
@@ -136,12 +141,9 @@ impl ModelsPanel {
                 .into_any_element(),
             Line::Body(Group::Downloads) => div()
                 .w_full()
-                .flex()
-                .flex_col()
-                .gap(theme::px_space(tk::Space::M))
                 .px(rows::inset())
                 .pb(theme::px_space(tk::Space::M))
-                .children(super::downloads::rows(&self.bridge, cx))
+                .child(super::downloads::rows(&self.bridge, cx))
                 .into_any_element(),
             Line::Body(Group::Loaded) => self.render_loaded(cx).into_any_element(),
             Line::Body(Group::Installed) => div().into_any_element(),
@@ -174,7 +176,8 @@ impl ModelsPanel {
         let (path, right) = (row.entry.path.clone(), row.entry.path.clone());
         let request = self.loader_request(&row.entry, cx).map(Arc::new);
         let label = row.leaf.clone();
-        rows::row(("model", ix), selected)
+        rows::ringed(rows::row(("model", ix), selected), self.cursor == Some(ix))
+            .aria_label(SharedString::from(row.leaf.clone()))
             .h(theme::px_size(tk::Size::ModelsRow))
             .child(
                 div()
@@ -354,8 +357,10 @@ impl ModelsPanel {
                     .text_color(theme::color(tk::ColorRole::Faint))
                     .child(row.folder.clone()),
             );
-        div()
-            .id(("model-row", ix))
+        rows::ringed(div().id(("model-row", ix)), self.cursor == Some(ix))
+            .role(Role::ListBoxOption)
+            .aria_label(SharedString::from(row.leaf.clone()))
+            .aria_selected(selected)
             .debug_selector(|| format!("pick-file-{ix}"))
             .w_full()
             .h(theme::px_size(tk::Size::ModelsRow))
@@ -371,7 +376,7 @@ impl ModelsPanel {
             } else {
                 gpui_kit::transparent_black()
             })
-            .when_some(self.lit_fill(ix), |d, fill| d.bg(fill))
+            .when_some(self.ring_fill(ix), |d, fill| d.bg(fill))
             .when(!selected, |d| {
                 d.hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             })
@@ -493,24 +498,11 @@ impl Render for ModelsPanel {
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(text)
         });
-        let root = rows::body(&self.focus).id("models-panel");
-        let root = match self.is_picker() {
-            true => super::picker::keys::keys(root, cx),
-            false => root,
-        };
-        root.key_context(ctx::MODELS)
-            .capture_action(
-                cx.listener(|this, _: &gpui_kit::component::input::Escape, _, cx| {
-                    this.escape(cx);
-                    cx.stop_propagation();
-                }),
-            )
-            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.key == "escape" {
-                    this.escape(cx);
-                    cx.stop_propagation();
-                }
-            }))
+        rows::body(&self.focus)
+            .id("models-panel")
+            .key_context(ctx::MODELS)
+            .map(|root| Self::with_keys(root, cx))
+            .on_hover(cx.listener(|this, over: &bool, _, _| this.hovered = *over))
             .children(body)
             .children(notice)
     }

@@ -1,4 +1,4 @@
-//! Free disk space, checked before a model download starts.
+//! Free disk space, checked before a model download starts and while it goes on.
 
 use std::path::Path;
 
@@ -9,6 +9,35 @@ pub fn free_bytes(path: &Path) -> Option<u64> {
         p = p.parent()?;
     }
     imp(p)
+}
+
+/// Whether two folders lie on one drive (each by its nearest existing ancestor).
+pub fn same_drive(a: &Path, b: &Path) -> bool {
+    let there = |p: &Path| p.ancestors().find(|p| p.exists()).map(Path::to_path_buf);
+    match (there(a), there(b)) {
+        (Some(a), Some(b)) => same(&a, &b),
+        _ => false,
+    }
+}
+
+#[cfg(unix)]
+fn same(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let drive = |p: &Path| p.metadata().map(|m| m.dev()).ok();
+    drive(a).is_some() && drive(a) == drive(b)
+}
+
+#[cfg(not(unix))]
+fn same(a: &Path, b: &Path) -> bool {
+    use std::path::Component;
+    let drive = |p: &Path| {
+        let whole = p.canonicalize().ok()?;
+        match whole.components().next()? {
+            Component::Prefix(p) => Some(p.as_os_str().to_ascii_uppercase()),
+            _ => None,
+        }
+    };
+    drive(a).is_some() && drive(a) == drive(b)
 }
 
 #[cfg(unix)]

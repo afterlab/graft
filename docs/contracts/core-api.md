@@ -558,6 +558,15 @@ and at the end `ready` or `problems`. A `PrepareProblem` is a sentence with a `h
 - **The end.** The files go into the inputs as one edit with the turn that asked (`turn`), the workflow is checked again, and
   with `then_run` it runs when it is `ready`. A closed document takes the files for its patterns when it is opened again, as after any download. For a graph or a file
   only the models are downloaded.
+- **One path for every model file** (since 0.1.5). A single model or a looked-up link is a `Preparation` too, with an empty `graph`:
+  `LocalEngine::offer_download(&DownloadRequest) -> PreparePlan` says size, room, licence and whether a token is missing,
+  `start_download(DownloadRequest) -> Preparation` begins, `prepare_control` steers, `clear_downloads` empties the list of those that are over.
+  `download_models` and the Assistant's model list use it as well. `DownloadRequest.what` is `Declared { plugin, model }` (with what it `needs`,
+  unless `only`) or `Link(ResolvedModel)`; requests with the same `line` go one after the other.
+  Files are fetched by place on the disk: whoever asks for a file that is on its way joins that transfer, and it stops only when nobody wants it
+  any more. A file moves to its name after its size and, where the source has one, its SHA-256 were checked.
+  `download_room() -> DownloadRoom` has the free space, the reserve and what running downloads still need.
+  New fields: `card`, `ended_ms`, `stopping` (the file is being let go of) and `removed_bytes` (what Cancel deleted).
 
 ## 9. Outputs
 

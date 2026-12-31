@@ -686,6 +686,12 @@ impl Ask {
         self.text.push(text.into());
         self
     }
+
+    /// Another word for Cancel, where the question itself is about cancelling.
+    pub fn no(mut self, no: impl Into<SharedString>) -> Self {
+        self.no = no.into();
+        self
+    }
 }
 
 type Once = RefCell<Option<Box<dyn FnOnce(&mut Window, &mut App)>>>;

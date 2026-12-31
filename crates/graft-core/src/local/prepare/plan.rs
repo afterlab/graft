@@ -53,6 +53,37 @@ fn key(d: &DeclaredEntry) -> (String, String) {
     (d.plugin.to_string(), d.model.id.clone())
 }
 
+/// The row of a declared model that is not here. `token`: one for Hugging Face is stored.
+pub(super) fn row_of(d: &DeclaredEntry, folder: &Path, token: bool) -> PrepareDownload {
+    let plan = download::plan_missing(d, folder);
+    let (plugin, model) = key(d);
+    // A plain link to a repository says more than its host.
+    let page = plan
+        .page
+        .as_deref()
+        .and_then(|p| p.strip_prefix("https://"));
+    let source = page.unwrap_or(&plan.source).split('@').next();
+    PrepareDownload {
+        file: d.name.rsplit('/').next().unwrap_or(&d.name).to_owned(),
+        title: d.model.title.clone(),
+        bytes: plan.total_bytes,
+        left_bytes: plan.download_bytes,
+        source: source.unwrap_or_default().to_owned(),
+        page: plan.page.or_else(|| plan.license.as_ref()?.url.clone()),
+        license: plan.license,
+        gated: plan.gated,
+        needs_token: plan.gated && !token,
+        why: String::new(),
+        inputs: Vec::new(),
+        // Until an input that is in use asks for it.
+        optional: true,
+        chosen: false,
+        others: Vec::new(),
+        plugin,
+        model,
+    }
+}
+
 impl Rows<'_> {
     /// One more input for a file that is not here. `models`: the picked one, then those that would do as well.
     fn add(&mut self, models: &[DeclaredEntry], why: &str, input: &PrepareInput, used: bool) {
@@ -87,30 +118,8 @@ impl Rows<'_> {
     }
 
     fn row(&self, d: &DeclaredEntry, models: &[DeclaredEntry]) -> PrepareDownload {
-        let plan = download::plan(d, &self.folder);
-        let (plugin, model) = key(d);
         let others = models.iter().filter(|o| o.model.id != d.model.id);
-        // A plain link to a repository says more than its host.
-        let page = plan
-            .page
-            .as_deref()
-            .and_then(|p| p.strip_prefix("https://"));
-        let source = page.unwrap_or(&plan.source).split('@').next();
         PrepareDownload {
-            file: d.name.rsplit('/').next().unwrap_or(&d.name).to_owned(),
-            title: d.model.title.clone(),
-            bytes: plan.total_bytes,
-            left_bytes: plan.download_bytes,
-            source: source.unwrap_or_default().to_owned(),
-            page: plan.page.or_else(|| plan.license.as_ref()?.url.clone()),
-            license: plan.license,
-            gated: plan.gated,
-            needs_token: plan.gated && !self.room.token,
-            why: String::new(),
-            inputs: Vec::new(),
-            // Until an input that is in use asks for it.
-            optional: true,
-            chosen: false,
             others: others
                 .map(|o| PrepareOther {
                     plugin: o.plugin.to_string(),
@@ -122,8 +131,7 @@ impl Rows<'_> {
                         .instead(d.model.total_bytes(), o.model.total_bytes()),
                 })
                 .collect(),
-            plugin,
-            model,
+            ..row_of(d, &self.folder, self.room.token)
         }
     }
 
@@ -257,8 +265,7 @@ impl LocalEngine {
             .map(|d| d.left_bytes))
         .sum::<u64>()
             + plan.python.as_ref().map_or(0, |p| p.bytes);
-        plan.folder = self.download_folder();
-        plan.free_bytes = download::free_bytes(&plan.folder);
+        self.measure(&mut plan);
         plan.blocked = self.blocked(&plan);
         plan.ready = plan.python.is_none()
             && plan.downloads.iter().all(|d| d.optional)
@@ -639,8 +646,19 @@ impl LocalEngine {
         Ok(out)
     }
 
+    /// The disk the files go to, with what is spoken for already.
+    pub(super) fn measure(&self, plan: &mut PreparePlan) {
+        let room = self.download_room();
+        let own = plan.downloads.iter().filter(|d| d.chosen);
+        let own: Vec<(String, String)> = own.map(|d| (d.plugin.clone(), d.model.clone())).collect();
+        plan.promised_bytes = self.promised(&own);
+        plan.free_bytes = room.free;
+        plan.keep_free = room.keep_free;
+        plan.folder = room.folder;
+    }
+
     /// Why nothing can be downloaded now.
-    fn blocked(&self, plan: &PreparePlan) -> Option<PrepareProblem> {
+    pub(super) fn blocked(&self, plan: &PreparePlan) -> Option<PrepareProblem> {
         if !plan.has_work() {
             return None;
         }
@@ -656,7 +674,8 @@ impl LocalEngine {
         let python = plan.python.as_ref();
         // On one drive, as far as its free space tells.
         let shared = python.filter(|p| p.free_bytes.is_some() && p.free_bytes == plan.free_bytes);
-        let need = left + download::DISK_MARGIN + shared.map_or(0, |p| p.disk_bytes);
+        let take = left + plan.promised_bytes + shared.map_or(0, |p| p.disk_bytes);
+        let need = take.saturating_add(plan.keep_free);
         if let Some(free) = plan.free_bytes
             && left > 0
             && free < need
@@ -664,9 +683,14 @@ impl LocalEngine {
             return problem(
                 PrepareHelp::DownloadFolder,
                 format!(
-                    "Not enough space: {} are needed in {}, and {} are free. Free some space, or choose another download folder in Preferences > Models.",
-                    size_label(need),
+                    "Not enough space: {}{} are needed in {}, Graft leaves {} free, and {} are free. Free some space, or choose another download folder in Preferences > Models.",
+                    size_label(take),
+                    match plan.promised_bytes {
+                        0 => "",
+                        _ => " (with the downloads that run now)",
+                    },
                     plan.folder.display(),
+                    size_label(plan.keep_free),
                     size_label(free)
                 ),
             );

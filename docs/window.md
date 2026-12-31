@@ -169,7 +169,8 @@ Keys, after a click in Outputs:
 ## Models
 
 One list with one search: what the open workflow still needs, what is downloading, what is loaded now, what is installed, and
-what you can download: the models Graft knows, or a model by its link. Click a model for its details. "Loaded now" also gives memory
+what you can download: the models Graft knows, or a model by its link. A download can be paused, goes on after a restart, and is the same one
+wherever you look at it. Click a model for its details. "Loaded now" also gives memory
 back: it unloads one model or all of them. [Models](models.md) says which models work.
 
 A node without its file says in its field what it needs. Its list offers the download when Graft knows where the file is:

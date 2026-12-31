@@ -7,6 +7,52 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **One list for every download:** the Models panel, the list of a node, "Needed by this workflow", the Assistant's models and agents all
+  start and show the same downloads. A button turns into its progress, with Pause, Resume, Retry and Cancel, and time left. Downloads go on after
+  a restart from where they were ([Models](docs/models.md#downloads)).
+- **Download all** gets everything the open workflow needs in one go, and the button says how much that is.
+- A repository with several files lists them, also when a workflow names it.
+- MCP: `list_downloads` shows every download; `prepare_workflow` with its id pauses, resumes or cancels it.
+- The Models panel and the model pickers work with the keyboard: arrow keys, Home, End, Enter, Space and Tab.
+
+### Changed
+
+- Graft asks before a download only when there is something to know: a licence with limits or one it does not know, a model that needs your own
+  access, or a disk that is too full. Cancel asks before it deletes what has arrived.
+- **In the Assistant's model list only the Download button starts a download**, not a click or Enter on the row.
+- Escape in the Models panel clears the search first.
+
+### Fixed
+
+- Two places that asked for the same file downloaded it twice; now they share one download.
+- A model file that was cut short or has the wrong content is no longer listed as installed.
+- A button that looked disabled could still be pressed in some places.
+- Starting a download moved the list away under the pointer. A row stayed on "started" after its download had failed.
+- Add Loader in the Models panel says whether the loader was added, and why not.
+
+### Fixed
+
+- **Streamed sound:** a node that plays while it generates (ACE-Step Flash, Qwen3-TTS, VoxCPM2 and others) no longer copies the whole
+  sound for every new piece, which made long ones stutter and the window stall.
+### Added
+
+- **Disk space is looked after:** Graft leaves 10 GB of the disk free. Below that it deletes old previews, then the oldest results of the disk
+  cache; when that is not enough the queue pauses with one message in the status bar, the Queue, `graft run` and MCP, and goes on by itself
+  once there is room, instead of failing run after run.
+- `graft storage status` shows what previews and the disk cache take and their limits; `graft storage clear previews` or `cache` empties them.
+  The limits are `[storage] temp_gb`, `[storage] keep_free_gb` and `[cache] disk_gb` in the config file
+  ([Troubleshooting](docs/troubleshooting.md#common-problems)).
+
+### Fixed
+
+- **A long batch no longer fills the disk with previews:** temporary files take at most 5 GB per session. The oldest runs' previews go first;
+  what an open workflow shows, a viewer has open or a run still reads stays. The Queue, Outputs and MCP say "preview no longer kept" for one
+  that went, and a cached result whose file went is computed again.
+- Files that nodes only pass on to each other are deleted when their run ends, not when Graft closes.
+- The disk cache makes room before it writes a result, and leaves no half-written files behind on a full disk or after a crash.
+- The log of a long session stays under 10 MB, and a full disk no longer leaves an empty Queue history file behind.
+### Added
+
 - **Living wires:** while a workflow runs, dashes run along the wires that feed the running node, in each wire's own colour, and the outputs
   they come from light up. A node that finishes sends one pulse along its wires to the nodes that read its result; a cached node sends none.
   It works through reroutes, Set and Get, bypassed and collapsed nodes and subgraphs. Preferences > Canvas > Living wires turns it off, and

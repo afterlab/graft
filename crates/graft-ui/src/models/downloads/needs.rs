@@ -1,8 +1,7 @@
 //! What the workflow on screen needs: the models it names that are not installed, each with the
 //! download sources the workflow recorded (or the origin store knows by hash) and an offer to get it.
-//! A model a plugin declares downloads through the plugin's declaration (the consent dialog shows its
-//! size, source and licence); a Hugging Face or Civitai source or a link is looked up first (size,
-//! source, licence) and Download is the consent; a hashed model with no source can be looked up on
+//! "Download all" fetches everything a pack declares for it in one go (the engine's `prepare`), and each row has its own
+//! Download. A Hugging Face or Civitai source or a link is looked up first (size, source, licence); a hashed model with no source can be looked up on
 //! Civitai by its hash (only the hash is sent). Renamed or moved copies are found locally: files of the
 //! same size that are not hashed yet are hashed (nothing leaves the machine).
 //!
@@ -12,15 +11,18 @@
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_core::sources::origins::{self, Need, NeedState};
-use graft_core::sources::{NetworkSettings, Resolution, ResolvedModel, SourceInput};
-use graft_graph::GraphDoc;
+use graft_core::sources::{self, NetworkSettings, Resolution, ResolvedModel, SourceInput};
+use graft_core::{DocId, EngineApi as _, GraphSource, Preparation, PreparePlan, PrepareRequest};
+use graft_graph::{GraphDoc, Origin};
 use graft_tokens as tk;
 use graft_types::fs_util::size_label;
-use std::{cell::RefCell, sync::Arc};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use super::get;
+use crate::models::controls::{self, small};
+use crate::models::words;
 use crate::theme::{self, StyledExt};
-use crate::widgets::text_button;
+use crate::widgets::{ButtonKind, text_button};
 
 thread_local! {
     static VIEW: RefCell<Option<Entity<Needs>>> = const { RefCell::new(None) };
@@ -36,11 +38,12 @@ pub(in crate::models) fn view() -> Option<Entity<Needs>> {
 }
 
 /// The workflow on screen, after every change of it.
-pub(super) fn shown(doc: Arc<GraphDoc>, cx: &mut App) {
+pub(super) fn shown(doc: Arc<GraphDoc>, id: Option<DocId>, cx: &mut App) {
     if let Some(view) = view() {
         view.update(cx, |n, cx| {
-            if n.doc.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &doc)) {
-                n.doc = Some(doc);
+            let same = n.doc.as_ref().is_some_and(|old| Arc::ptr_eq(old, &doc));
+            if !same || n.id != id {
+                (n.doc, n.id) = (Some(doc), id);
                 n.read(cx);
             }
         });
@@ -70,6 +73,11 @@ pub(in crate::models) fn count(cx: &App) -> usize {
 enum Lookup {
     Idle,
     Busy,
+    /// The repository has several files.
+    Choose {
+        repo: String,
+        choices: Vec<sources::Choice>,
+    },
     Found(ResolvedModel),
     Failed(String),
 }
@@ -84,7 +92,6 @@ struct Row {
     need: Need,
     local: Local,
     lookup: Lookup,
-    started: bool,
 }
 
 impl Row {
@@ -97,7 +104,11 @@ impl Row {
 #[derive(Default)]
 pub(in crate::models) struct Needs {
     doc: Option<Arc<GraphDoc>>,
+    /// The document it is in the engine: Download all fills its inputs in.
+    id: Option<DocId>,
     rows: Vec<Row>,
+    /// What Download all would fetch.
+    plan: Option<PreparePlan>,
     /// Bumped by every read; an older one that ends later is dropped.
     generation: u64,
 }
@@ -134,11 +145,91 @@ impl Needs {
             this.update(cx, |this, cx| {
                 if this.generation == generation {
                     this.set(needs, cx);
+                    this.look_ahead(cx);
                 }
             })
             .ok();
         })
         .detach();
+    }
+
+    /// The workflow as Download all takes it.
+    fn request(&self) -> Option<PrepareRequest> {
+        let doc = self.id.clone()?;
+        Some(PrepareRequest {
+            source: GraphSource::Doc { doc },
+            origin: Origin::Ui,
+            skip: Vec::new(),
+            instead: Vec::new(),
+            then_run: false,
+            turn: None,
+            approvals: Vec::new(),
+            asked: true,
+            card: None,
+        })
+    }
+
+    /// What Download all would fetch, and how much that is.
+    fn look_ahead(&mut self, cx: &mut Context<Self>) {
+        let (Some(engine), Some(req)) = (get::engine(cx), self.request()) else {
+            self.plan = None;
+            return;
+        };
+        if self.rows.is_empty() {
+            self.plan = None;
+            return;
+        }
+        let generation = self.generation;
+        crate::rt::call(
+            cx,
+            async move { engine.prepare_plan(req).await },
+            move |this, plan, cx| {
+                if this.generation == generation {
+                    this.plan = plan.ok();
+                    cx.notify();
+                }
+            },
+        );
+    }
+
+    /// Download all, which takes the place of its button while it goes on.
+    fn render_all(&self, cx: &App) -> Option<Div> {
+        let graph = self.doc.as_ref()?.id.as_str();
+        let bridge = get::bridge()?;
+        let own = |p: &&Preparation| {
+            p.graph == graph && (!p.state.is_over() || p.state == graft_core::PrepareState::Failed)
+        };
+        if let Some(p) = bridge.read(cx).downloads().iter().rev().find(own) {
+            return Some(div().w_full().child(controls::download_row(p, None)));
+        }
+        let plan = self.plan.as_ref().filter(|p| p.has_work())?;
+        let (req, title) = (self.request()?, format!("the files of “{}”", plan.title));
+        let chosen = plan.downloads.iter().filter(|d| d.chosen).count();
+        let label = match chosen + usize::from(plan.python.is_some()) {
+            1 => format!("Download ({})", size_label(plan.download_bytes)),
+            _ => format!("Download all ({})", size_label(plan.download_bytes)),
+        };
+        let python = plan.python.as_ref().map(|p| {
+            let bytes = size_label(p.bytes);
+            small(
+                format!("With Graft's Python parts, {bytes}"),
+                tk::ColorRole::Muted,
+            )
+        });
+        let button = crate::widgets::button("needs-all", label, ButtonKind::Primary, true)
+            .w_full()
+            .on_click(move |_, window, cx| {
+                super::ask::prepare(req.clone(), title.clone(), window, cx)
+            });
+        Some(
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(theme::px_space(tk::Space::Xs))
+                .child(button)
+                .children(python),
+        )
     }
 
     fn set(&mut self, needs: Vec<Need>, cx: &mut Context<Self>) {
@@ -168,7 +259,6 @@ impl Needs {
                 },
                 need,
                 lookup: Lookup::Idle,
-                started: false,
             });
         }
         cx.notify();
@@ -231,88 +321,27 @@ impl Needs {
         };
         row.lookup = Lookup::Busy;
         cx.notify();
-        let (hf, civitai) = match &input {
-            SourceInput::HuggingFace { .. } => (true, false),
-            SourceInput::Url { .. } => (false, false),
-            _ => (false, true),
-        };
-        let store = engine.credentials().clone();
         let name = row.need.model.name.clone();
-        crate::rt::call(
-            cx,
-            async move {
-                let auth = get::read_auth(&store, hf, civitai).await;
-                let net = NetworkSettings::load();
-                match tokio::task::spawn_blocking(move || {
-                    graft_core::sources::resolve(&input, &net, &auth)
-                })
-                .await
-                {
-                    Ok(Ok(Resolution::Ready { model })) => Ok(model),
-                    Ok(Ok(Resolution::Choose { repo, .. })) => Err(format!(
-                        "{repo} has several files; install the one you want under Install by link"
-                    )),
-                    Ok(Err(e)) => Err(e.message),
-                    Err(e) => Err(format!("the lookup failed: {e}")),
-                }
-            },
-            move |this, answer, cx| {
-                if let Some(row) = this.rows.iter_mut().find(|r| r.need.model.name == name) {
-                    row.lookup = match answer {
-                        Ok(mut model) => {
-                            if let Some(folder) = folder_of(row.need.model.kind.as_str()) {
-                                for f in &mut model.files {
-                                    f.folder = folder.to_owned();
-                                }
+        crate::rt::call(cx, get::resolve(engine, input), move |this, answer, cx| {
+            if let Some(row) = this.rows.iter_mut().find(|r| r.need.model.name == name) {
+                row.lookup = match answer {
+                    Ok(Resolution::Choose { repo, choices }) => Lookup::Choose { repo, choices },
+                    Ok(Resolution::Ready { mut model }) => {
+                        if let Some(folder) = folder_of(row.need.model.kind.as_str()) {
+                            for f in &mut model.files {
+                                f.folder = folder.to_owned();
                             }
-                            Lookup::Found(model)
                         }
-                        Err(e) => Lookup::Failed(e),
-                    };
-                }
-                cx.notify();
-            },
-        );
-    }
-
-    fn download(&mut self, ix: usize, cx: &mut Context<Self>) {
-        let Some(row) = self.rows.get_mut(ix) else {
-            return;
-        };
-        let Lookup::Found(model) = &row.lookup else {
-            return;
-        };
-        let model = model.clone();
-        row.started = true;
-        if let Some(get) = get::view() {
-            get.update(cx, |g, cx| g.start(model, cx));
-        }
-        cx.notify();
-    }
-
-    fn download_declared(
-        &mut self,
-        ix: usize,
-        plugin: String,
-        model: String,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(row) = self.rows.get_mut(ix) {
-            row.started = true;
-        }
-        if let Some(bridge) = get::bridge() {
-            bridge.update(cx, |b, cx| b.download_model(&plugin, &model, cx));
-        }
-        cx.notify();
+                        Lookup::Found(model)
+                    }
+                    Err(e) => Lookup::Failed(e),
+                };
+            }
+            cx.notify();
+        });
     }
 
     fn render_row(&self, ix: usize, row: &Row, offline: bool, cx: &mut Context<Self>) -> Div {
-        let small = |s: String, ink: tk::ColorRole| {
-            div()
-                .type_role(tk::TypeRole::UiSmall)
-                .text_color(theme::color(ink))
-                .child(s)
-        };
         let m = &row.need.model;
         if !row.offers() {
             // A template's slot: any file of the kind will do.
@@ -342,7 +371,11 @@ impl Needs {
         };
         let lookup = row.need.lookup();
         let sources = if let Some(d) = offer {
-            let licence = d.model.license.as_ref().map(|l| l.name.clone());
+            let licence = d
+                .model
+                .license
+                .as_ref()
+                .map(|l| words::licence_short(l).to_owned());
             std::iter::once(d.model.source_label())
                 .chain(licence)
                 .collect::<Vec<_>>()
@@ -365,18 +398,23 @@ impl Needs {
         if row.need.state == NeedState::Different {
             // Downloading would replace the installed file of the same name: never offered.
             details = Some(small(
-                "The workflow runs with the installed file (a warning says so); Locate in the node's hover card picks another.".into(),
-                tk::ColorRole::Faint,
+                "The workflow runs with the installed file (a warning says so); Locate in the node's hover card picks another.",
+                tk::ColorRole::Muted,
             ));
         } else {
             if let Some((p, model)) = plugin {
-                actions = actions.child(
-                    text_button(("need-declared", ix), "Download", true, !row.started).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            this.download_declared(ix, p.clone(), model.clone(), cx)
-                        }),
-                    ),
-                );
+                let live = super::live(&p, &model, cx);
+                let label = match bytes {
+                    Some(b) => format!("Download ({})", size_label(b)),
+                    None => "Download".to_owned(),
+                };
+                actions = actions.child(controls::download_button(
+                    ("need-declared", ix),
+                    label,
+                    ButtonKind::Secondary,
+                    live.as_ref(),
+                    move |window, cx| super::declared(&p, &model, window, cx),
+                ));
             } else {
                 match &row.lookup {
                     Lookup::Idle | Lookup::Failed(_) => {
@@ -403,73 +441,39 @@ impl Needs {
                             details = Some(small(e.clone(), tk::ColorRole::Error));
                         }
                     }
-                    Lookup::Busy => {
-                        details = Some(small("Looking it up…".into(), tk::ColorRole::Muted))
+                    Lookup::Busy => details = Some(small("Looking it up…", tk::ColorRole::Muted)),
+                    Lookup::Choose { repo, choices } => {
+                        let me = cx.entity();
+                        let choose = move |input, cx: &mut App| {
+                            me.update(cx, |this, cx| this.lookup(ix, input, cx))
+                        };
+                        details = Some(get::choices("need-choose", repo, choices, Rc::new(choose)));
                     }
                     Lookup::Found(found) => {
                         let differs = matches!(
                             (&m.sha256, found.files.first().and_then(|f| f.sha256.as_ref())),
                             (Some(want), Some(got)) if want.as_str() != got
                         );
-                        let licence = found.license.as_ref().map(|l| {
-                            if l.note.is_empty() {
-                                format!("Licence: {}", l.name)
-                            } else {
-                                format!("Licence: {} ({})", l.name, l.note)
-                            }
-                        });
-                        let link = found
-                            .license
-                            .as_ref()
-                            .and_then(|l| l.url.clone())
-                            .or_else(|| found.page.clone());
+                        let page = found.license.as_ref().and_then(|l| l.url.clone());
+                        let page = page.or_else(|| found.page.clone());
                         details = Some(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(theme::px_space(tk::Space::Xxs))
-                                .child(small(
-                                    format!(
-                                        "{} from {}: {}",
-                                        if found.total_bytes() > 0 { size_label(found.total_bytes()) } else { "size unknown".into() },
-                                        found.source,
-                                        found.files.iter().map(|f| f.relative()).collect::<Vec<_>>().join(", ")
-                                    ),
-                                    tk::ColorRole::Muted,
-                                ))
-                                .children(licence.map(|l| small(l, tk::ColorRole::Muted)))
-                                .when(found.gated, |d| {
+                            get::about(found)
+                                .when(differs, |d| {
                                     d.child(small(
-                                        "Gated: accept its terms on its page first; your Hugging Face token (Preferences > Models) is used for huggingface.co only.".into(),
+                                        "The source now has a different file than the one the workflow was saved with.",
                                         tk::ColorRole::Warn,
                                     ))
                                 })
-                                .when(differs, |d| {
-                                    d.child(small(
-                                        "The source now has a different file than the one the workflow was saved with.".into(),
-                                        tk::ColorRole::Warn,
+                                .children(page.map(|url| {
+                                    div().flex().child(controls::link(
+                                        ("need-terms", ix),
+                                        "Read the licence",
+                                        move |_, cx| cx.open_url(&url),
                                     ))
-                                }),
+                                })),
                         );
-                        if let Some(url) = link {
-                            actions = actions.child(
-                                text_button(("need-terms", ix), "Terms", false, true)
-                                    .on_click(move |_, _, cx| cx.open_url(&url)),
-                            );
-                        }
-                        actions = actions.child(
-                            text_button(
-                                ("need-download", ix),
-                                if row.started {
-                                    "Downloading"
-                                } else {
-                                    "Download"
-                                },
-                                true,
-                                !row.started,
-                            )
-                            .on_click(cx.listener(move |this, _, _, cx| this.download(ix, cx))),
-                        );
+                        actions =
+                            actions.child(get::download_link(("need-download", ix), found, cx));
                     }
                 }
             }
@@ -505,7 +509,7 @@ impl Needs {
                 format!("{} · {state}", crate::display::words(m.kind.as_str())),
                 tk::ColorRole::Muted,
             ))
-            .child(small(sources, tk::ColorRole::Faint))
+            .child(small(sources, tk::ColorRole::Muted))
             .children(details)
             .child(actions)
     }
@@ -533,6 +537,7 @@ impl Render for Needs {
                         .child("Graft is set to work offline (Preferences > Network): lookups are off."),
                 )
             })
+            .children(self.render_all(cx))
             .children(offers.then(|| get::target(cx)).flatten())
             .children((offers && crate::panels::PanelKind::Assistant.enabled()).then(|| {
                 // Everything this workflow needs, in one question: the words go into the Assistant's box.
