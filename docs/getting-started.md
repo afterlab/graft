@@ -6,7 +6,7 @@ From the download to a first picture: install Graft, let it set up Python, get a
 
 - **Windows 10 or 11, or Linux**, 64-bit. On Linux: Wayland or X11, and a Vulkan driver.
 - **An NVIDIA graphics card** with a current driver. Nodes that only work on pictures, text or media files also run without
-  one.
+  one, and small models such as SD 1.5 and Kokoro do, slowly.
 - **Disk space** for PyTorch and the models. Graft shows the sizes before it downloads anything.
 - **ffmpeg**, only for video and sound. On Windows the Python setup offers to download it; on Linux install it with your
   package manager.

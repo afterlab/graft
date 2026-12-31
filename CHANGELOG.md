@@ -266,6 +266,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Linux, after an update:** the runtime of the old AppImage (a small process holding the replaced file) stayed as long as the new
   version ran. From an update made by 0.1.5 on it ends with the old version.
 - The state of a node ("Starting Python", "1.4 s", a step count) no longer lies on a long title: it moves up above the card.
+- Tidy Up leaves the whole workflow in view, clear of the Run widget and the minimap, and a wide workflow opens clear of them too.
+- Start and the Model library say the same about a PC without a graphics card: small picture, sound and speech models work there, slowly.
+- **Try it** and **Get it ready** name the whole download, with Python when it is missing.
+- A small update of Python parts that cannot be fetched says "Python parts not updated" and why, not "Python setup failed", and Start notices when
+  Python is ready.
+- A download that ended before 0.1.5 shows no time instead of the time it began.
+- Stop Run and Stop Batch of a running batch are in the Queue once, on its card.
+- The live preview of Z-Image shows its real colours, also without the small preview decoder.
 - With the Run widget on the left or right edge, the status that opens beside it covered nodes that a fitted view showed.
 - The minimap was cut off at a large interface size with the Queue open.
 - The names in menus were cut to nothing at 200 % interface size.
