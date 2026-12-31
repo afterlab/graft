@@ -61,7 +61,7 @@ fn hint(node: &CanvasNode, frames: &[Frame]) -> String {
         row.map(|r| r.value.display(r.widget.as_ref())).map(|v| v.split_whitespace().collect::<Vec<_>>().join(" ")).find(|v| !v.is_empty())
     };
     let inside = || frames.iter().find(|f| f.bounds.contains(&node.pos)).map(|f| f.title.to_string());
-    written(|k| matches!(k, WidgetKind::Prompt)).or_else(|| written(|k| matches!(k, WidgetKind::Model { .. }))).or_else(inside).unwrap_or_default()
+    written(|k| matches!(k, WidgetKind::Prompt)).or_else(|| written(|k| matches!(k, WidgetKind::Model { .. })).filter(|file| !file.contains('*'))).or_else(inside).unwrap_or_default()
 }
 
 impl CanvasView {
