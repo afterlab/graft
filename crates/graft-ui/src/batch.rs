@@ -424,7 +424,7 @@ impl Shell {
         }
     }
 
-    fn resume_queue(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn resume_queue(&mut self, cx: &mut Context<Self>) {
         let bridge = self.bridge.read(cx);
         let Some(engine) = bridge
             .engine()

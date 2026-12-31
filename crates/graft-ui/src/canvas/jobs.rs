@@ -28,7 +28,7 @@ pub(super) struct JobOwners {
     targets: HashMap<JobId, Vec<String>>,
     /// The last title each job's node had, for a node deleted since (or a workflow briefly away).
     titles: std::cell::RefCell<HashMap<(JobId, String), SharedString>>,
-    /// The engine starts no job while the disk is short of room.
+    /// The engine starts no job: somebody paused the queue, or the disk is short of room.
     paused: bool,
     /// Jobs that ended with the workflow each ran, oldest first: what is remembered of them goes after the last
     /// [`KEEP_ENDED`].

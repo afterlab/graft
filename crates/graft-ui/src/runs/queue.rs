@@ -204,6 +204,17 @@ impl QueuePanel {
         held.iter().filter(|(tag, _)| tag.id == id).count() as u32
     }
 
+    /// "Stopped at 3 of 12": the rest of a batch that ended is held for Resume.
+    pub(super) fn stopped_at(&self, batch: &Batch, cx: &App) -> Option<String> {
+        let bridge = self.bridge.read(cx);
+        let of = |tag: &BatchTag| self.key(tag.id) == batch.key;
+        let held = bridge.held_batches().iter().any(|(tag, _)| of(tag));
+        let live = (bridge.board().live_jobs()).any(|j| j.batch.is_some_and(|tag| of(&tag)));
+        let at = batch.tally.done() + 1;
+        let total = batch.total.filter(|total| held && !live && at <= *total)?;
+        Some(format!("Stopped at {at} of {total}"))
+    }
+
     fn batch_of(&self, state: &BatchState, cx: &App) -> Batch {
         let mut batch = Batch::of(state, self.session);
         batch.key = self.key(state.id);
@@ -738,11 +749,7 @@ impl QueuePanel {
         };
         let stopping = job.is_some_and(|j| j.stopping);
         let one = (jobs.len() == 1 && !stopping).then(|| {
-            let label = if batch.is_some() {
-                "Cancel Run"
-            } else {
-                "Cancel"
-            };
+            let label = if batch.is_some() { "Stop Run" } else { "Stop" };
             let action = actions::CancelJobs {
                 jobs: vec![id.clone()],
             };
@@ -751,7 +758,7 @@ impl QueuePanel {
         let all = batch.as_ref().filter(|(_, p)| !p.stopping).map(|(tag, _)| {
             let action = actions::CancelBatch { batch: tag.id };
             let id = format!("cancel-batch-{}", tag.id);
-            button(id, "Cancel Batch", Box::new(action))
+            button(id, "Stop Batch", Box::new(action))
         });
         let line = || div().flex().items_center().gap(px_space(Space::S));
         let small = |text: String| rows::name(text).text_color(theme::color(ColorRole::Muted));
@@ -918,9 +925,9 @@ impl QueuePanel {
         )
     }
 
-    /// Cancelled runs that can come back.
+    /// Stopped runs that can come back.
     fn cancelled_row(&self, count: usize) -> Div {
-        rows::heading(format!("{} cancelled", jobs_queue::runs_text(count)))
+        rows::heading(format!("{} stopped", jobs_queue::runs_text(count)))
             .h(px_size(Size::ListRow))
             .type_role(TypeRole::Ui)
             .justify_between()
@@ -989,10 +996,13 @@ impl QueuePanel {
             .child(rows::name(newest.title.clone()));
         let row = match batch {
             Some(batch) => {
-                let words = batch_words(&batch);
+                let stopped = self.stopped_at(&batch, cx);
+                let words = batch_words(&batch, stopped.as_deref());
                 let clean = batch.tally.failed + batch.tally.cancelled == 0;
                 row.tooltip(move |window, cx| popup::tooltip(words.clone(), window, cx))
-                    .child(muted(jobs_queue::runs_text(batch.count())))
+                    .child(muted(
+                        stopped.unwrap_or_else(|| jobs_queue::runs_text(batch.count())),
+                    ))
                     .child(tally_marks(batch.tally))
                     .children(batch.ms.filter(|_| clean).map(|ms| muted(span(ms))))
             }
@@ -1024,7 +1034,7 @@ impl QueuePanel {
             .flex()
             .flex_col();
         if let Some(pause) = self.bridge.read(cx).queue_pause() {
-            list = list.child(paused_note(&pause.message));
+            list = list.child(paused_note(pause));
         }
         if !self.running.is_empty() {
             list = list.child(stage_heading("Running"));
@@ -1054,7 +1064,20 @@ impl QueuePanel {
 }
 
 /// Why nothing starts, above the list.
-fn paused_note(why: &str) -> Div {
+fn paused_note(pause: &graft_engine::QueuePause) -> Div {
+    let short = pause.reason == graft_engine::PauseReason::DiskSpace;
+    let (glyph, resume) = match short {
+        true => (Icon::Warning, None),
+        // Agents cannot end a pause of the person: this and the Run widget are where it ends.
+        false => (
+            Icon::Pause,
+            Some(
+                by_keyboard(text_button("queue-resume", "Resume", false, true)).on_click(
+                    |_, window, cx| window.dispatch_action(Box::new(actions::ResumeQueue), cx),
+                ),
+            ),
+        ),
+    };
     div()
         .debug_selector(|| "queue-paused".into())
         .flex_none()
@@ -1066,13 +1089,15 @@ fn paused_note(why: &str) -> Div {
         .border_1()
         .border_color(theme::color(ColorRole::Border))
         .bg(theme::color(ColorRole::SurfaceSunken))
-        .child(icon(Icon::Warning, Size::Icon, ColorRole::Foreground))
-        .child(div().flex_1().min_w_0().child(why.to_owned()))
+        .items_center()
+        .child(icon(glyph, Size::Icon, ColorRole::Foreground))
+        .child(div().flex_1().min_w_0().child(pause.message.clone()))
+        .children(resume)
 }
 
-/// "300 runs: 100 done, 67 failed, 133 cancelled, in 1 h 12 min".
-pub(super) fn batch_words(batch: &Batch) -> String {
-    let runs = jobs_queue::runs_text(batch.count());
+/// "300 runs: 100 done, 67 failed, 133 cancelled, in 1 h 12 min", or "Stopped at 3 of 12: 2 done, in 20 s".
+pub(super) fn batch_words(batch: &Batch, stopped: Option<&str>) -> String {
+    let runs = stopped.map_or_else(|| jobs_queue::runs_text(batch.count()), str::to_owned);
     let ended = jobs_queue::tally_text(batch.tally);
     let took = batch.ms.map(|ms| format!(", in {}", span(ms)));
     format!("{runs}: {ended}{}", took.unwrap_or_default())

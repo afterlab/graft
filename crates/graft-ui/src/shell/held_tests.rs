@@ -164,8 +164,8 @@ fn runs_wait_for_resume_after_a_restart(cx: &mut TestAppContext) {
     assert_eq!(left, 4);
     let asks = s.act(|s, window, cx| !s.window_should_close(window, cx));
     assert!(asks, "Quit says what happens to them");
-    let ids = s.engine.held_runs();
-    assert!(ids.is_empty());
+    let kept = s.act(|s, _, _| s.unsaved.as_ref().map(|u| (u.runs(), u.kept())));
+    assert_eq!(kept, Some((4, 4)));
     s.quit();
 
     let mut s = open_as(&dir, &server, false, cx);
@@ -221,6 +221,15 @@ fn a_pause_lasts_until_it_is_resumed(cx: &mut TestAppContext) {
     // Paused with nothing left it still says so.
     s.act(|s, _, cx| s.pause_queue(cx));
     s.says("Paused | New runs wait | Resume");
+    s.act(|s, window, cx| s.show_panel(crate::panels::PanelKind::Queue, window, cx));
+    s.cx.run_until_parked();
+    for place in ["status-paused", "queue-paused"] {
+        assert!(s.cx.debug_bounds(place).is_some(), "{place}");
+    }
+    s.act(|s, _, cx| s.resume_queue(cx));
+    s.wait("the queue goes", |s, cx| {
+        s.bridge.read(cx).queue_pause().is_none()
+    });
 }
 
 /// Rule 2 and test 6: what was added is taken back alone, and Stop here leaves the runs of others.

@@ -1046,6 +1046,8 @@ impl Render for Shell {
                 let (queue, job) = (this.panels.queue().clone(), a.job.clone());
                 queue.update(cx, |q, cx| q.show(job, cx));
             }))
+            .on_action(cx.listener(|this, _: &actions::PauseQueue, _, cx| this.pause_queue(cx)))
+            .on_action(cx.listener(|this, _: &actions::ResumeQueue, _, cx| this.resume_queue(cx)))
             .on_action(cx.listener(|this, _: &actions::BringBackRuns, _, cx| this.bring_back(cx)))
             .on_action(
                 cx.listener(|this, a: &actions::RunAgain, _, cx| this.run_again(&a.jobs, cx)),

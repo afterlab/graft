@@ -1,6 +1,6 @@
 //! The one question before work is lost: Quit (Ctrl+Q, File > Quit), closing the window and closing
 //! workflow tabs with unsaved changes ask Save / Discard / Cancel, once for all of them. Quit and closing the window
-//! also ask while runs wait or go, and say how many end; with unsaved changes too it is the same question. Save writes every workflow concerned (one
+//! also ask while runs wait or go, and say what becomes of them; with unsaved changes too it is the same question. Save writes every workflow concerned (one
 //! without a file asks where first); a cancelled Save dialog or a failed write keeps everything open.
 
 use gpui_kit::*;
@@ -22,8 +22,10 @@ pub(crate) struct Unsaved {
     intent: Intent,
     /// The workflows with unsaved changes the question is about.
     titles: Vec<String>,
-    /// The runs that would end with Graft (0 when workflows are closed: their runs go on).
+    /// The runs that wait or go when Graft quits (0 when workflows are closed: their runs go on), and how many of
+    /// them are kept for the next start.
     runs: usize,
+    kept: usize,
     /// Save was chosen and is writing (or waiting on a Save dialog).
     saving: bool,
 }
@@ -37,12 +39,26 @@ impl Unsaved {
     pub(crate) fn runs(&self) -> usize {
         self.runs
     }
+
+    pub(crate) fn kept(&self) -> usize {
+        self.kept
+    }
 }
 
 impl Shell {
-    /// The runs that end when Graft does: those that wait or go, whoever queued them.
+    /// The runs that wait or go, whoever queued them.
     fn runs_to_lose(&self, cx: &App) -> usize {
         self.bridge.read(cx).board().live().max(self.live_jobs(cx))
+    }
+
+    /// Those of them that are held for the next start: the runs that were started in the window.
+    fn runs_kept(&self, cx: &App) -> usize {
+        let bridge = self.bridge.read(cx);
+        let Some(engine) = bridge.engine() else {
+            return 0;
+        };
+        let live = bridge.board().live_jobs();
+        live.filter(|j| engine.kept_open(&j.id).is_some()).count()
     }
 
     /// Quit: at once when nothing is unsaved and nothing runs, else after the question.
@@ -109,14 +125,15 @@ impl Shell {
         if self.unsaved.as_ref().is_some_and(|u| u.saving) {
             return;
         }
-        let runs = match intent {
-            Intent::Quit => self.runs_to_lose(cx),
-            Intent::Close(_) => 0,
+        let (runs, kept) = match intent {
+            Intent::Quit => (self.runs_to_lose(cx), self.runs_kept(cx)),
+            Intent::Close(_) => (0, 0),
         };
         self.unsaved = Some(Unsaved {
             intent,
             titles,
             runs,
+            kept,
             saving: false,
         });
         // The question takes the keyboard (Escape cancels it).
@@ -199,7 +216,7 @@ impl Shell {
         let u = self.unsaved.as_ref()?;
         let n = u.titles.len();
         if n == 0 {
-            return Some(self.runs_dialog(u.runs, cx));
+            return Some(self.runs_dialog(u, cx));
         }
         let first = u.titles.first().cloned().unwrap_or_default();
         let (heading, consequence, save) = match &u.intent {
@@ -243,11 +260,8 @@ impl Shell {
             );
         }
         let runs = (u.runs > 0).then(|| {
-            let text = match u.runs {
-                1 => "1 run that waits or goes ends with Graft.".to_owned(),
-                runs => format!("{runs} runs that wait or go end with Graft."),
-            };
-            line(text, tk::ColorRole::Foreground)
+            let (heading, after) = runs_words(u.runs, u.kept);
+            line(format!("{heading}. {after}"), tk::ColorRole::Foreground)
         });
         let live = !u.saving;
         let status = if u.saving {
@@ -292,15 +306,8 @@ impl Shell {
     }
 
     /// Nothing is unsaved, but runs wait or go: Keep Running, or Quit.
-    fn runs_dialog(&self, runs: usize, cx: &mut Context<Self>) -> Stateful<Div> {
-        let heading = match runs {
-            1 => "1 run is not finished".to_owned(),
-            n => format!("{n} runs are not finished"),
-        };
-        let quit = match runs {
-            1 => "Quit and Cancel It".to_owned(),
-            n => format!("Quit and Cancel {n} Runs"),
-        };
+    fn runs_dialog(&self, u: &Unsaved, cx: &mut Context<Self>) -> Stateful<Div> {
+        let (heading, after) = runs_words(u.runs, u.kept);
         let body = div()
             .flex()
             .flex_col()
@@ -310,7 +317,7 @@ impl Shell {
                 div()
                     .type_role(tk::TypeRole::Ui)
                     .text_color(theme::color(tk::ColorRole::Muted))
-                    .child("Quitting cancels them. What they saved so far stays."),
+                    .child(after),
             )
             .child(
                 div()
@@ -319,7 +326,7 @@ impl Shell {
                     .gap(theme::px_space(tk::Space::S))
                     .pt(theme::px_space(tk::Space::S))
                     .child(
-                        text_button("runs-quit", quit, false, true)
+                        text_button("runs-quit", "Quit", false, true)
                             .border_1()
                             .border_color(theme::color(tk::ColorRole::Border))
                             .on_click(
@@ -336,5 +343,44 @@ impl Shell {
                     ),
             );
         modal("runs-not-finished", 1.6, body)
+    }
+}
+
+/// What the question says of `runs` that wait or go, `kept` of them for the next start: how many, and what becomes of
+/// them.
+fn runs_words(runs: usize, kept: usize) -> (String, String) {
+    let heading = match runs {
+        1 => "1 run is not finished".to_owned(),
+        n => format!("{n} runs are not finished"),
+    };
+    let after = match (kept, runs - kept.min(runs)) {
+        (0, 1) => "Quitting stops it. What it saved so far stays.".to_owned(),
+        (0, _) => "Quitting stops them. What they saved so far stays.".to_owned(),
+        (1, 0) => "It is kept: the next time, Resume starts it once more.".to_owned(),
+        (_, 0) => "They are kept: the next time, Resume goes on with them.".to_owned(),
+        (kept, 1) => format!(
+            "{kept} of them wait for Resume the next time. The other, from an agent or the command line, stops."
+        ),
+        (kept, lost) => format!(
+            "{kept} of them wait for Resume the next time. The other {lost}, from agents or the command line, stop."
+        ),
+    };
+    (heading, after)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::runs_words;
+
+    #[test]
+    fn quitting_says_which_runs_are_kept() {
+        assert_eq!(
+            runs_words(1, 1).1,
+            "It is kept: the next time, Resume starts it once more."
+        );
+        assert_eq!(runs_words(256, 256).0, "256 runs are not finished");
+        assert!(runs_words(3, 0).1.starts_with("Quitting stops them."));
+        assert!(runs_words(5, 4).1.contains("The other, from an agent"));
+        assert!(runs_words(5, 2).1.contains("The other 3, from agents"));
     }
 }

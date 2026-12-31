@@ -109,6 +109,9 @@ actions!(
         // The run that goes now, and all runs of its batch.
         CancelThisRun,
         CancelThisBatch,
+        // No further run starts until Resume; the one that goes ends.
+        PauseQueue,
+        ResumeQueue,
         // What was cancelled last, queued again.
         BringBackRuns,
         // Run menu: memory control. Window menu: the Plugins window and Reload Plugins.
@@ -359,7 +362,9 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("", Some(ctx::SHELL), "Stop all runs", CancelAllRuns),
     shortcut!("", Some(ctx::SHELL), "Stop the run that goes now", CancelThisRun),
     shortcut!("", Some(ctx::SHELL), "Stop the batch that goes now", CancelThisBatch),
-    shortcut!("", Some(ctx::SHELL), "Bring back the cancelled runs", BringBackRuns),
+    shortcut!("", Some(ctx::SHELL), "Pause the queue after this run", PauseQueue),
+    shortcut!("", Some(ctx::SHELL), "Resume the queue", ResumeQueue),
+    shortcut!("", Some(ctx::SHELL), "Bring back the stopped runs", BringBackRuns),
     shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM", FreeVram),
     shortcut!("secondary-alt-p", Some(ctx::SHELL), "Plugins", ShowPlugins),
     shortcut!("secondary-shift-r", Some(ctx::SHELL), "Reload plugins", ReloadPlugins),

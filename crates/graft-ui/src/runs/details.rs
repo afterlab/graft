@@ -177,9 +177,9 @@ impl QueuePanel {
             None
         } else if past.status == "running" {
             let label = if past.batch.is_some() {
-                "Cancel Run"
+                "Stop Run"
             } else {
-                "Cancel"
+                "Stop"
             };
             let cancel = text_button("details-cancel", label, false, true);
             Some(cancel.on_click(move |_, window, cx| {
@@ -248,7 +248,7 @@ impl QueuePanel {
         }
         let words = match &live {
             Some((_, now)) => progress_words(now).join(" · "),
-            None => batch_words(&batch),
+            None => batch_words(&batch, self.stopped_at(&batch, cx).as_deref()),
         };
         let bar = live.as_ref().filter(|(_, now)| now.total.is_some());
         let bar = bar.map(|(_, now)| progress_bar(now.fraction(), ColorRole::AccentHover));
@@ -300,7 +300,7 @@ impl QueuePanel {
         });
         let cancel = live.as_ref().filter(|(_, p)| !p.stopping).map(|(id, _)| {
             let batch = *id;
-            text_button("details-cancel-batch", "Cancel Batch", false, true).on_click(
+            text_button("details-cancel-batch", "Stop Batch", false, true).on_click(
                 move |_, window, cx| {
                     window.dispatch_action(Box::new(actions::CancelBatch { batch }), cx)
                 },
