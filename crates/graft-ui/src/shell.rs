@@ -33,6 +33,8 @@ mod dock_tests;
 #[cfg(test)]
 mod focus_tests;
 #[cfg(test)]
+mod held_tests;
+#[cfg(test)]
 mod layout_tests;
 mod picker;
 pub(crate) mod publish;
@@ -84,6 +86,8 @@ pub struct Shell {
     /// Told by Stop: the Run requests still waiting for the engine are given up.
     pub(crate) stop_requests: tokio::sync::watch::Sender<()>,
     pub(crate) run_epoch: u64,
+    /// Held runs on their way back into the queue: their workflow tab and how many.
+    pub(crate) returning: Option<(Option<u64>, u32)>,
     /// Escape said how to stop the runs that go now.
     pub(crate) escape_told: bool,
     /// The last Run the engine refused: one status-bar line (a click pans to the node).
@@ -128,11 +132,12 @@ pub struct Shell {
     _fields_subscription: Option<Subscription>,
     /// The question before a workflow from someone else sends over the network (which sites; Run or Cancel).
     pub(crate) publish_ask: Option<publish::PublishAsk>,
-    /// The question was just opened: the next draw gives it the keyboard.
     /// What the status bar said of the engine at its last news, and which news of the runs that was.
     status_seen: (u64, status::StatusSeen),
     /// Where the keyboard was before each question of the shell's own.
     pub(crate) dialogs: Dialogs,
+    /// The full view of an output was open at the last draw.
+    full_view: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -304,6 +309,7 @@ impl Shell {
             pending_runs: 0,
             stop_requests: tokio::sync::watch::channel(()).0,
             run_epoch: 0,
+            returning: None,
             escape_told: false,
             blocked: None,
             interface: None,
@@ -329,6 +335,7 @@ impl Shell {
             publish_ask: None,
             status_seen: Default::default(),
             dialogs: Dialogs::default(),
+            full_view: false,
             _subscriptions: subscriptions,
         };
         // The floating Run widget lives in the canvas, which places it in its dock.
@@ -557,6 +564,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.leave_full_view(cx);
         let (panels, places) = (self.panels.clone(), self.saved.arrangement.clone());
         self.area.update(cx, |area, cx| {
             arrangement::show(area, kind, &places, &panels, window, cx)
@@ -657,7 +665,15 @@ impl Shell {
     }
 
     /// Focus returns to the canvas (after a dialog or menu), where the editing actions are handled.
+    /// Something else of the window is asked for: the full view of an output makes way.
+    pub(crate) fn leave_full_view(&self, cx: &mut Context<Self>) {
+        self.panels.outputs().update(cx, |o, cx| {
+            o.close_full(cx);
+        });
+    }
+
     pub(crate) fn focus_canvas(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_full_view(cx);
         let focus = self.panels.graph().read(cx).focus_handle(cx);
         window.focus(&focus, cx);
     }
@@ -705,6 +721,7 @@ impl Shell {
     pub fn set_start(&mut self, open: bool, cx: &mut Context<Self>) {
         self.start_open = open;
         if open {
+            self.leave_full_view(cx);
             self.start.update(cx, |start, cx| start.refresh(cx));
         }
         cx.notify();
@@ -726,6 +743,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.start_open = false;
+        self.leave_full_view(cx);
         let doc = (*graph).clone();
         self.graph_do(cx, |c, cx| c.open_workflow(doc, source, cx));
     }
@@ -766,6 +784,14 @@ impl Render for Shell {
         if let Some(prompt) = &self.plugin_prompt {
             prompt.update(cx, |p, _| p.held = held);
         }
+        let full = self.panels.outputs().read(cx).full();
+        if std::mem::replace(&mut self.full_view, full.is_some())
+            && full.is_none()
+            && !self.panel_shown(PanelKind::Outputs, cx)
+        {
+            // It was opened from the menu: the panel it would go back to is not there.
+            self.focus_canvas(window, cx);
+        }
         let bp = tk::breakpoints::classify(theme::logical_width(window));
         if bp != self.breakpoint {
             cx.defer_in(window, move |this, window, cx| {
@@ -782,8 +808,10 @@ impl Render for Shell {
             .min_h_0()
             .w_full()
             .relative()
-            .child(self.area.clone())
-            .children(self.drop_places(cx));
+            .map(|d| match full {
+                Some(full) => d.child(full),
+                None => d.child(self.area.clone()).children(self.drop_places(cx)),
+            });
 
         div()
             .id("shell")
@@ -904,6 +932,18 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ShowOutputs, w, cx| {
                 this.show_panel(PanelKind::Outputs, w, cx)
             }))
+            .on_action(
+                cx.listener(|this, _: &actions::ToggleFullView, window, cx| {
+                    if this.covered(cx) {
+                        return;
+                    }
+                    this.panels.outputs().update(cx, |o, cx| {
+                        if !o.close_full(cx) {
+                            o.open_full(window, cx)
+                        }
+                    })
+                }),
+            )
             .on_action(cx.listener(|this, _: &actions::ShowQueue, w, cx| {
                 this.show_panel(PanelKind::Queue, w, cx)
             }))
@@ -993,6 +1033,7 @@ impl Render for Shell {
                 }),
             )
             .on_action(cx.listener(|this, _: &actions::RunGraph, w, cx| this.press_run(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::RunOnce, _, cx| this.run_once(cx)))
             .on_action(
                 cx.listener(|this, _: &actions::RunToSelected, _, cx| this.run_to_selected(cx)),
             )
@@ -1038,6 +1079,8 @@ impl Render for Shell {
                 let (queue, job) = (this.panels.queue().clone(), a.job.clone());
                 queue.update(cx, |q, cx| q.show(job, cx));
             }))
+            .on_action(cx.listener(|this, _: &actions::PauseQueue, _, cx| this.pause_queue(cx)))
+            .on_action(cx.listener(|this, _: &actions::ResumeQueue, _, cx| this.resume_queue(cx)))
             .on_action(cx.listener(|this, _: &actions::BringBackRuns, _, cx| this.bring_back(cx)))
             .on_action(
                 cx.listener(|this, a: &actions::RunAgain, _, cx| this.run_again(&a.jobs, cx)),
