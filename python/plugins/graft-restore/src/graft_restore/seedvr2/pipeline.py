@@ -62,7 +62,7 @@ def to_model(frames: torch.Tensor, multiple: int = 16) -> torch.Tensor:
         x = torch.cat([x, x[:, :, -1:].expand(-1, -1, pt, -1, -1)], dim=2)
     ph, pw = (-h) % multiple, (-w) % multiple
     if ph or pw:
-        x = F.pad(x, (0, pw, 0, ph), mode="replicate")
+        x = F.pad(x, (0, pw, 0, ph, 0, 0), mode="replicate")
     return x
 
 
