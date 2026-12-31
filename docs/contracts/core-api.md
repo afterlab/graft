@@ -667,6 +667,42 @@ user's own library. A workflow holds it by identity, version and content (`Asset
 Errors are `CoreError::Asset { problem: AssetError }` with a `code`. A refused call changed nothing.
 `EngineEvent::AssetsChanged { ids }` follows every change, also one another Graft made on the same folder; an empty list means: read all again.
 
+**On the disk** (`<data>/assets`; every path inside is relative, so the data folder can be moved):
+
+```
+items/<id>.json          one asset with all its versions
+files/<16 hex>/<name>    the copies, named by content like `inputs/` beside a workflow; never changed
+before/<id>/<rev>.json   the last 20 states, for Undo
+deleted/<id>.json        deleted assets
+lock                     held for the moment of a write
+<data>/cache/asset-thumbs/, asset-uses.json    small pictures and the scan of saved workflows; can be made again
+```
+
+- **What cannot happen.** A file is copied under a temporary name, synced and renamed; then the item is written the same way. A crash
+  or a full disk leaves the state before or the state after a change, and at most a copy nothing names. Every write takes the lock all
+  Grafts on the folder share, reads the item again and compares `rev`.
+- **What goes by itself**, once after a start: assets deleted 30 days ago, states for Undo as old, copies older than a day that no item, version, deleted
+  asset or state for Undo names. As long as one item cannot be read, no copy is removed, because nobody knows what it names. Clearing the
+  cache never touches `<data>/assets`. So the room of a removed version is free 30 days later; `counts.bytes` leaves it out at once.
+- **A damaged item**, or one a newer Graft wrote, is listed in `damaged`, left as it is and never written over. Unknown fields are kept.
+- **Links.** `FileSource::Path { link: true }` (offered from `LINK_FROM_BYTES`, 500 MB) leaves the file where it is and keeps its size, time and
+  SHA-256. With another size or time it is hashed again; other content is `changed`. A linked file is only ever read.
+- **Room.** Before files are copied, the free space Graft leaves (10 GB; `Library::set_keep_free`) must still be there afterwards, else `no_room` says how much is
+  needed. Words, tags, links and deleting go on without it.
+- **Kinds of file** come from the content: picture, video, sound, text (UTF-8, at most 1 MB), other (an SVG too: it has a node of its own).
+
+**`.assets.zip`**: `assets.json` (`{format: "graft.assets", version: 1, assets}`) and `files/<16 hex>/<name>`. Links are copied in and nothing says where a file
+was. An import checks the whole archive before it writes (at most 100,000 entries and 64 GiB, portable names, nothing but these two places, sizes),
+gives every file its place by its own hash and reads from the file what it is; links in the list are dropped. An asset the library has already
+(same id) gets the versions it does not have; none of its own goes or changes its number, and a newer one that came in becomes the current one.
+
+**A LoRA** (`AssetVersion.loras`) is pointed to by SHA-256, name, family, strength and trigger words. The file stays in the Model library and is never
+exported. `LocalEngine::asset_lora(name)` gives an installed one in this shape.
+
+**For the compiler and for binding** (`LocalEngine::asset_library()`, no waiting once it is loaded): `known_names()` for `find_names`, `bind(name)` (the
+name as the library has it and the `AssetBinding` for the workflow's table), `get(id)` with every version, `file_state(&file)` for its path, and
+`known_hash(path)`, the SHA-256 of a copy without reading it.
+
 **Names** (`graft_types::asset_names`, the one set of rules for everybody). 1 to 40 letters and digits of any language and `_`;
 composed (NFC), compared without case, unique in the library (deleted ones not counted); a label is unique in its asset.
 `find_names(text, &KnownNames)` gives every mention of a known name: `@mira`, `@mira.face`, `\@mira` (plain on purpose), with the

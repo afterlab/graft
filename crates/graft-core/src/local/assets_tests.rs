@@ -22,7 +22,10 @@ fn home(name: &str) -> (Home, Arc<LocalEngine>) {
         outputs_dir: dir.join("outputs"),
         ..Config::defaults()
     };
-    (Home(dir), LocalEngine::start(config, true).unwrap())
+    let engine = LocalEngine::start(config, true).unwrap();
+    // The disk of a test machine may have less than Graft leaves free.
+    engine.asset_library().set_keep_free(0);
+    (Home(dir), engine)
 }
 
 fn block<T>(f: impl Future<Output = T>) -> T {
@@ -52,10 +55,15 @@ fn an_asset_is_made_found_edited_and_taken_back() {
             ..NewAsset::default()
         };
         let made = assets.add(new.clone()).await.unwrap().asset;
-        assert!(matches!(
-            events.recv().await.unwrap(),
-            EngineEvent::AssetsChanged { ids } if ids == [made.id.clone()]
-        ));
+        // The first one says that the library was read.
+        loop {
+            if let EngineEvent::AssetsChanged { ids } = events.recv().await.unwrap()
+                && !ids.is_empty()
+            {
+                assert_eq!(ids, std::slice::from_ref(&made.id));
+                break;
+            }
+        }
         let again = assets.add(new).await.unwrap_err();
         assert!(matches!(
             again,
@@ -81,4 +89,60 @@ fn an_asset_is_made_found_edited_and_taken_back() {
         assets.restore(vec![made.id]).await.unwrap();
         assert_eq!(assets.names().await.unwrap()[0].labels, ["intro"]);
     });
+}
+
+#[test]
+fn another_graft_on_the_same_folder_is_seen_without_asking() {
+    let (h, engine) = home("watch");
+    let events = engine.stream();
+    let other = graft_assets::Library::new(graft_assets::Options {
+        keep_free: 0,
+        ..graft_assets::Options::new(h.0.join("data").join("assets"), h.0.join("thumbs"))
+    });
+    other.load();
+    let new = NewAsset {
+        name: "tom".into(),
+        files: vec![text(&h, "tom.txt")],
+        ..NewAsset::default()
+    };
+    let id = other.add(new).unwrap().asset.id;
+    let seen = async {
+        loop {
+            if let EngineEvent::AssetsChanged { ids } = events.recv().await.unwrap()
+                && ids.contains(&id)
+            {
+                break;
+            }
+        }
+    };
+    engine.handle().block_on(async {
+        tokio::time::timeout(std::time::Duration::from_secs(30), seen)
+            .await
+            .expect("the change was not seen");
+    });
+    assert_eq!(engine.asset_library().find("Tom").unwrap().id, id);
+}
+
+#[test]
+fn open_and_saved_workflows_that_use_an_asset_are_named() {
+    let (h, engine) = home("uses");
+    let id = AssetId::new(format!("as_{}", "0".repeat(32)));
+    let graph = |title: &str, version: u32| {
+        let mut g = serde_json::to_value(graft_graph::GraphDoc::new(title)).unwrap();
+        g["assets"] = serde_json::json!({"mira": {"id": id, "version": version, "kind": "character", "files": []}});
+        g.to_string()
+    };
+    let dir = engine.workflows_folder();
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("rain.graft"), graph("Untitled", 2)).unwrap();
+    fs::write(dir.join("snow.graft"), graph("Untitled", 1)).unwrap();
+    let path = dir.join("snow.graft");
+    engine.open(crate::DocSource::Path { path }).unwrap();
+    let uses = block(engine.assets().used_by(id.clone())).unwrap();
+    let shown: Vec<_> = uses
+        .iter()
+        .map(|u| (u.title.as_str(), u.version, u.doc.is_some()))
+        .collect();
+    assert_eq!(shown, [("snow", 1, true), ("rain", 2, false)]);
+    drop(h);
 }

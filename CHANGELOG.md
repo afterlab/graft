@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Assets, the library:** characters, places, objects, styles, pictures, videos, sounds and texts in one place under `<data>/assets`, with versions, labels,
+  tags, search, Undo, 30 days in Deleted, links to large files, small pictures, and export and import as `.assets.zip` or from a Character card. For now
+  through `engine.assets()` only; the tab, @names in prompts and the tools for agents build on it ([contract](docs/contracts/core-api.md#11-assets-provisional)).
+
 ## [0.1.4] - 2026-12-26
 
 ### Added
