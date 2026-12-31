@@ -313,6 +313,17 @@ impl Library {
         if full(dir).starts_with(full(&self.layout.root)) {
             return Err(refused("Choose a folder outside the library.".into()));
         }
+        let linked = |p: &Path| {
+            self.derived().is_ok_and(|d| {
+                let mut files = d.entries.iter().flat_map(|e| files_of(&e.asset));
+                files.any(|f| f.link.as_ref().is_some_and(|l| l.path == p))
+            })
+        };
+        if target.exists() && linked(&full(target)) {
+            return Err(refused(
+                "An asset uses this file where it is. Choose another name.".into(),
+            ));
+        }
         if target.is_dir() {
             return Err(refused(format!("{} is a folder", target.display())));
         }
@@ -324,7 +335,13 @@ impl Library {
             version: VERSION,
             assets,
         };
-        let written = write_zip(&tmp, &list, &files).and_then(|()| {
+        // A name that is there already is not ours to write or to remove.
+        let new = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+            .map_err(|e| disk::io_error(&tmp, &e))?;
+        let written = write_zip(new, &list, &files).and_then(|()| {
             fs_util::rename(&tmp, target)?;
             Ok(target.metadata()?.len())
         });
@@ -486,11 +503,11 @@ impl Writer<'_> {
 }
 
 fn write_zip(
-    path: &Path,
+    to: File,
     list: &List,
     files: &BTreeMap<String, (AssetFile, PathBuf)>,
 ) -> io::Result<()> {
-    let mut zip = zip::ZipWriter::new(File::create(path)?);
+    let mut zip = zip::ZipWriter::new(to);
     let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     // Pictures, sound and video are compressed already.
     let stored = SimpleFileOptions::default()

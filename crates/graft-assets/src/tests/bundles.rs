@@ -96,6 +96,25 @@ fn assets_go_to_another_pc_and_come_back() {
 }
 
 #[test]
+fn an_export_never_replaces_a_linked_original() {
+    let h = Home::new("over");
+    let lib = h.open();
+    let film = h.file("film.mov", "the only copy");
+    let link = FileInput::of(FileSource::Path {
+        path: film.clone(),
+        link: true,
+    });
+    let a = lib.add(new("film", vec![link])).unwrap().asset;
+    let over = AssetCall::Export {
+        ids: vec![a.id],
+        target: film.clone(),
+        all_versions: false,
+    };
+    assert!(lib.call(over).is_err());
+    assert_eq!(fs::read(&film).unwrap(), b"the only copy");
+}
+
+#[test]
 fn a_name_that_is_taken_gets_another_or_the_one_chosen() {
     let (h, there) = (Home::new("from"), Home::new("to"));
     let lib = h.open();
