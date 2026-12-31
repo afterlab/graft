@@ -389,6 +389,10 @@ impl Talk {
         match engine.undo_assets(chain.clone()) {
             Ok(_) => {
                 mine.changes.retain(|u| u.id != *id);
+                // Nothing of the turn's assets is left to take back or to redo.
+                if mine.changes.is_empty() {
+                    all.remove(turn);
+                }
                 None
             }
             Err(e) => Some(match engine.asset_library().get(id) {

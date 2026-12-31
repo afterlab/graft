@@ -112,6 +112,11 @@ pub(crate) fn small_picture(
         .child(drawn)
 }
 
+/// "48 assets".
+pub(crate) fn how_many(assets: usize) -> String {
+    words::assets(assets)
+}
+
 /// "Character · 3 pictures, voice".
 pub(crate) fn summed_up(asset: &graft_types::Asset) -> String {
     let files = asset.now().map(|v| v.files.as_slice()).unwrap_or_default();

@@ -69,6 +69,7 @@ fn generic(
     cx: &mut Cx,
 ) -> Div {
     let shown = super::asset::pictures(req, window, cx);
+    let counted = super::asset::counted(req, cx);
     let (yes_me, no_me) = (cx.entity(), cx.entity());
     let (id_yes, id_no) = (req.id.clone(), req.id.clone());
     let remember = panel.cards.remember.contains(&req.id);
@@ -77,12 +78,13 @@ fn generic(
     frame()
         .child(head(asked.glyph, tk::ColorRole::Muted, asked.title.clone()))
         .children(shown)
-        .children(
-            asked
-                .facts
-                .iter()
-                .map(|(label, value)| fact(label, value.clone())),
-        )
+        .children(asked.facts.iter().map(|(label, value)| match *label {
+            "What" => fact(
+                label,
+                format!("{value}{}", counted.clone().unwrap_or_default()),
+            ),
+            _ => fact(label, value.clone()),
+        }))
         .children(asked.note.clone().map(|n| note(n, tk::ColorRole::Muted)))
         .children(page.map(|url| {
             div()

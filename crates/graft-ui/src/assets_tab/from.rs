@@ -83,7 +83,8 @@ pub fn save(files: Vec<PathBuf>, window: &mut Window, cx: &mut App) {
             .all(|f| f.starts_with(&e.runtime().config.temp_dir))
     });
     let name = match (
-        temporary || guess::guess(&names, &[]).name.is_empty(),
+        // "s7.wav" would give "s", which says as little.
+        temporary || guess::guess(&names, &[]).name.len() < 3,
         super::engine(cx),
     ) {
         (true, Some(engine)) => {

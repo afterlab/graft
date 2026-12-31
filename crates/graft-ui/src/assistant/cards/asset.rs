@@ -75,6 +75,7 @@ fn one(
         .as_ref()
         .is_some_and(|t| t.asset_undo(turn, &touch.id));
     let spoken = format!("{name}, {says}");
+    let spoken_name = name.clone();
     let (turn, id) = (turn.to_owned(), touch.id.clone());
     let me = cx.entity();
     let selector = touch.name.clone();
@@ -108,6 +109,7 @@ fn one(
                 .when(undoable, |row| {
                     row.child(
                         transcript::words("asset-undo", "Undo")
+                            .aria_label(format!("Undo what was done to {spoken_name}"))
                             .debug_selector(|| "asset-undo".into())
                             .on_click(move |_, _, cx| {
                                 me.update(cx, |this, cx| {
@@ -121,6 +123,18 @@ fn one(
                     )
                 }),
         )
+}
+
+/// How many assets a yes to the list would name, said behind what it lets a program read.
+pub(super) fn counted(req: &ApprovalRequest, cx: &App) -> Option<String> {
+    let ApprovalKind::AssetRead { name: None, .. } = &req.kind else {
+        return None;
+    };
+    let names = crate::models::downloads::engine(cx)?
+        .asset_library()
+        .names()
+        .ok()?;
+    Some(format!(" of {}", crate::assets_tab::how_many(names.len())))
 }
 
 /// The picture and what it is, at the head of a question about one asset; with what would be shown of its pictures.

@@ -68,6 +68,8 @@ pub(super) enum Named {
 
 /// An asset the message names; it stays text, as in a prompt.
 const ASSET: &str = "asset:";
+/// How many assets "@" shows before a letter is written.
+const UNASKED: usize = 5;
 
 impl Named {
     fn item(&self, found: Option<pick_list::Item>) -> pick_list::Item {
@@ -486,16 +488,20 @@ impl AssistantPanel {
                 Named::Asset(_) => false,
             })
             .collect();
-        // A name written in full needs no list of assets.
-        let assets = match found.done() {
-            true => Vec::new(),
-            false => found.rows.iter().cloned().map(Named::Asset).collect(),
-        };
-        let mut rows = match assets.is_empty() {
-            true => Vec::new(),
-            false => found.items(),
+        // A name written in full needs no list of assets. With nothing written only the first few stand here, so that
+        // the nodes and results are in sight; the list's foot opens all of them.
+        let (mut assets, mut rows) = (Vec::new(), Vec::new());
+        if !found.done() {
+            for (asset, row) in found.rows.iter().zip(found.items()) {
+                let again = |n: &Named| matches!(n, Named::Asset(a) if a.asset.id == asset.asset.id && a.file == asset.file);
+                if query.is_empty() && (assets.len() == UNASKED || assets.iter().any(again)) {
+                    continue;
+                }
+                assets.push(Named::Asset(asset.clone()));
+                rows.push(row);
+            }
         }
-        .into_iter();
+        let mut rows = rows.into_iter();
         let items: Vec<Named> = assets.into_iter().chain(rest).collect();
         if items.is_empty() {
             self.composer.at = None;
