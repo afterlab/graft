@@ -251,7 +251,7 @@ async fn accept_loop(listener: interprocess::local_socket::tokio::Listener, shar
 async fn authenticate(
     rx: &mut (impl tokio::io::AsyncRead + Unpin),
     shared: &Shared,
-) -> Option<String> {
+) -> Option<(String, u16)> {
     let first = tokio::time::timeout(
         HELLO_TIMEOUT,
         read_frame_async::<_, ClientMsg>(rx, MAX_HELLO_FRAME),
@@ -267,7 +267,7 @@ async fn authenticate(
             && version.0 == IPC_VERSION.0
             && token::matches(&shared.token, &token) =>
         {
-            Some(client)
+            Some((client, version.1))
         }
         Ok(Ok(Some(ClientMsg::Hello { .. }))) => {
             tracing::warn!("ipc: refused a client (wrong token or protocol)");
@@ -280,7 +280,7 @@ async fn authenticate(
 async fn serve_connection(stream: interprocess::local_socket::tokio::Stream, shared: Arc<Shared>) {
     let stream = Arc::new(stream);
     let mut rx = &*stream;
-    let Some(client) = authenticate(&mut rx, &shared).await else {
+    let Some((client, minor)) = authenticate(&mut rx, &shared).await else {
         return;
     };
     let mut tx = &*stream;
@@ -344,7 +344,7 @@ async fn serve_connection(stream: interprocess::local_socket::tokio::Stream, sha
                 }
                 Ok(Some(ClientMsg::Subscribe)) if !subscribed => {
                     subscribed = true;
-                    tasks.spawn(forward_events(shared.engine.subscribe(), out.clone()));
+                    tasks.spawn(forward_events(shared.engine.subscribe(), out.clone(), minor));
                 }
                 Ok(Some(ClientMsg::Handover)) => handover::begin(&shared),
                 Ok(Some(ClientMsg::Identify { name, version })) => {
@@ -391,8 +391,12 @@ async fn gate_closed(gate: Option<&mut watch::Receiver<bool>>) -> bool {
     }
 }
 
-async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<ServerMsg>) {
+/// `minor`: the client's protocol minor; an event it cannot read would end its connection.
+async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<ServerMsg>, minor: u16) {
     while let Ok(event) = events.recv().await {
+        if minor < ASSETS_SINCE && matches!(event, graft_core::EngineEvent::AssetsChanged { .. }) {
+            continue;
+        }
         if out.send(ServerMsg::Event { event }).await.is_err() {
             break;
         }
@@ -425,5 +429,31 @@ fn track_jobs(shared: &Shared, result: &Result<serde_json::Value, CoreError>) {
         && let Ok(ids) = serde_json::from_value::<Vec<JobId>>(v.clone())
     {
         shared.jobs.lock().expect("jobs lock").extend(ids);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use graft_core::EngineEvent;
+
+    #[tokio::test]
+    async fn an_older_client_is_not_sent_the_event_of_the_assets() {
+        let told = |minor| async move {
+            let (events, from) = async_channel::unbounded();
+            let (out, mut to) = mpsc::channel(4);
+            events
+                .try_send(EngineEvent::AssetsChanged { ids: Vec::new() })
+                .unwrap();
+            events.try_send(EngineEvent::ModelsChanged).unwrap();
+            drop(events);
+            forward_events(from, out, minor).await;
+            let mut count = 0;
+            while to.recv().await.is_some() {
+                count += 1;
+            }
+            count
+        };
+        assert_eq!((told(1).await, told(ASSETS_SINCE).await), (1, 2));
     }
 }

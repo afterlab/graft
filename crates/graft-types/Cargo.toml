@@ -18,3 +18,5 @@ schemars.workspace = true
 semver.workspace = true
 thiserror.workspace = true
 sha2.workspace = true
+# Names of assets are compared composed (NFC) (asset_names.rs).
+unicode-normalization.workspace = true

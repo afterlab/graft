@@ -253,6 +253,9 @@ impl StubEngine {
 
 #[async_trait::async_trait]
 impl EngineApi for StubEngine {
+    async fn asset_call(&self, _: types::AssetCall) -> Result<types::AssetReply> {
+        Ok(types::AssetReply::List(types::AssetList::default()))
+    }
     async fn search_nodes(&self, q: NodeQuery) -> Result<Vec<NodeSummary>> {
         let all = [
             ("graft.core@1.0/Sampler", "Sampler", "sampling"),

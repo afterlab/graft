@@ -116,6 +116,12 @@ pub enum CoreError {
     Invalid { diagnostics: Diagnostics },
     #[error("denied: {reason}")]
     Denied { reason: String },
+    /// The library of assets refused; nothing was changed.
+    #[error(transparent)]
+    Asset {
+        #[from]
+        problem: graft_types::AssetError,
+    },
     #[error("io: {message}")]
     Io { message: String },
     #[error("{message}")]
@@ -264,6 +270,10 @@ pub trait EngineApi: Send + Sync {
     /// title is its name: `SetMeta`), for a shipped example and for a name no file can have. The caller asked the user
     /// first (`ApprovalKind::RenameFile`). Returns the new path.
     async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf>;
+
+    /// One call on the user's library of assets (contract: core-api.md §11). Clients use the methods of
+    /// [`assets()`](crate::AssetsExt::assets) instead.
+    async fn asset_call(&self, call: graft_types::AssetCall) -> Result<graft_types::AssetReply>;
 }
 
 /// Runs the steps of the assistant (contract: core-api.md §8a). [`LocalEngine`](crate::LocalEngine) runs them with the

@@ -319,6 +319,7 @@ hit equals a miss.
 | `prepare_plan(PrepareRequest { source, origin, skip, instead, then_run, turn, approvals, asked }) -> PreparePlan` | what a workflow needs before it can run (§8b); changes nothing |
 | `prepare(PrepareRequest) -> Preparation` | asks once for the whole list, then downloads in the background and fills the inputs in; returns when the work has begun, or with the one that runs for this workflow already |
 | `prepare_control(id, PrepareAction) -> Preparation`, `list_preparations() -> Vec<Preparation>` | pause, resume (also Retry) and cancel; every preparation since the start and those that were not over before it |
+| `asset_call(AssetCall) -> AssetReply` | one call on the user's library of assets; clients use the methods of `engine.assets()` (§11). Provisional |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
 ### 7a. Git plugin sources (`crates/graft-core/src/gitsrc/`, `local/gitplug.rs`, `local/requires.rs`)
@@ -639,3 +640,36 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
 - **Credentials.** `CredentialStore` (`LocalEngine::credentials()`) stores, reads and deletes secrets in the OS
   keychain (Secret Service on Linux); a missing service is `CredentialError::Unavailable` naming what to start.
   Documents, config, logs and events never hold a secret.
+
+## 11. Assets (provisional)
+
+Code: `crates/graft-types/src/asset.rs` (shapes), `asset_names.rs` (names), `crates/graft-assets` (the library),
+`crates/graft-core/src/assets.rs` (`engine.assets()`, trait `AssetsExt`). New in 0.1.5 and provisional: it may change in 0.1.x.
+
+An asset is a name with one or more files (a character with a face, a side view and a voice; a place; a song; a text) in the
+user's own library. A workflow holds it by identity, version and content (`AssetBinding`), never by name alone.
+
+**Calls** (`engine.assets()`; over the app IPC they are the one call `asset_call`, since protocol 1.2):
+
+| Method | Notes |
+|---|---|
+| `list(AssetQuery) -> AssetList` | words that must all be found (name, tags, labels, called, description), type, tag, kind of file it holds, Deleted; sort by last used, name or made; a page of it. `counts` are of the whole library: per type, per tag, deleted, bytes. `damaged`: item files that cannot be read |
+| `get(id)`, `find(name)`, `names()` | with every version; by name in any case; all names with their labels |
+| `free_name(name)` | the name, or `name_2`, `name_3`, … |
+| `add(NewAsset)`, `edit(id, rev, AssetEdit)` | one Save: whatever it changes, it makes at most one version, and only when files, labels, order, "called", description, transcripts or LoRAs differ. `rev` is the revision the user saw; a newer one is `AssetError::Outdated` and nothing is written |
+| `tag(ids, add, remove)`, `duplicate(id)`, `delete(ids)`, `restore(ids)`, `remove_versions(id, rev, versions)` | deleted assets wait 30 days; the current version is never removed |
+| `undo(Vec<AssetUndo>)` | every change answers with its `undo`. It is taken back as long as the asset is still as the change left it (else `Outdated`); it is a new revision, and no version is lost or changes its number |
+| `files(id, version?) -> Vec<AssetFileState>` | where each file is: `ready`, `gone`, or `changed` (a linked file with other content). `find_file(id, sha256, path)` points to a file that was moved |
+| `thumb(id, sha256) -> AssetThumb` | a picture of at most 512 px, the 256 values of a waveform, or the first lines |
+| `used(ids)`, `used_by(id) -> Vec<AssetUse>` | the last use; open and saved workflows that use it, with the version |
+| `export(ids, target, all_versions)`, `export_bytes`, `import_plan(file)`, `import(file, choices)` | `<name>.assets.zip`; a Character card can be imported too |
+
+Errors are `CoreError::Asset { problem: AssetError }` with a `code`. A refused call changed nothing.
+`EngineEvent::AssetsChanged { ids }` follows every change, also one another Graft made on the same folder; an empty list means: read all again.
+
+**Names** (`graft_types::asset_names`, the one set of rules for everybody). 1 to 40 letters and digits of any language and `_`;
+composed (NFC), compared without case, unique in the library (deleted ones not counted); a label is unique in its asset.
+`find_names(text, &KnownNames)` gives every mention of a known name: `@mira`, `@mira.face`, `\@mira` (plain on purpose), with the
+bytes it takes and whether it stands between double quotes. An @ after a letter, a digit, `.`, `+` or `_` starts no name
+(`ann@example.com`), except after a letter of a writing without spaces. In such writing, and before Korean particles, the longest
+known name counts. A word that is no known name is text.

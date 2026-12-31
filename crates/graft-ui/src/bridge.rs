@@ -449,6 +449,8 @@ impl EngineBridge {
             EngineEvent::Preparation { .. } => {}
             EngineEvent::Memory { state } => self.memory = Some(state.clone()),
             EngineEvent::SelectionChanged { .. } => {}
+            // The Assets tab and the prompts read it.
+            EngineEvent::AssetsChanged { .. } => {}
         }
         cx.emit(BridgeEvent(Arc::new(event)));
         cx.notify();

@@ -229,6 +229,10 @@ impl EngineApi for LocalEngine {
         self.rename_doc(&doc, &name).await
     }
 
+    async fn asset_call(&self, call: graft_types::AssetCall) -> Result<graft_types::AssetReply> {
+        self.call_assets(call).await
+    }
+
     async fn export_workflow_with(
         &self,
         doc: DocId,

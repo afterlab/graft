@@ -6,6 +6,8 @@
 //! [`fs_util`] and the child-process helper of [`process`] every crate shares.
 
 pub mod arch;
+pub mod asset;
+pub mod asset_names;
 pub mod assign;
 pub mod docfile;
 pub mod folder;
@@ -21,6 +23,7 @@ pub mod typing;
 pub mod value;
 
 pub use arch::*;
+pub use asset::*;
 pub use assign::*;
 pub use ids::*;
 pub use manifest_hash::{interface_hash, nodes_hash};

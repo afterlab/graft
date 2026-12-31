@@ -6,6 +6,7 @@
 
 mod api;
 mod approve;
+mod assets;
 mod bundle;
 mod docs;
 mod downloads;
@@ -76,6 +77,8 @@ pub struct LocalEngine {
     pub(crate) consents: Arc<Mutex<HashMap<JobId, RunConsent>>>,
     pub(crate) recipes: Arc<recipes::RecipeBook>,
     pub(crate) credentials: CredentialStore,
+    /// The user's library of assets.
+    pub(crate) assets: Arc<graft_assets::MemoryLibrary>,
     /// Content hashes of input files, cached by (size, mtime).
     pub(crate) file_hashes: graft_compile::InputDir,
     /// Model downloads running now, by (plugin, model id): their cancel flags.
@@ -192,6 +195,7 @@ impl LocalEngine {
             pending: Mutex::default(),
             docs: Mutex::default(),
             credentials: CredentialStore::default(),
+            assets: Arc::default(),
             model_downloads: Default::default(),
             preparing: Default::default(),
             file_hashes: graft_compile::InputDir::new(std::path::PathBuf::new()),

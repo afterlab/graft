@@ -479,6 +479,15 @@ impl EngineApi for IpcEngine {
     async fn import_workflow(&self, bundle: PathBuf, dest: Option<PathBuf>) -> Result<DocId> {
         self.rpc(ApiCall::ImportWorkflow { bundle, dest }).await
     }
+    async fn asset_call(&self, asset: types::AssetCall) -> Result<types::AssetReply> {
+        if self.inner.server_minor.load(Ordering::SeqCst) < ASSETS_SINCE {
+            return Err(CoreError::Other {
+                message: "the running Graft is older than this command: restart it".into(),
+            });
+        }
+        let asset = Box::new(asset);
+        self.rpc(ApiCall::AssetCall { asset }).await
+    }
     async fn list_plugins(&self) -> Result<Vec<PluginInfo>> {
         self.rpc(ApiCall::ListPlugins).await
     }

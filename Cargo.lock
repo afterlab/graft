@@ -3770,6 +3770,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "graft-assets"
+version = "0.1.4"
+dependencies = [
+ "graft-registry",
+ "graft-types",
+ "image",
+ "imagesize",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "symphonia",
+ "tracing",
+ "uuid",
+ "zip 9.9.0",
+]
+
+[[package]]
 name = "graft-assistant"
 version = "0.1.4"
 dependencies = [
@@ -3823,6 +3840,7 @@ dependencies = [
  "async-trait",
  "blake3",
  "directories",
+ "graft-assets",
  "graft-compile",
  "graft-engine",
  "graft-graph",
@@ -4033,6 +4051,7 @@ dependencies = [
  "sha2 0.10.9",
  "smol_str",
  "thiserror 2.0.21",
+ "unicode-normalization",
 ]
 
 [[package]]

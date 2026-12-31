@@ -39,6 +39,10 @@ pub enum EngineEvent {
     /// Plugins were reloaded, installed, updated or removed: node specs, categories and environments may differ.
     PluginsChanged,
     RecipesChanged,
+    /// Assets were made, changed, deleted or used, here or by another Graft on the same library. Empty: read all again.
+    AssetsChanged {
+        ids: Vec<graft_types::AssetId>,
+    },
     /// Progress of a declared model download (`download_models`).
     ModelDownload {
         progress: graft_registry::download::DownloadProgress,
