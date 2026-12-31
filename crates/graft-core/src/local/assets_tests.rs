@@ -416,3 +416,61 @@ fn a_workflow_is_exported_with_its_assets_or_with_their_fingerprints() {
         assert_eq!(sent.prompts[0].names[0].notes[0].code, "asset.missing");
     });
 }
+
+/// A run: the text of the asset is what is shown, the manifest says which asset it was, and its last use is written down.
+#[test]
+fn a_run_writes_down_what_it_used() {
+    let (h, engine) = home("used");
+    block(async {
+        let assets = engine.assets();
+        let add = |name: &str| {
+            let new = NewAsset {
+                name: name.into(),
+                kind: Some(AssetKind::Text),
+                files: vec![text(&h, "intro.txt")],
+                ..NewAsset::default()
+            };
+            assets.add(new)
+        };
+        let intro = add("intro").await.unwrap().asset.id;
+        let other = add("other").await.unwrap().asset.id;
+        // The copies in the library are not read again for their fingerprint.
+        let library = engine.asset_library();
+        let file = library.get(&intro).unwrap().versions[0].files[0].clone();
+        let FileState::Ready { path } = library.file_state(&file) else {
+            panic!("the copy is there");
+        };
+        assert_eq!(library.known_hash(&path), Some(file.sha256.clone()));
+
+        let table = |name: &str| serde_json::json!(library.bind(name).unwrap().1);
+        let doc = serde_json::json!({
+            "format": "graft.graph", "version": 1, "id": "t",
+            "assets": {"intro": table("intro"), "other": table("other")},
+            "nodes": {
+                "n_asset": {"type": "graft.std@1.0/Asset", "inputs": {"asset": {"value": "intro"}}},
+                "n_show": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": "n_asset:text"}}}
+            }
+        });
+        let graph = serde_json::from_value(doc).unwrap();
+        let used = |id: &AssetId| library.get(id).unwrap().used;
+        assert_eq!(used(&intro), None);
+        let jobs = engine
+            .run(request(crate::GraphSource::Graph { graph }))
+            .await
+            .unwrap();
+        let end = engine.wait_job(&jobs[0]).await.unwrap();
+        assert_eq!(
+            end.outputs[0].text.as_deref(),
+            Some("the text of intro.txt")
+        );
+        assert!(used(&intro).is_some() && used(&other).is_none());
+        let manifest = fs::read_to_string(&end.outputs[0].manifest).unwrap();
+        let manifest: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        assert_eq!(manifest["assets"].as_array().unwrap().len(), 1);
+        assert_eq!(manifest["assets"][0]["id"], intro.to_string());
+        assert_eq!(
+            manifest["assets"][0]["files"][0]["sha256"],
+            file.sha256.to_string()
+        );
+    });
+}
