@@ -49,6 +49,20 @@ pub(crate) enum FfmpegState {
     Failed(String),
 }
 
+/// What an update may download by itself, when Python was set up before.
+const QUIET_BYTES: u64 = 50_000_000;
+
+/// A few changed packages after an update are fetched without a question; all else asks.
+fn goes_quietly(plan: &SetupPlan, update: bool) -> bool {
+    let known = plan.steps.iter().filter(|s| s.needed).all(|s| s.exact);
+    update
+        && !plan.is_ready()
+        && plan.warnings.is_empty()
+        && plan.disk_ok()
+        && known
+        && plan.download_bytes <= QUIET_BYTES
+}
+
 pub struct SetupScreen {
     pub(crate) ffmpeg: FfmpegState,
     pub(crate) bridge: Entity<EngineBridge>,
@@ -73,6 +87,10 @@ pub struct SetupScreen {
     ready_note_until: Option<Instant>,
     /// A model's download sets it up now, with its own progress: nothing asks for a setup beside it.
     comes_with_download: bool,
+    /// The first look after the start: a small update of what is there goes by itself.
+    starting: bool,
+    /// It goes by itself: the status bar says it, and nothing opens, also when it fails.
+    quiet: bool,
     /// Refreshes elapsed time and progress text once a second while the setup runs.
     ticker: Option<Task<()>>,
     _tasks: Vec<Task<()>>,
@@ -124,6 +142,8 @@ impl SetupScreen {
             env_lines: Vec::new(),
             ready_note_until: None,
             comes_with_download: false,
+            starting: true,
+            quiet: false,
             ticker: None,
             _tasks: tasks,
             _subscription: subscription,
@@ -146,10 +166,14 @@ impl SetupScreen {
     /// The status bar text while the screen is hidden: setup progress, or that setup is needed.
     pub fn status(&self) -> Option<(String, bool)> {
         match &self.stage {
-            Stage::Running => Some((
-                format!("Python setup {:.0}%", self.fraction() * 100.0),
-                false,
-            )),
+            Stage::Running => {
+                let what = if self.quiet {
+                    "Updating Python parts"
+                } else {
+                    "Python setup"
+                };
+                Some((format!("{what} {:.0}%", self.fraction() * 100.0), false))
+            }
             Stage::Failed(f) => Some((format!("Python setup failed: {}", f.title), true)),
             Stage::Done if self.ready_note_until.is_some_and(|t| Instant::now() < t) => {
                 Some(("Python ready".into(), false))
@@ -204,6 +228,7 @@ impl SetupScreen {
         self.stage = Stage::Planning;
         cx.notify();
         let extra = self.on_demand_asked(&engine);
+        let update = engine.setup_is_update();
         cx.spawn(async move |this, cx| {
             let plan = engine.env_setup_plan_with(extra).await;
             this.update(cx, |s, cx| {
@@ -221,7 +246,14 @@ impl SetupScreen {
                     (s.started, s.finished, s.last_line) = (None, None, None);
                 }
                 s.refresh_env_lines(cx);
+                let first = std::mem::take(&mut s.starting);
+                let quiet = first && !s.open && s.stage == Stage::Ready && s.requests.is_empty();
+                let quiet = quiet && goes_quietly(&plan, update);
                 s.plan = Some(plan);
+                if quiet {
+                    s.start(cx);
+                    s.quiet = true;
+                }
                 cx.notify();
             })
             .ok();
@@ -277,6 +309,7 @@ impl SetupScreen {
             engine.resolve_approval(&req.id, ApprovalDecision::Approved { remember: false });
         }
         self.progress.clear();
+        self.quiet = false;
         self.stage = Stage::Running;
         self.started = Some(Instant::now());
         self.finished = None;
@@ -313,6 +346,8 @@ impl SetupScreen {
                             s.open = true;
                         } else if s.open && s.auto_opened {
                             s.close_after_success(cx);
+                        } else if s.quiet && !s.open {
+                            s.say_ready(cx);
                         }
                     }
                     Ok(Err(f)) => {
@@ -325,7 +360,7 @@ impl SetupScreen {
                             )
                         });
                         s.stage = Stage::Failed(f);
-                        s.open = true;
+                        s.open |= !s.quiet;
                     }
                     Err(e) => {
                         s.stage = Stage::Failed(SetupFailure {
@@ -389,25 +424,31 @@ impl SetupScreen {
             .collect();
     }
 
+    /// "Python ready" in the status bar for a moment.
+    fn say_ready(&mut self, cx: &mut Context<Self>) {
+        self.ready_note_until = Some(Instant::now() + tk::timing::TOAST);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(tk::timing::TOAST).await;
+            this.update(cx, |_, cx| cx.notify()).ok();
+        })
+        .detach();
+    }
+
     /// Opened by the app: show the finished screen a moment, close it, and leave a note in the status bar.
     fn close_after_success(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(tk::timing::SETUP_AUTO_CLOSE)
                 .await;
-            let closed = this.update(cx, |s, cx| {
+            this.update(cx, |s, cx| {
                 if !(s.open && s.auto_opened && s.stage == Stage::Done) {
-                    return false;
+                    return;
                 }
                 s.close(cx);
-                s.ready_note_until = Some(Instant::now() + tk::timing::TOAST);
+                s.say_ready(cx);
                 cx.notify();
-                true
-            });
-            if closed.unwrap_or(false) {
-                cx.background_executor().timer(tk::timing::TOAST).await;
-                this.update(cx, |_, cx| cx.notify()).ok();
-            }
+            })
+            .ok();
         })
         .detach();
     }
@@ -676,7 +717,43 @@ pub(crate) fn menu_items(_section: crate::mounts::Section) -> Vec<MenuItem> {
 
 #[cfg(test)]
 mod tests {
-    use super::{StepState, StepView, share};
+    use super::{QUIET_BYTES, SetupPlan, StepState, StepView, goes_quietly, share};
+    use graft_core::{PlanStep, StepKey};
+
+    /// After an update 58 kB of new parts put a question over the window at the start.
+    #[test]
+    fn only_a_small_update_goes_without_a_question() {
+        let plan = |bytes: u64, exact: bool| {
+            let step = PlanStep {
+                key: StepKey::Packages,
+                title: "Packages".into(),
+                detail: String::new(),
+                bytes,
+                exact,
+                packages: 1,
+                needed: true,
+            };
+            SetupPlan {
+                steps: vec![step],
+                download_bytes: bytes,
+                ..Default::default()
+            }
+        };
+        assert!(goes_quietly(&plan(58_000, true), true));
+        assert!(!goes_quietly(&plan(58_000, true), false), "the first time");
+        assert!(!goes_quietly(&plan(QUIET_BYTES + 1, true), true), "a lot");
+        assert!(
+            !goes_quietly(&plan(0, false), true),
+            "nobody knows how much"
+        );
+        let full = SetupPlan {
+            disk_needed: 2,
+            disk_free: Some(1),
+            ..plan(58_000, true)
+        };
+        assert!(!goes_quietly(&full, true), "no room");
+        assert!(!goes_quietly(&SetupPlan::default(), true), "nothing to do");
+    }
 
     /// The small packages are there first: that is not the whole setup while PyTorch has not reported its size.
     #[test]

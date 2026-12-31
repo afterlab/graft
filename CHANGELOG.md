@@ -129,7 +129,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - **Python setup no longer covers the window at every start.** Later is remembered, and a run that needs Python offers it. It says what is
-  downloaded and what it takes on the disk.
+  downloaded and what it takes on the disk. When Python was set up before and an update of Graft needs no more than 50 MB of new packages, they are fetched
+  without a question and the status bar says so.
 - **Problems are said in plain words**, with one button that helps (Network Settings… or Open Log). The words of a program or a library go to the Log.
 - "Workflow" is the one word for what you open, edit and run; the Graph menu is now the Workflow menu. The panels stand in the Window menu in the
   order of their shortcuts.

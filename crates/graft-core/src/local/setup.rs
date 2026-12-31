@@ -22,6 +22,28 @@ impl LocalEngine {
         })
     }
 
+    /// Whether all that is left to set up is what an update of Graft's own packs changed in environments that were built
+    /// before, and Graft may go online. (A plugin of somebody else that changed is a question for the person.)
+    pub fn setup_is_update(&self) -> bool {
+        let packs = crate::builtin_pack_roots();
+        let ours = |e: &EnvInfo| {
+            let mut plugins = e.plugins.iter();
+            plugins.all(|p| packs.iter().any(|root| p.root.starts_with(root)))
+        };
+        let mut open = self.environments().into_iter().filter(|e| {
+            e.kind == graft_types::WorkerKind::Python
+                && e.on_demand.is_none()
+                && !matches!(e.state, EnvState::Ready | EnvState::Disabled)
+        });
+        let first = open.next();
+        first
+            .into_iter()
+            .chain(open)
+            .all(|e| e.state == EnvState::Outdated && ours(&e))
+            && self.needs_env_setup()
+            && !self.network().offline
+    }
+
     /// What the setup would download, sizes measured where the locks have none (estimated while
     /// Graft works offline). Runs on the engine's runtime, so any executor may await it.
     pub async fn env_setup_plan(&self) -> SetupPlan {
@@ -157,5 +179,48 @@ impl LocalEngine {
     /// uv's own output lines and phase changes.
     pub fn env_setup_lines(&self) -> UnboundedReceiver<EnvEvent> {
         self.runtime.workers.envs.subscribe()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Config;
+
+    /// Environments of Graft's own packs that were built from older locks are an update; a missing one is not.
+    #[test]
+    fn older_environments_of_our_packs_are_an_update() {
+        let dir = std::env::temp_dir().join(format!("graft-setup-update-{}", std::process::id()));
+        let start = || {
+            let config = Config {
+                data_dir: dir.join("data"),
+                outputs_dir: dir.join("out"),
+                plugin_dirs: crate::builtin_pack_roots(),
+                network_file: Some(dir.join("data/network.toml")),
+                ..Config::defaults()
+            };
+            LocalEngine::start(config, true).expect("an engine")
+        };
+        let engine = start();
+        assert!(engine.needs_env_setup() && !engine.setup_is_update());
+        let python = |e: &EnvInfo| e.kind == graft_types::WorkerKind::Python;
+        let envs = engine.environments();
+        for env in envs.iter().filter(|e| python(e) && e.on_demand.is_none()) {
+            std::fs::create_dir_all(env.python.parent().expect("a folder")).expect("a folder");
+            std::fs::write(&env.python, b"").expect("a file");
+            let built =
+                serde_json::json!({"inputs_hash": "old", "lock_hash": "old", "torch_index": null});
+            std::fs::write(env.dir.join("graft-env.json"), built.to_string()).expect("a record");
+        }
+        drop(engine);
+        let engine = start();
+        assert!(engine.needs_env_setup() && engine.setup_is_update());
+        drop(engine);
+        std::fs::write(dir.join("data/network.toml"), "offline = true\n").expect("settings");
+        assert!(
+            !start().setup_is_update(),
+            "not when Graft may not go online"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -131,8 +131,8 @@ bar then shows **Update … · Restart**. Click it, or use Help > Check for Upda
 unsaved work first, and it never deletes your models, outputs, plugins, settings or workflows. Updates can be turned off in Preferences >
 General. A copy built from source does not update itself.
 
-The Python packages are checked after an update. When they have to be renewed, Graft asks with the **Python setup** window; most of them
-are in its cache already, so this is a small download.
+The Python packages are checked after an update. When up to 50 MB of new ones are needed, Graft fetches them by itself and the
+status bar says so. For more it offers **Set up Python** there, and a run that needs them asks.
 
 ### What an update replaces
 
