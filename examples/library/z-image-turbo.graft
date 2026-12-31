@@ -90,7 +90,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "Low close camera running along the side of a moving old lorry in hard noon sun. a boy of eleven with a shaved head and big ears in a faded blue jumper far too large for him leans far out of the passenger window with a wide paintbrush in his fist; on the rusty bone-white door below him he is just finishing, in big uneven dripping black hand-painted letters, the words \"NOT WATER\". The paint runs in the wind. Behind the wheel a woman of about thirty-five with weathered brown skin, cropped black hair, a pale scar through her left eyebrow, wearing a cracked yellow vinyl raincoat with ochre dust in its folds glances into the wing mirror. Blue lightning flickers in the glass tank behind the cab. Black paint drops fly past the lens, a smear of paint on his cheek, he laughs. Desert road rushing by, a line of white cars far behind in the dust. 35mm film still, anamorphic lens, natural skin, visible grain, ochre dust against electric blue light."
+          "value": "Low close camera running along the side of a moving old lorry in hard noon sun. a boy of eleven with a shaved head and big ears in a faded blue jumper far too large for him leans far out of the passenger window with a wide paintbrush in his fist; on the rusty bone-white door below him he is just finishing, in big uneven dripping black hand-painted letters, the words \"NOT WATER\". The paint runs in the wind. Behind the wheel a Black woman of about thirty-five with dark brown skin, very short cropped natural black hair, a pale scar through her left eyebrow, wearing a cracked yellow vinyl raincoat with ochre dust in its folds glances into the wing mirror. Blue lightning flickers in the glass tank behind the cab. Black paint drops fly past the lens, a smear of paint on his cheek, he laughs. Desert road rushing by, a line of white cars far behind in the dust. 35mm film still, anamorphic lens, natural skin, visible grain, ochre dust against electric blue light."
         }
       }
     },
@@ -107,10 +107,10 @@
           "value": 1
         },
         "width": {
-          "value": 1472
+          "value": 1600
         },
         "height": {
-          "value": 800
+          "value": 656
         }
       }
     },
@@ -120,7 +120,7 @@
         "seed": {
           "value": {
             "mode": "fixed",
-            "value": 1
+            "value": 12
           }
         }
       }

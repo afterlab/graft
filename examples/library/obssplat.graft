@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000511",
   "meta": {
     "title": "The hunter's camera",
-    "description": "A dash camera of 160 by 88 pixels and 8 frames a second, made four times larger and twice as smooth by ObsSplat: as it was on the left, upscaled on the right.",
+    "description": "The last picture of the hunter's dash camera, 128 by 72 pixels and 8 frames a second, made eight times larger and twice as smooth by ObsSplat: every pixel as it was on the left, upscaled on the right.",
     "tags": [
       "storm-thieves",
       "obssplat",
@@ -14,6 +14,7 @@
   },
   "requires": {
     "plugins": {
+      "graft.core": "^0.1",
       "graft.media": "^0.1",
       "graft.restore": "^0.1"
     }
@@ -55,7 +56,7 @@
           "from": "n_video:video"
         },
         "scale": {
-          "value": 4
+          "value": 8
         },
         "time": {
           "value": 2
@@ -81,15 +82,10 @@
           "from": "n_slow:video"
         },
         "crop_right": {
-          "value": 81
-        },
-        "pad_right": {
-          "value": 1
-        },
-        "pad_color": {
-          "value": "#e8e2d4"
+          "value": 64
         }
-      }
+      },
+      "title": "Its left half"
     },
     "n_split": {
       "type": "graft.media@1.0/OverlayVideo",
@@ -98,16 +94,13 @@
           "from": "n_up:video"
         },
         "overlay": {
-          "from": "n_half:video"
+          "from": "n_line:video"
         },
         "x": {
           "value": 0
         },
         "y": {
           "value": 0
-        },
-        "scale": {
-          "value": 4
         }
       }
     },
@@ -142,6 +135,61 @@
         },
         "quality": {
           "value": 90
+        }
+      }
+    },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_half:video"
+        }
+      }
+    },
+    "n_pixels": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Every pixel as it was",
+      "inputs": {
+        "image": {
+          "from": "n_frames:images"
+        },
+        "mode": {
+          "value": "by_factor"
+        },
+        "factor": {
+          "value": 8.0
+        },
+        "method": {
+          "value": "nearest"
+        }
+      }
+    },
+    "n_clip": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_pixels:image"
+        },
+        "fps": {
+          "from": "n_frames:fps"
+        }
+      }
+    },
+    "n_line": {
+      "type": "graft.media@1.0/CropPadVideo",
+      "title": "A line between the two",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
+        },
+        "crop_right": {
+          "value": 4
+        },
+        "pad_right": {
+          "value": 4
+        },
+        "pad_color": {
+          "value": "#e8e2d4"
         }
       }
     }
@@ -179,21 +227,45 @@
             575
           ]
         },
-        "n_split": {
+        "n_save_up": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_frames": {
           "pos": [
             1125,
+            575
+          ]
+        },
+        "n_pixels": {
+          "pos": [
+            1500,
+            575
+          ]
+        },
+        "n_clip": {
+          "pos": [
+            1875,
+            575
+          ]
+        },
+        "n_line": {
+          "pos": [
+            2250,
+            575
+          ]
+        },
+        "n_split": {
+          "pos": [
+            2625,
             0
           ]
         },
         "n_save": {
           "pos": [
-            1500,
-            0
-          ]
-        },
-        "n_save_up": {
-          "pos": [
-            750,
+            3000,
             0
           ]
         }
