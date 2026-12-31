@@ -638,6 +638,51 @@ async fn changes_are_told_in_the_order_they_were_made() {
     engine.shutdown().await;
 }
 
+/// The network is gone, and nobody closed the connection: the speed and the time left of before are not true any more.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_nothing_arrives_for_says_that_it_waits() {
+    let mut home = Home::new("silent");
+    two_files(&mut home);
+    home.model("net-big", "diffusion_model", "net", 3 << 20, json!({}));
+    home.files.hold("net-big.safetensors", 2 << 20);
+    let engine = home.engine().await;
+    let doc = opened(&engine, graph(json!({})));
+    let p = engine.prepare(clicked(&doc)).await.expect("it begins");
+    let waits = until("the word that it waits", || {
+        let mut all = engine.preparations().into_iter();
+        all.find(|p| p.files[0].note.as_deref() == Some("Waiting for the connection"))
+    })
+    .await;
+    assert_eq!((waits.bytes_per_sec, waits.seconds_left), (0, None));
+    assert!(waits.files[0].done_bytes >= 1 << 20, "{waits:?}");
+    home.files.release();
+    let p = over(&engine, &p.id).await;
+    assert!(p.ready && p.files[0].note.is_none(), "{p:?}");
+    engine.shutdown().await;
+}
+
+#[test]
+fn what_the_setup_does_is_said_without_package_names() {
+    use graft_workers::{SetupProgress, StepKey, StepState};
+    let at = |step, current: &str| {
+        let current = Some(current.to_owned());
+        super::job::python_note(&SetupProgress {
+            env: None,
+            step,
+            state: StepState::Running,
+            done: 0,
+            total: 0,
+            exact: true,
+            current,
+        })
+    };
+    assert_eq!(at(StepKey::Uv, "Downloading uv 0.13.12"), "Getting Python");
+    let packages = "Downloading hf-xet, tokenizers and 18 more";
+    assert_eq!(at(StepKey::Packages, packages), "Getting the Python parts");
+    let lost = "connection lost, retrying in 32 s (attempt 5 of 6); 1 MB of 20 MB kept";
+    assert_eq!(at(StepKey::Uv, lost), "Connection lost, trying again");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn pause_keeps_what_is_here_and_resume_goes_on_from_there() {
     let mut home = Home::new("pause");
