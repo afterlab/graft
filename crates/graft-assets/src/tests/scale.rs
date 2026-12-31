@@ -81,3 +81,42 @@ fn saved_workflows_that_use_an_asset_are_found() {
     fs::remove_file(dir.join("films/rain.graft")).unwrap();
     assert!(scan.used_by(&id, &folders).is_empty());
 }
+
+/// The same scan says which models a workflow names, wherever they stand in it.
+#[test]
+fn saved_workflows_name_their_models() {
+    let h = Home::new("model-uses");
+    let dir = h.0.join("workflows");
+    fs::create_dir_all(&dir).unwrap();
+    let load = |name: &str| {
+        format!(
+            r#"{{"type": "x", "inputs": {{"file": {{"value": {{"name": "{name}", "kind": "lora", "source": "https://example.com/a"}}}}}}}}"#
+        )
+    };
+    let doc = format!(
+        r#"{{"nodes": {{"a": {}, "b": {}, "c": {}}}, "subgraphs": {{"s": {{"nodes": {{"d": {}}}}}}}}}"#,
+        load("one.safetensors"),
+        load("*"),
+        load("one.safetensors"),
+        load("two.safetensors")
+    );
+    fs::write(dir.join("film.graft"), doc).unwrap();
+    let kept = h.0.join("scan.json");
+    // What an older Graft kept does not say it: the files are read again.
+    fs::write(&kept, r#"{"files": {}}"#).unwrap();
+    let scan = WorkflowScan::new(kept.clone());
+    let folders = [dir.clone()];
+    let names = |scan: &WorkflowScan| -> Vec<String> {
+        let all = scan.models(&folders);
+        let mut names: Vec<String> = (all.iter().flat_map(|(_, m)| m))
+            .map(|m| m.name.clone())
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(&scan), ["one.safetensors", "two.safetensors"]);
+    assert_eq!(
+        names(&WorkflowScan::new(kept)),
+        ["one.safetensors", "two.safetensors"]
+    );
+}

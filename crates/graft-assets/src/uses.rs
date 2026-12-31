@@ -1,9 +1,9 @@
-//! Which saved workflows use an asset: a scan of the workflows folder that is kept, with the size and time of each file,
-//! so that only what changed is read again.
+//! Which saved workflows use an asset or a model: one scan of the workflows folder that is kept, with the size and time of
+//! each file, so that only what changed is read again.
 
 use crate::store::lock;
 use graft_types::{
-    AssetId, AssetUse,
+    AssetId, AssetUse, ModelRef,
     docfile::{is_workflow_file, stem},
     fs_util::write_atomic,
 };
@@ -32,6 +32,8 @@ struct Seen {
     size: u64,
     mtime: String,
     uses: Vec<Mention>,
+    /// The models its inputs name, each once. A list kept before there was this field is read again.
+    models: Vec<ModelRef>,
 }
 
 /// The scan with what it found the last time.
@@ -51,6 +53,33 @@ impl WorkflowScan {
 
     /// The workflows in `folders` that use `id`, by path.
     pub fn used_by(&self, id: &AssetId, folders: &[PathBuf]) -> Vec<AssetUse> {
+        self.read(folders, |now| {
+            let uses = now.iter().flat_map(|(path, s)| {
+                s.uses
+                    .iter()
+                    .filter(|m| m.id == *id)
+                    .map(move |m| AssetUse {
+                        title: stem(path).unwrap_or_default(),
+                        path: Some(path.clone()),
+                        doc: None,
+                        name: m.name.clone(),
+                        version: m.version,
+                    })
+            });
+            uses.collect()
+        })
+    }
+
+    /// The models each workflow in `folders` names, by path; those without one are left out.
+    pub fn models(&self, folders: &[PathBuf]) -> Vec<(PathBuf, Vec<ModelRef>)> {
+        self.read(folders, |now| {
+            let named = now.iter().filter(|(_, s)| !s.models.is_empty());
+            named.map(|(p, s)| (p.clone(), s.models.clone())).collect()
+        })
+    }
+
+    /// Brings the scan up to date and gives it to `f`.
+    fn read<T>(&self, folders: &[PathBuf], f: impl FnOnce(&BTreeMap<PathBuf, Seen>) -> T) -> T {
         let mut seen = lock(&self.seen);
         let old = seen.take().unwrap_or_else(|| {
             fs::read(&self.kept)
@@ -73,21 +102,9 @@ impl WorkflowScan {
         {
             tracing::warn!("{}: {e}", self.kept.display());
         }
-        let uses = now.iter().flat_map(|(path, s)| {
-            s.uses
-                .iter()
-                .filter(|m| m.id == *id)
-                .map(move |m| AssetUse {
-                    title: stem(path).unwrap_or_default(),
-                    path: Some(path.clone()),
-                    doc: None,
-                    name: m.name.clone(),
-                    version: m.version,
-                })
-        });
-        let uses = uses.collect();
+        let told = f(&now);
         *seen = Some(now);
-        uses
+        told
     }
 }
 
@@ -111,19 +128,36 @@ fn walk(
             let (size, mtime) = (meta.len(), crate::disk::mtime(&meta));
             let seen = match old.get(&path) {
                 Some(s) if (s.size, &s.mtime) == (size, &mtime) => s.clone(),
-                _ => Seen {
-                    size,
-                    mtime,
-                    uses: if size <= MAX_FILE {
-                        fs::read(&path).map_or(Vec::new(), |b| mentions(&b))
-                    } else {
-                        Vec::new()
-                    },
-                },
+                _ => {
+                    let small = size <= MAX_FILE;
+                    let text = small.then(|| fs::read(&path).ok()).flatten();
+                    let text = text.unwrap_or_default();
+                    Seen {
+                        size,
+                        mtime,
+                        uses: mentions(&text),
+                        models: models(&text),
+                    }
+                }
             };
             out.insert(path, seen);
         }
     }
+}
+
+/// The models a workflow file names anywhere, each once; not those a template leaves open. Empty when the file is no
+/// workflow.
+pub fn models(json: &[u8]) -> Vec<ModelRef> {
+    let mut doc: serde_json::Value = serde_json::from_slice(json).unwrap_or_default();
+    let mut out: Vec<ModelRef> = Vec::new();
+    graft_registry::for_each_ref(&mut doc, &mut |_, mut m| {
+        let open = m.sha256.is_none() && m.name.contains('*');
+        m.sources = Vec::new();
+        if !open && !out.contains(&m) {
+            out.push(m);
+        }
+    });
+    out
 }
 
 /// The `assets` table of a workflow file; empty when there is none or the file is no workflow.
