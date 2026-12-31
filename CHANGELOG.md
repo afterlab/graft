@@ -13,7 +13,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   `[[tool.graft.cards]]` ([Plugins](docs/plugins.md#cards-for-the-model-library)). Manifests with cards still load in an older Graft, and
   plugins without cards keep their models listed.
 - Graft now offers the pose model of Wan 2.2 Animate (ViTPose-H whole-body), Florence-2 large and the WD EVA02 tagger, 249 files in all.
-- Templates "Describe a picture", "Remove the background", "Depth map" and "Camera move over a still picture".
+- Templates "Describe a picture", "Cut out a picture", "Depth map" and "Camera move over a still picture".
 - The model lists of the command line and MCP name the card a model belongs to.
 
 ### Changed

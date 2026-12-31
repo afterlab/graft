@@ -3,10 +3,11 @@
   "version": 1,
   "id": "754a6613-d740-5a61-9e7c-65269a75ed8f",
   "meta": {
-    "title": "Remove the background (BiRefNet)",
+    "title": "Cut out a picture (BiRefNet)",
     "description": "BiRefNet cuts the subject out and saves it as a PNG with a transparent background. Pick your own picture.",
     "tags": [
       "birefnet",
+      "matting",
       "background removal",
       "cut out",
       "transparent",

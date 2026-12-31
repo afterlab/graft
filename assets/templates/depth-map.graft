@@ -7,6 +7,7 @@
     "description": "Shows how far away each part of a picture is: near is white, far is black. Use the map with a depth ControlNet or a video model that follows one. Pick your own picture.",
     "tags": [
       "depth",
+      "preprocessor",
       "depth anything",
       "controlnet",
       "starter"
