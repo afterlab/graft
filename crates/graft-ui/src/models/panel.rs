@@ -147,6 +147,10 @@ pub struct ModelsPanel {
     pub(super) scanning: bool,
     pub(super) notice: Option<String>,
     pub(super) scroll: UniformListScrollHandle,
+    /// The row of the picker the keyboard is on (an index into `visible`).
+    pub(super) lit: usize,
+    /// Files on one line of the picker (the LoRA grid has several).
+    pub(super) columns: usize,
     subscriptions: Vec<Subscription>,
 }
 
@@ -213,6 +217,8 @@ impl ModelsPanel {
             scanning: false,
             notice: None,
             scroll: UniformListScrollHandle::new(),
+            lit: 0,
+            columns: 1,
             subscriptions,
         };
         // The first read is synchronous so a picker opens with its list filled.
@@ -419,6 +425,7 @@ impl ModelsPanel {
                         || query.split_whitespace().all(|w| row.search.contains(w)))
             })
             .collect();
+        self.light_current();
     }
 
     pub(super) fn select(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -736,6 +743,7 @@ mod tests {
     use super::*;
     use crate::models::downloads;
     use core::prelude::v1::test;
+    use gpui_kit::{VisualTestContext, point, px, size};
     use graft_core::{Residency, Tier};
     use graft_engine::{MemoryState, ResidentModel};
     use serde_json::json;
@@ -981,5 +989,85 @@ mod tests {
             p.gone("Moved two.safetensors to the trash.".into(), cx);
             assert_eq!((p.page, p.selected.is_none()), (Page::List, true));
         });
+    }
+
+    /// The pickers of a model and of a LoRA (as a list and as a grid): the wheel and the keys reach the last file.
+    #[gpui_kit::test]
+    fn the_last_file_of_a_long_picker_is_reached(cx: &mut TestAppContext) {
+        let (bridge, _) = panel(cx);
+        let index = std::env::temp_dir().join(format!("graft-reach-{}.json", std::process::id()));
+        let registry = Arc::new(ModelRegistry::open(Vec::new(), index).expect("open"));
+        for kind in ["checkpoint", "lora"] {
+            let registry = registry.clone();
+            let rows = || (0..200).map(|i| row(kind, &format!("file {i:03}.safetensors")));
+            let picked = std::rc::Rc::new(std::cell::RefCell::new(None));
+            let heard = picked.clone();
+            let mut made = None;
+            let given = bridge.clone();
+            let (_, cx) = cx.add_window_view(|window, cx| {
+                let current = Some("file 100.safetensors".to_owned());
+                let picker =
+                    cx.new(|cx| ModelsPanel::picker(given, kind, Vec::new(), current, false, cx));
+                picker.update(cx, |p, cx| {
+                    p.registry = Some(registry);
+                    p.apply((rows().collect(), Vec::new()), cx)
+                });
+                cx.subscribe(&picker, move |_, _, e: &ModelsEvent, _| {
+                    if let ModelsEvent::Picked(entry) = e {
+                        *heard.borrow_mut() = Some(entry.name.clone());
+                    }
+                })
+                .detach();
+                made = Some(picker.clone());
+                gpui_kit::component::Root::new(picker, window, cx)
+            });
+            let picker = made.expect("a picker");
+            cx.simulate_resize(size(px(520.0), px(480.0)));
+            // Opened in a window of this size.
+            picker.update(cx, |p, _| p.refilter());
+            let grids: &[bool] = if kind == "lora" {
+                &[false, true]
+            } else {
+                &[false]
+            };
+            for grid in grids {
+                cx.update(|_, cx| crate::models::picker::lora::set_grid(*grid, cx));
+                let settle = |cx: &mut VisualTestContext| {
+                    for _ in 0..3 {
+                        cx.update(|window, _| window.refresh());
+                        cx.run_until_parked();
+                    }
+                };
+                settle(cx);
+                assert_eq!(picker.read_with(cx, |p, _| p.lit), 100, "on the one in use");
+                assert!(cx.debug_bounds("pick-file-100").is_some(), "{kind} {grid}");
+                for _ in 0..800 {
+                    cx.simulate_event(gpui_kit::ScrollEvent {
+                        position: point(px(200.0), px(300.0)),
+                        delta: gpui_kit::ScrollDelta::Lines(point(0.0, -3.0)),
+                        ..Default::default()
+                    });
+                }
+                settle(cx);
+                assert!(
+                    cx.debug_bounds("pick-file-199").is_some(),
+                    "{kind} {grid}, wheel"
+                );
+                cx.simulate_keystrokes("home");
+                settle(cx);
+                assert!(cx.debug_bounds("pick-file-0").is_some());
+                cx.simulate_keystrokes("end enter");
+                settle(cx);
+                assert!(cx.debug_bounds("pick-file-199").is_some());
+                assert_eq!(picked.take().as_deref(), Some("file 199.safetensors"));
+                cx.simulate_keystrokes("home");
+                let down = "down ".repeat(if *grid { 70 } else { 199 });
+                cx.simulate_keystrokes(down.trim());
+                settle(cx);
+                let line = picker.read_with(cx, |p, _| (p.lit / p.columns, 199 / p.columns));
+                assert_eq!(line.0, line.1);
+                picker.update(cx, |p, _| p.refilter());
+            }
+        }
     }
 }

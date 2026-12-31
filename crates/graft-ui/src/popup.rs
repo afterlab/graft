@@ -302,7 +302,8 @@ mod tests {
     use super::{Item, current, open};
     use gpui_kit::{
         Context, FocusHandle, InteractiveElement as _, IntoElement, Modifiers, MouseButton,
-        MouseDownEvent, Render, Styled as _, TestAppContext, Window, div, point, px,
+        MouseDownEvent, ParentElement as _, Render, Styled as _, TestAppContext, Window, div,
+        point, px,
     };
 
     /// A panel that takes the keyboard on a press, as every panel does, and opens a menu on the right button.
@@ -335,5 +336,82 @@ mod tests {
             assert_eq!(current(cx), Some(menu.entity_id()));
             assert!(menu.read(cx).stack.focus.is_focused(window));
         });
+    }
+
+    /// A menu longer than the window scrolls by the wheel and by the keys, and its rows keep their height.
+    #[gpui_kit::test]
+    fn the_last_row_of_a_long_menu_is_reached(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+        });
+        let (_, cx) = cx.add_window_view(|_, _| Host);
+        cx.simulate_resize(gpui_kit::size(px(1000.0), px(700.0)));
+        let picked = std::rc::Rc::new(std::cell::Cell::new(None));
+        for keys in [
+            None,
+            Some("end"),
+            Some("up"),
+            Some(
+                "pagedown pagedown pagedown pagedown pagedown pagedown pagedown pagedown pagedown pagedown",
+            ),
+        ] {
+            let items = (0..200)
+                .map(|i| {
+                    let picked = picked.clone();
+                    Item::new(format!("Row {i}"), move |_, _| picked.set(Some(i)))
+                })
+                .collect();
+            cx.update(|window, cx| open(items, point(px(50.0), px(300.0)), window, cx));
+            settle(cx);
+            let menu = cx.update(|_, cx| super::open_rect(cx)).unwrap();
+            assert!(menu.top() >= px(0.0) && menu.bottom() <= px(700.0));
+            let row = cx.debug_bounds("menu-row-Row 0").unwrap();
+            assert_eq!(
+                row.size.height,
+                crate::theme::px_size(graft_tokens::Size::Control)
+            );
+            match keys {
+                None => {
+                    cx.simulate_event(gpui_kit::ScrollEvent {
+                        position: menu.center(),
+                        delta: gpui_kit::ScrollDelta::Lines(point(0.0, -1000.0)),
+                        ..Default::default()
+                    });
+                    settle(cx);
+                    let last = cx.debug_bounds("menu-row-Row 199").unwrap();
+                    assert!(last.bottom() <= menu.bottom() && last.top() >= menu.top());
+                    cx.simulate_click(last.center(), Modifiers::default());
+                }
+                Some(keys) => {
+                    cx.simulate_keystrokes(keys);
+                    settle(cx);
+                    let last = cx.debug_bounds("menu-row-Row 199").unwrap();
+                    assert!(
+                        last.bottom() <= menu.bottom() && last.top() >= menu.top(),
+                        "{keys}"
+                    );
+                    cx.simulate_keystrokes("enter");
+                }
+            }
+            settle(cx);
+            assert_eq!(picked.take(), Some(199), "{keys:?}");
+        }
+    }
+
+    fn settle(cx: &mut gpui_kit::VisualTestContext) {
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+    }
+
+    /// Draws the open menu, as the shell does.
+    struct Host;
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().children(super::overlay(cx))
+        }
     }
 }

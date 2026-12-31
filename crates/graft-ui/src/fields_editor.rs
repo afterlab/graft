@@ -6,12 +6,12 @@ use gpui_kit::component::{
     Selectable as _, Sizable as _,
     button::Button,
     input::{Input, InputState},
-    menu::{DropdownMenu as _, PopupMenuItem},
 };
 use gpui_kit::*;
 use graft_tokens as tk;
 use serde_json::{Value, json};
 
+use crate::pick_list::{Item, dropdown};
 use crate::theme::{self, StyledExt};
 use crate::widgets::modal;
 
@@ -318,26 +318,17 @@ impl Render for FieldsEditor {
                             wired_view.update(cx, |this, cx| this.toggle_wired(i, window, cx))
                         }),
                 )
-                .child(
-                    Button::new(("fields-kind", i))
-                        .label(kind.label())
-                        .accessibility_label(format!("Field {} kind: {}", i + 1, kind.label()))
-                        .dropdown_caret(true)
-                        .outline()
-                        .small()
-                        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                            Kind::ALL.iter().fold(menu, |menu, k| {
-                                let (view, k) = (kind_view.clone(), *k);
-                                menu.item(
-                                    PopupMenuItem::new(k.label()).checked(k == kind).on_click(
-                                        move |_, _, cx| {
-                                            view.update(cx, |this, cx| this.set_kind(i, k, cx))
-                                        },
-                                    ),
-                                )
-                            })
-                        }),
-                )
+                .child(dropdown(
+                    ("fields-kind", i),
+                    format!("Field {} kind", i + 1),
+                    Kind::ALL
+                        .iter()
+                        .map(|k| Item::new(k.label()).on(*k == kind))
+                        .collect(),
+                    move |k, _, cx| {
+                        kind_view.update(cx, |this, cx| this.set_kind(i, Kind::ALL[k], cx))
+                    },
+                ))
                 .child(
                     Button::new(("fields-remove", i))
                         .label("Remove")

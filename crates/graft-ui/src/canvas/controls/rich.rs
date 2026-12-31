@@ -7,7 +7,7 @@ use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_registry::sidecar;
-use graft_tokens::{self as tk, ColorRole, Elevation, Radius, Size, Space, TypeRole};
+use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 use std::rc::Rc;
 
 use super::rem::{field, rem_input, rem_line, text_like};
@@ -16,6 +16,7 @@ use crate::canvas::curve;
 use crate::canvas::model::{Value, WidgetKind};
 use crate::canvas::{prompt, rows};
 use crate::icons::{Icon, icon_rem};
+use crate::pick_list::{Item, PickList};
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space, rem_of, rem_radius, rem_size, rem_space};
 
 pub fn control(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -153,21 +154,21 @@ fn prompt_area(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     area_text(row, frame, body)
 }
 
-/// Completions listed at once.
-const COMPLETE_LIMIT: usize = 8;
+/// The best matches a completion lists.
+const COMPLETE_LIMIT: usize = 500;
 /// Trigger words shown on the preview card.
 const CARD_WORDS: usize = 8;
 
 /// The completion list of the focused prompt field (one at a time in the app): what it completes,
-/// the matching candidates and the highlighted one. Keys reach it before the text area's own
-/// bindings (a keystroke interceptor), so Tab, Enter, the arrows and Escape work the list while it
+/// the matching candidates and the shared list that shows them. Keys reach it before the text area's own
+/// bindings (a keystroke interceptor), so Tab, Enter, the arrows, Page Up and Down and Escape work the list while it
 /// shows (Enter only for an explicit `embedding:`, `__` or `<lora:`).
 struct Open {
     area: WeakEntity<TextareaState>,
     area_id: EntityId,
     completion: prompt::Completion,
     items: Vec<prompt::Candidate>,
-    highlight: usize,
+    list: Entity<PickList>,
     sources: Rc<prompt::Sources>,
 }
 
@@ -197,7 +198,7 @@ fn matches(c: &prompt::Completion, list: &[prompt::Candidate]) -> Vec<prompt::Ca
     if done { Vec::new() } else { items }
 }
 
-/// Updates the completion list for the focused prompt field and returns it to draw (under the field).
+/// Updates the completion list for the focused prompt field and returns it to draw (at the word being typed).
 fn completion_popup(row: &RowCtx, state: &Entity<TextareaState>, text: &str, cx: &mut App) -> Option<AnyElement> {
     hook(cx);
     let sources = row.actions.prompt.clone();
@@ -212,21 +213,78 @@ fn completion_popup(row: &RowCtx, state: &Entity<TextareaState>, text: &str, cx:
         }
         return None;
     };
-    let same = g.open.as_ref().filter(|o| o.area_id == area_id && o.completion.replace.start == c.replace.start && o.completion.kind == c.kind);
-    let kept = same.and_then(|o| o.items.get(o.highlight)).map(|i| i.name.clone());
+    let same = g.open.take().filter(|o| o.area_id == area_id && o.completion.replace.start == c.replace.start && o.completion.kind == c.kind);
     if same.is_none() {
         sources.forget();
         g.dismissed = None;
     }
     let items = matches(&c, &sources.candidates(c.kind));
     if items.is_empty() {
-        g.open = None;
         return None;
     }
-    let highlight = kept.and_then(|k| items.iter().position(|i| i.name == k)).unwrap_or(0);
-    let element = popup_list(&c, &items, highlight);
-    g.open = Some(Open { area: state.downgrade(), area_id, completion: c, items, highlight, sources });
+    let at = {
+        let s = state.read(cx);
+        s.range_to_bounds(&(c.replace.start..c.replace.start)).unwrap_or_else(|| s.input_bounds())
+    };
+    let list = match same {
+        Some(open) => {
+            let moved = open.list.read(cx).trigger() != at;
+            let changed = !open.items.iter().map(|i| &i.name).eq(items.iter().map(|i| &i.name));
+            if moved || changed {
+                open.list.update(cx, |list, cx| {
+                    list.set_trigger(at, cx);
+                    if changed {
+                        list.set_items(rows_of(&items), cx);
+                    }
+                });
+            }
+            open.list
+        }
+        None => {
+            let list = PickList::beside_text(title_of(c.kind), rows_of(&items), at, cx, |pick, window, cx| match pick {
+                Some(i) => {
+                    if !accept(i, window, cx) {
+                        cx.global_mut::<PromptPopup>().open = None;
+                    }
+                }
+                None => dismiss(cx),
+            });
+            list.update(cx, |list, _| {
+                list.set_note(title_of(c.kind));
+                list.set_aside(|i, _, cx| {
+                    let path = cx.try_global::<PromptPopup>()?.open.as_ref()?.items.get(i)?.path.clone()?;
+                    Some(card(&path))
+                });
+            });
+            list
+        }
+    };
+    let element = list.clone().into_any_element();
+    cx.global_mut::<PromptPopup>().open = Some(Open { area: state.downgrade(), area_id, completion: c, items, list, sources });
     Some(element)
+}
+
+fn rows_of(items: &[prompt::Candidate]) -> Vec<Item> {
+    items.iter().map(|i| Item::new(i.name.clone())).collect()
+}
+
+fn title_of(kind: prompt::Complete) -> &'static str {
+    match kind {
+        prompt::Complete::Embedding => "Embeddings",
+        prompt::Complete::Wildcard => "Wildcard banks",
+        prompt::Complete::LoraTag => "LoRAs: inserts the tag and trigger words",
+        prompt::Complete::LoraName => "LoRAs: Tab inserts the tag and trigger words",
+    }
+}
+
+/// Escape: this completion stays closed until another one starts.
+fn dismiss(cx: &mut App) {
+    let g = cx.global_mut::<PromptPopup>();
+    if let Some(o) = g.open.take() {
+        g.dismissed = Some((o.area_id, o.completion.replace.start));
+        o.sources.forget();
+        o.area.update(cx, |_, cx| cx.notify()).ok();
+    }
 }
 
 /// The keystroke interceptor, set once.
@@ -238,58 +296,43 @@ fn hook(cx: &mut App) {
     cx.intercept_keystrokes(|e, window, cx| {
         let Some(open) = cx.try_global::<PromptPopup>().and_then(|g| g.open.as_ref()) else { return };
         let Some(area) = open.area.upgrade() else { return };
-        if !area.read(cx).focus_handle(cx).is_focused(window) {
+        if !area.read(cx).focus_handle(cx).is_focused(window) || e.keystroke.modifiers.shift {
             return;
         }
-        let m = &e.keystroke.modifiers;
-        if m.control || m.alt || m.platform || m.shift || m.function {
+        // A plain word that starts a LoRA name takes only Tab (Enter still starts a new line).
+        let enter = e.keystroke.key == "enter";
+        if enter && open.completion.kind == prompt::Complete::LoraName {
             return;
         }
-        let n = open.items.len();
-        match e.keystroke.key.as_str() {
-            "up" | "down" => {
-                let down = e.keystroke.key == "down";
-                if let Some(o) = cx.global_mut::<PromptPopup>().open.as_mut() {
-                    o.highlight = if down { (o.highlight + 1) % n } else { (o.highlight + n - 1) % n };
-                }
-                area.update(cx, |_, cx| cx.notify());
-            }
-            // A plain word that starts a LoRA name takes only Tab (Enter still starts a new line).
-            "enter" if open.completion.kind == prompt::Complete::LoraName => return,
-            "tab" | "enter" => {
-                if !accept(None, window, cx) {
-                    return;
-                }
-            }
-            "escape" => {
-                let g = cx.global_mut::<PromptPopup>();
-                if let Some(o) = g.open.take() {
-                    g.dismissed = Some((o.area_id, o.completion.replace.start));
-                    o.sources.forget();
-                }
-                area.update(cx, |_, cx| cx.notify());
-            }
-            _ => return,
+        // The text moved on since the list was drawn: the key is the field's.
+        if (enter || e.keystroke.key == "tab") && !current(open, area.read(cx)) {
+            return;
         }
-        cx.stop_propagation();
+        let list = open.list.clone();
+        if list.update(cx, |list, cx| list.key(&e.keystroke, window, cx)) {
+            cx.stop_propagation();
+        }
     })
     .detach();
 }
 
-/// Puts the highlighted candidate (or candidate `pick`) in place of what was typed, as one edit of
-/// the field (one undo step). False when the text moved on since the list was drawn.
-fn accept(pick: Option<usize>, window: &mut Window, cx: &mut App) -> bool {
+/// Whether the text still asks for the completion the list was drawn for.
+fn current(open: &Open, area: &TextareaState) -> bool {
+    let sel = area.selected_range();
+    sel.is_empty() && prompt::completion_at(&area.value(), sel.end).as_ref() == Some(&open.completion)
+}
+
+/// Puts candidate `pick` in place of what was typed, as one edit of the field (one undo step). False when the
+/// text moved on since the list was drawn.
+fn accept(pick: usize, window: &mut Window, cx: &mut App) -> bool {
     let Some(open) = cx.try_global::<PromptPopup>().and_then(|g| g.open.as_ref()) else { return false };
     let Some(area) = open.area.upgrade() else { return false };
-    let Some(item) = open.items.get(pick.unwrap_or(open.highlight)).cloned() else { return false };
+    let Some(item) = open.items.get(pick).cloned() else { return false };
     let c = open.completion.clone();
-    let (text, sel) = {
-        let s = area.read(cx);
-        (s.value().to_string(), s.selected_range())
-    };
-    if !sel.is_empty() || prompt::completion_at(&text, sel.end).as_ref() != Some(&c) {
+    if !current(open, area.read(cx)) {
         return false;
     }
+    let text = area.read(cx).value().to_string();
     let lora = matches!(c.kind, prompt::Complete::LoraTag | prompt::Complete::LoraName);
     let words = item.path.as_deref().filter(|_| lora).map(|p| sidecar::read_cached(p).trigger_words()).unwrap_or_default();
     let insert = prompt::insertion(&c, &item.name, &words, &text);
@@ -303,89 +346,35 @@ fn accept(pick: Option<usize>, window: &mut Window, cx: &mut App) -> bool {
     true
 }
 
-/// The list under the field (window type scale, so it reads at every zoom), and a card for the
-/// highlighted LoRA or embedding: its preview image, base model and trigger words.
-fn popup_list(c: &prompt::Completion, items: &[prompt::Candidate], highlight: usize) -> AnyElement {
-    let title = match c.kind {
-        prompt::Complete::Embedding => "Embeddings",
-        prompt::Complete::Wildcard => "Wildcard banks",
-        prompt::Complete::LoraTag => "LoRAs: inserts the tag and trigger words",
-        prompt::Complete::LoraName => "LoRAs: Tab inserts the tag and trigger words",
-    };
-    let rows = items.iter().enumerate().map(|(i, item)| {
-        let lit = i == highlight;
+/// The card of the highlighted LoRA or embedding: its preview image, base model and trigger words.
+fn card(path: &std::path::Path) -> AnyElement {
+    let info = sidecar::read_cached(path);
+    let words = info.trigger_words();
+    let image = info.preview.clone().map(|p| {
         div()
-            .id(ElementId::NamedInteger("prompt-complete".into(), i as u64))
-            .h(px_size(Size::Control))
-            .px(px_space(Space::S))
-            .flex()
-            .items_center()
+            .size(px_size(Size::ImageThumbnail))
+            .flex_none()
             .rounded(px_radius(Radius::Small))
-            .cursor_pointer()
-            .when(lit, |d| d.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-            .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-            .child(div().flex_1().min_w_0().truncate().child(item.name.clone()))
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                accept(Some(i), window, cx);
-                cx.stop_propagation();
-            })
+            .overflow_hidden()
+            .bg(theme::color(ColorRole::Field))
+            .child(img(p).size_full().object_fit(ObjectFit::Cover))
     });
-    let list = div()
+    let line = |text: String, ink: ColorRole| div().type_role(TypeRole::UiSmall).text_color(theme::color(ink)).child(text);
+    div()
         .w(px_size(Size::MenuMinWidth))
+        .p(px_space(Space::S))
         .flex()
         .flex_col()
-        .child(div().px(px_space(Space::S)).pb(px_space(Space::Xxs)).type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Faint)).child(title))
-        .children(rows);
-    let card = items.get(highlight).and_then(|i| i.path.as_deref()).map(|path| {
-        let info = sidecar::read_cached(path);
-        let words = info.trigger_words();
-        let image = info.preview.clone().map(|p| {
-            div()
-                .size(px_size(Size::ImageThumbnail))
-                .flex_none()
-                .rounded(px_radius(Radius::Small))
-                .overflow_hidden()
-                .bg(theme::color(ColorRole::Field))
-                .child(img(p).size_full().object_fit(ObjectFit::Cover))
-        });
-        let line = |text: String, ink: ColorRole| div().type_role(TypeRole::UiSmall).text_color(theme::color(ink)).child(text);
-        div()
-            .w(px_size(Size::MenuMinWidth))
-            .p(px_space(Space::S))
-            .flex()
-            .flex_col()
-            .gap(px_space(Space::Xs))
-            .border_l_1()
-            .border_color(theme::color(ColorRole::Border))
-            .children(image)
-            .children(info.base_model.clone().map(|b| line(b, ColorRole::Accent)))
-            .child(if words.is_empty() {
-                line("No trigger words".into(), ColorRole::Faint)
-            } else {
-                line(words.iter().take(CARD_WORDS).cloned().collect::<Vec<_>>().join(", "), ColorRole::Muted)
-            })
-    });
-    let body = div()
-        .id("prompt-complete-list")
-        .occlude()
-        .p(px_space(Space::Xxs))
-        .flex()
-        .rounded(px_radius(Radius::Medium))
-        .bg(theme::color(ColorRole::SurfaceRaised))
-        .border_1()
+        .gap(px_space(Space::Xs))
+        .border_l_1()
         .border_color(theme::color(ColorRole::Border))
-        .elevation(Elevation::Popup)
-        .type_role(TypeRole::Ui)
-        .text_color(theme::color(ColorRole::Foreground))
-        .child(list)
-        .children(card)
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_scroll(|_, _, cx| cx.stop_propagation());
-    div()
-        .absolute()
-        .left_0()
-        .top(relative(1.))
-        .child(deferred(anchored().snap_to_window_with_margin(px_space(Space::S)).child(body)).with_priority(9))
+        .children(image)
+        .children(info.base_model.clone().map(|b| line(b, ColorRole::Accent)))
+        .child(if words.is_empty() {
+            line("No trigger words".into(), ColorRole::Faint)
+        } else {
+            line(words.iter().take(CARD_WORDS).cloned().collect::<Vec<_>>().join(", "), ColorRole::Muted)
+        })
         .into_any_element()
 }
 

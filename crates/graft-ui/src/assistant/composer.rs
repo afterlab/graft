@@ -47,6 +47,7 @@ pub(super) struct Mention {
     range: Range<usize>,
     pub chosen: usize,
     pub items: Vec<Named>,
+    pub(super) scroll: ScrollHandle,
 }
 
 #[derive(Clone)]
@@ -345,6 +346,7 @@ impl AssistantPanel {
                 .chosen
                 .checked_sub(1)
                 .unwrap_or(at.items.len().saturating_sub(1));
+            at.scroll.scroll_to_item(at.chosen);
         } else if self.empty_box(cx) {
             let last = self.shown.as_ref().and_then(|s| s.chat.turns().next_back());
             let Some(draft) = last.map(|t| t.draft.clone()) else {
@@ -375,6 +377,7 @@ impl AssistantPanel {
             return;
         };
         at.chosen = (at.chosen + 1) % at.items.len().max(1);
+        at.scroll.scroll_to_item(at.chosen);
         cx.stop_propagation();
         cx.notify();
     }
@@ -448,6 +451,7 @@ impl AssistantPanel {
             range,
             chosen: 0,
             items,
+            scroll: ScrollHandle::new(),
         });
     }
 
@@ -768,6 +772,7 @@ impl AssistantPanel {
                 .mb(theme::px_space(tk::Space::Xs))
                 .max_h(theme::px_size(tk::Size::ChatListMax))
                 .overflow_y_scroll()
+                .track_scroll(&at.scroll)
                 .occlude()
                 .py(theme::px_space(tk::Space::Xs))
                 .rounded(theme::px_radius(tk::Radius::Medium))

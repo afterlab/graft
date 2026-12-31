@@ -5,7 +5,6 @@ use gpui_kit::component::{
     Disableable as _, Sizable as _,
     button::Button,
     input::{Input, InputState},
-    menu::{DropdownMenu as _, PopupMenuItem},
     setting::{SettingGroup, SettingItem},
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -14,6 +13,7 @@ use graft_tokens as tk;
 use std::rc::Rc;
 
 use super::PrefsWindow;
+use crate::pick_list::{Item, dropdown};
 use crate::theme::{self, StyledExt};
 
 type Draw = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
@@ -83,21 +83,9 @@ impl Row {
     pub fn dropdown(self, choices: Vec<Choice>, set: impl Fn(&mut PrefsWindow, usize, &mut Context<PrefsWindow>) + 'static) -> Self {
         let (view, title, set, choices) = (self.view.clone(), self.title.clone(), Rc::new(set), Rc::new(choices));
         self.control(move |_, _| {
-            let now = choices.iter().find(|c| c.on).map(|c| c.label.clone()).unwrap_or_default();
-            let (view, set, choices) = (view.clone(), set.clone(), choices.clone());
-            Button::new("choice")
-                .accessibility_label(format!("{title}: {now}"))
-                .label(now)
-                .dropdown_caret(true)
-                .outline()
-                .small()
-                .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                    choices.iter().enumerate().fold(menu, |menu, (i, c)| {
-                        let (view, set) = (view.clone(), set.clone());
-                        menu.item(PopupMenuItem::new(c.label.clone()).checked(c.on).disabled(!c.offered).on_click(move |_, _, cx| view.update(cx, |this, cx| set(this, i, cx))))
-                    })
-                })
-                .into_any_element()
+            let (view, set) = (view.clone(), set.clone());
+            let items = choices.iter().map(|c| Item::new(c.label.clone()).on(c.on).enabled(c.offered)).collect();
+            dropdown("choice", title.clone(), items, move |i, _, cx| view.update(cx, |this, cx| set(this, i, cx))).into_any_element()
         })
     }
 

@@ -84,6 +84,38 @@ impl<T: Entry> Level<T> {
         }
     }
 
+    /// Moves the highlight to the first (or last) row in `rows` that can take it, and shows it.
+    fn light_within(&mut self, rows: impl Iterator<Item = usize>) {
+        for at in rows {
+            if self.items.get(at).is_some_and(|i| !i.is_separator()) {
+                self.highlight = Some(at);
+                self.scroll.scroll_to_item(at);
+                return;
+            }
+        }
+    }
+
+    /// Page Up and Page Down, Home and End: they stop at the ends.
+    fn jump(&mut self, key: &str) {
+        let n = self.items.len();
+        let page = ((f32::from(self.size.height) / f32::from(px_size(Size::Control))) as usize)
+            .saturating_sub(1)
+            .max(1);
+        let at = self.highlight.unwrap_or(0);
+        match key {
+            "home" => self.light_within(0..n),
+            "end" => self.light_within((0..n).rev()),
+            "pageup" => {
+                let to = at.saturating_sub(page);
+                self.light_within((0..=to).rev().chain(to..n));
+            }
+            _ => {
+                let to = (at + page).min(n.saturating_sub(1));
+                self.light_within((to..n).chain((0..to).rev()));
+            }
+        }
+    }
+
     pub fn rect(&self) -> Bounds<Pixels> {
         Bounds::new(self.origin, self.size)
     }
@@ -183,7 +215,8 @@ pub fn layout<T: Entry>(
             } else {
                 right
             };
-            let top = p.origin.y + row_top(&p.items, row) - pad() - border();
+            // Where the row is on screen: a long parent may be scrolled.
+            let top = p.origin.y + row_top(&p.items, row) + p.scroll.offset().y - pad() - border();
             point(x, top.clamp(margin(), max_y))
         }
     };
@@ -330,6 +363,7 @@ impl<T: Entry> Stack<T> {
         match key {
             "up" => level.step(-1),
             "down" => level.step(1),
+            "home" | "end" | "pageup" | "pagedown" => level.jump(key),
             "right" => {
                 return match level.highlight.filter(|r| level.items[*r].opens_submenu()) {
                     Some(row) => Nav::Open(row),
@@ -371,6 +405,7 @@ pub fn separator() -> AnyElement {
         .h(px_size(Size::Hairline))
         .bg(theme::color(ColorRole::Border));
     div()
+        .flex_none()
         .py(px_space(Space::Xxs))
         .child(line)
         .into_any_element()
@@ -426,6 +461,7 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
     };
     div()
         .id(id)
+        .debug_selector(|| format!("menu-row-{}", spec.label))
         .role(role)
         .aria_label(spec.label.clone())
         .when_some(spec.shortcut.clone(), |d, s| d.aria_keyshortcuts(s))
@@ -438,6 +474,8 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
         )
         .when(spec.submenu, |d| d.aria_expanded(false))
         .h(px_size(Size::Control))
+        // A menu taller than the window scrolls; its rows keep their height.
+        .flex_none()
         .px(px_space(Space::MenuItemX))
         .flex()
         .items_center()
@@ -485,7 +523,12 @@ pub fn place<T>(depth: usize, level: &Level<T>, body: impl IntoElement + 'static
         anchored()
             .position(level.origin)
             .snap_to_window_with_margin(margin())
-            .child(body),
+            .child(
+                div()
+                    .relative()
+                    .child(body)
+                    .child(crate::pick_list::scrollbar(&level.scroll)),
+            ),
     )
     .with_priority(1 + depth)
     .into_any_element()

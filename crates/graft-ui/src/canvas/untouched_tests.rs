@@ -52,7 +52,7 @@ impl Drop for Dir {
 }
 
 /// One input of a test node: what its port declares and the constant the document holds.
-struct Case {
+pub(super) struct Case {
     name: &'static str,
     ty: &'static str,
     widget: Json,
@@ -60,7 +60,7 @@ struct Case {
     value: Json,
 }
 
-fn case(name: &'static str, ty: &'static str, widget: Json, constraints: Json, value: Json) -> Case {
+pub(super) fn case(name: &'static str, ty: &'static str, widget: Json, constraints: Json, value: Json) -> Case {
     Case { name, ty, widget, constraints, value }
 }
 
@@ -107,7 +107,7 @@ fn cases() -> Vec<Case> {
 }
 
 /// A development manifest with one node type per case, and a document with one node of each.
-fn files(dir: &Dir, cases: &[Case]) -> (PathBuf, PathBuf) {
+pub(super) fn files(dir: &Dir, cases: &[Case]) -> (PathBuf, PathBuf) {
     let (mut specs, mut nodes, mut places) = (Vec::new(), json!({}), json!({}));
     for (i, c) in cases.iter().enumerate() {
         let mut port = json!({"name": "v", "ty": c.ty, "optional": true, "constraints": c.constraints});
@@ -152,7 +152,7 @@ pub(super) fn open<'a>(graph: PathBuf, manifest: PathBuf, widgets: WidgetSet, cx
 }
 
 /// Shows the whole scope at this zoom for a few frames.
-fn look(canvas: &Entity<CanvasView>, zoom: f32, cx: &mut VisualTestContext) {
+pub(super) fn look(canvas: &Entity<CanvasView>, zoom: f32, cx: &mut VisualTestContext) {
     canvas.update(cx, |v, _| {
         let centre = v.content_bounds().map(|b| b.center()).unwrap_or_default();
         v.viewport = Viewport { center: centre, zoom };
@@ -168,12 +168,12 @@ pub(super) fn frames(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) {
     }
 }
 
-fn doc(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> GraphDoc {
+pub(super) fn doc(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> GraphDoc {
     canvas.read_with(cx, |v, _| (*v.editor.doc()).clone())
 }
 
 /// What a document constant holds.
-fn constant(doc: &GraphDoc, scope: &Scope, node: &str, port: &str) -> Json {
+pub(super) fn constant(doc: &GraphDoc, scope: &Scope, node: &str, port: &str) -> Json {
     match doc.node(scope, &NodeId::new(node)).and_then(|n| n.inputs.get(&PortName::new(port))) {
         Some(Input::Const { value }) => value.clone(),
         other => panic!("{node}.{port} holds no constant: {other:?}"),
@@ -228,7 +228,7 @@ fn open_cases<'a>(name: &str, cases: &[Case], cx: &'a mut TestAppContext) -> (Di
 }
 
 /// The row of input `port` of `node` in the scope on screen.
-fn key(canvas: &Entity<CanvasView>, node: &str, port: &str, cx: &mut VisualTestContext) -> Key {
+pub(super) fn key(canvas: &Entity<CanvasView>, node: &str, port: &str, cx: &mut VisualTestContext) -> Key {
     canvas.read_with(cx, |v, _| {
         let graph = v.shared.graph.borrow();
         let ix = graph.find(node).expect("the node is on screen");
@@ -238,7 +238,7 @@ fn key(canvas: &Entity<CanvasView>, node: &str, port: &str, cx: &mut VisualTestC
 }
 
 /// Puts the cursor into a field, at a byte of its text.
-fn put_cursor(canvas: &Entity<CanvasView>, key: Key, at: usize, cx: &mut VisualTestContext) {
+pub(super) fn put_cursor(canvas: &Entity<CanvasView>, key: Key, at: usize, cx: &mut VisualTestContext) {
     canvas.update_in(cx, |v, window, cx| v.widgets.focus(key, window, cx));
     frames(canvas, cx);
     let state = canvas.read_with(cx, |v, _| v.widgets.state(key));
@@ -250,13 +250,13 @@ fn put_cursor(canvas: &Entity<CanvasView>, key: Key, at: usize, cx: &mut VisualT
     frames(canvas, cx);
 }
 
-fn leave_field(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) {
+pub(super) fn leave_field(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) {
     canvas.update_in(cx, |v, window, cx| window.focus(&v.focus, cx));
     frames(canvas, cx);
 }
 
 /// The text a row's field shows.
-fn shown(canvas: &Entity<CanvasView>, key: Key, cx: &mut VisualTestContext) -> String {
+pub(super) fn shown(canvas: &Entity<CanvasView>, key: Key, cx: &mut VisualTestContext) -> String {
     let state = canvas.read_with(cx, |v, _| v.widgets.state(key));
     cx.update(|_, cx| match state {
         Some(WidgetState::Input(s)) => s.read(cx).value().to_string(),
@@ -265,7 +265,7 @@ fn shown(canvas: &Entity<CanvasView>, key: Key, cx: &mut VisualTestContext) -> S
     })
 }
 
-fn undo_entries(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> usize {
+pub(super) fn undo_entries(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> usize {
     canvas.read_with(cx, |v, _| v.editor.history().undo.len())
 }
 

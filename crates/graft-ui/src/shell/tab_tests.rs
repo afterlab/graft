@@ -440,6 +440,24 @@ fn back_forward_and_the_switcher(cx: &mut TestAppContext) {
     assert!(t.canvas_has_the_keyboard());
 }
 
+/// More tabs than fit: the one the keys are at is always in view.
+#[gpui_kit::test]
+fn a_long_switcher_follows_the_keys(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-long");
+    let mut t = Tabs::new(&dir, cx);
+    let names: Vec<String> = (0..40).map(|i| format!("w{i}")).collect();
+    t.files(&dir, &names.iter().map(String::as_str).collect::<Vec<_>>());
+    t.cx.simulate_resize(size(px(1000.0), px(700.0)));
+    t.cx.simulate_modifiers_change(Modifiers {
+        control: true,
+        ..Modifiers::default()
+    });
+    t.keys("ctrl-shift-tab");
+    t.act(|_, _, cx| cx.notify());
+    let last = t.cx.debug_bounds("switcher-39").expect("the last row");
+    assert!(last.bottom() <= px(700.0), "{last:?}");
+}
+
 #[gpui_kit::test]
 fn back_reads_a_replaced_preview_again(cx: &mut TestAppContext) {
     let dir = Dir::new("tabs-back-preview");

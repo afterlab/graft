@@ -138,6 +138,8 @@ mod socket_control;
 mod sockets;
 pub mod settings;
 #[cfg(test)]
+mod editing_tests;
+#[cfg(test)]
 mod fitting_tests;
 #[cfg(test)]
 mod settings_tests;

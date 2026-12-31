@@ -96,6 +96,11 @@ pub enum Size {
     ProgressTrack,
     TooltipMaxWidth,
     MenuMinWidth,
+    /// The shared list (dropdowns, completions): the tallest its rows get before they scroll, its widest, and a row
+    /// with a picture.
+    PickListMax,
+    PickListMaxWidth,
+    PickListPictureRow,
     PanelMinWidth,
     PropertiesLabelWidth,
     SetupProgressWidth,
@@ -279,6 +284,9 @@ pub fn size(s: Size) -> f32 {
         ProgressTrack => 6.0,
         TooltipMaxWidth => 320.0,
         MenuMinWidth => 200.0,
+        PickListMax => 468.0,
+        PickListMaxWidth => 480.0,
+        PickListPictureRow => 40.0,
         PanelMinWidth => 300.0,
         PropertiesLabelWidth => 96.0,
         SetupProgressWidth => 144.0,
