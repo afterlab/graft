@@ -73,8 +73,10 @@ say, and holds everything that stops.
 - **Before a run** it says what is known: that a model, a plugin or a wire is missing, that all runs would be the same (**Vary the seed**
   gives each its own; Ctrl+Z takes that back), that the disk has room for fewer runs, and about how long they take, once at least three
   runs of the workflow with the same settings have ended.
-- **While runs go** it says which run it is, how long the rest takes (after two finished runs; click the time for how long it took so
-  far), how many failed, and the node at work with its step. The bar is that of the whole batch, or of the run when there is only one.
+- **While runs go** it says which run it is, how long the rest takes (of a batch after two finished runs; of a single run from the
+  steps its sampler has done, as the status bar says it; click the time for how long it took so far), how many failed, and the node at
+  work with its step. The first run after a start reads **Starting Python** while the worker comes up, and **loading** while a model is
+  read from disk or moved to the graphics card. The bar is that of the whole batch, or of the run when there is only one.
 - **Stopping.** One run stops at once. With more to come, Stop asks first: **This run** stops the current one and goes on with the
   next, **All 256 left** ends them all; Esc, the cross or 6 seconds without an answer close the question. Then it reads "Stopping" until
   the runs have really ended. When others have runs in the queue too, **Every run** stops those as well.

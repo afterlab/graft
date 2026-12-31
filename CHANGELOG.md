@@ -190,6 +190,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The log of a long session stays under 10 MB, and a full disk no longer leaves an empty Queue history file behind.
 - **ObsSplat upscale video** saved a white clip: Save video and Preview video now take clips whose frames are kept as bytes.
 - The status bar no longer blinks between two nodes or two runs.
+- One long run shows the time left in the Run widget, the same as the status bar says.
+- **A load is said:** the node, the Run widget and the status bar read "loading" while a model is read from disk or moved to the card, and
+  "Starting Python" while the worker comes up, instead of only the node's name or "Getting ready".
+- Comparing the settings of two outputs names nodes by their title, with the id only where two have the same one.
+- **Linux, after an update:** the runtime of the old AppImage (a small process holding the replaced file) stayed as long as the new
+  version ran. From an update made by 0.1.5 on it ends with the old version.
 
 ## [0.1.4] - 2026-12-26
 
