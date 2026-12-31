@@ -62,7 +62,7 @@ def _fit(context: torch.Tensor, shape: tuple[int, ...] | None) -> torch.Tensor:
                           "the latent of the same Wan VACE node (and Wan VACE trim references only after sampling)")
     ph, pw = h - context.shape[3], w - context.shape[4]
     if ph or pw:
-        context = F.pad(context, (0, pw, 0, ph), mode="replicate")
+        context = F.pad(context, (0, pw, 0, ph, 0, 0), mode="replicate")
     return context
 
 

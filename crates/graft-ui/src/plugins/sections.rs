@@ -35,23 +35,29 @@ fn same_place(repo: &str, url: &str) -> bool {
     bare.eq_ignore_ascii_case(repo.trim_end_matches('/'))
 }
 
-fn environment_ink(state: &str) -> tk::ColorRole {
+/// The state of a plugin's Python: the chip, its colour (a plugin nobody has used yet is no problem), and what
+/// happens next in one clause.
+fn environment_words(state: &str) -> (&str, tk::ColorRole, Option<&'static str>) {
     match state {
-        "ready" => tk::ColorRole::Ok,
-        "syncing" | "outdated" | "missing" => tk::ColorRole::Warn,
-        "failed" => tk::ColorRole::Error,
-        _ => tk::ColorRole::Faint,
-    }
-}
-
-/// What an environment state means for the user, in one clause.
-fn environment_note(state: &str) -> Option<&'static str> {
-    match state {
-        "outdated" => Some("rebuilt before its nodes next run (asks first)"),
-        "missing" => Some("built before its nodes first run (asks first)"),
-        "syncing" => Some("being built now"),
-        "disabled" => Some("stopped after repeated crashes; restarts on the next run"),
-        _ => None,
+        "ready" => ("ready", tk::ColorRole::Ok, None),
+        "missing" => (
+            "not set up yet",
+            tk::ColorRole::Muted,
+            Some("set up before its nodes first run, after a question"),
+        ),
+        "outdated" => (
+            "needs an update",
+            tk::ColorRole::Warn,
+            Some("updated before its nodes next run, after a question"),
+        ),
+        "syncing" => ("setting up", tk::ColorRole::Muted, None),
+        "disabled" => (
+            "stopped",
+            tk::ColorRole::Warn,
+            Some("it crashed several times; it starts again with the next run"),
+        ),
+        "failed" => ("failed", tk::ColorRole::Error, None),
+        other => (other, tk::ColorRole::Faint, None),
     }
 }
 
@@ -98,6 +104,7 @@ fn facts_line(p: &PluginInfo) -> Div {
                 .type_role(tk::TypeRole::UiSmall)
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .children(env.map(|e| {
+                    let (state, ink, next) = environment_words(&e.state);
                     div()
                         .flex()
                         .items_center()
@@ -105,10 +112,10 @@ fn facts_line(p: &PluginInfo) -> Div {
                         .child(
                             div()
                                 .text_color(theme::color(tk::ColorRole::Faint))
-                                .child("Environment"),
+                                .child("Python"),
                         )
-                        .child(chip(e.state.clone(), environment_ink(&e.state)))
-                        .children(environment_note(&e.state).map(|n| {
+                        .child(chip(state.to_owned(), ink))
+                        .children(next.map(|n| {
                             div()
                                 .text_color(theme::color(tk::ColorRole::Faint))
                                 .child(n)
@@ -119,7 +126,7 @@ fn facts_line(p: &PluginInfo) -> Div {
         .children(env.and_then(|e| {
             e.message.clone().map(|m| {
                 small(
-                    format!("Environment build failed: {m}"),
+                    format!("Its Python could not be set up: {m}"),
                     tk::ColorRole::Error,
                 )
             })
@@ -345,13 +352,14 @@ impl PluginsWindow {
                         .child(
                             div()
                                 .type_role(tk::TypeRole::UiSmallStrong)
-                                .child(p.name.clone()),
+                                .child(p.title.clone()),
                         )
+                        // The name is what the command line and a plugin file use.
                         .child(
                             div()
                                 .type_role(tk::TypeRole::Value)
                                 .text_color(theme::color(tk::ColorRole::Muted))
-                                .child(p.version.clone()),
+                                .child(format!("{} {}", p.name, p.version)),
                         )
                         .child(origin_chip(&p))
                         .when(!p.active, |d| {
@@ -447,5 +455,18 @@ impl PluginsWindow {
             .gap(theme::px_space(tk::Space::S))
             .child(header)
             .child(list)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{environment_words, tk};
+
+    /// Before the first setup every built-in plugin is in this state: it is not fifteen warnings.
+    #[test]
+    fn a_plugin_not_set_up_yet_is_no_problem() {
+        let (word, ink, next) = environment_words("missing");
+        assert_eq!((word, ink), ("not set up yet", tk::ColorRole::Muted));
+        assert!(next.is_some());
     }
 }

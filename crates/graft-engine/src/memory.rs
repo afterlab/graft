@@ -221,7 +221,7 @@ impl Inner {
             entries: used.entries,
             ram_bytes: used.ram,
             vram_bytes: used.vram,
-            ram_limit: self.memory.limits.ram,
+            ram_limit: self.memory.limits().ram,
             vram_limit: self.memory.vram_limit(),
         };
         out

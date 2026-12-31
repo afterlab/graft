@@ -3,6 +3,7 @@
 //! Exit codes: 0 success, 1 run failed, 2 validation errors, 3 cancelled, 4 usage error.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod assets_cmd;
 mod batch;
 mod cli;
 mod console;
@@ -145,6 +146,7 @@ async fn dispatch(command: Command) -> CliResult {
         Command::Graph { cmd } => tools::graph(cmd).await,
         Command::Plugin { cmd } => plugin_cmd::run(cmd).await,
         Command::Vars { cmd } => vars_cmd::run(cmd),
+        Command::Assets { cmd } => assets_cmd::run(cmd).await,
         Command::Storage { cmd } => storage_cmd::run(cmd).await,
     }
 }

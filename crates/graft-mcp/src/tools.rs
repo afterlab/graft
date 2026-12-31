@@ -154,6 +154,23 @@ fn shorten(defs: &mut Map<String, Value>) {
             p.remove("widget");
         }
     }
+    // What these say is for who writes Graft or a plugin.
+    for at in [
+        "/InterfacePort",
+        "/InterfaceInput",
+        "/InterfacePort/properties/aliases",
+        "/InterfaceInput/properties/aliases",
+        "/InterfaceOutput/properties/aliases",
+        "/Constraints/properties/arch_choices",
+        "/Constraints/properties/plugin_choices",
+        "/Constraints/properties/choice_aliases",
+    ] {
+        let name = at[1..].split('/').next().unwrap_or_default();
+        let rest = &at[1 + name.len()..];
+        if let Some(Value::Object(o)) = defs.get_mut(name).and_then(|d| d.pointer_mut(rest)) {
+            o.remove("description");
+        }
+    }
     defs.values_mut().for_each(drop_nulls);
     let mut used = BTreeSet::new();
     let mut next = vec!["EditOp".to_owned()];
@@ -216,6 +233,10 @@ fn set_selection_schema() -> Value {
 /// The static tools, in the order of `STATIC_TOOLS`.
 pub fn static_tools() -> Vec<Tool> {
     let graph_arg = json!({"type": "object", "description": "A whole graph document (graft.graph JSON), instead of an open document."});
+    let [
+        (list, list_words, list_schema),
+        (edit, edit_words, edit_schema),
+    ] = crate::assets::definitions(true);
     vec![
         tool(
             "search_nodes",
@@ -362,6 +383,8 @@ pub fn static_tools() -> Vec<Tool> {
             ),
             true,
         ),
+        tool(list, &list_words, list_schema, true),
+        tool(edit, &edit_words, edit_schema, false),
         tool(
             "list_outputs",
             "Saved files of every run, newest first, with their keep or reject mark, and the counts.",
@@ -394,7 +417,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "export_workflow",
-            "Write a document and every input file it names as a portable bundle: a .zip file or a new folder (path). Refused, naming the files, when an input file is missing. Returns the bundle path and the files stored.",
+            "Write a document and every input file it names as a portable bundle: a .zip file or a new folder (path). The files of assets stay out (the user can export with them). Refused, naming the files, when an input file is missing. Returns the bundle path and the files stored.",
             object(
                 json!({"doc": {"type": "string", "description": DOC}, "path": {"type": "string", "description": "A .zip file to write, or a folder that does not exist yet."}, "vendor_plugins": {"type": "boolean", "default": false, "description": "Also carry the source of every git plugin the workflow uses, so it opens and installs offline."}}),
                 &["path"],
@@ -427,7 +450,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "plugin_capabilities",
-            "What a plugin at an exact commit can do, read from its files without running anything: nodes that act outside Graft, pickle files, network, other programs, native libraries, Python environment, model downloads, each risky or not. source and version as for install_plugin.",
+            "What a plugin at an exact commit can do, read from its files without running it: outside effects, pickle loading, network, other programs, native libraries, Python environment, downloads; each marked risky or not. source and version as for install_plugin.",
             object(
                 json!({"source": {"type": "string"}, "version": {"type": "string"}}),
                 &["source"],
@@ -460,7 +483,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "sync_plugins",
-            "Install every plugin a workflow records that is missing or different, exactly at the recorded commits (one question to the user in the app; refused headless). Returns what was installed and what is still missing.",
+            "Install every plugin a workflow records that is missing or different, at the recorded commits (the user is asked once; refused headless). Returns what was installed and what is still missing.",
             object(
                 json!({"doc": {"type": "string", "description": DOC}, "path": {"type": "string"}, "graph": {"type": "object"}}),
                 &[],

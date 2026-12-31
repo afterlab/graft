@@ -154,6 +154,8 @@ pub enum Size {
     FocusRing,
     DragThreshold,
     SnapRadius,
+    /// How near the edge of the canvas a drag pulls the view along (screen px).
+    EdgePanZone,
     MinimapWidth,
     MinimapHeight,
     /// Controls inside a node row (slider, number, select trigger, seed, text).
@@ -177,12 +179,13 @@ pub enum Size {
     ContextLabelColumn,
     /// Widest category tail beside a palette result.
     PaletteTailMax,
+    /// The node search list.
+    PaletteWidth,
+    /// The larger prompt editor.
+    LargePromptWidth,
+    LargePromptHeight,
     /// Level column of a log line.
     LogLevelColumn,
-    /// A template card on the start screen.
-    StartCardWidth,
-    /// Widest content column of the start screen.
-    StartContentMax,
     /// Label column of the viewer metadata tables.
     ViewerLabelColumn,
     /// Tallest metadata block in the viewer before it scrolls.
@@ -330,6 +333,7 @@ pub fn size(s: Size) -> f32 {
         FocusRing => 1.5,
         DragThreshold => 4.0,
         SnapRadius => 24.0,
+        EdgePanZone => 32.0,
         MinimapWidth => 200.0,
         MinimapHeight => 140.0,
         NodeControl => 22.0,
@@ -344,9 +348,10 @@ pub fn size(s: Size) -> f32 {
         ToggleKnob => 12.0,
         ContextLabelColumn => 45.0,
         PaletteTailMax => 120.0,
+        PaletteWidth => 380.0,
+        LargePromptWidth => 920.0,
+        LargePromptHeight => 420.0,
         LogLevelColumn => 43.2,
-        StartCardWidth => 270.0,
-        StartContentMax => 1200.0,
         ViewerLabelColumn => 153.6,
         ViewerMetaMax => 600.0,
         ModelsInfoWidth => 420.0,
@@ -547,7 +552,10 @@ pub mod zoom {
     /// At or above: painted labels and values, no widget entities.
     pub const LOD_COMPACT: f32 = 0.3;
     /// Below `LOD_COMPACT`: silhouettes (header bar + body) and straight wires.
-    pub const WHEEL_STEP: f32 = 1.1;
+    /// The zoom of one line of the wheel; a notch is three lines, about 12 %.
+    pub const WHEEL_STEP: f32 = 1.04;
+    /// A notch of the wheel, and a step of the zoom keys.
+    pub const NOTCH: f32 = WHEEL_STEP * WHEEL_STEP * WHEEL_STEP;
 }
 
 /// Window-width breakpoints (logical px).
@@ -615,6 +623,8 @@ pub mod dock {
     pub const SWITCHER_WIDTH: f32 = 420.0;
     /// The space kept above and below the workflow switcher.
     pub const SWITCHER_TOP: f32 = 112.0;
+    /// How far under the top of the window Find an Action opens.
+    pub const FINDER_TOP: f32 = 72.0;
     /// The interface and recipe dialog.
     pub const DIALOG_WIDTH: f32 = 560.0;
     /// While a panel tab is dragged, a closed region shows a drop place this deep at its edge of the window.
@@ -634,6 +644,25 @@ pub mod dialog {
     pub const SMALL: f32 = 440.0;
     pub const MEDIUM: f32 = 560.0;
     pub const LARGE: f32 = 760.0;
+    /// The least height a dialog beside something on screen gets; with less room it stands in the middle.
+    pub const BESIDE_MIN: f32 = 180.0;
+}
+
+/// The Start page.
+pub mod start {
+    /// The list of sections at the left. Under NARROW the sections stand over the page instead.
+    pub const NAV: f32 = 208.0;
+    pub const NARROW: f32 = 720.0;
+    pub const CONTENT_MAX: f32 = 1336.0;
+    pub const SEARCH: f32 = 240.0;
+    /// The least width of a template's card and of a recent workflow's.
+    pub const CARD: f32 = 250.0;
+    pub const RECENT: f32 = 196.0;
+    pub const RECENT_PICTURE: f32 = 110.0;
+    /// Height of a cover by its width.
+    pub const COVER: f32 = 33.0 / 80.0;
+    /// The card of the first picture has its own picture from this width on.
+    pub const HERO: f32 = 640.0;
 }
 
 /// The model library: its cards, its lists and the downloads.

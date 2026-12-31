@@ -5,6 +5,7 @@ use graft_core::{
     graph::{CoalesceKey, EditOp, Origin, Transaction, TurnEdits},
 };
 use graft_mcp::{
+    assets::{Access, Reader},
     call::{Call, Caller},
     call_tool,
 };
@@ -89,6 +90,7 @@ impl App {
             attached: true,
             doc: Some(doc.clone()),
             turn: Some(turn.clone()),
+            assets: &Access::new(Reader::Here),
         };
         let args = args.as_object().cloned();
         let reply = match call_tool(&call, tool, args).await.expect("a tool") {

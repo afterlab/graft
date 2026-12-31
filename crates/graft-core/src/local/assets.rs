@@ -8,8 +8,8 @@ use crate::{
 use graft_assets::{Library, Options, uses};
 use graft_registry::{FolderWatcher, ModelQuery, ModelRegistry};
 use graft_types::{
-    Asset, AssetBinding, AssetCall, AssetFile, AssetId, AssetLora, AssetReply, AssetUse, FileState,
-    asset_names::KnownNames, docfile::canonical,
+    Asset, AssetBinding, AssetCall, AssetChange, AssetFile, AssetId, AssetLora, AssetReply,
+    AssetUndo, AssetUse, FileState, asset_names::KnownNames, docfile::canonical,
 };
 use std::{
     collections::BTreeSet,
@@ -192,18 +192,28 @@ impl LocalEngine {
             }
             call => {
                 let reply = blocking(move || library.call(call)).await??;
-                let ids: BTreeSet<AssetId> = match &reply {
-                    AssetReply::Change(c) if c.undo.is_some() => [c.asset.id.clone()].into(),
-                    AssetReply::Changes(all) => all.iter().map(|c| c.asset.id.clone()).collect(),
-                    _ => BTreeSet::new(),
-                };
-                (reply, ids.into_iter().collect())
+                let ids = changed(&reply);
+                (reply, ids)
             }
         };
         if !ids.is_empty() {
             self.hub.publish(EngineEvent::AssetsChanged { ids });
         }
         Ok(reply)
+    }
+
+    /// Takes changes back where nobody waits for an answer (Undo in the chat). It writes small files only.
+    pub fn undo_assets(&self, changes: Vec<AssetUndo>) -> Result<Vec<AssetChange>> {
+        let reply = self.assets.library.call(AssetCall::Undo { changes })?;
+        self.hub.publish(EngineEvent::AssetsChanged {
+            ids: changed(&reply),
+        });
+        match reply {
+            AssetReply::Changes(all) => Ok(all),
+            other => Err(crate::util::other(format!(
+                "unexpected answer of the asset library: {other:?}"
+            ))),
+        }
     }
 
     /// Open documents as they are now, and the saved workflows of the workflows and recipes folders.
@@ -225,6 +235,16 @@ impl LocalEngine {
         }));
         Ok(out)
     }
+}
+
+/// The assets a call changed.
+fn changed(reply: &AssetReply) -> Vec<AssetId> {
+    let ids: BTreeSet<AssetId> = match reply {
+        AssetReply::Change(c) if c.undo.is_some() => [c.asset.id.clone()].into(),
+        AssetReply::Changes(all) => all.iter().map(|c| c.asset.id.clone()).collect(),
+        _ => BTreeSet::new(),
+    };
+    ids.into_iter().collect()
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T> {

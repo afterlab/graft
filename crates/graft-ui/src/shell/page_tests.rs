@@ -182,7 +182,9 @@ fn the_start_page_is_seen_and_opens_the_library(cx: &mut TestAppContext) {
     let (shell, cx) = start(&dir, cx);
     cx.dispatch_action(actions::ShowStart);
     cx.run_until_parked();
-    let row_of = cx.debug_bounds("start-library").expect("it is drawn");
+    let row_of = cx
+        .debug_bounds("start-page Model library")
+        .expect("it is drawn");
     assert!(row_of.bottom() < px(1000.0), "{row_of:?}");
     cx.simulate_click(row_of.center(), Default::default());
     cx.run_until_parked();

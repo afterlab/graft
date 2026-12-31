@@ -93,7 +93,7 @@ impl PanelKind {
 
     pub fn title(self) -> &'static str {
         match self {
-            PanelKind::Graph => "Graph",
+            PanelKind::Graph => "Canvas",
             PanelKind::Workflows => "Workflows",
             PanelKind::Templates => "Templates",
             PanelKind::Outputs => "Outputs",

@@ -7,6 +7,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A new Start page.** Someone who comes back finds the last workflows first, each with its last picture. At the first start a card gets
+  the first picture ready: it names the model that fits your graphics card, downloads it with Python in one go, shows how far it is and opens the
+  workflow. Below are good first choices and all templates by kind, with a search by name, model or task, and all of it works with the
+  keyboard ([The window](docs/window.md#start-page)).
+- **Find an Action (Ctrl+K)** finds every menu item, recent workflow and setting by typing a part of its name.
+- **The tour points at what it is about:** the prompt, Run, Outputs, Models and the Assistant, on a real workflow. It goes back too, and works
+  with the keyboard.
+- **Memory limits in Preferences > Performance:** how models use the graphics card, and how much RAM models, results and other programs get.
+- File > Import… opens workflows made in ComfyUI and pictures that carry one.
 - **The Model library:** Window > Model Library opens a tab with every model Graft can run, by what you want to make, with a picture, film or sound
   made by each. A model's page shows its versions with the right one for your card chosen, what is downloaded, the licence in plain words and what works well with
   it. **Try it** downloads what is missing and opens the workflow of the picture, ready to run ([Models](docs/models.md#the-model-library)).
@@ -14,6 +23,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Assets, the library:** characters, places, objects, styles, pictures, videos, sounds and texts in one place under `<data>/assets`, with versions, labels,
   tags, search, Undo, 30 days in Deleted, links to large files, small pictures, and export and import as `.assets.zip` or from a Character card. For now
   through `engine.assets()` only; the tab and the tools for agents build on it ([contract](docs/contracts/core-api.md#11-assets-provisional)).
+- **Assets for the Assistant and other agents:** it finds an asset by name, type, tag or description, looks at it, uses it as @name, and makes new ones
+  of a result or an attachment ("save the last picture as harbour"). Undo of the message takes that back too, and deleting or replacing asks first.
+  Two tools do it, `list_assets` and `edit_asset`, for the local model, for Claude Agent and Codex in the chat and for MCP clients. A program that is
+  not on this PC gets names of what the workflow uses; your list, and pictures and texts of an asset, only after a question that says what goes where; and
+  never a file, a path or a file name ([what goes](docs/outside-agents.md#what-of-your-assets-goes-to-it), [MCP](docs/mcp.md#your-assets)).
+  After an edit it is told what each @name became.
+- `graft assets` lists, shows, adds, edits, deletes, exports and imports assets from the command line. `graft validate` says what each name becomes, and
+  `graft graph export --assets include|leave-out` says whether the files of assets go along.
 - **@name in a prompt:** write "@mira walks in the rain" and the model gets Mira's files: with MiniMax H3 (Ref2VA) the pictures, videos and voice as numbered
   references, with Qwen-Image-Edit the pictures. `@mira.face` is one file. A model that reads words only gets the description, a text asset puts its text in with every model, and a
   LoRA of the asset is loaded with its words when it fits the model. Nothing is left out without a message that says what and why, and the results are the
@@ -89,6 +106,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   reduced motion shows the wires in use without any movement.
 - **Nodes by keyboard:** Enter goes into the selected node, Tab and Shift+Tab stay in it and reach its texts, numbers, switches, lists and models,
   and Esc comes back to the canvas. Alt+Left and Alt+Right follow the wires to the next node.
+- **Moving around the canvas:** hold Space and drag to pan (a tap still opens Add Node), Shift and the wheel move sideways and Ctrl+Shift and
+- **Readable far out:** blocks too small for their content carry the node's name, and a node's title is no longer cut to make room for its
+- **Finding nodes:** a wire dropped on empty canvas first suggests the nodes the templates connect to that output, and Add Node without a
+- **Tidy Up and Align** (Graph menu): lays the selection or the whole graph out by its links, or lines the selected nodes up and spaces
+- **A larger prompt editor** (the button on a prompt, Ctrl+E or Graph menu): the positive and negative prompts side by side in a wide
 - **Assistant, attachments:** text and code files beside pictures; paste files copied in a file manager, drop files anywhere on the panel, drag
   results from Outputs or a node with a result from the canvas. Tiles show name and size, a click shows one large, and all of it works with
   the keyboard. What the Assistant cannot read (video, sound, 3D, PDF) is refused with what to attach instead.
@@ -100,6 +122,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Python setup no longer covers the window at every start.** Later is remembered, and a run that needs Python offers it. It says what is
+  downloaded and what it takes on the disk.
+- **Problems are said in plain words**, with one button that helps (Network Settings… or Open Log). The words of a program or a library go to the Log.
+- "Workflow" is the one word for what you open, edit and run; the Graph menu is now the Workflow menu. The panels stand in the Window menu in the
+  order of their shortcuts.
+- The template search finds names and tasks instead of whole groups, and Esc clears it.
+- A ComfyUI workflow opens in full view with its note, and no node lies on another one.
+- Plugins whose Python is not set up yet say so, instead of "missing".
 - **Run stays Run:** while runs go, Run in the Run widget reads Add, in the same place, and queues that many more. Stop is no longer under it
   but in a second part that opens above the row and says what goes on: which run, the time left, the node and its step, and how many failed.
 - **Stop and Cancel say what they stop:** Stop in the Run widget and Ctrl+. are for the workflow on screen and ask first when more runs are to
@@ -167,6 +197,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **SeedVR2 at any size:** the upscaler stopped with "Padding size 4 is not supported for 5D input tensor" when a side of the result was not a
+  multiple of 16. The same mistake in the Wan video networks, for a latent with an odd side, is gone too.
+- A saved video with an odd width or height no longer has a black line at its right or bottom edge.
+- The Assistant counted the preview of a saved picture as a second picture ("Made 2 pictures" for one).
+- **Depth Anything V2 works from its download:** the depth map asked for a config.json that the download does not bring.
 - Two places that asked for the same file downloaded it twice; now they share one download.
 - A model file that was cut short or has the wrong content is no longer listed as installed.
 - A button that looked disabled could still be pressed in some places.
@@ -202,6 +237,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The log of a long session stays under 10 MB, and a full disk no longer leaves an empty Queue history file behind.
 - **ObsSplat upscale video** saved a white clip: Save video and Preview video now take clips whose frames are kept as bytes.
 - The status bar no longer blinks between two nodes or two runs.
+- One long run shows the time left in the Run widget, the same as the status bar says.
+- **A load is said:** the node, the Run widget and the status bar read "loading" while a model is read from disk or moved to the card, and
+  "Starting Python" while the worker comes up, instead of only the node's name or "Getting ready".
+- Comparing the settings of two outputs names nodes by their title, with the id only where two have the same one.
+- **Linux, after an update:** the runtime of the old AppImage (a small process holding the replaced file) stayed as long as the new
+  version ran. From an update made by 0.1.5 on it ends with the old version.
 
 ## [0.1.4] - 2026-12-26
 

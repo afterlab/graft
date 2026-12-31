@@ -456,7 +456,11 @@ fn fits(schema: &Value, value: &Value) -> bool {
                 .iter()
                 .all(|(k, v)| match properties.and_then(|p| p.get(k)) {
                     Some(schema) => fits(schema, v),
-                    None => others.is_none_or(|a| a != &Value::Bool(false) && fits(a, v)),
+                    // Without a word on others only the named ones, as a step reads it.
+                    None => match others {
+                        None => properties.is_none(),
+                        Some(a) => a != &Value::Bool(false) && fits(a, v),
+                    },
                 })
         }
         Value::Array(items) => {

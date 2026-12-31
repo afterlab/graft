@@ -4,11 +4,14 @@ use super::{Shared, calls, lock, stop::Stop, turn};
 use crate::{
     chats::{Chat, Draft, End, Entry, Head, Part, ToolState, Turn},
     models::{self, Choice},
+    outside::Agent,
 };
 use graft_core::{
-    ApprovalDecision, ApprovalRequest, DocId,
+    ApprovalDecision, ApprovalRequest, DocId, LocalEngine,
     graph::{CoalesceKey, TurnEdits},
+    types::AssetUndo,
 };
+use graft_mcp::assets::{Access, Reader};
 use std::sync::{Arc, Mutex};
 
 /// What the assistant does right now.
@@ -97,6 +100,9 @@ pub(super) struct Inner {
     pub context: Option<u32>,
     stop: Option<Arc<Stop>>,
     pub started: Arc<calls::Started>,
+    /// What the user let the model on this PC (`None`) and each program of another vendor see of their assets, in this
+    /// chat and until it is closed.
+    access: Vec<(Option<Agent>, Arc<Access>)>,
     /// The chat was deleted: it is not written again.
     deleted: bool,
     listeners: Vec<async_channel::Sender<Event>>,
@@ -138,6 +144,7 @@ impl Talk {
             context: None,
             stop: None,
             started: Arc::default(),
+            access: Vec::new(),
             deleted: false,
             listeners: Vec::new(),
         };
@@ -303,25 +310,116 @@ impl Talk {
     /// Where the edits of a turn are: `Newest` (Undo), `Undone` (Redo), `Older` (grey: the user changed the workflow after
     /// it), `None`.
     pub fn edits(&self, turn: &str) -> TurnEdits {
-        let Some(doc) = self.edited(turn).pop() else {
-            return TurnEdits::None;
+        let engine = &self.shared.engine;
+        let graph = match self.edited(turn).pop() {
+            Some(doc) => engine.turn_edits(&doc, &CoalesceKey::turn(turn)),
+            None => TurnEdits::None,
         };
-        self.shared
-            .engine
-            .turn_edits(&doc, &CoalesceKey::turn(turn))
+        // What was done to assets goes back also when the workflow went on, unless nothing of it can.
+        match graph {
+            TurnEdits::Newest | TurnEdits::Undone => graph,
+            _ => match lock(&self.shared.assets).get(turn) {
+                None => graph,
+                Some(a) if a.undone => TurnEdits::Undone,
+                Some(a) if a.chains().iter().any(|c| is_newest(engine, c)) => TurnEdits::Newest,
+                Some(_) => TurnEdits::Older,
+            },
+        }
     }
 
-    /// Takes a turn's edits back, in every workflow it changed.
-    pub fn undo(&self, turn: &str) {
+    /// Takes a turn's edits back, in every workflow and every asset it changed. An asset somebody changed since stays as
+    /// it is: the sentence says which.
+    pub fn undo(&self, turn: &str) -> Option<String> {
         for doc in self.edited(turn).iter().rev() {
             let _ = self.shared.engine.undo_turn(doc, &CoalesceKey::turn(turn));
         }
+        self.turn_assets(turn, true)
     }
 
-    pub fn redo(&self, turn: &str) {
+    pub fn redo(&self, turn: &str) -> Option<String> {
         for doc in &self.edited(turn) {
             let _ = self.shared.engine.redo_turn(doc, &CoalesceKey::turn(turn));
         }
+        self.turn_assets(turn, false)
+    }
+
+    /// Takes the changes of assets back, or that back again: an Undo is a change with an Undo of its own.
+    fn turn_assets(&self, turn: &str, undone: bool) -> Option<String> {
+        let engine = &self.shared.engine;
+        let mut all = lock(&self.shared.assets);
+        let mine = all.get_mut(turn).filter(|a| a.undone != undone)?;
+        let (mut back, mut stay) = (Vec::new(), Vec::new());
+        for chain in mine.chains().into_iter().rev() {
+            match engine.undo_assets(chain.clone()) {
+                Ok(done) => back.extend(done.into_iter().filter_map(|c| c.undo)),
+                Err(e) => {
+                    let asset = engine.asset_library().get(&chain[0].id);
+                    stay.push(match asset {
+                        Some(a) if !is_newest(engine, &chain) => {
+                            format!("@{} was changed since, so it stays as it is.", a.name)
+                        }
+                        _ => format!("An asset stays as it is: {e}"),
+                    });
+                }
+            }
+        }
+        if !back.is_empty() {
+            back.reverse();
+            *mine = TurnAssets {
+                changes: back,
+                undone,
+            };
+        }
+        (!stay.is_empty()).then(|| stay.join(" "))
+    }
+
+    /// The turn changed assets.
+    pub(super) fn note_assets(&self, turn: &str, undo: &[AssetUndo]) {
+        lock(&self.shared.assets)
+            .entry(turn.to_owned())
+            .or_default()
+            .changes
+            .extend_from_slice(undo);
+        self.count_edit(turn);
+    }
+
+    /// What this model or program may see of the user's assets, in this chat.
+    pub(super) fn access(&self, agent: Option<Agent>) -> Arc<Access> {
+        let mut t = lock(&self.inner);
+        if let Some((_, access)) = t.access.iter().find(|(a, _)| *a == agent) {
+            return access.clone();
+        }
+        let access = Arc::new(Access::new(match agent {
+            None => Reader::Here,
+            Some(agent) => Reader::Program {
+                name: agent.title().into(),
+                company: agent.company().into(),
+            },
+        }));
+        t.access.push((agent, access.clone()));
+        access
+    }
+
+    /// What goes to another vendor with this text because it names assets, for the box before it is sent: "The names,
+    /// types, labels and descriptions of @mira and @harbour go to Anthropic with this message." Only names while the
+    /// model on this PC answers: `None`.
+    pub fn goes_with(&self, text: &str) -> Option<String> {
+        let Choice::Outside(agent) = *lock(&self.shared.choice) else {
+            return None;
+        };
+        let assets = turn::named_assets(&self.shared.engine, text);
+        let names: Vec<String> = assets.iter().map(|a| format!("@{}", a.name)).collect();
+        let (last, rest) = names.split_last()?;
+        let company = agent.company();
+        Some(match rest {
+            [] => format!(
+                "The name, type, labels and description of {last} go to {company} with this message."
+            ),
+            rest => format!(
+                "The names, types, labels and descriptions of {} and {last} go to {company} with this message.",
+                rest.join(", ")
+            ),
+        })
     }
 
     fn edited(&self, turn: &str) -> Vec<DocId> {
@@ -514,6 +612,10 @@ impl Talk {
                 docs.push(doc.clone());
             }
         }
+        self.count_edit(turn);
+    }
+
+    fn count_edit(&self, turn: &str) {
         let mut t = lock(&self.inner);
         if let Some(turn) = t.chat.turn_mut(turn) {
             turn.changes += 1;
@@ -559,6 +661,35 @@ pub(super) fn about(shared: &Shared, doc: &DocId) -> Option<About> {
             path,
         }
     })
+}
+
+/// What a turn did to assets, and whether that is taken back now.
+#[derive(Default)]
+pub(super) struct TurnAssets {
+    changes: Vec<AssetUndo>,
+    undone: bool,
+}
+
+impl TurnAssets {
+    /// The changes of each asset, in the order they were made.
+    fn chains(&self) -> Vec<Vec<AssetUndo>> {
+        let mut out: Vec<Vec<AssetUndo>> = Vec::new();
+        for u in &self.changes {
+            match out.iter_mut().find(|c| c[0].id == u.id) {
+                Some(chain) => chain.push(u.clone()),
+                None => out.push(vec![u.clone()]),
+            }
+        }
+        out
+    }
+}
+
+/// Nobody has changed the asset since.
+fn is_newest(engine: &LocalEngine, chain: &[AssetUndo]) -> bool {
+    let now = chain
+        .last()
+        .map(|u| (engine.asset_library().get(&u.id), u.rev));
+    matches!(now, Some((Some(a), rev)) if a.rev == rev)
 }
 
 impl Inner {

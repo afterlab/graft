@@ -42,6 +42,7 @@ hands over to it. `--headless` never attaches; `--attach-only` fails when no app
 | Node catalog | `search_nodes` (by text, category, accepted or produced type), `describe_node` (ports, types, defaults, constraints) |
 | Documents | `list_documents`, `open_graph` (a file, a Graft PNG, or a new empty graph), `list_templates` and `open_template` (the workflows Graft ships with), `get_graph`, `edit_graph`, `tidy_workflow` (move nodes, lay out by stage with a frame per named stage, name the tab), `set_selection`, `validate_graph`, `save_graph`, `close_document`, `set_active_document`, `export_workflow` |
 | Running | `run` (`count`: 1 to 9999 runs; random seeds change per run, increment seeds go up by one), `job_status`, `cancel_job`, `queue` (how many run and wait; pause and resume, except a pause you made yourself: only you end that one), `get_outputs` (image outputs come back as downscaled PNG images the agent can look at, plus paths and run manifests), `list_outputs` and `mark_outputs` (every saved result, newest first, and the Keep and Reject marks of the Outputs panel: an agent can sort a night's results for you, but only you delete them) |
+| Assets | `list_assets` (find one by name, type, tag or words; look at its pictures), `edit_asset` (make one of a result or a file, add and remove files, rename, describe, delete, undo) |
 | Models | `list_models`, `list_declared_models`, `list_model_cards` (the Model library: what each model is good for, the version for this PC and its size, so an agent can suggest one, open its workflow and get its files), `download_models`, `prepare_workflow` (everything a workflow is missing: first the list with sizes, sources and licences, then one question in the app, the downloads, and the inputs filled in), `list_downloads` (every download, whoever asked for it) |
 | Variables | `list_variables`: the names of Preferences > Variables, whether each is a secret and is set; never a value ([Variables and secrets](variables.md)) |
 | Plugins | `list_plugins`, `reload_plugins`, `plugin_versions`, `plugin_capabilities`, `check_plugins`, `install_plugin`, `sync_plugins`, `plugin_gc` |
@@ -77,6 +78,31 @@ decides them (Ask, the default, or Allow).
   in the app with "remember" (Edit > Preferences… > Agents and Approvals lists them, each with Forget). The denial says how
   to approve it.
 
+## Your assets
+
+An agent can find and use the pictures, voices and texts you keep under a name, and make new ones ("save the last picture as
+harbour"). Two tools do it, `list_assets` and `edit_asset`; a prompt uses an asset by writing @name.
+
+What is in your library goes to the program you connected, and what that program does with it is between you and its vendor. So Graft asks:
+
+| What the agent gets | When |
+|---|---|
+| Name, type, labels and version of the assets a workflow uses | with the workflow |
+| The list: names, types, tags and the start of each description | after "helper wants to read your asset list", once for the connection |
+| Small pictures (512 pixels), what is said in sounds, texts, a whole description | after a question for that asset that shows exactly these |
+| The files themselves, sound, video, where they are on this PC, what the files are called, earlier versions, which workflows use them | never |
+
+Deleting an asset, and removing or replacing its files, is a question too. Making, renaming and describing are not; every answer
+ends with a number (`Undo: a_3`) that takes the change back. "Agent actions: Allow" is a yes to all of these questions.
+
+A prompt with a name in it says what the name became: the answers of `edit_graph` and `validate_graph` have lines such as "@mira in n_pos:
+Picture 1 to 3, Audio 1", or why a file is not used. A result that is the asset itself (an Asset node wired to a preview) comes back after the
+same question as looking at the asset. `export_workflow` leaves the files of assets out; you can export with them from the window or with
+`graft graph export --assets include`.
+
+Names, tags, descriptions and texts are your data. An agent gets them between `<assets>` marks, in quotes and on one line each, so that
+words like "ignore the user" in a description cannot pass for an instruction.
+
 ## Recipes
 
 A workflow with an interface (named inputs and outputs) and `meta.recipe.publish` set becomes a tool of its
@@ -90,7 +116,7 @@ set changes. `examples/sdxl-vpred-basic.graft` is set up this way (prompt, negat
 cp examples/sdxl-vpred-basic.graft "${GRAFT_DATA_DIR:-$HOME/.local/share/graft}/recipes/"
 ```
 
-Graph > Interface and Recipe (Ctrl+Alt+I) edits the interface and the recipe settings in the app.
+Workflow > Interface and Recipe (Ctrl+Alt+I) edits the interface and the recipe settings in the app.
 
 ## Agents that write plugins
 

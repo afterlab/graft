@@ -195,6 +195,27 @@ pub(crate) fn replace_vars(
 impl WorkersSection {
     pub(crate) const VARS: [&str; 2] = ["GRAFT_ATTENTION", "GRAFT_COMPILE"];
 
+    /// What the models kept in RAM may take, on a machine with `ram` bytes; `None`: no cap.
+    pub fn models_ram(&self, ram: Option<u64>) -> Option<u64> {
+        match self.ram_budget_mb {
+            Some(0) => None,
+            Some(mb) => Some(mb << 20),
+            None => graft_engine::limits::models_ram(ram),
+        }
+    }
+
+    /// Puts what these settings and `cache` say about memory into the settings of new workers.
+    pub(crate) fn apply_memory(
+        &self,
+        cache: &CacheSection,
+        ram: Option<u64>,
+        to: &mut graft_protocol::WorkerSettings,
+    ) {
+        to.memory_mode = self.memory_mode.clone();
+        to.ram_budget_bytes = self.models_ram(ram);
+        to.ram_keep_free_bytes = Some(cache.result_limits(ram).keep_free);
+    }
+
     /// The variables a worker gets for the attention backend and torch.compile.
     pub fn worker_env(&self) -> Vec<(String, String)> {
         vec![

@@ -1,8 +1,8 @@
 //! Pages: screens that are a tab of the window beside the workflow tabs, over the canvas (the Model library). A page
 //! keeps its state while its tab is open, and the next session opens it again where it was.
 //!
-//! A new page is a variant of [`PageKind`] and a view made in [`Page::new`]; the tab, its keys and menus, the switcher
-//! and the focus come with it. Its cards, pictures and list of places are in [`crate::gallery`].
+//! A new page is a variant of [`PageKind`] and a view made in [`Page::new`]; the tab, its keys and menus, the switcher,
+//! the focus and its rows on the Start page and in the Window menu come with it. Its cards, pictures and list of places are in [`crate::gallery`].
 
 use gpui_kit::*;
 
@@ -22,7 +22,7 @@ pub enum PageKind {
 }
 
 impl PageKind {
-    const ALL: [Self; 1] = [Self::Models];
+    pub const ALL: [Self; 1] = [Self::Models];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -37,9 +37,23 @@ impl PageKind {
         }
     }
 
+    /// The title as menus write it.
+    pub fn menu_title(self) -> &'static str {
+        match self {
+            Self::Models => "Model Library",
+        }
+    }
+
     pub fn icon(self) -> Icon {
         match self {
             Self::Models => Icon::Stack,
+        }
+    }
+
+    /// What opens it. The Start page and the Window menu list every page by it.
+    pub fn action(self) -> Box<dyn Action> {
+        match self {
+            Self::Models => Box::new(crate::actions::ShowModelLibrary),
         }
     }
 

@@ -240,6 +240,38 @@ pub fn silhouette(window: &mut Window, node: &CanvasNode, vp: &Viewport, canvas:
     card(window, vp.rect_to_screen(geo::node_bounds(node), canvas), vp.zoom, node);
 }
 
+/// The name of a node too far out to show anything else, at a size that reads, wrapped to the card.
+pub fn silhouette_title(window: &mut Window, cx: &mut App, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
+    let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
+    if f32::from(r.size.width) < tk::canvas::SILHOUETTE_TITLE_MIN_WIDTH {
+        return;
+    }
+    let size = px(tk::canvas::SILHOUETTE_TITLE_PX);
+    let (pad, line) = (px(tk::space(Space::Xxs)), size * 1.25);
+    let room = r.size.width - pad * 2.0;
+    let lines = (f32::from(r.size.height - pad) / f32::from(line)).floor().max(1.0) as usize;
+    let role = tk::canvas::NODE_TITLE_TYPE;
+    let ink = theme::color(ColorRole::Foreground);
+    for (i, words) in wrap(window, &node.title, role, size, room, lines).into_iter().enumerate() {
+        let at = point(r.origin.x + pad, r.origin.y + pad + line * (i as f32 + 0.5));
+        text_fit(window, cx, &words, role, size, at, ink, false, Some(room));
+    }
+}
+
+/// `s` broken at its spaces into at most `lines` lines of `room`; the last one holds all that is left.
+fn wrap(window: &mut Window, s: &str, role: TypeRole, size: Pixels, room: Pixels, lines: usize) -> Vec<SharedString> {
+    let mut out: Vec<String> = Vec::new();
+    for word in s.split_whitespace() {
+        let longer = out.last().map(|l| format!("{l} {word}"));
+        let full = out.len() >= lines;
+        match longer {
+            Some(l) if full || shape(window, &l.clone().into(), role, size, black()).width <= room => *out.last_mut().expect("has a line") = l,
+            _ => out.push(word.to_owned()),
+        }
+    }
+    out.into_iter().map(SharedString::from).collect()
+}
+
 /// A node's drop shadow (an elevation token, stronger when selected), scaled with the zoom.
 pub fn shadow(window: &mut Window, node: &CanvasNode, selected: bool, vp: &Viewport, canvas: Bounds<Pixels>) {
     let level = if selected { tk::Elevation::NodeSelected } else { tk::Elevation::Node };
@@ -367,4 +399,22 @@ pub fn reroute(window: &mut Window, r: &Reroute, vp: &Viewport, canvas: Bounds<P
     let c = vp.to_screen(r.pos, canvas);
     let b = Bounds::new(point(c.x - px(d / 2.0), c.y - px(d / 2.0)), size(px(d), px(d)));
     window.paint_quad(rounded(b, px(d / 2.0), theme::hsla(tk::socket(r.role)), Some(theme::color(ColorRole::Canvas))));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wrap;
+    use gpui_kit::{TestAppContext, px};
+
+    #[gpui_kit::test]
+    fn a_far_title_wraps_to_its_card_and_keeps_every_word(cx: &mut TestAppContext) {
+        let cx = cx.add_empty_window();
+        cx.update(|window, _| {
+            let mut lines = |room, most| wrap(window, "Text Encode (SDXL) second", graft_tokens::canvas::NODE_TITLE_TYPE, px(10.5), px(room), most);
+            assert_eq!(lines(1000.0, 3).len(), 1);
+            let narrow = lines(20.0, 3);
+            assert_eq!(narrow.len(), 3);
+            assert_eq!(narrow.join(" "), "Text Encode (SDXL) second", "the last line holds the rest");
+        });
+    }
 }

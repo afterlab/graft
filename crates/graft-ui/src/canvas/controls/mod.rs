@@ -112,6 +112,8 @@ pub enum RowAct {
     EditPrompt(Key),
     /// The same at this byte of its text, or with the word there selected.
     EditText(Key, usize, bool),
+    /// Open the larger editor on this prompt's node.
+    LargePrompt(Key),
     /// The pose editor of a pose input.
     Pose(Key, pose::PoseAct),
     /// The box, point or crop editor of a `bbox`, `points` or `crop` input.
@@ -549,7 +551,7 @@ fn change_end(old: &str, new: &str) -> usize {
 }
 
 /// The place of byte `at` in `text`, or the word around it.
-fn spot(text: &str, at: usize, word: bool) -> std::ops::Range<usize> {
+pub(crate) fn spot(text: &str, at: usize, word: bool) -> std::ops::Range<usize> {
     let at = (0..=at.min(text.len())).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
     if !word {
         return at..at;

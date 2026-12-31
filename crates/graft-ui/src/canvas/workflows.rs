@@ -462,7 +462,7 @@ impl CanvasView {
 
     /// The document in a graph file, or why it cannot be read.
     pub(super) fn read_graph(path: &Path) -> Result<GraphDoc, String> {
-        read_bounded(path, MAX_GRAPH_BYTES, "a graph").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display())))
+        read_bounded(path, MAX_GRAPH_BYTES, "a workflow").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display())))
     }
 
     /// Reads a graph file into a new tab; says why when it cannot.
@@ -489,7 +489,7 @@ impl CanvasView {
                     cx.notify();
                     return true;
                 }
-                self.notice(format!("Could not open the graph: {e}"));
+                self.notice(format!("Could not open the workflow: {e}"));
                 cx.notify();
                 false
             }

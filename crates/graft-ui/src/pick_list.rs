@@ -325,6 +325,19 @@ impl PickList {
         self.right = true;
     }
 
+    /// What the empty filter field says, where "Filter" is too little.
+    pub fn set_hint(
+        &mut self,
+        hint: impl Into<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((field, _)) = &self.filter {
+            let hint = hint.into();
+            field.update(cx, |f, cx| f.set_placeholder(hint, window, cx));
+        }
+    }
+
     /// A quiet line over the rows (what a pick does).
     pub fn set_note(&mut self, text: impl Into<SharedString>) {
         self.note = Some(text.into());

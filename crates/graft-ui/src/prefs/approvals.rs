@@ -14,7 +14,7 @@ fn row_text(row: ApprovalRow) -> (&'static str, &'static str) {
         ApprovalRow::InstallPlugin => ("Plugin installs from git", "Before a plugin is installed, updated or pinned."),
         ApprovalRow::Download => ("Model downloads", "Before a model that a plugin declares is downloaded."),
         ApprovalRow::SyncEnvironment => ("Python setup", "Before Python, PyTorch and packages are downloaded."),
-        ApprovalRow::AgentActions => ("Agent actions", "Before anything an agent asks for over MCP."),
+        ApprovalRow::AgentActions => ("Agent actions", "Before anything an agent asks for over MCP, reading and deleting your assets too."),
     }
 }
 
@@ -29,6 +29,8 @@ fn kind_text(kind: ApprovalKindTag) -> &'static str {
         ApprovalKindTag::AgentAccount => "Messages to an agent",
         ApprovalKindTag::RenameFile => "Workflow rename",
         ApprovalKindTag::TrashModels => "Models to the trash",
+        ApprovalKindTag::AssetChange => "Change of an asset",
+        ApprovalKindTag::AssetRead => "Reading assets",
     }
 }
 

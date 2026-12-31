@@ -36,7 +36,12 @@ impl PluginsWindow {
                 }
                 this.review = Some(match result {
                     Ok(caps) => Review::Ready(caps),
-                    Err(e) => Review::Failed(e.to_string()),
+                    Err(e) => {
+                        let raw = e.to_string();
+                        let plain = crate::plain::trouble(&raw).text;
+                        cx.emit(super::PluginsEvent::Raw(raw));
+                        Review::Failed(plain)
+                    }
                 });
                 cx.notify();
             },
@@ -74,11 +79,7 @@ impl PluginsWindow {
                         cx,
                     )
                 }
-                Err(e) => this.say(
-                    format!("Could not look at the plugin store: {e}"),
-                    tk::ColorRole::Error,
-                    cx,
-                ),
+                Err(e) => this.failed("Could not look at the plugin store", &e, cx),
             },
         );
     }
@@ -106,11 +107,7 @@ impl PluginsWindow {
                         cx,
                     )
                 }
-                Err(e) => this.say(
-                    format!("Could not remove them: {e}"),
-                    tk::ColorRole::Error,
-                    cx,
-                ),
+                Err(e) => this.failed("Could not remove them", &e, cx),
             },
         );
     }

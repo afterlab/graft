@@ -601,7 +601,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Canny edges | `graft.control@1.0/Canny` | Canny edge map for ControlNets: white edges on black, same size as the input. Resolution is the short side the detector runs at (0 = input size); the map is resized back to the input size. Runs on the CPU. |
-| Depth map (Depth Anything V2) | `graft.control@1.0/DepthMap` | Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. Needs the annotator in Hugging Face layout (config.json next to model.safetensors). |
+| Depth map (Depth Anything V2) | `graft.control@1.0/DepthMap` | Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. Takes the annotator in Hugging Face layout. |
 | Depth map (Depth Anything 3) | `graft.control@1.1/DepthMapDA3` | Depth Anything 3 depth map for ControlNets and depth-aware nodes: true depth turned into a map normalised to 0..1 per image (near = white by default), plus a confidence map. Takes the model.safetensors of DA3-SMALL, DA3-LARGE or DA3MONO-LARGE; sky in the mono variants is drawn as the farthest depth. |
 | Line art | `graft.control@1.0/Lineart` | Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black unless invert is off. The weights are a safetensors file or a pickle that holds only weights. |
 | Line art (anime) | `graft.control@1.0/LineartAnime` | Clean line art from an illustration or anime picture for line-art ControlNets, white lines on black unless invert is off. Uses the Anime2Sketch generator; the weights are a safetensors file or a pickle that holds only weights. |

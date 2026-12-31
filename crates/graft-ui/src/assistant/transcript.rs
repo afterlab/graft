@@ -21,7 +21,9 @@ use graft_tokens as tk;
 use super::panel::AssistantPanel;
 use super::rows::{Gap, Key, Kind, Row};
 use super::{lines, links, slots};
+use crate::bridge::Severity;
 use crate::icons::{Icon, icon};
+use crate::snack;
 use crate::theme::{self, StyledExt as _};
 
 /// A small button with an icon: under a message, over and in the box.
@@ -531,10 +533,7 @@ impl AssistantPanel {
         let names = self.names(cx);
         let what = self.changed.get(&turn.id).cloned();
         let what = what.unwrap_or_else(|| lines::changed_by(tools(), &names));
-        let text = match what.as_str() {
-            "" => "Changed the workflow".to_owned(),
-            what => format!("Changed the workflow: {what}"),
-        };
+        let text = lines::did(turn.changes, &what, tools());
         let nodes = lines::nodes_of(tools());
         let there = nodes.iter().any(|id| names.node(id).is_some());
         let id = turn.id.clone();
@@ -550,9 +549,12 @@ impl AssistantPanel {
         let button = |label| {
             words(("undo-turn", hash(&id)), label).on_click(cx.listener(move |this, _, _, cx| {
                 let Some(talk) = &this.talk else { return };
-                match redo {
+                let stays = match redo {
                     true => talk.redo(&id),
                     false => talk.undo(&id),
+                };
+                if let Some(stays) = stays {
+                    snack::show(Severity::Info, stays, Vec::new(), cx);
                 }
                 cx.notify();
             }))
@@ -626,7 +628,7 @@ impl AssistantPanel {
     }
 }
 
-const OLDER: &str = "You changed the graph after this. Use Undo (Ctrl+Z)";
+const OLDER: &str = "You changed the workflow after this. Use Undo (Ctrl+Z)";
 
 /// A chat that is being read: a message and the lines of an answer, as grey shapes.
 pub(super) fn skeleton() -> Div {

@@ -41,15 +41,18 @@ pub fn set(doc: &mut DocumentMut, table: &str, key: &str, item: Item) {
 pub fn set_path(doc: &mut DocumentMut, table: &str, key: &str, path: Option<&Path>) {
     match path {
         Some(p) => set(doc, table, key, toml_edit::value(p.to_string_lossy().into_owned())),
-        None => {
-            let emptied = doc.get_mut(table).and_then(Item::as_table_like_mut).is_some_and(|t| {
-                t.remove(key);
-                t.is_empty()
-            });
-            if emptied {
-                doc.remove(table);
-            }
-        }
+        None => unset(doc, table, key),
+    }
+}
+
+/// Removes `[table] key`; a table left empty is dropped.
+pub fn unset(doc: &mut DocumentMut, table: &str, key: &str) {
+    let emptied = doc.get_mut(table).and_then(Item::as_table_like_mut).is_some_and(|t| {
+        t.remove(key);
+        t.is_empty()
+    });
+    if emptied {
+        doc.remove(table);
     }
 }
 
@@ -69,13 +72,18 @@ pub fn item(value: &toml::Value) -> Option<Item> {
 }
 
 /// The settings something else can replace: the id of the row, the variable, the key in the config.
-const REPLACEABLE: [(&str, Option<&str>, &[&str]); 18] = [
+const REPLACEABLE: [(&str, Option<&str>, &[&str]); 23] = [
     ("data-folder", Some("GRAFT_DATA_DIR"), &["data_dir"]),
     ("outputs-folder", Some("GRAFT_OUTPUT_DIR"), &["outputs_dir"]),
     ("model-folders", Some("GRAFT_MODEL_DIRS"), &["models", "roots"]),
     ("download-folder", None, &["models", "download_dir"]),
     ("attention", None, &["workers", "attention"]),
     ("compile", None, &["workers", "compile"]),
+    ("memory_mode", None, &["workers", "memory_mode"]),
+    ("memory-models", None, &["workers", "ram_budget_mb"]),
+    ("memory-free", None, &["cache", "memory_keep_free_mb"]),
+    ("memory-results", None, &["cache", "memory_mb"]),
+    ("memory-card", None, &["cache", "memory_vram_mb"]),
     ("preview-method", None, &["preview", "method"]),
     ("preview-interval", None, &["preview", "interval_ms"]),
     ("preview-size", None, &["preview", "size"]),
