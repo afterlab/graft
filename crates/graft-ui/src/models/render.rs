@@ -113,7 +113,7 @@ impl ModelsPanel {
                     Fold::Kind(kind) => crate::display::words(kind).into(),
                 };
                 let nested = matches!(fold, Fold::Kind(_));
-                let ringed = self.cursor == Some(ix) && !self.is_picker();
+                let ringed = self.cursor == Some(ix);
                 rows::ringed(
                     rows::fold_heading(("models-heading", ix), title, open, count),
                     ringed,
@@ -357,10 +357,7 @@ impl ModelsPanel {
                     .text_color(theme::color(tk::ColorRole::Faint))
                     .child(row.folder.clone()),
             );
-        rows::ringed(div().id(("model-row", ix)), self.cursor == Some(ix))
-            .role(Role::ListBoxOption)
-            .aria_label(SharedString::from(row.leaf.clone()))
-            .aria_selected(selected)
+        self.picker_row(div().id(("model-row", ix)), ix, row)
             .w_full()
             .h(theme::px_size(tk::Size::ModelsRow))
             .px(theme::px_space(tk::Space::S))
@@ -375,6 +372,7 @@ impl ModelsPanel {
             } else {
                 gpui_kit::transparent_black()
             })
+            .when_some(self.lit_fill(ix), |d, fill| d.bg(fill))
             .when(!selected, |d| {
                 d.hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             })
@@ -401,7 +399,7 @@ impl ModelsPanel {
             // Z2: the LoRA picker shows previews and trigger words.
             super::picker::lora::body(self, cx)
         } else {
-            uniform_list(
+            let files = uniform_list(
                 "models-list",
                 self.visible.len(),
                 cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
@@ -410,8 +408,8 @@ impl ModelsPanel {
             )
             .track_scroll(&self.scroll)
             .flex_1()
-            .min_h_0()
-            .into_any_element()
+            .min_h_0();
+            crate::pick_list::scrolling(files, &self.scroll).into_any_element()
         };
         let declared = self.render_declared(cx).map(|d| {
             div()
@@ -496,11 +494,25 @@ impl Render for ModelsPanel {
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(text)
         });
-        rows::body(&self.focus)
-            .id("models-panel")
-            .key_context(ctx::MODELS)
-            .map(|root| Self::with_keys(root, cx))
+        let root = rows::body(&self.focus).id("models-panel");
+        let root = match self.is_picker() {
+            true => super::picker::keys::keys(root, cx),
+            false => super::keys::keys(root, cx),
+        };
+        root.key_context(ctx::MODELS)
             .on_hover(cx.listener(|this, over: &bool, _, _| this.hovered = *over))
+            .capture_action(cx.listener(
+                |this, _: &gpui_kit::component::input::Escape, window, cx| {
+                    this.escape(window, cx);
+                    cx.stop_propagation();
+                },
+            ))
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    this.escape(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
             .children(body)
             .children(notice)
     }

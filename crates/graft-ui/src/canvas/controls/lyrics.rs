@@ -7,12 +7,12 @@
 use std::cell::Cell;
 use std::ops::Range;
 
-use gpui_kit::component::input::{Textarea, TextareaState};
+use gpui_kit::component::input::TextareaState;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 
-use super::{Key, RowAct, RowCtx, WidgetState, focused, id};
+use super::{Key, RowCtx, WidgetState, focused, id};
 use crate::canvas::model::{Value, WidgetKind};
 use crate::canvas::prompt;
 use crate::icons::{Icon, icon_rem};
@@ -578,7 +578,6 @@ pub fn control(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         .child(toggle);
 
     // The text: the editable area while focused, the highlighted text otherwise.
-    let font = tk::font(tk::canvas::NODE_LABEL_TYPE);
     let frame = div()
         .w_full()
         .h(rem_of(field_height(&text_of(row.value), row.width)))
@@ -595,38 +594,12 @@ pub fn control(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     let field = if is_focused {
         frame
             .child(
-                Textarea::new(&state)
-                    .appearance(false)
-                    .bordered(false)
-                    .size_full()
-                    .px(rem_space(Space::Xs))
-                    .py(rem_space(Space::Xs))
-                    .font_family(font.family)
-                    .text_size(rem_of(font.size))
-                    .line_height(rem_of(font.line_height)),
+                super::rich::area_input(row, &state, tk::canvas::NODE_LABEL_TYPE),
             )
             .into_any_element()
     } else {
-        let act = row.actions.act.clone();
-        let body = if text.is_empty() {
-            div()
-                .text_color(theme::color(ColorRole::Faint))
-                .child("Type or paste lyrics; [Verse], [Chorus] on their own lines")
-                .into_any_element()
-        } else {
-            StyledText::new(text.clone())
-                .with_highlights(highlights(&a))
-                .into_any_element()
-        };
-        frame
-            .id(id("lyrics-text", key))
-            .px(rem_space(Space::Xs))
-            .py(rem_space(Space::Xs))
-            .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
-            .cursor_text()
-            .child(body)
-            .on_click(move |_, window, cx| act(RowAct::EditPrompt(key), window, cx))
-            .into_any_element()
+        let hint = text.is_empty().then_some("Type or paste lyrics; [Verse], [Chorus] on their own lines");
+        super::rich::area_rest(row, frame, "lyrics-text", tk::canvas::NODE_LABEL_TYPE, StyledText::new(text.clone()).with_highlights(highlights(&a)), hint)
     };
 
     // The first warning (a click selects its text), then the counts.

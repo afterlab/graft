@@ -9,7 +9,7 @@ use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{RowCtx, WidgetState, focused, has_breaks, id, stepped, tall_text};
-use super::number::{Spot, slider_value};
+use super::number::{Spot, field_value, slider_value};
 use crate::canvas::model::{SeedMode, Value, WidgetKind, slider_frac};
 use crate::icons::{Icon, icon_rem};
 use crate::theme::{self, StyledExt, rem_radius, rem_size, rem_space};
@@ -246,25 +246,27 @@ fn paste_lines(row: &RowCtx, state: &Entity<InputState>) -> impl Fn(&ClipboardIt
 }
 
 pub(super) fn text_like(row: &RowCtx, window: &mut Window, cx: &mut App) -> impl IntoElement {
-    let is_focused = row.state.as_ref().is_some_and(|s| focused(s, window, cx));
+    let spot = Spot::slider(row.key);
+    let numbers = &row.actions.numbers;
+    let is_focused = row.state.as_ref().is_some_and(|s| focused(s, window, cx)) || numbers.is_open(spot) || numbers.rested(window) == Some(spot);
     let frame = field(is_focused);
+    match row.kind {
+        WidgetKind::Number { .. } => {
+            let number = field_value(row, window, cx);
+            return frame.child(step_button(row, Icon::Minus, -1.0)).child(number).child(step_button(row, Icon::Plus, 1.0)).into_any_element();
+        }
+        WidgetKind::Seed => {
+            let number = field_value(row, window, cx);
+            return frame.child(number).child(mode_button(row)).child(randomize_button(row)).into_any_element();
+        }
+        _ => {}
+    }
     let state = match row.state.clone() {
         Some(WidgetState::Input(state)) => state,
         Some(WidgetState::Area(state)) => return frame.child(div().flex_1().min_w_0().h_full().child(rem_line(&state, TypeRole::Ui))).into_any_element(),
         _ => return frame.into_any_element(),
     };
     match row.kind {
-        WidgetKind::Number { .. } => frame
-            .child(step_button(row, Icon::Minus, -1.0))
-            .child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Value)))
-            .child(step_button(row, Icon::Plus, 1.0))
-            .into_any_element(),
-        // The randomise button's own inset spaces the digits, so the input drops its right padding.
-        WidgetKind::Seed => frame
-            .child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Value).pr(Pixels::ZERO)))
-            .child(mode_button(row))
-            .child(randomize_button(row))
-            .into_any_element(),
         WidgetKind::Text { .. } => frame.child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Ui).on_paste(paste_lines(row, &state)))).into_any_element(),
         _ => frame.child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Ui))).into_any_element(),
     }

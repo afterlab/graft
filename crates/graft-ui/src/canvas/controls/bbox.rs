@@ -279,6 +279,7 @@ pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -
         kind: &inner_kind,
         value: row.value,
         state: row.state.clone(),
+        download: None,
         actions: row.actions,
     };
     let field = match set {

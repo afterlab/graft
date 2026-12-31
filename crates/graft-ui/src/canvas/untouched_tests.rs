@@ -28,7 +28,7 @@ const COLOUR: &str = concat!("#", "ff3b30aa");
 const WINDOW: (f32, f32) = (2600.0, 2400.0);
 
 /// A folder of its own for one test, removed at the end.
-pub(super) struct Dir(PathBuf);
+pub(super) struct Dir(pub(super) PathBuf);
 
 impl Dir {
     pub(super) fn new(name: &str) -> Self {
@@ -52,7 +52,7 @@ impl Drop for Dir {
 }
 
 /// One input of a test node: what its port declares and the constant the document holds.
-struct Case {
+pub(super) struct Case {
     name: &'static str,
     ty: &'static str,
     widget: Json,
@@ -60,7 +60,7 @@ struct Case {
     value: Json,
 }
 
-fn case(name: &'static str, ty: &'static str, widget: Json, constraints: Json, value: Json) -> Case {
+pub(super) fn case(name: &'static str, ty: &'static str, widget: Json, constraints: Json, value: Json) -> Case {
     Case { name, ty, widget, constraints, value }
 }
 
@@ -107,7 +107,7 @@ fn cases() -> Vec<Case> {
 }
 
 /// A development manifest with one node type per case, and a document with one node of each.
-fn files(dir: &Dir, cases: &[Case]) -> (PathBuf, PathBuf) {
+pub(super) fn files(dir: &Dir, cases: &[Case]) -> (PathBuf, PathBuf) {
     let (mut specs, mut nodes, mut places) = (Vec::new(), json!({}), json!({}));
     for (i, c) in cases.iter().enumerate() {
         let mut port = json!({"name": "v", "ty": c.ty, "optional": true, "constraints": c.constraints});
@@ -152,7 +152,7 @@ pub(super) fn open<'a>(graph: PathBuf, manifest: PathBuf, widgets: WidgetSet, cx
 }
 
 /// Shows the whole scope at this zoom for a few frames.
-fn look(canvas: &Entity<CanvasView>, zoom: f32, cx: &mut VisualTestContext) {
+pub(super) fn look(canvas: &Entity<CanvasView>, zoom: f32, cx: &mut VisualTestContext) {
     canvas.update(cx, |v, _| {
         let centre = v.content_bounds().map(|b| b.center()).unwrap_or_default();
         v.viewport = Viewport { center: centre, zoom };
@@ -168,12 +168,12 @@ pub(super) fn frames(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) {
     }
 }
 
-fn doc(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> GraphDoc {
+pub(super) fn doc(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> GraphDoc {
     canvas.read_with(cx, |v, _| (*v.editor.doc()).clone())
 }
 
 /// What a document constant holds.
-fn constant(doc: &GraphDoc, scope: &Scope, node: &str, port: &str) -> Json {
+pub(super) fn constant(doc: &GraphDoc, scope: &Scope, node: &str, port: &str) -> Json {
     match doc.node(scope, &NodeId::new(node)).and_then(|n| n.inputs.get(&PortName::new(port))) {
         Some(Input::Const { value }) => value.clone(),
         other => panic!("{node}.{port} holds no constant: {other:?}"),
@@ -228,7 +228,7 @@ fn open_cases<'a>(name: &str, cases: &[Case], cx: &'a mut TestAppContext) -> (Di
 }
 
 /// The row of input `port` of `node` in the scope on screen.
-fn key(canvas: &Entity<CanvasView>, node: &str, port: &str, cx: &mut VisualTestContext) -> Key {
+pub(super) fn key(canvas: &Entity<CanvasView>, node: &str, port: &str, cx: &mut VisualTestContext) -> Key {
     canvas.read_with(cx, |v, _| {
         let graph = v.shared.graph.borrow();
         let ix = graph.find(node).expect("the node is on screen");
@@ -238,7 +238,7 @@ fn key(canvas: &Entity<CanvasView>, node: &str, port: &str, cx: &mut VisualTestC
 }
 
 /// Puts the cursor into a field, at a byte of its text.
-fn put_cursor(canvas: &Entity<CanvasView>, key: Key, at: usize, cx: &mut VisualTestContext) {
+pub(super) fn put_cursor(canvas: &Entity<CanvasView>, key: Key, at: usize, cx: &mut VisualTestContext) {
     canvas.update_in(cx, |v, window, cx| v.widgets.focus(key, window, cx));
     frames(canvas, cx);
     let state = canvas.read_with(cx, |v, _| v.widgets.state(key));
@@ -250,13 +250,13 @@ fn put_cursor(canvas: &Entity<CanvasView>, key: Key, at: usize, cx: &mut VisualT
     frames(canvas, cx);
 }
 
-fn leave_field(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) {
+pub(super) fn leave_field(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) {
     canvas.update_in(cx, |v, window, cx| window.focus(&v.focus, cx));
     frames(canvas, cx);
 }
 
 /// The text a row's field shows.
-fn shown(canvas: &Entity<CanvasView>, key: Key, cx: &mut VisualTestContext) -> String {
+pub(super) fn shown(canvas: &Entity<CanvasView>, key: Key, cx: &mut VisualTestContext) -> String {
     let state = canvas.read_with(cx, |v, _| v.widgets.state(key));
     cx.update(|_, cx| match state {
         Some(WidgetState::Input(s)) => s.read(cx).value().to_string(),
@@ -265,7 +265,7 @@ fn shown(canvas: &Entity<CanvasView>, key: Key, cx: &mut VisualTestContext) -> S
     })
 }
 
-fn undo_entries(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> usize {
+pub(super) fn undo_entries(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> usize {
     canvas.read_with(cx, |v, _| v.editor.history().undo.len())
 }
 
@@ -299,8 +299,15 @@ fn focus_and_zoom_edit_nothing(cx: &mut TestAppContext) {
     assert_untouched(&canvas, &loaded, cx);
 }
 
+/// Opens the field of a number without cells; what it holds then.
+pub(super) fn open_number(canvas: &Entity<CanvasView>, at: Key, cx: &mut VisualTestContext) -> String {
+    canvas.update_in(cx, |v, window, cx| v.edit_number(Spot::slider(at), window, cx));
+    frames(canvas, cx);
+    number_text(canvas, cx).expect("the field is open")
+}
+
 /// The text of the open number field.
-fn number_text(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> Option<String> {
+pub(super) fn number_text(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> Option<String> {
     canvas.read_with(cx, |v, cx| v.actions.numbers.text(cx))
 }
 
@@ -312,7 +319,9 @@ fn looking_at_numbers_edits_nothing(name: &str, set: WidgetSet, cx: &mut TestApp
     let (canvas, cx) = open(graph, manifest, set, cx);
     let loaded = doc(&canvas, cx);
     let spots = canvas.read_with(cx, |v, _| v.number_spots());
-    assert_eq!(spots.len(), 3 + 3, "three sliders and three number cells");
+    // The kit draws its own fields for all but sliders and cells.
+    let fields = if set == WidgetSet::Rem { 9 } else { 0 };
+    assert_eq!(spots.len(), 3 + 3 + fields, "three sliders, three number cells, and the numbers without a slider");
     for spot in spots {
         for way in ["enter", "escape", "tab", "shift-tab", "left enter", "ctrl-a enter", "ctrl-enter", "leave", "zoom", "far"] {
             look(&canvas, 1.0, cx);
@@ -489,7 +498,11 @@ fn a_focused_field_follows_the_document(cx: &mut TestAppContext) {
     for (i, next) in edits.into_iter().enumerate() {
         let node = format!("n{i}");
         let at = key(&canvas, &node, "v", cx);
-        put_cursor(&canvas, at, 0, cx);
+        if i < 2 {
+            put_cursor(&canvas, at, 0, cx);
+        } else {
+            open_number(&canvas, at, cx);
+        }
         let before = undo_entries(&canvas, cx);
         agent_sets(&canvas, &node, "v", next.clone(), cx);
         assert_eq!(constant(&doc(&canvas, cx), &Scope::Root, &node, "v"), next);
@@ -509,13 +522,13 @@ fn a_shown_run_seed_is_not_written(cx: &mut TestAppContext) {
     let (_dir, canvas, cx) = open_cases("seed", &cases, cx);
     let loaded = doc(&canvas, cx);
     let at = key(&canvas, "n0", "v", cx);
-    put_cursor(&canvas, at, 0, cx);
-    canvas.update(cx, |v, _| {
+    open_number(&canvas, at, cx);
+    canvas.update(cx, |v, cx| {
         v.shared.graph.borrow_mut().nodes[at.0 as usize].inputs[at.1 as usize].value = Value::Int(77);
-        v.pending_rebind = Some(Box::new(Some));
+        cx.notify();
     });
     frames(&canvas, cx);
-    assert_eq!(shown(&canvas, at, cx), "77");
+    assert_eq!(number_text(&canvas, cx).as_deref(), Some("77"));
     leave_field(&canvas, cx);
     assert_untouched(&canvas, &loaded, cx);
 }
@@ -527,23 +540,24 @@ fn typed_numbers_keep_their_digits(cx: &mut TestAppContext) {
     let (_dir, canvas, cx) = open_cases("digits", &cases, cx);
     let value = |node: &str, cx: &mut VisualTestContext| constant(&doc(&canvas, cx), &Scope::Root, node, "v");
     let at = key(&canvas, "n0", "v", cx);
-    assert_eq!(shown(&canvas, at, cx), "0.123456789");
-    put_cursor(&canvas, at, "0.123456789".len(), cx);
+    assert_eq!(open_number(&canvas, at, cx), "0.123456789");
+    cx.simulate_keystrokes("end");
     cx.simulate_input("1");
     frames(&canvas, cx);
     leave_field(&canvas, cx);
     assert_eq!(value("n0", cx), json!(0.1234567891));
 
     let at = key(&canvas, "n1", "v", cx);
-    put_cursor(&canvas, at, 0, cx);
-    cx.simulate_keystrokes("secondary-a");
+    open_number(&canvas, at, cx);
     cx.simulate_input("7");
+    cx.simulate_keystrokes("enter");
     frames(&canvas, cx);
     assert_eq!(value("n1", cx), json!(7.0));
-    cx.simulate_input("00");
+    open_number(&canvas, at, cx);
+    cx.simulate_input("700");
     frames(&canvas, cx);
     leave_field(&canvas, cx);
-    assert_eq!((value("n1", cx), shown(&canvas, at, cx)), (json!(10.0), "10.00".to_owned()));
+    assert_eq!((value("n1", cx), open_number(&canvas, at, cx)), (json!(10.0), "10.00".to_owned()));
 }
 
 /// A value the document refuses is reported once and stays out.

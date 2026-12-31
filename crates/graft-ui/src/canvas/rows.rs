@@ -33,6 +33,9 @@ pub struct Slots {
     /// The height of the rows a saved layout does not count on: "+" rows and parts past the minimum
     /// (`clearance` pushes the nodes under them down).
     pub extra: f32,
+    /// How much taller the texts make the rows than empty ones would be. A layout may have been saved with them
+    /// (`clearance`).
+    pub text: f32,
 }
 
 pub fn row() -> f32 {
@@ -153,6 +156,16 @@ pub fn input_height(row: &InputRow, node_width: f32) -> f32 {
     }
 }
 
+/// How much taller its text makes an input row.
+fn text_growth(row: &InputRow, node_width: f32) -> f32 {
+    match (row.widget.as_ref().filter(|_| captioned(row)), &row.value) {
+        (Some(kind), Value::Text(t)) if !t.is_empty() => {
+            (control_height(kind, &row.value, node_width) - control_height(kind, &Value::Text("".into()), node_width)).max(0.0)
+        }
+        _ => 0.0,
+    }
+}
+
 /// Space above and below the media slot's content.
 pub fn media_pad() -> f32 {
     tk::space(Space::Xs)
@@ -219,6 +232,8 @@ fn layout(node: &CanvasNode, media: Option<f32>) -> Slots {
         let height = input_height(&node.inputs[i], node.width);
         if node.inputs[i].grown {
             slots.extra += height;
+        } else {
+            slots.text += text_growth(&node.inputs[i], node.width);
         }
         slots.inputs[i] = Some(Span { top: *y, height });
         *y += height;
