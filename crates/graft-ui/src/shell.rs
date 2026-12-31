@@ -725,6 +725,7 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::frames::begin();
         self.leave_question_to_chat(cx);
         if std::mem::take(&mut self.publish_focus) {
             window.focus(&self.focus, cx);
@@ -1037,5 +1038,6 @@ impl Render for Shell {
             .children(self.fields_editor.clone())
             .children(self.publish_dialog(cx))
             .children(crate::popup::overlay(cx))
+            .children(crate::frames::end())
     }
 }

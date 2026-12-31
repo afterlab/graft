@@ -35,6 +35,7 @@ mod fields_editor;
 mod file_dialog;
 mod folders;
 mod frame;
+mod frames;
 #[allow(dead_code)]
 mod help;
 #[allow(dead_code)]

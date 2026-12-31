@@ -165,6 +165,8 @@ pub use workflows::{TabActivity, WorkflowInfo};
 pub use view::{CanvasOptions, CanvasView};
 #[cfg(feature = "dev")]
 pub use harness::Harness;
+#[cfg(feature = "dev")]
+pub use fixture::NODES as FIXTURE_NODES;
 
 use gpui_kit::*;
 use graft_tokens::{self as tk, ColorRole, Space};

@@ -212,7 +212,7 @@ fn open(options: &CanvasOptions, engine: Option<&Arc<graft_core::LocalEngine>>) 
         }
     }
     #[cfg(feature = "dev")]
-    let fixture = options.harness.fixture.then(|| super::fixture_doc::build());
+    let fixture = options.harness.fixture.map(super::fixture_doc::build);
     #[cfg(not(feature = "dev"))]
     let fixture = None;
     let doc = if let Some((manifest, doc)) = fixture {

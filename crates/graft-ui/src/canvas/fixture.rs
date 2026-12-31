@@ -1,4 +1,4 @@
-//! The synthetic canvas fixture: 1,200 nodes and 1,800 wires laid out in 40 columns, with reroutes,
+//! The synthetic canvas fixture: 1,200 nodes and 1,800 wires laid out in 40 columns (or any other number of nodes), with reroutes,
 //! frames and a widget-showcase node, generated deterministically. It drives the canvas evidence
 //! (screenshots per zoom, interaction at each zoom, frame-time readings while panning, gestures on
 //! a large graph); `fixture_doc` turns it into a graph document and a node manifest, so it is
@@ -12,9 +12,14 @@ use super::geometry;
 use super::model::{CanvasGraph, CanvasNode, Frame, InputRow, PortSpec, Reroute, Value, Wire, WidgetKind};
 
 pub const NODES: usize = 1200;
-pub const WIRES: usize = 1800;
-const COLUMNS: usize = 40;
-const ROWS: usize = NODES / COLUMNS;
+/// Three wires for every two nodes.
+fn wires_of(nodes: usize) -> usize {
+    nodes * 3 / 2
+}
+/// Rows of a fixture of `nodes` nodes: four columns for every three (30 rows in 40 columns at 1,200).
+fn rows_of(nodes: usize) -> usize {
+    ((nodes as f32 * 0.75).sqrt().round() as usize).max(1)
+}
 /// Where the showcase node sits (column, row): mid-graph, so every zoom shows neighbours.
 const SHOWCASE_AT: (usize, usize) = (20, 14);
 pub const SHOWCASE_ID: &str = "n_showcase";
@@ -214,13 +219,14 @@ fn bounds_check() -> Template {
     ])
 }
 
-/// Build the fixture. Columns stack their nodes top-down with the row gap; links run from earlier
-/// columns to later ones, every non-widget input first, then widget inputs, until 1,800 wires.
-pub fn build() -> CanvasGraph {
+/// Build a fixture of `count` nodes. Columns stack their nodes top-down with the row gap; links run from earlier
+/// columns to later ones, every non-widget input first, then widget inputs, until there are enough wires.
+pub fn build(count: usize) -> CanvasGraph {
+    let rows = rows_of(count);
     let mut rng = Rng(0x5eed_1ea4_e12c_a7a5);
     let width = tk::size(Size::NodeCardWidth);
-    let mut nodes = Vec::with_capacity(NODES);
-    let mut grid = vec![[0u32; ROWS]; COLUMNS];
+    let mut nodes = Vec::with_capacity(count);
+    let mut grid: Vec<Vec<u32>> = (0..count).step_by(rows).map(|first| vec![0; rows.min(count - first)]).collect();
     for (col, column) in grid.iter_mut().enumerate() {
         for (row, cell) in column.iter_mut().enumerate() {
             let (id, (title, outputs, inputs), width) = match (col, row) {
@@ -235,17 +241,17 @@ pub fn build() -> CanvasGraph {
         }
     }
     // The showcase and bounds-check nodes keep every widget: no wire feeds them.
-    let skip = [grid[SHOWCASE_AT.0][SHOWCASE_AT.1], grid[BOUNDS_AT.0][BOUNDS_AT.1]];
+    let skip: Vec<u32> = [SHOWCASE_AT, BOUNDS_AT].iter().filter_map(|(c, r)| grid.get(*c)?.get(*r).copied()).collect();
     let (wires, reroutes) = link(&nodes, &grid, &skip, &mut rng);
     let frames = frames(&nodes, &grid);
     CanvasGraph::new(nodes, wires, reroutes, frames)
 }
 
-fn link(nodes: &[CanvasNode], grid: &[[u32; ROWS]], skip: &[u32], rng: &mut Rng) -> (Vec<Wire>, Vec<Reroute>) {
+fn link(nodes: &[CanvasNode], grid: &[Vec<u32>], skip: &[u32], rng: &mut Rng) -> (Vec<Wire>, Vec<Reroute>) {
     // (priority, tiebreak, wire); priority 0 = an input without a widget.
     let mut candidates: Vec<(u8, u64, Wire)> = Vec::new();
-    for col in 1..COLUMNS {
-        for row in 0..ROWS {
+    for col in 1..grid.len() {
+        for row in 0..grid[col].len() {
             let to = grid[col][row];
             if skip.contains(&to) {
                 continue;
@@ -259,7 +265,7 @@ fn link(nodes: &[CanvasNode], grid: &[[u32; ROWS]], skip: &[u32], rng: &mut Rng)
         }
     }
     candidates.sort_by_key(|(p, t, _)| (*p, *t));
-    let mut wires: Vec<Wire> = candidates.into_iter().take(WIRES).map(|(_, _, w)| w).collect();
+    let mut wires: Vec<Wire> = candidates.into_iter().take(wires_of(nodes.len())).map(|(_, _, w)| w).collect();
     wires.sort_by_key(|w| (w.to.0, w.to.1));
     let mut reroutes = Vec::new();
     let pitch = pitch().0;
@@ -279,11 +285,11 @@ fn link(nodes: &[CanvasNode], grid: &[[u32; ROWS]], skip: &[u32], rng: &mut Rng)
 }
 
 /// An output of `role` in one of the three previous columns, near the same row.
-fn source(nodes: &[CanvasNode], grid: &[[u32; ROWS]], col: usize, row: usize, role: SocketRole, rng: &mut Rng) -> Option<(u32, u16)> {
+fn source(nodes: &[CanvasNode], grid: &[Vec<u32>], col: usize, row: usize, role: SocketRole, rng: &mut Rng) -> Option<(u32, u16)> {
     let mut found = Vec::new();
     for back in 1..=3.min(col) {
-        for r in row.saturating_sub(3)..(row + 4).min(ROWS) {
-            let ix = grid[col - back][r];
+        let column = &grid[col - back];
+        for &ix in &column[row.saturating_sub(3).min(column.len())..(row + 4).min(column.len())] {
             for (o, p) in nodes[ix as usize].outputs.iter().enumerate() {
                 if p.role == role {
                     found.push((ix, o as u16));
@@ -297,16 +303,16 @@ fn source(nodes: &[CanvasNode], grid: &[[u32; ROWS]], col: usize, row: usize, ro
     (!found.is_empty()).then(|| found[rng.below(found.len())])
 }
 
-fn frames(nodes: &[CanvasNode], grid: &[[u32; ROWS]]) -> Vec<Frame> {
+fn frames(nodes: &[CanvasNode], grid: &[Vec<u32>]) -> Vec<Frame> {
     let (bw, bh) = FRAME_BLOCK;
     let pad = tk::space(Space::L);
     let mut out = Vec::new();
-    for bx in 0..COLUMNS / bw {
-        for by in 0..ROWS / bh {
+    for bx in 0..grid.len() / bw {
+        for by in 0..grid[0].len() / bh {
             if (bx + by) % 2 == 1 {
                 continue;
             }
-            let members = (bx * bw..(bx + 1) * bw).flat_map(|c| (by * bh..(by + 1) * bh).map(move |r| grid[c][r]));
+            let members = (bx * bw..(bx + 1) * bw).flat_map(|c| grid[c].iter().skip(by * bh).take(bh).copied());
             let mut bounds: Option<Bounds<f32>> = None;
             for ix in members {
                 let b = geometry::node_bounds(&nodes[ix as usize]);

@@ -1,5 +1,5 @@
 //! The development examples' canvas harness (`--features dev`, never in the shipped app): the
-//! 1,200-node fixture, the frame-time overlay (Ctrl+Alt+F) with its automatic pan and once-a-second
+//! synthetic fixture, the frame-time overlay (Ctrl+Alt+F) with its automatic pan and once-a-second
 //! log, the edit history list (Ctrl+H), and the probes that evidence scripts read from stdout.
 
 use gpui_kit::*;
@@ -20,8 +20,8 @@ use crate::actions;
 /// What the dev launcher's flags switch on.
 #[derive(Clone, Debug, Default)]
 pub struct Harness {
-    /// Open the synthetic 1,200-node fixture.
-    pub fixture: bool,
+    /// Open the synthetic fixture with this many nodes.
+    pub fixture: Option<usize>,
     /// Show the frame-time overlay from the start (also Ctrl+Alt+F).
     pub overlay: bool,
     /// Show the history list from the start (also Ctrl+H).
