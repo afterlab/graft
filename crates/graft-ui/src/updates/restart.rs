@@ -41,7 +41,12 @@ pub(super) fn start_after(after: u32, program: &Path) -> std::io::Result<Child> 
     // reports a failed start on stays until then.
     unsafe {
         shell.pre_exec(|| {
-            if libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, libc::CLOSE_RANGE_CLOEXEC) != 0
+            if libc::syscall(
+                libc::SYS_close_range,
+                3u32,
+                u32::MAX,
+                libc::CLOSE_RANGE_CLOEXEC,
+            ) != 0
             {
                 for fd in 3..4096 {
                     libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);

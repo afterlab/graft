@@ -304,7 +304,9 @@ pub fn apply_on_exit() {
         match restart::updater().map(|pid| restart::start_after(pid, &image)) {
             Some(Ok(_)) => {}
             Some(Err(e)) => tracing::error!(target: "graft", "could not start Graft again: {e}"),
-            None => tracing::error!(target: "graft", "the updater ended at once: start Graft again"),
+            None => {
+                tracing::error!(target: "graft", "the updater ended at once: start Graft again")
+            }
         }
     }
 }
