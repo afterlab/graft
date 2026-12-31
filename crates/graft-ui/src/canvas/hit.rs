@@ -38,6 +38,8 @@ pub struct Hover {
     pub wire: Option<u32>,
     /// The node whose hover card the pointer rests on (over its title or body, not a control).
     pub card: Option<u32>,
+    /// The node whose info icon is under the pointer.
+    pub info: Option<u32>,
     /// The wire under the pointer, or feeding the input socket under it: its hover card names the source.
     pub link: Option<u32>,
     /// A resize handle under the pointer: the node and handle (`u32::MAX` for a frame corner).
@@ -238,6 +240,8 @@ impl CanvasView {
             Hit::Node(ix) => Some(ix),
             _ => None,
         };
+        let on_card = if let Hit::Widget((ix, _)) = hit { Some(ix) } else { None };
+        let info = on_card.filter(|ix| geometry::info_rect(&graph.nodes[*ix as usize]).is_some_and(|r| r.contains(&p)));
         let resize = match hit {
             Hit::NodeSize(ix, handle) => Some((ix, handle)),
             Hit::FrameCorner(_) => Some((u32::MAX, Handle::Corner)),
@@ -259,6 +263,7 @@ impl CanvasView {
             socket,
             wire,
             card,
+            info,
             link,
             resize,
         }

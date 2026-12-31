@@ -28,7 +28,7 @@ use crate::panels::PanelKind;
 use crate::queue::{self as jobs_queue, Batch, History, Past, PastBatch, Summary, span};
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 use crate::viewer::OutputsPanel;
-use crate::widgets::{message, progress_bar, text_button};
+use crate::widgets::{ButtonKind, button, message, progress_bar, text_button};
 use crate::{popup, rows};
 
 /// Thumbnails kept before the next one clears the store.
@@ -64,6 +64,9 @@ pub struct QueuePanel {
     /// The panel's width, from the last paint.
     width: Rc<Cell<Pixels>>,
     pub(super) details_width: Rc<Cell<Pixels>>,
+    pub(super) details_scroll: super::details::DetailsScroll,
+    /// The state of the jobs the last draw was asked for.
+    seen: u64,
     /// Small pictures of result files; none while one is read and for a file without one.
     thumbs: HashMap<PathBuf, Option<Arc<RenderImage>>>,
     /// Previews of the listed jobs that made room for newer ones.
@@ -81,7 +84,13 @@ impl QueuePanel {
         outputs: Entity<OutputsPanel>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let watch = cx.observe(&bridge, |_, _, cx| cx.notify());
+        // A preview, a sound or a line of the log changes nothing here.
+        let watch = cx.observe(&bridge, |this, bridge, cx| {
+            let now = bridge.read(cx).runs_changed();
+            if std::mem::replace(&mut this.seen, now) != now {
+                cx.notify();
+            }
+        });
         let events = cx.subscribe(&bridge, |this, bridge, event: &BridgeEvent, cx| {
             this.keep_finished(&bridge, event, cx)
         });
@@ -115,6 +124,8 @@ impl QueuePanel {
             split: cx.new(|_| ResizableState::default()),
             width: Rc::new(Cell::new(Pixels::ZERO)),
             details_width: Rc::new(Cell::new(px_size(Size::QueueWide))),
+            details_scroll: Default::default(),
+            seen: 0,
             thumbs: HashMap::new(),
             gone: HashSet::new(),
             _watch: watch,
@@ -991,7 +1002,28 @@ fn paused_note(why: &str) -> Div {
         .border_color(theme::color(ColorRole::Border))
         .bg(theme::color(ColorRole::SurfaceSunken))
         .child(icon(Icon::Warning, Size::Icon, ColorRole::Foreground))
-        .child(div().flex_1().min_w_0().child(why.to_owned()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px_space(Space::S))
+                .child(why.to_owned())
+                .child(
+                    button(
+                        "paused-storage",
+                        "Storage settings…",
+                        ButtonKind::Secondary,
+                        true,
+                    )
+                    .on_click(|_, window, cx| {
+                        let page = crate::prefs::Page::Storage;
+                        window.dispatch_action(Box::new(actions::ShowPreferences { page }), cx)
+                    }),
+                ),
+        )
 }
 
 /// "300 runs: 100 done, 67 failed, 133 cancelled, in 1 h 12 min".

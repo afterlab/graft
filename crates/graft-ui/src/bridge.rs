@@ -7,7 +7,7 @@
 
 use async_channel::Receiver;
 use gpui_kit::*;
-use graft_core::{EngineEvent, LocalEngine};
+use graft_core::{EngineEvent, LocalEngine, Preparation, PrepareState};
 use graft_engine::{JobId, MemoryState, QueuePause, RunEvent, StorageState};
 use graft_types::log_file::LogFile;
 use std::{
@@ -84,6 +84,8 @@ pub struct EngineBridge {
     /// The readable name of each log source tag seen (worker environments and node paths resolved once).
     source_names: std::collections::HashMap<String, String>,
     events_seen: u64,
+    /// Counts the changes of the jobs and of what the queue waits for: a view of them draws again when it is another.
+    runs_changed: u64,
     /// The jobs the engine reported, with their nodes and timings (Queue panel, status bar).
     board: RunBoard,
     /// What was cancelled this session and did not come back, the last press at the end.
@@ -92,9 +94,10 @@ pub struct EngineBridge {
     memory: Option<MemoryState>,
     /// What Graft holds on the disk, after the last change.
     storage: Option<StorageState>,
+    /// Counts the changes of `memory`.
+    memory_changed: u64,
     connected: bool,
-    /// Declared model downloads asked for from this app, with their progress.
-    downloads: crate::models::DownloadBoard,
+    downloads: Vec<Preparation>,
     /// Lines for the log file while a batch of events is taken in: they are written in one go.
     unwritten: Option<String>,
     _task: Task<()>,
@@ -111,6 +114,23 @@ const PACE: std::time::Duration = if cfg!(test) {
 const MEMORY_POLL: std::time::Duration = graft_tokens::timing::MEMORY_POLL;
 
 impl EventEmitter<BridgeEvent> for EngineBridge {}
+
+/// Whether an event changes what is said of the jobs. Pictures and sound of a running node do not, and neither does a
+/// line of the log.
+fn changes_runs(event: &EngineEvent) -> bool {
+    match event {
+        EngineEvent::Run { run } => !matches!(
+            run,
+            RunEvent::NodePreview { .. }
+                | RunEvent::NodeImage { .. }
+                | RunEvent::NodeAudio { .. }
+                | RunEvent::NodeText { .. }
+                | RunEvent::Log { .. }
+        ),
+        EngineEvent::Storage { .. } => true,
+        _ => false,
+    }
+}
 
 impl EngineBridge {
     /// Attach to `events` (an engine's `subscribe()` stream, or a dev feed). `engine` is only held
@@ -166,18 +186,22 @@ impl EngineBridge {
             }
             None => Task::ready(()),
         };
+        let downloads = engine.as_ref().map(|e| e.preparations());
+        let downloads = downloads.unwrap_or_default();
         let mut bridge = Self {
             engine,
             log: VecDeque::new(),
             lines: 0,
             source_names: Default::default(),
             events_seen: 0,
+            runs_changed: 0,
             board: RunBoard::default(),
             cancelled: Vec::new(),
             memory: None,
             storage: None,
+            memory_changed: 0,
             connected,
-            downloads: Default::default(),
+            downloads,
             unwritten: None,
             _task: task,
             _memory_poll: memory_poll,
@@ -224,104 +248,45 @@ impl EngineBridge {
         &self.board
     }
 
-    pub fn downloads(&self) -> &crate::models::DownloadBoard {
+    /// Every download, oldest first: a workflow's files, a single model, the Assistant's, an agent's; also the finished ones
+    /// until the list is cleared.
+    pub fn downloads(&self) -> &[Preparation] {
         &self.downloads
     }
 
-    /// Downloads a model a plugin declares: the engine asks for consent (the approval dialog shows the
-    /// size, source and licence), then progress arrives as events, for the Models panel.
-    pub fn download_model(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
-        self.download(plugin, model, false, cx);
-    }
-
-    /// The Models panel's Download button (its row showed the size, source and licence) and the
-    /// Retry of a download: the click is the consent, so no second dialog asks again.
-    pub fn download_model_clicked(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
-        self.download(plugin, model, true, cx);
-    }
-
-    fn download(&mut self, plugin: &str, model: &str, asked: bool, cx: &mut Context<Self>) {
-        let Some(engine) = self.engine.clone() else {
-            self.push_log(
-                Severity::Warn,
-                "models",
-                "no engine is attached: nothing can be downloaded",
-            );
+    /// The list as the engine has it now: its events say when.
+    pub(crate) fn refresh_downloads(&mut self, cx: &mut Context<Self>) {
+        if let Some(engine) = &self.engine {
+            self.downloads = engine.preparations();
             cx.notify();
-            return;
-        };
-        if self.downloads.is_running(plugin, model) {
-            return;
-        }
-        let title = engine
-            .declared_models()
-            .into_iter()
-            .find(|d| d.plugin == plugin && d.model.id == model)
-            .map_or_else(|| model.to_owned(), |d| d.model.title);
-        self.downloads.requested(plugin, model, &title);
-        self.push_log(
-            Severity::Info,
-            "models",
-            format!("download of {plugin}/{model} asked for"),
-        );
-        let req = graft_core::ModelDownloadRequest {
-            plugin: plugin.into(),
-            model: Some(model.into()),
-            origin: graft_core::graph::Origin::Ui,
-            approvals: Vec::new(),
-            asked,
-        };
-        let (plugin, model) = (plugin.to_owned(), model.to_owned());
-        crate::rt::call(
-            cx,
-            async move { graft_core::EngineApi::download_models(&*engine, req).await },
-            move |bridge: &mut Self, answer, cx| {
-                let result = match answer {
-                    Ok(report) => match report.outcomes.iter().find_map(|o| o.error.clone()) {
-                        Some(e) => Err(e.message),
-                        None => Ok(report.outcomes.iter().any(|o| o.path.is_some())),
-                    },
-                    Err(e) => Err(e.to_string()),
-                };
-                match &result {
-                    Ok(_) => bridge.push_log(
-                        Severity::Info,
-                        "models",
-                        format!("{plugin}/{model} is installed"),
-                    ),
-                    Err(e) => bridge.push_log(
-                        Severity::Warn,
-                        "models",
-                        format!("{plugin}/{model} was not downloaded: {e}"),
-                    ),
-                }
-                bridge.downloads.outcome(&plugin, &model, result);
-                cx.notify();
-            },
-        );
-        cx.notify();
-    }
-
-    pub fn cancel_download(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
-        if let Some(engine) = self.engine.clone() {
-            let (p, m) = (plugin.to_owned(), model.to_owned());
-            crate::rt::call(
-                cx,
-                async move { graft_core::EngineApi::cancel_model_download(&*engine, p, m).await },
-                |_: &mut Self, _, _| {},
-            );
         }
     }
 
-    pub fn dismiss_download(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
-        self.downloads.dismiss(plugin, model);
-        cx.notify();
+    /// Says in the Log what came of a download, when it is over.
+    fn download_told(&mut self, p: &Preparation) {
+        let before = self.downloads.iter().find(|d| d.id == p.id);
+        if before.is_none_or(|d| d.state == p.state) || !p.had_work() {
+            return;
+        }
+        let problem = p.files.iter().find_map(|f| f.problem.as_ref());
+        match p.state {
+            PrepareState::Done => {
+                let text = format!("{}: every file is here", p.title);
+                self.push_log(Severity::Info, "models", text)
+            }
+            PrepareState::Failed => {
+                let why = problem.map_or("it stopped", |p| p.message.as_str());
+                let text = format!("{} was not downloaded: {why}", p.title);
+                self.push_log(Severity::Warn, "models", text)
+            }
+            _ => {}
+        }
     }
 
     /// Name the jobs a Run started after the graph they run.
     pub fn name_jobs(&mut self, jobs: &[graft_engine::JobId], title: &str, cx: &mut Context<Self>) {
         self.board.set_title(jobs, title);
-        cx.notify();
+        self.note_runs(cx);
     }
 
     /// The jobs of one batch, in run order from `tag.index`.
@@ -332,7 +297,7 @@ impl EngineBridge {
         cx: &mut Context<Self>,
     ) {
         self.board.set_batch(jobs, tag);
-        cx.notify();
+        self.note_runs(cx);
     }
 
     /// Remembers runs that are being cancelled, each with its workflow tab.
@@ -344,7 +309,7 @@ impl EngineBridge {
         });
         let runs = runs.collect();
         self.cancelled.push(Cancelled { runs });
-        cx.notify();
+        self.note_runs(cx);
     }
 
     /// A run ended by itself before the engine could stop it: it was not cancelled, so it does not come back.
@@ -363,7 +328,7 @@ impl EngineBridge {
     /// The engine was told to stop these jobs; each ends when its node lets go.
     pub fn stopping(&mut self, jobs: &[JobId], cx: &mut Context<Self>) {
         self.board.stopping(jobs);
-        cx.notify();
+        self.note_runs(cx);
     }
 
     /// Queues again what the last press cancelled, each run in its place of its batch.
@@ -387,7 +352,7 @@ impl EngineBridge {
             let tab = run.and_then(|r| r.tab);
             back.push(CameBack { old, new, tab });
         }
-        cx.notify();
+        self.note_runs(cx);
         back
     }
 
@@ -401,6 +366,11 @@ impl EngineBridge {
         self.memory.as_ref()
     }
 
+    /// What Graft holds on the disk, as the engine said last.
+    pub(crate) fn storage(&self) -> Option<&StorageState> {
+        self.storage.as_ref()
+    }
+
     /// Why the queue starts no job.
     pub(crate) fn queue_pause(&self) -> Option<&QueuePause> {
         self.storage.as_ref()?.paused.as_ref()
@@ -409,12 +379,26 @@ impl EngineBridge {
     pub(crate) fn set_memory(&mut self, state: MemoryState, cx: &mut Context<Self>) {
         if self.memory.as_ref() != Some(&state) {
             self.memory = Some(state);
+            self.memory_changed += 1;
             cx.notify();
         }
     }
 
     pub fn is_connected(&self) -> bool {
         self.connected
+    }
+
+    pub fn memory_changed(&self) -> u64 {
+        self.memory_changed
+    }
+
+    pub fn runs_changed(&self) -> u64 {
+        self.runs_changed
+    }
+
+    fn note_runs(&mut self, cx: &mut Context<Self>) {
+        self.runs_changed += 1;
+        cx.notify();
     }
 
     pub fn events_seen(&self) -> u64 {
@@ -530,6 +514,7 @@ impl EngineBridge {
         cx: &mut Context<Self>,
     ) {
         self.events_seen += 1;
+        self.runs_changed += u64::from(changes_runs(&event));
         match &event {
             EngineEvent::Run { run } => {
                 self.ingest_run(run);
@@ -589,11 +574,22 @@ impl EngineBridge {
                 if let Some(m) = &progress.message {
                     self.push_log(Severity::Info, "models", format!("{}: {m}", progress.title));
                 }
-                self.downloads.apply(progress);
             }
-            // The card of the assistant's chat draws it.
-            EngineEvent::Preparation { .. } => {}
-            EngineEvent::Memory { state } => self.memory = Some(state.clone()),
+            EngineEvent::Preparation { preparation } => {
+                self.download_told(preparation);
+                match &self.engine {
+                    // What it has now: a press may be ahead of the events that are on their way.
+                    Some(engine) => self.downloads = engine.preparations(),
+                    None => {
+                        self.downloads.retain(|p| p.id != preparation.id);
+                        self.downloads.push((**preparation).clone());
+                    }
+                }
+            }
+            EngineEvent::Memory { state } => {
+                self.memory = Some(state.clone());
+                self.memory_changed += 1;
+            }
             // The runtime logs a pause itself.
             EngineEvent::Storage { state, .. } => self.storage = Some(state.clone()),
             EngineEvent::SelectionChanged { .. } => {}
@@ -616,7 +612,7 @@ impl EngineBridge {
                     && !snap.graph_title.is_empty()
                 {
                     bridge.board.name_untitled(&id, &snap.graph_title);
-                    cx.notify();
+                    bridge.note_runs(cx);
                 }
             },
         );

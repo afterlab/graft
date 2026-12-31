@@ -1,12 +1,14 @@
 //! Keep clear: a node whose media slot grew (a preview after a run, a loader's file), or whose list of
-//! parts did, pushes the nodes under it down, so grown cards never land on the cards below them. Saved positions stay as they
+//! parts or whose prompt did, pushes the nodes under it down, so grown cards never land on the cards below them. Saved positions stay as they
 //! are: the push is a display offset (`CanvasNode::shift`) recomputed from the saved layout whenever
 //! a slot height changes, and a move or nudge of a pushed node commits where it was shown.
 //!
 //! The rule, per node in saved top-to-bottom order: every node above it that overlaps it
 //! horizontally and was clear of it in the saved layout (its rows ended above this node's top) keeps
 //! the saved gap between them, up to `NodeRowGap`, under its grown and pushed bottom. Nodes that
-//! overlapped in the saved layout stay as they were. A frame that held a grown or pushed node grows the
+//! overlapped in the saved layout stay as they were. How tall a text was when the layout was saved is not known: a
+//! node that is clear of the text as it is now was placed for it and stays where it is, one the text would cover was
+//! placed for less of it and moves. A frame that held a grown or pushed node grows the
 //! same way, so the node stays inside it, by whole grid cells (its bottom stays on the grid).
 
 use graft_graph::{EditOp, Scope};
@@ -24,6 +26,16 @@ struct Saved {
     right: f32,
     top: f32,
     rows_bottom: f32,
+    /// The height the texts add, over an empty node.
+    text: f32,
+}
+
+impl Saved {
+    /// The node's bottom as the layout had it above `limit`, the top of what lies below: with its texts, or without
+    /// them where they would reach past it.
+    fn bottom_above(&self, limit: f32) -> f32 {
+        if self.rows_bottom <= limit { self.rows_bottom } else { self.rows_bottom - self.text }
+    }
 }
 
 fn saved(node: &CanvasNode) -> Saved {
@@ -33,7 +45,8 @@ fn saved(node: &CanvasNode) -> Saved {
         Some(h) => top + h.min(geometry::node_height(node)),
         None => top + geometry::node_height(node) - node.slots.media.map_or(0.0, |s| s.height) - node.slots.extra,
     };
-    Saved { left: node.pos.x, right: node.pos.x + node.width, top, rows_bottom: bottom }
+    let text = if node.height.is_some() || node.collapsed { 0.0 } else { node.slots.text };
+    Saved { left: node.pos.x, right: node.pos.x + node.width, top, rows_bottom: bottom, text }
 }
 
 /// For a transaction that moves `nodes`: the extra moves that land each pushed one where it was
@@ -58,7 +71,7 @@ struct SavedFrame {
 
 impl SavedFrame {
     fn holds(&self, b: &Saved) -> bool {
-        b.left >= self.left && b.right <= self.right && b.top >= self.top && b.rows_bottom <= self.bottom
+        b.left >= self.left && b.right <= self.right && b.top >= self.top && b.bottom_above(self.bottom) <= self.bottom
     }
 
     /// The bottom the frame needs: its saved margin under each grown or pushed node it held, up to
@@ -67,7 +80,7 @@ impl SavedFrame {
         pushers
             .iter()
             .filter(|(j, _)| self.holds(&base[*j]))
-            .map(|(j, shown)| shown + (self.bottom - base[*j].rows_bottom).min(gap))
+            .map(|(j, shown)| shown + (self.bottom - base[*j].bottom_above(self.bottom)).min(gap))
             .fold(self.bottom, f32::max)
     }
 }
@@ -95,7 +108,7 @@ pub fn keep_clear(graph: &mut CanvasGraph) -> bool {
         let mut s = 0.0f32;
         for &(j, bottom) in &pushers {
             let above = base[j];
-            let d = b.top - above.rows_bottom;
+            let d = b.top - above.bottom_above(b.top);
             if above.right <= b.left || b.right <= above.left || d < 0.0 {
                 continue;
             }
@@ -109,7 +122,7 @@ pub fn keep_clear(graph: &mut CanvasGraph) -> bool {
         }
         shift[i] = s;
         let bottom = b.top + s + geometry::node_height(&graph.nodes[i]);
-        if bottom > b.rows_bottom + 0.5 {
+        if bottom > b.rows_bottom - b.text + 0.5 {
             pushers.push((i, bottom));
         }
     }

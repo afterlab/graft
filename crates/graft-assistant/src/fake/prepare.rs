@@ -202,6 +202,10 @@ pub fn progress() -> Vec<Preparation> {
     let card = |state, files: Vec<PrepareFile>, python: PrepareFile| {
         let all = || files.iter().chain([&python]);
         Preparation {
+            card: None,
+            ended_ms: None,
+            stopping: false,
+            removed_bytes: 0,
             id: "p-example".into(),
             graph: GRAPH.into(),
             doc: None,

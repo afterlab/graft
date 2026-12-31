@@ -5,7 +5,7 @@ use super::model::Side::{Input, Output};
 use super::project::{INPUTS_ID, OUTPUTS_ID};
 use super::sockets::SubSocket;
 use super::stage::Stage;
-use gpui_kit::TestAppContext;
+use gpui_kit::{KeyUpEvent, Keystroke, TestAppContext};
 use graft_graph::{GraphDoc, Scope};
 use graft_types::{NodeId, PortName, SubgraphId};
 use serde_json::{Value, json};
@@ -178,7 +178,10 @@ fn removing_a_socket_in_use_asks_first(cx: &mut TestAppContext) {
 
     stage.hover(line);
     stage.click(cross);
+    stage.settle();
+    // The keyboard is on Remove; a button is pressed when the key comes up.
     stage.cx.simulate_keystrokes("enter");
+    stage.cx.simulate_event(KeyUpEvent { keystroke: Keystroke::parse("enter").unwrap() });
     stage.settle();
     assert_eq!(names(&stage, "inputs"), Vec::<String>::new());
     let root = stage.doc();

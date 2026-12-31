@@ -34,6 +34,7 @@ pub(crate) struct Switcher {
     /// It was opened with a modifier key down: letting go of it chooses.
     held: bool,
     focus: FocusHandle,
+    scroll: ScrollHandle,
 }
 
 /// Ctrl, Alt or the platform key: what a switcher's shortcut is held with. Shift only turns its direction.
@@ -373,6 +374,7 @@ impl Shell {
                 at: 0,
                 held: holds(&window.modifiers()),
                 focus,
+                scroll: ScrollHandle::new(),
             });
         }
         self.step_switcher(forward, cx);
@@ -382,6 +384,7 @@ impl Shell {
         if let Some(s) = &mut self.switcher {
             let n = s.tabs.len();
             s.at = (s.at + if forward { 1 } else { n - 1 }) % n;
+            s.scroll.scroll_to_item(s.at);
             cx.notify();
         }
     }
@@ -424,6 +427,7 @@ impl Shell {
             let folder = t.path.as_deref().and_then(|p| p.parent()?.file_name());
             let folder = folder.map(|f| f.to_string_lossy().into_owned());
             rows::row(("switcher", i), i == s.at)
+                .debug_selector(|| format!("switcher-{i}"))
                 .aria_label(t.title.clone())
                 .aria_selected(i == s.at)
                 .child(marks)
@@ -452,6 +456,7 @@ impl Shell {
             .max_w_full()
             .max_h_full()
             .overflow_y_scroll()
+            .track_scroll(&s.scroll)
             .py(theme::px_space(tk::Space::Xs))
             .rounded(theme::px_radius(tk::Radius::Medium))
             .border_1()
@@ -479,7 +484,16 @@ impl Shell {
                 .flex_col()
                 .items_center()
                 .py(theme::scaled(tk::dock::SWITCHER_TOP))
-                .child(card)
+                .child(
+                    div()
+                        .relative()
+                        .max_w_full()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .child(card)
+                        .child(crate::pick_list::scrollbar(&s.scroll)),
+                )
                 .into_any_element(),
         )
     }

@@ -392,7 +392,6 @@ fn plain_row(hub: &Entity<Hub>, state: &Hub, item: &Item, ix: usize, selected: b
                 .min_w_0()
                 .child(
                     div()
-                        .truncate()
                         .text_color(theme::color(ink))
                         .child(item.title.clone()),
                 )
@@ -452,6 +451,7 @@ fn row(
                 .child(button("pick-pause", Icon::Pause, "Pause").on_click(act(Hub::pause)))
                 .child(button("pick-cancel", Icon::Close, "Cancel").on_click(act(Hub::cancel)));
         }
+        (Dl::Stopping, _) => {}
         (Dl::Waiting, _) => {
             actions = actions
                 .child(button("pick-cancel", Icon::Close, "Cancel").on_click(act(Hub::cancel)));
@@ -514,6 +514,7 @@ fn row(
             Some((words::progress(*done, *total, *rate), tk::ColorRole::Muted))
         }
         Dl::Starting => Some(("Starting".to_owned(), tk::ColorRole::Muted)),
+        Dl::Stopping => Some(("Stopping".to_owned(), tk::ColorRole::Muted)),
         Dl::Waiting => Some((
             "Waits for the download before it".to_owned(),
             tk::ColorRole::Muted,
@@ -573,7 +574,7 @@ fn row(
                 .flex()
                 .items_center()
                 .gap(theme::px_space(tk::Space::Xs))
-                .child(div().min_w_0().truncate().child(title.clone()))
+                .child(div().min_w_0().child(title.clone()))
                 .children(
                     item.recommended
                         .then(|| chip("Recommended", tk::ColorRole::Accent)),
@@ -619,7 +620,8 @@ fn row(
         body = body.child(removal(hub, state, item, ix, cx));
     }
     let runs = item.runs();
-    let clickable = runs && !asking && matches!(dl, Dl::Idle);
+    // One that is not here is downloaded with its button, never by a press beside it.
+    let clickable = runs && !asking && !away && matches!(dl, Dl::Idle);
     let mut spoken = vec![item.title.clone()];
     spoken.extend(fit);
     if item.current {

@@ -151,9 +151,12 @@ impl CanvasView {
         let start = point(want.x.clamp(x0, x1), want.y.clamp(y0, y1));
         let (spot, in_view) = {
             let graph = self.shared.graph.borrow();
+            // Thousands of places are tried for a rectangle as large as the workflow (Duplicate of all of it): each
+            // node once, not every cell of the index under it.
+            let taken: Vec<Bounds<f32>> = graph.nodes.iter().map(geometry::node_bounds).collect();
             let free = |p: Point<f32>, clear: bool| {
                 let r = Bounds::new(point(p.x - gap, p.y - gap), gpui_kit::size(size.width + 2.0 * gap, size.height + 2.0 * gap));
-                !(clear && r.intersects(&overlay)) && !self.shared.nodes.query(r).into_iter().any(|i| geometry::node_bounds(&graph.nodes[i as usize]).intersects(&r))
+                !(clear && r.intersects(&overlay)) && !taken.iter().any(|b| b.intersects(&r))
             };
             let step = 2.0 * gap;
             let nearest = |from: Point<f32>, in_view: bool| {

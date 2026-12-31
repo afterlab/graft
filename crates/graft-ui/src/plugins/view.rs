@@ -1,20 +1,16 @@
-//! Drawing the Plugins window: the "Add from git" section, the version list, the confirmation box
-//! and the installed plugins.
+//! Drawing the Plugins window: the "Add from git" section, the version list and the installed plugins, and over it the
+//! questions before a plugin is installed or old versions go.
 
 use gpui_kit::component::input::Input;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
 
 use super::sections::{short, small};
 use super::window::{PluginsEvent, PluginsWindow};
-use crate::actions::ctx;
-use crate::chrome::icon_button;
-use crate::icons::Icon;
-use crate::theme::{self, StyledExt};
-use crate::widgets::{section_title, text_button};
-
-/// The window is wider than the settings dialog: sources and commits are long.
-const WIDTH_SCALE: f32 = 1.6;
+use crate::dialog::{Dialog, Width};
+use crate::theme;
+use crate::widgets::{ButtonKind, button, section_title};
 
 impl PluginsWindow {
     fn add_section(&mut self, cx: &mut Context<Self>) -> Div {
@@ -36,12 +32,26 @@ impl PluginsWindow {
                     .gap(theme::px_space(tk::Space::S))
                     .child(div().flex_1().min_w_0().child(Input::new(&self.url)))
                     .child(
-                        text_button("plugins-install-newest", "Install", true, idle)
-                            .on_click(cx.listener(|this, _, _, cx| this.install_newest(cx))),
+                        button(
+                            "plugins-install-newest",
+                            "Install…",
+                            ButtonKind::Primary,
+                            idle,
+                        )
+                        .when(idle, |b| {
+                            b.on_click(cx.listener(|this, _, _, cx| this.install_newest(cx)))
+                        }),
                     )
                     .child(
-                        text_button("plugins-list-versions", "Other version…", false, idle)
-                            .on_click(cx.listener(|this, _, _, cx| this.list_versions(cx))),
+                        button(
+                            "plugins-list-versions",
+                            "Other version…",
+                            ButtonKind::Secondary,
+                            idle,
+                        )
+                        .when(idle, |b| {
+                            b.on_click(cx.listener(|this, _, _, cx| this.list_versions(cx)))
+                        }),
                     ),
             )
     }
@@ -80,10 +90,15 @@ impl PluginsWindow {
                 format!("{name}  {kind} {commit}")
             };
             rows = rows.child(
-                text_button(("plugins-version", i), label, false, !self.busy)
-                    .border_1()
-                    .border_color(theme::color(tk::ColorRole::Border))
-                    .on_click(cx.listener(move |this, _, _, cx| this.choose(pick.clone(), cx))),
+                button(
+                    ("plugins-version", i),
+                    label,
+                    ButtonKind::Secondary,
+                    !self.busy,
+                )
+                .when(!self.busy, |b| {
+                    b.on_click(cx.listener(move |this, _, _, cx| this.choose(pick.clone(), cx)))
+                }),
             );
         }
         Some(
@@ -98,76 +113,49 @@ impl PluginsWindow {
 }
 
 impl Render for PluginsWindow {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let status = self.status.clone().map(|(text, ink)| small(text, ink));
-        let header = div()
-            .flex()
-            .items_center()
-            .child(
-                div()
-                    .flex_1()
-                    .type_role(tk::TypeRole::Title)
-                    .child("Plugins"),
-            )
-            .child(
-                text_button("plugins-reload", "Reload Plugins", false, !self.busy)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PluginsEvent::Reload))),
-            )
-            .child(
-                icon_button("plugins-close", Icon::Close, false, true)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PluginsEvent::Closed))),
-            );
         let add = self.add_section(cx);
         let versions = self.versions_section(cx);
-        let confirm = self.confirm_section(cx);
-        let gc = self.gc_section(cx);
         let installed = self.installed_section(cx);
-        let body = div()
-            .id("plugins-body")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::L))
-            .child(add)
-            .children(versions)
-            .children(confirm)
-            .children(gc)
-            .children(status)
-            .child(installed);
-        let panel = div()
-            .id("plugins-window")
-            .role(Role::Dialog)
-            .aria_label("Plugins")
-            .key_context(ctx::SHELL)
-            .track_focus(&self.focus)
-            .w(theme::scaled(tk::dock::DIALOG_WIDTH * WIDTH_SCALE))
-            .max_w_full()
-            .h(relative(0.86))
-            .occlude()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::M))
-            .p(theme::px_space(tk::Space::L))
-            .rounded(theme::px_radius(tk::Radius::Large))
-            .bg(theme::color(tk::ColorRole::SurfaceRaised))
-            .border_1()
-            .border_color(theme::color(tk::ColorRole::Border))
-            .elevation(tk::Elevation::Dialog)
-            .text_color(theme::color(tk::ColorRole::Foreground))
-            .child(header)
-            .child(body);
+        let reload = button(
+            "plugins-reload",
+            "Reload Plugins",
+            ButtonKind::Secondary,
+            !self.busy,
+        )
+        .when(!self.busy, |b| {
+            b.on_click(cx.listener(|_, _, _, cx| cx.emit(PluginsEvent::Reload)))
+        });
+        let held = self.held.open(true, window, cx);
+        let window_dialog = held.map(|held| {
+            Dialog::new("plugins-window", "Plugins", &held)
+                .width(Width::Large)
+                .first(self.url.read(cx).focus_handle(cx))
+                .child(add)
+                .children(versions)
+                .children(status)
+                .child(installed)
+                .aside(div().flex().child(reload))
+                .cancel(
+                    "Close",
+                    cx.listener(|_, _: &(), _, cx| cx.emit(PluginsEvent::Closed)),
+                )
+        });
+        // What asks for a yes lies over it.
+        let install = self
+            .install_held
+            .open(self.pending.is_some(), window, cx)
+            .and_then(|held| self.install_dialog(&held, cx));
+        let unused = self
+            .gc_held
+            .open(self.gc.is_some(), window, cx)
+            .and_then(|held| self.unused_dialog(&held, cx));
         div()
             .absolute()
             .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme::hsla(
-                tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY),
-            ))
-            .occlude()
-            .child(panel)
+            .children(window_dialog)
+            .children(install)
+            .children(unused)
     }
 }

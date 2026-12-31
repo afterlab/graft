@@ -64,13 +64,12 @@ impl Kept {
         f(options, path)
     }
 
-    fn update(&self, change: impl FnOnce(&mut RunOptions)) {
+    fn update(&self, change: impl FnOnce(&mut RunOptions)) -> std::io::Result<()> {
         self.with(|options, path| {
             change(options);
-            if let Err(e) = store(path, options) {
-                tracing::warn!("could not save the run options: {e}");
-            }
-        });
+            store(path, options)
+                .inspect_err(|e| tracing::warn!("could not save the run options: {e}"))
+        })
     }
 }
 
@@ -78,9 +77,9 @@ pub(crate) fn get() -> RunOptions {
     KEPT.with(|options, _| options.clone())
 }
 
-/// Change the options and save them.
-pub(crate) fn update(change: impl FnOnce(&mut RunOptions)) {
-    KEPT.update(change);
+/// Change the options and save them. They hold until Graft quits also when they could not be saved.
+pub(crate) fn update(change: impl FnOnce(&mut RunOptions)) -> std::io::Result<()> {
+    KEPT.update(change)
 }
 
 /// Replaces the file as a whole: a disk that is full leaves the old options, not half a file.
@@ -117,7 +116,7 @@ mod tests {
         let kept = Kept::new(file);
         let first = kept.with(|o, _| o.clone());
         assert!(!first.sound && !first.keep_awake && first.notification);
-        kept.update(|o| o.run_on_change = true);
+        kept.update(|o| o.run_on_change = true).unwrap();
         let after = Kept::new(file).with(|o, _| o.clone());
         assert_eq!(
             after,
