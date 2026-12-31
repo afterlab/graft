@@ -4,7 +4,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::*;
 use graft_tokens as tk;
 
-use super::panel::{LEVELS, LogPanel, clock, level_ink, level_name};
+use super::panel::{LEVELS, LogPanel, clock, level_ink, level_name, plain};
 use crate::actions::ctx;
 use crate::chrome::icon_button;
 use crate::icons::{Icon, icon};
@@ -105,14 +105,26 @@ impl LogPanel {
             .child(source)
     }
 
-    fn render_line(&self, ix: usize, cx: &App) -> Stateful<Div> {
+    fn render_line(&self, ix: usize, cx: &Context<Self>) -> Stateful<Div> {
         let bridge = self.bridge.read(cx);
         let line = self.shown.get(ix).and_then(|&i| bridge.log_line(i));
         let Some(line) = line else {
             return div().id(("log-line", ix));
         };
+        let (whole, open) = (
+            line.clone(),
+            self.opened.as_ref().map(|o| o.id) == Some(line.id),
+        );
         div()
             .id(("log-line", ix))
+            .debug_selector(move || format!("log-line {ix}"))
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| this.open_line(whole.clone(), cx)))
+            .bg(if open {
+                theme::hsla(tk::selection_wash())
+            } else {
+                gpui_kit::transparent_black()
+            })
             .w_full()
             .h(rows::height())
             .px(rows::inset())
@@ -154,6 +166,70 @@ impl LogPanel {
                     .text_color(theme::color(message_ink(line.severity)))
                     .child(line.message.clone()),
             )
+    }
+}
+
+impl LogPanel {
+    /// The clicked line, whole: its text wraps and can be copied, and a failed run can be shown in the Queue.
+    fn render_opened(&self, cx: &Context<Self>) -> Option<Div> {
+        let line = self.opened.as_ref()?;
+        let bridge = self.bridge.read(cx);
+        let head = format!(
+            "{} · {} · {}",
+            clock(line.at),
+            level_name(line.severity),
+            bridge.source_name(&line.source)
+        );
+        let text = plain(bridge, line);
+        let show = line.job.clone().map(|job| {
+            text_button("log-show-run", "Show the Run", false, true).on_click(
+                move |_, window, cx| {
+                    let job = job.clone();
+                    window.dispatch_action(Box::new(crate::actions::ShowRun { job }), cx)
+                },
+            )
+        });
+        let button = |id: &'static str, label: &'static str| text_button(id, label, false, true);
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .gap(theme::px_space(tk::Space::Xs))
+                .px(rows::inset())
+                .py(theme::px_space(tk::Space::S))
+                .border_t_1()
+                .border_color(theme::color(tk::ColorRole::Border))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(theme::px_space(tk::Space::Xs))
+                        .child(rows::name(head).text_color(theme::color(tk::ColorRole::Muted)))
+                        .children(show)
+                        .child(
+                            button("log-copy-line", "Copy Line").on_click(move |_, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
+                            }),
+                        )
+                        .child(button("log-close-line", "Close").on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.opened = None;
+                                cx.notify();
+                            },
+                        ))),
+                )
+                .child(
+                    div()
+                        .id("log-opened")
+                        .w_full()
+                        .max_h(theme::px_size(tk::Size::QueueRunsMax))
+                        .overflow_y_scroll()
+                        .type_role(tk::TypeRole::Value)
+                        .text_color(theme::color(message_ink(line.severity)))
+                        .child(line.message.clone()),
+                ),
+        )
     }
 }
 
@@ -214,6 +290,7 @@ impl Render for LogPanel {
                     }))
                     .child(body),
             )
+            .children(self.render_opened(cx))
             .children(notice)
     }
 }

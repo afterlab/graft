@@ -27,6 +27,7 @@ impl AssetsPart {
             ffmpeg,
             ffprobe,
             find_lora: Some(Arc::new(move |name| installed_lora(&models, name))),
+            keep_free: config.storage.keep_free_bytes(),
             ..Options::new(config.data_dir.join("assets"), cache.join("asset-thumbs"))
         });
         Self {

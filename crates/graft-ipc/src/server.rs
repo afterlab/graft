@@ -394,7 +394,12 @@ async fn gate_closed(gate: Option<&mut watch::Receiver<bool>>) -> bool {
 /// `minor`: the client's protocol minor; an event it cannot read would end its connection.
 async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<ServerMsg>, minor: u16) {
     while let Ok(event) = events.recv().await {
-        if minor < ASSETS_SINCE && matches!(event, graft_core::EngineEvent::AssetsChanged { .. }) {
+        let since = match event {
+            graft_core::EngineEvent::AssetsChanged { .. } => ASSETS_SINCE,
+            graft_core::EngineEvent::Storage { .. } => STORAGE_SINCE,
+            _ => 0,
+        };
+        if minor < since {
             continue;
         }
         if out.send(ServerMsg::Event { event }).await.is_err() {
@@ -435,13 +440,18 @@ fn track_jobs(shared: &Shared, result: &Result<serde_json::Value, CoreError>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use graft_core::EngineEvent;
+    use graft_core::{EngineEvent, StorageState};
 
     #[tokio::test]
-    async fn an_older_client_is_not_sent_the_event_of_the_assets() {
+    async fn an_older_client_is_not_sent_an_event_it_cannot_read() {
         let told = |minor| async move {
             let (events, from) = async_channel::unbounded();
             let (out, mut to) = mpsc::channel(4);
+            let storage = EngineEvent::Storage {
+                state: StorageState::default(),
+                removed: Vec::new(),
+            };
+            events.try_send(storage).unwrap();
             events
                 .try_send(EngineEvent::AssetsChanged { ids: Vec::new() })
                 .unwrap();
@@ -454,6 +464,6 @@ mod tests {
             }
             count
         };
-        assert_eq!((told(1).await, told(ASSETS_SINCE).await), (1, 2));
+        assert_eq!((told(1).await, told(2).await), (1, 3));
     }
 }

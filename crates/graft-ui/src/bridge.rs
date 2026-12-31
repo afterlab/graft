@@ -1,5 +1,5 @@
-//! `EngineBridge`: the one place engine events enter the UI. A foreground task drains the engine's
-//! async-channel and applies each event to this entity on the UI thread; views observe the entity
+//! `EngineBridge`: the one place engine events enter the UI. A foreground task takes them in batches
+//! (`feed`), one per frame at most, and applies them to this entity on the UI thread; views observe the entity
 //! (for counters and the log) or subscribe to [`BridgeEvent`] for the raw events.
 //!
 //! The bridge never calls the engine on the render path. Commands go out through the engine handle,
@@ -8,16 +8,14 @@
 use async_channel::Receiver;
 use gpui_kit::*;
 use graft_core::{EngineEvent, LocalEngine};
-use graft_engine::{MemoryState, RunEvent};
+use graft_engine::{JobId, MemoryState, QueuePause, RunEvent, StorageState};
+use graft_types::log_file::LogFile;
 use std::{
-    collections::VecDeque,
-    fs::File,
-    io::Write,
-    path::PathBuf,
+    collections::{HashMap, VecDeque},
     sync::{Arc, OnceLock},
 };
 
-use crate::runs::RunBoard;
+use crate::runs::{BatchTag, Drained, JobRun, RunBoard};
 
 /// Log lines kept for the log console.
 const LOG_CAPACITY: usize = 2000;
@@ -34,41 +32,81 @@ pub enum Severity {
 
 #[derive(Clone, Debug)]
 pub struct LogLine {
+    /// Its number: lines count up from 1.
+    pub id: u64,
     /// When the bridge received it.
     pub at: std::time::SystemTime,
     pub severity: Severity,
     pub source: String,
     pub message: String,
+    /// The failed run it tells of: a click can go there.
+    pub job: Option<JobId>,
+}
+
+/// Runs that one press cancelled, some of them before they had started: they can be queued again.
+struct Cancelled {
+    /// In the order they would have run.
+    runs: Vec<CancelledRun>,
+}
+
+struct CancelledRun {
+    job: JobId,
+    batch: Option<BatchTag>,
+    /// The workflow tab it is of.
+    tab: Option<u64>,
+}
+
+/// A run that came back: the cancelled job, the one queued for it, and the workflow tab it is of.
+pub struct CameBack {
+    pub old: JobId,
+    pub new: JobId,
+    pub tab: Option<u64>,
 }
 
 /// The app's log file (set once by the binary): every log line is also appended there.
-static LOG_FILE: OnceLock<(Arc<File>, PathBuf)> = OnceLock::new();
+static LOG_FILE: OnceLock<Arc<LogFile>> = OnceLock::new();
 
-/// Mirror the log console into `file` (at `path`, shown as the first line of the console).
-pub fn set_log_file(file: Arc<File>, path: PathBuf) {
-    let _ = LOG_FILE.set((file, path));
+/// Mirror the log console into `file` (its path is shown as the first line of the console).
+pub fn set_log_file(file: Arc<LogFile>) {
+    let _ = LOG_FILE.set(file);
 }
 
 /// Re-emitted so any view can react without owning a second channel.
+/// With it comes the picture of a preview, made already.
 #[derive(Clone, Debug)]
-pub struct BridgeEvent(pub Arc<EngineEvent>);
+pub struct BridgeEvent(pub Arc<EngineEvent>, pub Option<Arc<RenderImage>>);
 
 pub struct EngineBridge {
     engine: Option<Arc<LocalEngine>>,
     log: VecDeque<LogLine>,
+    /// The lines written so far, also those that left the ring.
+    lines: u64,
     /// The readable name of each log source tag seen (worker environments and node paths resolved once).
     source_names: std::collections::HashMap<String, String>,
     events_seen: u64,
     /// The jobs the engine reported, with their nodes and timings (Queue panel, status bar).
     board: RunBoard,
+    /// What was cancelled this session and did not come back, the last press at the end.
+    cancelled: Vec<Cancelled>,
     /// The VRAM and RAM picture and the resident models (status bar, resident-model card).
     memory: Option<MemoryState>,
+    /// What Graft holds on the disk, after the last change.
+    storage: Option<StorageState>,
     connected: bool,
     /// Declared model downloads asked for from this app, with their progress.
     downloads: crate::models::DownloadBoard,
+    /// Lines for the log file while a batch of events is taken in: they are written in one go.
+    unwritten: Option<String>,
     _task: Task<()>,
     _memory_poll: Task<()>,
 }
+
+/// The engine's events are taken in once in this time at most, so a burst of them is one update of the window. (A test takes them as they come: its clock stands still.)
+const PACE: std::time::Duration = if cfg!(test) {
+    std::time::Duration::ZERO
+} else {
+    graft_tokens::timing::EVENT_PACE
+};
 
 const MEMORY_POLL: std::time::Duration = graft_tokens::timing::MEMORY_POLL;
 
@@ -85,12 +123,16 @@ impl EngineBridge {
         let connected = events.is_some();
         let task = match events {
             Some(rx) => cx.spawn(async move |this, cx| {
-                while let Ok(event) = rx.recv().await {
+                let batches = crate::feed::batches(rx, cx.background_executor());
+                while let Ok(batch) = batches.recv().await {
                     if this
-                        .update(cx, |bridge, cx| bridge.ingest(event, cx))
+                        .update(cx, |bridge, cx| bridge.ingest_batch(batch, cx))
                         .is_err()
                     {
                         break;
+                    }
+                    if !PACE.is_zero() {
+                        cx.background_executor().timer(PACE).await;
                     }
                 }
                 this.update(cx, |bridge, cx| {
@@ -127,12 +169,16 @@ impl EngineBridge {
         let mut bridge = Self {
             engine,
             log: VecDeque::new(),
+            lines: 0,
             source_names: Default::default(),
             events_seen: 0,
             board: RunBoard::default(),
+            cancelled: Vec::new(),
             memory: None,
+            storage: None,
             connected,
             downloads: Default::default(),
+            unwritten: None,
             _task: task,
             _memory_poll: memory_poll,
         };
@@ -142,11 +188,11 @@ impl EngineBridge {
             "No engine is attached"
         };
         bridge.push_log(Severity::Info, "ui", status);
-        if let Some((_, path)) = LOG_FILE.get() {
+        if let Some(file) = LOG_FILE.get() {
             bridge.push_log(
                 Severity::Info,
                 "ui",
-                format!("This log is also written to {}", path.display()),
+                format!("This log is also written to {}", file.path().display()),
             );
         }
         let problems = bridge.engine.as_ref().map(|e| e.folder_problems());
@@ -289,9 +335,75 @@ impl EngineBridge {
         cx.notify();
     }
 
+    /// Remembers runs that are being cancelled, each with its workflow tab.
+    pub fn remember_cancelled(&mut self, jobs: Vec<(JobId, Option<u64>)>, cx: &mut Context<Self>) {
+        let runs = jobs.into_iter().map(|(job, tab)| CancelledRun {
+            batch: self.board.job(&job).and_then(|j| j.batch),
+            job,
+            tab,
+        });
+        let runs = runs.collect();
+        self.cancelled.push(Cancelled { runs });
+        cx.notify();
+    }
+
+    /// A run ended by itself before the engine could stop it: it was not cancelled, so it does not come back.
+    fn not_cancelled(&mut self, job: &JobId) {
+        for press in &mut self.cancelled {
+            press.runs.retain(|r| r.job != *job);
+        }
+        self.cancelled.retain(|press| !press.runs.is_empty());
+    }
+
+    /// How many runs Bring Back would queue again: those the last press cancelled.
+    pub fn cancelled(&self) -> usize {
+        self.cancelled.last().map_or(0, |c| c.runs.len())
+    }
+
+    /// The engine was told to stop these jobs; each ends when its node lets go.
+    pub fn stopping(&mut self, jobs: &[JobId], cx: &mut Context<Self>) {
+        self.board.stopping(jobs);
+        cx.notify();
+    }
+
+    /// Queues again what the last press cancelled, each run in its place of its batch.
+    pub fn bring_back(&mut self, cx: &mut Context<Self>) -> Vec<CameBack> {
+        let (Some(engine), Some(last)) = (self.engine.clone(), self.cancelled.pop()) else {
+            return Vec::new();
+        };
+        let ids: Vec<JobId> = last.runs.iter().map(|r| r.job.clone()).collect();
+        let mut runs: HashMap<JobId, CancelledRun> =
+            last.runs.into_iter().map(|r| (r.job.clone(), r)).collect();
+        let mut back = Vec::new();
+        for (old, new) in engine.bring_back(&ids) {
+            let run = runs.remove(&old);
+            let then = run.as_ref().and_then(|r| r.batch);
+            let tag = self.board.job(&old).and_then(|j| j.batch).or(then);
+            self.board.came_back(&old, tag);
+            // The engine knows the batch of a request of several runs; Run Until Cancelled's is the app's.
+            if let Some(tag) = tag.filter(|t| t.total.is_none()) {
+                self.board.set_batch(std::slice::from_ref(&new), tag);
+            }
+            let tab = run.and_then(|r| r.tab);
+            back.push(CameBack { old, new, tab });
+        }
+        cx.notify();
+        back
+    }
+
+    /// The queue ran dry: what it came to, once.
+    pub fn take_drained(&mut self) -> Option<Drained> {
+        self.board.take_drained()
+    }
+
     /// The latest memory picture (none until the engine answered once).
     pub fn memory(&self) -> Option<&MemoryState> {
         self.memory.as_ref()
+    }
+
+    /// Why the queue starts no job.
+    pub(crate) fn queue_pause(&self) -> Option<&QueuePause> {
+        self.storage.as_ref()?.paused.as_ref()
     }
 
     pub(crate) fn set_memory(&mut self, state: MemoryState, cx: &mut Context<Self>) {
@@ -315,6 +427,11 @@ impl EngineBridge {
 
     pub fn log_len(&self) -> usize {
         self.log.len()
+    }
+
+    /// The number of the newest line: it changes when the log does.
+    pub fn log_lines(&self) -> u64 {
+        self.lines
     }
 
     /// The name the log shows for the source tag `source` ("Toy Diffusion worker", a node's title).
@@ -349,7 +466,11 @@ impl EngineBridge {
         message: impl Into<String>,
     ) {
         if self.log.len() == LOG_CAPACITY {
-            self.log.pop_front();
+            // A long night of plain lines does not push out what went wrong in its first hour.
+            let errors = self.log.iter().filter(|l| l.severity == Severity::Error);
+            let plain = self.log.iter().position(|l| l.severity != Severity::Error);
+            let full = errors.count() > LOG_CAPACITY / 2;
+            self.log.remove(plain.filter(|_| !full).unwrap_or(0));
         }
         let source: String = source.into();
         if !self.source_names.contains_key(&source) {
@@ -360,29 +481,54 @@ impl EngineBridge {
             let name = crate::logs::source_name(self.engine.as_deref(), &source);
             self.source_names.insert(source.clone(), name);
         }
+        self.lines += 1;
         let line = LogLine {
+            id: self.lines,
             at: std::time::SystemTime::now(),
             severity,
             source,
             message: message.into(),
+            job: None,
         };
-        if let Some((file, _)) = LOG_FILE.get() {
+        if let Some(file) = LOG_FILE.get() {
             let secs = line
                 .at
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs())
                 % 86_400;
             let stamp = format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60);
-            let _ = writeln!(
-                &**file,
-                "{stamp} UTC {:?} {}: {}",
+            let text = format!(
+                "{stamp} UTC {:?} {}: {}\n",
                 line.severity, line.source, line.message
             );
+            match &mut self.unwritten {
+                Some(lines) => lines.push_str(&text),
+                None => {
+                    let _ = file.append(text.as_bytes());
+                }
+            }
         }
         self.log.push_back(line);
     }
 
-    fn ingest(&mut self, event: EngineEvent, cx: &mut Context<Self>) {
+    /// Everything the engine said since the last frame, in one update of the window.
+    fn ingest_batch(&mut self, batch: Vec<crate::feed::Arrived>, cx: &mut Context<Self>) {
+        self.unwritten = Some(String::new());
+        for crate::feed::Arrived { event, image } in batch {
+            self.ingest(event, image, cx);
+        }
+        let lines = self.unwritten.take().unwrap_or_default();
+        if let Some(file) = LOG_FILE.get().filter(|_| !lines.is_empty()) {
+            let _ = file.append(lines.as_bytes());
+        }
+    }
+
+    fn ingest(
+        &mut self,
+        event: EngineEvent,
+        image: Option<Arc<RenderImage>>,
+        cx: &mut Context<Self>,
+    ) {
         self.events_seen += 1;
         match &event {
             EngineEvent::Run { run } => {
@@ -448,11 +594,13 @@ impl EngineBridge {
             // The card of the assistant's chat draws it.
             EngineEvent::Preparation { .. } => {}
             EngineEvent::Memory { state } => self.memory = Some(state.clone()),
+            // The runtime logs a pause itself.
+            EngineEvent::Storage { state, .. } => self.storage = Some(state.clone()),
             EngineEvent::SelectionChanged { .. } => {}
             // The Assets tab and the prompts read it.
             EngineEvent::AssetsChanged { .. } => {}
         }
-        cx.emit(BridgeEvent(Arc::new(event)));
+        cx.emit(BridgeEvent(Arc::new(event), image));
         cx.notify();
     }
 
@@ -464,9 +612,9 @@ impl EngineBridge {
         let id = job.clone();
         crate::rt::call(
             cx,
-            async move { graft_core::EngineApi::job_status(&*engine, job).await },
+            async move { engine.job_snapshot(&job) },
             move |bridge: &mut Self, answer, cx| {
-                if let Ok(snap) = answer
+                if let Some(snap) = answer
                     && !snap.graph_title.is_empty()
                 {
                     bridge.board.name_untitled(&id, &snap.graph_title);
@@ -478,12 +626,28 @@ impl EngineBridge {
 
     fn ingest_run(&mut self, run: &RunEvent) {
         self.board.apply(run);
+        if let RunEvent::JobFinished { job, status, .. } = run
+            && *status != graft_engine::JobStatus::Cancelled
+        {
+            self.not_cancelled(job);
+        }
         match run {
-            RunEvent::JobFinished { error: Some(e), .. } => self.push_log(
-                Severity::Error,
-                "run",
-                format!("The run failed: {}", e.message),
-            ),
+            RunEvent::JobFinished {
+                job,
+                error: Some(e),
+                ..
+            } => {
+                let name = self.board.job(job).map(JobRun::name);
+                let name = name.unwrap_or_else(|| "A run".to_owned());
+                self.push_log(
+                    Severity::Error,
+                    "run",
+                    format!("{name} failed: {}", e.message),
+                );
+                if let Some(line) = self.log.back_mut() {
+                    line.job = Some(job.clone());
+                }
+            }
             RunEvent::Log {
                 level,
                 source,
@@ -523,5 +687,75 @@ impl EngineBridge {
             // The same text comes as a log line.
             | RunEvent::NodeWarning { .. } => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+    use gpui_kit::TestAppContext;
+
+    #[gpui_kit::test]
+    fn a_run_that_ended_before_it_was_stopped_does_not_come_back(cx: &mut TestAppContext) {
+        use graft_engine::JobStatus::{Cancelled, Failed, Succeeded};
+        let bridge = cx.new(|cx| EngineBridge::new(None, None, cx));
+        bridge.update(cx, |b, cx| {
+            let job = |n: usize| JobId(format!("j{n}"));
+            b.remember_cancelled((0..4).map(|n| (job(n), None)).collect(), cx);
+            for (n, status) in [Failed, Succeeded, Cancelled, Cancelled]
+                .into_iter()
+                .enumerate()
+            {
+                b.ingest_run(&RunEvent::JobFinished {
+                    job: job(n),
+                    status,
+                    outputs: Vec::new(),
+                    error: None,
+                });
+            }
+            assert_eq!(b.cancelled(), 2);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn an_error_stays_in_the_log_and_names_its_run(cx: &mut TestAppContext) {
+        let bridge = cx.new(|cx| EngineBridge::new(None, None, cx));
+        bridge.update(cx, |b, cx| {
+            let job = JobId("j".into());
+            let queued = RunEvent::JobQueued {
+                job: job.clone(),
+                batch: Some(graft_engine::JobBatch {
+                    first: JobId("i".into()),
+                    index: 17,
+                    total: 300,
+                }),
+            };
+            b.board.apply(&queued);
+            b.name_jobs(std::slice::from_ref(&job), "portrait", cx);
+            let finished = RunEvent::JobFinished {
+                job: job.clone(),
+                status: graft_engine::JobStatus::Failed,
+                outputs: Vec::new(),
+                error: Some(graft_engine::ErrorSummary {
+                    node: None,
+                    kind: "x".into(),
+                    message: "no space left".into(),
+                    detail: None,
+                    fix: None,
+                }),
+            };
+            b.ingest_run(&finished);
+            for n in 0..LOG_CAPACITY * 2 {
+                b.push_log(Severity::Info, "worker", format!("line {n}"));
+            }
+            assert_eq!(b.log.len(), LOG_CAPACITY);
+            let first = b.log.front().expect("the error");
+            assert_eq!(
+                first.message,
+                "portrait, run 17 of 300, failed: no space left"
+            );
+            assert_eq!(first.job.as_ref(), Some(&job));
+        });
     }
 }

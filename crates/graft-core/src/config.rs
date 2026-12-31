@@ -46,6 +46,8 @@ pub struct Config {
     #[serde(default)]
     pub cache: CacheSection,
     #[serde(default)]
+    pub storage: StorageSection,
+    #[serde(default)]
     pub recovery: RecoverySection,
     #[serde(default)]
     pub media: MediaSection,
@@ -252,7 +254,7 @@ impl Default for WorkersSection {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CacheSection {
-    /// Disk cache bound in GiB.
+    /// Disk cache bound in GB (10^9 bytes).
     pub disk_gb: u64,
     /// Memory cache bound in node entries.
     pub memory_entries: usize,
@@ -291,6 +293,42 @@ impl Default for CacheSection {
             memory_mb: None,
             memory_vram_mb: None,
             memory_keep_free_mb: None,
+        }
+    }
+}
+
+/// `[storage]`: the room Graft takes on the disk beside `[cache] disk_gb`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StorageSection {
+    /// GB of temporary files (previews and what nodes pass on as files) one session keeps; the oldest go first. 0:
+    /// only what is in use.
+    pub temp_gb: f64,
+    /// GB that stay free on the disk: below it the oldest previews go, then the oldest results of the disk cache, and
+    /// when that is not enough the queue pauses. 0: not looked at.
+    pub keep_free_gb: f64,
+}
+
+impl StorageSection {
+    pub fn temp_bytes(&self) -> u64 {
+        bytes(self.temp_gb)
+    }
+
+    pub fn keep_free_bytes(&self) -> u64 {
+        bytes(self.keep_free_gb)
+    }
+}
+
+/// A negative number counts as 0.
+fn bytes(gb: f64) -> u64 {
+    (gb * 1e9) as u64
+}
+
+impl Default for StorageSection {
+    fn default() -> Self {
+        Self {
+            temp_gb: 5.0,
+            keep_free_gb: 10.0,
         }
     }
 }
@@ -402,6 +440,7 @@ impl Config {
             workers: WorkersSection::default(),
             preview: PreviewSection::default(),
             cache: CacheSection::default(),
+            storage: StorageSection::default(),
             recovery: RecoverySection::default(),
             media: MediaSection::default(),
             approvals: crate::ApprovalsSection::default(),
@@ -641,6 +680,19 @@ mod tests {
         assert_eq!(limits.ram, 8 * GIB);
         assert_eq!(config.cache.disk_gb, 20);
         assert_eq!(config.workers.ram_budget_mb, None);
+    }
+
+    #[test]
+    fn the_room_on_the_disk_can_be_set() {
+        let usual = load("no-storage", "").storage;
+        let bytes = (usual.temp_bytes(), usual.keep_free_bytes());
+        assert_eq!(bytes, (5_000_000_000, 10_000_000_000));
+        let set = load("storage", "[storage]\ntemp_gb = 2\nkeep_free_gb = 0.5\n").storage;
+        let bytes = (set.temp_bytes(), set.keep_free_bytes());
+        assert_eq!(bytes, (2_000_000_000, 500_000_000));
+        let none = load("storage-none", "[storage]\ntemp_gb = -1\n").storage;
+        let bytes = (none.temp_bytes(), none.keep_free_bytes());
+        assert_eq!(bytes, (0, 10_000_000_000));
     }
 
     #[test]

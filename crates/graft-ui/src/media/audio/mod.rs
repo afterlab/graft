@@ -13,6 +13,8 @@ mod player;
 mod ruler;
 mod spectrum;
 mod stems;
+#[cfg(test)]
+mod stream_tests;
 mod summary;
 mod view;
 mod waveform;

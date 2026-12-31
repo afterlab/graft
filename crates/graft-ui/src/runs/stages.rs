@@ -1,8 +1,11 @@
 //! What the Queue lists, apart from how it looks: the runs of a batch as one row in each stage, the order of
 //! the waiting jobs after a move, and the marks of the timeline's ruler.
 
+use std::borrow::Borrow;
+
 use graft_engine::JobId;
 
+use super::board::JobRun;
 use crate::queue::Past;
 
 /// A line of the list under the running jobs.
@@ -11,12 +14,28 @@ pub(super) enum Line {
     UpNext,
     /// A waiting job, or the waiting runs of a batch: the place in [`waiting_groups`].
     Waiting(usize),
+    /// So many runs were cancelled and can come back.
+    Cancelled(usize),
     History,
     Day(String),
     /// A finished job, or the finished runs of a batch: places in the history, newest first.
     Past(Vec<usize>),
     /// There is nothing in the history that the filter shows.
     NoHistory,
+}
+
+/// The running jobs in the order they came: the runs of one batch are one entry, wherever they are.
+pub(super) fn running_groups(jobs: &[&JobRun]) -> Vec<Vec<JobId>> {
+    let mut groups: Vec<(Option<u64>, Vec<JobId>)> = Vec::new();
+    for job in jobs {
+        let tag = job.batch.map(|b| b.id);
+        let same = groups.iter_mut().find(|(t, _)| tag.is_some() && *t == tag);
+        match same {
+            Some((_, group)) => group.push(job.id.clone()),
+            None => groups.push((tag, vec![job.id.clone()])),
+        }
+    }
+    groups.into_iter().map(|(_, jobs)| jobs).collect()
 }
 
 /// The waiting jobs in their order; runs of one batch that follow each other are one entry.
@@ -48,10 +67,10 @@ pub(super) fn with_move(groups: &[Vec<JobId>], at: usize, to: usize) -> Vec<JobI
 }
 
 /// The history in rows, newest first: a batch is one row, where its newest run is.
-pub(super) fn past_groups(items: &[Past], failed_only: bool) -> Vec<Vec<usize>> {
+pub(super) fn past_groups(items: &[impl Borrow<Past>], failed_only: bool) -> Vec<Vec<usize>> {
     let mut groups: Vec<Vec<usize>> = Vec::new();
     let mut batches = std::collections::HashMap::new();
-    for (i, past) in items.iter().enumerate() {
+    for (i, past) in items.iter().map(Borrow::borrow).enumerate() {
         if failed_only && !past.failed() {
             continue;
         }
@@ -71,7 +90,8 @@ pub(super) fn past_groups(items: &[Past], failed_only: bool) -> Vec<Vec<usize>> 
 /// The list, top to bottom; `day` names the day a moment was on.
 pub(super) fn lines(
     waiting: usize,
-    items: &[Past],
+    cancelled: usize,
+    items: &[impl Borrow<Past>],
     failed_only: bool,
     day: impl Fn(u64) -> String,
 ) -> Vec<Line> {
@@ -80,13 +100,16 @@ pub(super) fn lines(
         lines.push(Line::UpNext);
         lines.extend((0..waiting).map(Line::Waiting));
     }
+    if cancelled > 0 {
+        lines.push(Line::Cancelled(cancelled));
+    }
     if items.is_empty() {
         return lines;
     }
     lines.push(Line::History);
     let mut last = None;
     for runs in past_groups(items, failed_only) {
-        let on = runs.first().map(|&i| day(items[i].finished));
+        let on = runs.first().map(|&i| day(items[i].borrow().finished));
         if on != last {
             lines.extend(on.clone().map(Line::Day));
             last = on;
@@ -100,8 +123,8 @@ pub(super) fn lines(
 }
 
 /// The run a row of the history opens: the newest that failed, else the newest.
-pub(super) fn first_to_open(items: &[Past], runs: &[usize]) -> Option<usize> {
-    let failed = runs.iter().find(|&&i| items[i].failed());
+pub(super) fn first_to_open(items: &[impl Borrow<Past>], runs: &[usize]) -> Option<usize> {
+    let failed = runs.iter().find(|&&i| items[i].borrow().failed());
     failed.or(runs.first()).copied()
 }
 
@@ -111,10 +134,12 @@ const STEPS: [u64; 21] = [
     120_000, 300_000, 600_000, 1_800_000, 3_600_000,
 ];
 
-/// Where the ruler of a job of `total` milliseconds has its marks: from 0, at most six, at round times.
-pub(super) fn ticks(total: u64) -> Vec<u64> {
-    let fits = |step: &&u64| total / **step <= 5;
-    let whole_hours = STEPS[STEPS.len() - 1] * (total / 5 / STEPS[STEPS.len() - 1] + 1);
+/// Where the ruler of a job of `total` milliseconds has its marks: from 0, at most `most` (two to six, as many as
+/// their labels have room for), at round times.
+pub(super) fn ticks(total: u64, most: u64) -> Vec<u64> {
+    let spaces = most.clamp(2, 6) - 1;
+    let fits = |step: &&u64| total / **step <= spaces;
+    let whole_hours = STEPS[STEPS.len() - 1] * (total / spaces / STEPS[STEPS.len() - 1] + 1);
     let step = STEPS.iter().find(fits).copied().unwrap_or(whole_hours);
     (0..=total / step).map(|n| n * step).collect()
 }
@@ -178,7 +203,7 @@ mod tests {
         ];
         let day = |at: u64| format!("day {}", at / 10);
         assert_eq!(
-            lines(1, &items, false, day),
+            lines(1, 0, &items, false, day),
             [
                 Line::UpNext,
                 Line::Waiting(0),
@@ -192,7 +217,7 @@ mod tests {
         );
         assert_eq!(first_to_open(&items, &[0, 2]), Some(2), "the failed run");
         assert_eq!(
-            lines(0, &items, true, day),
+            lines(0, 0, &items, true, day),
             [
                 Line::History,
                 Line::Day("day 2".into()),
@@ -200,25 +225,33 @@ mod tests {
             ]
         );
         assert_eq!(
-            lines(0, &items[3..], true, day),
+            lines(0, 0, &items[3..], true, day),
             [Line::History, Line::NoHistory]
         );
-        assert!(lines(0, &[], false, day).is_empty());
+        assert!(lines(0, 0, &items[..0], false, day).is_empty());
+        assert_eq!(
+            lines(0, 379, &items[..0], false, day),
+            [Line::Cancelled(379)]
+        );
     }
 
     #[test]
     fn the_ruler_has_round_marks() {
-        assert_eq!(ticks(0), [0]);
-        assert_eq!(ticks(930), [0, 200, 400, 600, 800]);
-        assert_eq!(ticks(12_400), [0, 5_000, 10_000]);
+        assert_eq!(ticks(0, 6), [0]);
+        assert_eq!(ticks(930, 6), [0, 200, 400, 600, 800]);
+        assert_eq!(ticks(12_400, 6), [0, 5_000, 10_000]);
         assert_eq!(
-            ticks(150_000)
+            ticks(150_000, 6)
                 .iter()
                 .map(|&t| tick_text(t))
                 .collect::<Vec<_>>(),
             ["0", "30 s", "1:00", "1:30", "2:00", "2:30"]
         );
-        assert_eq!(tick_text(ticks(2_300)[3]), "1.5 s");
-        assert!(ticks(40 * 3_600_000).len() <= 6);
+        assert_eq!(tick_text(ticks(2_300, 6)[3]), "1.5 s");
+        assert!(ticks(40 * 3_600_000, 6).len() <= 6);
+        // A narrow track has room for fewer labels.
+        assert_eq!(ticks(930, 3), [0, 500]);
+        assert_eq!(ticks(930, 1), [0, 500]);
+        assert!(ticks(40 * 3_600_000, 3).len() <= 3);
     }
 }

@@ -59,7 +59,10 @@ icons! {
     Cube => "cube",
     Pause => "pause",
     Play => "play",
+    PlayFilled => "play-filled",
+    PauseFilled => "pause-filled",
     Stop => "stop",
+    StopFilled => "stop-filled",
     Plus => "plus",
     Sliders => "sliders-horizontal",
     Stack => "stack",
@@ -87,6 +90,7 @@ icons! {
     Chat => "chat-circle",
     Send => "arrow-up",
     ToNewest => "arrow-down",
+    Download => "download-simple",
 }
 
 impl Icon {

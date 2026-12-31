@@ -240,12 +240,18 @@ pub(crate) fn record(
                 kind,
                 meta,
                 text,
+                removed: false,
             };
             recorded.push(rec.clone());
             crate::lock(&job.outputs).push((rec, fresh));
         }
     }
     if !recorded.is_empty() {
+        let storage = &job.rt.storage;
+        storage.reads(job.id(), recorded.iter().map(|r| r.path.as_path()));
+        if let Some(doc) = &job.doc {
+            storage.shows(doc, node, job.id(), &recorded);
+        }
         job.emit(RunEvent::NodeOutputs {
             job: job.id().clone(),
             node: node.to_owned(),

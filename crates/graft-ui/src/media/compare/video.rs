@@ -72,10 +72,7 @@ impl VideoPair {
     }
 
     pub fn playing(&self, cx: &App) -> bool {
-        matches!(
-            self.a.read(cx).state(),
-            PlayerState::Playing | PlayerState::Queued
-        )
+        self.a.read(cx).plays()
     }
 
     /// The shared time (seconds) and the length of A (the transport's range).

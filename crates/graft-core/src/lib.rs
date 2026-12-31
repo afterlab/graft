@@ -8,6 +8,7 @@ pub mod approval_policy;
 pub mod approvals;
 pub mod assets;
 pub mod bundle;
+pub mod cards;
 pub mod config;
 pub mod credentials;
 pub mod download;
@@ -40,6 +41,7 @@ pub use approval_policy::{ApprovalMode, ApprovalRow, ApprovalsSection};
 pub use approvals::*;
 pub use assets::{Assets, AssetsExt};
 pub use bundle::{BUNDLE_DOC, BundleReport};
+pub use cards::*;
 pub use config::*;
 pub use credentials::CredentialStore;
 pub use events::*;
@@ -57,8 +59,10 @@ pub use remembered::subject_hash;
 pub use variables::{VariableError, VariableInfo, VariableName, Variables};
 
 pub use graft_engine::{
-    CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, MemUse, MemoryState, NodeRunState,
-    OutputKind, OutputRecord, ResidentModel, StepEvent, StepRequest, StepRun, StepStop, StepWriter,
+    CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, MemUse, MemoryState, NO_LONGER_KEPT,
+    NodeRunState, OutputKind, OutputRecord, PauseReason, QueuePause, ResidentModel, StepEvent,
+    StepRequest, StepRun, StepStop, StepWriter, StorageCleared, StorageLimits, StorageState,
+    StorageUse,
 };
 pub use graft_graph as graph;
 pub use graft_protocol::{ErrorInfo, ErrorKind, FreeMode, Residency, Tier};

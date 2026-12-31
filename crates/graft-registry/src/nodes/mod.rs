@@ -192,6 +192,16 @@ impl NodeRegistry {
             .collect()
     }
 
+    /// The cards of every loaded plugin (`PluginManifest.cards`), plugin name order.
+    pub fn model_cards(&self) -> Vec<(graft_types::PluginName, graft_types::ModelCard)> {
+        self.plugins()
+            .flat_map(|p| {
+                let cards = p.manifest.cards.iter();
+                cards.map(|c| (p.manifest.name.clone(), c.clone()))
+            })
+            .collect()
+    }
+
     /// Same major, highest installed minor ≥ requested; a former id of a node means that node.
     pub fn resolve(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
         let NodeTypeRef::Plugin {

@@ -505,8 +505,7 @@ impl ModelsPanel {
                 }
             }
         }
-        let get = super::downloads::get_view().map_or(0, |g| g.read(cx).offers(cx).len());
-        let offered = get + self.offered().len();
+        let offered = self.offered().len();
         // Without a search the link field is always there.
         if (offered > 0 || !searching) && heading(&mut out, Fold::Group(Group::Available), offered)
         {
@@ -820,7 +819,7 @@ mod tests {
                 Line::Model(ix) => p.rows[*ix].leaf.clone(),
                 other => format!("{other:?}"),
             };
-            // How many starters there are is not this test's business.
+            // How many models there are to download is not this test's business.
             let lines = p.lines.iter().map(word);
             lines
                 .map(|l| match l.strip_prefix("v Available to download") {

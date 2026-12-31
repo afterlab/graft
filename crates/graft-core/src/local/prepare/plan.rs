@@ -12,8 +12,8 @@ use crate::{
 use graft_graph::{Diagnostic, GraphDoc, Input, Node, NodeMap, Scope, Severity, for_each_node_mut};
 use graft_registry::{DeclaredEntry, Fill, ModelEntry, ModelQuery, OpenSlot, Room, download};
 use graft_types::{
-    ModelKind, ModelRef, NodeId, NodeSpec, NodeTypeRef, PortName, SubgraphId, WorkerKind,
-    fs_util::size_label,
+    ModelCard, ModelKind, ModelRef, NodeId, NodeSpec, NodeTypeRef, PluginName, PortName,
+    SubgraphId, WorkerKind, card_model, fs_util::size_label,
 };
 use graft_workers::{EnvId, EnvState};
 use serde_json::json;
@@ -308,7 +308,7 @@ impl LocalEngine {
 
     /// The models: every slot and every named file, also in subgraphs, in the rows of lists and in inputs nobody set.
     /// Also gives the graph back with everything filled in.
-    fn models_of(&self, graph: &GraphDoc, changes: &Changes) -> (Draft, GraphDoc) {
+    pub(super) fn models_of(&self, graph: &GraphDoc, changes: &Changes) -> (Draft, GraphDoc) {
         let installed = self.models.list(&ModelQuery::default());
         let mut plan = PreparePlan::default();
         let mut rows = Rows {
@@ -333,6 +333,7 @@ impl LocalEngine {
         let asked = filled.clone();
         let mut given = Vec::new();
 
+        let cards = self.nodes.get().model_cards();
         for slot in self.models.fill_with_offers(&mut filled, &installed) {
             let OpenSlot {
                 scope,
@@ -353,7 +354,8 @@ impl LocalEngine {
                         name: m.name,
                     });
                 }
-                Fill::Declared { models, why } => {
+                Fill::Declared { mut models, why } => {
+                    self.add_sizes(&cards, &mut models);
                     let set = !unset.contains(&(scope, to.node, to.port));
                     rows.choose(
                         &input,
@@ -443,6 +445,33 @@ impl LocalEngine {
             graph: graph.id.clone(),
         };
         (draft, filled)
+    }
+
+    /// The other sizes of the first model by its card, when the input's own pattern names only one of them.
+    fn add_sizes(&self, cards: &[(PluginName, ModelCard)], models: &mut Vec<DeclaredEntry>) {
+        let picked = (models[0].plugin.to_string(), models[0].model.id.clone());
+        let mut others = Vec::new();
+        for (plugin, card) in cards {
+            let is = |name: &String| card_model(plugin.as_str(), name) == (&picked.0, &picked.1);
+            let mut versions = card.versions.iter();
+            // A pair of files is in the same order in every size.
+            let Some((of, at)) = versions.find_map(|v| Some((v, v.models.iter().position(is)?)))
+            else {
+                continue;
+            };
+            let sizes = card.versions.iter();
+            let sizes = sizes.filter(|v| !v.by_hand && v.models.len() == of.models.len());
+            others.extend(sizes.map(|v| card_model(plugin.as_str(), &v.models[at])));
+        }
+        if others.is_empty() {
+            return;
+        }
+        for d in self.models.declared() {
+            let key = (d.plugin.as_str(), d.model.id.as_str());
+            if others.contains(&key) && !models.iter().any(|m| m.name == d.name) {
+                models.push(d);
+            }
+        }
     }
 
     /// Gives model inputs a node cannot run without, and that hold nothing, an open reference of their kind; names them.

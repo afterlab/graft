@@ -15,7 +15,7 @@ Open Folder. The model folders are on the Models page, and Open Logs is under Py
 | Outputs | `~/.local/share/graft/outputs` | `%LOCALAPPDATA%\graft\data\outputs` |
 | Graft's own model folder | `~/.local/share/graft/models` | `%LOCALAPPDATA%\graft\data\models` |
 | Wildcard bank files | `~/.local/share/graft/wildcards` | `%LOCALAPPDATA%\graft\data\wildcards` |
-| Logs | `~/.local/share/graft/logs` | `%LOCALAPPDATA%\graft\data\logs` |
+| Logs (`graft.log`; the part before it in a long session is `graft.earlier.log`, at most 5 MB each; the session before is `graft.previous.log`) | `~/.local/share/graft/logs` | `%LOCALAPPDATA%\graft\data\logs` |
 
 ## Environment variables
 
@@ -30,6 +30,8 @@ Open Folder. The model folders are on the Models page, and Open Logs is under Py
 | `GRAFT_UV`, `GRAFT_UV_CACHE_DIR` | use this uv binary; keep uv's download cache here |
 | `GRAFT_TORCH_INDEX` | force a PyTorch package index instead of the one matched to your driver |
 | `GRAFT_FFMPEG`, `GRAFT_FFPROBE` | ffmpeg and ffprobe binaries for the video and audio nodes |
+| `GRAFT_REDUCED_MOTION` | set to anything, nothing in the window moves by itself |
+| `GRAFT_FRAME_LOG` | write the frame times of the window to this file, one line a second (`-` for the terminal); `tools/frame_times.py` reads it |
 | `GRAFT_GIT_TIMEOUT` | seconds before a git operation of a plugin install gives up |
 
 ## Common problems
@@ -101,6 +103,26 @@ to `auto`: Graft only tries again in that mode.
 minutes and the models held. Run > Unload All Models and Run > Clear Results give it back, and the limits are in the config
 file ([Models](models.md#memory)). Releases before 0.1.0-alpha.5 did not limit the cached results by size; there, lower
 `memory_entries` under `[cache]`.
+
+**The disk fills up, or the queue says "Paused: disk space".** Graft keeps two things that can grow. The previews of this
+session (`~/.local/share/graft/tmp/`, `%LOCALAPPDATA%\graft\data\tmp` on Windows) go when Graft closes, and while it runs the
+oldest go once they take more than 5 GB. The disk cache (`cache` in the data folder) holds up to 20 GB of results for later
+sessions. When less than 10 GB is free on the disk, whatever filled it, Graft deletes old previews first, then the oldest
+results of the cache. If that is not enough the queue pauses: the run on the way finishes, the others wait and go on by themselves once
+there is room. What the open workflows show and your saved outputs are never deleted. `graft storage status` shows the sizes,
+`graft storage clear previews` and `graft storage clear cache` empty them now. The limits are in the config file:
+
+```toml
+[storage]
+temp_gb = 5        # previews and other temporary files of a session; 0 = only what is in use
+keep_free_gb = 10  # free space Graft leaves on the disk; 0 = not looked at, the queue never pauses
+
+[cache]
+disk_gb = 20       # results kept for later sessions; 0 = none
+```
+
+**"Preview no longer kept".** The preview of an older run made room for newer ones. Run the workflow again to make it, or use a
+Save node for pictures you want to keep.
 
 **Video or audio nodes say ffmpeg is missing.** Install ffmpeg, or set its path in Edit > Preferences… > Python and Media (or
 `[media] ffmpeg = "/path/to/ffmpeg"` in the config, or `GRAFT_FFMPEG`).

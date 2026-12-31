@@ -62,6 +62,21 @@ impl Stage<'_> {
         self.draw();
     }
 
+    fn storage(&mut self, paused: bool, removed: Vec<std::path::PathBuf>) {
+        let mut state = graft_engine::StorageState::default();
+        state.paused = paused.then(|| graft_engine::QueuePause {
+            reason: graft_engine::PauseReason::DiskSpace,
+            message: "Paused: disk space. 1 GB is free.".into(),
+            folder: "/data".into(),
+            free: 1,
+            needed: 2,
+        });
+        self.events
+            .try_send(EngineEvent::Storage { state, removed })
+            .expect("the bridge listens");
+        self.draw();
+    }
+
     fn queue(&mut self, name: &str) {
         self.send(RunEvent::JobQueued {
             job: job(name),
@@ -251,4 +266,224 @@ fn a_narrow_panel_shows_the_details_over_the_list(cx: &mut TestAppContext) {
         !s.panel.read_with(s.cx, |p, _| p.narrow()),
         "a wide panel shows both"
     );
+}
+
+#[gpui_kit::test]
+fn a_pause_is_said_above_the_waiting_jobs_and_goes(cx: &mut TestAppContext) {
+    let mut s = open(cx, 1200.0);
+    s.queue("a");
+    s.storage(true, Vec::new());
+    assert!(s.cx.debug_bounds("queue-paused").is_some());
+    s.storage(false, Vec::new());
+    assert!(s.cx.debug_bounds("queue-paused").is_none());
+}
+
+#[gpui_kit::test]
+fn a_run_says_which_previews_are_no_longer_kept(cx: &mut TestAppContext) {
+    let mut s = open(cx, 1200.0);
+    s.queue("a");
+    s.start("a");
+    let path = |n: u32| std::path::PathBuf::from(format!("/tmp/session/a/{n}.png"));
+    let record = |n| graft_engine::OutputRecord {
+        job: job("a"),
+        node: "preview".into(),
+        port: "file".into(),
+        index: n,
+        path: path(n),
+        mime: "image/png".into(),
+        bytes: 1,
+        width: None,
+        height: None,
+        duration_ms: None,
+        kind: graft_engine::OutputKind::Preview,
+        manifest: Default::default(),
+        meta: Default::default(),
+        text: None,
+        removed: false,
+    };
+    s.send(RunEvent::JobFinished {
+        job: job("a"),
+        status: JobStatus::Succeeded,
+        outputs: vec![record(0), record(1)],
+        error: None,
+    });
+    assert!(s.cx.debug_bounds("previews-gone").is_none());
+    s.storage(false, vec![path(0), "/tmp/session/other/1.png".into()]);
+    assert!(s.cx.debug_bounds("previews-gone").is_some());
+    s.panel.read_with(s.cx, |p, _| {
+        assert_eq!(p.gone.len(), 1, "only those of listed runs are remembered");
+    });
+}
+
+/// A batch of `total` runs named "b1", "b2" and so on; the first ones end as `ended` says.
+fn batch(s: &mut Stage, total: u32, ended: &[JobStatus]) {
+    let name = |i: u32| format!("b{i}");
+    for index in 1..=total {
+        s.send(RunEvent::JobQueued {
+            job: job(&name(index)),
+            batch: Some(JobBatch {
+                first: job("b1"),
+                index,
+                total,
+            }),
+        });
+    }
+    for (index, status) in (1..).zip(ended) {
+        s.start(&name(index));
+        let error = (*status == JobStatus::Failed).then(|| ErrorSummary {
+            node: None,
+            kind: "io".into(),
+            message: format!("no answer {index}"),
+            detail: None,
+            fix: None,
+        });
+        s.send(RunEvent::JobFinished {
+            job: job(&name(index)),
+            status: *status,
+            outputs: Vec::new(),
+            error,
+        });
+    }
+}
+
+/// What the panel and the app ask for by a click.
+fn asked<A: gpui_kit::Action + Clone>(
+    s: &mut Stage<'_>,
+) -> std::rc::Rc<std::cell::RefCell<Vec<A>>> {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let into = seen.clone();
+    s.cx.update(|_, cx| {
+        cx.on_action(move |a: &A, _| into.borrow_mut().push(a.clone()));
+    });
+    seen
+}
+
+/// A click on the button of this id.
+fn press(s: &mut Stage, id: impl Into<String>) {
+    let selector: &'static str = id.into().leak();
+    let at = s.cx.debug_bounds(selector);
+    let at = at.unwrap_or_else(|| panic!("{selector} is on screen"));
+    s.cx.simulate_click(at.center(), Default::default());
+    s.draw();
+}
+
+#[gpui_kit::test]
+fn cancel_on_a_run_names_that_run_and_the_batch_is_another_button(cx: &mut TestAppContext) {
+    use crate::actions::{CancelAllRuns, CancelBatch, CancelJobs};
+    let mut s = open(cx, 1200.0);
+    batch(&mut s, 12, &[JobStatus::Succeeded]);
+    s.start("b2");
+    let (one, all, every) = (
+        asked::<CancelJobs>(&mut s),
+        asked::<CancelBatch>(&mut s),
+        asked::<CancelAllRuns>(&mut s),
+    );
+    press(&mut s, "cancel-b2");
+    assert_eq!(
+        one.borrow()
+            .iter()
+            .map(|a| a.jobs.clone())
+            .collect::<Vec<_>>(),
+        [[job("b2")]]
+    );
+    assert!(all.borrow().is_empty());
+    let tag = s.panel.read_with(s.cx, |p, cx| {
+        p.bridge
+            .read(cx)
+            .board()
+            .job(&job("b2"))
+            .unwrap()
+            .batch
+            .unwrap()
+    });
+    press(&mut s, format!("cancel-batch-{}", tag.id));
+    assert_eq!(
+        all.borrow().iter().map(|a| a.batch).collect::<Vec<_>>(),
+        [tag.id]
+    );
+    assert_eq!(one.borrow().len(), 1);
+    assert!(every.borrow().is_empty(), "nothing cancels everything");
+}
+
+#[gpui_kit::test]
+fn clear_asks_before_it_removes_the_history(cx: &mut TestAppContext) {
+    let mut s = open(cx, 1200.0);
+    batch(&mut s, 2, &[JobStatus::Succeeded, JobStatus::Failed]);
+    let kept = |s: &mut Stage| s.panel.read_with(s.cx, |p, _| p.history.items().len());
+    press(&mut s, "Clear");
+    assert_eq!(kept(&mut s), 2, "the question changes nothing");
+    press(&mut s, "history-keep");
+    assert_eq!(kept(&mut s), 2);
+    press(&mut s, "Clear");
+    press(&mut s, "history-remove");
+    assert_eq!(kept(&mut s), 0);
+}
+
+#[gpui_kit::test]
+fn a_batch_counts_all_its_runs_whatever_is_listed(cx: &mut TestAppContext) {
+    use JobStatus::{Cancelled, Failed, Succeeded};
+    let mut s = open(cx, 1200.0);
+    batch(
+        &mut s,
+        6,
+        &[Succeeded, Failed, Succeeded, Failed, Succeeded, Cancelled],
+    );
+    let of = |s: &mut Stage| {
+        s.panel.read_with(s.cx, |p, _| {
+            let past = p.history.find("b2").expect("the run is listed").clone();
+            let batch = p.history.batch(&past.batch.as_ref().unwrap().key);
+            (batch.count(), batch.tally)
+        })
+    };
+    let tally = super::Tally {
+        ok: 3,
+        failed: 2,
+        cancelled: 1,
+    };
+    assert_eq!(of(&mut s), (6, tally));
+    s.panel.update(s.cx, |p, _| p.failed_only = true);
+    s.draw();
+    assert_eq!(of(&mut s), (6, tally), "the filter changes the list only");
+    // The arrows of the details go through the failed runs.
+    s.panel.update(s.cx, |p, cx| p.select(job("b2"), cx));
+    s.draw();
+    press(&mut s, "failed-after");
+    assert_eq!(s.current(), "b4");
+    press(&mut s, "failed-before");
+    assert_eq!(s.current(), "b2");
+}
+
+#[gpui_kit::test]
+fn a_batch_of_hundreds_keeps_the_error_on_screen(cx: &mut TestAppContext) {
+    let mut s = open(cx, 1200.0);
+    let mut ended = vec![JobStatus::Succeeded; 300];
+    ended[16] = JobStatus::Failed;
+    batch(&mut s, 300, &ended);
+    s.panel.update(s.cx, |p, cx| p.select(job("b17"), cx));
+    s.draw();
+    let error =
+        s.cx.debug_bounds("run-failure")
+            .expect("the failure is drawn");
+    assert!(error.top() < px(200.0), "{error:?}");
+    let panel = s.panel.read_with(s.cx, |p, _| p.history.items().len());
+    assert_eq!(panel, 300);
+}
+
+#[gpui_kit::test]
+fn the_buttons_of_the_queue_work_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut s = open(cx, 1200.0);
+    batch(&mut s, 2, &[JobStatus::Succeeded, JobStatus::Failed]);
+    let asks = |s: &mut Stage| s.panel.read_with(s.cx, |p, _| p.clearing);
+    for _ in 0..12 {
+        s.keys("tab enter");
+        // A button is pressed when the key goes up.
+        s.cx.simulate_event(gpui_kit::KeyUpEvent {
+            keystroke: gpui_kit::Keystroke::parse("enter").unwrap(),
+        });
+        s.draw();
+        if asks(&mut s) {
+            return;
+        }
+    }
+    panic!("Tab and Enter never reached Clear");
 }

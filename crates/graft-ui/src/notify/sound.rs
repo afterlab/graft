@@ -31,11 +31,11 @@ fn chime(finished: bool) -> Pcm {
                 .sum();
             (v * 0.3 * f32::from(i16::MAX)) as i16
         })
-        .collect();
+        .collect::<Vec<_>>();
     Pcm {
         rate: RATE,
         channels: 1,
-        samples,
+        samples: samples.into(),
         truncated: false,
     }
 }

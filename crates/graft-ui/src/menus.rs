@@ -26,13 +26,17 @@ pub fn install(cx: &mut App) {
     cx.set_menus(menus(&[], RunState::default()));
 }
 
-/// What the Run menu shows: jobs the Run button started that are queued or running, the Run count of the
-/// workflow on screen, and whether Run Until Cancelled is going.
+/// What the Run menu shows: jobs the Run button started that are queued or running, and the Run count of the
+/// workflow on screen.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RunState {
     pub live: usize,
     pub count: u32,
-    pub until: bool,
+    /// Every job that waits or goes, whoever queued it, and those of them in the batch that goes now.
+    pub all: usize,
+    pub batch: usize,
+    /// Cancelled runs that Bring Back would queue again.
+    pub cancelled: usize,
 }
 
 impl Default for RunState {
@@ -40,7 +44,9 @@ impl Default for RunState {
         Self {
             live: 0,
             count: 1,
-            until: false,
+            all: 0,
+            batch: 0,
+            cancelled: 0,
         }
     }
 }
@@ -97,12 +103,16 @@ fn open_recent(recent: &[Recent]) -> MenuItem {
 /// The menus; `run` is what the Run menu (and the Run widget's dropdown) shows.
 pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
     let sep = MenuItem::separator;
-    let RunState { live, count, until } = run;
-    let cancel = match live {
-        _ if until => "Cancel Run (until cancelled)".to_owned(),
-        0 => "Cancel Run".to_owned(),
-        1 => "Cancel Run (1 job)".to_owned(),
-        n => format!("Cancel Run ({n} jobs)"),
+    let RunState { live, count, .. } = run;
+    // "Cancel All Runs (380)": how many it stops.
+    let counted = |name: &str, n: usize| match n {
+        0 => name.to_owned(),
+        n => format!("{name} ({n})"),
+    };
+    let bring_back = match run.cancelled {
+        0 => "Bring Back Cancelled Runs".to_owned(),
+        1 => "Bring Back 1 Run".to_owned(),
+        n => format!("Bring Back {n} Runs"),
     };
     let mut menus = vec![
         menu(
@@ -234,7 +244,12 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 MenuItem::action(run_label(live, count), RunGraph),
                 item("Run Until Cancelled", RunUntilCancelled),
                 item("Run to Selected", RunToSelected),
-                MenuItem::action(cancel, CancelRun),
+                sep(),
+                item("Stop", CancelRun),
+                item("Cancel This Run", CancelThisRun),
+                MenuItem::action(counted("Cancel Batch", run.batch), CancelThisBatch),
+                MenuItem::action(counted("Cancel All Runs", run.all), CancelAllRuns),
+                MenuItem::action(bring_back, BringBackRuns),
                 sep(),
                 item("Run Count…", FocusRunCount),
                 sep(),

@@ -209,6 +209,15 @@ impl IpcEngine {
         }
     }
 
+    async fn storage_rpc<T: DeserializeOwned>(&self, call: ApiCall) -> Result<T> {
+        if self.inner.server_minor.load(Ordering::SeqCst) < STORAGE_SINCE {
+            return Err(CoreError::Other {
+                message: "the running Graft is older than this command: restart it".into(),
+            });
+        }
+        self.rpc(call).await
+    }
+
     async fn rpc<T: DeserializeOwned>(&self, call: ApiCall) -> Result<T> {
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let tx = self.inner.wait_up().await?;
@@ -440,6 +449,12 @@ impl EngineApi for IpcEngine {
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>> {
         self.rpc(ApiCall::Outputs { job }).await
     }
+    async fn storage(&self) -> Result<StorageState> {
+        self.storage_rpc(ApiCall::Storage).await
+    }
+    async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared> {
+        self.storage_rpc(ApiCall::ClearStorage { part }).await
+    }
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
         self.rpc(ApiCall::ListModels { q }).await
     }
@@ -505,6 +520,9 @@ impl EngineApi for IpcEngine {
     }
     async fn list_declared_models(&self) -> Result<Vec<graft_core::DeclaredModelInfo>> {
         self.rpc(ApiCall::ListDeclaredModels).await
+    }
+    async fn list_model_cards(&self) -> Result<Vec<graft_core::ModelCardInfo>> {
+        self.rpc(ApiCall::ListModelCards).await
     }
     async fn download_models(
         &self,

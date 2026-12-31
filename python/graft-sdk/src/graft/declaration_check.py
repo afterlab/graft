@@ -27,7 +27,7 @@ _VERSION = re.compile(rf"{_NUMBER}\.{_NUMBER}\.{_NUMBER}{_TAGS}")
 _RANGE = re.compile(rf"\*|(?:=|>=|<=|>|<|~|\^)?\s*{_NUMBER}(?:\.(?:{_NUMBER}|[*xX]))?(?:\.(?:{_NUMBER}|[*xX]))?{_TAGS}")
 
 TOOL_KEYS = frozenset({"name", "title", "license", "sdk", "requires", "modules", "environment", "archs", "opaque_types", "subgraph_nodes",
-                       "unprefixed", "category_labels", "model_rules", "models"})
+                       "unprefixed", "category_labels", "model_rules", "models", "cards"})
 ENVIRONMENT_KEYS = frozenset({"group", "python", "torch_indexes", "on_demand"})
 # environment.on_demand (0.1.4): the package its question names, the package's licence and what it is.
 ON_DEMAND_KEYS = ("package", "license", "why")

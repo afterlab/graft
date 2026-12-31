@@ -264,12 +264,37 @@ fn folds(part: &Part) -> bool {
     }
 }
 
-/// What the list has to change to show `new` instead of `old`: the rows that go, and how many come in their place.
-pub fn difference(old: &[Row], new: &[Row]) -> (std::ops::Range<usize>, usize) {
-    let same = |(a, b): &(&Row, &Row)| a.key == b.key;
-    let head = old.iter().zip(new).take_while(same).count();
+/// An item of the list: the rows of one turn. They are laid out together, so that the newest turn can fill the view
+/// (`room`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Block {
+    pub turn: String,
+    pub rows: std::ops::Range<usize>,
+}
+
+pub fn blocks(rows: &[Row]) -> Vec<Block> {
+    let mut from = 0;
+    let turns = rows.chunk_by(|a, b| a.key.turn == b.key.turn);
+    let block = turns.map(|of| {
+        let rows = from..from + of.len();
+        from = rows.end;
+        Block {
+            turn: of[0].key.turn.clone(),
+            rows,
+        }
+    });
+    block.collect()
+}
+
+/// What the list has to change to show `new` instead of `old`: the items that go, and how many come in their place.
+pub fn difference<T>(
+    old: &[T],
+    new: &[T],
+    same: impl Fn(&T, &T) -> bool,
+) -> (std::ops::Range<usize>, usize) {
+    let head = old.iter().zip(new).take_while(|(a, b)| same(a, b)).count();
     let rest = old[head..].iter().rev().zip(new[head..].iter().rev());
-    let tail = rest.take_while(same).count();
+    let tail = rest.take_while(|(a, b)| same(a, b)).count();
     (head..old.len() - tail, new.len() - tail - head)
 }
 
@@ -435,10 +460,23 @@ mod tests {
         let one = |parts, state| rows(&snapshot(vec![turn("a", parts, None)], state), &none);
         let before = one(vec![], State::Thinking);
         let after = one(vec![text("It")], State::Writing);
+        let difference = |a: &[Row], b: &[Row]| difference(a, b, |a, b| a.key == b.key);
         assert_eq!(difference(&before, &after), (1..2, 1));
         assert_eq!(difference(&after, &after), (2..2, 0));
         let more = one(vec![text("It"), done("edit_graph")], State::Thinking);
         assert_eq!(difference(&after, &more), (2..2, 2));
+    }
+
+    #[test]
+    fn the_rows_of_a_turn_are_one_item_of_the_list() {
+        let turns = vec![
+            turn("a", vec![text("One")], Some(Ended::Answered)),
+            turn("b", vec![], None),
+        ];
+        let all = rows(&snapshot(turns, State::Thinking), &HashSet::new());
+        let of: Vec<_> = blocks(&all).into_iter().map(|b| (b.turn, b.rows)).collect();
+        assert_eq!(of, [("a".into(), 0..3), ("b".into(), 3..5)]);
+        assert!(blocks(&[]).is_empty());
     }
 
     #[test]

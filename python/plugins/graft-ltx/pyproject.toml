@@ -28,7 +28,7 @@ title = "Graft LTX"
 license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .); the VAEs register themselves on import.
-modules = ["graft_ltx.nodes", "graft_ltx.sana25.nodes"]
+modules = ["graft_ltx.nodes", "graft_ltx.sana25.nodes", "graft_ltx.cards"]
 # Shares the core pack's environment group.
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }

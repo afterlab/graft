@@ -167,6 +167,9 @@ pub fn open(items: Vec<Item>, at: Point<Pixels>, window: &mut Window, cx: &mut A
     });
     let focus = popup.read(cx).stack.focus.clone();
     window.focus(&focus, cx);
+    // Opened on a press, the menu is in front of the panel pressed on: the same press must not hand the keyboard on to
+    // that panel (`track_focus` takes it), or Esc and the arrows would act behind the menu.
+    window.prevent_default();
     cx.set_global(Current(Some(popup)));
     window.refresh();
 }
@@ -204,6 +207,11 @@ pub fn press(label: &str, window: &mut Window, cx: &mut App) -> bool {
             .and_then(|i| i.run.clone())
     });
     run.map(|run| run(window, cx)).is_some()
+}
+
+/// Which menu is open: what opened one can tell its own from the next.
+pub fn current(cx: &App) -> Option<EntityId> {
+    overlay(cx).map(|p| p.entity_id())
 }
 
 /// The open menu, for the shell to draw.
@@ -286,5 +294,46 @@ impl Render for Popup {
                 }
             }));
         menu::place(0, level, body)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Item, current, open};
+    use gpui_kit::{
+        Context, FocusHandle, InteractiveElement as _, IntoElement, Modifiers, MouseButton,
+        MouseDownEvent, Render, Styled as _, TestAppContext, Window, div, point, px,
+    };
+
+    /// A panel that takes the keyboard on a press, as every panel does, and opens a menu on the right button.
+    struct Panel(FocusHandle);
+
+    impl Render for Panel {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().track_focus(&self.0).on_mouse_down(
+                MouseButton::Right,
+                |e: &MouseDownEvent, window, cx| {
+                    open(vec![Item::new("One", |_, _| {})], e.position, window, cx);
+                },
+            )
+        }
+    }
+
+    /// The press that opens a menu leaves the keyboard with it, whatever the panel under it does.
+    #[gpui_kit::test]
+    fn a_menu_opened_on_a_press_keeps_the_keyboard(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+        });
+        let (panel, cx) = cx.add_window_view(|_, cx| Panel(cx.focus_handle()));
+        let at = point(px(20.0), px(20.0));
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+        cx.update(|window, cx| {
+            assert!(!panel.read(cx).0.is_focused(window));
+            let menu = super::overlay(cx).unwrap();
+            assert_eq!(current(cx), Some(menu.entity_id()));
+            assert!(menu.read(cx).stack.focus.is_focused(window));
+        });
     }
 }

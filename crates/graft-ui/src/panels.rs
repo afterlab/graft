@@ -152,6 +152,14 @@ pub struct PanelSet {
 impl PanelSet {
     pub fn new(bridge: &Entity<EngineBridge>, canvas: CanvasOptions, cx: &mut App) -> Self {
         let engine = bridge.read(cx).engine().cloned();
+        // What lies here goes when Graft closes: a preview opened in another app says so.
+        let temp = engine.as_ref().map(|e| e.config.data_dir.join("tmp"));
+        // Such a preview stays while Graft runs, whatever else is cleaned up.
+        let hold = engine.clone().map(|e| {
+            let hold: crate::opener::Hold = Rc::new(move |files| e.hold_files("opened", files));
+            hold
+        });
+        crate::opener::install(temp, hold, cx);
         let graph = cx.new(|cx| CanvasView::with_engine(canvas, engine, cx));
         let outputs = cx.new(|cx| OutputsPanel::new(bridge.clone(), cx));
         let mask_target: Rc<RefCell<Option<InputTarget>>> = Rc::default();
@@ -200,7 +208,7 @@ impl PanelSet {
         let canvas = graph.clone();
         cx.subscribe(bridge, move |_, event: &BridgeEvent, cx| match &*event.0 {
             graft_core::EngineEvent::Run { run } => {
-                canvas.update(cx, |view, cx| view.on_run_event(run, cx))
+                canvas.update(cx, |view, cx| view.on_run_event(run, event.1.clone(), cx))
             }
             other => canvas.update(cx, |view, cx| view.on_engine_event(other, cx)),
         })
@@ -342,6 +350,10 @@ impl PanelSet {
 
     pub fn workspace(&self) -> &Entity<Workspace> {
         &self.workspace
+    }
+
+    pub fn queue(&self) -> &Entity<QueuePanel> {
+        &self.queue
     }
 
     pub fn outputs(&self) -> &Entity<OutputsPanel> {

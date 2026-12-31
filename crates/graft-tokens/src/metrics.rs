@@ -215,6 +215,11 @@ pub enum Size {
     QueueNodeColumn,
     /// Duration column of the queue timeline.
     QueueTimeColumn,
+    /// The room a label of the timeline's ruler needs.
+    QueueRulerLabel,
+    /// One run in the list of a batch's runs, and the most that list takes of the details before it scrolls.
+    QueueRunCell,
+    QueueRunsMax,
     /// The widest the Assistant's messages and its box get; a wider panel centres them.
     ChatColumn,
     /// A line of work in the chat ("Added 3 nodes"): its whole row.
@@ -229,6 +234,12 @@ pub enum Size {
     ChatStop,
     /// A picture in a message, and a result in the chat.
     ChatPicture,
+    /// The height of the picture on an attachment's tile (its width: `ChatPicture`).
+    ChatTile,
+    /// The × on it.
+    ChatTileClose,
+    /// The longer side of the one picture of a sent message.
+    ChatSent,
     /// The label column of a line's details.
     ChatDetailLabel,
     /// The tallest the list of nodes and results over the box gets.
@@ -345,6 +356,9 @@ pub fn size(s: Size) -> f32 {
         QueueLinesMin => 96.0,
         QueueNodeColumn => 200.0,
         QueueTimeColumn => 100.0,
+        QueueRulerLabel => 72.0,
+        QueueRunCell => 64.0,
+        QueueRunsMax => 112.0,
         ChatColumn => 680.0,
         ChatLine => 24.0,
         ChatIcon => 14.0,
@@ -352,6 +366,9 @@ pub fn size(s: Size) -> f32 {
         ChatSend => 26.0,
         ChatStop => 10.0,
         ChatPicture => 96.0,
+        ChatTile => 72.0,
+        ChatTileClose => 18.0,
+        ChatSent => 200.0,
         ChatDetailLabel => 84.0,
         ChatListMax => 240.0,
         ChatPanelWidth => 360.0,
@@ -359,7 +376,7 @@ pub fn size(s: Size) -> f32 {
         ChatThreadsWidth => 240.0,
         ChatThreadsMin => 180.0,
         ChatThreadsMax => 400.0,
-        ChatPicker => 340.0,
+        ChatPicker => 380.0,
         ChatPickerMax => 420.0,
     }
 }
@@ -616,6 +633,9 @@ pub mod timing {
     pub const TOAST: Duration = Duration::from_millis(4000);
     /// How often the memory picture is asked for besides the engine's change events (RAM moves without them).
     pub const MEMORY_POLL: Duration = Duration::from_millis(2000);
+    /// The engine's events reach the window in batches, one in this time at most: every second frame at 60 Hz, so a
+    /// chatty node leaves the frames between to what moves.
+    pub const EVENT_PACE: Duration = Duration::from_millis(32);
     /// How long the resident-model card stays after the pointer left both it and the status-bar segment
     /// (moving between them crosses a frame where neither is hovered).
     pub const MEMORY_GRACE: Duration = Duration::from_millis(250);

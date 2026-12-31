@@ -285,6 +285,13 @@ async fn on_event(
             }
             _ => false,
         },
+        // Jobs that wait do not start until there is room: the client learns why.
+        EngineEvent::Storage { state, .. } => {
+            if wants && let Some(pause) = state.paused {
+                p.send(call, pause.message).await;
+            }
+            false
+        }
         EngineEvent::ApprovalRequested { req } => {
             // Another agent's question is not this call's.
             if req.origin != call.origin() {

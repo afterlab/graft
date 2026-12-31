@@ -504,6 +504,9 @@ async fn a_denied_question_is_an_answer_for_the_model() {
         unreachable!()
     };
     assert_eq!(app.assistant.at_work().unwrap().doc(), app.doc);
+    // The time of a step is that of its work, not of the person who thinks about the question.
+    let asked = Duration::from_millis(1500);
+    tokio::time::sleep(asked).await;
     talk.answer(&q.id, false, false);
     let s = ended(&talk).await;
     assert_eq!(
@@ -511,10 +514,16 @@ async fn a_denied_question_is_an_answer_for_the_model() {
         (Some(End::Answered), "Then not.".into())
     );
     let run = tools(&s)[1];
+    assert!(run.seconds < asked.as_secs_f64(), "{}", run.seconds);
     assert!(
         run.state == ToolState::Failed && run.result.contains("not now"),
         "{}",
         run.result
+    );
+    assert!(
+        run.seconds < 0.7,
+        "{} s: the wait is not the run's",
+        run.seconds
     );
 }
 
@@ -1164,7 +1173,7 @@ async fn another_chat_can_be_shown_while_an_answer_goes_on_in_its_own() {
         text: "word ".repeat(12),
         ..slow(add("kept"))
     };
-    let app = app("switch", vec![first_step, Step::say("Done.")]).await;
+    let app = app("other-chat", vec![first_step, Step::say("Done.")]).await;
     let first = app.talk();
     first.send("Add one".into());
     until(&first, "writing", |s| s.state == State::Writing).await;

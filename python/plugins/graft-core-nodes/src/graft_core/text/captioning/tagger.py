@@ -135,7 +135,9 @@ def read_tags(path: Path) -> list[dict[str, Any]]:
 def load(path: Path, dtype: torch.dtype) -> Tagger:
     from safetensors.torch import load_file
 
-    csv_path = path.parent / "selected_tags.csv"
+    # beside the file, or in the folder Graft downloads it into
+    own = path.parent / f"{path.stem}-tags"
+    csv_path = (own if own.is_dir() else path.parent) / "selected_tags.csv"
     if not csv_path.is_file():
         raise FileNotFoundError(f"selected_tags.csv is missing beside {path.name}")
     tags = read_tags(csv_path)

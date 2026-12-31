@@ -66,11 +66,6 @@ const NO_SOURCE: &[(&str, &str, &str)] = &[
         "n_ckpt:ckpt",
         "a v-prediction checkpoint of the user's own; an ordinary one gives noise",
     ),
-    (
-        "wan22-animate-replace",
-        "n_pre:pose_model",
-        "ViTPose is published as one network with some 440 loose tensor files",
-    ),
 ];
 
 #[test]
@@ -340,4 +335,46 @@ fn slots_inside_a_list_are_filled_too() {
     let text = serde_json::to_string(&graph.nodes).expect("json");
     assert!(text.contains("lora/test.pack/style.safetensors"), "{text}");
     assert!(text.contains("\"strength\":0.5"), "{text}");
+}
+
+/// ViTPose is a graph and a file of its tensors under a like name: the node takes the graph, and the tensors come along.
+#[test]
+fn wan_animate_is_offered_the_pose_graph_not_its_tensors() {
+    let models = empty("offers-vitpose");
+    let slots = models.fill_with_offers(&mut template("wan22-animate-replace"), &[]);
+    let pose = slots.iter().find(|s| s.to.port.as_str() == "pose_model");
+    let Fill::Declared { models: got, .. } = &pose.expect("the slot").fill else {
+        panic!("nothing for the pose model");
+    };
+    assert_eq!(got[0].model.id, "vitpose-h-wholebody");
+    assert_eq!(got[0].model.needs, ["vitpose-h-wholebody-data"]);
+    assert!(got.iter().all(|d| d.name.ends_with(".onnx")));
+}
+
+#[test]
+fn the_best_version_is_the_largest_that_fits_then_the_smallest() {
+    let sizes = [
+        (14 * GIB, false),
+        (8 * GIB, false),
+        (5 * GIB, false),
+        (17 * GIB, true),
+    ];
+    assert_eq!(
+        card(24).best(sizes),
+        Some(0),
+        "the gated one waits for a token"
+    );
+    let token = Room {
+        token: true,
+        ..card(24)
+    };
+    assert_eq!(token.best(sizes), Some(3));
+    assert_eq!(card(12).best(sizes), Some(1));
+    assert_eq!(card(4).best(sizes), Some(2), "none fits");
+    let no_card = Room {
+        card: None,
+        ..card(24)
+    };
+    assert_eq!(no_card.best(sizes), Some(2));
+    assert_eq!(card(24).best([]), None);
 }

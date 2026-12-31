@@ -34,7 +34,7 @@ title = "Graft speech"
 license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Every `nodes` module under graft_tts is imported, so a new model folder needs no edit here.
-modules = ["graft_tts.**.nodes"]
+modules = ["graft_tts.**.nodes", "graft_tts.cards"]
 # The networks use the core pack's shared attention and audio operations (resampling, mel filters).
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
@@ -227,7 +227,7 @@ kind = "tts"
 arch = "omnivoice"
 folder = true
 required = false
-license = { name = "CC-BY-NC-4.0 weights; Boson Higgs Audio 2 Community License tokenizer", url = "https://huggingface.co/k2-fsa/OmniVoice", note = "The weights are for non-commercial use only (CC-BY-NC 4.0, because of their training data); only the code is Apache-2.0. The audio tokenizer inside the download is under Boson's Higgs Audio 2 Community License, which is based on the Llama 3 licence: a product that distributes or makes it available must show Boson's attribution notice, more than 100,000 annual active users need a licence from Boson, and neither the tokenizer nor its output may be used to improve another large language model. Read both licences on the model page before you use the voices for work. Do not clone a voice without its owner's consent." }
+license = { name = "CC-BY-NC-4.0 weights; Boson Higgs Audio 2 Community License tokenizer", url = "https://huggingface.co/k2-fsa/OmniVoice", plain = "Non-commercial use only; the audio tokenizer inside has a licence with limits of its own", terms = "non_commercial", note = "The weights are for non-commercial use only (CC-BY-NC 4.0, because of their training data); only the code is Apache-2.0. The audio tokenizer inside the download is under Boson's Higgs Audio 2 Community License, which is based on the Llama 3 licence: a product that distributes or makes it available must show Boson's attribution notice, more than 100,000 annual active users need a licence from Boson, and neither the tokenizer nor its output may be used to improve another large language model. Read both licences on the model page before you use the voices for work. Do not clone a voice without its owner's consent." }
 huggingface = { repo = "k2-fsa/OmniVoice", revision = "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1", patterns = ["config.json", "model.safetensors", "tokenizer.json", "audio_tokenizer/config.json", "audio_tokenizer/model.safetensors", "audio_tokenizer/LICENSE"] }
 files = [
     { path = "config.json", size = 2238, sha256 = "5e359117e13b420c5e0c925d4aba650d624767131f1d1746928f8b850d5dc372" },

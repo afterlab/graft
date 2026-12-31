@@ -1,18 +1,20 @@
 //! The thumbnails under the selected output: an even grid that fills the panel's width, with the name
 //! search and, when there is more than one kind of output, the kind filter. A click selects an output,
-//! Ctrl+click picks the one to compare with, a drag takes the file to the canvas, a right click opens
-//! the output's menu.
+//! a double click opens it in its own app, Ctrl+click picks the one to compare with, a drag takes the file to the
+//! canvas, a right click opens the output's menu. Only the rows on screen are built, so thousands of outputs scroll
+//! like ten.
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
 use std::sync::Arc;
 
-use super::item::OutputItem;
+use super::item::{OutputItem, Thumb};
 use super::panel::OutputsPanel;
 use super::route::Group;
 use super::ui::tag;
 use crate::icons::{Icon, icon};
+use crate::opener;
 use crate::popup;
 use crate::rows;
 use crate::theme::{self, StyledExt};
@@ -76,8 +78,8 @@ fn play_mark(duration_ms: Option<u64>) -> Div {
 }
 
 /// How many columns fit `width` with thumbnails no narrower than `min`.
-fn columns(width: f32, min: f32, gap: f32) -> u16 {
-    (((width + gap) / (min + gap)).floor() as u16).max(1)
+fn columns(width: f32, min: f32, gap: f32) -> usize {
+    (((width + gap) / (min + gap)).floor() as usize).max(1)
 }
 
 impl OutputsPanel {
@@ -86,9 +88,13 @@ impl OutputsPanel {
         rows::search(&self.search_state(window, cx))
     }
 
-    fn thumb(&self, item: &OutputItem, cx: &mut Context<Self>) -> Stateful<Div> {
+    /// The thumbnail of `item`, a square of `side`.
+    fn thumb(&self, item: &OutputItem, side: Pixels, cx: &mut Context<Self>) -> Stateful<Div> {
         let (is_a, is_b) = (self.a == Some(item.id), self.b == Some(item.id));
-        let edge = if is_a {
+        let menu = self.menu_for.is_some_and(|(id, menu)| id == item.id && popup::current(cx) == Some(menu));
+        let edge = if menu {
+            theme::color(tk::ColorRole::Foreground)
+        } else if is_a {
             theme::color(tk::ColorRole::Accent)
         } else if is_b {
             theme::color(tk::ColorRole::Label(3))
@@ -96,11 +102,13 @@ impl OutputsPanel {
             gpui_kit::transparent_black()
         };
         let face = match &item.thumb {
-            Some(image) => img(image.clone())
+            // The whole picture, whatever its shape: a wide one is told from a square one.
+            Thumb::Ready(image) => img(image.clone())
                 .size_full()
-                .object_fit(ObjectFit::Cover)
+                .object_fit(ObjectFit::Contain)
                 .into_any_element(),
-            None => {
+            Thumb::Unseen | Thumb::Asked if item.problem.is_none() => div().into_any_element(),
+            _ => {
                 let glyph = match (item.problem.is_some(), Group::of(item.media())) {
                     (true, _) => Icon::ErrorCircle,
                     (_, Group::Images) => Icon::Image,
@@ -128,13 +136,14 @@ impl OutputsPanel {
         let corner =
             |label: &'static str, fill| div().absolute().top(pad).left(pad).child(tag(label, fill));
         let (id, name) = (item.id, SharedString::from(item.name.clone()));
-        let (ghost, tip) = ((name.clone(), item.thumb.clone()), name);
+        let (ghost, tip) = ((name.clone(), item.thumb.image().cloned()), name);
         let file = ExternalPaths(vec![item.path.clone()].into());
         div()
             .id(("output", id as usize))
             .relative()
-            .w_full()
-            .aspect_square()
+            .debug_selector(move || format!("output-{id}"))
+            .flex_none()
+            .size(side)
             .overflow_hidden()
             .rounded(theme::px_radius(tk::Radius::Small))
             .bg(theme::color(tk::ColorRole::SurfaceSunken))
@@ -142,7 +151,13 @@ impl OutputsPanel {
             .tooltip(move |window, cx| popup::tooltip(tip.clone(), window, cx))
             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                 window.focus(&this.focus, cx);
-                this.user_picked = true;
+                if opener::double(e) {
+                    return this.open_external(id, cx);
+                }
+                // The press after it belongs to the double click, not to a new choice.
+                if e.click_count() > 1 && !e.modifiers().modified() {
+                    return;
+                }
                 if e.modifiers().secondary(cx) {
                     this.select_b(id, cx)
                 } else {
@@ -152,7 +167,9 @@ impl OutputsPanel {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                    popup::open(this.menu(id, cx), e.position, window, cx)
+                    popup::open(this.menu(id, cx), e.position, window, cx);
+                    this.menu_for = popup::current(cx).map(|menu| (id, menu));
+                    cx.notify();
                 }),
             )
             .on_drag(file, move |_, _, _, cx| {
@@ -176,6 +193,10 @@ impl OutputsPanel {
                 d.child(corner("A", tk::ColorRole::Accent))
             })
             .when(is_b, |d| d.child(corner("B", tk::ColorRole::Label(3))))
+            // A mask is painted on it and not saved.
+            .when(self.masks.get(&item.path).is_some_and(|m| m.unsaved()), |d| {
+                d.child(div().absolute().top(pad).right(pad).child(tag("Mask", tk::ColorRole::Accent)))
+            })
     }
 
     /// The search and the thumbnails, when there is more than the output already shown.
@@ -189,11 +210,15 @@ impl OutputsPanel {
         }
         let tools = self.grid_tools(window, cx);
         let gap = theme::px_space(tk::Space::S);
-        let width = self.frame.get().size.width - rows::inset() * 2.0;
-        let min = theme::px_size(tk::Size::OutputThumbMin);
-        let columns = columns(f32::from(width), f32::from(min), f32::from(gap));
-        let thumbs: Vec<_> = self.visible().map(|item| self.thumb(item, cx)).collect();
-        let list = if thumbs.is_empty() {
+        let area = self.frame.get().size;
+        let width = f32::from(area.width - (rows::inset() + theme::px_size(tk::Size::Hairline)) * 2.0);
+        let min = f32::from(theme::px_size(tk::Size::OutputThumbMin));
+        let columns = columns(width, min, f32::from(gap));
+        let side = px(((width - f32::from(gap) * (columns - 1) as f32) / columns as f32).floor().max(1.0));
+        self.grid_shape.0 = columns;
+        self.begin_paint();
+        let shown: Vec<usize> = self.visible().map(|(at, _)| at).collect();
+        let list = if shown.is_empty() {
             message(
                 Icon::Search,
                 "No output matches the search.",
@@ -201,29 +226,35 @@ impl OutputsPanel {
             )
             .into_any_element()
         } else {
-            div()
-                .id("outputs-grid")
-                .size_full()
-                .overflow_y_scroll()
-                .child(
-                    div()
-                        .w_full()
-                        .grid()
-                        .grid_cols(columns)
-                        .gap(gap)
-                        .px(rows::inset())
-                        .pb(rows::inset())
-                        .children(thumbs),
-                )
-                .into_any_element()
+            let rows = shown.len().div_ceil(columns);
+            uniform_list(
+                "outputs-grid",
+                rows,
+                cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                    let places = shown.iter().copied().skip(range.start * columns).take(range.len() * columns);
+                    this.want_thumbs(places.clone(), cx);
+                    this.grid_shape.1 = range.len().saturating_sub(1).max(1);
+                    let thumbs: Vec<_> = places.filter_map(|at| this.items.get(at)).map(|item| this.thumb(item, side, cx)).collect();
+                    let mut thumbs = thumbs.into_iter();
+                    range
+                        .map(|_| div().flex().gap(gap).px(rows::inset()).pb(gap).children(thumbs.by_ref().take(columns).collect::<Vec<_>>()))
+                        .collect()
+                }),
+            )
+            .size_full()
+            .track_scroll(&self.grid_scroll)
+            .into_any_element()
         };
+        // The keys are on the thumbnails: a ring says so when the Tab key brought them there.
+        let ring = self.focus.is_focused(window) && window.last_input_was_keyboard();
+        let ring = theme::color(if ring { tk::ColorRole::Accent } else { tk::ColorRole::Surface });
         Some(
             div()
                 .size_full()
                 .flex()
                 .flex_col()
                 .child(tools)
-                .child(div().flex_1().min_h_0().child(list))
+                .child(div().flex_1().min_h_0().border_1().border_color(ring).child(list))
                 .into_any_element(),
         )
     }

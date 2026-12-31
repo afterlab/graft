@@ -138,6 +138,12 @@ impl ApprovalCenter {
     pub fn in_chat(&mut self, id: Option<String>, cx: &mut Context<Self>) {
         if self.chat != id {
             self.chat = id;
+            // A question just answered in the chat is over: word of it is still on its way here, and the dialog must
+            // not open for that moment.
+            if let Some(engine) = self.bridge.read(cx).engine() {
+                let waiting = engine.pending_approvals();
+                self.queue.retain(|r| waiting.iter().any(|w| w.id == r.id));
+            }
             self.reset_choice();
             cx.notify();
         }

@@ -21,6 +21,8 @@ pub(crate) struct Hold {
     pub id: ValueId,
     /// The memory it holds, as its worker measured it (nothing for a model handle).
     parts: Mutex<Vec<MemPart>>,
+    /// Temporary files its worker still reads from it (a clip that stays in its file).
+    files: Mutex<Vec<String>>,
     gone: mpsc::UnboundedSender<Gone>,
 }
 
@@ -44,8 +46,14 @@ impl Hold {
         crate::lock(&self.parts).clone()
     }
 
-    pub fn set_parts(&self, parts: Vec<MemPart>) {
-        *crate::lock(&self.parts) = parts;
+    pub fn files(&self) -> Vec<String> {
+        crate::lock(&self.files).clone()
+    }
+
+    /// Its worker measured it again.
+    pub fn measured(&self, size: &ValueSize) {
+        *crate::lock(&self.parts) = size.parts.clone();
+        *crate::lock(&self.files) = size.files.clone();
     }
 }
 
@@ -53,7 +61,7 @@ impl Hold {
 pub(crate) struct Holder {
     pub env: EnvId,
     pub worker: Arc<str>,
-    pub sizes: HashMap<ValueId, Vec<MemPart>>,
+    pub sizes: HashMap<ValueId, ValueSize>,
     pub gone: mpsc::UnboundedSender<Gone>,
 }
 
@@ -62,19 +70,24 @@ impl Holder {
         Self {
             env: env.clone(),
             worker: worker.into(),
-            sizes: sizes.into_iter().map(|s| (s.id, s.parts)).collect(),
+            sizes: sizes.into_iter().map(|s| (s.id, s)).collect(),
             gone: inner.gone.clone(),
         }
     }
 
     pub fn hold(&self, id: ValueId) -> Arc<Hold> {
-        Arc::new(Hold {
+        let hold = Hold {
             env: self.env.clone(),
             worker: self.worker.clone(),
             id,
-            parts: Mutex::new(self.sizes.get(&id).cloned().unwrap_or_default()),
+            parts: Mutex::default(),
+            files: Mutex::default(),
             gone: self.gone.clone(),
-        })
+        };
+        if let Some(size) = self.sizes.get(&id) {
+            hold.measured(size);
+        }
+        Arc::new(hold)
     }
 }
 

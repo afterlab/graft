@@ -1,5 +1,8 @@
 //! Preparing a workflow from the question to "ready", with a file server on this PC and files of a few bytes.
 
+#[path = "cards_tests.rs"]
+mod cards;
+
 use super::*;
 use crate::{
     Config, DocId, DocSource, EngineApi, EngineEvent, GraphSource, PrepareAction, PrepareFileState,
@@ -640,16 +643,20 @@ async fn pause_keeps_what_is_here_and_resume_goes_on_from_there() {
         big.len() == 2 && big[0] == 0 && big[1] >= 1 << 20,
         "{asked:?}"
     );
-    // Everyone who listens heard of it, with the speed or without.
-    let mut seen = Vec::new();
-    while let Ok(e) = events.try_recv() {
-        if let EngineEvent::Preparation { preparation } = e
-            && seen.last() != Some(&preparation.state)
-        {
-            seen.push(preparation.state);
-        }
-    }
+    // Everyone who listens heard of it, with the speed or without. The last state is told just after it can be read.
     use PrepareState::{Done, Downloading, Finishing, Paused};
+    let mut seen = Vec::new();
+    until("the end to be told", || {
+        while let Ok(e) = events.try_recv() {
+            if let EngineEvent::Preparation { preparation } = e
+                && seen.last() != Some(&preparation.state)
+            {
+                seen.push(preparation.state);
+            }
+        }
+        (seen.last() == Some(&Done)).then_some(())
+    })
+    .await;
     assert_eq!(seen, [Downloading, Paused, Downloading, Finishing, Done]);
     engine.shutdown().await;
 }
@@ -1012,7 +1019,7 @@ async fn every_shipped_workflow_gets_a_whole_list() {
         assert!(plan.plugins.is_empty(), "{}: {:?}", t.name, plan.plugins);
     }
     assert!(rows > 250, "{rows} rows in {} workflows", templates.len());
-    assert_eq!(unknown.len(), 4, "{unknown:#?}");
+    assert_eq!(unknown.len(), 3, "{unknown:#?}");
     // Pictures, clips and sounds are the user's own.
     let own = |p: &String| p.ends_with(": nothing is chosen for file yet.");
     let other: Vec<&String> = problems.iter().filter(|p| !own(p)).collect();

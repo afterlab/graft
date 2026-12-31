@@ -2210,7 +2210,9 @@
       "required": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/hexgrad/Kokoro-82M"
+        "url": "https://huggingface.co/hexgrad/Kokoro-82M",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -2353,7 +2355,9 @@
       "required": true,
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/spacy/en_core_web_sm"
+        "url": "https://huggingface.co/spacy/en_core_web_sm",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -2433,7 +2437,9 @@
       "required": true,
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/openai/whisper-large-v3-turbo"
+        "url": "https://huggingface.co/openai/whisper-large-v3-turbo",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -2508,7 +2514,9 @@
       "folder": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0"
+        "url": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -2583,7 +2591,9 @@
       "folder": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano"
+        "url": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -2640,7 +2650,9 @@
       "folder": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/openbmb/VoxCPM2"
+        "url": "https://huggingface.co/openbmb/VoxCPM2",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -2698,7 +2710,9 @@
       "license": {
         "name": "CC-BY-NC-4.0 weights; Boson Higgs Audio 2 Community License tokenizer",
         "url": "https://huggingface.co/k2-fsa/OmniVoice",
-        "note": "The weights are for non-commercial use only (CC-BY-NC 4.0, because of their training data); only the code is Apache-2.0. The audio tokenizer inside the download is under Boson's Higgs Audio 2 Community License, which is based on the Llama 3 licence: a product that distributes or makes it available must show Boson's attribution notice, more than 100,000 annual active users need a licence from Boson, and neither the tokenizer nor its output may be used to improve another large language model. Read both licences on the model page before you use the voices for work. Do not clone a voice without its owner's consent."
+        "note": "The weights are for non-commercial use only (CC-BY-NC 4.0, because of their training data); only the code is Apache-2.0. The audio tokenizer inside the download is under Boson's Higgs Audio 2 Community License, which is based on the Llama 3 licence: a product that distributes or makes it available must show Boson's attribution notice, more than 100,000 annual active users need a licence from Boson, and neither the tokenizer nor its output may be used to improve another large language model. Read both licences on the model page before you use the voices for work. Do not clone a voice without its owner's consent.",
+        "plain": "Non-commercial use only; the audio tokenizer inside has a licence with limits of its own",
+        "terms": "non_commercial"
       }
     },
     {
@@ -2749,7 +2763,9 @@
       "folder": true,
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/ResembleAI/chatterbox"
+        "url": "https://huggingface.co/ResembleAI/chatterbox",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -2824,7 +2840,9 @@
       "folder": true,
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/ResembleAI/chatterbox-turbo"
+        "url": "https://huggingface.co/ResembleAI/chatterbox-turbo",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -2881,7 +2899,9 @@
       "folder": true,
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/ResembleAI/chatterbox"
+        "url": "https://huggingface.co/ResembleAI/chatterbox",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -2911,7 +2931,9 @@
       "required": true,
       "license": {
         "name": "mit",
-        "url": "https://github.com/resemble-ai/Perth/blob/ff1c8ac55a976971245cdd53c18d6131ca00d993/LICENSE"
+        "url": "https://github.com/resemble-ai/Perth/blob/ff1c8ac55a976971245cdd53c18d6131ca00d993/LICENSE",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -2974,7 +2996,9 @@
       "folder": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3037,7 +3061,9 @@
       "folder": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice"
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3100,7 +3126,9 @@
       "folder": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3163,7 +3191,9 @@
       "folder": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3226,10 +3256,212 @@
       "folder": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     }
   ],
+  "cards": [
+    {
+      "id": "kokoro",
+      "title": "Kokoro 82M",
+      "maker": "hexgrad",
+      "section": "speech",
+      "summary": "English speech in 28 voices, from a small download",
+      "tags": [
+        "text to speech",
+        "voice",
+        "small"
+      ],
+      "versions": [
+        {
+          "label": "82M",
+          "models": [
+            "kokoro-82m"
+          ]
+        }
+      ],
+      "template": "kokoro-speech",
+      "pick": true
+    },
+    {
+      "id": "chatterbox",
+      "title": "Chatterbox",
+      "maker": "Resemble AI",
+      "section": "speech",
+      "summary": "Speaks in a cloned voice with control over emotion",
+      "tags": [
+        "text to speech",
+        "voice clone",
+        "emotion"
+      ],
+      "versions": [
+        {
+          "label": "English",
+          "models": [
+            "chatterbox-english"
+          ]
+        },
+        {
+          "label": "Turbo, with laughs and coughs",
+          "models": [
+            "chatterbox-turbo"
+          ],
+          "by_hand": true
+        },
+        {
+          "label": "Multilingual, 23 languages",
+          "models": [
+            "chatterbox-multilingual"
+          ],
+          "by_hand": true
+        }
+      ],
+      "template": "chatterbox-clone"
+    },
+    {
+      "id": "qwen3-tts",
+      "title": "Qwen3-TTS",
+      "maker": "Qwen (Alibaba)",
+      "section": "speech",
+      "summary": "Clones a voice from 3 seconds, or invents one; 10 languages",
+      "tags": [
+        "text to speech",
+        "voice clone",
+        "multilingual"
+      ],
+      "versions": [
+        {
+          "label": "clone a voice, 1.7B",
+          "models": [
+            "qwen3-tts-1.7b-base"
+          ]
+        },
+        {
+          "label": "clone a voice, 0.6B",
+          "models": [
+            "qwen3-tts-0.6b-base"
+          ]
+        },
+        {
+          "label": "9 ready voices, 1.7B",
+          "models": [
+            "qwen3-tts-1.7b-customvoice"
+          ],
+          "by_hand": true
+        },
+        {
+          "label": "9 ready voices, 0.6B",
+          "models": [
+            "qwen3-tts-0.6b-customvoice"
+          ],
+          "by_hand": true
+        },
+        {
+          "label": "describe a voice, 1.7B",
+          "models": [
+            "qwen3-tts-1.7b-voicedesign"
+          ],
+          "by_hand": true
+        }
+      ],
+      "template": "qwen3-tts-clone",
+      "pick": true
+    },
+    {
+      "id": "voxcpm2",
+      "title": "VoxCPM2",
+      "maker": "OpenBMB",
+      "section": "speech",
+      "summary": "Speaks 30 languages in a voice you describe, at 48 kHz",
+      "tags": [
+        "text to speech",
+        "voice design",
+        "voice clone",
+        "multilingual"
+      ],
+      "versions": [
+        {
+          "label": "2B",
+          "models": [
+            "voxcpm2"
+          ]
+        }
+      ],
+      "template": "voxcpm2-voice-design"
+    },
+    {
+      "id": "omnivoice",
+      "title": "OmniVoice",
+      "maker": "k2-fsa (Xiaomi)",
+      "section": "speech",
+      "summary": "Speaks more than 600 languages in the voice of a short clip",
+      "tags": [
+        "text to speech",
+        "voice clone",
+        "multilingual"
+      ],
+      "versions": [
+        {
+          "label": "0.6B",
+          "models": [
+            "omnivoice"
+          ]
+        }
+      ],
+      "template": "omnivoice-clone"
+    },
+    {
+      "id": "whisper",
+      "title": "Whisper large-v3 turbo",
+      "maker": "OpenAI",
+      "section": "speech",
+      "summary": "Speech to text and subtitles in 99 languages",
+      "tags": [
+        "transcribe",
+        "subtitles",
+        "speech to text"
+      ],
+      "versions": [
+        {
+          "label": "turbo",
+          "models": [
+            "whisper-large-v3-turbo"
+          ]
+        }
+      ],
+      "template": "whisper-subtitles",
+      "pick": true
+    },
+    {
+      "id": "cohere-transcribe",
+      "title": "Cohere Transcribe 2.0",
+      "maker": "Cohere",
+      "section": "speech",
+      "summary": "Speech to text with the time of every word, 14 languages",
+      "tags": [
+        "transcribe",
+        "subtitles",
+        "speech to text"
+      ],
+      "versions": [
+        {
+          "label": "2B",
+          "models": [
+            "cohere-transcribe-2.0"
+          ]
+        },
+        {
+          "label": "Nano 450M",
+          "models": [
+            "cohere-transcribe-2.0-nano"
+          ]
+        }
+      ],
+      "template": "cohere-transcribe-subtitles"
+    }
+  ],
   "manifest_hash": "629a7249b2f8a88eb93e9a0cc4a19f77bcf0f29942c64b2b549a8d396c1b52c2",
-  "code_hash": "44feb66cfb8479f4b0c7b0ac0afff70f82371bfa2f2d33e18a270e538eea5825"
+  "code_hash": "114882bb020de4c436004c446b5f20d901076f1484a7fba83dc0cd4034265c1c"
 }

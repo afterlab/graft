@@ -215,6 +215,7 @@ pub fn compile(
         outputs,
         resolved,
         seeds: st.seeds,
+        seeds_given: !cx.opts.seeds.given().is_empty(),
         diagnostics,
         folded: built.folded,
     })

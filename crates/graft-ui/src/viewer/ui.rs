@@ -17,8 +17,11 @@ pub fn text_button(id: impl Into<ElementId>, label: impl Into<SharedString>, act
     };
     let resting = if active { theme::hsla(tk::selection_wash()) } else { gpui_kit::transparent_black() };
     let label: SharedString = label.into();
+    let id = id.into();
+    let selector = id.clone();
     let button = div()
         .id(id)
+        .debug_selector(move || selector.to_string())
         .role(Role::Button)
         .aria_label(label.clone())
         .h(theme::px_size(tk::Size::Control))
@@ -34,7 +37,12 @@ pub fn text_button(id: impl Into<ElementId>, label: impl Into<SharedString>, act
         .whitespace_nowrap()
         .child(label);
     if enabled {
+        // Tab reaches it; Enter and Space press it.
         button
+            .tab_index(0)
+            .border_1()
+            .border_color(gpui_kit::transparent_black())
+            .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)))
             .cursor_pointer()
             .hover(move |s| {
                 // The chosen one of a group keeps its fill under the pointer.
@@ -43,7 +51,7 @@ pub fn text_button(id: impl Into<ElementId>, label: impl Into<SharedString>, act
             })
             .active(|s| s.bg(theme::hsla(tk::surface(1, tk::State::Normal))))
     } else {
-        button
+        button.border_1().border_color(gpui_kit::transparent_black())
     }
 }
 

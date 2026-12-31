@@ -33,8 +33,7 @@ WORKSPACE = 5 * 1024**3
 g.arch_spec(loaders.ARCH, "Apple Sharp")
 _REPO, _REV = "apple/Sharp", "50753d96c1f7ad0bae4184ddfb6aa98bca975f29"
 g.declare_model(id="apple-sharp", title="Apple Sharp (photo to 3D Gaussians)", kind="mesh_model", arch=loaders.ARCH,
-                license={"name": "Apple Machine Learning Research Model License", "url": "https://huggingface.co/apple/Sharp/blob/main/LICENSE",
-                         "note": "research only, non-commercial use"},
+                license={"name": "Apple Machine Learning Research Model License", "url": "https://huggingface.co/apple/Sharp/blob/main/LICENSE"},
                 huggingface={"repo": _REPO, "revision": _REV, "patterns": ["sharp_2572gikvuh.pt"]},
                 files=[{"path": "sharp_2572gikvuh.pt", "size": 2809738232,
                         "sha256": "94211a75198c47f61fca7d739ba08a215418d8d398d48fddf023baccc24f073d"}])

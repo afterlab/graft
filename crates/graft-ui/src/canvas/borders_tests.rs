@@ -74,6 +74,7 @@ fn run_events(phase: &str, node: String) -> Vec<RunEvent> {
                 manifest: Default::default(),
                 meta: Default::default(),
                 text: None,
+                removed: false,
             };
             vec![RunEvent::NodeOutputs { job: job.clone(), node: node.clone(), outputs: vec![record] }, state(NodeRunState::Skipped)]
         }

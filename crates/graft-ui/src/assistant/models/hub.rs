@@ -9,7 +9,7 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use graft_assistant::Assistant;
 use graft_assistant::models::{self, Choice, Found, Model, Pc};
-use graft_assistant::outside::Row as Program;
+use graft_assistant::outside::{Agent, Row as Program};
 use graft_core::sources::NetworkSettings;
 use graft_core::sources::ResolvedModel;
 use graft_core::{
@@ -140,10 +140,27 @@ impl Hub {
     }
 }
 
+/// Where the highlight goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Go {
+    Up,
+    Down,
+    PageUp,
+    PageDown,
+    First,
+    Last,
+}
+
+/// Rows a page is.
+const PAGE: usize = 5;
+
 /// The open picker.
 pub struct Picker {
     pub search: Entity<InputState>,
     pub at: usize,
+    /// What cannot run here is shown too.
+    pub open: bool,
+    pub scroll: ScrollHandle,
     _typed: Subscription,
 }
 
@@ -157,6 +174,8 @@ pub struct Hub {
     /// Listed models with an interrupted download: what was kept, of how much.
     pub kept: HashMap<String, (u64, u64)>,
     pub programs: Vec<Program>,
+    /// What the last answer of a program said of the sign-in in it.
+    pub signed_in: HashMap<Agent, bool>,
     pub python: Python,
     pub picker: Option<Picker>,
     /// Models waiting for the download before them.
@@ -211,6 +230,7 @@ impl Hub {
             here: HashSet::new(),
             kept: HashMap::new(),
             programs: Vec::new(),
+            signed_in: HashMap::new(),
             python: Python::Looking,
             picker: None,
             queue: Vec::new(),
@@ -579,10 +599,44 @@ impl Hub {
         cx.notify();
     }
 
-    pub fn pick(&mut self, pick: &Pick, cx: &mut Context<Self>) {
-        match pick {
-            Pick::Listed(id) if !self.here.contains(id) => self.download(id, cx),
-            _ => self.use_choice(pick.choice(), cx),
+    /// A row was taken, by a click or Enter: used, downloaded, opened. What cannot run here does nothing.
+    pub fn pick(&mut self, item: &Item, cx: &mut Context<Self>) {
+        match &item.pick {
+            Pick::Fold => {
+                if let Some(p) = &mut self.picker {
+                    p.open = !p.open;
+                }
+                cx.notify();
+            }
+            Pick::OwnFile => self.choose_file(cx),
+            Pick::Agents => {
+                self.close_picker(cx);
+                let page = crate::prefs::Page::Agents;
+                cx.defer(move |cx| {
+                    cx.dispatch_action(&crate::actions::ShowPreferences { page });
+                });
+            }
+            _ if !item.runs() => {}
+            Pick::Listed(id) if !item.here => {
+                // Enter on a row that loads already changes nothing; its buttons pause and cancel.
+                if matches!(
+                    self.dl(id, cx),
+                    Dl::Idle | Dl::Paused { .. } | Dl::Failed(_)
+                ) {
+                    self.download(id, cx);
+                }
+            }
+            pick => {
+                if let Some(choice) = pick.choice() {
+                    self.use_choice(choice, cx);
+                }
+            }
+        }
+    }
+
+    pub fn know_sign_in(&mut self, agent: Agent, signed_in: bool, cx: &mut Context<Self>) {
+        if self.signed_in.insert(agent, signed_in) != Some(signed_in) {
+            cx.notify();
         }
     }
 
@@ -694,6 +748,7 @@ impl Hub {
             if matches!(event, InputEvent::Change) {
                 if let Some(p) = &mut this.picker {
                     p.at = 0;
+                    p.scroll.scroll_to_item(0);
                 }
                 cx.notify();
             }
@@ -702,6 +757,8 @@ impl Hub {
         self.picker = Some(Picker {
             search,
             at: 0,
+            open: false,
+            scroll: ScrollHandle::new(),
             _typed: typed,
         });
         self.said = None;
@@ -731,36 +788,93 @@ impl Hub {
         &self.programs
     }
 
-    /// The rows the picker shows now, for the search field's text.
-    pub fn items(&self, current: Option<&str>, cx: &App) -> Vec<Item> {
-        let Some(pc) = &self.pc else {
-            return Vec::new();
-        };
-        let known = Known {
-            pc,
+    /// What the lists are made from.
+    pub fn known<'a>(&'a self, current: Option<&'a str>) -> Option<Known<'a>> {
+        Some(Known {
+            pc: self.pc.as_ref()?,
             current,
             found: &self.found,
             here: &self.here,
             programs: &self.programs,
-        };
-        list::items(&known, &self.query(cx))
+            signed_in: &self.signed_in,
+        })
     }
 
-    /// Up and Down in the picker.
-    pub fn step_at(&mut self, by: i32, current: Option<&str>, cx: &mut Context<Self>) {
-        let n = self.items(current, cx).len().max(1) as i32;
-        if let Some(p) = &mut self.picker {
-            p.at = (p.at as i32 + by).rem_euclid(n) as usize;
+    /// The rows the picker shows now, for the search field's text.
+    pub fn items(&self, current: Option<&str>, cx: &App) -> Vec<Item> {
+        let open = self.picker.as_ref().is_some_and(|p| p.open);
+        let known = self.known(current);
+        known.map_or_else(Vec::new, |k| list::items(&k, &self.query(cx), open))
+    }
+
+    /// The highlight goes to another row, which comes into view.
+    pub fn go(&mut self, to: Go, current: Option<&str>, cx: &mut Context<Self>) {
+        let items = self.items(current, cx);
+        let Some(p) = &mut self.picker else { return };
+        let last = items.len().saturating_sub(1);
+        p.at = match to {
+            Go::Up => p.at.checked_sub(1).unwrap_or(last),
+            Go::Down if p.at >= last => 0,
+            Go::Down => p.at + 1,
+            Go::PageUp => p.at.saturating_sub(PAGE),
+            Go::PageDown => (p.at + PAGE).min(last),
+            Go::First => 0,
+            Go::Last => last,
+        };
+        // With the heading over the first row.
+        let place = if p.at == 0 {
+            0
+        } else {
+            list::place(&items, p.at)
+        };
+        p.scroll.scroll_to_item(place);
+        self.confirm = None;
+        cx.notify();
+    }
+
+    /// The pointer moved onto a row.
+    pub fn point_at(&mut self, at: usize, cx: &mut Context<Self>) {
+        if let Some(p) = &mut self.picker
+            && p.at != at
+        {
+            p.at = at;
             cx.notify();
         }
     }
 
-    /// Enter in the picker: the row the highlight is on.
+    /// Enter in the picker: the row the highlight is on. While it asks whether to remove the model, Enter says yes.
     pub fn take_at(&mut self, current: Option<&str>, cx: &mut Context<Self>) {
         let at = self.picker.as_ref().map_or(0, |p| p.at);
-        if let Some(item) = self.items(current, cx).get(at) {
-            self.pick(&item.pick.clone(), cx);
+        let items = self.items(current, cx);
+        let Some(item) = items.get(at) else { return };
+        match (&item.pick, &self.confirm) {
+            (Pick::Listed(id), Some(asked)) if id == asked => self.remove(&id.clone(), cx),
+            _ => self.pick(item, cx),
         }
+    }
+
+    /// Delete in the picker: asks whether the model goes to the trash. `false`: there is nothing to remove.
+    pub fn ask_remove_at(&mut self, current: Option<&str>, cx: &mut Context<Self>) -> bool {
+        let at = self.picker.as_ref().map_or(0, |p| p.at);
+        let items = self.items(current, cx);
+        let Some(Pick::Listed(id)) = items.get(at).filter(|i| i.removable()).map(|i| &i.pick)
+        else {
+            return false;
+        };
+        self.confirm = Some(id.clone());
+        cx.notify();
+        true
+    }
+
+    /// How far the model that loads now is, in percent: for the button while none answers.
+    pub fn loading(&self, cx: &App) -> Option<u64> {
+        models::MODELS
+            .iter()
+            .find_map(|m| match self.dl(&m.id, cx) {
+                Dl::Running { done, total, .. } => Some(done * 100 / total.max(1)),
+                Dl::Starting => Some(0),
+                _ => None,
+            })
     }
 
     /// The model the first screen offers: the one the user chose from the list, else the recommended one.

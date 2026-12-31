@@ -178,6 +178,15 @@ pub struct Message {
     pub pictures: Vec<PathBuf>,
 }
 
+/// The longer side of a picture that had to be made smaller or turned into PNG.
+const PICTURE_SIDE: u32 = 1_568;
+
+/// A picture Graft opens and the programs do not: it goes to them as PNG.
+fn odd_picture(path: &std::path::Path) -> bool {
+    let ending = path.extension().unwrap_or_default().to_ascii_lowercase();
+    ["bmp", "tif", "tiff"].iter().any(|e| ending == *e)
+}
+
 /// What the program does with a message, in the order it happens.
 pub enum Heard {
     Text {

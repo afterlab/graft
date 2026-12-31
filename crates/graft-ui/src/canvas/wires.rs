@@ -248,6 +248,20 @@ fn cubic(pc: &Piece, t: f32) -> Point<f32> {
     )
 }
 
+/// The course of a wire as a line of points (graph units).
+pub fn sample(pts: &[Point<f32>], shape: Shape) -> Vec<Point<f32>> {
+    let n = tk::canvas::WIRE_HIT_SAMPLES;
+    let mut out = vec![pts[0]];
+    for piece in pieces(pts, shape) {
+        if piece.line {
+            out.push(piece.b);
+        } else {
+            out.extend((1..=n).map(|i| cubic(&piece, i as f32 / n as f32)));
+        }
+    }
+    out
+}
+
 /// A point on the wire halfway through its middle piece (graph units): probes and labels use it.
 #[cfg(feature = "dev")]
 pub fn midpoint(pts: &[Point<f32>], shape: Shape) -> Point<f32> {

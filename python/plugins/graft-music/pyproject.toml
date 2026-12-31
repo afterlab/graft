@@ -35,7 +35,7 @@ license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Every model folder's nodes module (graft_music/<model>/nodes.py, and helpers/nodes.py), so a new model needs no edit
 # here, plus the caption and lyrics nodes shared by the music models.
-modules = ["graft_music.*.nodes", "graft_music.caption"]
+modules = ["graft_music.*.nodes", "graft_music.caption", "graft_music.cards"]
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 opaque_types = [

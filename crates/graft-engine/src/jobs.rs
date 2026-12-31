@@ -65,6 +65,9 @@ pub struct JobSnapshot {
     /// "vram_free_bytes", "vram_total_bytes", "moved"}`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub info: BTreeMap<String, serde_json::Value>,
+    /// Why a queued job does not start: the queue is paused (`Paused: disk space …`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -107,13 +110,20 @@ pub struct OutputRecord {
     /// a text result without the file (a preview's file goes away with the session).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// The preview is no longer kept: it made room for newer ones, and its file is gone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removed: bool,
 }
+
+/// What every view says in place of a preview whose file made room for newer ones (`OutputRecord.removed`).
+pub const NO_LONGER_KEPT: &str = "preview no longer kept";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OutputKind {
     Saved,
-    /// Session temp (`<data>/tmp/session-<pid>/<job>/`); removed when the app or command exits.
+    /// Session temp (`<data>/tmp/session-<pid>/<job>/`); removed when the app or command exits, or earlier when
+    /// newer previews need the room (`StorageLimits.temp`).
     Preview,
 }
 

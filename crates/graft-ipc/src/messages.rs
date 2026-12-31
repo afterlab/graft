@@ -8,6 +8,8 @@ pub(crate) const IPC_PROTOCOL: &str = "graft-ipc";
 pub(crate) const IPC_VERSION: (u16, u16) = (1, 2);
 /// The minor since which `asset_call` and the event `assets_changed` exist: an older side cannot read them.
 pub(crate) const ASSETS_SINCE: u16 = 2;
+/// The minor since which `storage`, `clear_storage` and the event `storage` exist: an older side cannot read them.
+pub(crate) const STORAGE_SINCE: u16 = 2;
 
 /// Largest frame either side accepts after the handshake.
 pub(crate) const MAX_FRAME: u32 = 64 * 1024 * 1024;
@@ -127,6 +129,10 @@ pub(crate) enum ApiCall {
     Outputs {
         job: JobId,
     },
+    Storage,
+    ClearStorage {
+        part: StoragePart,
+    },
     ListModels {
         q: ModelQuery,
     },
@@ -169,6 +175,7 @@ pub(crate) enum ApiCall {
         name: String,
     },
     ListDeclaredModels,
+    ListModelCards,
     DownloadModels {
         req: graft_core::ModelDownloadRequest,
     },
@@ -239,6 +246,8 @@ impl ApiCall {
             Self::Cancel { .. } => "cancel",
             Self::JobStatus { .. } => "job_status",
             Self::Outputs { .. } => "outputs",
+            Self::Storage => "storage",
+            Self::ClearStorage { .. } => "clear_storage",
             Self::ListModels { .. } => "list_models",
             Self::ListRecipes => "list_recipes",
             Self::ListVariables => "list_variables",
@@ -254,6 +263,7 @@ impl ApiCall {
             Self::UpdatePlugin { .. } => "update_plugin",
             Self::RemovePlugin { .. } => "remove_plugin",
             Self::ListDeclaredModels => "list_declared_models",
+            Self::ListModelCards => "list_model_cards",
             Self::DownloadModels { .. } => "download_models",
             Self::CancelModelDownload { .. } => "cancel_model_download",
             Self::PreparePlan { .. } => "prepare_plan",
@@ -307,6 +317,8 @@ pub(crate) async fn call_engine(
         ApiCall::Cancel { job } => value(engine.cancel(job).await?),
         ApiCall::JobStatus { job } => value(engine.job_status(job).await?),
         ApiCall::Outputs { job } => value(engine.outputs(job).await?),
+        ApiCall::Storage => value(engine.storage().await?),
+        ApiCall::ClearStorage { part } => value(engine.clear_storage(part).await?),
         ApiCall::ListModels { q } => value(engine.list_models(q).await?),
         ApiCall::ListRecipes => value(engine.list_recipes().await?),
         ApiCall::ListVariables => value(engine.list_variables().await?),
@@ -331,6 +343,7 @@ pub(crate) async fn call_engine(
         ApiCall::UpdatePlugin { name } => value(engine.update_plugin(name).await?),
         ApiCall::RemovePlugin { name } => value(engine.remove_plugin(name).await?),
         ApiCall::ListDeclaredModels => value(engine.list_declared_models().await?),
+        ApiCall::ListModelCards => value(engine.list_model_cards().await?),
         ApiCall::DownloadModels { req } => value(engine.download_models(req).await?),
         ApiCall::CancelModelDownload { plugin, model } => {
             value(engine.cancel_model_download(plugin, model).await?)

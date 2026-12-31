@@ -4,7 +4,7 @@
 //! | Slot | Where | What stands here |
 //! |---|---|---|
 //! | [`model_button`] | under the box, left | the model's name and the picker (`models`); a skeleton until it is known |
-//! | [`switch_model`] | beside "This model cannot see pictures." | the button that opens the picker |
+//! | [`switch_model`] | beside "… cannot see pictures." | a model that is ready and can, else the picker |
 //! | [`first_screen`] | instead of the starters when no model can answer | the recommended model and the Python parts in one card |
 //! | [`question`] | a row of the transcript | a card (`cards`); the window's dialog stays away while it is shown |
 //! | [`run_card`] | a row of the transcript | a run with its progress and results, or the progress of a preparation (`cards`) |
@@ -22,8 +22,8 @@ use super::rows::Row;
 type Cx<'a> = Context<'a, AssistantPanel>;
 
 /// The model that answers, and the picker that opens from it (`models`).
-pub(super) fn model_button(panel: &AssistantPanel, cx: &mut Cx) -> AnyElement {
-    models::model_button(panel, cx)
+pub(super) fn model_button(panel: &AssistantPanel, window: &Window, cx: &mut Cx) -> AnyElement {
+    models::model_button(panel, window, cx)
 }
 
 /// Offers a model that can see the pictures in the box.

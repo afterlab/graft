@@ -37,7 +37,7 @@ title = "Graft control"
 license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .).
-modules = ["graft_control.nodes"]
+modules = ["graft_control.nodes", "graft_control.cards"]
 # The residual computation runs on the core pack's networks and conditioning, in the same environment.
 requires = { "graft.core" = "^0.1" }
 opaque_types = [

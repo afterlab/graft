@@ -3,8 +3,8 @@
 //! with per-file progress, speed, Cancel, Retry and Dismiss. The consent prompt itself is the approval
 //! dialog (size, source, licence and its page).
 //!
-//! Two more parts of that panel are here: Get models ([`get`]), the starter models per family and install
-//! by Hugging Face repo, Civitai version or link; and the models the workflow on screen needs that are not
+//! Two more parts of that panel are here: Get models ([`get`]), install by Hugging Face repo, Civitai
+//! version or link; and the models the workflow on screen needs that are not
 //! installed ([`needs`]), with the sources the workflow recorded. Before a save, [`stamp_models`] records
 //! each model's hash, size and download sources in the workflow (`graft_core::sources::origins`).
 

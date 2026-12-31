@@ -295,7 +295,10 @@ hit equals a miss.
 | `undo`, `redo` | |
 | `validate(GraphSource) -> Diagnostics` | `GraphSource`: open doc / inline graph / recipe slug |
 | `run(RunRequest) -> Vec<JobId>` | `count` (1 to `MAX_RUN_COUNT` = 9999, else refused) queues N jobs; each job compiles when it starts, so a random seed is drawn per run and an increment seed advances by one per run; fixed seeds stay |
-| `cancel`, `job_status`, `outputs` | |
+| `cancel`, `job_status`, `outputs` | the previews of a finished job asked for stay for five minutes (§8 Storage) |
+| `storage() -> StorageState` | measured now: `temp` and `cache` `{bytes, limit}`, `keep_free`, `free` and `paused? {reason: disk_space, message, folder, free, needed}` (§8 Storage) |
+| `clear_storage(StoragePart) -> StorageCleared` | `temp`: the temporary files nothing uses; `cache`: the whole disk cache; `{bytes, after}`. Saved outputs are never touched |
+| `set_storage_limits(StorageLimits)`, `storage_limits()`, `queue_pause()`, `hold_files(owner, paths)`, `job_snapshot(job)` (`LocalEngine` only) | new limits hold at once; `job_snapshot` is `job_status` for the app's own views, which keeps no file |
 | `list_models(ModelQuery)`, `list_recipes` | |
 | `list_variables() -> Vec<VariableName>` | `{name, secret, set}` of every variable (`graft_core::Variables`); never a value |
 | `request_approval(ApprovalRequest) -> ApprovalDecision` | remembered approvals first (every engine); headless engines then honour the requesting job's CLI grants (`RunRequest.approvals`, origin `cli`) and deny the rest with an explanation ([mcp-cli.md §2](mcp-cli.md)) |
@@ -313,7 +316,8 @@ hit equals a miss.
 | `check_plugins(GraphSource) -> PluginCheck`, `sync_plugins(PluginSync { graph, approved, origin }) -> SyncReport` | the plugins a workflow records that are missing or different (with the exact install command); install them exactly as recorded, after one question |
 | `export_workflow_with(doc, target, ExportOptions { vendor_plugins })` | `export_workflow`, optionally carrying the git plugins' sources |
 | `rename_document(doc, name) -> PathBuf` | renames a saved workflow's file in its folder as its tab's Rename does (the app's tab does it when a window holds the document: `LocalEngine::set_renamer`); the document stays as it is and nothing goes into Undo. Refused for a document without a file (its title is its name: `set_meta`), a shipped example, a taken name and a name no file can have. The caller asks first (`rename_file` approval) |
-| `list_declared_models() -> Vec<DeclaredModelInfo>` | every model the loaded plugins declare (`PluginManifest.models`): plugin, the declaration, install name, content hash, the installed copy's name if any, whether it is downloading, and its `DownloadPlan` (files done or partial, bytes left, free space on the model folder's drive, source label and page, licence, gated) |
+| `list_declared_models() -> Vec<DeclaredModelInfo>` | every model the loaded plugins declare (`PluginManifest.models`): plugin, the declaration, install name, content hash, the installed copy's name if any, whether it is downloading, and its `DownloadPlan` (files done or partial, bytes left, free space on the model folder's drive, source label and page, licence, gated); `card` (since 0.1.5): the id of the card that names it |
+| `list_model_cards() -> Vec<ModelCardInfo>` (since 0.1.5) | the model library in one call: every card of the loaded plugins (`PluginManifest.cards`), and a plain one in the section `other` for each declared model that no card names and no workflow of a card asks for. Per card: plugin, id, title, maker, section, summary, tags, pick, licence and the strictest `terms` of what the recommended version needs, extras, `recommended` (index), installed, `ready` (its workflow has everything), downloading, `needs_token`. Per version: label, its models, the `parts` its template needs besides them, `bytes`, `download_bytes` (what is left of both), `card_bytes` (the graphics card it fits on), `fit` (`fits`, `slower`, `no_card`), `why`, installed, `missing` (inputs no plugin has a file for), template. Which version is recommended follows the rule of the downloads: the largest that fits. To prepare a template with another version than its own first choice, give `prepare_workflow` the version's models in `instead` |
 | `download_models(ModelDownloadRequest { plugin, model?, origin, approvals, asked }) -> ModelDownloadReport` | downloads one declared model (or every missing one of the plugin) into the download folder (`download_folder()`: `[models] download_dir`, default `<data>/models`, always one of the registry's roots; `set_download_folder` changes it while the engine runs and sends `folders_changed`). Per model: a disk-space check (the bytes left plus a margin), then an `ApprovalKind::Download {url_or_repo: source, bytes, license, link, gated}` approval (remembered approvals, Preferences > Agents and Approvals, the app's dialog, or a CLI grant with origin `cli`; headless MCP is denied unless "Agent actions" allows it; origin `ui` with `asked: true` is the app's Download click and needs none), then, for a gated model only, the user's Hugging Face token from the OS keychain (`graft` / `huggingface-token`; sent to huggingface.co only, never written to a workflow, a config file, an event or a log), then the files: resumable (HTTP range requests on `.part` files in a hidden staging folder next to the destination, kept across runs), retried after dropped connections, each checked against its size and sha256 (a part that does not verify is fetched once more from scratch), and moved into place in one rename once all verified. Progress streams as `model_download` events; afterwards the registry rescans and records the known content hash. Outcomes carry the installed path, `skipped` (already installed) or a `DownloadError {kind: offline \| proxy \| tls \| network \| unauthorized \| not_found \| checksum \| disk_full \| io \| cancelled \| other, message}` whose message says what to do |
 | `cancel_model_download(plugin, model) -> bool` | stops a running download; what arrived is kept and the next download resumes it |
 | `prepare_plan(PrepareRequest { source, origin, skip, instead, then_run, turn, approvals, asked }) -> PreparePlan` | what a workflow needs before it can run (§8b); changes nothing |
@@ -342,7 +346,7 @@ repaint per frame).
 `EngineEvent`: `doc_changed {doc, revision, origin, label, changes}` (agent edits appear live through
 this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `models_changed`,
 `recipes_changed`, `plugins_changed` (node specs, categories or environments may differ: ask again), `model_download {progress: DownloadProgress {plugin, model, title, state: checking \| downloading \| verifying \| installing \| done \| failed \| cancelled, file?, file_index, files, done_bytes, total_bytes, bytes_per_sec, message?}}` (a resume, a retry or an error in `message`; the app's Models panel and `graft models download` render it), `approval_requested`, `approval_resolved`, `memory {state: MemoryState}` (after every worker report and
-worker stop: the status bar's VRAM and RAM and the resident-model card stay live from it). `RunEvent`: `job_queued {job, batch?: {first, index, total}}` (`batch` when one request queued several runs: the first job's id names the batch, `index` counts from 1; the app's Queue groups by it), `job_started`,
+worker stop: the status bar's VRAM and RAM and the resident-model card stay live from it), `storage {state: StorageState, removed?: [path]}` (after every job, Clear, change of a limit, pause and resume; `removed`: previews no longer kept). `RunEvent`: `job_queued {job, batch?: {first, index, total}}` (`batch` when one request queued several runs: the first job's id names the batch, `index` counts from 1; the app's Queue groups by it), `job_started`,
 `node_state {Queued|Cached|Running|Done|Failed|Cancelled|Skipped}` (constant nodes the compiler folded, `Plan.folded`, are `Done` when the job starts; a node a cancel stopped is `Cancelled`; when a job ends no node is left `Queued` or `Running`: waiting nodes of a succeeded job are `Cached` (what they feed came from the cache), of a failed or cancelled one `Skipped`), `node_progress {step, total, activity}`,
 `node_preview {RGB8 ≤ 512 px}`, `node_audio {node, port, sample_rate, channels, pcm}` (a chunk of the sound a node streams while it
 runs, `ctx.stream` or `ctx.audio_chunk`: interleaved little-endian f32; the app plays it in the node's media slot or in the output node it feeds until the
@@ -445,8 +449,24 @@ Runtime details (`crates/graft-engine`):
   and those of an instance that failed are released when the job ends. A value a cache holds (stored or
   hit in this job) is never released by the job, also when a keyless node passes it through. Each
   release is logged (`release`, debug). Disk: only `cache: disk` nodes, under `<cache>/<2 hex>/<key>/` (`entry.json` + one safetensors
-  file per tensor bundle, checked against its SHA-256 on read), least recently used entries evicted
-  beyond `disk_cache_bytes`; a hit is imported into the worker that reads it.
+  file per tensor bundle, checked against its SHA-256 on read). Room is made before an entry is written: the least recently
+  used ones go until it fits under `disk_cache_bytes`; one larger than that is not written. What a failed write or an
+  engine that was killed left in `<cache>/tmp/` is removed (not that of an engine that still runs). A hit is imported into
+  the worker that reads it. A result, in memory or on the disk, that names a file that is gone is no hit: the node runs again.
+- **Storage** (`graft_engine::storage`). `StorageLimits {temp, cache, keep_free}`: bytes of the session folder (default
+  5 GB), of the disk cache (20 GB) and the free space that stays on the disk (10 GB in the core; 0: not looked at).
+  When a job ends, its temporary files that are no output and that no cached result names are deleted, and over
+  `temp` the files of the oldest ended jobs go. Every 5 s while a job runs, and before one starts, the free space is
+  compared with `keep_free`: below it the oldest previews go, then the oldest entries of the disk cache, and when that is
+  not enough the queue pauses. A running job goes on, waiting jobs stay `queued` with their places (`JobSnapshot.paused`
+  says why), cancel and reorder work, the assistant's steps run, and the queue goes on by itself once there is room. The
+  outputs folder on another disk pauses it below 1 GB, and so does any disk for a headless engine, which still makes room
+  at `keep_free`. These files are never deleted: those a running or waiting job reads or shows, those a cached result a
+  running job needs names, the latest a node of an open document shows (`JobSpec.doc`), those an open document names, those
+  a viewer holds (`hold_files(owner, paths)`), those `outputs` or `job_status` of a finished job named in the last five
+  minutes, and those of the job that ended last (also with a limit of 0). Only entries of the engine's own session and
+  cache folder are deleted; a link in them is removed, never followed. A preview that went has `OutputRecord.removed` set,
+  and every view says "preview no longer kept".
 - **States.** The node that failed is `Failed`; nodes that could not run because of it are `Skipped`;
   a running node of a cancelled job ends `Failed { message: "cancelled" }`.
 - **Side effects.** An effect node of a queued job runs (the approval, when one was needed, came before
@@ -554,7 +574,7 @@ jpg/jpeg, webp, gif, mp4, webm, wav, flac, mp3: `File<image/*>` + `.png` → `im
 finishes, cache hits included, `node_outputs {job, node, outputs}` announces its records before
 `job_finished`, so inline previews update at once. Saved outputs go to the configured outputs directory; previews to the
 job's folder in the session folder, `<data>/tmp/session-<pid>/<job>/` (worker `temp_path` files too), which
-`Runtime::shutdown` removes; a session folder whose engine ended without shutting down (its `.lock` is free)
+`Runtime::shutdown` removes, the oldest earlier (§8 Storage); a session folder whose engine ended without shutting down (its `.lock` is free)
 is removed by the next start. Manifest and PNG embedding: [graph-format.md §5](graph-format.md).
 
 A job keeps the outputs folder it started with (its project's, else `outputs_folder()`, which
@@ -592,6 +612,7 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   error. An outputs or download folder that cannot be opened is not: Graft's own folder is used and
   `folder_problems()` says why. Extra keys: `[workers] ram_budget_mb / vram_budget_mb` (RAM: 60 % of the machine's when not set, 0 = no cap),
   `[cache] disk_gb / memory_entries / memory_mb / memory_vram_mb / memory_keep_free_mb` (not set: the defaults of §8),
+  `[storage] temp_gb` (5) `/ keep_free_gb` (10) (10^9 bytes, as `disk_gb`; fractions allowed; §8 Storage),
   `[recovery] interval_secs`, `[media] ffmpeg / ffprobe` (optional paths: the app reads them, workers get
   them as `GRAFT_FFMPEG` / `GRAFT_FFPROBE`, falling back to the host's own variables), `[approvals]
   install_plugin / download / sync_environment / agent_actions` (`"ask"`, the default, or `"allow"`; the rows of
@@ -687,7 +708,7 @@ lock                     held for the moment of a write
 - **A damaged item**, or one a newer Graft wrote, is listed in `damaged`, left as it is and never written over. Unknown fields are kept.
 - **Links.** `FileSource::Path { link: true }` (offered from `LINK_FROM_BYTES`, 500 MB) leaves the file where it is and keeps its size, time and
   SHA-256. With another size or time it is hashed again; other content is `changed`. A linked file is only ever read.
-- **Room.** Before files are copied, the free space Graft leaves (10 GB; `Library::set_keep_free`) must still be there afterwards, else `no_room` says how much is
+- **Room.** Before files are copied, the free space Graft leaves (`[storage] keep_free_gb`, 10 GB) must still be there afterwards, else `no_room` says how much is
   needed. Words, tags, links and deleting go on without it.
 - **Kinds of file** come from the content: picture, video, sound, text (UTF-8, at most 1 MB), other (an SVG too: it has a node of its own).
 

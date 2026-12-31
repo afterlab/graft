@@ -158,6 +158,15 @@ impl EngineApi for SwitchEngine {
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>> {
         self.engine().outputs(job).await
     }
+    async fn storage(&self) -> Result<graft_core::StorageState> {
+        self.engine().storage().await
+    }
+    async fn clear_storage(
+        &self,
+        part: graft_core::StoragePart,
+    ) -> Result<graft_core::StorageCleared> {
+        self.engine().clear_storage(part).await
+    }
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
         self.engine().list_models(q).await
     }
@@ -216,6 +225,9 @@ impl EngineApi for SwitchEngine {
     }
     async fn list_declared_models(&self) -> Result<Vec<graft_core::DeclaredModelInfo>> {
         self.engine().list_declared_models().await
+    }
+    async fn list_model_cards(&self) -> Result<Vec<graft_core::ModelCardInfo>> {
+        self.engine().list_model_cards().await
     }
     async fn download_models(
         &self,

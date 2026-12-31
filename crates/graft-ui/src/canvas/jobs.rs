@@ -4,10 +4,12 @@
 //! the command line) make to a workflow's engine document reach the canvas as `DocChanged`.
 
 use gpui_kit::*;
-use graft_core::{EngineApi, EngineEvent, GraphSource};
-use graft_engine::{JobId, JobStatus, RunEvent};
+use graft_core::{EngineEvent, GraphSource};
+use graft_engine::{JobId, JobStatus, NodeRunState, RunEvent};
 use graft_graph::Origin;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
+use std::time::Instant;
 
 use super::agent;
 use super::runpaths;
@@ -26,9 +28,13 @@ pub(super) struct JobOwners {
     targets: HashMap<JobId, Vec<String>>,
     /// The last title each job's node had, for a node deleted since (or a workflow briefly away).
     titles: std::cell::RefCell<HashMap<(JobId, String), SharedString>>,
+    /// The engine starts no job while the disk is short of room.
+    paused: bool,
     /// Jobs that ended with the workflow each ran, oldest first: what is remembered of them goes after the last
     /// [`KEEP_ENDED`].
     ended: VecDeque<(JobId, Option<u64>)>,
+    /// The workflow of every job of this session that ended, for runs that are made again.
+    was: HashMap<JobId, Option<u64>>,
 }
 
 /// Ended jobs whose node titles are still looked up (the Queue lists fewer).
@@ -42,6 +48,7 @@ impl JobOwners {
         let uid = self.owner.remove(job);
         self.started.remove(job);
         self.targets.remove(job);
+        self.was.insert(job.clone(), uid);
         self.ended.push_back((job.clone(), uid));
         if self.ended.len() > KEEP_ENDED
             && let Some((old, _)) = self.ended.pop_front()
@@ -52,6 +59,11 @@ impl JobOwners {
 
     pub fn owner(&self, job: &JobId) -> Option<u64> {
         self.owner.get(job).copied()
+    }
+
+    /// Runs of workflow `uid` the engine has not named yet.
+    pub fn claimed(&self, uid: u64) -> u32 {
+        self.claims.iter().filter(|c| c.uid == uid).count() as u32
     }
 
     /// The workflow a job runs, or ran when it ended a while ago.
@@ -66,7 +78,7 @@ impl JobOwners {
         if jobs.any(|j| self.started.contains(j)) {
             return Some(TabActivity::Running);
         }
-        waiting.then_some(TabActivity::Queued)
+        waiting.then_some(if self.paused { TabActivity::Paused } else { TabActivity::Queued })
     }
 
     /// Remembers `title` for the node at `path` of `job` when there is one, else gives the last one known.
@@ -203,11 +215,35 @@ impl CanvasView {
     pub fn run_accepted(&mut self, jobs: &[JobId]) {
         let uid = self.owners.claims.front().map_or_else(|| self.editor.uid(), |c| c.uid);
         for job in jobs {
+            // A quick job has ended before this answer: it needs no owner any more.
+            if self.owners.was.contains_key(job) {
+                continue;
+            }
             // A job whose first event came before this answer is owned already (and its claim spent).
             if self.owners.owner.insert(job.clone(), uid).is_none() {
                 self.spend_claim(uid, job);
             }
         }
+    }
+
+    /// The workflow tab a job runs in, or ran in at any time of this session.
+    pub fn tab_of_job(&self, job: &JobId) -> Option<u64> {
+        self.owners.owner(job).or_else(|| *self.owners.was.get(job)?)
+    }
+
+    /// Cancelled jobs were queued again as these: they show on the workflow they are of.
+    pub fn own_jobs(&mut self, jobs: Vec<(JobId, u64)>) {
+        let live = jobs.into_iter().filter(|(j, _)| !self.owners.was.contains_key(j));
+        self.owners.owner.extend(live);
+    }
+
+    /// `count` runs like `job` are about to be queued: they show on its workflow, when that is known.
+    pub fn claim_again(&mut self, job: &JobId, count: u32) -> bool {
+        let Some(uid) = self.tab_of_job(job) else { return false };
+        for _ in 0..count {
+            self.owners.claims.push_back(Claim { uid, targets: None });
+        }
+        true
     }
 
     /// The engine refused the Run of `count` jobs.
@@ -242,7 +278,8 @@ impl CanvasView {
     }
 
     /// An engine run event: remembered per node, in the log of the workflow the job runs.
-    pub fn on_run_event(&mut self, event: &RunEvent, cx: &mut Context<Self>) {
+    /// `image`: the picture of a preview, made already.
+    pub fn on_run_event(&mut self, event: &RunEvent, image: Option<Arc<RenderImage>>, cx: &mut Context<Self>) {
         let Some(job) = job_of(event) else { return };
         let uid = self.run_owner(job, event);
         let pending = matches!(event, RunEvent::JobStarted { .. }).then(|| {
@@ -270,10 +307,15 @@ impl CanvasView {
         };
         let told = |log: &super::runinfo::RunLog| (log.failures().len(), log.warnings().values().map(Vec::len).sum::<usize>());
         let before = told(log);
-        log.apply(event);
+        let preview = match event {
+            RunEvent::NodePreview { node, .. } => log.preview_size(node),
+            _ => None,
+        };
+        log.take(event, image);
         if let Some(Some(pending)) = pending {
             log.queue(pending);
         }
+        let shown = matches!(event, RunEvent::NodeOutputs { .. } | RunEvent::JobFinished { .. });
         let failed = told(log) != before || matches!(event, RunEvent::JobFinished { error: Some(_), .. });
         let retired = log.take_retired();
         self.parked_retired.extend(retired);
@@ -288,9 +330,24 @@ impl CanvasView {
             self.owners.end(job);
             self.fetch_run_info(job.clone(), uid, cx);
         }
+        if shown {
+            self.hold_shown();
+        }
+        if on_screen {
+            match event {
+                RunEvent::JobStarted { .. } => self.living.new_run(),
+                RunEvent::NodeState { node, state: NodeRunState::Done { .. }, .. } => self.living.finish(node, Instant::now()),
+                _ => {}
+            }
+        }
         // A failure or warning joins (or leaves) the node's issues (its title band and hover card).
         if on_screen && failed {
             self.refresh(cx);
+        }
+        if on_screen && self.only_moves(event, preview) {
+            self.stamp = self.stamp.map(|_| self.stamp_now());
+            self.live.update(cx, |_, cx| cx.notify());
+            return;
         }
         cx.notify();
     }
@@ -300,7 +357,7 @@ impl CanvasView {
     fn fetch_run_info(&mut self, job: JobId, uid: u64, cx: &mut Context<Self>) {
         let Some(engine) = self.engine.clone() else { return };
         let fetch = async move {
-            let snapshot = engine.job_status(job).await.ok()?;
+            let snapshot = engine.job_snapshot(&job)?;
             let seeds = snapshot.outputs.first().and_then(|r| run_seeds(&r.manifest)).unwrap_or_default();
             Some((snapshot.info, seeds))
         };
@@ -370,6 +427,11 @@ impl CanvasView {
                 }
                 cx.notify();
             }
+            EngineEvent::Storage { state, .. } if self.owners.paused != state.paused.is_some() => {
+                self.owners.paused = state.paused.is_some();
+                cx.emit(super::events::CanvasEvent::WorkflowsChanged);
+                cx.notify();
+            }
             EngineEvent::FoldersChanged => self.refresh(cx),
             EngineEvent::DocOpened { doc } => self.adopt_document(doc, cx),
             EngineEvent::DocClosed { doc } => {
@@ -382,10 +444,10 @@ impl CanvasView {
     }
 
     /// The nodes of the scope on screen an agent edited a moment ago, with how visible each still is.
-    pub(super) fn agent_marks(&self) -> HashMap<u32, f32> {
+    pub(super) fn agent_marks(&self, still: bool) -> HashMap<u32, f32> {
         let graph = self.shared.graph.borrow();
         let scope = self.editor.scope();
-        graph.nodes.iter().enumerate().filter_map(|(ix, n)| self.agent.strength(scope, &n.id).map(|s| (ix as u32, s))).collect()
+        graph.nodes.iter().enumerate().filter_map(|(ix, n)| self.agent.strength(scope, &n.id, still).map(|s| (ix as u32, s))).collect()
     }
 }
 

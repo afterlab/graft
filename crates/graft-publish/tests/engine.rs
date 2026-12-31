@@ -193,6 +193,8 @@ impl Engine {
             input_dir: Some(self.dir.join("inputs")),
             outputs_dir: None,
             batch: None,
+            doc: None,
+            files: Vec::new(),
         });
         self.rt.wait(&id).await.unwrap()
     }

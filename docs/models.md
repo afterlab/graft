@@ -291,11 +291,10 @@ The pages in [families](families/) have the files, settings and limits of each m
 ## Getting a model
 
 The **Models** tab on the right of the window lists what is installed, what the open workflow still needs and what you can
-download. Graft has starter sets for SD 1.5, SDXL, Z-Image Turbo, FLUX.1 Krea dev, Qwen-Image 2.1 Turbo and Krea 2 Turbo,
-each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link.
+download, each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link.
 
 When a workflow needs a file you do not have, its node says so in the field ("needs Qwen3-VL-8B text encoder"). Open the list there:
-for 243 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
+for 249 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
 the size and the licence. Where a model comes in several sizes, it is the largest that fits your graphics card. The Models tab offers the
 same one. The node takes the file as soon as it has arrived. For the other models,
 download the files from the model's page; its page in [families](families/) says which ones and where they go.
@@ -442,7 +441,7 @@ search over it, has these groups; one with nothing in it does not show:
 - **Installed**, by kind. Click a model for its details: Add Loader, Show in Folder, Copy hash, Move to Trash (the system's trash,
   after a question), trigger words, notes and the defaults it sets when you pick it. Drag it onto the canvas to add its loader;
   a right click has the same actions.
-- **Available to download**: starter models for each family, models plugins declare, and a field for a Hugging Face, Civitai or
+- **Available to download**: the models that Graft's packs and your plugins declare, and a field for a Hugging Face, Civitai or
   https link. "Downloads to" names the folder, and Change… sets another one.
 
 The ⋮ menu of the panel has Rescan, Storage (disk use, files that are there twice, and the model folders of a ComfyUI or

@@ -41,7 +41,7 @@ status bar shows how far it is. Window > Python Setup (Ctrl+Shift+P) opens it ag
 
 Open the **Models** tab on the right of the window (Ctrl+5). There are two ways:
 
-- **Download a starter model.** Under "Available to download", each one shows its size and licence. Stable Diffusion 1.5 is
+- **Download a model.** Under "Available to download", each one shows its size and licence. Stable Diffusion 1.5 is
   the smallest (2.1 GB); SDXL (6.9 GB) makes larger pictures.
 - **Use files you already have**, as the next section says.
 

@@ -31,10 +31,12 @@ mod diagnostics;
 mod display;
 mod docops;
 mod editor;
+mod feed;
 mod fields_editor;
 mod file_dialog;
 mod folders;
 mod frame;
+mod frames;
 #[allow(dead_code)]
 mod help;
 #[allow(dead_code)]
@@ -57,6 +59,9 @@ mod mounts;
 #[allow(dead_code)]
 mod notify;
 mod numeric;
+mod opener;
+#[cfg(test)]
+mod opener_tests;
 mod panels;
 #[allow(dead_code)]
 mod pick;
@@ -72,6 +77,7 @@ mod run_widget;
 mod runs;
 mod setup;
 mod shell;
+mod snack;
 mod tab_store;
 mod theme_map;
 mod titlebar;
@@ -247,6 +253,9 @@ pub fn run_with(launch: Launch) {
                 window_min_size: Some(size(px(tk::window::MIN_WIDTH), px(tk::window::MIN_HEIGHT))),
                 // The Wayland/X11 application id: the desktop entry (`assets/graft.desktop`, StartupWMClass=graft) maps it to the `graft` icon.
                 app_id: Some("graft".into()),
+                // What moves while a workflow runs stays smooth in a window you only look at: nothing else asks for
+                // frames.
+                inactive_frame_interval: None,
                 titlebar: Some(TitlebarOptions {
                     title: Some(about::PRODUCT.into()),
                     ..Default::default()

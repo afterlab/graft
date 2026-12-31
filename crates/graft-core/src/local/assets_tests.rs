@@ -172,3 +172,35 @@ fn an_asset_points_to_an_installed_lora_by_what_it_is() {
     assert_eq!(engine.asset_lora(&lora.name), Some(lora));
     assert_eq!(engine.asset_lora("nobody.safetensors"), None);
 }
+
+#[test]
+fn the_library_leaves_the_free_space_of_the_storage_setting() {
+    let (h, engine) = home("reserve");
+    let add = || {
+        block(engine.assets().add(NewAsset {
+            name: "mira".into(),
+            files: vec![text(&h, "mira.txt")],
+            ..NewAsset::default()
+        }))
+    };
+    let leave = |keep_free| {
+        let limits = crate::StorageLimits {
+            keep_free,
+            ..engine.storage_limits()
+        };
+        engine.handle().block_on(engine.set_storage_limits(limits));
+    };
+    leave(1 << 60);
+    let refused = add().unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            CoreError::Asset {
+                problem: AssetError::NoRoom { .. }
+            }
+        ),
+        "{refused}"
+    );
+    leave(0);
+    add().unwrap();
+}

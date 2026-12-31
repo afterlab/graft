@@ -2582,7 +2582,7 @@ impl Audition {
         let pcm = Pcm {
             rate: score::AUDITION_RATE,
             channels: 1,
-            samples,
+            samples: samples.into(),
             truncated: false,
         };
         let end = pcm.duration_s();
@@ -2734,7 +2734,10 @@ impl AbcView {
             .child(
                 button("abc-play", playing)
                     .child(icon_rem(glyph, tk::Size::IconSmall, glyph_ink))
-                    .on_click(cx.listener(|v, _: &ClickEvent, _, cx| v.toggle_play(cx))),
+                    .on_click(cx.listener(|v, _: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        v.toggle_play(cx)
+                    })),
             )
             .child(
                 label(self.score.summary(), tk::ColorRole::Muted)
@@ -2764,6 +2767,7 @@ impl AbcView {
                     .cursor_pointer()
                     .child(issue.message.clone())
                     .on_click(cx.listener(move |v, _: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
                         let id = v.score.events.iter().enumerate().find_map(|(k, r)| {
                             let e = &v.score.voices[r.voice].bars[r.bar].events[r.index];
                             (e.src.end >= at).then_some(k as u32)

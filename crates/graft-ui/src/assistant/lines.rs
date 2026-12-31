@@ -1,7 +1,7 @@
 //! What the assistant does, in the user's words: the line of a tool while it runs, when it is done and when it failed,
 //! the rows behind it, and what a turn changed. Pure.
 
-use graft_assistant::chats::{ToolState, ToolUse};
+use graft_assistant::chats::{Part, ToolState, ToolUse};
 use graft_graph::{GraphDoc, Input, Scope};
 use serde_json::Value;
 
@@ -553,22 +553,48 @@ fn tidy_rows(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
     rows
 }
 
+/// "Worked in 3 steps, 1 did not work": what a fold holds, and that something in it failed.
+pub fn worked(parts: &[Part]) -> String {
+    let tools = || {
+        parts.iter().filter_map(|p| match p {
+            Part::Tool(t) => Some(t),
+            _ => None,
+        })
+    };
+    let steps = count(tools().count(), "step");
+    let failed = |t: &&ToolUse| t.state == ToolState::Failed && !declined(t);
+    match tools().filter(failed).count() {
+        0 => format!("Worked in {steps}"),
+        n => format!("Worked in {steps}, {n} did not work"),
+    }
+}
+
 /// "Made 2 pictures in 8 s", from the files a run names.
 fn ran(tool: &ToolUse) -> String {
-    let made = |line: &str| line.contains(" made \"");
-    let picture = |line: &str| {
-        let name = quoted(line).unwrap_or_default().to_lowercase();
-        [".png", ".jpg", ".jpeg", ".webp"]
-            .iter()
-            .any(|e| name.ends_with(e))
-    };
-    let files: Vec<&str> = tool.result.lines().filter(|l| made(l)).collect();
+    let files: Vec<&str> = made(tool).collect();
     let what = match files.len() {
         0 => return format!("Ran the workflow in {}", seconds(tool.seconds)),
-        n if files.iter().all(|f| picture(f)) => count(n, "picture"),
+        n if files.iter().all(|f| is_picture(f)) => count(n, "picture"),
         n => count(n, "file"),
     };
     format!("Made {what} in {}", seconds(tool.seconds))
+}
+
+/// The lines of a run's answer that name a file it made.
+fn made(tool: &ToolUse) -> impl Iterator<Item = &str> {
+    tool.result.lines().filter(|l| l.contains(" made \""))
+}
+
+fn is_picture(line: &str) -> bool {
+    let name = quoted(line).unwrap_or_default().to_lowercase();
+    [".png", ".jpg", ".jpeg", ".webp"]
+        .iter()
+        .any(|e| name.ends_with(e))
+}
+
+/// The run made a picture among other things.
+pub fn made_pictures(tool: &ToolUse) -> bool {
+    made(tool).any(is_picture)
 }
 
 /// "4 s", "1 min 20 s".
@@ -897,6 +923,31 @@ mod tests {
         );
         let made = "The run is done.\nSave Image made \"fox_00001.png\", 1024x1024";
         assert_eq!(say("run", json!({}), made), "Made 1 picture in 8 s");
+        assert!(made_pictures(&tool(
+            "run",
+            json!({}),
+            ToolState::Done,
+            made
+        )));
+        let text = "The run is done.\nPreview Text made \"text-1.txt\"";
+        assert!(!made_pictures(&tool(
+            "run",
+            json!({}),
+            ToolState::Done,
+            text
+        )));
+        let fold = [
+            Part::Tool(tool("get_graph", json!({}), ToolState::Done, "")),
+            Part::Tool(tool(
+                "edit_graph",
+                json!({}),
+                ToolState::Failed,
+                "no such node",
+            )),
+            Part::Tool(tool("run", json!({}), ToolState::Failed, "denied: no")),
+        ];
+        assert_eq!(worked(&fold), "Worked in 3 steps, 1 did not work");
+        assert_eq!(worked(&fold[..1]), "Worked in 1 step");
         assert_eq!(
             say(
                 "open_template",

@@ -1,7 +1,9 @@
 //! `EngineApi`: the one interface behind the UI, `graft run` and `graft mcp`.
 
 use crate::{ApprovalDecision, ApprovalRequest, EngineEvent};
-use graft_engine::{CacheMode, JobId, JobSnapshot, OutputRecord, StepRequest, StepRun};
+use graft_engine::{
+    CacheMode, JobId, JobSnapshot, OutputRecord, StepRequest, StepRun, StorageCleared, StorageState,
+};
 use graft_graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, Transaction};
 use graft_registry::{ModelEntry, ModelQuery, NodeQuery, NodeSummary};
 use graft_types::{NodeSpec, NodeTypeRef, PortName};
@@ -130,6 +132,16 @@ pub enum CoreError {
 
 pub type Result<T, E = CoreError> = std::result::Result<T, E>;
 
+/// What `clear_storage` clears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StoragePart {
+    /// The session's temporary files nothing uses (old previews).
+    Temp,
+    /// The disk cache.
+    Cache,
+}
+
 /// Async stream of engine events.
 pub type EventStream = async_channel::Receiver<EngineEvent>;
 
@@ -163,6 +175,10 @@ pub trait EngineApi: Send + Sync {
     async fn cancel(&self, job: JobId) -> Result<()>;
     async fn job_status(&self, job: JobId) -> Result<JobSnapshot>;
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>>;
+    /// The temporary files and the disk cache with their limits, the free space, and whether the queue waits for it.
+    async fn storage(&self) -> Result<StorageState>;
+    /// Deletes the temporary files nothing uses, or empties the disk cache. Saved outputs are never touched.
+    async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared>;
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>>;
     async fn list_recipes(&self) -> Result<Vec<RecipeInfo>>;
     /// The variables' names (Preferences > Variables), whether each is a secret and is set: never a value.
@@ -194,6 +210,9 @@ pub trait EngineApi: Send + Sync {
 
     /// Every model the loaded plugins declare, with its install state and download plan.
     async fn list_declared_models(&self) -> Result<Vec<crate::DeclaredModelInfo>>;
+    /// The model library: a card for each model a person may look for, with its versions, what fits this machine, the parts
+    /// its workflow needs, what is installed and its licence in plain words.
+    async fn list_model_cards(&self) -> Result<Vec<crate::ModelCardInfo>>;
     /// Downloads declared models after the user's consent (size, source and licence shown first);
     /// waits until they are installed. Progress streams as `EngineEvent::ModelDownload`.
     async fn download_models(

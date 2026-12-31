@@ -78,6 +78,7 @@ fn manifest(name: &str, title: &str, mut nodes: Vec<Value>) -> PluginManifest {
         archs: Vec::new(),
         opaque_types: Vec::new(),
         models: Vec::new(),
+        cards: Vec::new(),
         nodes,
         subgraph_nodes: Vec::new(),
         category_labels,
