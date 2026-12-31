@@ -44,6 +44,8 @@ impl Look {
                 ActivityPhase::Cancelled => Look::Cancelled,
             },
             None if node.failed() => Look::Failed,
+                // A run is on the map and has not come here.
+                None if !activity.nodes.is_empty() => Look::Waiting,
             None => node.label.map_or(Look::Plain(node.outputs.first().map(|o| o.role)), Look::Label),
         };
         graph.nodes.iter().enumerate().map(look).collect()

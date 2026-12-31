@@ -159,9 +159,9 @@ fn a_click_on_a_failed_node_goes_there_and_a_run_shows(cx: &mut TestAppContext) 
     let looks: Vec<Look> = stage.view.update(stage.cx, |v, _| {
         let plan = v.map_plan(map.size).unwrap();
         let graph = v.shared.graph.borrow();
-        ["n0", "n1", "n2", "n3", "n28"].iter().map(|id| plan.look(graph.find(id).unwrap()).unwrap()).collect()
+        ["n0", "n1", "n2", "n3", "n28", "n20"].iter().map(|id| plan.look(graph.find(id).unwrap()).unwrap()).collect()
     });
-    assert_eq!(looks, [Look::Done, Look::Cached, Look::Waiting, Look::Running(30), Look::Failed]);
+    assert_eq!(looks, [Look::Done, Look::Cached, Look::Waiting, Look::Running(30), Look::Failed, Look::Waiting], "n20 was not reached");
     let at = block(&mut stage, "n28").center();
     press(&mut stage, at, 1);
     stage.view.read_with(stage.cx, |v, _| assert_eq!(v.selected_nodes(), [NodeId::new("n28")]));
