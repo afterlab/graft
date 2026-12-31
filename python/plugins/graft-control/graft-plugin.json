@@ -4000,7 +4000,9 @@
       "license": {
         "name": "openrail",
         "url": "https://huggingface.co/lllyasviel/ControlNet-v1-1",
-        "note": "its use restrictions apply to the pictures too"
+        "note": "Commercial use is allowed; its list of forbidden uses applies to the pictures too",
+        "plain": "Commercial use is allowed; its list of forbidden uses applies to the pictures too",
+        "terms": "limits"
       }
     },
     {
@@ -4021,7 +4023,9 @@
       "arch": "depth_anything_v2",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -4042,10 +4046,76 @@
       "arch": "depth_anything_3",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     }
   ],
+  "cards": [
+    {
+      "id": "controlnet-canny",
+      "title": "ControlNet Canny for SD 1.5",
+      "maker": "Lvmin Zhang",
+      "section": "control",
+      "summary": "New pictures along the outlines of yours",
+      "tags": [
+        "controlnet",
+        "edges",
+        "outline"
+      ],
+      "versions": [
+        {
+          "label": "fp16",
+          "models": [
+            "controlnet-sd15-canny"
+          ]
+        }
+      ],
+      "template": "sd15-controlnet"
+    },
+    {
+      "id": "depth-anything-v2",
+      "title": "Depth Anything V2",
+      "maker": "Depth Anything",
+      "section": "control",
+      "summary": "Shows how far away each part of a picture is",
+      "tags": [
+        "depth",
+        "controlnet"
+      ],
+      "versions": [
+        {
+          "label": "small",
+          "models": [
+            "depth-anything-v2-small"
+          ]
+        }
+      ],
+      "template": "depth-map"
+    },
+    {
+      "id": "depth-anything-3",
+      "title": "Depth Anything 3",
+      "maker": "Depth Anything",
+      "section": "control",
+      "summary": "Depth and camera positions for a whole clip",
+      "tags": [
+        "depth",
+        "camera",
+        "parallax"
+      ],
+      "versions": [
+        {
+          "label": "large 1.1",
+          "models": [
+            "depth-anything-3-large-1.1"
+          ]
+        }
+      ],
+      "template": "parallax-from-depth"
+    }
+  ],
   "manifest_hash": "8fdea79332597f13e0bbae4a56fef7d34718845acd51c36f15522fe20d6849a4",
-  "code_hash": "9dfd811bb21570a419166f428cf37ea18a3a0a506e89b802dbe30a0af9eedbe1"
+  "code_hash": "4f2b02334aef39bfe6f88b5478edff750131bf39c5a33d4941b67b28e2973458"
 }

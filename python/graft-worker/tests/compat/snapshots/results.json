@@ -161,7 +161,8 @@
           "digest": {"type": "string", "required": true},
           "installed": {"type": "string | null", "required": true},
           "downloading": {"type": "boolean", "required": true, "default": false},
-          "plan": {"type": "DownloadPlan", "required": true}
+          "plan": {"type": "DownloadPlan", "required": true},
+          "card": {"type": "string | null"}
         }
       },
       "DeclaredModelRef": {
@@ -648,9 +649,12 @@
         "fields": {
           "name": {"type": "string", "required": true},
           "url": {"type": "string | null"},
-          "note": {"type": "string"}
+          "note": {"type": "string"},
+          "plain": {"type": "string"},
+          "terms": {"type": "LicenseTerms | null"}
         }
       },
+      "LicenseTerms": {"values": ["free", "non_commercial", "limits"]},
       "MemUse": {
         "fields": {
           "used": {"type": "integer", "required": true, "min": 0},
@@ -1582,7 +1586,8 @@
           "source": {"type": "string", "required": true},
           "page": {"type": "string | null", "required": true},
           "license": {"type": "LicenseInfo | null", "required": true},
-          "gated": {"type": "boolean", "required": true}
+          "gated": {"type": "boolean", "required": true},
+          "card": {"type": "string | null"}
         }
       },
       "Device": {"values": ["gpu", "cpu", "any"]},
@@ -2129,9 +2134,12 @@
         "fields": {
           "name": {"type": "string", "required": true},
           "url": {"type": "string | null"},
-          "note": {"type": "string"}
+          "note": {"type": "string"},
+          "plain": {"type": "string"},
+          "terms": {"type": "LicenseTerms | null"}
         }
       },
+      "LicenseTerms": {"values": ["free", "non_commercial", "limits"]},
       "Migration": {
         "fields": {
           "from": {"type": "integer", "required": true, "min": 0, "max": 65535},

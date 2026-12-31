@@ -5,8 +5,8 @@ fit every card in several. Of those that fit an input Graft offers the largest o
 
 import graft as g
 
-# Licence: name, page (empty: the page of the files) and what it leaves out.
-_HUNYUAN = ("tencent-hunyuan-community", "https://huggingface.co/tencent/HunyuanVideo-1.5", "not for the EU, the UK or South Korea")
+# Licence: name, page (empty: the page of the files) and a note, where there is more to say than its sentence in graft.licences.
+_HUNYUAN = ("tencent-hunyuan-community", "https://huggingface.co/tencent/HunyuanVideo-1.5", "")
 
 # A repository at a commit, with (id, title, kind, arch, file, size, sha256) of each file and what else its declaration says.
 _FILES = (

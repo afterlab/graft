@@ -1308,7 +1308,9 @@
       "license": {
         "name": "tencent-hunyuan-community",
         "url": "https://huggingface.co/tencent/HunyuanVideo-1.5",
-        "note": "not for the EU, the UK or South Korea"
+        "note": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "plain": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "terms": "limits"
       }
     },
     {
@@ -1334,7 +1336,9 @@
       "license": {
         "name": "tencent-hunyuan-community",
         "url": "https://huggingface.co/tencent/HunyuanVideo-1.5",
-        "note": "not for the EU, the UK or South Korea"
+        "note": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "plain": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "terms": "limits"
       }
     },
     {
@@ -1360,7 +1364,9 @@
       "license": {
         "name": "tencent-hunyuan-community",
         "url": "https://huggingface.co/tencent/HunyuanVideo-1.5",
-        "note": "not for the EU, the UK or South Korea"
+        "note": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "plain": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "terms": "limits"
       }
     },
     {
@@ -1386,7 +1392,9 @@
       "license": {
         "name": "tencent-hunyuan-community",
         "url": "https://huggingface.co/tencent/HunyuanVideo-1.5",
-        "note": "not for the EU, the UK or South Korea"
+        "note": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "plain": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "terms": "limits"
       }
     },
     {
@@ -1412,7 +1420,9 @@
       "license": {
         "name": "tencent-hunyuan-community",
         "url": "https://huggingface.co/tencent/HunyuanVideo-1.5",
-        "note": "not for the EU, the UK or South Korea"
+        "note": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "plain": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "terms": "limits"
       }
     },
     {
@@ -1438,7 +1448,9 @@
       "license": {
         "name": "tencent-hunyuan-community",
         "url": "https://huggingface.co/tencent/HunyuanVideo-1.5",
-        "note": "not for the EU, the UK or South Korea"
+        "note": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "plain": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "terms": "limits"
       }
     },
     {
@@ -1464,10 +1476,57 @@
       "license": {
         "name": "tencent-hunyuan-community",
         "url": "https://huggingface.co/tencent/HunyuanVideo-1.5",
-        "note": "not for the EU, the UK or South Korea"
+        "note": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "plain": "Not for the EU, the UK or South Korea; a licence from Tencent above 100 million monthly users",
+        "terms": "limits"
       }
     }
   ],
+  "cards": [
+    {
+      "id": "hunyuan-video-text",
+      "title": "HunyuanVideo 1.5, from text",
+      "maker": "Tencent",
+      "section": "video",
+      "summary": "Short 480p clips from a prompt, with an upscale to 720p",
+      "tags": [
+        "text to video"
+      ],
+      "versions": [
+        {
+          "label": "fp8",
+          "models": [
+            "hunyuan-video15-t2v-480p-fp8"
+          ]
+        }
+      ],
+      "extras": [
+        "hunyuan-video15-sr-720p-fp8",
+        "hunyuan-video15-upsampler-720p"
+      ],
+      "template": "hunyuan-video15-text-to-video"
+    },
+    {
+      "id": "hunyuan-video-picture",
+      "title": "HunyuanVideo 1.5, from a picture",
+      "maker": "Tencent",
+      "section": "video",
+      "summary": "Animates a still picture at 480p, in 8 steps",
+      "tags": [
+        "image to video",
+        "few steps"
+      ],
+      "versions": [
+        {
+          "label": "fp8",
+          "models": [
+            "hunyuan-video15-i2v-480p-fp8"
+          ]
+        }
+      ],
+      "template": "hunyuan-video15-image-to-video"
+    }
+  ],
   "manifest_hash": "3e61e5e440539cc591c34d57da19a8aa6eed74083f9227f7f8c086585446b09c",
-  "code_hash": "1c0c00902c4c872b96b5d7ba417869b799018d04385aaab72633608121fec4fd"
+  "code_hash": "0024202e3b981424d5d7d4e82176d68bd05f6c48ea89e1c1f5b79195cca23385"
 }

@@ -3499,7 +3499,9 @@
       ],
       "license": {
         "name": "apache-2.0",
-        "url": "https://github.com/TencentARC/GFPGAN/blob/master/LICENSE"
+        "url": "https://github.com/TencentARC/GFPGAN/blob/master/LICENSE",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3519,7 +3521,9 @@
       ],
       "license": {
         "name": "apache-2.0",
-        "url": "https://github.com/wzhouxiff/RestoreFormerPlusPlus/blob/main/LICENSE"
+        "url": "https://github.com/wzhouxiff/RestoreFormerPlusPlus/blob/main/LICENSE",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3545,7 +3549,9 @@
       "required": true,
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/opencv/face_detection_yunet/blob/main/LICENSE"
+        "url": "https://huggingface.co/opencv/face_detection_yunet/blob/main/LICENSE",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3582,7 +3588,9 @@
       "folder": true,
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash"
+        "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3619,7 +3627,9 @@
       "folder": true,
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0"
+        "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3676,7 +3686,9 @@
       "folder": true,
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers"
+        "url": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3707,7 +3719,9 @@
       "folder": true,
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF"
+        "url": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3732,7 +3746,9 @@
       "arch": "obssplat",
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/LatrixLabs/obs-splat"
+        "url": "https://huggingface.co/LatrixLabs/obs-splat",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3758,7 +3774,9 @@
       "arch": "overtone",
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/mrfakename/overtone"
+        "url": "https://huggingface.co/mrfakename/overtone",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3784,7 +3802,9 @@
       "arch": "overtone",
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/mrfakename/overtone"
+        "url": "https://huggingface.co/mrfakename/overtone",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3809,7 +3829,9 @@
       "arch": "wan22.relayvsr",
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/kopper/RelayVSR"
+        "url": "https://huggingface.co/kopper/RelayVSR",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3834,7 +3856,9 @@
       "arch": "relayvsr_decoder",
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/kopper/RelayVSR"
+        "url": "https://huggingface.co/kopper/RelayVSR",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3859,7 +3883,9 @@
       "arch": "wan22.relayvsr",
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/kopper/RelayVSR"
+        "url": "https://huggingface.co/kopper/RelayVSR",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3884,7 +3910,9 @@
       "arch": "relayvsr_decoder",
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/kopper/RelayVSR"
+        "url": "https://huggingface.co/kopper/RelayVSR",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3909,7 +3937,9 @@
       "arch": "seedvr2",
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B"
+        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3934,7 +3964,9 @@
       "arch": "seedvr2",
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B"
+        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3959,7 +3991,9 @@
       "arch": "seedvr2",
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B"
+        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -3984,7 +4018,9 @@
       "arch": "seedvr2",
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B"
+        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -4009,7 +4045,9 @@
       "arch": "seedvr2",
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B"
+        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -4052,12 +4090,231 @@
       "arch": "taomate_refvsr",
       "folder": true,
       "license": {
-        "name": "minimax-h3-community-license",
+        "name": "minimax-h3-community-license (academic research only)",
         "url": "https://huggingface.co/TaoLiveAIGC/TaoMate-RefVSR",
-        "note": "for academic research and demonstration only, no commercial use (the release's notice); not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "For academic research and demonstration only, no commercial use; not for the EU, the UK, South Korea or the US",
+        "plain": "For academic research and demonstration only, no commercial use; not for the EU, the UK, South Korea or the US",
+        "terms": "non_commercial"
       }
     }
   ],
+  "cards": [
+    {
+      "id": "seedvr2",
+      "title": "SeedVR2",
+      "maker": "ByteDance",
+      "section": "upscale",
+      "summary": "Repairs and enlarges pictures and clips in one step",
+      "tags": [
+        "upscale",
+        "restore",
+        "video"
+      ],
+      "versions": [
+        {
+          "label": "7B fp8",
+          "models": [
+            "seedvr2-7b-fp8"
+          ]
+        },
+        {
+          "label": "7B sharp fp8",
+          "models": [
+            "seedvr2-7b-sharp-fp8"
+          ],
+          "by_hand": true
+        },
+        {
+          "label": "3B fp16",
+          "models": [
+            "seedvr2-3b-fp16"
+          ]
+        },
+        {
+          "label": "3B fp8",
+          "models": [
+            "seedvr2-3b-fp8"
+          ]
+        }
+      ],
+      "template": "seedvr2-upscale",
+      "pick": true
+    },
+    {
+      "id": "kandinsky-imagesr",
+      "title": "Kandinsky ImageSR 2.0",
+      "maker": "Kandinsky Lab",
+      "section": "upscale",
+      "summary": "Enlarges a picture 2 or 4 times, with adjustable creativity",
+      "tags": [
+        "upscale",
+        "picture"
+      ],
+      "versions": [
+        {
+          "label": "4B",
+          "models": [
+            "kandinsky-imagesr-2.0"
+          ]
+        },
+        {
+          "label": "Flash 2B",
+          "models": [
+            "kandinsky-imagesr-2.0-flash"
+          ]
+        }
+      ],
+      "template": "kandinsky-imagesr-upscale"
+    },
+    {
+      "id": "kandinsky-vsr",
+      "title": "Kandinsky VSR 2.0",
+      "maker": "Kandinsky Lab",
+      "section": "upscale",
+      "summary": "Enlarges video 2, 2.25 or 4 times, in overlapping tiles",
+      "tags": [
+        "upscale",
+        "video"
+      ],
+      "versions": [
+        {
+          "label": "bf16",
+          "models": [
+            "kandinsky-vsr-2.0"
+          ]
+        }
+      ],
+      "template": "kandinsky-vsr-video-upscale"
+    },
+    {
+      "id": "relayvsr",
+      "title": "RelayVSR",
+      "maker": "kopper",
+      "section": "upscale",
+      "summary": "Enlarges long clips 2 or 4 times, as a stream",
+      "tags": [
+        "upscale",
+        "video"
+      ],
+      "versions": [
+        {
+          "label": "4 times",
+          "models": [
+            "relayvsr-x4-int8",
+            "relayvsr-x4-decoder"
+          ]
+        },
+        {
+          "label": "2 times",
+          "models": [
+            "relayvsr-x2-int8",
+            "relayvsr-x2-decoder"
+          ],
+          "by_hand": true
+        }
+      ],
+      "template": "relayvsr-video-upscale"
+    },
+    {
+      "id": "obssplat",
+      "title": "ObsSplat",
+      "maker": "LatrixLabs",
+      "section": "upscale",
+      "summary": "Enlarges a clip 2 to 8 times and adds frames in between",
+      "tags": [
+        "upscale",
+        "video",
+        "frame interpolation",
+        "smooth"
+      ],
+      "versions": [
+        {
+          "label": "x2 to x8",
+          "models": [
+            "obssplat"
+          ]
+        }
+      ],
+      "template": "obssplat-upscale-video",
+      "pick": true
+    },
+    {
+      "id": "taomate-refvsr",
+      "title": "TaoMate-RefVSR",
+      "maker": "TaoLive AIGC (Taobao and Tmall Group)",
+      "section": "upscale",
+      "summary": "Enlarges a clip with a prompt and reference pictures",
+      "tags": [
+        "upscale",
+        "video",
+        "references"
+      ],
+      "versions": [
+        {
+          "label": "fp32",
+          "models": [
+            "taomate-refvsr"
+          ]
+        }
+      ],
+      "template": "taomate-refvsr-upscale"
+    },
+    {
+      "id": "face-restore",
+      "title": "GFPGAN and RestoreFormer++",
+      "maker": "Tencent ARC and others",
+      "section": "upscale",
+      "summary": "Repairs small, old or blurred faces",
+      "tags": [
+        "face",
+        "restore",
+        "portrait"
+      ],
+      "versions": [
+        {
+          "label": "GFPGAN v1.4",
+          "models": [
+            "gfpgan-v1-4"
+          ]
+        },
+        {
+          "label": "RestoreFormer++",
+          "models": [
+            "restoreformer-plus-plus"
+          ],
+          "by_hand": true
+        }
+      ],
+      "template": "face-restore"
+    },
+    {
+      "id": "overtone",
+      "title": "Overtone",
+      "maker": "mrfakename",
+      "section": "upscale",
+      "summary": "Gives compressed music its high notes back, at 48 kHz",
+      "tags": [
+        "audio",
+        "restore",
+        "music"
+      ],
+      "versions": [
+        {
+          "label": "base",
+          "models": [
+            "overtone-base"
+          ]
+        },
+        {
+          "label": "small",
+          "models": [
+            "overtone-small"
+          ]
+        }
+      ],
+      "template": "overtone-restore-audio"
+    }
+  ],
   "manifest_hash": "501c2a5514a18e1a57c09cde2f0a1ccb459249f54c62ed1b643271d7aece86f0",
-  "code_hash": "978d8ce20fe1c163a82091d1c4e0e3b69f13b9028a185d6d9c35f1f3ba7d17d3"
+  "code_hash": "3a2f5a6d5d099b670314b50e23a47c7735946a57d8926971e30789f95e5e8d54"
 }
