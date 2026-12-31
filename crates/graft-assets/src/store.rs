@@ -172,8 +172,9 @@ impl State {
         let mut live: Vec<&Arc<Entry>> = entries.iter().filter(|e| e.deleted.is_none()).collect();
         live.sort_by(|a, b| (&a.asset.made, &a.asset.id).cmp(&(&b.asset.made, &b.asset.id)));
         let labels = |a: &Asset| -> Vec<String> {
-            a.now()
-                .map_or(Vec::new(), |v| v.files.iter().map(|f| f.label.clone()).collect())
+            a.now().map_or(Vec::new(), |v| {
+                v.files.iter().map(|f| f.label.clone()).collect()
+            })
         };
         let known = KnownNames::new(live.iter().map(|e| (&e.asset.name, labels(&e.asset))));
         let mut by_name = HashMap::new();
@@ -184,11 +185,7 @@ impl State {
         }
         let (mut copies, mut bytes) = (HashMap::new(), 0);
         for f in entries.iter().flat_map(|e| files_of(&e.asset)) {
-            if f.link.is_none()
-                && copies
-                    .insert(layout.path_of(f), f.sha256.clone())
-                    .is_none()
-            {
+            if f.link.is_none() && copies.insert(layout.path_of(f), f.sha256.clone()).is_none() {
                 bytes += f.bytes;
             }
         }
@@ -338,6 +335,7 @@ impl Library {
         drop(self.state());
         let one = lock(&self.writing);
         let held = disk::lock(&self.layout).map_err(|e| disk::io_error(&self.layout.lock(), &e))?;
+        disk::make_folders(&self.layout).map_err(|e| disk::io_error(&self.layout.root, &e))?;
         self.refresh()?;
         change(&Writer {
             lib: self,
@@ -373,7 +371,9 @@ impl Library {
     /// The asset called `name`, in any case, with or without the @. Not a deleted one.
     pub fn find(&self, name: &str) -> Option<Asset> {
         let d = self.derived().ok()?;
-        let e = d.by_name.get(&name_key(name.trim().trim_start_matches('@')))?;
+        let e = d
+            .by_name
+            .get(&name_key(name.trim().trim_start_matches('@')))?;
         Some(e.asset.clone())
     }
 
@@ -589,9 +589,9 @@ impl Writer<'_> {
     pub fn free_name(&self, name: &str, but: Option<&AssetId>) -> Result<String> {
         let d = self.lib.derived()?;
         Ok(free_name(name, |k| {
-            d.entries.iter().any(|e| {
-                e.deleted.is_none() && Some(&e.asset.id) != but && e.key() == k
-            })
+            d.entries
+                .iter()
+                .any(|e| e.deleted.is_none() && Some(&e.asset.id) != but && e.key() == k)
         }))
     }
 

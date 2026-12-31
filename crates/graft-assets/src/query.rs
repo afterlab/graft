@@ -31,6 +31,11 @@ impl Entry {
         }
     }
 
+    /// The name as names are compared.
+    pub fn key(&self) -> &str {
+        &self.name
+    }
+
     /// How well it fits, 0 the best; None: a word is nowhere.
     fn rank(&self, words: &[String]) -> Option<u32> {
         words.iter().try_fold(0, |sum, w| {

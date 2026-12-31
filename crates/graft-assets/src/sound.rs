@@ -91,7 +91,7 @@ pub(crate) fn peaks(path: &Path) -> Option<Vec<u8>> {
             }
         }
     }
-    if frames % STEP != 0 {
+    if !frames.is_multiple_of(STEP) {
         fine.push(top);
     }
     if fine.is_empty() {

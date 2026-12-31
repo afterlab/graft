@@ -185,7 +185,12 @@ pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
 
 /// The current UTC time as RFC 3339 (`2026-12-12T10:30:00Z`).
 pub fn rfc3339_now() -> String {
-    let secs = SystemTime::now()
+    rfc3339(SystemTime::now())
+}
+
+/// A UTC time as RFC 3339.
+pub fn rfc3339(time: SystemTime) -> String {
+    let secs = time
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs()) as i64;
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));

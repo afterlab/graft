@@ -36,7 +36,8 @@ pub(crate) fn read(path: &Path) -> io::Result<Facts> {
     let mut f = File::open(path)?;
     let mut head = Vec::new();
     (&mut f).take(4096).read_to_end(&mut head)?;
-    if let Some(mime) = picture(&head) {
+    let film = head.get(4..8) == Some(b"ftyp") && !is_still(&head);
+    if let Some(mime) = picture(&head).filter(|_| !film) {
         let mut facts = Facts::of(FileKind::Picture, mime);
         if let Ok(size) = imagesize::size(path) {
             facts.width = u32::try_from(size.width).ok();
@@ -44,7 +45,7 @@ pub(crate) fn read(path: &Path) -> io::Result<Facts> {
         }
         return Ok(facts);
     }
-    if head.get(4..8) == Some(b"ftyp") {
+    if film {
         return Ok(movie(&mut f, &head));
     }
     if let Some((kind, mime)) = other_media(&mut f, &head)? {
@@ -59,6 +60,25 @@ pub(crate) fn read(path: &Path) -> io::Result<Facts> {
         Some(_) => Facts::of(FileKind::Text, "text/plain"),
         None => Facts::of(FileKind::Other, "application/octet-stream"),
     })
+}
+
+/// AVIF and HEIC share their container with MP4: the brand says which it is.
+fn is_still(head: &[u8]) -> bool {
+    matches!(
+        head.get(8..12),
+        Some(
+            b"avif"
+                | b"avis"
+                | b"heic"
+                | b"heix"
+                | b"hevc"
+                | b"hevx"
+                | b"heim"
+                | b"heis"
+                | b"mif1"
+                | b"msf1"
+        )
+    )
 }
 
 fn picture(head: &[u8]) -> Option<&'static str> {

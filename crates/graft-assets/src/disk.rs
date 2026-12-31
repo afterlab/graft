@@ -72,7 +72,9 @@ pub(crate) fn safe_name(path: &str) -> String {
         }
     };
     let name: String = last.chars().map(clean).collect();
-    let name = name.trim_start_matches(['.', ' ']).trim_end_matches(['.', ' ']);
+    let name = name
+        .trim_start_matches(['.', ' '])
+        .trim_end_matches(['.', ' ']);
     let (stem, ext) = match name.rfind('.') {
         Some(at) if name.len() - at <= 16 => name.split_at(at),
         _ => (name, ""),
@@ -90,7 +92,10 @@ pub(crate) fn safe_name(path: &str) -> String {
     let device = |names: &[&str]| names.iter().any(|n| base.eq_ignore_ascii_case(n));
     let numbered = |n: &str| {
         base.get(..3).is_some_and(|b| b.eq_ignore_ascii_case(n))
-            && matches!(&base[3..], "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
+            && matches!(
+                &base[3..],
+                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
     };
     if stem.is_empty() {
         format!("file{ext}")
@@ -230,6 +235,23 @@ pub(crate) fn mtime(meta: &fs::Metadata) -> String {
     format!("{}.{:09}", since.as_secs(), since.subsec_nanos())
 }
 
+/// Makes the folders of a library that are not there, for good.
+pub(crate) fn make_folders(layout: &Layout) -> io::Result<()> {
+    let dirs = [
+        layout.items(),
+        layout.deleted(),
+        layout.before(),
+        layout.files(),
+    ];
+    if dirs.iter().all(|d| d.is_dir()) {
+        return Ok(());
+    }
+    for d in dirs {
+        fs::create_dir_all(d)?;
+    }
+    sync_folder(&layout.root)
+}
+
 /// The lock of the library, held by one writer of all processes; the system lets go of it when a process ends.
 pub(crate) struct Lock {
     _file: File,
@@ -251,9 +273,12 @@ pub(crate) fn lock(layout: &Layout) -> io::Result<Lock> {
 pub(crate) fn remove(layout: &Layout, parts: &[&str]) -> io::Result<()> {
     let mut path = layout.root.clone();
     for (i, part) in parts.iter().enumerate() {
-        let plain = !part.is_empty() && !part.contains(['/', '\\', ':']) && !matches!(*part, "." | "..");
+        let plain =
+            !part.is_empty() && !part.contains(['/', '\\', ':']) && !matches!(*part, "." | "..");
         if !plain {
-            return Err(io::Error::other(format!("{part:?} is not a file of the library")));
+            return Err(io::Error::other(format!(
+                "{part:?} is not a file of the library"
+            )));
         }
         path.push(part);
         let kind = match fs::symlink_metadata(&path) {
@@ -263,7 +288,10 @@ pub(crate) fn remove(layout: &Layout, parts: &[&str]) -> io::Result<()> {
         };
         let last = i + 1 == parts.len();
         if (last && kind.is_dir()) || (!last && !kind.is_dir()) {
-            return Err(io::Error::other(format!("{} is not as expected", path.display())));
+            return Err(io::Error::other(format!(
+                "{} is not as expected",
+                path.display()
+            )));
         }
     }
     fs_util::remove_file(&path)
