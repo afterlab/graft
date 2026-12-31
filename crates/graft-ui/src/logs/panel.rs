@@ -93,6 +93,10 @@ pub struct LogPanel {
     pub(super) counts: [usize; 4],
     pub(super) sources: Vec<(String, usize)>,
     pub(super) scroll: UniformListScrollHandle,
+    /// The line that was clicked, whole under the list; a copy, for it may leave the ring.
+    pub(super) opened: Option<LogLine>,
+    /// The newest line the list was made for.
+    seen: u64,
     pub(super) notice: Option<String>,
     subscriptions: Vec<Subscription>,
 }
@@ -101,8 +105,11 @@ impl EventEmitter<PanelEvent> for LogPanel {}
 
 impl LogPanel {
     pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
-        let subscriptions = vec![cx.observe(&bridge, |this, _, cx| {
-            this.rebuild(cx);
+        // Most of what the bridge tells (progress, previews) writes no line.
+        let subscriptions = vec![cx.observe(&bridge, |this, bridge, cx| {
+            if bridge.read(cx).log_lines() != this.seen {
+                this.rebuild(cx);
+            }
         })];
         let mut panel = Self {
             focus: cx.focus_handle(),
@@ -116,6 +123,8 @@ impl LogPanel {
             counts: [0; 4],
             sources: Vec::new(),
             scroll: UniformListScrollHandle::new(),
+            opened: None,
+            seen: 0,
             notice: None,
             subscriptions,
         };
@@ -170,6 +179,7 @@ impl LogPanel {
             }
         }
         sources.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        self.seen = bridge.log_lines();
         self.shown = shown;
         self.counts = counts;
         self.sources = sources;
@@ -199,6 +209,13 @@ impl LogPanel {
         }
     }
 
+    /// A click on a line shows all of it under the list, a second click puts it away.
+    pub(super) fn open_line(&mut self, line: LogLine, cx: &mut Context<Self>) {
+        let same = self.opened.as_ref().is_some_and(|o| o.id == line.id);
+        self.opened = (!same).then_some(line);
+        cx.notify();
+    }
+
     /// The shown lines as plain text, one per line.
     pub(super) fn copy_shown(&mut self, cx: &mut Context<Self>) {
         let bridge = self.bridge.read(cx);
@@ -206,21 +223,24 @@ impl LogPanel {
             .shown
             .iter()
             .filter_map(|&i| bridge.log_line(i))
-            .map(|l| {
-                format!(
-                    "{} {:7} {} {}",
-                    clock(l.at),
-                    level_name(l.severity),
-                    bridge.source_name(&l.source),
-                    l.message
-                )
-            })
+            .map(|l| plain(bridge, l))
             .collect();
         let count = text.len();
         cx.write_to_clipboard(ClipboardItem::new_string(text.join("\n")));
         self.notice = Some(format!("Copied {count} lines."));
         cx.notify();
     }
+}
+
+/// A line as text: "14:05:09 Error   Run portrait, run 17 of 300, failed: ...".
+pub(super) fn plain(bridge: &EngineBridge, line: &LogLine) -> String {
+    format!(
+        "{} {:7} {} {}",
+        clock(line.at),
+        level_name(line.severity),
+        bridge.source_name(&line.source),
+        line.message
+    )
 }
 
 impl Focusable for LogPanel {
@@ -259,6 +279,44 @@ impl Panel for LogPanel {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+    use gpui_kit::component::Root;
+    use gpui_kit::{TestAppContext, px, size};
+
+    #[gpui_kit::test]
+    fn a_click_shows_all_of_a_line(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+        });
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let bridge = cx.new(|cx| EngineBridge::new(None, None, cx));
+            let panel = cx.new(|cx| LogPanel::new(bridge.clone(), cx));
+            made = Some((bridge, panel.clone()));
+            Root::new(panel, window, cx)
+        });
+        let (bridge, panel) = made.unwrap();
+        cx.simulate_resize(size(px(600.0), px(400.0)));
+        let long = "CUDA out of memory. ".repeat(30);
+        bridge.update(cx, |b, cx| b.note(Severity::Error, "run", long.clone(), cx));
+        cx.run_until_parked();
+        let at = cx.debug_bounds("log-line 1").expect("the line is drawn");
+        cx.simulate_click(at.center(), Default::default());
+        cx.run_until_parked();
+        let shown = panel.read_with(cx, |p, _| p.opened.as_ref().map(|l| l.message.clone()));
+        assert_eq!(shown.as_ref(), Some(&long));
+        let copy = cx.debug_bounds("log-copy-line").expect("Copy Line");
+        cx.simulate_click(copy.center(), Default::default());
+        let copied = cx.read_from_clipboard().and_then(|c| c.text());
+        assert!(copied.is_some_and(|c| c.ends_with(&long)));
+        // A second click puts it away.
+        cx.simulate_click(at.center(), Default::default());
+        cx.run_until_parked();
+        assert!(panel.read_with(cx, |p, _| p.opened.is_none()));
+    }
+
     #[test]
     fn a_line_shows_the_time_of_day_here() {
         let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(86_400 + 3_723);
