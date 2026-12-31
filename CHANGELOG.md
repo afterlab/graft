@@ -5,6 +5,23 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Living wires:** while a workflow runs, dashes run along the wires that feed the running node, in each wire's own colour, and the outputs
+  they come from light up. A node that finishes sends one pulse along its wires to the nodes that read its result; a cached node sends none.
+  It works through reroutes, Set and Get, bypassed and collapsed nodes and subgraphs. Preferences > Canvas > Living wires turns it off, and
+  reduced motion shows the wires in use without any movement.
+- `tools/frame_times.py` starts Graft and prints the window's frame times every second, to look into stutter.
+
+### Changed
+
+- The canvas is smooth while a workflow runs. The glow of the running node, a progress bar without a step count and the mark of an agent's
+  edit move at the display's own rate instead of 26 to 28 times a second, also in a window that does not have the focus, and only the moving
+  parts are redrawn: the cards, the wires at rest, the minimap and the panels stand still. With nothing moving in view no frame is drawn.
+- Every node that runs glows, not only the one that reported last.
+- A burst of progress, previews and log lines is one update of the window at most per frame, and preview pictures are made ready off the UI
+  thread.
+
 ## [0.1.4] - 2026-12-26
 
 ### Added
