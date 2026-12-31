@@ -32,6 +32,8 @@ pub(super) struct Session {
     pub ended: Option<Instant>,
     /// It is a Run Until Stopped.
     pub until: bool,
+    /// It was told to end after this run between two runs: the one on its way is still of this count.
+    pub last_comes: bool,
     pub stop: Option<Stop>,
     /// Where it was stopped, and how many runs that cost.
     pub stopped: Option<(u32, u32)>,
@@ -114,7 +116,8 @@ impl Tally {
                 let until = until == Some(uid);
                 let session = self.sessions.entry(uid).or_default();
                 let live = session.live();
-                if !live && !(until && session.until) {
+                let last = std::mem::take(&mut session.last_comes);
+                if !live && !((until || last) && session.until) {
                     *session = Session {
                         until,
                         ..Session::default()
@@ -365,5 +368,22 @@ mod tests {
             (t.session(1).unwrap().ok, t.session(1).unwrap().until),
             (3, true)
         );
+        // Told to end after this run while the fourth was on its way: it counts, and the next Run starts anew.
+        t.session_mut(1).unwrap().last_comes = true;
+        for (n, total) in [(4, 4), (5, 1)] {
+            let queued = RunEvent::JobQueued {
+                job: id(n),
+                batch: None,
+            };
+            t.apply(&queued, |_| Some(1), None, now);
+            let done = RunEvent::JobFinished {
+                job: id(n),
+                status: JobStatus::Succeeded,
+                outputs: Vec::new(),
+                error: None,
+            };
+            t.apply(&done, |_| None, None, now);
+            assert_eq!(t.session(1).unwrap().ok, total);
+        }
     }
 }

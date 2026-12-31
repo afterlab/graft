@@ -65,10 +65,13 @@ impl RunActions for ShellActions {
                 let (uid, jobs) = self.feed.update(cx, |f, cx| f.stop(all, cx));
                 shell.update(cx, |s, cx| s.stop_runs_of(uid, all, jobs, cx));
             }
-            Act::StopAfterThis => shell.update(cx, |s, cx| {
-                s.until = None;
-                cx.notify();
-            }),
+            Act::StopAfterThis => {
+                self.feed.update(cx, |f, cx| f.after_this(cx));
+                shell.update(cx, |s, cx| {
+                    s.until = None;
+                    cx.notify();
+                });
+            }
             Act::ShowBlocker => shell.update(cx, |s, cx| s.show_blocker(window, cx)),
             Act::SetUp => shell.update(cx, |s, cx| {
                 let setup = s.setup.clone();

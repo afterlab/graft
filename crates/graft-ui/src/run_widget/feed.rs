@@ -199,6 +199,16 @@ impl RunFeed {
         (uid, self.tally.stop(uid, all, Instant::now()))
     }
 
+    /// Run Until Stopped ends after the run that goes, or that is on its way.
+    pub fn after_this(&mut self, cx: &mut Context<Self>) {
+        let canvas = self.canvas.read(cx);
+        let uid = canvas.active_uid();
+        let comes = canvas.runs_on_their_way(uid) > 0;
+        if let Some(session) = self.tally.session_mut(uid) {
+            session.last_comes = comes && !session.live();
+        }
+    }
+
     /// The message about the last runs was read.
     pub fn close(&mut self, cx: &mut Context<Self>) {
         let uid = self.canvas.read(cx).active_uid();
@@ -255,8 +265,16 @@ impl RunFeed {
         if !bridge.is_connected() && (gone || bridge.engine().is_none()) {
             return Phase::NoEngine { stopped: gone };
         }
+        let comes = self.canvas.read(cx).runs_on_their_way(uid) > 0;
+        if !comes && let Some(session) = self.tally.session_mut(uid) {
+            session.last_comes = false;
+        }
         let session = self.tally.session(uid);
-        if let Some(session) = session.filter(|s| s.live()) {
+        // Until it is stopped it goes on, also in the moment between two runs.
+        let goes_on = (shell.read(cx).until.as_ref()).is_some_and(|u| u.uid() == uid);
+        if let Some(session) =
+            session.filter(|s| s.live() || (s.until && (goes_on || s.last_comes && comes)))
+        {
             self.ended.remove(&uid);
             let session = session.clone();
             return self.going(uid, &session, now, shell, cx);

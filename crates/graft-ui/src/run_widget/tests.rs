@@ -424,6 +424,30 @@ fn failures_are_said_whatever_the_last_run_did(cx: &mut TestAppContext) {
     assert_eq!(b.phase(), Phase::Ready);
 }
 
+/// Between two runs of Run Until Stopped the deck, and Stop in it, stay where they are.
+#[gpui_kit::test]
+fn until_stopped_goes_on_between_two_runs(cx: &mut TestAppContext) {
+    let mut b = bench("between", cx);
+    b.shell.update(b.cx, |s, cx| {
+        let uid = s.panels.graph().read(cx).active_uid();
+        s.until = Some(crate::batch::Until::of(uid));
+    });
+    b.queue(1);
+    b.finish(1, JobStatus::Succeeded);
+    b.cx.run_until_parked();
+    b.wait(pill::EVERY);
+    let live =
+        |b: &mut Bench| matches!(b.phase(), Phase::Live(l) if l.done == 1 && l.total.is_none());
+    assert!(live(&mut b), "{:?}", b.phase());
+    assert!(b.bounds("run-widget-stop").is_some());
+    b.shell.update(b.cx, |s, cx| {
+        s.until = None;
+        cx.notify();
+    });
+    b.wait(pill::EVERY);
+    assert!(matches!(b.phase(), Phase::Finished { runs: 1, .. }));
+}
+
 /// The first run ever leaves the panels, and so the widget, where they are.
 #[gpui_kit::test]
 fn the_first_run_does_not_move_the_widget(cx: &mut TestAppContext) {

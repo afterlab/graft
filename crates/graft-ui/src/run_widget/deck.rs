@@ -231,7 +231,7 @@ impl RunWidget {
                     .flex()
                     .flex_col()
                     .when(!(short && self.asking), |d| d.child(first))
-                    .when(!deck.line.is_empty(), |d| {
+                    .when(!(deck.line.is_empty() || short && self.asking), |d| {
                         d.child(self.second_line(deck, cx))
                     }),
             )
