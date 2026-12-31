@@ -136,6 +136,9 @@ pub(crate) struct JobCtx {
     /// The open document it runs (`JobSpec.doc`).
     pub doc: Option<String>,
     pub graph_json: String,
+    /// The names of assets the workflow uses, and where one that was written during the run is told already.
+    pub names: graft_types::asset_names::KnownNames,
+    pub said: Mutex<std::collections::BTreeSet<(String, String)>>,
     pub manifest: Mutex<RunManifest>,
     pub outputs: Mutex<Vec<(OutputRecord, bool)>>,
     pub started: Instant,
@@ -237,6 +240,30 @@ impl JobCtx {
             source: source.into(),
             message: message.into(),
         });
+    }
+
+    /// `asset.written_in_run`: a text that was made during the run is not searched for names of assets. One that has some
+    /// says so, once for each name and node.
+    pub(crate) fn written_names(&self, n: &PlanNode, port: &PortName, v: &Value) {
+        // A text node hands its text on; what reads it says it.
+        if self.names.is_empty() || n.spec.pure || !n.spec.takes_names(port) {
+            return;
+        }
+        let Some(ConstValue::String(text)) = v.as_const() else {
+            return;
+        };
+        for m in graft_types::asset_names::find_names(text, &self.names) {
+            if m.escaped || m.quoted {
+                continue;
+            }
+            let message = format!(
+                "@{} was written during the run and stays text. Wire an Asset node",
+                m.name
+            );
+            if crate::lock(&self.said).insert((n.path.0.clone(), m.name)) {
+                self.warn(&n.path.0, message);
+            }
+        }
     }
 
     /// Shows `message` on the node.

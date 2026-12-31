@@ -7,8 +7,16 @@ use crate::{
 };
 use graft_assets::{Library, Options, uses};
 use graft_registry::{FolderWatcher, ModelQuery, ModelRegistry};
-use graft_types::{AssetCall, AssetId, AssetLora, AssetReply, AssetUse, docfile::canonical};
-use std::{collections::BTreeSet, path::PathBuf, sync::Arc, time::Duration};
+use graft_types::{
+    Asset, AssetBinding, AssetCall, AssetFile, AssetId, AssetLora, AssetReply, AssetUse, FileState,
+    asset_names::KnownNames, docfile::canonical,
+};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 type Open = (DocId, Option<PathBuf>, Arc<graft_graph::GraphDoc>);
 
@@ -34,6 +42,24 @@ impl AssetsPart {
             library: Arc::new(library),
             scan: Arc::new(uses::WorkflowScan::new(cache.join("asset-uses.json"))),
         }
+    }
+}
+
+/// The library as the compiler reads it.
+pub(super) struct Source(pub Arc<Library>);
+
+impl graft_compile::AssetSource for Source {
+    fn get(&self, id: &AssetId) -> Option<Asset> {
+        self.0.get(id)
+    }
+    fn state(&self, file: &AssetFile) -> FileState {
+        self.0.file_state(file)
+    }
+    fn names(&self) -> Arc<KnownNames> {
+        self.0.known_names()
+    }
+    fn has_sound(&self, video: &Path) -> Option<bool> {
+        graft_assets::has_sound(video)
     }
 }
 
@@ -89,6 +115,51 @@ impl LocalEngine {
     /// family is not known. May hash the file: not for the drawing thread.
     pub fn asset_lora(&self, name: &str) -> Option<AssetLora> {
         installed_lora(&self.models, name)
+    }
+
+    /// Calls `f` with the names of the library and with what a workflow writes down for one of them.
+    pub(super) fn with_binder<T>(
+        &self,
+        f: impl FnOnce(&KnownNames, &dyn Fn(&str) -> Option<AssetBinding>) -> T,
+    ) -> T {
+        let library = self.asset_library();
+        f(&library.known_names(), &|name| {
+            library.bind(name).map(|(_, binding)| binding)
+        })
+    }
+
+    /// `tx` with the assets it names: a "@name" that is new and that the library knows is bound in the same undo step, and
+    /// a `bind_asset` that says only which asset and version gets its files.
+    pub(super) fn bind_assets(
+        &self,
+        session: &graft_graph::Session,
+        mut tx: graft_graph::Transaction,
+    ) -> graft_graph::Transaction {
+        for op in &mut tx.ops {
+            if let graft_graph::EditOp::BindAsset {
+                id, version, asset, ..
+            } = op
+                && asset.is_none()
+            {
+                *asset = self
+                    .asset_library()
+                    .get(id)
+                    .and_then(|a| a.binding(*version));
+            }
+        }
+        self.with_binder(|names, find| session.with_assets(tx, names, find))
+    }
+
+    /// A run starts with these: their last use is written down.
+    pub(super) fn assets_used(&self, ids: &BTreeSet<AssetId>) {
+        if ids.is_empty() {
+            return;
+        }
+        match self.asset_library().used(ids) {
+            Ok(ids) if !ids.is_empty() => self.hub.publish(EngineEvent::AssetsChanged { ids }),
+            Ok(_) => {}
+            Err(e) => tracing::warn!("the last use of an asset is not written down: {e}"),
+        }
     }
 
     /// The library uses these programs from now on (the setup installed them, the settings changed).

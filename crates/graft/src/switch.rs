@@ -202,6 +202,10 @@ impl EngineApi for SwitchEngine {
     async fn import_workflow(&self, bundle: PathBuf, dest: Option<PathBuf>) -> Result<DocId> {
         self.engine().import_workflow(bundle, dest).await
     }
+    async fn asset_report(&self, mut req: RunRequest) -> Result<graft_core::AssetReport> {
+        req.source = self.source(req.source);
+        self.engine().asset_report(req).await
+    }
     async fn asset_call(
         &self,
         call: graft_core::types::AssetCall,

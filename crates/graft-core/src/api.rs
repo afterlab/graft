@@ -290,6 +290,11 @@ pub trait EngineApi: Send + Sync {
     /// first (`ApprovalKind::RenameFile`). Returns the new path.
     async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf>;
 
+    /// What the names of assets in a workflow become in a run: for each prompt the text and the numbered files the model
+    /// gets, and what is left out and why. Queues nothing; also when the run would be refused (contract: core-api.md §11).
+    /// `count`, `priority`, `approvals` and `cache` of the request do not matter.
+    async fn asset_report(&self, req: RunRequest) -> Result<graft_graph::AssetReport>;
+
     /// One call on the user's library of assets (contract: core-api.md §11). Clients use the methods of
     /// [`assets()`](crate::AssetsExt::assets) instead.
     async fn asset_call(&self, call: graft_types::AssetCall) -> Result<graft_types::AssetReply>;

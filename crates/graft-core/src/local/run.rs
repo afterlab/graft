@@ -12,12 +12,12 @@ use crate::{
     util::{other, short_id},
 };
 use graft_compile::{
-    CompileOptions, JsonSeedState, Plan, PlanNode, Region, RegionKind, Targets, compile,
+    CompileOptions, JsonSeedState, Plan, PlanNode, Region, RegionKind, Targets, compile_with,
 };
 use graft_engine::{JobId, JobSpec};
 use graft_graph::{
-    Diagnostic, Diagnostics, GraphDoc, Migrated, Scope, Severity, current_input, migrate_document,
-    raise_given,
+    AssetReport, Diagnostic, Diagnostics, GraphDoc, Migrated, Scope, Severity, current_input,
+    migrate_document, raise_given,
 };
 use graft_std::{BankSource, StdFolder};
 use graft_types::{InPortRef, PortName};
@@ -134,7 +134,7 @@ impl LocalEngine {
         &self,
         input: &CompileInput,
         seeds: &JsonSeedState,
-    ) -> std::result::Result<Plan, Diagnostics> {
+    ) -> (std::result::Result<Plan, Diagnostics>, AssetReport) {
         let files = self.file_hashes.at(input.input_dir.clone());
         let banks = BankSource::new(self.config.wildcard_folders())
             .with_document(&input.graph.banks)
@@ -156,7 +156,8 @@ impl LocalEngine {
             impl_hashes: &hashes,
             environments: &envs,
         };
-        let mut result = compile(&input.graph, &*self.nodes, &opts);
+        let assets = super::assets::Source(self.asset_library().clone());
+        let (mut result, report) = compile_with(&input.graph, &*self.nodes, &opts, &assets);
         // A bank file that differs from the one the document was saved with does not stop a run.
         let changed = folder
             .banks()
@@ -168,7 +169,15 @@ impl LocalEngine {
             Ok(plan) => plan.diagnostics.0.extend(changed),
             Err(diagnostics) => diagnostics.0.extend(changed),
         }
-        result
+        (result, report)
+    }
+
+    /// What the names of assets in this graph become in a run: for each prompt the text and the numbered files the model
+    /// gets, what is left out and why. Nothing is queued, and the report is there too when the run would be refused.
+    pub(super) async fn report_assets(&self, req: &RunRequest) -> Result<AssetReport> {
+        let source = self.source_graph(&req.source)?;
+        let input = Arc::new(self.compile_input(source, &RunRequestParts::of(req))?);
+        Ok(self.compile_waiting(input, None).await?.1)
     }
 
     /// What a run of this graph (every output, no overrides) would be refused with, or the warnings
@@ -200,13 +209,21 @@ impl LocalEngine {
         input: Arc<CompileInput>,
         seeds: Option<Arc<JsonSeedState>>,
     ) -> Result<Plan> {
+        let (plan, _) = self.compile_waiting(input, seeds).await?;
+        plan.map_err(|diagnostics| CoreError::Invalid { diagnostics })
+    }
+
+    async fn compile_waiting(
+        &self,
+        input: Arc<CompileInput>,
+        seeds: Option<Arc<JsonSeedState>>,
+    ) -> Result<(std::result::Result<Plan, Diagnostics>, AssetReport)> {
         let me = self.me.upgrade().ok_or_else(engine_gone)?;
-        let plan = tokio::task::spawn_blocking(move || {
+        tokio::task::spawn_blocking(move || {
             me.compile_plan(&input, seeds.as_deref().unwrap_or(&me.seeds))
         })
         .await
-        .map_err(|e| other(format!("compiler panicked: {e}")))?;
-        plan.map_err(|diagnostics| CoreError::Invalid { diagnostics })
+        .map_err(|e| other(format!("compiler panicked: {e}")))
     }
 
     /// The request a run was kept with (`again`), its graph brought up to date.
@@ -230,7 +247,7 @@ impl LocalEngine {
 
     fn compile_input(&self, source: Source, parts: &RunRequestParts) -> Result<CompileInput> {
         let Source {
-            graph,
+            mut graph,
             dir,
             migrated,
         } = source;
@@ -251,6 +268,9 @@ impl LocalEngine {
             &mut set,
             &self.models.list(&graft_registry::ModelQuery::default()),
         );
+        // A name in a value given for this run means what it does in the library now.
+        let values = inputs.values().chain(set.iter().map(|(_, value)| value));
+        self.with_binder(|names, find| graph.bind_for_run(values, names, find));
         Ok(CompileInput {
             graph,
             migrated,
@@ -352,7 +372,11 @@ impl LocalEngine {
         let id = job.clone();
         let compile_for_job = Box::new(move || match weak.upgrade() {
             Some(engine) => {
-                let plan = engine.compile_plan(&input, seeds.as_deref().unwrap_or(&engine.seeds));
+                let (plan, assets) =
+                    engine.compile_plan(&input, seeds.as_deref().unwrap_or(&engine.seeds));
+                if plan.is_ok() {
+                    engine.assets_used(&assets.used());
+                }
                 // From now on the run has its seeds, whether it is cancelled or fails.
                 if let Ok(plan) = &plan
                     && !plan.seeds.is_empty()

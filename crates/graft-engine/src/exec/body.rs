@@ -362,10 +362,14 @@ impl Instance {
         pi: &PlanInput,
     ) -> Result<Value, Fail> {
         let v = self.input(pi).await?;
-        Ok(match n.coercions.get(port) {
+        let v = match n.coercions.get(port) {
             Some(c) if *c != Coercion::None => coerce(v, *c),
             _ => v,
-        })
+        };
+        if !matches!(pi, PlanInput::Const(_)) {
+            self.job.written_names(n, port, &v);
+        }
+        Ok(v)
     }
 
     /// Waits for these nodes; the first error (else cancel) wins, skipped nodes are not failures.

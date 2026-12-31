@@ -24,6 +24,7 @@ mod thumbs;
 mod tidy;
 pub mod uses;
 
+pub use facts::has_sound;
 pub use store::{KEEP_FREE, Library, LoraFinder, Options};
 pub use tidy::DELETED_DAYS;
 

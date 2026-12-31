@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 pub(crate) const IPC_PROTOCOL: &str = "graft-ipc";
 pub(crate) const IPC_VERSION: (u16, u16) = (1, 2);
-/// The minor since which `asset_call` and the event `assets_changed` exist: an older side cannot read them.
+/// The minor since which `asset_call`, `asset_report` and the event `assets_changed` exist: an older side cannot read them.
 pub(crate) const ASSETS_SINCE: u16 = 2;
 /// The minor since which `storage`, `clear_storage` and the event `storage` exist: an older side cannot read them.
 pub(crate) const STORAGE_SINCE: u16 = 2;
@@ -222,6 +222,9 @@ pub(crate) enum ApiCall {
         doc: DocId,
         name: String,
     },
+    AssetReport {
+        req: RunRequest,
+    },
     AssetCall {
         asset: Box<types::AssetCall>,
     },
@@ -278,6 +281,7 @@ impl ApiCall {
             Self::SyncPlugins { .. } => "sync_plugins",
             Self::ExportWorkflowWith { .. } => "export_workflow_with",
             Self::RenameDocument { .. } => "rename_document",
+            Self::AssetReport { .. } => "asset_report",
             Self::AssetCall { .. } => "asset_call",
         }
     }
@@ -362,6 +366,7 @@ pub(crate) async fn call_engine(
             value(engine.export_workflow_with(doc, target, opts).await?)
         }
         ApiCall::RenameDocument { doc, name } => value(engine.rename_document(doc, name).await?),
+        ApiCall::AssetReport { req } => value(engine.asset_report(req).await?),
         ApiCall::AssetCall { asset } => value(engine.asset_call(*asset).await?),
     }
 }

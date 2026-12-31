@@ -62,6 +62,11 @@ pub(crate) fn read(path: &Path) -> io::Result<Facts> {
     })
 }
 
+/// Whether a video has a sound track; `None` when the file does not say it by itself.
+pub fn has_sound(video: &Path) -> Option<bool> {
+    read(video).ok()?.has_sound
+}
+
 /// AVIF and HEIC share their container with MP4: the brand says which it is.
 fn is_still(head: &[u8]) -> bool {
     matches!(

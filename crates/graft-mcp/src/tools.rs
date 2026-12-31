@@ -90,6 +90,7 @@ const APP_OPS: &[&str] = &[
     "set_requires",
     "set_run_count",
     "set_viewport",
+    "unbind_asset",
 ];
 
 const DOC: &str = "Document id (see list_documents). Default: the document the user has active.";
@@ -120,7 +121,8 @@ fn edit_graph_schema() -> Value {
 }
 
 /// Cuts the edit schema down to what an agent writes: the app's own ops, the widget of an interface
-/// input (it follows from the type) and null defaults go, then every definition nothing names any more.
+/// input (it follows from the type), the content of the assets that names stand for (the engine fills it in) and null
+/// defaults go, then every definition nothing names any more.
 fn shorten(defs: &mut Map<String, Value>) {
     if let Some(ops) = defs
         .get_mut("EditOp")
@@ -131,6 +133,13 @@ fn shorten(defs: &mut Map<String, Value>) {
             let name = op.pointer("/properties/op/const").and_then(Value::as_str);
             !name.is_some_and(|n| APP_OPS.contains(&n))
         });
+        for op in ops {
+            if op.pointer("/properties/op/const") == Some(&json!("bind_asset"))
+                && let Some(p) = op.get_mut("properties").and_then(Value::as_object_mut)
+            {
+                p.remove("asset");
+            }
+        }
     }
     for port in ["InterfaceInput", "InterfacePort"] {
         if let Some(p) = defs

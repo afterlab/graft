@@ -71,6 +71,18 @@ fn relative_inside(dir: &Path, path: &Path) -> Option<String> {
     FileRef::is_portable(&rel).then_some(rel)
 }
 
+/// A copy that is there whole or not at all.
+fn copy_whole(src: &Path, dest: &Path) -> Result<()> {
+    let parent = dest.parent().unwrap_or(dest);
+    std::fs::create_dir_all(parent).map_err(|e| io_err(parent.display(), e))?;
+    let tmp = dest.with_extension("graft-copy");
+    std::fs::copy(src, &tmp)
+        // Retried on Windows: a scanner reads a freshly copied file before it can be renamed.
+        .and_then(|_| graft_types::fs_util::rename(&tmp, dest))
+        .map(drop)
+        .map_err(|e| io_err(dest.display(), e))
+}
+
 impl LocalEngine {
     /// Where an input file is on this machine: an absolute path as given; a relative one under the
     /// document's folder, else under the engine's shared inputs folder (documents without a folder).
@@ -115,13 +127,7 @@ impl LocalEngine {
         }
         .resolve_in(doc_dir);
         if !(dest.is_file() && self.sha_of(&dest).is_ok_and(|s| s == sha)) {
-            let parent = dest.parent().unwrap_or(doc_dir);
-            std::fs::create_dir_all(parent).map_err(|e| io_err(parent.display(), e))?;
-            let tmp = dest.with_extension("graft-copy");
-            std::fs::copy(src, &tmp)
-                // Retried on Windows: a scanner reads a freshly copied file before it can be renamed.
-                .and_then(|_| graft_types::fs_util::rename(&tmp, &dest))
-                .map_err(|e| io_err(dest.display(), e))?;
+            copy_whole(src, &dest)?;
         }
         Ok(FileRef {
             path: rel,
@@ -164,6 +170,34 @@ impl LocalEngine {
             }
         }
         Ok((changes, missing))
+    }
+
+    /// Files of assets that the workflow brings along (`graft_types::BoundFile::path`) go with it into another folder, to
+    /// the same place there.
+    pub(crate) fn take_assets_along(
+        &self,
+        doc: &GraphDoc,
+        doc_dir: &Path,
+        old_dir: Option<&Path>,
+    ) -> Result<()> {
+        let Some(old_dir) = old_dir.filter(|d| *d != doc_dir) else {
+            return Ok(());
+        };
+        let files = doc.assets.values().flat_map(|a| &a.files);
+        for path in files.filter_map(|f| f.path.as_ref()) {
+            if !FileRef::is_portable(path) {
+                continue;
+            }
+            let file = FileRef {
+                path: path.clone(),
+                sha256: None,
+            };
+            let (src, dest) = (file.resolve_in(old_dir), file.resolve_in(doc_dir));
+            if src.is_file() && !dest.is_file() {
+                copy_whole(&src, &dest)?;
+            }
+        }
+        Ok(())
     }
 
     /// A copy of the file a missing input names, in the document's input store: by hash (its store
