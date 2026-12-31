@@ -173,8 +173,9 @@ fn cancelled_runs_come_back_with_the_seeds_they_had() {
     let (old, new): (Vec<JobId>, Vec<JobId>) = back.into_iter().unzip();
     assert_eq!(old, jobs);
     assert_eq!(wait(&engine, &new), [JobStatus::Succeeded; 3]);
-    let second = server.asked();
-    assert_eq!(second.len(), 3);
-    assert!(first.iter().all(|path| second.contains(path)));
+    // A cancelled run whose request was answered all the same finds that answer in the cache and does not ask again. New
+    // seeds would ask for other paths.
+    let paths: BTreeSet<String> = first.into_iter().chain(server.asked()).collect();
+    assert_eq!(paths.len(), 3, "{paths:?}");
     assert!(engine.bring_back(&jobs).is_empty(), "once only");
 }
