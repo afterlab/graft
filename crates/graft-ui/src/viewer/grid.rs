@@ -190,7 +190,7 @@ impl OutputsPanel {
             .child(tab("mark-left", None, format!("To go {left}"), format!("To go, {left}"), Some(MarkFilter::Unmarked), cx));
         let clear = (self.mark_filter == Some(MarkFilter::Reject) && rejected > 0 && self.chosen.is_empty()).then(|| {
             let label = format!("Move {rejected} rejected to the trash\u{2026}");
-            div().px(theme::px_space(tk::Space::S)).pb(theme::px_space(tk::Space::Xs)).child(
+            div().flex().px(rows::inset()).pb(theme::px_space(tk::Space::Xs)).child(
                 self.button(icon_text_button("trash-rejected", Icon::Trash, label, true))
                     .text_color(theme::color(tk::ColorRole::Error))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.ask_delete_rejected(cx))),
@@ -214,6 +214,7 @@ impl OutputsPanel {
                 .flex_none()
                 .w_full()
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .gap(theme::px_space(tk::Space::Xs))
                 .px(rows::inset())
@@ -221,7 +222,8 @@ impl OutputsPanel {
                 .border_t_1()
                 .border_color(theme::color(tk::ColorRole::Border))
                 .bg(theme::color(tk::ColorRole::SurfaceRaised))
-                .child(rows::name(format!("{n} selected")))
+                .child(div().flex_none().whitespace_nowrap().child(format!("{n} selected")))
+                .child(div().flex_1())
                 .child(act("choice-keep", Icon::Check, "Keep (K)").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mark(Some(OutputMark::Keep), cx))))
                 .child(act("choice-reject", Icon::Close, "Reject (X)").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mark(Some(OutputMark::Reject), cx))))
                 .child(act("choice-delete", Icon::Trash, "Delete (Del)").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -232,7 +234,7 @@ impl OutputsPanel {
                     act("choice-more", Icon::MoreVertical, "Copy, move and more")
                         .on_click(cx.listener(|this, e: &ClickEvent, window, cx| popup::open(this.menu_of_many(cx), e.position(), window, cx))),
                 )
-                .child(self.button(text_button("choice-none", "Clear", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.choose_none(cx)))),
+                .child(self.button(text_button("choice-none", "Deselect", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.choose_none(cx)))),
         )
     }
 

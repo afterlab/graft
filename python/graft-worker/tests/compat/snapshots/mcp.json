@@ -53,12 +53,20 @@
     "query": {"type": "string"},
     "folder": {"type": "boolean"}
   },
+  "list_outputs": {
+    "mark": {"type": "\"keep\" | \"reject\" | \"unmarked\""},
+    "limit": {"type": "integer", "default": 50}
+  },
   "list_plugins": {},
   "list_templates": {
     "query": {"type": "string"},
     "limit": {"type": "integer", "min": 1}
   },
   "list_variables": {},
+  "mark_outputs": {
+    "paths": {"type": "list<string>", "required": true},
+    "mark": {"type": "\"keep\" | \"reject\" | \"none\"", "required": true}
+  },
   "open_graph": {
     "path": {"type": "string"},
     "new_title": {"type": "string"},
