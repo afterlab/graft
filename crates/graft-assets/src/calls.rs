@@ -272,26 +272,30 @@ impl Library {
         })
     }
 
-    /// The last one first; all are looked at before one is written.
+    /// The last one first; all are looked at before one is written. Several changes of one asset go back in one step, to
+    /// what it was before the first of them, when nothing else changed it between them or since.
     fn undo(&self, changes: &[AssetUndo]) -> Result<Vec<AssetChange>> {
         self.write(|w| {
-            let mut ids = HashSet::new();
-            let mut plan = Vec::new();
+            let mut chains: Vec<(&AssetId, Vec<u64>)> = Vec::new();
             for u in changes.iter().rev() {
-                if !ids.insert(&u.id) {
-                    return Err(AssetError::Refused {
-                        message: "One change of an asset is taken back at a time.".into(),
-                    });
+                match chains.iter_mut().find(|(id, _)| **id == u.id) {
+                    Some((_, revs)) => revs.push(u.rev),
+                    None => chains.push((&u.id, vec![u.rev])),
                 }
-                let e = w.entry(&u.id)?;
-                if e.asset.rev != u.rev {
+            }
+            let mut plan = Vec::new();
+            for (id, revs) in chains {
+                let e = w.entry(id)?;
+                let unbroken = revs.windows(2).all(|two| two[0] == two[1] + 1);
+                if e.asset.rev != revs[0] || !unbroken {
                     return Err(AssetError::Outdated {
                         name: e.asset.name.clone(),
                         rev: e.asset.rev,
                     });
                 }
-                let before = w.before(&u.id, u.rev);
-                if before.is_none() && u.rev > 1 {
+                let first = revs[revs.len() - 1];
+                let before = w.before(id, first);
+                if before.is_none() && first > 1 {
                     return Err(AssetError::Refused {
                         message: format!(
                             "The state of @{} before is not kept any more.",
