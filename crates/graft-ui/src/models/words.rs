@@ -23,6 +23,17 @@ pub(crate) fn to_download(bytes: u64) -> String {
     format!("{} to download", size_label(bytes))
 }
 
+/// The size of a card's models. With `python` the Python parts come with the first of them, once, and its button counts
+/// them: "12 GB and Python".
+pub(crate) fn size_and_python(bytes: u64, python: bool) -> String {
+    let size = size_label(bytes);
+    if python {
+        format!("{size} and Python")
+    } else {
+        size
+    }
+}
+
 /// "10 min left", "1 h 5 min left".
 pub(crate) fn time_left(seconds: u64) -> String {
     let minutes = seconds.div_ceil(60);
@@ -178,12 +189,17 @@ pub(crate) fn standing(p: &Preparation) -> Standing {
         }
         PrepareState::Done => say("Installed".into(), C::Ok, None, Vec::new()),
         PrepareState::Cancelled => {
-            let line = match (p.stopping, p.removed_bytes) {
-                (true, _) => "Cancelling".into(),
-                (_, 0) => "Cancelled".into(),
-                (_, bytes) => format!("Cancelled. {} were deleted", size_label(bytes)),
+            let (line, ink) = match (p.stopping, p.removed_bytes, p.problems.first()) {
+                // Nobody cancelled it: its record was unreadable at the start.
+                (_, _, Some(why)) => (why.clone(), C::Warn),
+                (true, ..) => ("Cancelling".into(), C::Muted),
+                (_, 0, _) => ("Cancelled".into(), C::Muted),
+                (_, bytes, _) => (
+                    format!("Cancelled. {} were deleted", size_label(bytes)),
+                    C::Muted,
+                ),
             };
-            say(line, C::Muted, None, Vec::new())
+            say(line, ink, None, Vec::new())
         }
         PrepareState::Failed => {
             let mut files = p.files.iter().chain(&p.python);

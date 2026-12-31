@@ -28,6 +28,11 @@ pub(crate) use get::{GetModels, Said, engine, view as get_view};
 pub(crate) use needs::preset as need;
 pub(in crate::models) use needs::{count as needed, view as needs_view};
 
+/// The download that brings the models the workflow on screen misses, while it goes on.
+pub(crate) fn coming(bridge: &EngineBridge, cx: &App) -> Option<Preparation> {
+    needs::coming(bridge, cx)
+}
+
 /// What the Models button of the status bar says.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Status {

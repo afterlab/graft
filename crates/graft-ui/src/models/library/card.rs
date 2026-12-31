@@ -86,14 +86,14 @@ impl LibraryView {
     }
 
     /// What a card says to someone who hears it.
-    fn said(e: &Entry, version: &CardVersionInfo) -> SharedString {
+    fn said(e: &Entry, version: &CardVersionInfo, python: bool) -> SharedString {
         let i = &e.info;
         let licence = i.license.as_ref().map(words::licence_short);
         let size = match e.is_ready() {
             true => "Installed".to_owned(),
             false => format!(
                 "{} to download",
-                graft_types::fs_util::size_label(version.download_bytes)
+                words::size_and_python(version.download_bytes, python)
             ),
         };
         let mut said = vec![format!("{}, {}", i.title, i.maker)];
@@ -170,7 +170,7 @@ impl LibraryView {
             .id(SharedString::from(format!("card-{key}")))
             .debug_selector(move || format!("card-{selector}"))
             .role(Role::Link)
-            .aria_label(Self::said(e, version))
+            .aria_label(Self::said(e, version, self.python_with(version, cx)))
             .track_focus(&handle)
             .w(width)
             .flex_none()
@@ -276,7 +276,7 @@ impl LibraryView {
             true => 0,
             false => version.download_bytes,
         };
-        row.child(size_line(left, whole))
+        row.child(size_line(left, whole, self.python_with(version, cx)))
             .children(try_it::Press::of(e, version).map(|press| {
                 let of = e.clone();
                 let id = SharedString::from(format!("try-{}", e.key));

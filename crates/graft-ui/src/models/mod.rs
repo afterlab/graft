@@ -22,7 +22,7 @@ pub(crate) mod words;
 pub use dialog::picker_popover;
 #[cfg(test)]
 pub(crate) use downloads::need;
-pub(crate) use downloads::{Status, status};
+pub(crate) use downloads::{Status, coming, status};
 pub use loader::{LoaderRequest, ModelDrag, input_of_loader};
 pub use picker::ModelPicker;
 pub use side::{ModelsClosed, ModelsPanel};

@@ -586,8 +586,21 @@ impl LibraryView {
                 .flex_wrap()
                 .items_center()
                 .gap(theme::px_space(tk::Space::S))
-                .child(icon(Icon::Copy, tk::Size::IconSmall, tk::ColorRole::Muted))
-                .child(format!("{said}, {}.", size_label(wasted)))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(theme::px_space(tk::Space::S))
+                        .min_w_0()
+                        .child(
+                            icon(Icon::Copy, tk::Size::IconSmall, tk::ColorRole::Muted).flex_none(),
+                        )
+                        .child(
+                            div()
+                                .min_w_0()
+                                .child(format!("{said}, {}.", size_label(wasted))),
+                        ),
+                )
                 .child(show("installed-copies", act.into(), Only::Copies))
         });
         let (models, files) = unused(all, now_ms());
@@ -611,7 +624,8 @@ impl LibraryView {
         let copies = copies.or(hashing);
         Some(
             bar()
-                .child(div().flex_1().min_w_0().children(copies))
+                // Alone, the others start at the left.
+                .children(copies.map(|c| div().flex_1().min_w_0().child(c)))
                 .children(old)
                 .children(trash),
         )

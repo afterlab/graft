@@ -21,6 +21,7 @@ use super::library::{Place, try_it};
 use super::loader::{DragGhost, ModelDrag};
 use super::picker::folders_page;
 use super::shelf::{self, Shelf};
+use super::words;
 use crate::actions::{self, ctx};
 use crate::bridge::{EngineBridge, Severity};
 use crate::chrome::icon_button;
@@ -411,13 +412,13 @@ impl ModelsPanel {
     }
 
     /// A model that is not here, with the button that downloads it and opens its workflow.
-    fn new_row(e: &Arc<Entry>) -> Option<Stateful<Div>> {
+    fn new_row(e: &Arc<Entry>, python: bool) -> Option<Stateful<Div>> {
         let press = try_it::Press::of(e, e.best())?;
         let place = Place::Card(e.key.clone());
         let about = format!(
             "{} · {}",
             section(&e.info.section).name,
-            size_label(e.best().download_bytes)
+            words::size_and_python(e.best().download_bytes, python)
         );
         let (entry, at) = (e.clone(), e.info.recommended);
         let id = SharedString::from(format!("new-{}", e.key));
@@ -609,8 +610,10 @@ impl ModelsPanel {
     }
 
     fn new_list(&mut self, all: &[Arc<Entry>], cx: &mut Context<Self>) -> Div {
+        let engine = self.bridge.read(cx).engine();
+        let python = engine.is_some_and(|e| e.needs_env_setup());
         let rows = all.iter().filter_map(|e| {
-            let row = Self::new_row(e)?;
+            let row = Self::new_row(e, python && e.best().template.is_some())?;
             Some(self.followed(format!("new-{}", e.key).into(), row, cx))
         });
         let rows: Vec<Div> = rows.collect();

@@ -629,7 +629,11 @@ impl RunFeed {
         let (node, what) = said.split_once(": ").unwrap_or(("", said));
         let title = match &block.action {
             Some(BlockAction::Model { .. }) => {
-                let missing = crate::models::status(self.bridge.read(cx), cx).missing;
+                let bridge = self.bridge.read(cx);
+                let missing = crate::models::status(bridge, cx).missing;
+                if let Some(p) = crate::models::coming(bridge, cx) {
+                    return coming_phase(missing, &p);
+                }
                 match missing {
                     0 | 1 => "A model is missing".to_owned(),
                     n => format!("{n} models are missing"),
@@ -652,6 +656,7 @@ impl RunFeed {
             title: title.into(),
             place: place.trim_start().to_owned().into(),
             show: !whole,
+            coming: false,
         }
     }
 
@@ -749,6 +754,26 @@ impl RunFeed {
             behind: session.going() == 0 && done == 0 && board.running().is_some(),
             last: session.until && !until,
         })
+    }
+}
+
+/// The models it misses are on their way: that is no fault.
+fn coming_phase(missing: usize, p: &graft_core::Preparation) -> Phase {
+    let far = crate::models::words::percent(p.done_bytes, p.total_bytes).min(99);
+    let left = p.seconds_left.map(crate::models::words::time_left);
+    let title = match missing {
+        0 | 1 => "Getting a model".to_owned(),
+        n => format!("Getting {n} models"),
+    };
+    Phase::Blocked {
+        title: title.into(),
+        place: match left {
+            Some(left) => format!("{far}%, {left}"),
+            None => format!("{far}%"),
+        }
+        .into(),
+        show: true,
+        coming: true,
     }
 }
 
