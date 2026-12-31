@@ -516,6 +516,9 @@ impl EngineApi for StubEngine {
     async fn clear_storage(&self, _: StoragePart) -> Result<StorageCleared> {
         Ok(StorageCleared::default())
     }
+    async fn queue(&self, _: QueueAction, _: Origin) -> Result<QueueStatus> {
+        Ok(QueueStatus::default())
+    }
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
         Ok(stub_models()
             .into_iter()

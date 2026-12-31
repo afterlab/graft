@@ -73,6 +73,12 @@ impl Runtime {
         self.queue_pause()
     }
 
+    /// What may still be written to the outputs before Graft pauses for room (or None: the disk does not tell).
+    pub fn room(&self) -> Option<u64> {
+        let free = self.inner.storage.free(&self.inner.outputs_dir())?;
+        Some(free.saturating_sub(self.inner.storage.limits().keep_free))
+    }
+
     /// Why the queue starts no job now.
     pub fn queue_pause(&self) -> Option<QueuePause> {
         self.inner.pause()

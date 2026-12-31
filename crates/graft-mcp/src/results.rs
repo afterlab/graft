@@ -437,6 +437,7 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("run", schema::<RunAnswer>()),
         ("job_status", schema::<JobAnswer>()),
         ("cancel_job", schema::<Nothing>()),
+        ("queue", schema::<graft_core::QueueStatus>()),
         ("get_outputs", schema::<Outputs>()),
         ("close_document", schema::<Closed>()),
         ("set_active_document", schema::<Activated>()),

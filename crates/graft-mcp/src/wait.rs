@@ -3,8 +3,9 @@
 use crate::{call::Call, reply::Reply, results::ApprovalNote};
 use graft_core::{
     ApprovalDecision, EngineEvent, EventStream, JobId, JobSnapshot, JobStatus, NodeRunState,
+    QueueAction,
 };
-use graft_engine::RunEvent;
+use graft_engine::{PauseReason, RunEvent};
 use std::{collections::HashMap, time::Duration};
 use tokio::time::{Instant, interval, sleep_until};
 
@@ -158,6 +159,21 @@ fn state_word(s: &NodeRunState) -> &'static str {
     }
 }
 
+/// How long a pause that somebody made lasts before a call that waits is answered.
+const PAUSE: Duration = Duration::from_secs(3);
+
+/// Whether none of these jobs can go on before somebody resumes the queue. A pause for disk space ends by itself.
+async fn held(call: &Call<'_>, snapshots: &[JobSnapshot]) -> bool {
+    let open = || snapshots.iter().filter(|s| !is_terminal(s.status));
+    if !open().all(|s| s.status == JobStatus::Queued && s.paused.is_some()) {
+        return false;
+    }
+    let queue = call.engine.queue(QueueAction::Status, call.origin()).await;
+    // An engine that cannot tell knows only the pause for space.
+    let pause = queue.ok().and_then(|q| q.paused);
+    pause.is_some_and(|p| p.reason != PauseReason::DiskSpace)
+}
+
 async fn poll(call: &Call<'_>, jobs: &[JobId]) -> Result<Vec<JobSnapshot>, Reply> {
     let mut out = Vec::with_capacity(jobs.len());
     for j in jobs {
@@ -166,7 +182,7 @@ async fn poll(call: &Call<'_>, jobs: &[JobId]) -> Result<Vec<JobSnapshot>, Reply
     Ok(out)
 }
 
-/// Waits until every job ended, `timeout` passed, or the client cancelled the request (which cancels
+/// Waits until every job ended, `timeout` passed, the queue was paused by somebody and none of the jobs runs, or the client cancelled the request (which cancels
 /// the jobs). `events` must have been subscribed before the jobs were queued.
 pub async fn wait_for(
     call: &Call<'_>,
@@ -190,6 +206,7 @@ pub async fn wait_for(
     let mut tick = interval(Duration::from_millis(750));
     let mut events_open = true;
     let mut timed_out = false;
+    let mut held_since: Option<Instant> = None;
 
     while !snapshots.iter().all(|s| is_terminal(s.status)) {
         let mut recheck = false;
@@ -213,6 +230,14 @@ pub async fn wait_for(
             _ = tick.tick() => {
                 recheck = true;
                 progress.flush(call).await;
+                // Hours can pass until they resume: the caller learns that its jobs wait, and why (`paused`).
+                held_since = match held(call, &snapshots).await {
+                    true => held_since.or_else(|| Some(Instant::now())),
+                    false => None,
+                };
+                if held_since.is_some_and(|t| t.elapsed() >= PAUSE) {
+                    break;
+                }
             }
         }
         if recheck {

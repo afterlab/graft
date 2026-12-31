@@ -33,6 +33,16 @@ pub struct RunPlace {
     pub graph: String,
 }
 
+impl RunPlace {
+    /// Whether both are the same workflow: the same file, or one that had none yet.
+    pub fn same(&self, other: &Self) -> bool {
+        match (&self.path, &other.path) {
+            (Some(a), Some(b)) => a == b,
+            _ => !self.graph.is_empty() && self.graph == other.graph,
+        }
+    }
+}
+
 /// A run that waits for Resume.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HeldRun {
@@ -98,13 +108,14 @@ struct State {
     requests: HashMap<String, usize>,
     /// Graft closes: a job that is stopped by that has not ended.
     closing: bool,
+    released: bool,
 }
 
 pub(super) struct Journal {
     /// None: this engine keeps no runs (a command, or a second Graft on the same folder).
     dir: Option<PathBuf>,
     state: Mutex<State>,
-    _lock: Option<File>,
+    lock: Mutex<Option<File>>,
 }
 
 fn queue_lines(runs: &[NewRun]) -> Vec<Line> {
@@ -243,7 +254,7 @@ impl Journal {
         Self {
             dir: None,
             state: Mutex::default(),
-            _lock: None,
+            lock: Mutex::default(),
         }
     }
 
@@ -307,7 +318,7 @@ impl Journal {
         let journal = Self {
             dir: Some(dir),
             state: Mutex::new(state),
-            _lock: Some(held),
+            lock: Mutex::new(Some(held)),
         };
         journal.write_whole(&mut lock(&journal.state));
         journal.sweep();
@@ -361,8 +372,9 @@ impl Journal {
     }
 
     fn tell(&self, lines: Vec<Line>) {
-        if self.dir.is_some() && !lines.is_empty() {
-            self.tell_in(&mut lock(&self.state), lines);
+        let mut state = lock(&self.state);
+        if self.dir.is_some() && !lines.is_empty() && !state.released {
+            self.tell_in(&mut state, lines);
         }
     }
 
@@ -410,6 +422,12 @@ impl Journal {
             let job = job.clone();
             self.tell(vec![Line::Seeds { job, seeds }]);
         }
+    }
+
+    /// The workflow of an open run.
+    pub fn place(&self, job: &JobId) -> Option<RunPlace> {
+        let state = lock(&self.state);
+        Some(state.runs.get(job)?.1.place.clone())
     }
 
     pub fn is_open(&self, job: &JobId) -> bool {
@@ -480,6 +498,12 @@ impl Journal {
         if !jobs.is_empty() {
             self.tell(vec![Line::End { jobs }]);
         }
+    }
+
+    /// Graft has closed: the next one may have the folder, and nothing is written here any more.
+    pub fn release(&self) {
+        lock(&self.state).released = true;
+        lock(&self.lock).take();
     }
 
     /// Graft closes: what has not ended is there at the next start.

@@ -430,6 +430,10 @@ async fn the_node_type_is_called_type_everywhere() {
         }
         called.push(tool.to_owned());
     }
+    let (error, blocks) = agent.call("queue", json!({})).await;
+    declared("queue", error, &blocks);
+    assert_eq!(blocks[0], json!({"running": 0, "waiting": 0}));
+    called.push("queue".into());
     agent.ok("close_document", json!({})).await;
     called.push("close_document".into());
     let (error, blocks) = agent

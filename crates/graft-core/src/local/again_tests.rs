@@ -291,7 +291,7 @@ fn closing_keeps_the_runs_that_go_and_wait() {
         ..server.request(2)
     };
     let others = (engine.handle()).block_on(engine.run(agent)).unwrap();
-    assert!(engine.is_kept_open(&mine[2]) && !engine.is_kept_open(&others[1]));
+    assert!(engine.kept_open(&mine[2]).is_some() && engine.kept_open(&others[1]).is_none());
     engine.cancel_runs(&mine[2..]);
     wait(&engine, &mine[2..]);
     quit(engine);

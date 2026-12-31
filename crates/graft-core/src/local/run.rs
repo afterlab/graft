@@ -100,7 +100,7 @@ fn root_diagnostic(severity: Severity, code: &str, message: String) -> Diagnosti
     }
 }
 
-fn engine_gone() -> CoreError {
+pub(super) fn engine_gone() -> CoreError {
     other("the engine is shutting down")
 }
 
@@ -131,10 +131,12 @@ impl LocalEngine {
         }
     }
 
-    fn compile_plan(
+    /// `ahead`: how many runs of a batch come before it that have not been compiled.
+    pub(super) fn compile_plan(
         &self,
         input: &CompileInput,
         seeds: &JsonSeedState,
+        ahead: u32,
     ) -> std::result::Result<Plan, Diagnostics> {
         let files = self.file_hashes.at(input.input_dir.clone());
         let banks = BankSource::new(self.config.wildcard_folders())
@@ -147,10 +149,10 @@ impl LocalEngine {
             inputs: input.inputs.clone(),
             set: input.set.clone(),
             seeds,
-            // Every run of a request compiles with 0: the engine commits a job's increment seeds the moment it has
+            // Every run that is queued compiles with 0: the engine commits a job's increment seeds the moment it has
             // compiled it, so the next job of the batch already starts one past them. (A batch compiled all at
             // once would pass the index instead.)
-            run_index: 0,
+            run_index: ahead,
             models: &*self.resolver,
             files: &files,
             folder: &folder,
@@ -175,11 +177,7 @@ impl LocalEngine {
     /// What a run of this graph (every output, no overrides) would be refused with, or the warnings
     /// its plan carries: the pre-flight `validate` shares with `run`.
     pub(super) async fn preflight(&self, source: Source) -> Result<Diagnostics> {
-        let parts = RunRequestParts {
-            inputs: BTreeMap::new(),
-            set: Vec::new(),
-            targets: Targets::AllOutputs,
-        };
+        let parts = RunRequestParts::plain(&RunTargets::AllOutputs);
         let input = Arc::new(self.compile_input(source, &parts)?);
         match self.compile_blocking(input, None).await {
             Ok(plan) => Ok(plan.diagnostics),
@@ -203,7 +201,7 @@ impl LocalEngine {
     ) -> Result<Plan> {
         let me = self.me.upgrade().ok_or_else(engine_gone)?;
         let plan = tokio::task::spawn_blocking(move || {
-            me.compile_plan(&input, seeds.as_deref().unwrap_or(&me.seeds))
+            me.compile_plan(&input, seeds.as_deref().unwrap_or(&me.seeds), 0)
         })
         .await
         .map_err(|e| other(format!("compiler panicked: {e}")))?;
@@ -229,7 +227,11 @@ impl LocalEngine {
         self.compile_input(source, &parts)
     }
 
-    fn compile_input(&self, source: Source, parts: &RunRequestParts) -> Result<CompileInput> {
+    pub(super) fn compile_input(
+        &self,
+        source: Source,
+        parts: &RunRequestParts,
+    ) -> Result<CompileInput> {
         let Source {
             graph,
             dir,
@@ -366,7 +368,8 @@ impl LocalEngine {
         let id = job.clone();
         let compile_for_job = Box::new(move || match weak.upgrade() {
             Some(engine) => {
-                let plan = engine.compile_plan(&input, seeds.as_deref().unwrap_or(&engine.seeds));
+                let plan =
+                    engine.compile_plan(&input, seeds.as_deref().unwrap_or(&engine.seeds), 0);
                 // From now on the run has its seeds, whether it is cancelled or fails.
                 if let Ok(plan) = &plan
                     && !plan.seeds.is_empty()
@@ -516,13 +519,22 @@ impl LocalEngine {
 }
 
 /// The parts of a `RunRequest` that shape the compile.
-struct RunRequestParts {
+pub(super) struct RunRequestParts {
     inputs: BTreeMap<PortName, serde_json::Value>,
     set: Vec<(String, serde_json::Value)>,
     targets: Targets,
 }
 
 impl RunRequestParts {
+    /// The workflow as it is.
+    pub fn plain(targets: &RunTargets) -> Self {
+        Self {
+            inputs: BTreeMap::new(),
+            set: Vec::new(),
+            targets: targets_of(targets),
+        }
+    }
+
     fn of(req: &RunRequest) -> Self {
         Self {
             inputs: req.inputs.clone(),

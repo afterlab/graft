@@ -270,7 +270,7 @@ impl Storage {
         }
     }
 
-    fn limits(&self) -> StorageLimits {
+    pub fn limits(&self) -> StorageLimits {
         *crate::lock(&self.limits)
     }
 
@@ -283,7 +283,7 @@ impl Storage {
         *crate::lock(&self.free) = Arc::new(free);
     }
 
-    fn free(&self, dir: &Path) -> Option<u64> {
+    pub fn free(&self, dir: &Path) -> Option<u64> {
         let free = crate::lock(&self.free).clone();
         free(dir)
     }

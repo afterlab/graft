@@ -332,6 +332,15 @@ pub fn static_tools() -> Vec<Tool> {
             false,
         ),
         tool(
+            "queue",
+            "The queue: how many runs go and wait, and why none starts (paused). pause: no further run starts; only when the user asks. resume: not a pause the user made; they end it in the app.",
+            object(
+                json!({"action": {"type": "string", "enum": ["status", "pause", "resume"], "default": "status"}}),
+                &[],
+            ),
+            false,
+        ),
+        tool(
             "get_outputs",
             "What a job made. The first block is JSON: {job_id, max_side, outputs: [{node, port, index, kind, path, manifest, mime, bytes, width, height, text?, image_block?}]}. Then comes one image block per picture: a PNG preview no larger than max_side (image_block is its index among them), not the full picture. The full-size file is at path, the settings it was made with at manifest; video, audio and other files come by path only.",
             object(

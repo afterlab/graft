@@ -2,7 +2,8 @@
 
 use crate::{ApprovalDecision, ApprovalRequest, EngineEvent};
 use graft_engine::{
-    CacheMode, JobId, JobSnapshot, OutputRecord, StepRequest, StepRun, StorageCleared, StorageState,
+    CacheMode, JobId, JobSnapshot, OutputRecord, QueuePause, StepRequest, StepRun, StorageCleared,
+    StorageState,
 };
 use graft_graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, Transaction};
 use graft_registry::{ModelEntry, ModelQuery, NodeQuery, NodeSummary};
@@ -136,6 +137,27 @@ pub enum StoragePart {
     Cache,
 }
 
+/// What `queue` does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum QueueAction {
+    /// Only tells.
+    Status,
+    /// The runs that go end, no other starts.
+    Pause,
+    /// Ends the pause somebody made. An agent cannot end the person's.
+    Resume,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct QueueStatus {
+    /// Why no run starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<QueuePause>,
+    pub running: u32,
+    pub waiting: u32,
+}
+
 /// Async stream of engine events.
 pub type EventStream = async_channel::Receiver<EngineEvent>;
 
@@ -173,6 +195,8 @@ pub trait EngineApi: Send + Sync {
     async fn storage(&self) -> Result<StorageState>;
     /// Deletes the temporary files nothing uses, or empties the disk cache. Saved outputs are never touched.
     async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared>;
+    /// The queue: how many runs go and wait, and its pause. `origin`: who asks.
+    async fn queue(&self, action: QueueAction, origin: Origin) -> Result<QueueStatus>;
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>>;
     async fn list_recipes(&self) -> Result<Vec<RecipeInfo>>;
     /// The variables' names (Preferences > Variables), whether each is a secret and is set: never a value.

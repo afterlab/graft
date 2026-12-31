@@ -8,6 +8,7 @@ mod again;
 mod api;
 mod approve;
 mod bundle;
+mod check;
 mod docs;
 mod downloads;
 mod folders;
@@ -32,6 +33,7 @@ mod step;
 mod storage;
 
 pub use again::KeptRun;
+pub use check::RunCheck;
 pub use docs::Renamer;
 pub use folders::FolderProblems;
 pub(crate) use install::{link_dir, remove_link};
@@ -352,6 +354,7 @@ impl LocalEngine {
         lock(&self.watchers).clear();
         lock(&self.model_watch).take();
         self.runtime.shutdown().await;
+        self.journal.release();
     }
 
     fn log_registry_problems(&self) {

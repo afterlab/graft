@@ -315,9 +315,15 @@ async fn follow(session: &Session, request: RunRequest, args: &RunArgs) -> CliRe
             _ = tick.tick() => {
                 // Fallback when an event was missed (a reconnect, a handover): ask for the state.
                 for job in pending.clone() {
-                    if let Ok(snap) = api.job_status(job.clone()).await && finished(&snap) {
+                    let Ok(snap) = api.job_status(job.clone()).await else {
+                        continue;
+                    };
+                    if finished(&snap) {
                         printer.synth_finished(&snap);
                         pending.remove(&job);
+                    } else if snap.status == JobStatus::Queued {
+                        // It can have been paused before this command came.
+                        printer.pause(snap.paused.as_deref());
                     }
                 }
             }
@@ -484,7 +490,7 @@ struct Printer {
     logs: bool,
     /// The last memory line printed (the picture repeats after every worker report).
     last_memory: Option<String>,
-    /// The queue waits for disk space, and that was said.
+    /// The queue is paused, and that was said.
     paused: bool,
 }
 
@@ -498,15 +504,21 @@ impl Printer {
         })
     }
 
+    fn pause(&mut self, why: Option<&str>) {
+        if std::mem::replace(&mut self.paused, why.is_some()) != why.is_some() && !self.json {
+            eprintln!("{}", why.unwrap_or("the queue goes on"));
+        }
+    }
+
     fn event(&mut self, event: &EngineEvent) {
         // A pause is said once, and once more when it is over.
         if let EngineEvent::Storage { state, .. } = event {
-            if std::mem::replace(&mut self.paused, state.paused.is_some()) == self.paused {
-                return;
-            }
+            let now = state.paused.as_ref().map(|p| p.message.as_str());
             if !self.json {
-                let on = "there is room on the disk again: the queue goes on";
-                return eprintln!("{}", state.paused.as_ref().map_or(on, |p| &p.message));
+                return self.pause(now);
+            }
+            if std::mem::replace(&mut self.paused, now.is_some()) == now.is_some() {
+                return;
             }
         }
         if self.json {

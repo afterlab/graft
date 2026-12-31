@@ -212,9 +212,15 @@ impl LocalEngine {
         self.journal.all_held()
     }
 
-    /// The run of this job has not ended, and the next start has it.
-    pub fn is_kept_open(&self, job: &JobId) -> bool {
-        self.journal.is_open(job)
+    /// The workflow of a run that has not ended and that the next start has; none for every other job.
+    pub fn kept_open(&self, job: &JobId) -> Option<RunPlace> {
+        self.journal.place(job)
+    }
+
+    /// Whether `bring_back` needs `prepare_back` first for some of these.
+    pub fn must_prepare(&self, jobs: &[JobId]) -> bool {
+        let runs = lock(&self.runs);
+        jobs.iter().any(|j| !runs.contains_key(j))
     }
 
     /// Gives held runs up.
