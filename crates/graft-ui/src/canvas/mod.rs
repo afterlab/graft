@@ -155,7 +155,7 @@ pub mod settings;
 #[cfg(test)]
 mod arranging_tests;
 #[cfg(test)]
-mod editing_tests;
+pub(crate) mod editing_tests;
 #[cfg(test)]
 mod finding_tests;
 #[cfg(test)]
@@ -180,7 +180,7 @@ mod wires;
 mod workflows;
 mod zoom_controls;
 
-pub use blocked::{BlockAction, RunBlock};
+pub use blocked::{BlockAction, Here, RunBlock};
 pub use runinfo::duration_text;
 pub(crate) use runinfo::render_rgb;
 pub(crate) use notes::markdown;

@@ -44,7 +44,11 @@ mod layout_tests;
 #[cfg(test)]
 mod name_drop_tests;
 #[cfg(test)]
+mod name_field_tests;
+#[cfg(test)]
 mod name_share_tests;
+#[cfg(test)]
+mod name_speed_tests;
 #[cfg(test)]
 mod name_tests;
 #[cfg(test)]

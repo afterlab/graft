@@ -512,7 +512,7 @@ fn a_missing_model_offers_its_download(cx: &mut TestAppContext) {
 }
 
 /// A shipped workflow of some twenty nodes, copied in rows until there are `nodes`.
-fn large(nodes: usize) -> graft_graph::GraphDoc {
+pub(crate) fn large(nodes: usize) -> graft_graph::GraphDoc {
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins/graft-control/examples/sdxl-canny-depth-hires-face.graft");
     let part: Json = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let (mut all, mut places) = (json!({}), json!({}));
