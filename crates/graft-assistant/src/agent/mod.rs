@@ -2,12 +2,14 @@
 //! documentation says how a window uses them.
 
 mod calls;
+mod describe;
 mod outside;
 mod stop;
 mod talk;
 mod tools;
 mod turn;
 
+pub use describe::{Describing, NoWords, Words};
 pub use talk::{Event, Snapshot, State, Talk};
 pub use tools::{OPS, TOOLS, definitions};
 

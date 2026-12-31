@@ -35,6 +35,10 @@ pub struct Grid<H> {
     rows: Vec<Row<H>>,
     /// The scale the rows were measured at.
     scale: f32,
+    /// About what a row takes, for those not drawn yet; the width it was given out at, and whether it still has to be.
+    height: Pixels,
+    wide: Pixels,
+    due: bool,
     /// The card Tab comes to.
     cursor: Option<SharedString>,
     handles: HashMap<SharedString, FocusHandle>,
@@ -47,6 +51,9 @@ impl<H: Clone + PartialEq> Default for Grid<H> {
             list: ListState::new(0, ListAlignment::Top, overdraw),
             rows: Vec::new(),
             scale: theme::ui_scale(),
+            height: Pixels::ZERO,
+            wide: Pixels::ZERO,
+            due: false,
             cursor: None,
             handles: HashMap::new(),
         }
@@ -57,6 +64,7 @@ impl<H: Clone + PartialEq> Grid<H> {
     /// Takes the rows as they are now. A list that only changed keeps its place; `anew`: another page starts at its top.
     /// `height`: about what a row of cards takes, so that the scrollbar is right before the rows were drawn.
     pub fn set(&mut self, rows: Vec<Row<H>>, anew: bool, height: Pixels) {
+        self.height = height;
         if self.scale != theme::ui_scale() {
             self.scale = theme::ui_scale();
             self.list.remeasure();
@@ -73,7 +81,18 @@ impl<H: Clone + PartialEq> Grid<H> {
                 .take_while(|(a, b)| a == b)
                 .count()
                 .min(old.min(new) - head);
-            self.list.splice(head..old - tail, new - head - tail);
+            let anew = new - head - tail;
+            if anew > 1 {
+                // Rows that were never drawn have no height in a spliced list: End and the scrollbar would miss them.
+                let top = self.list.logical_scroll_top();
+                self.list.reset_with_uniform_height(new, height);
+                self.list.scroll_to(ListOffset {
+                    item_ix: top.item_ix.min(new.saturating_sub(1)),
+                    ..top
+                });
+            } else {
+                self.list.splice(head..old - tail, anew);
+            }
         }
         self.rows = rows;
         let there = self
@@ -83,6 +102,19 @@ impl<H: Clone + PartialEq> Grid<H> {
         if !there {
             let first = self.cards().next().cloned();
             self.cursor = first;
+        }
+    }
+
+    /// To call in each render, after `set`. A list forgets how high its rows are when it is laid out at another width,
+    /// the first time too: the scrollbar and End would then know only the rows in view. They get their height back in the
+    /// frame after it.
+    pub fn even<V: 'static>(&mut self, width: Pixels, window: &mut Window, cx: &mut Context<V>) {
+        if self.wide != width {
+            (self.wide, self.due) = (width, true);
+            cx.on_next_frame(window, |_, _, cx| cx.notify());
+        } else if self.due {
+            self.due = false;
+            let _ = self.list.clone().with_uniform_item_height(self.height);
         }
     }
 
@@ -122,6 +154,19 @@ impl<H: Clone + PartialEq> Grid<H> {
         self.cursor.as_ref()
     }
 
+    /// How many rows are in view, one less so that one stays.
+    fn page(&self) -> usize {
+        let high = self.list.viewport_bounds().size.height;
+        let one = self
+            .list
+            .bounds_for_item(self.list.logical_scroll_top().item_ix);
+        let one = one.map_or(Pixels::ZERO, |b| b.size.height);
+        match one > Pixels::ZERO {
+            true => ((high / one).floor() as usize).saturating_sub(1).max(1),
+            false => 1,
+        }
+    }
+
     /// The card a key leads to from the one the keyboard is on; none for another key and at the edge.
     pub fn step(&self, key: &str) -> Option<SharedString> {
         let at = self.cursor.as_ref()?;
@@ -140,6 +185,23 @@ impl<H: Clone + PartialEq> Grid<H> {
             "down" => self.rows[row + 1..].iter().find_map(beside),
             "home" => all.first().map(|id| (*id).clone()),
             "end" => all.last().map(|id| (*id).clone()),
+            "pageup" | "pagedown" => {
+                let down = key == "pagedown";
+                let page = self.page();
+                let to = match down {
+                    true => (row + page).min(self.rows.len() - 1),
+                    false => row.saturating_sub(page),
+                };
+                // The row it lands on may be a heading; past the last cards the edge counts.
+                match down {
+                    true => (self.rows[row + 1..=to].iter().rev())
+                        .find_map(beside)
+                        .or_else(|| self.rows[to..].iter().find_map(beside)),
+                    false => (self.rows[to..row].iter())
+                        .find_map(beside)
+                        .or_else(|| self.rows[..to].iter().rev().find_map(beside)),
+                }
+            }
             _ => None,
         }
         .filter(|id| id != at)
@@ -211,6 +273,11 @@ mod tests {
             (None, None, None)
         );
         assert_eq!((go("e", "home"), go("a", "end")), (some("a"), some("h")));
+        assert_eq!(
+            (go("a", "pagedown"), go("h", "pageup")),
+            (some("d"), some("e"))
+        );
+        assert_eq!((go("h", "pagedown"), go("b", "pageup")), (None, None));
         assert_eq!(go("a", "x"), None);
     }
 

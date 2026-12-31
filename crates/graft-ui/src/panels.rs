@@ -11,6 +11,7 @@ use crate::actions;
 use crate::assistant::AssistantPanel;
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
 use crate::canvas::{CanvasEvent, CanvasOptions, CanvasView, InputTarget};
+use crate::icons::Icon;
 use crate::logs::LogPanel;
 use crate::models::ModelsPanel;
 use crate::runs::QueuePanel;
@@ -101,6 +102,19 @@ impl PanelKind {
             PanelKind::Log => "Log",
             PanelKind::Models => "Models",
             PanelKind::Assistant => "Assistant",
+        }
+    }
+
+    pub fn icon(self) -> Icon {
+        match self {
+            PanelKind::Workflows => Icon::Tree,
+            PanelKind::Templates => Icon::Star,
+            PanelKind::Queue => Icon::Stack,
+            PanelKind::Log => Icon::Terminal,
+            PanelKind::Outputs => Icon::Image,
+            PanelKind::Models => Icon::Cube,
+            PanelKind::Assistant => Icon::Chat,
+            PanelKind::Graph => Icon::Grid,
         }
     }
 

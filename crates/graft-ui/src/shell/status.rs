@@ -2,22 +2,10 @@ use super::*;
 use crate::chrome::status_note;
 use crate::frame;
 use crate::models::Status;
+use crate::pages::PageKind;
 use crate::queue::{span, tally_text};
 use gpui_kit::component::tooltip::Tooltip;
 use graft_engine::{PauseReason, QueuePause};
-
-fn panel_icon(kind: PanelKind) -> Icon {
-    match kind {
-        PanelKind::Workflows => Icon::Tree,
-        PanelKind::Templates => Icon::Star,
-        PanelKind::Queue => Icon::Stack,
-        PanelKind::Log => Icon::Terminal,
-        PanelKind::Outputs => Icon::Image,
-        PanelKind::Models => Icon::Cube,
-        PanelKind::Assistant => Icon::Chat,
-        PanelKind::Graph => Icon::Grid,
-    }
-}
 
 /// What the status bar says of the engine.
 #[derive(Default, PartialEq)]
@@ -101,11 +89,37 @@ impl Shell {
                     .children(self.agent_badge(cx))
                     .child(self.approvals_badge(cx)),
             )
-            .child(group().children(right.into_iter().map(|k| match k {
-                PanelKind::Models => self.models_button(cx),
-                PanelKind::Assistant => self.assistant_button(cx),
-                _ => self.panel_button(k, cx),
+            .child(group().children(right.into_iter().flat_map(|k| {
+                let assets = (k == PanelKind::Models).then(|| self.assets_button(cx));
+                let button = match k {
+                    PanelKind::Models => self.models_button(cx),
+                    PanelKind::Assistant => self.assistant_button(cx),
+                    _ => self.panel_button(k, cx),
+                };
+                assets.into_iter().chain([button])
             })))
+    }
+
+    /// The button of the Assets tab, beside the one of the models.
+    fn assets_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let shown = self
+            .pages
+            .shown()
+            .is_some_and(|p| p.kind == PageKind::Assets);
+        let hint = frame::hint("Assets", &actions::ShowAssets);
+        chrome::panel_button("assets-button", Icon::Bookmark, shown)
+            .debug_selector(|| "assets-button".into())
+            .aria_label("Assets")
+            .aria_toggled(if shown { Toggled::True } else { Toggled::False })
+            .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+            // A second press leads back to the workflow, as it closes the panel of a button beside it.
+            .on_click(cx.listener(move |this, _, window, cx| match shown {
+                true => {
+                    this.pages.leave();
+                    this.show_panel(PanelKind::Graph, window, cx)
+                }
+                false => this.show_assets(None, window, cx),
+            }))
     }
 
     /// A panel's button: bright on a neutral fill while its region shows it, muted otherwise.
@@ -121,7 +135,7 @@ impl Shell {
     ) -> Stateful<Div> {
         let shown = self.panel_shown(kind, cx);
         let hint = frame::hint(label, kind.show_action().as_ref());
-        chrome::panel_button(("panel-button", kind as usize), panel_icon(kind), shown)
+        chrome::panel_button(("panel-button", kind as usize), kind.icon(), shown)
             .debug_selector(move || format!("panel-button {}", kind.name()))
             .aria_label(label.to_owned())
             .aria_toggled(if shown { Toggled::True } else { Toggled::False })

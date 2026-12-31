@@ -26,6 +26,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **A page for each file of your own:** its picture, or a cover for its type, trigger words, notes, start values, and Use in the workflow.
 - MCP: `list_model_cards` lists the library, with the version and the download size for your PC. `installed_models` says what is here, how long it was not
   used and what is there twice, and moves models to the trash after a question.
+- **The Assets tab:** Window > Assets keeps the characters, places, objects, styles, pictures, videos, sounds and texts you use again and again, for every
+  workflow. Drop the files of a character and they are one asset, labelled by their file names. Tag, search, edit, duplicate, export and import them, see
+  which workflows use one, look at earlier versions, and let a model on your PC suggest a description. **Use** or dragging a card puts it in the
+  workflow. A deleted asset comes back with Undo or from Deleted. All of it works with the keyboard ([The window](docs/window.md#assets)).
 - **Assets, the library:** characters, places, objects, styles, pictures, videos, sounds and texts in one place under `<data>/assets`, with versions, labels,
   tags, search, Undo, 30 days in Deleted, links to large files, small pictures, and export and import as `.assets.zip` or from a Character card. Prompts,
   the Assistant, agents and the command line use it ([contract](docs/contracts/core-api.md#11-assets-provisional)).

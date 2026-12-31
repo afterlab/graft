@@ -676,6 +676,10 @@ impl Render for CanvasView {
                 this.drop_loader(&drag.0, at, cx);
                 cx.stop_propagation();
             }))
+            .on_drop(cx.listener(|this, drag: &crate::assets_tab::AssetDrag, window, cx| {
+                this.drop_asset(&drag.0.id, window.mouse_position(), cx);
+                cx.stop_propagation();
+            }))
             .on_action(cx.listener(|this, _: &actions::ZoomIn, _, cx| this.zoom_step(true, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomOut, _, cx| this.zoom_step(false, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomReset, _, cx| this.zoom_reset(cx)))

@@ -30,9 +30,12 @@ pub struct Place {
     pub corners: Corners<Pixels>,
 }
 
+/// The waveforms that are drawn with bars of one width, by their place.
+type Waves = Rc<RefCell<HashMap<SharedString, cover::Peaks>>>;
+
 /// The places of a page's cards, filled while they are drawn.
 #[derive(Clone, Default)]
-pub struct Places(Rc<RefCell<HashMap<SharedString, Place>>>);
+pub struct Places(Rc<RefCell<HashMap<SharedString, Place>>>, Waves);
 
 impl Places {
     /// Goes into the part of a card that moves, which is relatively positioned.
@@ -48,12 +51,25 @@ impl Places {
         .inset_0()
     }
 
+    /// The place of the waveform of the card `id` that was drawn from `peaks` with [`cover::fitted`]: the played part is
+    /// drawn from the same.
+    pub fn mark_wave(&self, id: &str, peaks: cover::Peaks) -> impl IntoElement + use<> {
+        let id = cover::wave_id(id);
+        self.1.borrow_mut().insert(id.clone(), peaks);
+        self.mark(id, Corners::default())
+    }
+
     /// Before the cards are drawn: one that is not drawn again has no place.
     pub fn clear(&self) {
         self.0.borrow_mut().clear();
+        self.1.borrow_mut().clear();
     }
 
-    fn of(&self, id: &SharedString) -> Option<Place> {
+    fn wave(&self, id: &SharedString) -> Option<cover::Peaks> {
+        self.1.borrow().get(id).cloned()
+    }
+
+    pub fn of(&self, id: &SharedString) -> Option<Place> {
         self.0.borrow().get(id).copied()
     }
 }
@@ -80,7 +96,7 @@ pub struct Stage {
     sound: Option<Sound>,
 }
 
-/// A sound started, stopped or ended: its card shows another button.
+/// A sound or a film started, stopped or ended: its card shows another button.
 pub struct Changed;
 
 impl EventEmitter<Changed> for Stage {}
@@ -98,7 +114,29 @@ impl Stage {
 
     /// The pointer or the keyboard is on the card `id`, which has this film. With reduced motion nothing moves.
     pub fn enter(&mut self, id: SharedString, path: &Path, scale: f32, cx: &mut Context<Self>) {
-        if cx.reduce_motion() || self.film.as_ref().is_some_and(|f| f.id == id) {
+        if cx.reduce_motion() {
+            return;
+        }
+        self.start(id, path, scale, tk::timing::LOOP_DELAY, cx);
+    }
+
+    /// The play button of a card with a film: it plays, also with reduced motion, and a second press ends it.
+    pub fn play(&mut self, id: SharedString, path: &Path, scale: f32, cx: &mut Context<Self>) {
+        if self.film.as_ref().is_some_and(|f| f.id == id) && cx.reduce_motion() {
+            return self.leave(&id, cx);
+        }
+        self.start(id, path, scale, Duration::ZERO, cx);
+    }
+
+    fn start(
+        &mut self,
+        id: SharedString,
+        path: &Path,
+        scale: f32,
+        after: Duration,
+        cx: &mut Context<Self>,
+    ) {
+        if self.film.as_ref().is_some_and(|f| f.id == id) {
             return;
         }
         self.end_film(cx);
@@ -107,7 +145,7 @@ impl Stage {
         let of = id.clone();
         let task = cx.spawn(async move |this, cx| {
             // The pointer only passes over it, most of the time.
-            cx.background_executor().timer(tk::timing::LOOP_DELAY).await;
+            cx.background_executor().timer(after).await;
             let Some(place) = place.of(&of) else { return };
             let width = f32::from(place.bounds.size.width) * scale;
             let height = f32::from(place.bounds.size.height) * scale;
@@ -171,6 +209,7 @@ impl Stage {
             at: 0,
             _task: task,
         });
+        cx.emit(Changed);
     }
 
     /// The pointer left the card.
@@ -178,7 +217,13 @@ impl Stage {
         if self.film.as_ref().is_some_and(|f| f.id == *id) {
             self.end_film(cx);
             cx.notify();
+            cx.emit(Changed);
         }
+    }
+
+    /// The card a film was started on.
+    pub fn film_on(&self) -> Option<&SharedString> {
+        self.film.as_ref().map(|f| &f.id)
     }
 
     fn end_film(&mut self, cx: &mut App) {
@@ -265,8 +310,11 @@ impl Render for Stage {
             if ended {
                 cx.emit(Changed);
             }
-            let peaks = cover::peaks(&s.path, window, cx)?;
-            Some((cover::wave_id(&s.id), peaks, played))
+            let id = cover::wave_id(&s.id);
+            let own = self.places.wave(&id);
+            let fitted = own.is_some();
+            let peaks = own.or_else(|| cover::peaks(&s.path, window, cx))?;
+            Some((id, peaks, played, fitted))
         });
         let (places, view) = (self.places.clone(), self.view.clone());
         canvas(
@@ -281,11 +329,15 @@ impl Render for Stage {
                         let _ =
                             window.paint_image(place.bounds, whole, place.corners, frame, 0, false);
                     }
-                    if let Some((id, peaks, played)) = sound
+                    if let Some((id, peaks, played, fitted)) = sound
                         && let Some(place) = places.of(&id)
                     {
                         let ink = theme::color(tk::ColorRole::AccentHover);
-                        cover::paint_wave(place.bounds, &peaks, 0.0..played, ink, window);
+                        let bars = match fitted {
+                            true => cover::fitted(&peaks, place.bounds.size.width).into(),
+                            false => peaks,
+                        };
+                        cover::paint_wave(place.bounds, &bars, 0.0..played, ink, window);
                     }
                 });
             },
@@ -324,6 +376,14 @@ mod tests {
                 films
             );
         }
+        // Its play button plays it all the same, and ends it.
+        stage.update(cx, |s, cx| s.leave(&"a".into(), cx));
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let press = |cx: &mut TestAppContext| {
+            stage.update(cx, |s, cx| s.play("a".into(), Path::new("a.webm"), 1.0, cx));
+            stage.read_with(cx, |s, _| s.film().is_some())
+        };
+        assert_eq!((press(cx), press(cx), press(cx)), (true, false, true));
         stage.update(cx, |s, cx| s.leave(&"b".into(), cx));
         assert!(
             stage.read_with(cx, |s, _| s.film().is_some()),

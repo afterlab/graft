@@ -49,6 +49,8 @@ pub struct AtLaunch {
     pub library_controls: Option<String>,
     /// Open the Model library at this place: `discover`, a section, `card:<id>`, `installed`, `downloads`, `find:<words>`.
     pub library: Option<String>,
+    /// Open the Assets tab: what `AssetsView::preset` reads.
+    pub assets: Option<String>,
     /// The library as on a machine with this graphics card: its name and its memory in GiB.
     pub library_card: Option<(String, u64)>,
     /// What the status bar reads as used of 24 GiB of VRAM and 64 GiB of RAM, in percent (without an engine).
@@ -87,6 +89,9 @@ impl AtLaunch {
         }
         if let Some((name, gib)) = self.library_card.take() {
             crate::models::library::catalog::pretend_card(name, gib << 30);
+        }
+        if let Some(place) = self.assets.take() {
+            shell.preset_assets(&place, window, cx);
         }
         if let Some(place) = self.library.take() {
             shell.preset_library(&place, window, cx);

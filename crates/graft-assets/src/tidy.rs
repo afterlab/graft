@@ -22,7 +22,7 @@ pub const DELETED_DAYS: u32 = 30;
 /// Folder and name of every copy that is named.
 pub(crate) type Named = HashSet<(String, String)>;
 
-fn older(path: &Path, age: Duration) -> bool {
+pub(crate) fn older(path: &Path, age: Duration) -> bool {
     fs::symlink_metadata(path)
         .and_then(|m| m.modified())
         .is_ok_and(|t| t.elapsed().is_ok_and(|e| e > age))
@@ -38,6 +38,7 @@ impl Library {
             tracing::warn!("the asset library was not tidied: {e}");
         }
         self.tidy_thumbs();
+        self.tidy_looks();
     }
 }
 

@@ -12,7 +12,7 @@ pub(crate) mod downloads;
 pub(crate) mod folders;
 pub(crate) mod info;
 pub mod library;
-mod loader;
+pub(crate) mod loader;
 pub(crate) mod picker;
 pub(crate) mod shelf;
 mod side;

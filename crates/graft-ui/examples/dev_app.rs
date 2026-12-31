@@ -34,6 +34,8 @@
 //!   (python-needed, python-ready, running, running-model, paused, failed, python-failed, no-room, picker).
 //! - `--run-widget FILE`: the Run widget shows the made-up state FILE names, with an optional place ("batch top_left");
 //!   the file is read again and again, so one window makes every picture.
+//! - `--assets PLACE`: opens the Assets tab: `all`, a type, `tag:<name>`, `deleted`, `asset:<name>`, `find:<words>`,
+//!   `add:<file>,…` and more (`AssetsView::preset`).
 //! - `--library-controls SCENE`: the shared controls of the model library in every state (`models::demo`): downloads, cards,
 //!   panel (the Models panel, with an engine), question-licence, question-token, question-space.
 //! - `--demo-memory PERCENT`: with `--no-engine`, how full the status bar shows VRAM and RAM.
@@ -760,6 +762,7 @@ fn main() {
                 run_widget: arg_value("--run-widget").map(PathBuf::from),
                 library_controls: arg_value("--library-controls"),
                 library: arg_value("--library"),
+                assets: arg_value("--assets"),
                 library_card: parsed_arg("--library-card", "a name and GiB, such as RTX:16", |s| {
                     let (name, gib) = s.rsplit_once(':')?;
                     Some((name.to_owned(), gib.parse().ok()?))

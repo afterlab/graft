@@ -194,6 +194,48 @@ fn every_kind_has_its_small_picture() {
     assert!(h.0.join("thumbs").join("mine.png").exists());
 }
 
+/// What the dialog shows of files nobody has saved yet: nothing comes into the library, and the pictures go again.
+#[test]
+fn a_file_is_looked_at_before_it_is_saved() {
+    let h = Home::new("look");
+    let lib = h.open();
+    let photo = h.file("photo.dat", png(600, 300, |_| [9, 9, 9, 255]));
+    let seen = lib.look(&photo).unwrap();
+    assert_eq!(
+        (seen.file.kind, seen.file.width, seen.file.height),
+        (FileKind::Picture, Some(600), Some(300))
+    );
+    assert_eq!(
+        (&*seen.file.name, seen.file.link.as_ref()),
+        ("photo.dat", None)
+    );
+    let AssetThumb::Picture { path } = seen.thumb.clone() else {
+        panic!()
+    };
+    assert_eq!(imagesize::size(&path).unwrap().width, 512);
+    assert_eq!(lib.look(&photo).unwrap(), seen, "the second look finds it");
+    let voice = lib.look(&h.file("voice", wav(3, |_| 900))).unwrap();
+    assert_eq!(
+        (voice.file.kind, voice.file.seconds),
+        (FileKind::Sound, Some(3.0))
+    );
+    assert!(matches!(voice.thumb, AssetThumb::Waveform { .. }));
+    assert!(matches!(
+        lib.look(&h.file("a.txt", "words")).unwrap().thumb,
+        AssetThumb::Text { .. }
+    ));
+    assert!(lib.look(&h.0.join("nothing")).is_err() && lib.look(&h.0).is_err());
+    assert!(!lib.layout.files().exists(), "nothing was taken in");
+    lib.tidy_looks();
+    assert!(path.exists(), "a dialog may be open");
+    let old = SystemTime::now() - Duration::from_secs(2 * 24 * 60 * 60);
+    let file = fs::File::options().write(true).open(&path).unwrap();
+    file.set_modified(old).unwrap();
+    drop(file);
+    lib.tidy_looks();
+    assert!(!path.exists() && photo.exists());
+}
+
 /// With the ffmpeg of the computer, where there is one.
 #[test]
 fn a_video_shows_a_still() {

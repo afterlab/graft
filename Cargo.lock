@@ -4068,6 +4068,7 @@ dependencies = [
  "directories",
  "flate2",
  "gpui-kit",
+ "graft-assets",
  "graft-assistant",
  "graft-compile",
  "graft-core",

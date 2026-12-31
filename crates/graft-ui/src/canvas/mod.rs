@@ -37,6 +37,7 @@
 mod activity;
 mod agent;
 mod align;
+mod assets;
 pub(crate) mod assist;
 mod blocked;
 mod work;
@@ -119,6 +120,8 @@ mod sockets_tests;
 #[cfg(test)]
 mod stage;
 mod tab_book;
+pub(crate) use self::assets::AssetUser;
+pub(crate) use drop::write_new;
 pub(crate) use file_moves::Move;
 pub(crate) use tab_book::tell_apart;
 mod tab_commands;

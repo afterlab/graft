@@ -719,6 +719,69 @@ pub mod library {
     pub const FILE_COVER: f32 = 160.0;
 }
 
+/// The Assets tab: its cards, the page of an asset and the dialog. The list at the left and the margins are the library's.
+pub mod assets {
+    /// What a card is at least wide, and its picture's height by its width.
+    pub const CARD_MIN: f32 = 240.0;
+    pub const PICTURE_RATIO: f32 = 0.67;
+    /// What stands under the picture of a card is high; the line of its tags, which every card has.
+    pub const CARD_WORDS: f32 = 84.0;
+    pub const TAG_ROW: f32 = 18.0;
+    /// The ring round the card the keyboard is on.
+    pub const RING: f32 = 2.0;
+    pub const SEARCH: f32 = 280.0;
+    /// Under this width of the page the list of places is a dropdown.
+    pub const ONE_COLUMN: f32 = 620.0;
+    /// The round play sign on a film.
+    pub const PLAY: f32 = 48.0;
+    /// How strong the words of a text and the names of fields are.
+    pub const TEXT_INK: f32 = 0.8;
+    /// How much of the colour of sounds is in the field behind a waveform, and a bar with the room after it.
+    pub const WAVE_FIELD: f32 = 0.08;
+    pub const WAVE_STEP: f32 = 5.0;
+    /// How far an Asset node goes from another at the same place.
+    pub const NODE_STEP: f32 = 40.0;
+    /// The dialog: the height of a field, a file's small picture, its label, the name of an asset of one file.
+    pub const FIELD: f32 = 30.0;
+    pub const ROW_PICTURE: f32 = 64.0;
+    pub const ROW_PICTURE_HIGH: f32 = 48.0;
+    pub const ROW_LABEL: f32 = 130.0;
+    pub const ROW_NAME: f32 = 200.0;
+    /// The place to drop files on, while there are none.
+    pub const DROP: f32 = 96.0;
+    /// Under this width of the window its fields stand under each other.
+    pub const DIALOG_NARROW: f32 = 680.0;
+    pub const DESCRIPTION_ROWS: usize = 6;
+    pub const TAG_FIELD: f32 = 90.0;
+    /// So many tags of the library are offered under the field.
+    pub const TAGS_OFFERED: usize = 4;
+    pub const LORA_NAME: f32 = 140.0;
+    pub const LORA_STRENGTH: f32 = 64.0;
+    /// The strongest a LoRA is applied, either way.
+    pub const LORA_MOST: f64 = 4.0;
+    /// The page of an asset: its pictures, a sound, the round button of a sound.
+    pub const PAGE_PICTURE: f32 = 300.0;
+    /// The shapes of a full row together: two square pictures leave room, three fill the width.
+    pub const PAGE_ROW: f32 = 2.75;
+    pub const PAGE_WAVE: f32 = 40.0;
+    pub const PAGE_PLAY: f32 = 36.0;
+    pub const PAGE_TEXT: f32 = 160.0;
+    /// The page with nothing in it: its box, and its four small pictures.
+    pub const EMPTY: f32 = 900.0;
+    pub const EMPTY_TEXT: f32 = 560.0;
+    pub const SAMPLE: f32 = 112.0;
+    pub const SAMPLE_HIGH: f32 = 84.0;
+    /// The sample pictures by their usual size where the page is one column.
+    pub const SAMPLE_ALONE: f32 = 0.5;
+    /// The small cards of the dialog that chooses an asset, and how high its list is.
+    pub const CHOOSE_MIN: f32 = 150.0;
+    /// How much of the window's height the grid of the picker takes at most.
+    pub const CHOOSE_PART: f32 = 0.5;
+    pub const CHOOSE_HIGH: f32 = 420.0;
+    /// The bar with what to do with the ticked cards.
+    pub const BAR: f32 = 48.0;
+}
+
 /// The Preferences window.
 pub mod prefs {
     pub const WIDTH: f32 = 1000.0;
@@ -741,6 +804,8 @@ pub mod prefs {
 /// Throttles that are timing tokens.
 pub mod timing {
     use std::time::Duration;
+    /// Letters typed on a card one after the other within this time are one word.
+    pub const TYPED: Duration = Duration::from_millis(1000);
     pub const PREVIEW_MIN_INTERVAL: Duration = Duration::from_millis(250);
     pub const TOAST: Duration = Duration::from_millis(4000);
     /// How long a setting says "Saved" after a change.

@@ -78,6 +78,8 @@ pub(super) struct TabRow {
     landing: Option<usize>,
     pointer: Point<Pixels>,
     rename: Option<Rename>,
+    /// The tab a dragged asset waits over, and the wait until its workflow comes on screen.
+    opens: Option<(u64, Task<()>)>,
     /// The row as one stop of the Tab key, and the tab the arrow keys are at.
     focus: FocusHandle,
     cursor: Option<u64>,
@@ -94,6 +96,7 @@ impl TabRow {
             landing: None,
             pointer: Point::default(),
             rename: None,
+            opens: None,
             focus: cx.focus_handle().tab_stop(true),
             cursor: None,
         }
@@ -354,10 +357,48 @@ impl Workspace {
             )
             // Pages stay right of the workflows.
             .when(page.is_none(), |d| {
+                use crate::assets_tab::AssetDrag;
+                let d = d
+                    .drag_over::<AssetDrag>(|s, _, _, _| {
+                        s.bg(theme::color(tk::ColorRole::SurfaceRaised))
+                            .text_color(theme::color(tk::ColorRole::Foreground))
+                    })
+                    .on_drag_move(cx.listener(
+                        move |this, e: &DragMoveEvent<AssetDrag>, window, cx| {
+                            let over = e.bounds.contains(&e.event.position);
+                            this.wait_over(uid, over, window, cx);
+                        },
+                    ))
+                    .on_drop(cx.listener(move |this, drag: &AssetDrag, window, cx| {
+                        this.tabs.opens = None;
+                        this.with_shell(cx, |shell, cx| shell.show_workflow(uid, window, cx));
+                        crate::assets_tab::use_in_workflow(drag.0.id.clone(), window, cx);
+                    }));
                 d.on_drag(TabDrag { uid }, move |_, _, _, cx| {
                     cx.new(|_| TabGhost(ghost.clone()))
                 })
             })
+    }
+
+    /// An asset held over a tab for a moment brings its workflow on screen, so that it can be dropped at its place there.
+    fn wait_over(&mut self, uid: u64, over: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let waits = self.tabs.opens.as_ref().is_some_and(|(at, _)| *at == uid);
+        match (over, waits) {
+            (true, false) => {
+                let wait = cx.spawn_in(window, async move |this, cx| {
+                    let timer = cx.background_executor().timer(tk::timing::HOVER_CARD_DELAY);
+                    timer.await;
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        if cx.has_active_drag() {
+                            this.with_shell(cx, |shell, cx| shell.show_workflow(uid, window, cx));
+                        }
+                    });
+                });
+                self.tabs.opens = Some((uid, wait));
+            }
+            (false, true) => self.tabs.opens = None,
+            _ => {}
+        }
     }
 
     /// A tab's right-click menu.

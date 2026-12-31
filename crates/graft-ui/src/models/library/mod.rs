@@ -690,6 +690,7 @@ impl LibraryView {
             "Model library",
             &items,
             &foot,
+            None,
             on,
             narrow,
             &self.side_focus,
@@ -770,15 +771,20 @@ impl LibraryView {
                 };
                 self.grid.set(rows, self.entered, high);
                 self.entered = false;
+                self.grid.even(width, window, cx);
                 if let Some(left) = self.restore.take() {
                     self.grid.list.scroll_to(left.top);
                     if let Some(id) = left.cursor {
                         self.grid.touch(&id);
                         let handle = self.grid.handle(&id, cx);
                         // Back on the card one came from, unless the keyboard is somewhere else.
-                        if self.focus.is_focused(window) {
-                            window.focus(&handle, cx);
-                        }
+                        // Not in the middle of a frame: a screen reader would hear of two places with the keyboard.
+                        let from = self.focus.clone();
+                        window.defer(cx, move |window, cx| {
+                            if from.is_focused(window) {
+                                window.focus(&handle, cx);
+                            }
+                        });
                     }
                 }
                 self.look(window, cx);
