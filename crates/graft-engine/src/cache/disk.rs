@@ -522,6 +522,10 @@ mod tests {
         cache.store(&key(4), picture(200_000), Vec::new()).unwrap();
         assert!(cache.load(&key(4)).is_some() && cache.usage().0 == 1);
         assert_eq!(cache.known(), cache.usage().1);
+        // The old one is gone before the first byte of the new one is written, which fails here.
+        std::fs::write(dir.join("06"), b"").unwrap();
+        assert!(cache.store(&key(6), picture(200_000), Vec::new()).is_err());
+        assert_eq!(cache.usage().0, 0);
         cache.set_limit(0);
         assert_eq!(cache.store(&key(5), picture(1), Vec::new()).unwrap(), 0);
         let _ = std::fs::remove_dir_all(&dir);

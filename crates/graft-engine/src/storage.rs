@@ -696,7 +696,8 @@ impl Inner {
         let before = s.paused();
         // The folder that was short stays under watch until it is not.
         let short_before = before.as_ref().map(|p| p.folder.clone());
-        let own = [&s.root, &self.config.cache_dir].map(|d| (d.clone(), floor));
+        let sessions = s.root.parent().unwrap_or(&s.root);
+        let own = [sessions, &self.config.cache_dir].map(|d| (d.to_path_buf(), floor));
         let saved = outputs
             .map(Path::to_path_buf)
             .into_iter()
