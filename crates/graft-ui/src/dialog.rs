@@ -97,11 +97,9 @@ impl Held {
         self.0.frame.clone()
     }
 
-    /// The next of a few steps in the same dialog: the keyboard starts again on the main button, or on the one that closes
-    /// when the step has no other.
-    pub fn next_step(&self, main: bool) {
-        let to = if main { &self.0.main } else { &self.0.cancel };
-        *self.0.next.borrow_mut() = Some(to.clone());
+    /// The next of a few steps in the same dialog: the keyboard starts again on the main button.
+    pub fn next_step(&self) {
+        *self.0.next.borrow_mut() = Some(self.0.main.clone());
     }
 
     /// Whether something was typed that closing would lose. If so the dialog asks, and stays.
@@ -193,6 +191,8 @@ pub struct Dialog {
     /// Beside the buttons, at the left: a status, "Details".
     aside: Option<AnyElement>,
     cancel: Option<Press>,
+    /// What Escape does in a dialog without a Cancel.
+    leave: Option<Act>,
     others: Vec<Press>,
     main: Option<Press>,
     danger: bool,
@@ -213,6 +213,7 @@ impl Dialog {
             content: Vec::new(),
             aside: None,
             cancel: None,
+            leave: None,
             others: Vec::new(),
             main: None,
             danger: false,
@@ -268,6 +269,12 @@ impl Dialog {
         act: impl Fn(&(), &mut Window, &mut App) + 'static,
     ) -> Self {
         self.cancel = Some(self.press("cancel", label, true, act));
+        self
+    }
+
+    /// What Escape does when no button changes nothing (the last page of a tour has only Back and Done).
+    pub fn on_escape(mut self, act: impl Fn(&(), &mut Window, &mut App) + 'static) -> Self {
+        self.leave = Some(Rc::new(act));
         self
     }
 
@@ -378,8 +385,9 @@ impl RenderOnce for Dialog {
         let cancel = self
             .cancel
             .as_ref()
-            .filter(|_| !self.busy)
-            .map(|c| c.act.clone());
+            .map(|c| c.act.clone())
+            .or(self.leave.clone())
+            .filter(|_| !self.busy);
         let leave: Act = Rc::new(move |_, window, cx| {
             if let Some(cancel) = &cancel
                 && !held.asks_first(window, cx)
@@ -587,6 +595,12 @@ impl RenderOnce for Dialog {
         };
         let gap = theme::px_space(tk::Space::M);
         let target = target.dilate(theme::px_space(tk::Space::Xs));
+        // Whole pixels, or a line of light shows between two parts of the shade.
+        let (from, to) = (target.origin, target.bottom_right());
+        let target = Bounds::from_corners(
+            point(from.x.floor(), from.y.floor()),
+            point(to.x.ceil(), to.y.ceil()),
+        );
         let room = window.viewport_size();
         let least = theme::scaled(tk::dialog::BESIDE_MIN);
         let place = beside::place(target, room, width, gap, least);

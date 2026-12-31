@@ -195,7 +195,7 @@ pub(super) fn dialog(at: usize, ground: &Ground, held: &Held, cx: &mut App) -> D
     let last = at + 1 == count;
     let led = cx.global_mut::<Tour>().led.replace(at);
     if led.is_some_and(|led| led != at) {
-        held.next_step(!last);
+        held.next_step();
     }
     let place = format!("{} of {count}", at + 1);
     let mut dialog = Dialog::new("tour", title, held)
@@ -209,12 +209,15 @@ pub(super) fn dialog(at: usize, ground: &Ground, held: &Held, cx: &mut App) -> D
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(place),
         )
-        .cancel(if last { "Done" } else { "Skip" }, |_, _, cx| end(cx));
+        .on_escape(|_, _, cx| end(cx));
+    if !last {
+        dialog = dialog.cancel("Skip", |_, _, cx| end(cx));
+    }
     if at > 0 {
         dialog = dialog.other("back", "Back", move |_, _, cx| go(Some(at - 1), cx));
     }
     match last {
-        true => dialog,
+        true => dialog.main("Done", true, |_, _, cx| end(cx)),
         false => dialog.main("Next", true, move |_, _, cx| go(Some(at + 1), cx)),
     }
 }

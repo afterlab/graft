@@ -160,7 +160,16 @@ impl StartScreen {
             .overflow_hidden()
             .cursor_pointer()
             .hover(|s| s.border_color(theme::color(tk::ColorRole::BorderHover)))
-            .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)))
+            .focus_visible(|s| {
+                let ring = theme::color(tk::ColorRole::Accent);
+                s.border_color(ring).shadow(vec![BoxShadow {
+                    color: ring.into(),
+                    offset: Point::default(),
+                    blur_radius: Pixels::ZERO,
+                    spread_radius: theme::px_size(tk::Size::FocusRing),
+                    inset: false,
+                }])
+            })
             .on_key_down(move |event, window, cx| {
                 let steps = match event.keystroke.key.as_str() {
                     _ if event.keystroke.modifiers.modified() => return,
@@ -244,7 +253,7 @@ impl StartScreen {
                     .flex_col()
                     .gap(theme::px_space(tk::Space::Xs))
                     .child(div().type_role(tk::TypeRole::Title).child(t.title.clone()))
-                    .child(div().text_color(theme::color(tk::ColorRole::Muted)).line_clamp(2).child(about))
+                    .child(div().text_color(theme::color(tk::ColorRole::Muted)).line_clamp(2).text_ellipsis().child(about))
                     .child(div().flex_1())
                     .when_some(state, |d, (text, ink)| {
                         d.child(div().type_role(tk::TypeRole::Value).text_color(theme::color(ink)).child(text))

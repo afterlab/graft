@@ -1,8 +1,7 @@
 //! The Start page in a window: what it recommends, what the keyboard reaches, and that nothing on it is a dead end.
 
 use gpui_kit::{
-    AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement, KeyUpEvent, Keystroke,
-    ParentElement as _, Pixels, Render, Styled as _, TestAppContext, VisualTestContext, Window, div, px, size,
+    AppContext as _, Entity, KeyUpEvent, Keystroke, Pixels, TestAppContext, VisualTestContext, px, size,
 };
 use gpui_kit::component::Root;
 use graft_core::{CardModel, CardVersionInfo, Fit, ModelCardInfo, PreparePlan, PreparePython};
@@ -299,7 +298,7 @@ fn the_page_fits_every_window(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn good_first_choices_have_one_of_each_kind_and_no_3d(cx: &mut TestAppContext) {
     let dir = Dir::new("picks");
-    let mut p = page(&dir, cx);
+    let p = page(&dir, cx);
     let mut cards = library(Fit::Fits);
     for (id, template) in [("trellis-2", "trellis2-image-to-3d"), ("whisper", "whisper-subtitles"), ("kokoro", "kokoro-speech")] {
         cards.push(card(id, template, Fit::Fits));
