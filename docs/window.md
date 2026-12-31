@@ -82,13 +82,30 @@ A single click shows a workflow in a preview tab that the next click reuses. A d
 
 Outputs shows the selected picture, clip, sound, 3D model, splat, SVG drawing or material in a box with its controls and its name, size,
 date and time (yours), seed, length, models and prompt. Point at the name or the prompt for all of it. Under the box are all results of
-your outputs folders as thumbnails, however many there are, with a search. A clip or a sound is centred in the box and its controls sit on the bottom edge, in the same place
+your outputs folders as thumbnails, however many there are, with a search. The thumbnail of a sound is its waveform. A clip or a sound is centred in the box and its controls sit on the bottom edge, in the same place
 for both: play, time and loop, with the three-dot menu at the right end of the same row.
 
 **Double click** opens a result in the app your system has for it: on a thumbnail, on the large view, on the result a node shows and on a
 result in the Queue. The key O and **Open with System App** in the menu do the same. A material opens its folder. When no app opens that kind
 of file, or the file is gone, Graft says so and offers **Show in Folder**. A preview that is not saved opens too; Graft tells you that it
 is deleted when Graft closes, and **Save…** keeps a copy.
+
+**The full view** shows the output over the whole window: press Space on a picture (Enter on anything), F11 from anywhere, the button with
+the four corners under the view, or **Full View** in the menu. It has everything the panel's view has, all thumbnails in a row below, and
+Reject and Keep between them. Space or Esc closes it.
+
+**Going through many results.** K keeps the output shown and X rejects it, and the next one comes. Nothing is deleted by it: a rejected output
+only gets a mark, and U takes a mark away. Once something is marked, a row over the thumbnails counts all, the kept, the rejected and those
+still to go, and a click shows only these. Under **Rejected**, one button moves them all to the trash, after a question that says how many
+they are. Ctrl+Z takes back the last step: a mark, a deletion or a move. The marks stay after a restart and belong to the file as it is: a new
+file with the same name has none.
+
+**Choosing several.** Shift+click or Shift with the arrow keys chooses a range, Ctrl+click adds one more (the second is compared with the first,
+the third makes it a choice of three), Ctrl+A takes all that show, and a click on the heading of a group takes the group. K, X, Delete and the
+menu are then for all of them: copy or move them to a folder, copy their paths, or move them to the trash. Files with the same name in that
+folder are never overwritten: the new one gets a number.
+
+The button beside the search shows only one kind of file or one mark, and groups the thumbnails by day or by the run or batch that made them.
 
 A run that finishes shows its newest result, unless you are looking at an older one, zoomed in, comparing, painting a mask, reading the
 settings or playing something. Then your view stays as it is and a **New output** button over it takes you there.
@@ -98,14 +115,20 @@ Keys, after a click in Outputs:
 | Key | What it does |
 |---|---|
 | Arrow keys, Page Up, Page Down, Home, End | Select another output; the thumbnails scroll along |
+| Shift with these | Choose all outputs from here to there; Ctrl+A chooses all that show |
+| Space, F11 | Open and close the full view (Space on a clip or a sound plays it; Enter opens the full view of anything) |
+| K, X, U | Keep, reject, take the mark away; after K and X the next output shows |
+| Ctrl+C, Ctrl+Shift+C | Copy the picture (without its workflow); copy the file path |
 | O | Open in the system's app |
 | Space | Play or pause a clip, a sound or a pair of them |
 | F, 1 | Fit the view (or put a model, splat or material back as it was), actual size |
 | M | Next view: the output, the comparisons, its settings, the mask painter |
 | G | Frame guides and scopes |
-| Delete, then Enter or Esc | Move the output to the trash, or not |
-| Ctrl+Z | Bring the last deleted output back; while painting a mask, undo a stroke (Ctrl+Shift+Z: redo) |
-| Esc | Leave the comparison, the settings or the mask painter |
+| Delete, then Enter or Esc | Move the output, or all chosen ones, to the trash, or not |
+| Ctrl+Z | Take back the last mark, deletion or move; while painting a mask, undo a stroke (Ctrl+Shift+Z: redo) |
+| Esc | Leave the choice of several, the comparison, the settings or the mask painter, then the full view |
+
+In the full view Up and Down go to the previous and the next output too, and Page Up and Page Down go ten further.
 
 - A sound shows its waveform. Drag on the ruler to select a region, drag its edges to change it, Ctrl+wheel to zoom and Shift+wheel to
   move while zoomed; the tools row has the spectrogram and the region's peak, RMS and loudness. A sound that is still being made plays
@@ -135,10 +158,14 @@ Keys, after a click in Outputs:
   switch between A and B on the same clock. The menu over the view has the ways to compare the two: pictures side by side, with a wipe, by their
   difference or as an onion skin, clips side by side or with a wipe. Pictures zoom together. Two pictures of the same shape and another size,
   such as a picture and its upscale, are compared at the size of the first; Graft says so under them.
-- **Paint Mask** in the menu paints a mask on any picture, with undo and redo. A mask you have not saved stays when you select another
+- A picture shows at once as its thumbnail and then sharp. It is read as fine as it is shown, and in full only when you zoom in, so very large
+  pictures do not hold the window up.
+- **Paint Mask** in the menu paints a mask on any picture: paint or erase, a slider for the brush, undo, redo, invert and clear. A mask you have not saved stays when you select another
   output (its thumbnail says **Mask**) and is there when you come back, until you save or clear it or close Graft.
 - Deleting moves the file and what Graft saved with it to the system's trash. **Undo** in the message, or Ctrl+Z, brings it back (on macOS
   take it out of the Trash).
+- **Copy Image**, **Copy File Path**, **Save a Copy…** and **Move to Folder…** are in the menu. On Linux, Copy Image needs `wl-copy`
+  (Wayland) or `xclip` (X11); without them Graft offers the file path instead.
 - Right-click a result for what you can do with it, such as compare, delete, or a **recipe** that starts from it: upscale, vary,
   refine, fix faces.
 - Press G for frame guides and scopes (histogram, waveform, vectorscope).

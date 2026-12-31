@@ -27,7 +27,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **"New output":** a run that finishes no longer takes away what you are doing in Outputs. While you zoom, compare, paint a mask, read the
   settings, play something or look at an older output, a button offers the new one.
 - **Deleted outputs go to the system's trash** with the files saved beside them, with Undo in the message (Ctrl+Z).
-- **Mask painter:** undo and redo, and a mask that is not saved stays with its picture when you select another one.
+- **Full view:** Space on a picture (or F11, a button, or the menu) shows an output over the whole window, with the zoom, the comparisons, the mask
+  painter and all thumbnails in a row below.
+- **Keep and reject:** K keeps an output, X rejects it, and the next one comes, so a night's results are gone through with the keyboard alone.
+  Nothing is deleted until you move the rejected ones to the trash, in one step and after a question. Outputs filters by mark and shows how many
+  are left. Marks stay after a restart, and agents read and set them with `list_outputs` and `mark_outputs` (MCP and the Assistant).
+- **Several outputs at once:** Shift+click, Ctrl+click, Shift with the arrow keys and Ctrl+A choose them; mark, delete, copy or move them to a folder,
+  or copy their paths. Ctrl+Z takes back the last mark, deletion or move.
+- Outputs can group the thumbnails by day or by run, and shows a sound as its waveform.
+- **Copy Image** (Ctrl+C), **Copy File Path** (Ctrl+Shift+C), **Save a Copy…** and **Move to Folder…** in the menu of an output.
+- **Mask painter:** undo and redo, a slider for the brush, and a mask that is not saved stays with its picture when you select another one.
 - Outputs shows the time, the models and the prompt of the selected result, and has more keys: up and down by a row, Home, End, Page Up and
   Page Down, Space to play, Enter and Esc for the question whether to delete, Esc out of a comparison. Tab reaches the thumbnails and the
   buttons under the view.
@@ -91,6 +100,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A large result no longer makes the window hitch:** Outputs shows its thumbnail at once and then a copy as fine as the view, handed over in
+  small tiles, and reads the full size only when you zoom in, which also takes far less memory.
 - **A long batch no longer fills the disk with previews:** temporary files take at most 5 GB per session. The oldest runs' previews go first;
   what an open workflow shows, a viewer has open or a run still reads stays. The Queue, Outputs and MCP say "preview no longer kept" for one
   that went, and a cached result whose file went is computed again.
