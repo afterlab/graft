@@ -133,7 +133,7 @@ impl CanvasView {
     }
 
     /// "From Assets…" of a file field: the chosen file's path becomes the input, one edit.
-    pub(super) fn from_assets(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn take_from_assets(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = self.target_of(key) else {
             return;
         };

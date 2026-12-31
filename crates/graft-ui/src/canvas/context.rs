@@ -730,7 +730,7 @@ impl CanvasView {
                 }
             }
             Command::AddResultChoose(ix) => self.add_result(ix, None, window, cx),
-            Command::FromAssets(ix, row) => self.from_assets((ix, row), window, cx),
+            Command::FromAssets(ix, row) => self.take_from_assets((ix, row), window, cx),
             Command::Rename => self.open_rename(window, cx),
             Command::ResetDefaults => self.reset_to_defaults(cx),
             Command::ResetInput(key) => self.reset_input(key, cx),
