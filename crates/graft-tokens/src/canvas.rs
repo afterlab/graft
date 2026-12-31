@@ -105,6 +105,9 @@ pub const FRAME_BORDER_OPACITY: f32 = 0.45;
 pub const MIN_TEXT_PX: f32 = 3.0;
 /// Frame titles never shrink below this on screen, so groups stay readable zoomed out (screen px).
 pub const FRAME_TITLE_MIN_PX: f32 = 11.0;
+/// The title on a node too far out to show more: its size on screen, and the narrowest card that still has one.
+pub const SILHOUETTE_TITLE_PX: f32 = 10.5;
+pub const SILHOUETTE_TITLE_MIN_WIDTH: f32 = 40.0;
 
 /// Margin around the content when fitting the view (screen px).
 pub const FIT_MARGIN: f32 = 48.0;

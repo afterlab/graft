@@ -40,6 +40,7 @@ each of those widths); Window > Reset Layout brings the first layout back.
 - F fits the whole graph, clear of the Run widget and the minimap. With nodes selected it zooms to them (the menus say Zoom to Selection),
   and F again fits everything. A workflow too large to read in the window opens at its left end, where it starts. The minimap and the zoom
   controls can sit in any corner (View menu).
+- Zoomed far out, where a node has no room for its content, its block still carries its name.
 - While a workflow runs, the running node glows and dashes run along the wires that feed it, from the outputs its data comes from. When a
   node finishes, a pulse travels along its wires to the nodes that read the result; a node served from the cache sends none. Preferences >
   Canvas > Living wires turns this off. With `GRAFT_REDUCED_MOTION=1` set, nothing moves: the wires in use only show dashes that stand still.

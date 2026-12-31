@@ -284,7 +284,7 @@ pub fn media_only(ix: u32, host: &Entity<crate::media::NodeMedia>) -> AnyElement
 pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window, cx: &mut App) -> AnyElement {
     let node = &ctx.graph.nodes[ix as usize];
     let (_, body_fill) = fills(node);
-    let fit = super::header::fit(window, node);
+    let fit = super::header::fit(window, node, ctx.actions.zoom.get());
     let shell = div()
         .id(ElementId::NamedInteger("node".into(), u64::from(ix)))
         .size_full()
