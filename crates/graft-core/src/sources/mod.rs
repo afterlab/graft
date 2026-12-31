@@ -12,7 +12,6 @@ mod hf;
 mod http;
 pub mod network;
 pub mod origins;
-pub mod starters;
 mod web;
 
 use graft_registry::download::{DownloadError, ErrorKind};
@@ -20,7 +19,6 @@ use graft_types::LicenseInfo;
 use serde::{Deserialize, Serialize};
 
 pub use network::NetworkSettings;
-pub use starters::{Starter, starters};
 
 /// The OS-keychain entry holding the user's Civitai API key (service `graft`). Optional: most Civitai
 /// downloads work without one; some creators require a signed-in download.

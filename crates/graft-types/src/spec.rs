@@ -54,6 +54,9 @@ pub struct PluginManifest {
     /// size, source and licence shown first), resumably and hash-checked, into its own model folder.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<crate::DeclaredModel>,
+    /// How the model library shows them (added in 0.1.5). A plugin without cards still lists its models.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cards: Vec<crate::ModelCard>,
     /// Samplers this plugin adds to the list of the nodes that have one ([`Constraints::plugin_choices`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub samplers: Vec<SamplerSpec>,

@@ -69,7 +69,7 @@ pub struct DeclaredFile {
     pub url: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LicenseInfo {
     /// SPDX id or name: `apache-2.0`, `openrail++`, `other`.
     pub name: String,
@@ -78,6 +78,51 @@ pub struct LicenseInfo {
     /// What the user agrees to (shown with the consent prompt).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// What it allows, in one plain sentence, the same for every model under it (added in 0.1.5; see [`Self::sentence`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub plain: String,
+    /// The class of that sentence, for a filter or a mark (added in 0.1.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<LicenseTerms>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LicenseTerms {
+    /// Use it for anything.
+    Free,
+    /// No commercial use of the model.
+    NonCommercial,
+    /// Commercial use has conditions; also a class this Graft does not know.
+    #[serde(other)]
+    Limits,
+}
+
+impl LicenseTerms {
+    /// The stricter of the two.
+    pub fn and(self, other: Self) -> Self {
+        let rank = |t| {
+            [Self::Free, Self::Limits, Self::NonCommercial]
+                .iter()
+                .position(|x| *x == t)
+        };
+        if rank(other) > rank(self) {
+            other
+        } else {
+            self
+        }
+    }
+}
+
+impl LicenseInfo {
+    /// What the licence allows in plain words, also for a plugin that does not say.
+    pub fn sentence(&self) -> &str {
+        match (self.plain.as_str(), self.note.as_str()) {
+            ("", "") => "Read the licence before commercial use",
+            ("", note) => note,
+            (plain, _) => plain,
+        }
+    }
 }
 
 impl DeclaredModel {

@@ -324,6 +324,9 @@ pub struct DeclaredModelRow {
     pub page: Option<String>,
     pub license: Option<LicenseInfo>,
     pub gated: bool,
+    /// The model of the library it is a version or an extra of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<String>,
 }
 
 impl From<DeclaredModelInfo> for DeclaredModelRow {
@@ -346,6 +349,7 @@ impl From<DeclaredModelInfo> for DeclaredModelRow {
             page: m.plan.page,
             license: m.model.license,
             gated: m.model.gated,
+            card: m.card,
         }
     }
 }

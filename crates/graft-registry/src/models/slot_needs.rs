@@ -20,6 +20,8 @@ pub(super) enum Need {
     Variants(&'static [&'static str]),
     /// Files without an architecture only (the first Segment Anything, not SAM 3).
     NoArch,
+    /// ONNX graphs only, not the tensor file that lies beside one under a like name.
+    Graph,
 }
 
 impl Need {
@@ -33,6 +35,7 @@ impl Need {
                 id.is_some_and(|id| ids.contains(&id.as_str()))
             }
             Need::NoArch => e.detected.arch.is_none(),
+            Need::Graph => e.name.to_ascii_lowercase().ends_with(".onnx"),
         }
     }
 }
@@ -80,6 +83,7 @@ pub(super) fn node_need(node: &Node, port: &PortName) -> Option<Need> {
         ("Preprocessor", "model") if matches!(constant(node, "mode"), Some("depth" | "normal")) => {
             Need::Only("depth_anything_v2")
         }
+        ("WanAnimatePreprocess", "detector" | "pose_model") => Need::Graph,
         ("Caption", "model") => Need::Only("florence2"),
         ("TagImage", "model") => Need::Only("wd_tagger"),
         ("SamSegment" | "FaceDetailer", "sam") => Need::NoArch,

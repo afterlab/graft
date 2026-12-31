@@ -191,7 +191,7 @@ pub(super) fn resolve(
         LicenseInfo {
             name: name.to_owned(),
             url,
-            note: String::new(),
+            ..Default::default()
         }
     });
     let ep_host = http::host_of(&ep);

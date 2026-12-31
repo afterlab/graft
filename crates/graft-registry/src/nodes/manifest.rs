@@ -50,6 +50,7 @@ pub(super) fn parse(text: &str) -> Result<Parsed, RegistryError> {
     keep_readable::<OpaqueTypeSpec>(&mut raw, "opaque_types", "opaque type", &mut notes);
     keep_readable::<ModelRuleSpec>(&mut raw, "model_rules", "model rule", &mut notes);
     keep_readable::<DeclaredModel>(&mut raw, "models", "model", &mut notes);
+    keep_readable::<ModelCard>(&mut raw, "cards", "model card", &mut notes);
     let mut manifest: PluginManifest = serde_json::from_value(raw.clone())?;
     let mut unknown = BTreeSet::new();
     unknown_fields(&raw, &serde_json::to_value(&manifest)?, "", &mut unknown);

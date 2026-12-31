@@ -166,6 +166,10 @@ impl EngineApi for LocalEngine {
         Ok(self.declared_models())
     }
 
+    async fn list_model_cards(&self) -> Result<Vec<crate::ModelCardInfo>> {
+        self.list_cards().await
+    }
+
     async fn download_models(
         &self,
         req: crate::ModelDownloadRequest,

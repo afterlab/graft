@@ -188,6 +188,9 @@ pub trait EngineApi: Send + Sync {
 
     /// Every model the loaded plugins declare, with its install state and download plan.
     async fn list_declared_models(&self) -> Result<Vec<crate::DeclaredModelInfo>>;
+    /// The model library: a card for each model a person may look for, with its versions, what fits this machine, the parts
+    /// its workflow needs, what is installed and its licence in plain words.
+    async fn list_model_cards(&self) -> Result<Vec<crate::ModelCardInfo>>;
     /// Downloads declared models after the user's consent (size, source and licence shown first);
     /// waits until they are installed. Progress streams as `EngineEvent::ModelDownload`.
     async fn download_models(

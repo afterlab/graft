@@ -7,6 +7,7 @@
 
 pub mod arch;
 pub mod assign;
+pub mod cards;
 pub mod docfile;
 pub mod folder;
 pub mod fs_util;
@@ -22,6 +23,7 @@ pub mod value;
 
 pub use arch::*;
 pub use assign::*;
+pub use cards::*;
 pub use ids::*;
 pub use manifest_hash::{interface_hash, nodes_hash};
 pub use models::*;
