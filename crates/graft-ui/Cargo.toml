@@ -30,7 +30,7 @@ async-channel.workspace = true
 tokio.workspace = true
 uuid.workspace = true
 anyhow.workspace = true
-image = { workspace = true, features = ["jpeg"] }
+image = { workspace = true, features = ["jpeg", "webp"] }
 # Names the thumbnails kept on disk (src/viewer/thumbs.rs).
 blake3.workspace = true
 png.workspace = true

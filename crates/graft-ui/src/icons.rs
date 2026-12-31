@@ -84,6 +84,7 @@ icons! {
     Fit => "corners-out",
     Grid => "dots-nine",
     Star => "star",
+    TextAa => "text-aa",
     Frame => "browser",
     Shield => "shield",
     Waveform => "waveform",
