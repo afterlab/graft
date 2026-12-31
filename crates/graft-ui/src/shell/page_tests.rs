@@ -174,3 +174,17 @@ fn only_pictures_in_view_are_read(cx: &mut TestAppContext) {
     assert!((8..=20).contains(&held), "{held} of {count}");
     assert!(bytes < 16 << 20, "{bytes}");
 }
+
+/// The start page lies over the canvas, where it is seen, and leads to the library.
+#[gpui_kit::test]
+fn the_start_page_is_seen_and_opens_the_library(cx: &mut TestAppContext) {
+    let dir = Dir::new("page-start");
+    let (shell, cx) = start(&dir, cx);
+    cx.dispatch_action(actions::ShowStart);
+    cx.run_until_parked();
+    let row_of = cx.debug_bounds("start-library").expect("it is drawn");
+    assert!(row_of.bottom() < px(1000.0), "{row_of:?}");
+    cx.simulate_click(row_of.center(), Default::default());
+    cx.run_until_parked();
+    assert_eq!(row(&shell, cx), "Untitled [Model library]");
+}

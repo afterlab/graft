@@ -218,6 +218,7 @@ impl Render for StartScreen {
             .child(
                 div()
                     .id("start-library")
+                    .debug_selector(|| "start-library".into())
                     .role(Role::Button)
                     .aria_label("Browse the Model library")
                     .tab_index(0)

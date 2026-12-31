@@ -11,11 +11,11 @@ use super::catalog::Entry;
 use super::page::sign;
 use super::{LibraryView, Place};
 use crate::icons::Icon;
-use crate::models::controls::{self, Open, link, small, table};
+use crate::models::controls::{self, Open, small, table};
 use crate::models::downloads::sorted;
 use crate::prefs::Page;
 use crate::theme::{self, StyledExt};
-use crate::widgets::{ButtonKind, button};
+use crate::widgets::{ButtonKind, button, with_icon};
 
 /// The first ones for somebody who has no model yet: small, free, and each makes something else.
 const FIRST: [&str; 3] = ["z-image-turbo", "wan-2-2-5b", "kokoro"];
@@ -155,7 +155,7 @@ impl LibraryView {
                 div()
                     .text_center()
                     .text_color(theme::color(tk::ColorRole::Muted))
-                    .child("Try one of these: Graft downloads it and opens a workflow that is ready to run."),
+                    .child("Pick one to start with. Graft downloads everything it needs and opens a working workflow."),
             )
             .child(
                 div()
@@ -165,15 +165,31 @@ impl LibraryView {
                     .children(cards),
             )
             .child(
-                button("library-see-all", "See all models", ButtonKind::Primary, true).on_click(
-                    cx.listener(|this, _, window, cx| this.go(Place::Discover, window, cx)),
-                ),
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .justify_center()
+                    .gap(theme::px_space(tk::Space::S))
+                    .child(
+                        button("library-see-all", "See all models", ButtonKind::Secondary, true)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.go(Place::Discover, window, cx)
+                            })),
+                    )
+                    .child(
+                        with_icon(
+                            button(
+                                "library-have",
+                                "I already have models: add their folder…",
+                                ButtonKind::Secondary,
+                                true,
+                            ),
+                            Icon::FolderOpen,
+                            tk::ColorRole::Foreground,
+                        )
+                        .on_click(move |_, window, cx| folders(window, cx)),
+                    ),
             )
-            .child(link(
-                "library-have",
-                "I already have models: add their folder…",
-                folders,
-            ))
             .child(small(
                 "From ComfyUI or another app? Graft reads its folder where it is and copies nothing.",
                 tk::ColorRole::Muted,

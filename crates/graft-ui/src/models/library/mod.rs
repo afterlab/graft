@@ -278,6 +278,11 @@ impl LibraryView {
         matches!(self.place, Place::Card(_))
     }
 
+    /// Installed, while nothing is.
+    fn is_empty_shelf(&self) -> bool {
+        self.place == Place::Installed && self.read && self.catalog.installed().is_empty()
+    }
+
     fn enter(&mut self, back: Option<Left>, window: &mut Window, cx: &mut Context<Self>) {
         self.entered = true;
         self.restore = back;
@@ -366,7 +371,7 @@ impl LibraryView {
         match keys.key.as_str() {
             "f" if keys.modifiers.secondary(cx) => {
                 // A page without the field: to where it is.
-                if self.is_page() || self.place == Place::Downloads {
+                if self.is_page() || self.is_empty_shelf() || self.place == Place::Downloads {
                     self.go(Place::Discover, window, cx);
                 }
                 self.search.update(cx, |s, cx| s.focus(window, cx));
@@ -493,7 +498,7 @@ impl LibraryView {
             ]
         };
         let filtered = !matches!(self.place, Place::Downloads | Place::Installed);
-        let fits = (filtered && self.catalog.device.is_some()).then(|| {
+        let fits = (filtered && (!self.read || self.catalog.device.is_some())).then(|| {
             pick_list::dropdown(
                 "library-fits",
                 "Size",
@@ -727,14 +732,24 @@ impl LibraryView {
                         .overflow_y_scroll()
                         .track_scroll(&self.scroll)
                         // Not on the scrolled element itself: its end would count as something to scroll to.
-                        .child(div().px(margin).pb(margin).child(page)),
+                        .child(
+                            div()
+                                .px(margin)
+                                .pb(margin)
+                                .when(self.is_empty_shelf(), |d| {
+                                    d.min_h_full().flex().flex_col().justify_center().pt(margin)
+                                })
+                                .child(page),
+                        ),
                     &self.scroll,
                 )
                 .into_any_element()
             }
         };
         let short = width < theme::scaled(tk::library::ASIDE_FROM);
-        let header = (!self.is_page()).then(|| self.header(short, stacked, cx).px(margin));
+        // A library with nothing in it is one page with one question.
+        let bare = self.is_page() || self.is_empty_shelf();
+        let header = (!bare).then(|| self.header(short, stacked, cx).px(margin));
         let failed = self.failed.clone().filter(|_| self.read);
         div()
             .size_full()
@@ -1007,7 +1022,7 @@ impl Focusable for LibraryView {
 impl Render for LibraryView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (size, me) = (self.size.clone(), cx.entity_id());
-        let whole = StyleRefinement::default().absolute().size_full();
+        let whole = StyleRefinement::default().absolute().inset_0().size_full();
         div()
             .id("model-library")
             .role(Role::Main)
