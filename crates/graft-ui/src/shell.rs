@@ -199,6 +199,17 @@ impl Shell {
                         this.open_graph(graph.clone(), source.clone(), cx);
                         crate::help::first_workflow(cx);
                     }
+                    StartEvent::Write { graph } => {
+                        this.open_graph(graph.clone(), None, cx);
+                        crate::help::first_workflow(cx);
+                        let canvas = this.panels.graph().clone();
+                        // Once the canvas shows it. The tour of a first workflow keeps the keyboard.
+                        window.on_next_frame(move |window, cx| {
+                            if !crate::help::is_open(cx) {
+                                canvas.update(cx, |c, cx| c.write_prompt(window, cx));
+                            }
+                        });
+                    }
                     StartEvent::OpenFile { path } => {
                         this.set_start(false, cx);
                         this.open_any(path.clone(), cx);
