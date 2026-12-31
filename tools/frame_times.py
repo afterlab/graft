@@ -73,10 +73,16 @@ def follow(command: list[str]) -> list[dict[str, float]]:
         app = subprocess.Popen(command, env={**os.environ, "GRAFT_FRAME_LOG": str(log)})
         try:
             with log.open(encoding="utf-8") as lines:
+                line = ""
                 while True:
                     ended = app.poll() is not None
-                    while line := lines.readline():
+                    while more := lines.readline():
+                        line += more
+                        # The rest of a line that is still being written comes with the next look.
+                        if not line.endswith("\n"):
+                            break
                         second = parse(line)
+                        line = ""
                         seconds.append(second)
                         if second["frames"]:
                             print(row(second, gpu_load()), flush=True)

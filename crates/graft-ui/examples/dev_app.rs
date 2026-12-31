@@ -35,7 +35,8 @@
 //! - `--demo-memory PERCENT`: with `--no-engine`, how full the status bar shows VRAM and RAM.
 //! - `--demo-script FILE`: with `--no-engine`, play a JSON script of run events over the open graph, to check
 //!   the media views that need a run without a worker: `{"steps": [...]}`, each step one of
-//!   `{"wait_ms": N}`, `{"running": "NODE"}`, `{"done": "NODE"}`, `{"cached": "NODE"}`,
+//!   `{"wait_ms": N}`, `{"running": "NODE"}` (with `"total": 0` for a node that
+//!   counts no steps), `{"done": "NODE"}`, `{"cached": "NODE"}`,
 //!   `{"stream": {"node", "port", "raw", "rate", "channels", "chunk_ms", "every_ms", "seconds"}}` (sends `raw`, a
 //!   file of little-endian f32 samples, as `node_audio` chunks) and `{"outputs": {"node", "records": [{"port",
 //!   "path", "mime"}]}}` (a `node_outputs` event). The job stays open at the end.
@@ -288,7 +289,7 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
                     node.into(),
                     NodeRunState::Running {
                         step: 0,
-                        total: 1,
+                        total: step.get("total").and_then(Value::as_u64).unwrap_or(1) as _,
                         activity: "generating".into(),
                     },
                 ));
