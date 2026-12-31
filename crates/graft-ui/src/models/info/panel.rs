@@ -115,7 +115,7 @@ impl InfoPane {
                 cx.new(|cx| InputState::new(window, cx).placeholder(hint))
             };
             let notes = cx.new(|cx| TextareaState::new(window, cx));
-            let words = field("trigger words, comma separated", window, cx);
+            let words = field("Separated by commas", window, cx);
             let sampler = field("euler", window, cx);
             let scheduler = field("normal", window, cx);
             let steps = field("28", window, cx);
