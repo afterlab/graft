@@ -9,12 +9,12 @@ use graft_tokens as tk;
 
 use super::item::ItemId;
 use super::keys::*;
-use super::panel::{OutputsPanel, ViewMode};
+use super::panel::{OutputsPanel, Step, ViewMode};
 use super::route::{Group, MediaKind};
 use super::split;
 use super::ui::{icon_text_button, menu_button, text_button};
 use super::surface::Xform;
-use super::{guides, overlay, scopes};
+use super::{guides, manifest_diff, overlay, scopes};
 use crate::actions::ctx;
 use crate::bridge::Severity;
 use crate::chrome::icon_button;
@@ -127,29 +127,23 @@ impl OutputsPanel {
                 "Compare with This"
             };
             items.push(
-                act(label, |p, id, cx| {
-                    p.user_picked = true;
-                    p.select_b(id, cx)
-                })
-                .keys("Ctrl+Click"),
+                act(label, |p, id, cx| p.select_b(id, cx)).keys("Ctrl+Click"),
             );
             items.push(Item::separator());
         }
         items.push(act("Settings", |p, id, cx| {
-            p.user_picked = true;
             p.select_a(id, cx);
             p.set_mode(ViewMode::Manifest, cx)
         }));
         items.push(Item::separator());
         items.push(
             act("Paint Mask", |p, id, cx| {
-                p.user_picked = true;
                 p.select_a(id, cx);
                 p.set_mode(ViewMode::Mask, cx)
             })
             .enabled(item.viewable()),
         );
-        if self.a == Some(id) && item.viewable() {
+        if self.a == Some(id) && self.shows_pixels() {
             items.push(act("Fit to View", |p, _, cx| p.fit(cx)).keys("F"));
             items.push(act("Actual Size", |p, _, cx| p.actual_size(cx)).keys("1"));
         }
@@ -172,16 +166,10 @@ impl OutputsPanel {
         }
         items.push(Item::separator());
         items.push(act("Show in Folder", |p, id, cx| p.show_in_folder(id, cx)));
-        items.push(act("Open with System App", |p, id, cx| {
-            p.open_external(id, cx)
-        }));
+        items.push(act("Open with System App", |p, id, cx| p.open_external(id, cx)).keys("O"));
         items.push(Item::separator());
         items.push(
-            act("Delete…", |p, id, cx| {
-                p.confirm_delete = Some(id);
-                cx.notify();
-            })
-            .keys("Del"),
+            act("Delete…", |p, id, cx| p.ask_delete(id, cx)).keys("Del"),
         );
         items
     }
@@ -196,19 +184,14 @@ impl OutputsPanel {
         let title = if comparing && self.mode != ViewMode::Mask {
             let me = cx.entity();
             let mode = self.mode;
-            menu_button("compare-mode", mode.label(), true, move || {
-                ViewMode::ALL
-                    .into_iter()
-                    .filter(|m| *m != ViewMode::Mask)
-                    .map(|m| {
-                        let me = me.clone();
-                        Item::new(m.label(), move |_, cx| {
-                            me.update(cx, |p, cx| p.set_mode(m, cx))
-                        })
-                        .checked(m == mode)
-                    })
-                    .collect()
-            })
+            let modes = self.modes();
+            self.button(menu_button("compare-mode", mode.label(), true, move || {
+                let row = |m: &ViewMode| {
+                    let (me, m) = (me.clone(), *m);
+                    Item::new(m.label(), move |_, cx| me.update(cx, |p, cx| p.set_mode(m, cx))).checked(m == mode)
+                };
+                modes.iter().map(row).collect()
+            }))
             .into_any_element()
         } else {
             div()
@@ -217,7 +200,7 @@ impl OutputsPanel {
                 .into_any_element()
         };
         let gain = (self.mode == ViewMode::Difference).then(|| {
-            text_button("gain", format!("Gain {}", self.gain.label()), false, true)
+            self.button(text_button("gain", format!("Gain {}", self.gain.label()), false, true))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cycle_gain(cx)))
         });
         let back = if comparing {
@@ -237,9 +220,9 @@ impl OutputsPanel {
                 .children(gain)
                 .child(div().flex_1())
                 .child(
-                    icon_button("mode-close", Icon::Close, false, true)
+                    self.button(icon_button("mode-close", Icon::Close, false, true))
                         .aria_label(back)
-                        .tooltip(move |window, cx| Tooltip::new(back).build(window, cx))
+                        .tooltip(move |window, cx| Tooltip::new(format!("{back} (Esc)")).build(window, cx))
                         .on_click(
                             cx.listener(|this, _: &ClickEvent, _, cx| this.back_to_single(cx)),
                         ),
@@ -266,7 +249,7 @@ impl OutputsPanel {
                 .children(single.then(|| scopes::button(cx)))
                 .child(div().flex_1())
                 .child(
-                    icon_button("overlays-close", Icon::Close, false, true)
+                    self.button(icon_button("overlays-close", Icon::Close, false, true))
                         .aria_label("Hide guides and scopes")
                         .tooltip(|window, cx| {
                             Tooltip::new("Hide guides and scopes").build(window, cx)
@@ -317,16 +300,16 @@ impl OutputsPanel {
             .gap(theme::px_space(tk::Space::Xs))
             .px(theme::px_space(tk::Space::Xs))
             .py(theme::px_space(tk::Space::Xs));
-        if self.mode == ViewMode::Single && self.b.is_none() && item.viewable() {
+        if self.mode != ViewMode::Mask && self.shows_pixels() {
             let fitted = self.xform == Xform::default();
             // The percentage is the first thing to go when the sidebar is narrow, so the menu button stays in reach.
             let percent = self.zoom_percent().map_or(String::new(), |p| format!("{p} %"));
             let percent = (self.frame.get().size.width >= px(ZOOM_PERCENT_MIN)).then_some(percent);
             row = row
-                .child(text_button("fit", "Fit", fitted, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.fit(cx))))
-                .child(text_button("actual", "100 %", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.actual_size(cx))))
+                .child(self.button(text_button("fit", "Fit", fitted, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.fit(cx))))
+                .child(self.button(text_button("actual", "100 %", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.actual_size(cx))))
                 .child(
-                    icon_button("zoom-out", Icon::Minus, false, true)
+                    self.button(icon_button("zoom-out", Icon::Minus, false, true))
                         .aria_label("Zoom out")
                         .tooltip(|window, cx| popup::tooltip("Zoom out", window, cx))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.zoom_by(1.0 / ZOOM_STEP, cx))),
@@ -340,7 +323,7 @@ impl OutputsPanel {
                         .child(percent)
                 }))
                 .child(
-                    icon_button("zoom-in", Icon::Plus, false, true)
+                    self.button(icon_button("zoom-in", Icon::Plus, false, true))
                         .aria_label("Zoom in")
                         .tooltip(|window, cx| popup::tooltip("Zoom in", window, cx))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.zoom_by(ZOOM_STEP, cx))),
@@ -348,7 +331,7 @@ impl OutputsPanel {
         }
         Some(
             row.child(div().flex_1()).child(
-                icon_button("output-more", Icon::MoreVertical, false, true)
+                self.button(icon_button("output-more", Icon::MoreVertical, false, true))
                     .aria_label("More actions")
                     .tooltip(|window, cx| popup::tooltip("More actions", window, cx))
                     .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
@@ -358,10 +341,42 @@ impl OutputsPanel {
         )
     }
 
-    /// What is known of the selected output, inside the viewer's box: its name, then size, date, seed, length.
+    /// A button of the viewer: the Tab key reaches it and a ring shows it, a click leaves the keyboard with the panel.
+    pub(super) fn button(&self, button: Stateful<Div>) -> Stateful<Div> {
+        let focus = self.focus.clone();
+        button
+            .tab_index(0)
+            .key_context(ctx::OUTPUTS_BUTTON)
+            .border_1()
+            .border_color(gpui_kit::transparent_black())
+            .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)))
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                window.focus(&focus, cx);
+                window.prevent_default();
+            })
+    }
+
+    /// "New output" over the view, when a finished run did not take what the person is looking at away.
+    fn new_output_button(&self, cx: &mut Context<Self>) -> Option<Div> {
+        self.new_output?;
+        let button = icon_text_button("new-output", Icon::Gallery, "New output", true)
+            .debug_selector(|| "new-output".into())
+            .text_color(theme::color(tk::ColorRole::Foreground))
+            .bg(theme::color(tk::ColorRole::SurfaceRaised))
+            .elevation(tk::Elevation::Popup);
+        let button = self
+            .button(button)
+            .border_color(theme::color(tk::ColorRole::Accent))
+            .tooltip(|window, cx| popup::tooltip("Show the output of the run that just finished", window, cx))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.show_new_output(cx)));
+        Some(div().absolute().top(theme::px_space(tk::Space::S)).left_0().right_0().flex().justify_center().child(button))
+    }
+
+    /// What is known of the selected output, inside the viewer's box: its name, then size, time, seed, length and
+    /// models, then the prompt.
     fn facts(&self) -> Option<Div> {
         let item = self.selected(self.a)?;
-        let mut about = item.path.display().to_string();
+        let mut about = format!("{}\n{}", item.name, item.path.display());
         if let Some(job) = &item.job {
             about.push_str(&format!("\nJob {job}"));
         }
@@ -374,7 +389,8 @@ impl OutputsPanel {
             .items_center()
             .px(theme::px_space(tk::Space::S))
             .tooltip(move |window, cx| popup::tooltip(about.clone(), window, cx))
-            .child(rows::name(item.name.clone()));
+            // The middle goes when it is too long: what tells two outputs apart is at the end.
+            .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis_middle().child(item.name.clone()));
         let notes = div()
             .w_full()
             .flex()
@@ -390,7 +406,8 @@ impl OutputsPanel {
                 .border_t_1()
                 .border_color(theme::color(tk::ColorRole::Border))
                 .child(name)
-                .child(notes),
+                .child(notes)
+                .children(item.manifest().and_then(|m| manifest_diff::prompt(&m.graph)).map(prompt_line)),
         )
     }
 
@@ -398,11 +415,10 @@ impl OutputsPanel {
     fn confirm(&self, cx: &mut Context<Self>) -> Option<Div> {
         let id = self.confirm_delete?;
         let item = self.item(id)?;
+        // What Graft wrote beside it (its settings, a mesh's poster, a material's maps) goes too.
         let what = match item.manifest() {
-            // Its poster, and an OBJ's material and textures, go too.
-            Some(_) if matches!(item.media(), MediaKind::Mesh | MediaKind::Material | MediaKind::Splat) => format!("Delete {} and the files saved with it?", item.name),
-            Some(_) => format!("Delete {} and its manifest?", item.name),
-            None => format!("Delete {}?", item.name),
+            Some(_) => format!("Move {} and the files saved with it to the trash?", item.name),
+            None => format!("Move {} to the trash?", item.name),
         };
         Some(
             div()
@@ -421,13 +437,14 @@ impl OutputsPanel {
                         .flex()
                         .gap(theme::px_space(tk::Space::Xs))
                         .child(
-                            icon_text_button("delete-yes", Icon::Trash, "Delete", true)
+                            self.button(icon_text_button("delete-yes", Icon::Trash, "Delete", true))
+                                .tooltip(|window, cx| popup::tooltip("Delete (Enter)", window, cx))
                                 .text_color(theme::color(tk::ColorRole::Error))
                                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                     this.delete(id, cx)
                                 })),
                         )
-                        .child(text_button("delete-no", "Cancel", false, true).on_click(
+                        .child(self.button(text_button("delete-no", "Cancel", false, true)).on_click(
                             cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.confirm_delete = None;
                                 cx.notify();
@@ -469,23 +486,42 @@ impl OutputsPanel {
 /// A panel narrower than this shows the zoom buttons without the percentage between them.
 const ZOOM_PERCENT_MIN: f32 = 260.0;
 
+/// So many models are named under an output; Settings lists them all.
+const MODELS_NAMED: usize = 3;
+
 /// What a zoom button multiplies the zoom by.
 const ZOOM_STEP: f32 = 1.25;
 
-/// The local date of `time` as `2026-12-17`, as the Queue reads its times (a file made at 01:12 local
+/// The local date and time of `time` as `2026-12-17 06:12`, as the Queue reads its times (a file made at 01:12 local
 /// time is from that day, whatever the date in UTC).
-fn local_date(time: std::time::SystemTime) -> String {
-    date_in(time, &jiff::tz::TimeZone::system())
+fn local_time(time: std::time::SystemTime) -> String {
+    time_in(time, &jiff::tz::TimeZone::system())
 }
 
-fn date_in(time: std::time::SystemTime, zone: &jiff::tz::TimeZone) -> String {
-    jiff::Timestamp::try_from(time).map_or_else(|_| graft_types::fs_util::date_label(time), |t| t.to_zoned_datetime(zone.clone()).strftime("%Y-%m-%d").to_string())
+fn time_in(time: std::time::SystemTime, zone: &jiff::tz::TimeZone) -> String {
+    jiff::Timestamp::try_from(time).map_or_else(|_| graft_types::fs_util::date_label(time), |t| t.to_zoned_datetime(zone.clone()).strftime("%Y-%m-%d %H:%M").to_string())
 }
 
-/// The facts of an output the box shows under its name: size, file size, date, seed and length.
+/// The prompt under the facts: one line, all of it in the tooltip.
+fn prompt_line(prompt: String) -> Stateful<Div> {
+    let line = prompt.split_whitespace().collect::<Vec<_>>().join(" ");
+    let all = SharedString::from(prompt);
+    div()
+        .id("output-prompt")
+        .w_full()
+        .px(theme::px_space(tk::Space::S))
+        .pb(theme::px_space(tk::Space::S))
+        .text_color(theme::color(tk::ColorRole::Muted))
+        .type_role(tk::TypeRole::UiSmall)
+        .truncate()
+        .tooltip(move |window, cx| popup::tooltip(all.clone(), window, cx))
+        .child(line)
+}
+
+/// The facts of an output the box shows under its name: size, file size, time, seed, length and models.
 fn facts_of(item: &super::item::OutputItem) -> Vec<String> {
     let mut facts = vec![item.dims_label(), size_label(item.bytes)];
-    facts.extend(item.modified.map(local_date));
+    facts.extend(item.modified.map(local_time));
     if let Some(manifest) = item.manifest() {
         let mut seeds: Vec<u64> = manifest.seeds.values().copied().collect();
         seeds.sort_unstable();
@@ -497,6 +533,15 @@ fn facts_of(item: &super::item::OutputItem) -> Vec<String> {
         });
     }
     facts.extend(item.duration_ms.map(|ms| format!("{:.1} s", ms as f64 / 1000.0)));
+    if let Some(manifest) = item.manifest() {
+        // By the file's name, without its folder and ending.
+        let mut models: Vec<&str> = manifest.models.iter().map(|m| m.name.rsplit(['/', '\\']).next().unwrap_or(&m.name)).collect();
+        models.sort_unstable();
+        models.dedup();
+        let named = models.iter().take(MODELS_NAMED).map(|m| m.strip_suffix(".safetensors").unwrap_or(m).to_owned());
+        facts.extend(named);
+        facts.extend(models.len().checked_sub(MODELS_NAMED).filter(|n| *n > 0).map(|n| format!("+{n} models")));
+    }
     facts.retain(|f| !f.is_empty());
     facts
 }
@@ -521,8 +566,43 @@ impl Render for OutputsPanel {
             .id("outputs")
             .relative()
             .key_context(ctx::OUTPUTS)
-            .on_action(cx.listener(|this, _: &PreviousOutput, _, cx| this.step_selection(-1, cx)))
-            .on_action(cx.listener(|this, _: &NextOutput, _, cx| this.step_selection(1, cx)))
+            .on_action(cx.listener(|this, _: &PreviousOutput, _, cx| this.step_selection(Step::By(-1), cx)))
+            .on_action(cx.listener(|this, _: &NextOutput, _, cx| this.step_selection(Step::By(1), cx)))
+            .on_action(cx.listener(|this, _: &OutputAbove, _, cx| this.step_selection(Step::Rows(-1), cx)))
+            .on_action(cx.listener(|this, _: &OutputBelow, _, cx| this.step_selection(Step::Rows(1), cx)))
+            .on_action(cx.listener(|this, _: &PageUp, _, cx| this.step_selection(Step::Pages(-1), cx)))
+            .on_action(cx.listener(|this, _: &PageDown, _, cx| this.step_selection(Step::Pages(1), cx)))
+            .on_action(cx.listener(|this, _: &FirstOutput, _, cx| this.step_selection(Step::First, cx)))
+            .on_action(cx.listener(|this, _: &LastOutput, _, cx| this.step_selection(Step::Last, cx)))
+            .on_action(cx.listener(|this, _: &OpenOutput, _, cx| {
+                if let Some(id) = this.a {
+                    this.open_external(id, cx)
+                }
+            }))
+            .on_action(cx.listener(|this, _: &PlayPause, _, cx| {
+                if !this.play_pause(cx) {
+                    cx.propagate()
+                }
+            }))
+            .on_action(cx.listener(|this, _: &Leave, _, cx| {
+                if !this.escape(cx) {
+                    cx.propagate()
+                }
+            }))
+            .on_action(cx.listener(|this, _: &Confirm, _, cx| match this.confirm_delete {
+                Some(id) => this.delete(id, cx),
+                None => cx.propagate(),
+            }))
+            .on_action(cx.listener(|this, _: &UndoEdit, _, cx| {
+                if !this.undo(cx) {
+                    cx.propagate()
+                }
+            }))
+            .on_action(cx.listener(|this, _: &RedoEdit, _, cx| {
+                if !this.redo(cx) {
+                    cx.propagate()
+                }
+            }))
             .on_action(cx.listener(|this, _: &CycleViewMode, _, cx| this.cycle_mode(cx)))
             .on_action(cx.listener(|this, _: &FitOutput, _, cx| this.fit(cx)))
             .on_action(cx.listener(|this, _: &ActualSize, _, cx| this.actual_size(cx)))
@@ -532,8 +612,9 @@ impl Render for OutputsPanel {
                 }
             }))
             .on_action(cx.listener(|this, _: &DeleteOutput, _, cx| {
-                this.confirm_delete = this.a;
-                cx.notify();
+                if let Some(id) = this.a {
+                    this.ask_delete(id, cx)
+                }
             }))
             .on_action(cx.listener(|this, _: &BrushSmaller, _, cx| {
                 this.mask_edit(|m| m.resize_brush(false), cx)
@@ -572,7 +653,8 @@ impl Render for OutputsPanel {
 impl OutputsPanel {
     /// One bordered box: the view, the row of controls, then what is known of the output.
     fn viewer(&mut self, cx: &mut Context<Self>) -> Div {
-        let stage = div().flex_1().min_h_0().w_full().bg(theme::color(tk::ColorRole::Canvas)).child(self.body(cx));
+        let body = self.body(cx);
+        let stage = div().relative().flex_1().min_h_0().w_full().bg(theme::color(tk::ColorRole::Canvas)).child(body).children(self.new_output_button(cx));
         div()
             .size_full()
             .flex()
@@ -641,16 +723,16 @@ impl OutputsPanel {
 }
 #[cfg(test)]
 mod tests {
-    use super::{date_in, facts_of};
+    use super::{facts_of, time_in};
     use crate::viewer::item;
 
-    /// Dates are the local day: 2026-12-16 23:12 UTC is the 17th seven hours east of Greenwich.
+    /// Times are local: 2026-12-16 23:12 UTC is the morning of the 17th seven hours east of Greenwich.
     #[test]
-    fn the_date_is_the_local_day() {
+    fn the_time_is_the_local_one() {
         let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_797_462_720);
         let east = jiff::tz::TimeZone::fixed(jiff::tz::offset(7));
-        assert_eq!(date_in(time, &jiff::tz::TimeZone::UTC), "2026-12-16");
-        assert_eq!(date_in(time, &east), "2026-12-17");
+        assert_eq!(time_in(time, &jiff::tz::TimeZone::UTC), "2026-12-16 23:12");
+        assert_eq!(time_in(time, &east), "2026-12-17 06:12");
     }
 
     #[test]
@@ -663,7 +745,7 @@ mod tests {
         output.duration_ms = Some(2500);
         let facts = facts_of(&output);
         assert_eq!(facts[0], "2.5 kB");
-        assert_eq!(facts[1].len(), 10, "a date: {facts:?}");
+        assert_eq!(facts[1].len(), 16, "date and time: {facts:?}");
         assert_eq!(facts[2], "2.5 s");
         std::fs::remove_dir_all(&dir).unwrap();
     }

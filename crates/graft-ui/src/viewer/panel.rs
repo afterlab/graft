@@ -1,6 +1,7 @@
 //! The Outputs panel: the finished outputs, the viewer with its compare modes, manifest diff,
-//! graph restore from a dropped PNG and the mask painter. State and behaviour live here; `render.rs` and
-//! `grid.rs` draw it, `surface.rs` paints and reports pointer input, `keys.rs` binds the keys.
+//! graph restore from a dropped PNG and the mask painter. State and behaviour live here (`panel/list.rs`: the list,
+//! its thumbnails and deleting); `render.rs` and `grid.rs` draw it, `surface.rs` paints and reports pointer input,
+//! `keys.rs` binds the keys.
 
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -9,13 +10,21 @@ use gpui_kit::*;
 use graft_core::EngineEvent;
 use graft_engine::{OutputRecord, RunEvent};
 use graft_graph::GraphDoc;
-use std::{cell::Cell, collections::HashMap, path::PathBuf, rc::Rc, sync::Arc};
+use std::{
+    cell::Cell,
+    collections::{HashMap, HashSet, VecDeque},
+    path::PathBuf,
+    rc::Rc,
+    sync::Arc,
+};
 
 use super::item::{self, ItemId, Loaded, OutputItem};
 use super::mask::MaskEditor;
 use super::options::{self, ViewerOptions};
 use super::pixel_diff::{self, Gain, PixelDiff};
-use super::route::Group;
+use super::route::{Group, MediaKind};
+use super::trash::Trashed;
+use crate::media::compare::same_shape;
 use crate::media::{CompareMode, MediaEvent, MediaViewer};
 use super::surface::{PointerEvent, Xform};
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
@@ -33,9 +42,6 @@ pub enum ViewMode {
 }
 
 impl ViewMode {
-    pub const ALL: [ViewMode; 7] =
-        [ViewMode::Single, ViewMode::Side, ViewMode::Wipe, ViewMode::Difference, ViewMode::Onion, ViewMode::Manifest, ViewMode::Mask];
-
     pub fn label(self) -> &'static str {
         match self {
             ViewMode::Single => "Output A",
@@ -67,11 +73,6 @@ impl ViewMode {
         matches!(self, ViewMode::Side | ViewMode::Wipe | ViewMode::Difference | ViewMode::Onion)
     }
 
-    /// The next mode Tab steps to; the compare modes only while a B is selected.
-    fn next(self, has_b: bool) -> ViewMode {
-        let i = Self::ALL.iter().position(|m| *m == self).unwrap_or(0);
-        (1..=Self::ALL.len()).map(|k| Self::ALL[(i + k) % Self::ALL.len()]).find(|m| has_b || !m.needs_b()).unwrap_or(ViewMode::Single)
-    }
 }
 
 /// What the panel tells the rest of the app. The shell and the canvas session act on these
@@ -100,9 +101,20 @@ pub(super) struct DiffState {
 
 #[derive(Clone, Copy)]
 enum Drag {
-    Pan { surface: u8, last: Point<Pixels> },
+    /// `opens`: the press is the second of a double click on a picture, which opens it unless it moves.
+    Pan { surface: u8, last: Point<Pixels>, from: Point<Pixels>, opens: bool },
     Wipe,
     Paint { surface: u8 },
+}
+
+/// How a key moves the selection through the thumbnails.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Step {
+    By(isize),
+    Rows(isize),
+    Pages(isize),
+    First,
+    Last,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -133,7 +145,8 @@ pub struct OutputsPanel {
     pub(super) gain: Gain,
     pub(super) diff: Option<DiffState>,
     pub(super) diff_pending: bool,
-    pub(super) mask: Option<MaskEditor>,
+    /// The masks painted and not saved, by the output's file: another selection leaves them as they are.
+    pub(super) masks: HashMap<PathBuf, MaskEditor>,
     pub(super) hover: Option<Point<Pixels>>,
     pub(super) notice: Option<Notice>,
     pub(super) bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -155,6 +168,20 @@ pub struct OutputsPanel {
     pub(super) split_area: Rc<Cell<Bounds<Pixels>>>,
     /// The output Delete was asked for, until it is confirmed or cancelled.
     pub(super) confirm_delete: Option<ItemId>,
+    /// What was deleted here, newest last: Undo brings it back.
+    trashed: Vec<(Trashed, OutputItem)>,
+    /// The output whose right-click menu is open, and which menu that is.
+    pub(super) menu_for: Option<(ItemId, EntityId)>,
+    /// The thumbnails: how many are being made, those on screen that wait, how many are held, and the paints so far.
+    making: usize,
+    wanted: VecDeque<ItemId>,
+    held: usize,
+    pub(super) paints: u64,
+    pub(super) grid_scroll: UniformListScrollHandle,
+    /// Columns and whole rows on screen, from the last paint.
+    pub(super) grid_shape: (usize, usize),
+    /// Outputs whose details are being read.
+    reading: HashSet<ItemId>,
     /// The first reading of the outputs folder is not finished.
     pub(super) scanning: bool,
     pub(super) notice_generation: u64,
@@ -162,15 +189,17 @@ pub struct OutputsPanel {
     next_front: i64,
     /// Records already requested, by job and file: `NodeOutputs` announces each before the job ends and
     /// `JobFinished` lists them all again.
-    announced: std::collections::HashSet<(String, PathBuf)>,
+    announced: HashSet<(String, PathBuf)>,
     pending_loads: usize,
     /// The dock-size media viewer: video and audio players, text, and the compare views.
     pub(super) media: Entity<MediaViewer>,
     /// What the media viewer shows now (the selection and mode it was fed for).
     media_key: Option<(Option<ItemId>, Option<ItemId>, ViewMode)>,
-    /// The person chose an output since the last run started: a finished run leaves the selection.
-    pub(super) user_picked: bool,
-    /// The newest output of the last finished run, until it has loaded and been selected.
+    /// The view shows the newest output: a finished run shows its own next, unless something is going on ([`Self::busy`]).
+    follow: bool,
+    /// The newest output of a finished run that did not take the view.
+    pub(super) new_output: Option<ItemId>,
+    /// The newest output of the last finished run, until it is listed.
     newest: Option<PathBuf>,
     /// The last saved output the running job announced.
     job_last: Option<PathBuf>,
@@ -185,11 +214,20 @@ pub struct OutputsPanel {
 impl EventEmitter<PanelEvent> for OutputsPanel {}
 impl EventEmitter<ViewerEvent> for OutputsPanel {}
 
+mod list;
 mod media_sync;
+#[cfg(test)]
+mod tests;
 
 impl OutputsPanel {
     pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
-        let startup = options::take();
+        Self::with(options::take(), bridge, cx)
+    }
+
+    fn with(startup: ViewerOptions, bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
+        if let Some(engine) = bridge.read(cx).engine() {
+            super::thumbs::open(&engine.config.data_dir.join("cache"));
+        }
         let outputs_dir = startup
             .outputs_dir
             .clone()
@@ -200,18 +238,18 @@ impl OutputsPanel {
         media.update(cx, |m, cx| m.set_row_extra(Some(more), cx));
         let media_events = cx.subscribe(&media, |this, _, event: &MediaEvent, cx| this.on_media_event(event, cx));
         let mut panel = Self {
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             items: Vec::new(),
             a: None,
             b: None,
             pixels: HashMap::new(),
-            mode: startup.mode.unwrap_or(ViewMode::Single),
+            mode: ViewMode::Single,
             xform: Xform::default(),
             wipe: startup.wipe.unwrap_or(0.5),
             gain: Gain::X4,
             diff: None,
             diff_pending: false,
-            mask: None,
+            masks: HashMap::new(),
             hover: None,
             notice: None,
             bounds: Rc::new(Cell::new(Bounds::default())),
@@ -226,6 +264,15 @@ impl OutputsPanel {
             split_at: None,
             split_area: Rc::new(Cell::new(Bounds::default())),
             confirm_delete: None,
+            trashed: Vec::new(),
+            menu_for: None,
+            making: 0,
+            wanted: VecDeque::new(),
+            held: 0,
+            paints: 0,
+            grid_scroll: UniformListScrollHandle::new(),
+            grid_shape: (1, 1),
+            reading: HashSet::new(),
             scanning: true,
             notice_generation: 0,
             next_id: 1,
@@ -234,7 +281,8 @@ impl OutputsPanel {
             pending_loads: 0,
             media,
             media_key: None,
-            user_picked: false,
+            follow: true,
+            new_output: None,
             newest: None,
             job_last: None,
             startup: None,
@@ -249,14 +297,15 @@ impl OutputsPanel {
         let (dir, ui_dir, files) = (panel.outputs_dir.clone(), panel.ui_dir(cx), startup.files.clone());
         panel.pending_loads += 1;
         cx.spawn(async move |this, cx| {
-            let mut scan = cx.background_executor().spawn(async move { item::scan_dirs(&folders(dir, ui_dir.as_deref())) }).await;
-            scan.extend(files);
+            let scan = cx.background_executor().spawn(async move {
+                let found = item::scan_dirs(&folders(dir, ui_dir.as_deref())).into_iter().chain(files);
+                found.map(|path| item::list_item(0, path, None)).collect::<Vec<_>>()
+            });
+            let found = scan.await;
             this.update(cx, |panel, cx| {
                 panel.pending_loads -= 1;
                 panel.scanning = false;
-                for (i, path) in scan.into_iter().enumerate() {
-                    panel.request(path, None, i as i64, After::Nothing, cx);
-                }
+                panel.add_listed(found, 0);
                 panel.finish_startup_if_idle(cx);
             })
             .ok();
@@ -306,12 +355,10 @@ impl OutputsPanel {
 
     // ---- the list ------------------------------------------------------------------------------
 
-    /// The outputs that pass the search and the kind filter.
-    pub(super) fn visible(&self) -> impl Iterator<Item = &OutputItem> {
-        self.items.iter().filter(|i| {
-            let name = i.name.to_lowercase();
-            self.filter.is_none_or(|g| Group::of(i.media()) == g)
-                && self.query.split_whitespace().all(|w| name.contains(w))
+    /// The outputs that pass the search and the kind filter, with their places in the list.
+    pub(super) fn visible(&self) -> impl Iterator<Item = (usize, &OutputItem)> {
+        self.items.iter().enumerate().filter(|(_, i)| {
+            self.filter.is_none_or(|g| Group::of(i.media()) == g) && self.query.split_whitespace().all(|w| i.key.contains(w))
         })
     }
 
@@ -339,92 +386,6 @@ impl OutputsPanel {
         state
     }
 
-    /// Read the outputs folder again: files that are gone leave the list, new ones join it.
-    pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        if self.outputs_dir.is_none() {
-            self.outputs_dir = self._bridge.read(cx).engine().map(|e| e.outputs_folder());
-        }
-        let (dir, ui_dir) = (self.outputs_dir.clone(), self.ui_dir(cx));
-        let listed: Vec<PathBuf> = self.items.iter().map(|i| i.path.clone()).collect();
-        cx.spawn(async move |this, cx| {
-            let (found, gone) = cx
-                .background_executor()
-                .spawn(async move {
-                    let gone: Vec<PathBuf> = listed.into_iter().filter(|p| !p.exists()).collect();
-                    (item::scan_dirs(&folders(dir, ui_dir.as_deref())), gone)
-                })
-                .await;
-            this.update(cx, |panel, cx| {
-                for path in gone {
-                    panel.forget(&path, cx);
-                }
-                // Oldest first, so the newest ends up in front.
-                for path in found.into_iter().rev() {
-                    if !panel.items.iter().any(|i| i.path == path) {
-                        panel.next_front -= 1;
-                        let seq = panel.next_front;
-                        panel.request(path, None, seq, After::Nothing, cx);
-                    }
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    /// Take a file off the list. The next output takes the selection, so a run of deletes stays in place.
-    fn forget(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
-        let Some(at) = self.items.iter().position(|i| i.path == path) else { return };
-        let id = self.items.remove(at).id;
-        self.pixels.remove(&id);
-        if self.b == Some(id) {
-            self.select_b(id, cx);
-        }
-        if self.a == Some(id) {
-            self.a = None;
-            self.mask = None;
-            let next = self.items.get(at).or_else(|| at.checked_sub(1).and_then(|i| self.items.get(i))).map(|i| i.id);
-            match next {
-                Some(next) => self.select_a(next, cx),
-                None => {
-                    self.mode = ViewMode::Single;
-                    self.sync_media(cx);
-                }
-            }
-        }
-        cx.notify();
-    }
-
-    /// The list keeps as many outputs as a scan of the folder finds, so a long session does not collect
-    /// thousands of thumbnails and manifests: the oldest leave it (their files stay), never a selected one.
-    fn trim_items(&mut self, cx: &mut Context<Self>) {
-        while self.items.len() > item::SCAN_LIMIT {
-            let shown = [self.a, self.b];
-            let Some(at) = self.items.iter().rposition(|i| !shown.contains(&Some(i.id))) else { return };
-            let old = self.items.remove(at);
-            self.pixels.remove(&old.id);
-            if let Some(thumb) = old.thumb {
-                cx.drop_image(thumb, None);
-            }
-        }
-    }
-
-    /// Delete an output's file and its manifest, after the confirmation.
-    pub(super) fn delete(&mut self, id: ItemId, cx: &mut Context<Self>) {
-        self.confirm_delete = None;
-        let Some((path, name)) = self.item(id).map(|i| (i.path.clone(), i.name.clone())) else { return };
-        match remove_output(&path) {
-            Ok(None) => self.say(Severity::Info, format!("Deleted {name}"), cx),
-            Ok(Some(e)) => self.say(Severity::Warn, format!("Deleted {name}, but not its manifest: {e}"), cx),
-            Err(e) => {
-                self.say(Severity::Error, format!("Could not delete {name}: {e}"), cx);
-                return;
-            }
-        }
-        self.forget(&path, cx);
-    }
-
     /// End the comparison, the settings or the mask: back to the selected output.
     pub(super) fn back_to_single(&mut self, cx: &mut Context<Self>) {
         if let Some(b) = self.b {
@@ -435,59 +396,102 @@ impl OutputsPanel {
 
     // ---- loading -----------------------------------------------------------------------------
 
+    /// Lists one file: a run's output, a dropped or a chosen one. Its details are read at once, its pixels are not.
     fn request(&mut self, path: PathBuf, record: Option<OutputRecord>, seq: i64, after: After, cx: &mut Context<Self>) {
         let id = self.next_id;
         self.next_id += 1;
         self.pending_loads += 1;
         cx.spawn(async move |this, cx| {
-            let loaded = cx.background_executor().spawn(async move { item::load_item(id, path, record.as_ref()) }).await;
-            this.update(cx, |panel, cx| panel.insert_item(loaded, seq, after, cx)).ok();
+            let loaded = cx.background_executor().spawn(async move {
+                let mut item = item::list_item(id, path, record.as_ref());
+                item.learn(item::read_details(&item.path, &item.mime));
+                item
+            });
+            let loaded = loaded.await;
+            this.update(cx, |panel, cx| {
+                panel.pending_loads -= 1;
+                panel.insert_item(loaded, seq, after, cx);
+            })
+            .ok();
         })
         .detach();
     }
 
     fn insert_item(&mut self, mut new: OutputItem, seq: i64, after: After, cx: &mut Context<Self>) {
-        self.pending_loads = self.pending_loads.saturating_sub(1);
         new.seq = seq;
         let id = match self.items.iter().position(|i| i.path == new.path) {
             Some(at) => {
-                new.id = self.items[at].id;
-                new.seq = self.items[at].seq;
+                (new.id, new.seq) = (self.items[at].id, self.items[at].seq);
                 self.pixels.remove(&new.id);
-                self.items[at] = new;
+                let old = std::mem::replace(&mut self.items[at], new);
+                self.drop_thumb(old, cx);
                 self.items[at].id
             }
             None => {
                 let at = self.items.partition_point(|i| i.seq <= new.seq);
                 let id = new.id;
                 self.items.insert(at, new);
-                self.trim_items(cx);
                 id
             }
         };
-        let newest = self.newest.as_ref().is_some_and(|p| self.items.iter().any(|i| i.id == id && i.path == *p));
-        if after == After::Open {
-            self.select_a(id, cx);
-            // Only a PNG can carry the graph that made it; a clip, a sound or a text file just opens.
-            if self.item(id).is_some_and(|i| i.mime == "image/png") {
-                self.restore_graph(id, cx);
-            }
-        } else if after == After::Select {
-            self.select_a(id, cx);
-        } else if after == After::Paint {
-            self.select_a(id, cx);
-            self.set_mode(ViewMode::Mask, cx);
-        } else if newest && !self.user_picked {
-            self.newest = None;
-            self.select_a(id, cx);
-        } else if self.a == Some(id) || self.b == Some(id) {
+        if self.a == Some(id) || self.b == Some(id) {
             self.ensure_pixels(id, cx);
+        }
+        match after {
+            After::Open => {
+                self.select_a(id, cx);
+                // Only a PNG can carry the graph that made it; a clip, a sound or a text file just opens.
+                if self.item(id).is_some_and(|i| i.mime == "image/png") {
+                    self.restore_graph(id, cx);
+                }
+            }
+            After::Select => self.select_a(id, cx),
+            After::Paint => {
+                self.select_a(id, cx);
+                self.set_mode(ViewMode::Mask, cx);
+            }
+            After::Nothing => {}
+        }
+        if self.newest.as_ref().is_some_and(|p| self.item(id).is_some_and(|i| i.path == *p)) {
+            self.newest = None;
+            self.offer(id, cx);
         }
         self.finish_startup_if_idle(cx);
         cx.notify();
     }
 
-    /// Apply the preset selection once every file of the first scan has loaded.
+    /// A finished run's newest output: shown when the view shows the newest one and nothing is going on in it, else
+    /// offered over the view.
+    fn offer(&mut self, id: ItemId, cx: &mut Context<Self>) {
+        if self.a.is_none() || (self.follow && !self.busy(cx)) {
+            self.select_a(id, cx);
+            self.follow = true;
+        } else if self.a != Some(id) {
+            self.new_output = Some(id);
+            cx.notify();
+        }
+    }
+
+    /// Whether the person is doing something in the view that a new output would take away: comparing, painting, reading
+    /// the settings, zoomed or turned, playing, or asked whether to delete.
+    fn busy(&self, cx: &App) -> bool {
+        self.mode != ViewMode::Single
+            || self.b.is_some()
+            || self.xform != Xform::default()
+            || self.drag.is_some()
+            || self.confirm_delete.is_some()
+            || self.media.read(cx).busy(cx)
+    }
+
+    /// The "New output" button over the view: back to one output, the new one.
+    pub(super) fn show_new_output(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.new_output.take() else { return };
+        self.back_to_single(cx);
+        self.select_a(id, cx);
+        self.follow = true;
+    }
+
+    /// Apply the preset selection once the first scan is listed.
     fn finish_startup_if_idle(&mut self, cx: &mut Context<Self>) {
         if self.pending_loads > 0 {
             return;
@@ -497,14 +501,15 @@ impl OutputsPanel {
         let (a, b) = (pick(options.select_a), pick(options.select_b));
         // Nothing chosen yet: the newest output shows.
         if self.a.is_none()
-            && let Some(a) = a.or_else(|| pick(Some(0))) {
-                self.select_a(a, cx);
-            }
+            && let Some(a) = a.or_else(|| pick(Some(0)))
+        {
+            self.select_a(a, cx);
+        }
         if let Some(b) = b {
             self.select_b(b, cx);
         }
-        if options.mode == Some(ViewMode::Mask) {
-            self.set_mode(ViewMode::Mask, cx);
+        if let Some(mode) = options.mode.filter(|m| self.modes().contains(m)) {
+            self.set_mode(mode, cx);
         }
         cx.notify();
     }
@@ -516,8 +521,6 @@ impl OutputsPanel {
         }
         let EngineEvent::Run { run } = event else { return };
         if matches!(run, RunEvent::JobStarted { .. }) {
-            self.user_picked = false;
-            self.newest = None;
             self.job_last = None;
         }
         let (RunEvent::NodeOutputs { outputs, .. } | RunEvent::JobFinished { outputs, .. }) = run else { return };
@@ -532,14 +535,14 @@ impl OutputsPanel {
             let seq = self.next_front;
             self.request(record.path.clone(), Some(record.clone()), seq, After::Nothing, cx);
         }
-        // A finished run shows its newest output, unless the person picked another one meanwhile.
-        if matches!(run, RunEvent::JobFinished { .. }) && !self.user_picked
-            && let Some(path) = self.job_last.take() {
-                match self.items.iter().find(|i| i.path == path).map(|i| i.id) {
-                    Some(id) => self.select_a(id, cx),
-                    None => self.newest = Some(path),
-                }
+        if matches!(run, RunEvent::JobFinished { .. })
+            && let Some(path) = self.job_last.take()
+        {
+            match self.items.iter().find(|i| i.path == path).map(|i| i.id) {
+                Some(id) => self.offer(id, cx),
+                None => self.newest = Some(path),
             }
+        }
         // Nothing of this job is announced again.
         if let RunEvent::JobFinished { job, .. } = run {
             self.announced.retain(|(j, _)| *j != job.0);
@@ -553,13 +556,11 @@ impl OutputsPanel {
         }
         self.next_front -= 1;
         let seq = self.next_front;
-        self.user_picked = true;
         self.request(path, None, seq, After::Paint, cx);
     }
 
     /// Select the output `path`, which joins the list when it is not in it (a result clicked in the Queue).
     pub fn show_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.user_picked = true;
         self.back_to_single(cx);
         if let Some(id) = self.items.iter().find(|i| i.path == path).map(|i| i.id) {
             self.select_a(id, cx);
@@ -583,6 +584,7 @@ impl OutputsPanel {
             };
             if self.mode != view {
                 self.mode = view;
+                self.confirm_delete = None;
                 self.media_key = self.media_key.map(|(a, b, _)| (a, b, view));
                 cx.notify();
             }
@@ -603,9 +605,18 @@ impl OutputsPanel {
         let options = PathPromptOptions { files: true, directories: false, multiple: true, prompt: None };
         let chosen = cx.prompt_for_paths(options);
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = chosen.await {
-                this.update(cx, |panel, cx| panel.drop_paths(&paths, cx)).ok();
-            }
+            let failed = match chosen.await {
+                Ok(Ok(paths)) => {
+                    if let Some(paths) = paths {
+                        this.update(cx, |panel, cx| panel.drop_paths(&paths, cx)).ok();
+                    }
+                    return;
+                }
+                Ok(Err(e)) => e.to_string(),
+                Err(_) => "it was closed by the system".to_owned(),
+            };
+            let text = format!("The file dialog did not open: {failed}. Drop the files on this panel instead.");
+            this.update(cx, |panel, cx| panel.say(Severity::Error, text, cx)).ok();
         })
         .detach();
     }
@@ -637,7 +648,7 @@ impl OutputsPanel {
                 self.pixels.insert(id, PixelState::Failed(e));
             }
         }
-        if self.mode == ViewMode::Mask && self.mask.is_none() {
+        if self.mode == ViewMode::Mask && self.a == Some(id) {
             self.start_mask(cx);
         }
         self.recompute_diff(cx);
@@ -651,22 +662,59 @@ impl OutputsPanel {
 
     // ---- selection and modes ---------------------------------------------------------------
 
+    /// The modes that show something for what is selected, in the order of the switcher.
+    pub(super) fn modes(&self) -> Vec<ViewMode> {
+        use ViewMode::*;
+        let Some(a) = self.selected(self.a) else { return vec![Single] };
+        let Some(b) = self.selected(self.b) else {
+            return if a.viewable() { vec![Single, Manifest, Mask] } else { vec![Single, Manifest] };
+        };
+        match (a.media(), b.media()) {
+            _ if a.viewable() && b.viewable() => vec![Single, Side, Wipe, Difference, Onion, Manifest],
+            (MediaKind::Video, MediaKind::Video) => vec![Single, Side, Wipe, Manifest],
+            // Two sounds: both waveforms on one clock.
+            (MediaKind::Audio, MediaKind::Audio) => vec![Single, Side, Manifest],
+            _ => vec![Single, Manifest],
+        }
+    }
+
+    /// Leaves a mode the selection has no view for: the first that compares, else the settings of the two, else the
+    /// output alone.
+    fn settle_mode(&mut self) {
+        let modes = self.modes();
+        if modes.contains(&self.mode) {
+            return;
+        }
+        self.leave_mask();
+        self.mode = match self.b {
+            Some(_) => [ViewMode::Wipe, ViewMode::Side].into_iter().find(|m| modes.contains(m)).unwrap_or(ViewMode::Manifest),
+            None => ViewMode::Single,
+        };
+    }
+
     pub(super) fn select_a(&mut self, id: ItemId, cx: &mut Context<Self>) {
         if self.b == Some(id) {
             self.b = None;
         }
         if self.a != Some(id) {
-            self.mask = None;
+            self.leave_mask();
         }
         self.a = Some(id);
+        self.drag = None;
+        self.follow = self.items.first().is_some_and(|i| i.id == id);
+        self.new_output = self.new_output.filter(|new| *new != id);
+        self.confirm_delete = None;
+        self.settle_mode();
         self.trim_pixels();
         self.ensure_pixels(id, cx);
+        self.ensure_details(id, cx);
         self.xform = Xform::default();
         self.diff = None;
         self.recompute_diff(cx);
         if self.mode == ViewMode::Mask {
             self.start_mask(cx);
         }
+        self.scroll_to(id);
         self.sync_media(cx);
         cx.notify();
     }
@@ -676,19 +724,16 @@ impl OutputsPanel {
             return;
         }
         self.b = if self.b == Some(id) { None } else { Some(id) };
-        if self.b.is_none() && self.mode.needs_b() {
-            self.mode = ViewMode::Single;
-        } else if self.b.is_some() && self.mode == ViewMode::Single {
-            // Picking B is asking to compare: two pictures or clips in one view, anything else by its settings.
+        self.confirm_delete = None;
+        // Picking B is asking to compare.
+        if self.b.is_some() && self.mode == ViewMode::Single {
             self.mode = ViewMode::Wipe;
-            let pixels = [self.a, self.b].iter().all(|i| self.selected(*i).is_some_and(|i| i.viewable()));
-            if !pixels && self.media_pair().is_none() {
-                self.mode = ViewMode::Manifest;
-            }
         }
+        self.settle_mode();
         self.trim_pixels();
         if let Some(b) = self.b {
             self.ensure_pixels(b, cx);
+            self.ensure_details(b, cx);
         }
         self.diff = None;
         self.recompute_diff(cx);
@@ -696,24 +741,38 @@ impl OutputsPanel {
         cx.notify();
     }
 
-    pub(super) fn step_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let ids: Vec<ItemId> = self.visible().map(|i| i.id).collect();
-        if ids.is_empty() {
-            return;
-        }
+    /// Moves the selection as a key asks, by `step` in the thumbnails, and brings it into view.
+    pub(super) fn step_selection(&mut self, step: Step, cx: &mut Context<Self>) {
+        let ids: Vec<ItemId> = self.visible().map(|(_, i)| i.id).collect();
+        let Some(last) = ids.len().checked_sub(1) else { return };
+        let (columns, rows) = self.grid_shape;
         let at = self.a.and_then(|id| ids.iter().position(|i| *i == id));
-        let next = match at {
-            Some(i) => (i as isize + delta).clamp(0, ids.len() as isize - 1) as usize,
-            None => 0,
+        let next = match (at, step) {
+            (_, Step::First) | (None, _) => 0,
+            (_, Step::Last) => last,
+            (Some(at), Step::By(by)) => at.saturating_add_signed(by).min(last),
+            // Above the first row and below the last there is nothing to go to.
+            (Some(at), Step::Rows(by)) => {
+                let by = by * columns as isize;
+                at.checked_add_signed(by).unwrap_or(at % columns).min(if at / columns == last / columns { at } else { last })
+            }
+            (Some(at), Step::Pages(by)) => {
+                let by = by * (columns * rows.max(1)) as isize;
+                at.checked_add_signed(by).unwrap_or(at % columns).min(last)
+            }
         };
-        let id = ids[next];
-        self.user_picked = true;
-        self.select_a(id, cx);
+        if Some(ids[next]) != self.a {
+            self.select_a(ids[next], cx);
+        }
     }
 
     pub(super) fn set_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
+        if self.mode == ViewMode::Mask && mode != ViewMode::Mask {
+            self.leave_mask();
+        }
         self.mode = mode;
         self.drag = None;
+        self.confirm_delete = None;
         match mode {
             ViewMode::Difference => self.recompute_diff(cx),
             ViewMode::Mask => self.start_mask(cx),
@@ -724,12 +783,33 @@ impl OutputsPanel {
     }
 
     pub(super) fn cycle_mode(&mut self, cx: &mut Context<Self>) {
-        self.set_mode(self.mode.next(self.b.is_some()), cx);
+        let modes = self.modes();
+        let at = modes.iter().position(|m| *m == self.mode).unwrap_or(0);
+        self.set_mode(modes[(at + 1) % modes.len()], cx);
+    }
+
+    /// Esc: the question whether to delete goes first, then what the view shows besides the output. False when there is
+    /// neither.
+    pub(super) fn escape(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.confirm_delete.take().is_some() {
+            cx.notify();
+        } else if self.mode != ViewMode::Single || self.b.is_some() {
+            self.back_to_single(cx);
+        } else {
+            return false;
+        }
+        true
     }
 
     pub(super) fn cycle_gain(&mut self, cx: &mut Context<Self>) {
         self.gain = self.gain.next();
         self.recompute_diff(cx);
+    }
+
+    /// How the second picture lies over the first: its share of the first's width and height, both 1 when the two have the
+    /// same shape (it is scaled to it).
+    pub(super) fn share_of_b(a: (u32, u32), b: (u32, u32)) -> (f32, f32) {
+        if same_shape(a, b) { (1.0, 1.0) } else { (b.0 as f32 / a.0.max(1) as f32, b.1 as f32 / a.1.max(1) as f32) }
     }
 
     /// Zoom the picture by `factor` about the middle of the view.
@@ -774,14 +854,28 @@ impl OutputsPanel {
         cx.notify();
     }
 
+    /// Whether the pixel viewer shows pictures: its zoom buttons and keys apply.
+    pub(super) fn shows_pixels(&self) -> bool {
+        let pixels = |which| self.selected(which).is_some_and(|i| i.viewable());
+        match self.mode {
+            ViewMode::Single | ViewMode::Mask => pixels(self.a),
+            ViewMode::Side | ViewMode::Wipe | ViewMode::Difference => pixels(self.a) && pixels(self.b),
+            ViewMode::Onion | ViewMode::Manifest => false,
+        }
+    }
+
+    /// The whole picture, or a model, splat, material or drawing as it was at first.
     pub(super) fn fit(&mut self, cx: &mut Context<Self>) {
         self.xform = Xform::default();
+        self.media.update(cx, |m, cx| m.reset_view(cx));
         cx.notify();
     }
 
     pub(super) fn actual_size(&mut self, cx: &mut Context<Self>) {
         if let Some(l) = self.pixels_of(self.a) {
             self.xform = Xform::actual(self.bounds.get(), l.rgba.dimensions());
+        } else {
+            self.media.update(cx, |m, cx| m.actual_size(cx));
         }
         cx.notify();
     }
@@ -816,7 +910,7 @@ impl OutputsPanel {
     pub(super) fn pointer(&mut self, surface: u8, event: PointerEvent, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let dims = self.pixels_of(self.a).map(|l| l.rgba.dimensions());
         match event {
-            PointerEvent::Down { button, at, .. } => {
+            PointerEvent::Down { button, at, clicks, keys } => {
                 window.focus(&self.focus, cx);
                 self.drag = match (button, self.mode) {
                     (MouseButton::Left, ViewMode::Wipe) => {
@@ -824,13 +918,18 @@ impl OutputsPanel {
                         Some(Drag::Wipe)
                     }
                     (MouseButton::Left, ViewMode::Mask) => {
-                        if let (Some(dims), Some(mask)) = (dims, self.mask.as_mut()) {
-                            let (x, y) = self.xform.to_image(at, bounds, dims);
+                        let xform = self.xform;
+                        if let (Some(dims), Some(mask)) = (dims, self.mask_mut()) {
+                            let (x, y) = xform.to_image(at, bounds, dims);
                             mask.begin_stroke(x, y);
                         }
                         Some(Drag::Paint { surface })
                     }
-                    (MouseButton::Left | MouseButton::Middle | MouseButton::Right, _) => Some(Drag::Pan { surface, last: at }),
+                    (MouseButton::Left | MouseButton::Middle | MouseButton::Right, _) => {
+                        let one = matches!(self.mode, ViewMode::Single | ViewMode::Side);
+                        let opens = one && button == MouseButton::Left && clicks == 2 && !keys;
+                        Some(Drag::Pan { surface, last: at, from: at, opens })
+                    }
                     _ => None,
                 };
                 cx.notify();
@@ -838,17 +937,18 @@ impl OutputsPanel {
             PointerEvent::Move { at, .. } => {
                 self.hover = Some(at);
                 match self.drag {
-                    Some(Drag::Pan { surface: s, last }) if s == surface => {
+                    Some(Drag::Pan { surface: s, last, from, opens }) if s == surface => {
                         self.xform.pan.0 += f32::from(at.x - last.x);
                         self.xform.pan.1 += f32::from(at.y - last.y);
-                        self.drag = Some(Drag::Pan { surface, last: at });
+                        self.drag = Some(Drag::Pan { surface, last: at, from, opens });
                     }
                     Some(Drag::Wipe) => {
                         self.wipe = ((f32::from(at.x - bounds.origin.x)) / f32::from(bounds.size.width)).clamp(0.0, 1.0);
                     }
                     Some(Drag::Paint { surface: s }) if s == surface => {
-                        if let (Some(dims), Some(mask)) = (dims, self.mask.as_mut()) {
-                            let (x, y) = self.xform.to_image(at, bounds, dims);
+                        let xform = self.xform;
+                        if let (Some(dims), Some(mask)) = (dims, self.mask_mut()) {
+                            let (x, y) = xform.to_image(at, bounds, dims);
                             mask.stroke_to(x, y);
                         }
                     }
@@ -856,13 +956,18 @@ impl OutputsPanel {
                 }
                 cx.notify();
             }
-            PointerEvent::Up => {
-                if self.drag.take().is_some() {
-                    if let Some(mask) = self.mask.as_mut() {
-                        mask.end_stroke();
-                    }
-                    cx.notify();
+            PointerEvent::Up { at } => {
+                let Some(drag) = self.drag.take() else { return };
+                if let Some(mask) = self.mask_mut() {
+                    mask.end_stroke();
                 }
+                if let Drag::Pan { surface, from, opens: true, .. } = drag
+                    && crate::opener::still(from, at)
+                    && let Some(id) = if surface == 1 { self.b } else { self.a }
+                {
+                    self.open_external(id, cx);
+                }
+                cx.notify();
             }
             PointerEvent::Wheel { at, notches } => {
                 self.xform.wheel(at, notches, bounds);
@@ -904,110 +1009,4 @@ fn folders(outputs: Option<PathBuf>, ui_dir: Option<&std::path::Path>) -> Vec<(P
     let all = whole.map(|d| (d, false)).chain(saved.into_iter().map(|d| (d, true)));
     let mut seen = std::collections::HashSet::new();
     all.filter(|(d, _)| seen.insert(d.canonicalize().unwrap_or_else(|_| d.clone()))).collect()
-}
-
-/// Remove an output and the manifest beside it; a file already gone is fine. The inner error is the
-/// manifest's (the output itself is deleted then).
-fn remove_output(path: &std::path::Path) -> std::io::Result<Option<std::io::Error>> {
-    let gone = |r: std::io::Result<()>| match r {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        r => r,
-    };
-    // What Graft wrote beside a mesh or a material goes with it; one from elsewhere keeps its textures.
-    let beside = if item::sidecar_of(path).exists() { item::output_files(path) } else { Vec::new() };
-    gone(std::fs::remove_file(path))?;
-    for file in beside {
-        let _ = std::fs::remove_file(file);
-    }
-    let sidecar = gone(std::fs::remove_file(item::sidecar_of(path))).err();
-    // A material's own folder goes once it is empty.
-    if path.file_name().is_some_and(|n| n == "material.json")
-        && let Some(folder) = path.parent()
-    {
-        let _ = std::fs::remove_dir(folder);
-    }
-    Ok(sidecar)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{item, remove_output};
-
-    /// Deleting a saved material takes its maps and its folder with it.
-    #[test]
-    fn deleting_a_material_takes_its_folder() {
-        let dir = std::env::temp_dir().join(format!("graft-delete-material-{}", std::process::id()));
-        let json = crate::media::material::load::tests::material(&dir.join("brick_00001"), "opengl", &[("ao", [200; 3])]);
-        std::fs::write(item::sidecar_of(&json), b"{}").unwrap();
-        remove_output(&json).unwrap();
-        assert!(!dir.join("brick_00001").exists());
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn the_outputs_of_every_project_are_listed_too() {
-        let dir = std::env::temp_dir().join(format!("graft-outputs-dirs-{}", std::process::id()));
-        let (ui, outputs, shoot) = (dir.join("ui"), dir.join("outputs"), dir.join("shoot"));
-        std::fs::create_dir_all(&outputs).unwrap();
-        let project = graft_core::project::create(&shoot, "").unwrap();
-        graft_core::project::register(&ui, &project.path).unwrap();
-        std::fs::write(outputs.join("a.png"), b"x").unwrap();
-        std::fs::write(shoot.join("outputs/b.png"), b"x").unwrap();
-        let mut names: Vec<_> = item::scan_dirs(&super::folders(Some(outputs), Some(&ui)))
-            .iter()
-            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        assert_eq!(names, ["a.png", "b.png"]);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_save_nodes_own_folder_lists_what_graft_wrote_there() {
-        let dir = std::env::temp_dir().join(format!("graft-outputs-own-{}", std::process::id()));
-        let (ui, outputs, own) = (dir.join("ui"), dir.join("outputs"), dir.join("own"));
-        for d in [&ui, &outputs, &own] {
-            std::fs::create_dir_all(d).unwrap();
-        }
-        std::fs::write(ui.join("output-folders.json"), serde_json::to_vec(&[&own, &outputs]).unwrap()).unwrap();
-        let (saved, mine) = (own.join("graft_00001.png"), own.join("holiday.png"));
-        for path in [&saved, &item::sidecar_of(&saved), &mine, &outputs.join("a.png")] {
-            std::fs::write(path, b"x").unwrap();
-        }
-        let mut found = item::scan_dirs(&super::folders(Some(outputs.clone()), Some(&ui)));
-        found.sort();
-        assert_eq!(found, [outputs.join("a.png"), saved]);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn deleting_an_output_takes_its_manifest_along() {
-        let dir = std::env::temp_dir().join(format!("graft-outputs-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let (file, other) = (dir.join("a.png"), dir.join("b.png"));
-        for path in [&file, &item::sidecar_of(&file), &other] {
-            std::fs::write(path, b"x").unwrap();
-        }
-        assert!(remove_output(&file).unwrap().is_none());
-        assert!(!file.exists() && !item::sidecar_of(&file).exists());
-        assert!(other.exists(), "nothing else is touched");
-        assert!(remove_output(&file).unwrap().is_none(), "gone already is fine");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// A mesh Graft saved goes with everything written beside it; one from elsewhere goes alone.
-    #[test]
-    fn deleting_a_mesh_takes_its_poster_and_textures_along() {
-        let dir = std::env::temp_dir().join(format!("graft-outputs-mesh-gone-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let files = ["cup.obj", "cup.mtl", "cup.obj.png", "cup_base_color.png", "own.obj", "own.mtl"].map(|f| dir.join(f));
-        for path in files.iter().chain([&item::sidecar_of(&files[0])]) {
-            std::fs::write(path, b"x").unwrap();
-        }
-        remove_output(&files[0]).unwrap();
-        remove_output(&files[4]).unwrap();
-        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap().file_name()).collect();
-        assert_eq!(left, ["own.mtl"]);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
 }

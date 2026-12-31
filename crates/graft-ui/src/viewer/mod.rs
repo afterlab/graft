@@ -24,6 +24,8 @@ pub mod png_meta;
 mod render;
 mod surface;
 mod table;
+mod thumbs;
+mod trash;
 pub(crate) mod ui;
 mod views;
 

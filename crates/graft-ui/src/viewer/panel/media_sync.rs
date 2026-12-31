@@ -5,6 +5,7 @@ use gpui_kit::*;
 use super::{OutputsPanel, ViewMode};
 use crate::media::{CompareMedia, CompareMode, MediaKind, MediaSource};
 use crate::viewer::item::OutputItem;
+use crate::viewer::route::MediaKind as Shown;
 
 impl OutputsPanel {
     fn media_source(item: &OutputItem) -> MediaSource {
@@ -20,8 +21,8 @@ impl OutputsPanel {
         MediaSource::new(item.path.clone(), item.mime.clone(), serde_json::Value::Object(meta))
     }
 
-    /// Whether A and B go to the media compare view: two pictures or two clips, in the onion mode or
-    /// when either is not a PNG (the pixel viewer draws PNG pairs itself).
+    /// Whether A and B go to the media compare view: two clips, two sounds, or two pictures as an onion skin (the pixel
+    /// viewer draws the other modes of pictures itself).
     pub(in crate::viewer) fn media_pair(&self) -> Option<(MediaSource, MediaSource, CompareMedia, CompareMode)> {
         let mode = match self.mode {
             ViewMode::Side => CompareMode::SideBySide,
@@ -38,8 +39,7 @@ impl OutputsPanel {
             (_, _, MediaKind::Audio, MediaKind::Audio) => CompareMedia::Audio,
             _ => return None,
         };
-        let png_pair = a.viewable() && b.viewable();
-        (!png_pair || mode == CompareMode::Onion).then_some((sa, sb, media, mode))
+        (media != CompareMedia::Image || mode == CompareMode::Onion).then_some((sa, sb, media, mode))
     }
 
     /// Feed the media viewer what the selection and mode ask for (only when they changed).
@@ -50,14 +50,10 @@ impl OutputsPanel {
         }
         self.media_key = Some(key);
         if let Some((a, b, media, mode)) = self.media_pair() {
-            if media == CompareMedia::Video && !CompareMedia::Video.modes().contains(&mode) {
-                self.media.update(cx, |m, cx| m.set_sources(Vec::new(), cx));
-            } else {
-                self.media.update(cx, |m, cx| m.set_compare(vec![a], vec![b], media, mode, cx));
-            }
+            self.media.update(cx, |m, cx| m.set_compare(vec![a], vec![b], media, mode, cx));
             return;
         }
-        let single = self.selected(self.a).filter(|i| !i.viewable() && i.media() != crate::viewer::route::MediaKind::Other).map(Self::media_source);
+        let single = self.selected(self.a).filter(|i| !matches!(i.media(), Shown::Image | Shown::Other)).map(Self::media_source);
         self.media.update(cx, |m, cx| m.set_sources(single.into_iter().collect(), cx));
     }
 }

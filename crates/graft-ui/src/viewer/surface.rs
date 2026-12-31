@@ -84,10 +84,12 @@ pub enum Clip {
 pub struct Layer {
     pub image: Arc<RenderImage>,
     pub clip: Clip,
+    /// The layer's width and height as shares of the first one's, from their common top left corner.
+    pub share: (f32, f32),
 }
 
 pub struct SurfacePaint {
-    /// Size of the first layer; all layers are drawn into its rectangle.
+    /// Size of the first layer: it fills the rectangle the view gives it, and every other lies on it by its share.
     pub dims: (u32, u32),
     pub layers: Vec<Layer>,
     /// Tinted image drawn over the layers (mask, tint).
@@ -106,9 +108,10 @@ pub struct SurfacePaint {
 
 #[derive(Clone, Copy, Debug)]
 pub enum PointerEvent {
-    Down { button: MouseButton, at: Point<Pixels> },
+    /// `clicks`: which press of a row of quick ones this is; `keys`: Ctrl, Shift or the like is held.
+    Down { button: MouseButton, at: Point<Pixels>, clicks: usize, keys: bool },
     Move { at: Point<Pixels> },
-    Up,
+    Up { at: Point<Pixels> },
     /// Wheel notches (positive = zoom in).
     Wheel { at: Point<Pixels>, notches: f32 },
 }
@@ -153,19 +156,23 @@ fn paint_surface(spec: &SurfacePaint, bounds: Bounds<Pixels>, window: &mut Windo
     quad_fill(window, bounds, theme::color(tk::ColorRole::SurfaceSunken));
     let rect = spec.xform.rect(bounds, spec.dims);
     let visible = rect.intersect(&bounds);
-    if visible.size.width <= px(0.0) || visible.size.height <= px(0.0) {
-        return;
-    }
-    if spec.checker {
+    let empty = |b: &Bounds<Pixels>| b.size.width <= px(0.0) || b.size.height <= px(0.0);
+    if spec.checker && !empty(&visible) {
         paint_checker(window, rect, visible);
     }
     for layer in &spec.layers {
-        let region = clip_bounds(layer.clip, bounds).intersect(&visible);
+        let rect = Bounds { size: size(rect.size.width * layer.share.0, rect.size.height * layer.share.1), ..rect };
+        let region = clip_bounds(layer.clip, bounds).intersect(&rect);
+        if empty(&region) {
+            continue;
+        }
         if let Err(e) = window.paint_image(region, rect, Corners::default(), layer.image.clone(), 0, false) {
             tracing::warn!("could not paint an output image: {e}");
         }
     }
-    if let Some(overlay) = &spec.overlay {
+    if let Some(overlay) = &spec.overlay
+        && !empty(&visible)
+    {
         let _ = window.paint_image(visible, rect, Corners::default(), overlay.clone(), 0, false);
     }
     if let Some(divider) = spec.divider {
@@ -207,7 +214,8 @@ pub fn surface(spec: SurfacePaint, handler: PointerHandler) -> Canvas<Hitbox> {
             let (h, hb) = (handler.clone(), hitbox.clone());
             window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble && hb.is_hovered(window) {
-                    h(PointerEvent::Down { button: e.button, at: e.position }, bounds, window, cx);
+                    let event = PointerEvent::Down { button: e.button, at: e.position, clicks: e.click_count, keys: e.modifiers.modified() };
+                    h(event, bounds, window, cx);
                 }
             });
             let (h, hb) = (handler.clone(), hitbox.clone());
@@ -217,9 +225,9 @@ pub fn surface(spec: SurfacePaint, handler: PointerHandler) -> Canvas<Hitbox> {
                 }
             });
             let h = handler.clone();
-            window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
+            window.on_mouse_event(move |e: &MouseUpEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble {
-                    h(PointerEvent::Up, bounds, window, cx);
+                    h(PointerEvent::Up { at: e.position }, bounds, window, cx);
                 }
             });
             let (h, hb) = (handler, hitbox);

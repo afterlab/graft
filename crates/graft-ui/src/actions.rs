@@ -20,6 +20,9 @@ pub mod ctx {
     pub const OUTPUTS: &str = "Outputs";
     /// The Outputs panel while its search field does not have focus.
     pub const OUTPUTS_KEYS: &str = "Outputs && !Input";
+    /// The same while no button of the panel has the keyboard: for Enter and Space, which press a button.
+    pub const OUTPUTS_FREE: &str = "Outputs && !Input && !OutputsButton";
+    pub const OUTPUTS_BUTTON: &str = "OutputsButton";
     pub const QUEUE: &str = "Queue";
     pub const MODELS: &str = "Models";
     pub const LOG: &str = "Log";
