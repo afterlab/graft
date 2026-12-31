@@ -150,6 +150,7 @@ mod zoom_controls;
 
 pub use blocked::{BlockAction, RunBlock};
 pub use runinfo::duration_text;
+pub(crate) use runinfo::render_rgb;
 pub(crate) use notes::markdown;
 pub(crate) use panes::notice_toast;
 pub(crate) use runpaths::resolve as resolve_run_path;

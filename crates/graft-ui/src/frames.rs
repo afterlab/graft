@@ -117,7 +117,7 @@ pub fn end() -> Option<impl IntoElement> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Duration, REPORT, line};
 
     #[test]
     fn a_line_says_how_far_apart_the_frames_were_and_what_they_cost() {

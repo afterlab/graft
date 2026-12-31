@@ -8,6 +8,7 @@ use graft_core::{EngineApi, EngineEvent, GraphSource};
 use graft_engine::{JobId, JobStatus, RunEvent};
 use graft_graph::Origin;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 use super::agent;
 use super::runpaths;
@@ -242,7 +243,8 @@ impl CanvasView {
     }
 
     /// An engine run event: remembered per node, in the log of the workflow the job runs.
-    pub fn on_run_event(&mut self, event: &RunEvent, cx: &mut Context<Self>) {
+    /// `image`: the picture of a preview, made already.
+    pub fn on_run_event(&mut self, event: &RunEvent, image: Option<Arc<RenderImage>>, cx: &mut Context<Self>) {
         let Some(job) = job_of(event) else { return };
         let uid = self.run_owner(job, event);
         let pending = matches!(event, RunEvent::JobStarted { .. }).then(|| {
@@ -270,7 +272,7 @@ impl CanvasView {
         };
         let told = |log: &super::runinfo::RunLog| (log.failures().len(), log.warnings().values().map(Vec::len).sum::<usize>());
         let before = told(log);
-        log.apply(event);
+        log.take(event, image);
         if let Some(Some(pending)) = pending {
             log.queue(pending);
         }

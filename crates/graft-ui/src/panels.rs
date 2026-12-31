@@ -200,7 +200,7 @@ impl PanelSet {
         let canvas = graph.clone();
         cx.subscribe(bridge, move |_, event: &BridgeEvent, cx| match &*event.0 {
             graft_core::EngineEvent::Run { run } => {
-                canvas.update(cx, |view, cx| view.on_run_event(run, cx))
+                canvas.update(cx, |view, cx| view.on_run_event(run, event.1.clone(), cx))
             }
             other => canvas.update(cx, |view, cx| view.on_engine_event(other, cx)),
         })
