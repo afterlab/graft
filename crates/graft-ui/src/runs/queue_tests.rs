@@ -409,6 +409,34 @@ fn cancel_on_a_run_names_that_run_and_the_batch_is_another_button(cx: &mut TestA
     assert!(every.borrow().is_empty(), "nothing cancels everything");
 }
 
+/// Beside the list the card of a run has the buttons that stop it; where the details cover the list they have them.
+#[gpui_kit::test]
+fn the_buttons_that_stop_a_run_are_there_once(cx: &mut TestAppContext) {
+    let mut s = open(cx, 1200.0);
+    batch(&mut s, 12, &[JobStatus::Succeeded]);
+    s.start("b2");
+    let batch = s.panel.read_with(s.cx, |p, cx| {
+        let run = p.bridge.read(cx).board().job(&job("b2")).cloned();
+        run.and_then(|r| r.batch).expect("a batch").id
+    });
+    let on_card: &'static str = format!("cancel-batch-{batch}").leak();
+    let shown = |s: &mut Stage| {
+        [
+            "cancel-b2",
+            on_card,
+            "details-cancel",
+            "details-cancel-batch",
+        ]
+        .map(|id| s.cx.debug_bounds(id).is_some())
+    };
+    assert_eq!(s.current(), "b2");
+    assert_eq!(shown(&mut s), [true, true, false, false]);
+    s.cx.simulate_resize(size(px(420.0), px(400.0)));
+    s.draw();
+    s.keys("enter");
+    assert_eq!(shown(&mut s), [false, false, true, true]);
+}
+
 #[gpui_kit::test]
 fn clear_asks_before_it_removes_the_history(cx: &mut TestAppContext) {
     let mut s = open(cx, 1200.0);
