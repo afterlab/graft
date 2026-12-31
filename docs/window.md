@@ -241,15 +241,14 @@ In the full view Up and Down go to the previous and the next output too, and Pag
 
 ## Models
 
-One list with one search: what the open workflow still needs, what is downloading, what is loaded now, what is installed, and
-what you can download: the models Graft knows, or a model by its link. A download can be paused, goes on after a restart, and is the same one
-wherever you look at it. Click a model for its details. "Loaded now" also gives memory
-back: it unloads one model or all of them. [Models](models.md) says which models work.
+What the open workflow still needs, with one Download all; what is downloading; the models you used last; and two to try. **Open model library** goes to
+all of them, with [Installed](models.md#installed) for size, last use, copies and the trash. A download can be paused, goes on after a restart, and is the same one
+wherever you look at it. [Models](models.md) says which models work.
 
 A node without its file says in its field what it needs. Its list offers the download when Graft knows where the file is:
 
 <p align="center">
-  <img src="images/model-offer.jpg" alt="The window with a workflow whose models are missing. The list of the text encoder node is open: it says that no Qwen3-VL 8B file is there yet and offers the download with its size and licence. On the right, the Models tab lists what the workflow needs">
+  <img src="images/model-offer.jpg" alt="The window with a workflow whose models are missing. The list of the text encoder node is open: it says that no Qwen3 text encoder is there yet and offers the downloads that fit, with size and licence">
 </p>
 
 ## Queue and Log

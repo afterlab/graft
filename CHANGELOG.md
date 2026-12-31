@@ -19,7 +19,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **The Model library:** Window > Model Library opens a tab with every model Graft can run, by what you want to make, with a picture, film or sound
   made by each. A model's page shows its versions with the right one for your card chosen, what is downloaded, the licence in plain words and what works well with
   it. **Try it** downloads what is missing and opens the workflow of the picture, ready to run ([Models](docs/models.md#the-model-library)).
-- MCP: `list_model_cards` lists the library, with the version and the download size for your PC.
+- **Installed, a real manager for your models:** in the library, one line for each model with its size, when a run last used it, which workflows use it and
+  where it lies, with search, types, sorting and your own files below. It finds files with the same content, shows what no run used for 30 days, and moves
+  models to the trash and back. A part another model needs stays, a file in use asks first, and what ComfyUI shares or a folder only read holds is never
+  touched ([Installed](docs/models.md#installed)).
+- **A page for each file of your own:** its picture, or a cover for its type, trigger words, notes, start values, and Use in the workflow.
+- MCP: `list_model_cards` lists the library, with the version and the download size for your PC. `installed_models` says what is here, how long it was not
+  used and what is there twice, and moves models to the trash after a question.
 - **Assets, the library:** characters, places, objects, styles, pictures, videos, sounds and texts in one place under `<data>/assets`, with versions, labels,
   tags, search, Undo, 30 days in Deleted, links to large files, small pictures, and export and import as `.assets.zip` or from a Character card. For now
   through `engine.assets()` only; the tab and the tools for agents build on it ([contract](docs/contracts/core-api.md#11-assets-provisional)).
@@ -83,7 +89,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   Page Down, Space to play, Enter and Esc for the question whether to delete, Esc out of a comparison. Tab reaches the thumbnails and the
   buttons under the view.
 - Dragging a clip, sound, text, SVG drawing, splat or material from Outputs onto the canvas adds the node that loads it.
-- **One list for every download:** the Models panel, the list of a node, "Needed by this workflow", the Assistant's models and agents all
+- **One list for every download:** the Models panel, the list of a node, "This workflow needs", the Assistant's models and agents all
   start and show the same downloads. A button turns into its progress, with Pause, Resume, Retry and Cancel, and time left. Downloads go on after
   a restart from where they were ([Models](docs/models.md#downloads)).
 - **Download all** gets everything the open workflow needs in one go, and the button says how much that is.
@@ -149,6 +155,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Graft asks before a download only when there is something to know: a licence with limits or one it does not know, a model that needs your own
   access, or a disk that is too full. Cancel asks before it deletes what has arrived.
 - **In the Assistant's model list only the Download button starts a download**, not a click or Enter on the row.
+- **The Models panel is small and to the point:** what this workflow needs with one Download all, the downloads that go on, the models you used last
+  and two to try. The long list of downloads, the storage page and the details are in the Model library now; memory is in the Run menu.
+- **The list on a model field** shows what fits first, with the files you used last on top, and below what you could download for it, the best for your PC first.
+- Tabs of the Model library and other pages are there again after a restart, where you left them.
+- An open Models panel no longer slows the window down while a workflow runs: in the same test a frame takes 2 to 3 ms to draw instead of 11 to 18, as without
+  the panel.
 - Escape in the Models panel clears the search first.
 - **Preferences has one rule: a Save button means you are in a dialog, everywhere else it is already saved.** Switches, choices and shortcuts
   are saved when you change them, and the row says so. Folders, addresses, keys and variables have a dialog with Save and Cancel; the form
