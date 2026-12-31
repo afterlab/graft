@@ -432,7 +432,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "reload_plugins",
-            "Re-read the plugins after editing one: changed manifests are rebuilt (in the plugin's own environment), open documents see the new node specs at once, and the workers of changed plugins restart on the next run. Returns what changed and every manifest problem per plugin.",
+            "Re-read the plugins after editing one: changed manifests are rebuilt, open documents see the new node specs at once, workers of changed plugins restart on the next run. Returns what changed and every manifest problem.",
             object(
                 json!({
                     "plugins": {"type": "array", "items": {"type": "string"}, "description": "Only these plugins. Default: every one whose manifest is out of date."},
@@ -450,7 +450,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "plugin_capabilities",
-            "What a plugin at an exact commit can do, read from its files without running anything: nodes that act outside Graft, pickle model loading, network use, other programs, native libraries, its Python environment, model downloads. Each is marked risky or not, as in the install question. source and version as for install_plugin.",
+            "What a plugin at an exact commit can do, read from its files without running it: outside effects, pickle loading, network, other programs, native libraries, Python environment, downloads; each marked risky or not. source and version as for install_plugin.",
             object(
                 json!({"source": {"type": "string"}, "version": {"type": "string"}}),
                 &["source"],
@@ -459,7 +459,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "plugin_gc",
-            "Plugin versions in the store that plugins.lock does not name and no open document records, with their size. apply: true deletes them (they are unused copies; a workflow that records one fetches it again).",
+            "Unused plugin versions in the store, with their size. apply: true deletes them (a workflow that records one fetches it again).",
             object(json!({"apply": {"type": "boolean", "default": false}}), &[]),
             false,
         ),
@@ -483,7 +483,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "sync_plugins",
-            "Install every plugin a workflow records that is missing or different, exactly at the recorded commits (one question to the user in the app; refused headless). Returns what was installed and what is still missing.",
+            "Install every plugin a workflow records that is missing or different, at the recorded commits (the user is asked once; refused headless). Returns what was installed and what is still missing.",
             object(
                 json!({"doc": {"type": "string", "description": DOC}, "path": {"type": "string"}, "graph": {"type": "object"}}),
                 &[],
