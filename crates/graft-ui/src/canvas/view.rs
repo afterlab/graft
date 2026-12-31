@@ -166,6 +166,8 @@ pub struct CanvasView {
     /// What a run would send of the assets, by workflow.
     pub(super) named: super::name_acts::Reports,
     pub(super) issue_cache: ((u64, graft_graph::Scope), HashMap<String, Vec<Issue>>),
+    /// The check that follows a change of the models on this PC.
+    pub(super) model_look: Option<Task<()>>,
     /// What the engine reported per node (the hover card).
     pub(super) runs: RunLog,
     /// The activity look derived from `runs` for one run-log and graph generation.
@@ -403,6 +405,7 @@ impl CanvasView {
             folds: HashSet::new(),
             named: Default::default(),
             issue_cache: (seen_key, issues),
+            model_look: None,
             runs: RunLog::default(),
             activity_cache: None,
             engine,

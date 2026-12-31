@@ -50,12 +50,21 @@ fn settle(lib: &mut Lib, first: impl FnOnce(&mut Lib)) -> f64 {
     let start = Instant::now();
     first(lib);
     let mut longest = time(start);
+    let mut step = 0;
+    if longest > 16.0 {
+        eprintln!("  the press itself: {longest:.1} ms");
+    }
     loop {
         let start = Instant::now();
         if !lib.cx.executor().tick() {
             return longest;
         }
-        longest = longest.max(time(start));
+        step += 1;
+        let took = time(start);
+        if took > 16.0 {
+            eprintln!("  step {step} after it: {took:.1} ms");
+        }
+        longest = longest.max(took);
     }
 }
 
@@ -87,7 +96,14 @@ fn sum_up(what: &str, mut all: Vec<f64>) -> f64 {
 }
 
 fn write(lib: &mut Lib, what: &str, text: &str) -> f64 {
-    let all = text.chars().map(|c| press(lib, &c.to_string())).collect();
+    let one = |(n, c): (usize, char)| {
+        let took = press(lib, &c.to_string());
+        if took > 16.0 {
+            eprintln!("  key {n} of {what}: {took:.1} ms");
+        }
+        took
+    };
+    let all = text.chars().enumerate().map(one).collect();
     sum_up(what, all)
 }
 
