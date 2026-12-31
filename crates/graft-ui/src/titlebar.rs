@@ -65,6 +65,7 @@ impl Shell {
             held: bridge.cancelled_held(),
             live: self.live_jobs(cx),
             count: self.run_count(cx),
+            selection: self.panels.graph().read(cx).fits_selection(),
         }
     }
 

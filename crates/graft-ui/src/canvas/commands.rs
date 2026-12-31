@@ -168,7 +168,8 @@ impl CanvasView {
     /// Locked nodes stay where they are and are not deleted: say so.
     pub(super) fn refuse_locked(&mut self, locked: &[NodeId]) {
         let verb = if locked.len() == 1 { "is" } else { "are" };
-        let msg = format!("{} {verb} locked (unlock with Ctrl+L)", self.named(locked));
+        let keys = crate::actions::action_shortcut(&crate::actions::LockNodes).map_or_else(String::new, |k| format!(" (unlock with {k})"));
+        let msg = format!("{} {verb} locked{keys}", self.named(locked));
         self.notice(msg);
     }
 
@@ -238,6 +239,7 @@ impl CanvasView {
         let op = EditOp::CollapseToSubgraph { scope: scope.clone(), ids, subgraph: Some(subgraph), call: Some(call.clone()), title: "Subgraph".into() };
         if self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx).is_some() {
             self.select(SelectOp::Set(vec![Item::Node(scope, call)]), cx);
+            self.name_new = true;
         }
     }
 
@@ -288,6 +290,7 @@ impl CanvasView {
         let op = EditOp::AddFrame { scope: scope.clone(), id: Some(id.clone()), frame };
         if self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx).is_some() {
             self.select(SelectOp::Set(vec![Item::Frame(scope, id)]), cx);
+            self.name_new = true;
         }
     }
 

@@ -70,7 +70,8 @@ pub struct WireDrag {
 pub enum Gesture {
     Idle,
     Pending(Pending),
-    Pan { last: Point<Pixels> },
+    /// A drag with the middle button, or with the left one while Space is held.
+    Pan { last: Point<Pixels>, button: MouseButton },
     Marquee { from: Point<f32>, to: Point<f32>, additive: bool },
     Move(MoveDrag),
     Resize(ResizeDrag),
@@ -108,7 +109,7 @@ impl CanvasView {
             // A middle-button pan leaves focus where it is, so a card field keeps its focus (and
             // its widget entity) while the view moves away.
             MouseButton::Middle => {
-                self.gesture = Gesture::Pan { last: e.position };
+                self.gesture = Gesture::Pan { last: e.position, button: MouseButton::Middle };
                 window.prevent_default();
             }
             // The menu takes focus; preventing the default stops the canvas taking it back.
@@ -172,9 +173,10 @@ impl CanvasView {
                     let p = *p;
                     self.begin_drag(p, canvas, cx);
                     self.drag_to(e.position, canvas, cx);
+                    self.follow_edge(cx);
                 }
             }
-            Gesture::Pan { last } => {
+            Gesture::Pan { last, .. } => {
                 let delta = e.position - *last;
                 *last = e.position;
                 self.viewport.pan_by(delta);
@@ -189,14 +191,17 @@ impl CanvasView {
                 self.drag_curve(&drag, e.position, cx);
             }
             Gesture::Minimap => self.minimap_pan(e.position, canvas, cx),
-            _ => self.drag_to(e.position, canvas, cx),
+            _ => {
+                self.drag_to(e.position, canvas, cx);
+                self.follow_edge(cx);
+            }
         }
     }
 
     pub(super) fn on_up(&mut self, e: &MouseUpEvent, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let ends = match self.gesture {
             Gesture::Idle => false,
-            Gesture::Pan { .. } => e.button == MouseButton::Middle,
+            Gesture::Pan { button, .. } => e.button == button,
             _ => e.button == MouseButton::Left,
         };
         if !ends {
@@ -313,7 +318,7 @@ impl CanvasView {
         Gesture::Wire(WireDrag { fixed, cursor: start, snap: None, picked, ranks: RefCell::new(HashMap::new()) })
     }
 
-    fn drag_to(&mut self, at: Point<Pixels>, canvas: Bounds<Pixels>, cx: &mut Context<Self>) {
+    pub(super) fn drag_to(&mut self, at: Point<Pixels>, canvas: Bounds<Pixels>, cx: &mut Context<Self>) {
         let p = self.viewport.to_graph(at, canvas);
         let snapping = self.snapping();
         match &mut self.gesture {

@@ -81,6 +81,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   reduced motion shows the wires in use without any movement.
 - **Nodes by keyboard:** Enter goes into the selected node, Tab and Shift+Tab stay in it and reach its texts, numbers, switches, lists and models,
   and Esc comes back to the canvas. Alt+Left and Alt+Right follow the wires to the next node.
+- **Moving around the canvas:** hold Space and drag to pan (a tap still opens Add Node), Shift and the wheel move sideways and Ctrl+Shift and
+- **Readable far out:** blocks too small for their content carry the node's name, and a node's title is no longer cut to make room for its
+- **Finding nodes:** a wire dropped on empty canvas first suggests the nodes the templates connect to that output, and Add Node without a
+- **Tidy Up and Align** (Graph menu): lays the selection or the whole graph out by its links, or lines the selected nodes up and spaces
+- **A larger prompt editor** (the button on a prompt, Ctrl+E or Graph menu): the positive and negative prompts side by side in a wide
 - **Assistant, attachments:** text and code files beside pictures; paste files copied in a file manager, drop files anywhere on the panel, drag
   results from Outputs or a node with a result from the canvas. Tiles show name and size, a click shows one large, and all of it works with
   the keyboard. What the Assistant cannot read (video, sound, 3D, PDF) is refused with what to attach instead.

@@ -53,11 +53,19 @@ every setting. Enter does it, or opens Preferences at that setting. What cannot 
 
 ## Canvas
 
-- **Space**, Shift+A or a double click opens Add Node. Ctrl+F finds a node or a frame that is already in the graph.
-- A wire dropped on an empty spot offers the nodes that fit it.
+- **Space**, Shift+A or a double click opens Add Node. Before you type, it lists your favourites and recent nodes, or the common ones while
+  you have none. Ctrl+F finds a node or a frame that is already in the graph; nodes of the same kind show their prompt, model or frame, and
+  the view follows the row you are on (Esc puts it back).
+- A wire dropped on an empty spot offers the nodes that fit it, those the templates connect there most under Suggested.
 - A model wired into a Sampler gives it the steps, CFG, sampler and scheduler that fit that model (Z-Image Turbo 9 steps at CFG 1, SDXL 28 at CFG 6),
   in the same undo step; a value you typed stays. Right-click the Sampler and choose Use the Model's Settings to have them over your own values too.
-- F fits the view to the graph. The minimap and the zoom controls can sit in any corner (View menu).
+- **Moving around:** drag with the middle button, or hold **Space** and drag (a tap of Space still opens Add Node). The wheel zooms, about an
+  eighth a notch, as Ctrl+= and Ctrl+- do; Shift and the wheel move sideways, Ctrl+Shift and the wheel up and down, and the arrow keys move
+  the view while nothing is selected. A node, a wire or a selection box held near an edge scrolls the canvas until you let go or press Esc.
+- F fits the whole graph, clear of the Run widget and the minimap. With nodes selected it zooms to them (the menus say Zoom to Selection),
+  and F again fits everything. A workflow too large to read in the window opens at its left end, where it starts. The minimap and the zoom
+  controls can sit in any corner (View menu).
+- Zoomed far out, where a node has no room for its content, its block still carries its name.
 - While a workflow runs, the running node glows and dashes run along the wires that feed it, from the outputs its data comes from. When a
   node finishes, a pulse travels along its wires to the nodes that read the result; a node served from the cache sends none. Preferences >
   Canvas > Living wires turns this off. With `GRAFT_REDUCED_MOTION=1` set, nothing moves: the wires in use only show dashes that stand still.
@@ -77,7 +85,12 @@ every setting. Enter does it, or opens Preferences at that setting. What cannot 
 - The info icon in a node's header shows what the node does. A node with a problem, or with something to report from its last run, shows
   that when you point at it. A model that is not installed is named in the warning colour, with a Download button when Graft knows the file.
 - Files dropped on the canvas are copied in the background, so a pile of large pictures does not hold up the window.
-- Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph.
+- Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph. A new frame or subgraph asks for its name; Esc
+  keeps the one it has.
+- **Tidy Up** and **Align** (Graph menu) lay the selection, or the whole graph, out by its links, or line the selected nodes up and space
+  them evenly. Each is one Undo; locked nodes stay. The Assistant and MCP clients tidy with the same code (`tidy_workflow`).
+- **A larger prompt editor:** the button on a prompt's name, Ctrl+E or Graph > Larger Prompt Editor opens the positive and negative prompts
+  side by side. What you type is in the workflow at once; Tab goes to the other prompt and Esc closes.
 - Sound has its own views inside nodes: a waveform that plays while a run is still making it, the stems of a separation node with
   solo, mute and gain on each (Add the Mix as Nodes writes them into the workflow), a lyrics editor and a music caption form, and an ABC score you edit as text
   with a live re-render ([Stem separation](families/stems.md), [ACE Music V1 Flash](families/ace-flash.md), [YuE2](families/yue2.md)).

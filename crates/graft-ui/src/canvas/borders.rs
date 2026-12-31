@@ -69,7 +69,8 @@ fn line(node: &CanvasNode, marks: &Marks, lod: Lod, zoom: f32, scale: f32) -> Op
         let dim = if node.dimmed { tk::DIM_OPACITY } else { 0.0 };
         Line { width: device(tk::canvas::NODE_BORDER, zoom, scale), outside: 0.0, ink: ink.mix(tk::color(ColorRole::Canvas), dim) }
     };
-    let base = match marks.phase {
+    let base = match marks.phase.filter(|p| *p != ActivityPhase::Queued) {
+        // A node that waits looks like any other: its tag says that it is queued.
         Some(phase) => Some(phase_line(phase, zoom, scale)),
         // Far out a card at rest is a plain block.
         None => (lod != Lod::Silhouette).then(rest),
@@ -116,4 +117,18 @@ pub fn inside(window: &Window, phase: ActivityPhase, zoom: f32) -> Pixels {
     let scale = window.scale_factor();
     let line = phase_line(phase, zoom, scale);
     px((line.width - line.outside) / scale)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ActivityPhase, CanvasNode, Lod, Marks, line};
+
+    /// A node that waits wears the border of a node at rest.
+    #[test]
+    fn a_waiting_node_does_not_stand_out() {
+        let node = CanvasNode::default();
+        let of = |phase| line(&node, &Marks { phase, ..Marks::default() }, Lod::Full, 1.0, 1.0).map(|l| (l.width, l.outside, l.ink));
+        assert_eq!(of(Some(ActivityPhase::Queued)), of(None));
+        assert_ne!(of(Some(ActivityPhase::Done)), of(None));
+    }
 }

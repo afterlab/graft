@@ -77,7 +77,7 @@ impl Shell {
                         detail.push("On".into());
                     }
                     detail.extend(action_shortcut(action.as_ref()));
-                    let words = SHORTCUTS.iter().find(|s| s.is(action.as_ref()));
+                    let words = SHORTCUTS.iter().find(|s| s.runs(action.as_ref()));
                     to.push(Entry {
                         label,
                         detail,
