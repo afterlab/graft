@@ -163,6 +163,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The Ideogram 4.6 edit, outpaint and upscale templates could not be run: the size latent of "Fit Ideogram 4.6 reference" had no family, so every node
+  after it was refused.
+
 - Two places that asked for the same file downloaded it twice; now they share one download.
 - A model file that was cut short or has the wrong content is no longer listed as installed.
 - A button that looked disabled could still be pressed in some places.

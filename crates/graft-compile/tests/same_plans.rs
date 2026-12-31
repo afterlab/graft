@@ -269,7 +269,7 @@ fn every_workflow_compiles_as_it_did() {
         println!("{name}: {}", said.join("; "));
     }
     assert!(now.len() >= 300, "only {} workflows found", now.len());
-    assert!(failed.len() <= 3, "{} have no plan", failed.len());
+    assert!(failed.is_empty(), "{} have no plan", failed.len());
 
     let Some(file) = std::env::var_os("GRAFT_PLANS").map(PathBuf::from) else {
         return;
@@ -281,7 +281,8 @@ fn every_workflow_compiles_as_it_did() {
     let old: BTreeMap<String, Vec<String>> =
         serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let mut wrong = Vec::new();
-    for (name, was) in &old {
+    // A workflow that had no plan then has nothing to compare with.
+    for (name, was) in old.iter().filter(|(_, l)| !l.iter().any(|l| l.starts_with("error"))) {
         let is = now.get(name).cloned().unwrap_or_default();
         if let Some(k) = (0..was.len().max(is.len())).find(|k| was.get(*k) != is.get(*k)) {
             wrong.push(format!(

@@ -2,6 +2,7 @@
 //! compute the output types. Shared by session port types (drawing, snapping), validation and the
 //! compiler, so all three agree.
 
+use crate::spec::TypeParamKind;
 use crate::{
     ArchId, Bindings, Coercion, Mismatch, NodeSpec, PortName, PortSpec, Type, TypeExpr, VarName,
     assignable, substitute,
@@ -72,6 +73,16 @@ pub fn type_node(
             None => {
                 env.archs.insert(var.clone(), arch.clone());
             }
+        }
+    }
+
+    // A variable that only outputs name, with a bound and no bind rule (`g.arch(bound=...)`), is its bound: nothing else
+    // could ever bind it.
+    for tp in spec.type_params.iter().filter(|tp| tp.bind.is_none()) {
+        if let TypeParamKind::Arch { bound: Some(b) } = &tp.kind
+            && !spec.inputs.iter().any(|i| i.ty.names(&tp.name))
+        {
+            env.archs.entry(tp.name.clone()).or_insert_with(|| b.clone());
         }
     }
 
