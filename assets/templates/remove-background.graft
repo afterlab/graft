@@ -1,0 +1,93 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "754a6613-d740-5a61-9e7c-65269a75ed8f",
+  "meta": {
+    "title": "Remove the background (BiRefNet)",
+    "description": "BiRefNet cuts the subject out and saves it as a PNG with a transparent background. Pick your own picture.",
+    "tags": [
+      "birefnet",
+      "background removal",
+      "cut out",
+      "transparent",
+      "starter"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.detect": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.1/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/boot.jpg"
+          }
+        }
+      }
+    },
+    "n_matte": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "refine_foreground": {
+          "value": true
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.2/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_matte:image"
+        },
+        "alpha": {
+          "from": "n_matte:mask"
+        },
+        "filename_prefix": {
+          "value": "cut-out"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_matte": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            750,
+            0
+          ]
+        }
+      }
+    }
+  }
+}
