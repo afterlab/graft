@@ -1,14 +1,13 @@
 //! Preferences > Appearance: the interface scale and the high-contrast colours. Both apply at once
 //! and are kept in `<data dir>/ui/appearance.json` (read at start-up, before the first window).
 
-use gpui_kit::component::setting::SettingGroup;
 use gpui_kit::*;
 use graft_tokens as tk;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 use super::PrefsWindow;
-use super::rows::{choice, section};
+use super::rows::{Section, choice, section};
 use crate::theme;
 
 /// The scales offered, as fractions of the design size.
@@ -108,17 +107,11 @@ impl PrefsWindow {
         a.set_live();
         theme::apply(cx);
         cx.refresh_windows();
-        if let Err(e) = save(&dir, &a) {
-            self.say(
-                row,
-                format!("Applied, but could not be saved: {e}"),
-                tk::ColorRole::Warn,
-                cx,
-            );
-        }
+        let kept = save(&dir, &a).map_err(|e| e.to_string());
+        self.done(row, kept, cx);
     }
 
-    pub(super) fn appearance_page(&self, cx: &Context<Self>) -> Vec<SettingGroup> {
+    pub(super) fn appearance_page(&self, cx: &Context<Self>) -> Vec<Section> {
         let (scale, contrast) = (theme::ui_scale(), tk::high_contrast());
         let same = |s: f32| (scale - s).abs() < 0.005;
         let scales = SCALES.into_iter().map(|(s, name)| choice(name, same(s)));
@@ -133,7 +126,7 @@ impl PrefsWindow {
             .dropdown(scales.collect(), |this, i, cx| {
                 this.change_appearance("scale", cx, |a| a.scale = SCALES[i].0)
             })
-            .reset(!same(1.0), |this, cx| {
+            .reset(!same(1.0), |this, _, cx| {
                 this.change_appearance("scale", cx, |a| a.scale = 1.0)
             });
         let colours = self
@@ -147,17 +140,17 @@ impl PrefsWindow {
             .switch(contrast, |this, on, cx| {
                 this.change_appearance("contrast", cx, |a| a.high_contrast = on)
             })
-            .reset(contrast, |this, cx| {
+            .reset(contrast, |this, _, cx| {
                 this.change_appearance("contrast", cx, |a| a.high_contrast = false)
             });
         let readers = self
             .row(
                 "screen-readers",
                 "Screen readers",
-                "Menus, dialogs, settings, sidebars and buttons are exposed to them (AT-SPI on Linux, UI Automation on Windows). The node canvas is drawn, not described: use the keyboard to move between nodes.",
+                "They read menus, dialogs, settings, panels and buttons. The canvas is a drawing: use the keyboard to go from node to node.",
                 cx,
             )
-            .words("accessibility orca nvda narrator");
+            .words("accessibility orca nvda narrator at-spi blind");
         vec![
             section("Interface", [size, colours]),
             section("Accessibility", [readers]),

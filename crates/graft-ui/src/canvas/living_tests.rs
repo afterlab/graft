@@ -261,7 +261,7 @@ fn the_switch_stills_the_wires_only(cx: &mut TestAppContext) {
     run(&mut stage, "b");
     stage.act(|v, _, cx| {
         let settings = super::settings::CanvasSettings { living_wires: false, ..v.canvas_settings() };
-        v.set_canvas_settings(settings, cx);
+        v.set_canvas_settings(settings, cx).unwrap();
     });
     done(&mut stage, "a");
     assert!(flowing(&stage).is_empty() && pulses(&stage, SOON).is_empty());

@@ -7,6 +7,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **One list for every download:** the Models panel, the list of a node, "Needed by this workflow", the Assistant's models and agents all
+  start and show the same downloads. A button turns into its progress, with Pause, Resume, Retry and Cancel, and time left. Downloads go on after
+  a restart from where they were ([Models](docs/models.md#downloads)).
+- **Download all** gets everything the open workflow needs in one go, and the button says how much that is.
+- A repository with several files lists them, also when a workflow names it.
+- MCP: `list_downloads` shows every download; `prepare_workflow` with its id pauses, resumes or cancels it.
+- The Models panel and the model pickers work with the keyboard: arrow keys, Home, End, Enter, Space and Tab.
 - **Living wires:** while a workflow runs, dashes run along the wires that feed the running node, in each wire's own colour, and the outputs
   they come from light up. A node that finishes sends one pulse along its wires to the nodes that read its result; a cached node sends none.
   It works through reroutes, Set and Get, bypassed and collapsed nodes and subgraphs. Preferences > Canvas > Living wires turns it off, and
@@ -46,8 +53,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   cache; when that is not enough the queue pauses, says so in the Run widget, the status bar, the Queue, `graft run` and MCP, and goes on by
   itself once there is room, instead of failing run after run.
 - `graft storage status` shows what previews and the disk cache take and their limits; `graft storage clear previews` or `cache` empties them.
-  The limits are `[storage] temp_gb`, `[storage] keep_free_gb` and `[cache] disk_gb` in the config file
-  ([Troubleshooting](docs/troubleshooting.md#common-problems)).
+  The limits are in Preferences > Storage ([Troubleshooting](docs/troubleshooting.md#common-problems)).
 - Templates "Describe a picture", "Cut out a picture", "Depth map" and "Camera move over a still picture".
 - Graft now offers the pose model of Wan 2.2 Animate (ViTPose-H whole-body), Florence-2 large and the WD EVA02 tagger, 249 files in all.
 - **Model cards:** Graft's packs describe their downloads as 84 models with a maker, a line on what each is good for, its versions, what else it
@@ -58,9 +64,38 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - A line of the Log opens whole with a click, with Copy Line and, for a failed run, Show the Run.
 - Text buttons can be reached with Tab and pressed with Enter or Space.
 - `tools/frame_times.py` starts Graft and prints the window's frame times every second, to look into stutter.
+- **Nodes by keyboard:** Enter goes into the selected node, Tab and Shift+Tab stay in it and reach its texts, numbers, switches, lists and models,
+  and Esc comes back to the canvas. Alt+Left and Alt+Right follow the wires to the next node.
+- **Download on the node:** a model that is not installed is named in the warning colour, its node has a mark in the header, and the field has a
+  Download button when Graft knows the file.
 
 ### Changed
 
+- Graft asks before a download only when there is something to know: a licence with limits or one it does not know, a model that needs your own
+  access, or a disk that is too full. Cancel asks before it deletes what has arrived.
+- **In the Assistant's model list only the Download button starts a download**, not a click or Enter on the row.
+- Escape in the Models panel clears the search first.
+- **Preferences has one rule: a Save button means you are in a dialog, everywhere else it is already saved.** Switches, choices and shortcuts
+  are saved when you change them, and the row says so. Folders, addresses, keys and variables have a dialog with Save and Cancel; the form
+  under the list of variables is gone. Closing a dialog with something typed in it asks first.
+- **Preferences is sorted anew:** clear groups in plain words on every page, a search over all settings that says how many each page has,
+  Reset on a changed setting, and Reset Page… for all of them. It works in a small window, at 200 % and with the keyboard alone.
+- **Preferences > Storage:** what previews and kept results take, their limits, Clear…, and how much free space Graft leaves. A queue that
+  waits for disk space has a button to it.
+- **One kind of dialog:** unsaved work, plugins, Python setup, approvals, About, help and the editors of fields look and work alike: Escape and
+  Enter, Tab stays inside, the keyboard goes back to where it was, and what goes for good is never the answer Enter gives.
+- The Queue shows a workflow of a thousand nodes as fast as a small one, and the window is drawn again only when something it shows changed.
+- The Assistant's lines and its list of models no longer cut the names of model files.
+- **One list everywhere:** choices on nodes and in Preferences, prompt completions, the node search, the model and LoRA pickers and long menus share the
+  same behaviour: they stay inside the window, open up or down where there is room, scroll with the wheel and a visible bar, take the arrow
+  keys, Page Up, Page Down, Home and End, and filter as you type.
+- **Undo while typing** goes back by stretches instead of everything since you entered the field.
+- **Whole numbers and seeds are typed like slider numbers:** Enter keeps, Esc drops, and a value past a limit is held there with a message.
+- Ctrl+click on an input's name no longer resets its value: it selects the node like everywhere else. The button at the end of the row and the
+  right-click menu reset.
+- The description of a node opens from its info icon. Only a node with a problem or something to report opens its card by itself; the card
+  never lies over its own node, lets clicks through and closes on any key, press, pan or zoom.
+- The length of a prompt in tokens stands beside the input's name, and a prompt that is longer than its field ends in a fade and three dots.
 - **Run stays Run:** while runs go, Run in the Run widget reads Add, in the same place, and queues that many more. Stop is no longer under it
   but in a second part that opens above the row and says what goes on: which run, the time left, the node and its step, and how many failed.
 - **Stop and Cancel say what they stop:** Stop in the Run widget and Ctrl+. are for the workflow on screen and ask first when more runs are to
@@ -101,6 +136,18 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Two places that asked for the same file downloaded it twice; now they share one download.
+- A model file that was cut short or has the wrong content is no longer listed as installed.
+- A button that looked disabled could still be pressed in some places.
+- Starting a download moved the list away under the pointer. A row stayed on "started" after its download had failed.
+- Add Loader in the Models panel says whether the loader was added, and why not.
+- **Long lists scroll:** a list longer than the window ran past its edge and could not be scrolled.
+- A click into a prompt puts the cursor where you clicked, and the text no longer jumps.
+- The wheel over a prompt you edit scrolls the prompt instead of zooming the canvas.
+- A prompt that grows no longer covers the node below it.
+- Esc leaves a text field on a node.
+- Duplicating hundreds of nodes takes a third of the time.
+- Pictures dropped on the canvas are read and copied in the background, and go to the workflow they were dropped on.
 - **A long batch no longer fills the disk with previews:** temporary files take at most 5 GB per session. The oldest runs' previews go first;
   what an open workflow shows, a viewer has open or a run still reads stays. The Queue, Outputs and MCP say "preview no longer kept" for one
   that went, and a cached result whose file went is computed again.
@@ -120,6 +167,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Files that nodes only pass on to each other are deleted when their run ends, not when Graft closes.
 - The disk cache makes room before it writes a result, and leaves no half-written files behind on a full disk or after a crash.
 - The log of a long session stays under 10 MB, and a full disk no longer leaves an empty Queue history file behind.
+- **Artwork of the model library:** a picture for each of the 84 model cards, one film called The Storm Thieves, bundled with the app
+  (`examples/library`, 15 MB): 16 shots made with the model of their card, with two more pictures each, three loops, four sounds and the
+  workflow that made the shot; the other cards have drawings by FLUX.2 klein. All of it is AI-generated; model, prompt, seed and licence of
+  every file are in `index.json`.
+- **ObsSplat upscale video** saved a white clip: Save video and Preview video now take clips whose frames are kept as bytes.
 
 ## [0.1.4] - 2026-12-26
 

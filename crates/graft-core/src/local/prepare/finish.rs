@@ -40,6 +40,7 @@ impl LocalEngine {
         let all_here = kept.all_here();
         let (mut ready, mut problems, mut jobs) = (false, Vec::new(), Vec::new());
         match &source {
+            None if p.is_download() => {}
             None => problems.push(format!("Open {} to run it.", p.title)),
             Some(_) if !all_here => {}
             Some(source) => match self.draft(source, &Default::default()).await {

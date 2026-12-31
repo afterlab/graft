@@ -312,22 +312,35 @@ fn a_subgraph_call_takes_typed_numbers(cx: &mut TestAppContext) {
         keys(&mut stage, "enter");
         assert_eq!(value(&stage, port), Some(want), "{port} {text}");
     }
-    // A whole-number input has steppers instead of a track, and takes whole numbers only.
+    // A whole-number input has steppers instead of a track, and takes whole numbers only. It says why it holds another
+    // number than the one that was typed.
     let s = stage.row("n_node", Side::Input, "count");
-    for (text, want) in [("6", 6), ("6.5", 6), ("5,0", 5), ("99", 8)] {
-        stage.act(|v, window, cx| v.widgets.focus((s.node, s.index), window, cx));
-        keys(&mut stage, "ctrl-a");
-        typed(&mut stage, text);
-        stage.click(point(px(3.0), px(500.0)));
-        assert_eq!(constant(&stage.doc(), "n_node", "count"), Some(json!(want)), "{text}");
+    let open = |stage: &mut Stage| stage.act(|v, window, cx| v.edit_number(Spot::slider((s.node, s.index)), window, cx));
+    for (text, want, says) in [("6", 6, None), ("6.5", 6, Some("whole")), ("5,0", 5, None), ("99", 8, Some("Maximum 8")), ("0", 1, Some("Minimum 1"))] {
+        for close in ["enter", "a click elsewhere"] {
+            stage.act(|v, _, _| v.notice = None);
+            open(&mut stage);
+            typed(&mut stage, text);
+            if close == "enter" { keys(&mut stage, close) } else { stage.click(point(px(3.0), px(500.0))) }
+            assert_eq!(constant(&stage.doc(), "n_node", "count"), Some(json!(want)), "{text}");
+            assert_eq!(open_spot(&stage), None, "{text}: {close} closes the field");
+            let told = notice(&stage);
+            assert_eq!(told.as_ref().is_some_and(|n| says.is_some_and(|s| n.contains(s))), says.is_some(), "{text}: {told:?}");
+        }
     }
-    stage.act(|v, window, cx| v.widgets.focus((s.node, s.index), window, cx));
     let steps = history(&stage);
-    keys(&mut stage, "down down up");
-    assert_eq!(constant(&stage.doc(), "n_node", "count"), Some(json!(7)), "the arrows work in number fields too");
-    keys(&mut stage, "shift-down");
-    assert_eq!(constant(&stage.doc(), "n_node", "count"), Some(json!(1)), "ten steps, held at the minimum");
-    assert_eq!(history(&stage), steps + 1, "one step for the visit");
+    open(&mut stage);
+    typed(&mut stage, "4");
+    keys(&mut stage, "escape");
+    assert_eq!(history(&stage), steps, "Escape drops what was typed");
+    open(&mut stage);
+    keys(&mut stage, "up up up up down");
+    keys(&mut stage, "enter");
+    assert_eq!(constant(&stage.doc(), "n_node", "count"), Some(json!(4)), "the arrows work in number fields too");
+    open(&mut stage);
+    keys(&mut stage, "shift-up enter");
+    assert_eq!(constant(&stage.doc(), "n_node", "count"), Some(json!(8)), "ten steps, held at the maximum");
+    assert_eq!(history(&stage), steps + 2, "one step for each visit");
     assert_eq!(stage.doc().subgraphs[&SubgraphId::new("sg_one")].inputs.len(), 3);
 }
 

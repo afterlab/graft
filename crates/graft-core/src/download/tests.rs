@@ -184,3 +184,95 @@ fn cancel_removes_the_part_and_a_new_download_starts_from_the_beginning() {
     assert_eq!(starts.last(), Some(&0), "from the beginning: {starts:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Answers each request with the next of `answers`: the head without its first line's version, and the body.
+fn scripted(answers: Vec<(String, Vec<u8>)>) -> (Arc<Mutex<Vec<String>>>, String) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let url = format!("http://{}", listener.local_addr().expect("address"));
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = asked.clone();
+    std::thread::spawn(move || {
+        for (stream, (head, body)) in listener.incoming().flatten().zip(answers) {
+            let mut stream = stream;
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut text = String::new();
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                    break;
+                }
+                text.push_str(&line.to_ascii_lowercase());
+            }
+            seen.lock().unwrap().push(text);
+            let _ = write!(stream, "HTTP/1.1 {head}\r\nConnection: close\r\n\r\n");
+            let _ = stream.write_all(&body);
+        }
+    });
+    (asked, url)
+}
+
+fn plain_link(name: &str, url: &str) -> ResolvedModel {
+    let mut m = model(b"", &format!("{url}/{name}"));
+    m.files[0] = ResolvedFile {
+        name: name.into(),
+        size: 0,
+        sha256: None,
+        ..m.files[0].clone()
+    };
+    m
+}
+
+fn get(m: &ResolvedModel, dir: &Path) -> Result<Vec<InstalledFile>, DownloadError> {
+    let never = AtomicBool::new(false);
+    let (auth, net) = (Auth::default(), NetworkSettings::default());
+    install(m, dir, &auth, &net, &never, &|_| {})
+}
+
+/// A link without a hash whose file became another one between two starts: the two are never joined.
+#[test]
+fn a_plain_link_whose_file_changed_starts_again() {
+    let dir = temp("changed");
+    let (old, new) = (vec![b'a'; 1000], vec![b'b'; 900]);
+    let head = |status: &str, tag: &str, len: usize| {
+        format!("{status}\r\nETag: \"{tag}\"\r\nContent-Length: {len}")
+    };
+    let (asked, url) = scripted(vec![
+        // Cut after 400 bytes, then the new file, although only the rest was asked for.
+        (head("200 OK", "one", 1000), old[..400].to_vec()),
+        (head("200 OK", "two", 900), new.clone()),
+    ]);
+    let done = get(&plain_link("words.bin", &url), &dir).expect("downloaded");
+    assert_eq!(std::fs::read(&done[0].path).unwrap(), new);
+    let asked = asked.lock().unwrap().clone();
+    assert!(
+        asked[1].contains("range: bytes=400-") && asked[1].contains("if-range: \"one\""),
+        "{asked:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_web_page_and_a_cut_weights_file_are_not_installed() {
+    let dir = temp("not-a-model");
+    let page = b"<html>Sign in</html>".to_vec();
+    let json = br#"{"w":{"dtype":"U8","shape":[100],"data_offsets":[0,100]}}"#;
+    let mut cut = (json.len() as u64).to_le_bytes().to_vec();
+    cut.extend_from_slice(json);
+    cut.extend([0; 40]);
+    let len = page.len();
+    let (_, url) = scripted(vec![
+        (
+            format!("200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {len}"),
+            page,
+        ),
+        // No length: where it ends is all there is to go on.
+        ("200 OK".into(), cut),
+    ]);
+    let name = "net.safetensors";
+    for word in ["web page", "only a piece"] {
+        let said = get(&plain_link(name, &url), &dir).expect_err("no model");
+        assert!(said.message.contains(word), "{said}");
+        assert!(!dir.join("llm/test").join(name).exists());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

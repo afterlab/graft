@@ -2,21 +2,18 @@
 //! recipes, MCP recipe tools and `graft run`, exposing the selected node's ports, and publishing
 //! the graph as a recipe. This dialog is the only place the interface is edited.
 
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
 
-use crate::actions::ctx;
 use crate::canvas::CanvasView;
-use crate::chrome::icon_button;
-use crate::icons::Icon;
+use crate::dialog::{Dialog, While, Width};
 use crate::shell::Shell;
 use crate::theme::{self, StyledExt};
 use crate::widgets::text_button;
 
 pub struct InterfaceDialog {
     canvas: Entity<CanvasView>,
-    focus: FocusHandle,
+    held: While,
     _observe: Subscription,
 }
 
@@ -25,23 +22,23 @@ impl InterfaceDialog {
         let observe = cx.observe(&canvas, |_, _, cx| cx.notify());
         Self {
             canvas,
-            focus: cx.focus_handle(),
+            held: While::default(),
             _observe: observe,
         }
-    }
-
-    pub fn focus_handle(&self) -> FocusHandle {
-        self.focus.clone()
     }
 }
 
 fn section(title: &'static str) -> Div {
     div()
-        .type_role(tk::TypeRole::UiSmallStrong)
-        .text_color(theme::color(tk::ColorRole::Muted))
-        .pt(theme::px_space(tk::Space::M))
-        .pb(theme::px_space(tk::Space::Xs))
-        .child(title)
+        .flex()
+        .flex_col()
+        .gap(theme::px_space(tk::Space::Xs))
+        .child(
+            div()
+                .type_role(tk::TypeRole::RowTitle)
+                .text_color(theme::color(tk::ColorRole::Foreground))
+                .child(title),
+        )
 }
 
 fn row(name: String, detail: String) -> Div {
@@ -63,7 +60,8 @@ fn row(name: String, detail: String) -> Div {
 }
 
 impl Render for InterfaceDialog {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let held = self.held.open(true, window, cx);
         let v = self.canvas.read(cx).interface_view();
         let mut inputs = div().flex().flex_col();
         for (i, (id, name, detail)) in v.inputs.iter().enumerate() {
@@ -196,73 +194,37 @@ impl Render for InterfaceDialog {
                         .update(cx, |c, cx| c.publish_recipe(!published, cx));
                 })),
             );
-        let panel = div()
-            .id("interface-dialog")
-            .role(Role::Dialog)
-            .aria_label("Interface")
-            .key_context(ctx::SHELL)
-            .track_focus(&self.focus)
-            .w(theme::scaled(tk::dock::DIALOG_WIDTH))
-            .max_h_full()
-            .occlude()
-            .flex()
-            .flex_col()
-            .p(theme::px_space(tk::Space::L))
-            .rounded(theme::px_radius(tk::Radius::Large))
-            .bg(theme::color(tk::ColorRole::SurfaceRaised))
-            .border_1()
-            .border_color(theme::color(tk::ColorRole::Border))
-            .elevation(tk::Elevation::Dialog)
-            .text_color(theme::color(tk::ColorRole::Foreground))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .child(
-                        div()
-                            .flex_1()
-                            .type_role(tk::TypeRole::Title)
-                            .child(format!("Interface and recipe: {}", v.title)),
-                    )
-                    .child(
-                        icon_button("if-close", Icon::Close, false, true)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(InterfaceEvent::Closed))),
-                    ),
+        let inside = v.inside.as_ref().map(|title| {
+            div()
+                .type_role(tk::TypeRole::UiSmall)
+                .text_color(theme::color(tk::ColorRole::Muted))
+                .child(format!("This is the interface of the whole workflow. The inputs and outputs of {title} are on its Subgraph inputs and Subgraph outputs cards."))
+        });
+        let empty = (v.inputs.is_empty() && v.outputs.is_empty()).then(|| {
+            div()
+                .type_role(tk::TypeRole::UiSmall)
+                .text_color(theme::color(tk::ColorRole::Muted))
+                .child("A recipe needs at least one exposed output.")
+        });
+        held.map(|held| {
+            Dialog::new(
+                "interface-dialog",
+                format!("Interface and recipe: {}", v.title),
+                &held,
             )
-            .children(v.inside.as_ref().map(|title| {
-                div()
-                    .type_role(tk::TypeRole::UiSmall)
-                    .text_color(theme::color(tk::ColorRole::Muted))
-                    .child(format!("This is the interface of the whole workflow. The inputs and outputs of {title} are on its Subgraph inputs and Subgraph outputs cards."))
-            }))
-            .child(section("Inputs"))
-            .child(inputs)
-            .child(section("Outputs"))
-            .child(outputs)
-            .child(section("Selected node"))
-            .child(selected)
-            .child(section("Recipe"))
-            .child(recipe)
-            .when(v.inputs.is_empty() && v.outputs.is_empty(), |d| {
-                d.child(
-                    div()
-                        .pt(theme::px_space(tk::Space::S))
-                        .type_role(tk::TypeRole::UiSmall)
-                        .text_color(theme::color(tk::ColorRole::Faint))
-                        .child("A recipe needs at least one exposed output."),
-                )
-            });
-        div()
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme::hsla(
-                tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY),
-            ))
-            .occlude()
-            .child(panel)
+            .width(Width::Medium)
+            .children(inside)
+            .child(section("Inputs").child(inputs))
+            .child(section("Outputs").child(outputs))
+            .child(section("Selected node").child(selected))
+            .child(section("Recipe").child(recipe))
+            .children(empty)
+            .cancel(
+                "Close",
+                cx.listener(|_, _: &(), _, cx| cx.emit(InterfaceEvent::Closed)),
+            )
+        })
+        .map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
     }
 }
 
@@ -285,8 +247,6 @@ impl Shell {
             |this, _, _: &InterfaceEvent, window, cx| this.close_interface(window, cx),
         )
         .detach();
-        let focus = dialog.read(cx).focus_handle();
-        window.focus(&focus, cx);
         self.interface = Some(dialog);
         cx.notify();
     }

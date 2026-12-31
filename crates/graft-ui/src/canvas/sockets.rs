@@ -3,11 +3,9 @@
 //! call it. Each command is one transaction. Removing a socket that is in use asks first and names the cards
 //! that lose a wire. `graft_graph::sockets` decides what a change means for every card that runs the subgraph.
 
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_graph::sockets::{self, SocketEdit};
 use graft_graph::{EditOp, GraphDoc, Input, InterfacePort, Parts, Scope, SubgraphOutput, Transaction};
-use graft_tokens::{ColorRole, Space, TypeRole};
 use graft_types::{InPortRef, NodeId, OutPortRef, PortName, SubgraphId, TypeExpr};
 
 use super::commit::in_ref;
@@ -17,8 +15,7 @@ use super::labels::plural;
 use super::model::{RowEdit, Side, Socket};
 use super::project::{ADD_SOCKET, INPUTS_ID, OUTPUTS_ID, is_fixed};
 use super::view::CanvasView;
-use crate::theme::{self, StyledExt, px_space};
-use crate::widgets::{modal, text_button};
+use crate::dialog::{Dialog, Held};
 
 /// The types a socket can be given before anything is wired to it, as they are written in a document.
 pub(super) const TYPES: [&str; 14] = ["String", "Int", "Float", "Bool", "Seed", "Image", "Mask", "Video", "Audio", "Latent<A>", "Model<A>", "Conditioning<A>", "Clip<A>", "Vae<A>"];
@@ -68,7 +65,12 @@ pub(super) struct Question {
     title: String,
     pub losses: Vec<String>,
     socket: SubSocket,
-    focus: FocusHandle,
+    held: Held,
+}
+
+/// A dialog over the canvas: the keys of the canvas rest while it is open.
+pub(super) fn over_canvas(dialog: Dialog) -> AnyElement {
+    div().absolute().inset_0().key_context("CanvasMenu").child(dialog).into_any_element()
 }
 
 impl CanvasView {
@@ -321,9 +323,7 @@ impl CanvasView {
         let side = if socket.input { "input" } else { "output" };
         let title = format!("Remove the {side} {}?", socket_label(&doc, &socket.sg, socket.input, &socket.name));
         self.log(format_args!("question \"{title}\" {}", losses.join("; ")));
-        let focus = cx.focus_handle();
-        window.focus(&focus, cx);
-        self.question = Some(Question { title, losses, socket, focus });
+        self.question = Some(Question { title, losses, socket, held: Held::new(window, cx) });
         cx.notify();
     }
 
@@ -340,41 +340,20 @@ impl CanvasView {
 
     pub(super) fn question_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let q = self.question.as_ref()?;
-        let line = |text: &str, ink: ColorRole| div().type_role(TypeRole::Ui).text_color(theme::color(ink)).child(text.to_owned());
         // A subgraph used in many places: the first few by name, the rest by count.
         const NAMED: usize = 8;
         let more = q.losses.len().saturating_sub(NAMED);
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(px_space(Space::S))
-            .child(div().type_role(TypeRole::Title).child(q.title.clone()))
-            .children(q.losses.iter().take(NAMED).map(|l| line(l, ColorRole::Foreground)))
-            .when(more > 0, |d| d.child(line(&format!("and {}", plural(more, "more place")), ColorRole::Foreground)))
-            .child(line("Undo brings the socket and its wires back.", ColorRole::Muted))
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(px_space(Space::S))
-                    .pt(px_space(Space::S))
-                    .child(text_button("socket-keep", "Cancel", false, true).on_click(cx.listener(|this, _, window, cx| {
-                        this.answer(false, window, cx);
-                    })))
-                    .child(text_button("socket-remove", "Remove", true, true).border_1().border_color(theme::color(ColorRole::Accent)).on_click(cx.listener(|this, _, window, cx| {
-                        this.answer(true, window, cx);
-                    }))),
-            );
-        let dialog = modal("socket-question", 1.6, body).key_context("CanvasMenu").track_focus(&q.focus).on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
-            let remove = match e.keystroke.key.as_str() {
-                "enter" => true,
-                "escape" => false,
-                _ => return,
-            };
-            this.answer(remove, window, cx);
-            cx.stop_propagation();
-        }));
-        Some(dialog.into_any_element())
+        let more = (more > 0).then(|| format!("and {}", plural(more, "more place")));
+        let dialog = Dialog::new("socket-question", q.title.clone(), &q.held)
+            .children(q.losses.iter().take(NAMED).cloned().chain(more).map(|l| div().child(l)))
+            .text("Undo brings the socket and its wires back.")
+            .cancel("Cancel", cx.listener(|this, _: &(), window, cx| {
+                this.answer(false, window, cx);
+            }))
+            .main("Remove", true, cx.listener(|this, _: &(), window, cx| {
+                this.answer(true, window, cx);
+            }));
+        Some(over_canvas(dialog))
     }
 
     pub(super) fn move_socket(&mut self, socket: &SubSocket, by: i32, cx: &mut Context<Self>) {
@@ -453,7 +432,12 @@ impl CanvasView {
 
     /// Enter on the lit socket: the "+" row opens its menu, a socket its name.
     pub(super) fn open_lit_socket(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(s) = self.lit_socket() else { return cx.propagate() };
+        let Some(s) = self.lit_socket() else {
+            if !self.enter_node(false, window, cx) {
+                cx.propagate();
+            }
+            return;
+        };
         match self.row_edit(s) {
             RowEdit::Add(_) => self.open_add_menu(s, window, cx),
             _ => self.open_socket_rename(s, window, cx),

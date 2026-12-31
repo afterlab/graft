@@ -1,0 +1,83 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000515",
+  "meta": {
+    "title": "Rules of the road",
+    "description": "The old engineer reads out the rules. Qwen3-TTS invents the voice from a description: change who speaks, how they feel and what they say.",
+    "tags": [
+      "storm-thieves",
+      "qwen3-tts",
+      "speech",
+      "voice-design"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.media": "^0.1",
+      "graft.tts": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_speak": {
+      "type": "graft.tts@1.0/Qwen3TTSSpeak",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*voicedesign*",
+            "kind": "tts",
+            "arch": "qwen3_tts",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "Rule one. Don't brake. Rule two. Don't sing. And whatever you do... don't let the kid tap on the glass."
+        },
+        "language": {
+          "value": "english"
+        },
+        "instruct": {
+          "value": "An old man near seventy with a gravelly, tired voice, dry humour, low and close to the microphone, unhurried, a faint rasp, talking to a crew he trusts."
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 5
+          }
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        },
+        "filename_prefix": {
+          "value": "storm-thieves/qwen3-tts"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_speak": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            375,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

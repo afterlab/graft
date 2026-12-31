@@ -43,7 +43,7 @@ pub fn icon_button(
             .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Normal))))
             .active(|s| s.bg(theme::hsla(tk::surface(1, tk::State::Normal))))
     } else {
-        button
+        crate::widgets::disabled(button)
     }
 }
 

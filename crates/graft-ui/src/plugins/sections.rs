@@ -1,5 +1,5 @@
-//! The Plugins window's confirmation box (repository, version, commit and what the plugin can do), the
-//! "Remove unused versions" box and the installed list.
+//! The Plugins window's questions (what would be installed: repository, version, commit and what the plugin can do; which
+//! unused versions would go) and the installed list.
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -9,9 +9,10 @@ use graft_tokens as tk;
 use graft_types::fs_util::size_label;
 
 use super::window::{PluginsWindow, Review};
+use crate::dialog::{Dialog, Held, Width};
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
-use crate::widgets::{chip, key_value, section_title, text_button};
+use crate::widgets::{ButtonKind, button, chip, key_value, section_title};
 
 pub(super) fn short(c: &str) -> String {
     c.chars().take(12).collect()
@@ -210,7 +211,8 @@ impl PluginsWindow {
         }
     }
 
-    pub(super) fn confirm_section(&mut self, cx: &mut Context<Self>) -> Option<Div> {
+    /// What would be installed, before it is.
+    pub(super) fn install_dialog(&mut self, held: &Held, cx: &mut Context<Self>) -> Option<Dialog> {
         let p = self.pending.clone()?;
         let r = &p.resolved;
         let title = match (&p.replaces, p.pin) {
@@ -233,87 +235,70 @@ impl PluginsWindow {
         } else {
             verb.to_owned()
         };
-        let mut body = div()
+        let mut facts = div()
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::Xs))
-            .p(theme::px_space(tk::Space::M))
-            .rounded(theme::px_radius(tk::Radius::Medium))
-            .border_1()
-            .border_color(theme::color(tk::ColorRole::Accent))
-            .child(div().type_role(tk::TypeRole::Title).child(title))
             .child(key_value("Repository", r.repo.clone()));
         if let Some(sub) = &r.subdir {
-            body = body.child(key_value("Folder", sub.clone()));
+            facts = facts.child(key_value("Folder", sub.clone()));
         }
-        body = body
-            .child(key_value("Version", format!("{} (asked for {})", r.resolution.label(), r.resolution.requested)))
+        facts = facts
+            .child(key_value(
+                "Version",
+                format!(
+                    "{} (asked for {})",
+                    r.resolution.label(),
+                    r.resolution.requested
+                ),
+            ))
             .child(key_value("Commit", r.resolution.commit.clone()))
             // The URL only when it says more than the repository does (a mirror, ssh, a local path).
-            .children((!same_place(&r.repo, &r.url)).then(|| key_value("Fetch from", r.url.clone())))
+            .children(
+                (!same_place(&r.repo, &r.url)).then(|| key_value("Fetch from", r.url.clone())),
+            );
+        let dialog = Dialog::new("plugins-install", title, held)
+            .width(Width::Medium)
+            .child(facts)
             .child(small(if r.in_store { "Already in the plugin store: nothing to download." } else { "It is downloaded into the plugin store (nothing from it runs until a workflow uses it)." }, tk::ColorRole::Muted))
             .child(self.capability_block())
             .child(small("A plugin runs its own code with your permissions. Install only what you trust.", tk::ColorRole::Warn))
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(theme::px_space(tk::Space::Xs))
-                    .child(text_button("plugins-cancel", "Cancel", false, true).on_click(cx.listener(|this, _, _, cx| this.cancel_pending(cx))))
-                    .child(text_button("plugins-install", label, true, !self.busy && ready).border_1().border_color(theme::color(tk::ColorRole::Accent)).on_click(cx.listener(|this, _, _, cx| this.install(cx)))),
-            );
-        Some(body)
+            .cautious(true)
+            .cancel("Cancel", cx.listener(|this, _: &(), _, cx| this.cancel_pending(cx)))
+            .main(label, !self.busy && ready, cx.listener(|this, _: &(), _, cx| this.install(cx)));
+        Some(dialog)
     }
 
     /// The versions nothing uses and how much room they take, before anything is deleted.
-    pub(super) fn gc_section(&mut self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn unused_dialog(&mut self, held: &Held, cx: &mut Context<Self>) -> Option<Dialog> {
+        const NAMED: usize = 8;
         let plan = self.gc.clone()?;
         let n = plan.entries.len();
-        let mut body = div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::Xs))
-            .p(theme::px_space(tk::Space::M))
-            .rounded(theme::px_radius(tk::Radius::Medium))
-            .border_1()
-            .border_color(theme::color(tk::ColorRole::Accent))
-            .child(div().type_role(tk::TypeRole::Title).child(format!("Remove {n} unused version{}? It frees {}.", if n == 1 { "" } else { "s" }, size_label(plan.bytes))))
-            .child(small(format!("{} version{} in use by the active plugins or your open workflows stay. Removed versions can be downloaded again.", plan.kept, if plan.kept == 1 { "" } else { "s" }), tk::ColorRole::Muted));
-        for e in plan.entries.iter().take(8) {
-            body = body.child(key_value(
+        let named = plan.entries.iter().take(NAMED).map(|e| {
+            key_value(
                 short(&e.commit),
                 format!("{}  {}", e.source, size_label(e.bytes)),
-            ));
-        }
-        if n > 8 {
-            body = body.child(small(format!("and {} more", n - 8), tk::ColorRole::Faint));
-        }
+            )
+        });
+        let more =
+            (n > NAMED).then(|| small(format!("and {} more", n - NAMED), tk::ColorRole::Muted));
         Some(
-            body.child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(theme::px_space(tk::Space::Xs))
-                    .child(
-                        text_button("plugins-gc-cancel", "Cancel", false, true)
-                            .on_click(cx.listener(|this, _, _, cx| this.cancel_unused(cx))),
-                    )
-                    .child(
-                        text_button(
-                            "plugins-gc-confirm",
-                            format!("Remove {}", size_label(plan.bytes)),
-                            true,
-                            !self.busy,
-                        )
-                        .border_1()
-                        .border_color(theme::color(tk::ColorRole::Accent))
-                        .on_click(cx.listener(|this, _, _, cx| this.remove_unused(cx))),
-                    ),
-            ),
+            Dialog::new("plugins-gc", format!("Remove {n} unused version{}?", if n == 1 { "" } else { "s" }), held)
+                .width(Width::Medium)
+                .text(format!("This frees {}. {} version{} in use by the active plugins or your open workflows stay. Removed versions can be downloaded again.", size_label(plan.bytes), plan.kept, if plan.kept == 1 { "" } else { "s" }))
+                .children(named)
+                .children(more)
+                .danger()
+                .cancel("Cancel", cx.listener(|this, _: &(), _, cx| this.cancel_unused(cx)))
+                .main("Remove", !self.busy, cx.listener(|this, _: &(), _, cx| this.remove_unused(cx))),
         )
     }
 
     pub(super) fn installed_section(&mut self, cx: &mut Context<Self>) -> Div {
+        let idle = !self.busy;
+        let act = |id: (&'static str, usize), label: &'static str| {
+            button(id, label, ButtonKind::Secondary, idle)
+        };
         let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::Xs));
         for (i, p) in self.plugins.clone().into_iter().enumerate() {
             let src = p.source.clone();
@@ -383,26 +368,25 @@ impl PluginsWindow {
                         .items_center()
                         .gap(theme::px_space(tk::Space::Xxs))
                         .when(git, |d| {
-                            d.child(
-                                text_button(("plugins-update", i), "Update", false, !self.busy)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.update(name_u.clone(), cx)
-                                    })),
-                            )
+                            d.child(act(("plugins-update", i), "Update…").when(idle, |b| {
+                                b.on_click(cx.listener(move |this, _, _, cx| {
+                                    this.update(name_u.clone(), cx)
+                                }))
+                            }))
                             .child(
-                                text_button(("plugins-pin", i), "Pin…", false, !self.busy)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                act(("plugins-pin", i), "Pin…").when(idle, |b| {
+                                    b.on_click(cx.listener(move |this, _, _, cx| {
                                         this.pin(name_p.clone(), cx)
-                                    })),
+                                    }))
+                                }),
                             )
                         })
                         .when(removable, |d| {
-                            d.child(
-                                text_button(("plugins-remove", i), "Remove", false, !self.busy)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.remove(name_r.clone(), cx)
-                                    })),
-                            )
+                            d.child(act(("plugins-remove", i), "Remove…").when(idle, |b| {
+                                b.on_click(cx.listener(move |this, _, window, cx| {
+                                    this.ask_remove(name_r.clone(), window, cx)
+                                }))
+                            }))
                         }),
                 );
             let broken = p.issues.iter().any(|i| i.severity == Level::Error);
@@ -447,8 +431,15 @@ impl PluginsWindow {
                     .child(section_title(format!("Installed ({})", self.plugins.len()))),
             )
             .child(
-                text_button("plugins-gc", "Remove unused versions…", false, !self.busy)
-                    .on_click(cx.listener(|this, _, _, cx| this.unused_versions(cx))),
+                button(
+                    "plugins-gc",
+                    "Remove unused versions…",
+                    ButtonKind::Secondary,
+                    idle,
+                )
+                .when(idle, |b| {
+                    b.on_click(cx.listener(|this, _, _, cx| this.unused_versions(cx)))
+                }),
             );
         div()
             .flex()

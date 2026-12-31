@@ -221,7 +221,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "describe_node",
-            "The full spec of one node type: its ports (name, type, default, constraints), docs, add_node (a ready edit_graph op with the default inputs: set its id and values and send it) and needs (the inputs to add to it, each in the form edit_graph takes). Read it before you add a node.",
+            "The full spec of one node type: its ports (name, type, default, constraints), docs, add_node (a ready edit_graph op with the default inputs: set its id and values and send it) and needs (the inputs to add, as edit_graph takes them). Read it before adding a node.",
             object(
                 json!({"type": {"type": "string", "description": "Full type id ('graft.core@1.0/Sampler') or a unique short one ('Sampler')."}}),
                 &["type"],
@@ -266,7 +266,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "get_graph",
-            "The document's graph and revision. Layout (node positions) is omitted unless include_layout is true; then bypassed and muted frames are listed as frame_modes with the nodes they bypass or mute (a frame's mode overrides its nodes' own). Named wires (graft.std Set and Get) are listed as named_wires (scope, name, sets, gets): each Get's value is what feeds its Set's value, as if linked.",
+            "The document's graph and revision. Layout (node positions) is omitted unless include_layout is true; then bypassed and muted frames are listed as frame_modes with the nodes they bypass or mute (a frame's mode overrides its nodes' own). Named wires (graft.std Set and Get) are listed as named_wires (scope, name, sets, gets): a Get gives what feeds its Set, as if linked.",
             object(
                 json!({"doc": {"type": "string", "description": DOC}, "include_layout": {"type": "boolean", "default": false}}),
                 &[],
@@ -342,7 +342,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "get_outputs",
-            "What a job made. The first block is JSON: {job_id, max_side, outputs: [{node, port, index, kind, path, manifest, mime, bytes, width, height, text?, image_block?}]}. Then comes one image block per picture: a PNG preview no larger than max_side (image_block is its index among them), not the full picture. The full-size file is at path, the settings it was made with at manifest; video, audio and other files come by path only.",
+            "What a job made. The first block is JSON: {job_id, max_side, outputs: [{node, port, index, kind, path, manifest, mime, bytes, width, height, text?, image_block?}]}. Then comes one image block per picture: a PNG preview of at most max_side (image_block is its index). The full-size file is at path, its settings at manifest; video, audio and other files come by path only.",
             object(
                 json!({"job_id": {"type": "string"}, "thumbnails": {"type": "boolean", "default": true}, "max_side": {"type": "integer", "minimum": 16, "maximum": 2048, "default": 512}}),
                 &["job_id"],
@@ -378,7 +378,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "reload_plugins",
-            "Re-read the plugins after editing one: manifests whose code changed are rebuilt (in the plugin's own environment), open documents see the new node specs at once (describe_node, search_nodes, validate_graph), and the workers of changed plugins restart on the next run. Returns what changed and every manifest problem per plugin.",
+            "Re-read the plugins after editing one: manifests whose code changed are rebuilt (in the plugin's own environment), open documents see the new node specs at once (describe_node, search_nodes, validate_graph), and the workers of changed plugins restart on the next run. Returns the changes and manifest problems per plugin.",
             object(
                 json!({
                     "plugins": {"type": "array", "items": {"type": "string"}, "description": "Only rebuild these plugins' manifests (plugin names). Default: every plugin whose manifest is out of date."},
@@ -420,7 +420,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "install_plugin",
-            "Install a plugin from git at a version (latest, v1 / v1.2 = newest matching tag, a tag, a branch or a commit); it is resolved to an exact commit first. The user is always asked in the app (repository, version, commit); a headless engine refuses and the answer names the command the user can run. replace: switch an installed plugin of the same name to this version.",
+            "Install a plugin from git at a version (latest, v1 / v1.2 = newest matching tag, a tag, a branch or a commit); resolved to an exact commit first. The user is always asked in the app; headless it is refused, with the command the user can run. replace: switch an installed plugin of the same name to this version.",
             object(
                 json!({"source": {"type": "string"}, "version": {"type": "string"}, "replace": {"type": "boolean", "default": false}}),
                 &["source"],
@@ -447,19 +447,19 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "list_variables",
-            "The variables a Variable node can name (the user sets them in Preferences > Variables): name, whether it is a secret, whether it is set. Values are never given. A secret's output fits only the Key input of HTTP request and the key inputs of Upload to object storage, and is sent only to the sites the user allowed for it.",
+            "The variables a Variable node can name (set in Preferences > Variables): name, whether it is a secret and is set, never the value. A secret's output fits only the Key input of HTTP request and the key inputs of Upload to object storage, and is sent only to the sites the user allowed for it.",
             object(json!({}), &[]),
             true,
         ),
         tool(
             "list_declared_models",
-            "Models the installed plugins declare for download: plugin, model id, title, kind, arch, folder, size, what is left to download, source, licence, gated, and whether it is installed. A workflow input that is missing but declared can be downloaded with download_models; prepare_workflow gets all a workflow needs.",
+            "Models the installed plugins declare for download: plugin, model id, title, kind, arch, folder, size, what is left to download, source, licence, gated, and whether it is installed. download_models gets one; prepare_workflow gets all a workflow needs.",
             object(json!({}), &[]),
             true,
         ),
         tool(
             "download_models",
-            "Download a model a plugin declares (or, without model, every missing one of the plugin) into Graft's model folder: resumable, hash-checked, after a disk-space check. The user is always asked first (size, source and licence are shown in the app); headless without a remembered approval the call is denied with an explanation. Sends progress notifications; returns each model's outcome.",
+            "Download a model a plugin declares (or, without model, every missing one of the plugin) into Graft's model folder: resumable, hash-checked, after a disk-space check. The user is always asked first, in the app; headless without a remembered approval it is denied. Sends progress notifications; returns each model's outcome.",
             object(
                 json!({"plugin": {"type": "string"}, "model": {"type": "string", "description": "The declared model id (list_declared_models); default every missing model of the plugin."}}),
                 &["plugin"],
@@ -468,7 +468,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "prepare_workflow",
-            "Everything a workflow needs before it can run, in one go: the missing models of all inputs (subgraphs and unset inputs too), Graft's Python parts, missing packs. Alone it changes nothing and answers plan: each download with size, source, licence (and what it leaves out), why that file fits this PC and the others that would do; what no plugin has a source for (unknown); other problems; free disk space (blocked says why nothing can be downloaded now). With start the user is asked once for the whole list; then it downloads in the background, fills the inputs in and checks the workflow: the answer is preparation, with its id. Call again with id for its state.",
+            "What a workflow needs before it can run: the missing models of all inputs (subgraphs and unset inputs too), Graft's Python parts, missing packs. Alone it changes nothing and answers plan: each download with size, source, licence (and what it leaves out), why that file fits this PC and the others that would do; what no plugin has a source for (unknown); other problems; free disk space (blocked: why nothing can be downloaded now). With start the user is asked once for all of it; then it downloads in the background, fills the inputs in and checks the workflow: the answer is preparation, with its id. Call again with id for its state.",
             object(
                 json!({
                     "doc": {"type": "string", "description": DOC},
@@ -479,12 +479,18 @@ pub fn static_tools() -> Vec<Tool> {
                     "instead": {"type": "array", "items": {"type": "string"}, "description": "Model ids from a row's others, taken in place of its own."},
                     "then_run": {"type": "boolean", "default": false, "description": "Run the workflow once it is ready."},
                     "wait": {"type": "boolean", "default": false, "description": "Answer when it is over or paused, with progress notifications. Giving the call up does not stop the download."},
-                    "id": {"type": "string", "description": "A preparation that has begun (preparation.id)."},
+                    "id": {"type": "string", "description": "One that has begun: preparation.id or list_downloads."},
                     "action": {"type": "string", "enum": ["pause", "resume", "cancel"], "description": "With id. resume also retries files that failed."},
                 }),
                 &[],
             ),
             false,
+        ),
+        tool(
+            "list_downloads",
+            "Every model download: id, state, files, problems, how much is here, time left. Pause, resume or cancel: prepare_workflow (id, action).",
+            object(json!({}), &[]),
+            true,
         ),
     ]
 }

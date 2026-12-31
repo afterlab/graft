@@ -36,7 +36,7 @@ const KEEP_NODES: usize = 200;
 const KEEP_DETAIL: usize = 4000;
 const KEEP_OLD_DETAIL: usize = 1000;
 /// The history file is written this long after a change at most, so that quick runs share one writing.
-pub(crate) const WRITE_AFTER: Duration = Duration::from_secs(1);
+pub(crate) const WRITE_AFTER: Duration = Duration::from_secs(2);
 
 /// One node of a job, for the timeline: what it did and when, in milliseconds from the job's start.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -6,20 +6,19 @@ and someone else's workflow gets nothing by naming a key it does not know the si
 
 ## Setting them
 
-Preferences > Variables lists them like a `.env` file: NAME, the value of a plain one, Secret on or off, and for a secret
-its "Only send to" sites, with whether it is set. Edit and Remove are on each row; the form under the list adds a new
-one or changes the one you picked with Edit.
+Preferences > Variables lists them: the name, the value of a plain one, and for a secret the sites it may be sent to. **Add Variable…**
+and **Edit…** open a dialog with the name, the value, Secret and "Only send to"; it is stored when you press Save. **Remove…** asks first.
 
 <p align="center">
-  <img src="images/variables-page.jpg" alt="Preferences on the page Variables: API_URL and STYLE, two plain values, each with Edit and Remove, then the form to add or edit one and the .env import">
+  <img src="images/variables-page.jpg" alt="Preferences on the page Variables: API_URL and STYLE, two plain values, each with Edit and Remove, with Add Variable… above the list and the .env import below it">
 </p>
 
 - A saved secret's value is never shown again. Editing it shows "Saved. Type to replace it.": leave the value empty to
   keep it (and change only its sites), type a new one to replace it.
 - A secret needs at least one "Only send to" site before it can be saved.
-- **Paste .env** and **Import .env File…** read `NAME=value` lines. Plain names are saved as plain values. Names that
-  look like a key, token or password (`API_KEY`, `S3_SECRET_KEY`) become secrets for the sites typed in "Only send
-  to" in the form above; without a site they are left out and the page says which ones, so a key never lands in a
+- Under Import, **Paste…** and **Import File…** read `NAME=value` lines. Plain names are saved as plain values. Names that
+  look like a key, token or password (`API_KEY`, `S3_SECRET_KEY`) become secrets: a dialog lists what was found and
+  asks which sites the secrets may be sent to before anything is saved, so a key never lands in a
   variable that can be sent anywhere. Nothing is shown or logged of the values.
 
 From the command line:
@@ -105,7 +104,7 @@ Graft never reads the system's own environment variables for this: a workflow fr
 
 A Variable node whose name nothing is stored under stops the run with "API_KEY is not set. Add it in
 Preferences > Variables." A secret marked Secret but without a saved value reads the same. The error in the Queue has a
-button, "Add API_KEY in Preferences…", that opens Preferences > Variables with that name already in the form.
+button, "Add API_KEY in Preferences…", that opens the dialog to add it in Preferences > Variables with that name already typed.
 
 ## Known limits
 

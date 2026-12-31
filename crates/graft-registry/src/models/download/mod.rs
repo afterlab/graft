@@ -10,7 +10,7 @@
 mod disk;
 mod fetch;
 
-pub use disk::free_bytes;
+pub use disk::{free_bytes, same_drive};
 pub use fetch::{Sink, agent, fetch};
 // graft-ui still names it here; D2b moves those to graft_types.
 use graft_types::fs_util::{self, size_label};
@@ -182,8 +182,18 @@ pub fn destination(d: &DeclaredEntry, models_dir: &Path) -> PathBuf {
     rel_path(models_dir, &d.name)
 }
 
-/// What downloading `d` into `models_dir` involves now.
+/// What downloading `d` into `models_dir` involves now. A file in its place counts by its size; see [`plan_missing`].
 pub fn plan(d: &DeclaredEntry, models_dir: &Path) -> DownloadPlan {
+    plan_with(d, models_dir, &|_| true)
+}
+
+/// [`plan`] for a model the registry does not count as installed: a file in its place with the right size may be a wrong
+/// one, so it is not taken for done. [`download`] checks it before anything is fetched.
+pub fn plan_missing(d: &DeclaredEntry, models_dir: &Path) -> DownloadPlan {
+    plan_with(d, models_dir, &|_| false)
+}
+
+fn plan_with(d: &DeclaredEntry, models_dir: &Path, trust: &dyn Fn(&str) -> bool) -> DownloadPlan {
     let dest = destination(d, models_dir);
     let staging = staging_of(&dest, d.model.folder);
     let files: Vec<FilePlan> = d
@@ -194,7 +204,7 @@ pub fn plan(d: &DeclaredEntry, models_dir: &Path) -> DownloadPlan {
             let (final_path, staged, part) = paths(&dest, &staging, d.model.folder, &f.path);
             let complete =
                 |p: &Path| fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() == f.size);
-            let done = complete(&final_path) || complete(&staged);
+            let done = (trust(&f.path) && complete(&final_path)) || complete(&staged);
             let partial = if done {
                 0
             } else {
@@ -236,6 +246,18 @@ pub fn plan(d: &DeclaredEntry, models_dir: &Path) -> DownloadPlan {
     }
 }
 
+/// Bytes in the staging folder of `d`.
+pub fn left_over(d: &DeclaredEntry, models_dir: &Path) -> u64 {
+    let dest = destination(d, models_dir);
+    let staging = staging_of(&dest, d.model.folder);
+    let len = |p: &Path| fs::metadata(p).map_or(0, |m| m.len());
+    let one = |f: &graft_types::DeclaredFile| {
+        let (_, staged, part) = paths(&dest, &staging, d.model.folder, &f.path);
+        len(&staged) + len(&part)
+    };
+    d.model.files.iter().map(one).sum()
+}
+
 /// Throws away what an unfinished download of `d` left under `models_dir`.
 pub fn discard(d: &DeclaredEntry, models_dir: &Path) -> std::io::Result<()> {
     match fs_util::remove_dir_all(&staging_of(&destination(d, models_dir), d.model.folder)) {
@@ -256,8 +278,41 @@ fn paths(dest: &Path, staging: &Path, folder: bool, rel: &str) -> (PathBuf, Path
     }
 }
 
-/// Downloads every missing file of `d`, verifies it and moves the model into place. `token` is the
-/// user's Hugging Face token (sent to huggingface.co only). Returns the installed path.
+/// Files in the place of the model that are not the declared ones: they have the right size and another content. They
+/// stay until the right one is here. Called only for a model the caller wants downloaded, so one that is fine costs a read.
+fn wrong_files(
+    d: &DeclaredEntry,
+    plan: &DownloadPlan,
+    staging: &Path,
+    cancel: &AtomicBool,
+    reading: &dyn Fn(&str),
+) -> Result<Vec<String>, DownloadError> {
+    let mut wrong = Vec::new();
+    for f in &d.model.files {
+        let (final_path, _, _) = paths(&plan.dest, staging, plan.folder, &f.path);
+        if !fs::metadata(&final_path).is_ok_and(|m| m.is_file() && m.len() == f.size) {
+            continue;
+        }
+        reading(&f.path);
+        let digest = fetch::hash_of(&final_path, cancel)
+            .map_err(|e| DownloadError::new(ErrorKind::Io, format!("checking {}: {e}", f.path)))?;
+        let Some(digest) = digest else {
+            return Err(fetch::cancelled());
+        };
+        if digest != f.sha256.as_str() {
+            tracing::warn!(
+                "{} is not the declared file: it is downloaded again",
+                final_path.display()
+            );
+            wrong.push(f.path.clone());
+        }
+    }
+    Ok(wrong)
+}
+
+/// Downloads every missing file of `d`, verifies it and moves the model into place. A file that is there already is
+/// checked first and fetched again when it is another one. `token` is the user's Hugging Face token (sent to
+/// huggingface.co only). Returns the installed path.
 pub fn download(
     d: &DeclaredEntry,
     models_dir: &Path,
@@ -265,7 +320,8 @@ pub fn download(
     cancel: &AtomicBool,
     progress: &(dyn Fn(DownloadProgress) + Sync),
 ) -> Result<PathBuf, DownloadError> {
-    let plan = plan(d, models_dir);
+    let mut plan = plan(d, models_dir);
+    let found = plan.clone();
     let report = |state: DownloadState,
                   file: Option<String>,
                   index: usize,
@@ -273,15 +329,15 @@ pub fn download(
                   rate: u64,
                   message: Option<String>| {
         progress(DownloadProgress {
-            plugin: plan.plugin.clone(),
-            model: plan.model.clone(),
-            title: plan.title.clone(),
+            plugin: found.plugin.clone(),
+            model: found.model.clone(),
+            title: found.title.clone(),
             state,
             file,
             file_index: index,
-            files: plan.files.len(),
+            files: found.files.len(),
             done_bytes: done,
-            total_bytes: plan.total_bytes,
+            total_bytes: found.total_bytes,
             bytes_per_sec: rate,
             message,
         })
@@ -294,6 +350,35 @@ pub fn download(
         0,
         None,
     );
+    let reading = |file: &str| {
+        let done = plan.total_bytes - plan.download_bytes;
+        report(
+            DownloadState::Verifying,
+            Some(file.to_owned()),
+            0,
+            done,
+            0,
+            None,
+        );
+    };
+    match wrong_files(
+        d,
+        &plan,
+        &staging_of(&plan.dest, plan.folder),
+        cancel,
+        &reading,
+    ) {
+        Ok(wrong) if wrong.is_empty() => {}
+        Ok(wrong) => plan = plan_with(d, models_dir, &|f| !wrong.iter().any(|w| w == f)),
+        Err(e) => {
+            let state = match e.kind {
+                ErrorKind::Cancelled => DownloadState::Cancelled,
+                _ => DownloadState::Failed,
+            };
+            report(state, None, 0, 0, 0, Some(e.message.clone()));
+            return Err(e);
+        }
+    }
     if plan.installed {
         report(
             DownloadState::Done,

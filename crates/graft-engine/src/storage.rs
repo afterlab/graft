@@ -744,9 +744,13 @@ impl Inner {
         let now = short.filter(|_| waits).map(|(folder, free, needed)| QueuePause {
             reason: PauseReason::DiskSpace,
             message: format!(
-                "Paused: disk space. {} is free on the disk of {}, and Graft leaves {} free. Free some space, or lower [storage] keep_free_gb in the config file; the queue then goes on by itself.",
+                "Paused: disk space. {} is free on the disk {}, and Graft keeps {} free. Free some space, or lower that limit in Preferences > Storage; the queue then goes on by itself.",
                 size_label(free),
-                folder.display(),
+                // Where Graft keeps its own data says nothing to most people.
+                match own.iter().any(|(d, _)| *d == folder) {
+                    true => "with Graft's data".to_owned(),
+                    false => format!("of {}", folder.display()),
+                },
                 size_label(needed),
             ),
             folder,

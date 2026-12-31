@@ -20,6 +20,20 @@ fn panel_icon(kind: PanelKind) -> Icon {
     }
 }
 
+/// What the status bar says of the engine.
+#[derive(Default, PartialEq)]
+pub(super) struct StatusSeen {
+    engine: (bool, bool, bool),
+    run: Option<runs::RunSegment>,
+    live: usize,
+    paused: Option<String>,
+    cancelled: usize,
+    failed: bool,
+    summary: Option<crate::queue::Summary>,
+    models: Status,
+    memory: u64,
+}
+
 /// The status bar is monochrome: only the neutral inks and surfaces. What is open, running, nearly full or
 /// wrong is told by brightness, an icon and words, never by a colour. Groups are separated by space.
 impl Shell {
@@ -160,41 +174,47 @@ impl Shell {
             .child(chrome::status_text(said).text_color(theme::color(tk::ColorRole::Foreground)))
     }
 
-    /// The node running now (name, step), or of a batch how far all of it is; a click pans the canvas to the node.
-    /// With nothing running, the number of jobs waiting, else what the queue came to (`ended_segment`).
-    pub(super) fn run_segment(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// The engine said something: the window is drawn again when the bar says something else for it.
+    pub(super) fn redraw_if_said(&mut self, cx: &mut Context<Self>) {
+        let runs = self.bridge.read(cx).runs_changed();
+        // The time left creeps with the clock: only news of the runs brings a new one.
+        let run = match runs == self.status_seen.0 {
+            true => self.status_seen.1.run.clone(),
+            false => self.run_now(cx).map(|(segment, ..)| segment),
+        };
+        let now = self.status_seen(run, cx);
+        let before = std::mem::replace(&mut self.status_seen, (runs, now));
+        if before.1 != self.status_seen.1 {
+            cx.notify();
+        }
+    }
+
+    fn status_seen(&self, run: Option<runs::RunSegment>, cx: &App) -> StatusSeen {
         let bridge = self.bridge.read(cx);
         let board = bridge.board();
-        let Some(running) = board.running() else {
-            let live = board.live();
-            let short = |p: &&QueuePause| p.reason == PauseReason::DiskSpace;
-            // A pause somebody made is said with an empty queue too: the next run would wait.
-            if let Some(pause) = bridge.queue_pause().filter(|p| live > 0 || !short(p)) {
-                let why = SharedString::from(pause.message.clone());
-                let (glyph, why_short) = match short(&pause) {
-                    true => (Icon::Warning, ": disk space"),
-                    false => (Icon::Pause, ""),
-                };
-                let text = match live {
-                    0 => format!("Paused{why_short}"),
-                    n => format!("Paused{why_short} ({n} queued)"),
-                };
-                return Some(
-                    chrome::status_item("status-paused")
-                        .debug_selector(|| "status-paused".into())
-                        .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.show_panel(PanelKind::Queue, window, cx)
-                        }))
-                        .child(status_note(glyph, text, true))
-                        .into_any_element(),
-                );
-            }
-            if live > 0 {
-                return Some(chrome::status_text(format!("{live} queued")).into_any_element());
-            }
-            return self.ended_segment(cx);
-        };
+
+        let last = board.jobs().next();
+        StatusSeen {
+            engine: (
+                bridge.is_connected(),
+                bridge.events_seen() > 0,
+                bridge.missing_packs().is_some(),
+            ),
+            run,
+            live: board.live(),
+            paused: bridge.queue_pause().map(|p| p.message.clone()),
+            cancelled: bridge.cancelled(),
+            failed: last.is_some_and(|j| j.status == graft_engine::JobStatus::Failed),
+            summary: self.panels.queue().read(cx).summary().cloned(),
+            models: crate::models::status(bridge, cx),
+            memory: bridge.memory_changed(),
+        }
+    }
+
+    /// The node running now, or how far its batch is, with the job and the node.
+    fn run_now(&self, cx: &App) -> Option<(runs::RunSegment, graft_engine::JobId, String)> {
+        let board = self.bridge.read(cx).board();
+        let running = board.running()?;
         let title = self
             .panels
             .graph()
@@ -236,7 +256,44 @@ impl Shell {
                 queued: board.waiting(),
             },
         };
-        let (node, job) = (running.node.clone(), running.job.clone());
+        Some((segment, running.job.clone(), running.node.clone()))
+    }
+
+    /// The node running now (name, step), or of a batch how far all of it is; a click pans the canvas to the node.
+    /// With nothing running, the number of jobs waiting, else what the queue came to (`ended_segment`).
+    pub(super) fn run_segment(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let bridge = self.bridge.read(cx);
+        let board = bridge.board();
+        let Some((segment, job, node)) = self.run_now(cx) else {
+            let live = board.live();
+            let short = |p: &&QueuePause| p.reason == PauseReason::DiskSpace;
+            // A pause somebody made is said with an empty queue too: the next run would wait.
+            if let Some(pause) = bridge.queue_pause().filter(|p| live > 0 || !short(p)) {
+                let why = SharedString::from(pause.message.clone());
+                let (glyph, why_short) = match short(&pause) {
+                    true => (Icon::Warning, ": disk space"),
+                    false => (Icon::Pause, ""),
+                };
+                let text = match live {
+                    0 => format!("Paused{why_short}"),
+                    n => format!("Paused{why_short} ({n} queued)"),
+                };
+                return Some(
+                    chrome::status_item("status-paused")
+                        .debug_selector(|| "status-paused".into())
+                        .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.show_panel(PanelKind::Queue, window, cx)
+                        }))
+                        .child(status_note(glyph, text, true))
+                        .into_any_element(),
+                );
+            }
+            if live > 0 {
+                return Some(chrome::status_text(format!("{live} queued")).into_any_element());
+            }
+            return self.ended_segment(cx);
+        };
         let graph = self.panels.graph().clone();
         Some(
             runs::running_segment(segment, move |_, _, cx| {
@@ -380,10 +437,9 @@ impl Shell {
                 if let Some((plugin, model)) = download {
                     v.push(
                         link("run-blocked-download", "Download…")
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.bridge
-                                    .update(cx, |b, cx| b.download_model(&plugin, &model, cx))
-                            }))
+                            .on_click(move |_, window, cx| {
+                                crate::models::downloads::declared(&plugin, &model, window, cx)
+                            })
                             .into_any_element(),
                     );
                 }

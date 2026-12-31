@@ -64,6 +64,7 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "list_declared_models",
     "download_models",
     "prepare_workflow",
+    "list_downloads",
 ];
 
 #[derive(Default)]
@@ -127,6 +128,7 @@ pub async fn call_tool(
         "list_declared_models" => models::list_declared_models(c, args).await,
         "download_models" => models::download_models(c, args).await,
         "prepare_workflow" => prepare::prepare_workflow(c, args).await,
+        "list_downloads" => prepare::list_downloads(c, args).await,
         "plugin_versions" => plugins::plugin_versions(c, args).await,
         "plugin_capabilities" => plugins::plugin_capabilities(c, args).await,
         "plugin_gc" => plugins::plugin_gc(c, args).await,

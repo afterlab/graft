@@ -38,6 +38,22 @@ each of those widths); Window > Reset Layout brings the first layout back.
 - While a workflow runs, the running node glows and dashes run along the wires that feed it, from the outputs its data comes from. When a
   node finishes, a pulse travels along its wires to the nodes that read the result; a node served from the cache sends none. Preferences >
   Canvas > Living wires turns this off. With `GRAFT_REDUCED_MOTION=1` set, nothing moves: the wires in use only show dashes that stand still.
+- **Values on a node:** a click into a prompt puts the cursor where you clicked, and the wheel scrolls the text you edit (Ctrl+wheel still
+  zooms). While you write, the length in tokens stands beside the input's name. A long prompt makes its node taller and the nodes under it make
+  room on screen; dots at its end say that there is more text than the field shows. Numbers and seeds open with a click: Enter keeps what
+  you typed, Esc drops it, Up and Down step (ten steps with Shift), and a number past a limit is held there with a message.
+- **Reset** one value with the button that shows at the end of its row, or in its right-click menu. Ctrl+click only adds nodes to
+  the selection.
+- **Undo** (Ctrl+Z) goes back by stretches of typing: a pause of a second, a paste, a cut, a completion and the change between writing and
+  deleting each start a new step.
+- **By keyboard:** Enter goes into the selected node, Tab and Shift+Tab go round its fields, Enter or Space presses a switch or opens a
+  list, and Esc keeps the text and goes back to the canvas with the node selected. Alt+Left and Alt+Right go to the node wired into this one and
+  to the one it is wired into.
+- **Lists** (choices, models, nodes, menus, completions) stay inside the window, open up or down where there is room, and scroll with the wheel or
+  the bar at their side. The arrow keys, Page Up, Page Down, Home and End move in them, and long ones have a filter field.
+- The info icon in a node's header shows what the node does. A node with a problem, or with something to report from its last run, shows
+  that when you point at it. A model that is not installed is named in the warning colour, with a Download button when Graft knows the file.
+- Files dropped on the canvas are copied in the background, so a pile of large pictures does not hold up the window.
 - Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph.
 - Sound has its own views inside nodes: a waveform that plays while a run is still making it, the stems of a separation node with
   solo, mute and gain on each (Apply adds the mix as nodes), a lyrics editor and a music caption form, and an ABC score you edit as text
@@ -161,7 +177,8 @@ Keys, after a click in Outputs:
 ## Models
 
 One list with one search: what the open workflow still needs, what is downloading, what is loaded now, what is installed, and
-what you can download: the models Graft knows, or a model by its link. Click a model for its details. "Loaded now" also gives memory
+what you can download: the models Graft knows, or a model by its link. A download can be paused, goes on after a restart, and is the same one
+wherever you look at it. Click a model for its details. "Loaded now" also gives memory
 back: it unloads one model or all of them. [Models](models.md) says which models work.
 
 A node without its file says in its field what it needs. Its list offers the download when Graft knows where the file is:
@@ -194,8 +211,12 @@ Quitting or closing the window while runs wait or go asks first and says how man
 
 ## Preferences
 
-Edit > Preferences… (Ctrl+,) opens a window of its own with a search. Changes apply at once; a setting that needs Python started
-again says so and has the button for it.
+Edit > Preferences… (Ctrl+,) opens a window of its own. The field at the top searches every setting of every page.
+
+**If there is a Save button, you are in a dialog. Everywhere else it is already saved.** A switch, a choice and a shortcut are saved the
+moment you change them, and the row says "Saved". What you type (a folder, an address, a key, a variable) has a small dialog of its own
+with Save and Cancel. A changed setting has Reset, which puts the default back, and Reset Page… does that for a whole page. A setting
+that needs Python started again says so and has the button for it.
 
 <p align="center">
   <img src="images/preferences.jpg" alt="The Preferences window on the page General: the list of pages on the left, the folders for workflows and outputs on the right">
@@ -203,10 +224,11 @@ again says so and has the button for it.
 
 | Page | What is there |
 |---|---|
-| General | The folders for workflows, outputs, data and wildcards, what happens when a run finishes, update checks |
+| General | The folders for workflows, outputs and wildcards, what happens when the queue is done, Run on change, update checks |
 | Appearance | The size of text and controls, high contrast |
 | Canvas | Wires, the grid and living wires, the Run widget and the minimap, prompts and tabs |
 | Models | Model folders, the download folder, the Hugging Face token and the Civitai key |
+| Storage | How much room previews and kept results take, their limits, Clear, and the free space Graft leaves on the disk |
 | Performance | Attention, compiling, step previews |
 | Python and Media | Python setup and its environments, the logs, ffmpeg |
 | Plugins | What is installed, reloading |
@@ -215,5 +237,5 @@ again says so and has the button for it.
 | Network | Working offline, mirrors, the addresses Graft connects to |
 | Keyboard Shortcuts | Every shortcut, each can be changed |
 
-**Open config.toml** at the top opens the file with the settings that have no row, such as the
+**Open settings file** at the bottom of the list opens the file with the settings that have no row, such as the
 [memory limits](models.md#memory).

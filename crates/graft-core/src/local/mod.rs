@@ -11,6 +11,7 @@ mod bundle;
 mod check;
 mod docs;
 mod downloads;
+mod fetch;
 mod folders;
 mod gitgc;
 mod gitplug;
@@ -89,8 +90,8 @@ pub struct LocalEngine {
     pub(crate) credentials: CredentialStore,
     /// Content hashes of input files, cached by (size, mtime).
     pub(crate) file_hashes: graft_compile::InputDir,
-    /// Model downloads running now, by (plugin, model id): their cancel flags.
-    pub(crate) model_downloads: downloads::Active,
+    /// Model files on their way, whoever asked for them.
+    pub(crate) transfers: fetch::Transfers,
     /// Workflows being prepared (`prepare`).
     pub(crate) preparing: prepare::Preparing,
     /// Folder watchers (recipes); dropping the engine stops them.
@@ -212,7 +213,7 @@ impl LocalEngine {
             pending: Mutex::default(),
             docs: Mutex::default(),
             credentials: CredentialStore::default(),
-            model_downloads: Default::default(),
+            transfers: Default::default(),
             preparing: Default::default(),
             file_hashes: graft_compile::InputDir::new(std::path::PathBuf::new()),
             watchers: Mutex::default(),

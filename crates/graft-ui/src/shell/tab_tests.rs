@@ -242,7 +242,7 @@ fn a_template_previews_and_the_second_click_keeps_that_tab(cx: &mut TestAppConte
     t.canvas.update(t.cx, |c, cx| {
         let mut settings = c.canvas_settings();
         settings.preview_tabs = false;
-        c.set_canvas_settings(settings, cx);
+        c.set_canvas_settings(settings, cx).unwrap();
     });
     t.cx.dispatch_action(click("three", true));
     t.cx.run_until_parked();
@@ -438,6 +438,24 @@ fn back_forward_and_the_switcher(cx: &mut TestAppContext) {
     t.cx.run_until_parked();
     assert_eq!(t.row(), "[a] b c");
     assert!(t.canvas_has_the_keyboard());
+}
+
+/// More tabs than fit: the one the keys are at is always in view.
+#[gpui_kit::test]
+fn a_long_switcher_follows_the_keys(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-long");
+    let mut t = Tabs::new(&dir, cx);
+    let names: Vec<String> = (0..40).map(|i| format!("w{i}")).collect();
+    t.files(&dir, &names.iter().map(String::as_str).collect::<Vec<_>>());
+    t.cx.simulate_resize(size(px(1000.0), px(700.0)));
+    t.cx.simulate_modifiers_change(Modifiers {
+        control: true,
+        ..Modifiers::default()
+    });
+    t.keys("ctrl-shift-tab");
+    t.act(|_, _, cx| cx.notify());
+    let last = t.cx.debug_bounds("switcher-39").expect("the last row");
+    assert!(last.bottom() <= px(700.0), "{last:?}");
 }
 
 #[gpui_kit::test]

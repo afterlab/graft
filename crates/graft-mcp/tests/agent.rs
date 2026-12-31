@@ -374,6 +374,7 @@ async fn the_node_type_is_called_type_everywhere() {
         ("prepare_workflow", json!({})),
         ("prepare_workflow", json!({"start": true, "wait": true})),
         ("prepare_workflow", json!({"id": "no.such"})),
+        ("list_downloads", json!({})),
         ("prepare_workflow", json!({"skip": ["no.such"]})),
         ("set_active_document", json!({})),
     ];

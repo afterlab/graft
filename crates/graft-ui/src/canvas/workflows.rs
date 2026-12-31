@@ -174,6 +174,11 @@ impl CanvasView {
         (0..self.flows.parked.len()).find(|&i| if i == self.flows.active { self.editor.uid() == uid } else { self.flows.parked[i].as_ref().is_some_and(|p| p.editor.uid() == uid) })
     }
 
+    /// The editor of a workflow that is not on screen.
+    pub(super) fn parked_editor(&mut self, uid: u64) -> Option<&mut Editor> {
+        self.flows.parked.iter_mut().flatten().map(|p| &mut p.editor).find(|e| e.uid() == uid)
+    }
+
     /// A workflow's run log is gone (its tab closed): its preview images leave the GPU atlas.
     pub(super) fn forget_runs(&mut self, mut log: RunLog) {
         log.release_all();

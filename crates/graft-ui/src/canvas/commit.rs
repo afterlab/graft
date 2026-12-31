@@ -1,6 +1,6 @@
 //! The canvas's write path: every change is a transaction on the editor's session (one per gesture
 //! or command, labelled for the history list), the selection is session state, and widget values
-//! become `SetInput` edits (typing into a field coalesces into one history entry per visit; a slider
+//! become `SetInput` edits (typing into a field coalesces into one history entry until a pause; a slider
 //! drag moves only the view-model and commits once on release, so Escape leaves no entry). After
 //! each change the scope is projected again; widget entities follow their rows by node id and port
 //! name.
@@ -45,6 +45,17 @@ pub(super) fn show_save_folder(graph: &mut CanvasGraph, engine: Option<&graft_co
             }
         }
     }
+}
+
+/// The undo step that typing into a field goes to. A pause, a paste, a cut, a completion and the change between
+/// writing and deleting end it.
+#[derive(Clone, Copy)]
+pub struct Typing {
+    pub key: Key,
+    id: u64,
+    last: std::time::Instant,
+    deleting: bool,
+    whole: bool,
 }
 
 /// How many recently added nodes keep their place on top.
@@ -170,14 +181,15 @@ impl CanvasView {
         let graph = self.shared.graph.borrow();
         let scope = self.editor.scope();
         let mut v = SelView::default();
+        let mut wires: Option<HashMap<InPortRef, u32>> = None;
         for item in &self.editor.selection().items {
             match item {
                 Item::Node(s, id) if s == scope => v.nodes.extend(graph.find(id.as_str())),
                 Item::Reroute(s, id) if s == scope => v.reroutes.extend(graph.find_reroute(id.as_str())),
                 Item::Frame(s, id) if s == scope => v.frames.extend(graph.find_frame(id.as_str())),
                 Item::Link(s, to) if s == scope => {
-                    let w = graph.wires.iter().position(|w| in_ref(&graph, w.to.0, w.to.1) == *to);
-                    v.links.extend(w.map(|w| w as u32));
+                    let wires = wires.get_or_insert_with(|| graph.wires.iter().enumerate().map(|(i, w)| (in_ref(&graph, w.to.0, w.to.1), i as u32)).collect());
+                    v.links.extend(wires.get(to));
                 }
                 _ => {}
             }
@@ -287,8 +299,10 @@ impl CanvasView {
         // Nodes that were not there before (added, pasted, duplicated, restored) go on top.
         if same_scope {
             let doc = self.editor.doc();
-            let added: Vec<SharedString> = doc.scope_nodes(self.editor.scope()).into_iter().flat_map(|n| n.keys()).map(|id| SharedString::from(id.to_string())).filter(|id| !old.iter().any(|(o, _)| o == id)).collect();
-            self.raised.retain(|id| !added.contains(id));
+            let before: HashSet<&str> = old.iter().map(|(id, _)| id.as_ref()).collect();
+            let added: Vec<SharedString> = doc.scope_nodes(self.editor.scope()).into_iter().flat_map(|n| n.keys()).map(|id| SharedString::from(id.to_string())).filter(|id| !before.contains(id.as_ref() as &str)).collect();
+            let fresh: HashSet<&SharedString> = added.iter().collect();
+            self.raised.retain(|id| !fresh.contains(id));
             self.raised.extend(added);
             let excess = self.raised.len().saturating_sub(RAISED_MAX);
             self.raised.drain(..excess);
@@ -296,6 +310,7 @@ impl CanvasView {
         let mut graph = project::project(&self.editor, &self.folds, &self.issues_with_failures(), &self.raised);
         show_save_folder(&mut graph, self.engine.as_deref(), &self.editor);
         self.show_run_seeds(&mut graph);
+        super::clearance::keep_clear(&mut graph);
         let mut remap: HashMap<Key, Key> = HashMap::new();
         for (oi, (id, ports)) in old.iter().enumerate() {
             let Some(ni) = graph.find(id) else { continue };
@@ -392,7 +407,7 @@ impl CanvasView {
         }
     }
 
-    /// One `SetInput` for a row (a body select sets its prop instead); `coalesce`: part of the current typing visit.
+    /// One `SetInput` for a row (a body select sets its prop instead); `coalesce`: typed, part of the current typing ([`Typing`]).
     pub(super) fn commit_value(&mut self, key: Key, value: Value, coalesce: bool, cx: &mut Context<Self>) {
         let body = self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).and_then(|r| r.body.clone());
         if let Some(ids) = body {
@@ -402,6 +417,8 @@ impl CanvasView {
         let graph = self.shared.graph.borrow();
         let row = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize));
         // A select whose options are labels writes the text behind the picked label.
+        let length = |v: &Value| if let Value::Text(t) = v { t.len() } else { 0 };
+        let deleting = row.is_some_and(|r| length(&value) < length(&r.value));
         let kind = match (row.and_then(|r| r.picks.clone()), &value) {
             (Some(picks), Value::Choice(_)) => Some(super::model::WidgetKind::Select { options: picks }),
             _ => row.and_then(|r| r.widget.clone()),
@@ -418,14 +435,16 @@ impl CanvasView {
         };
         let json = values::to_json(&kind, &value, previous.as_ref());
         let coalesce = coalesce.then(|| {
-            let id = match self.coalesce {
-                Some((k, id)) if k == key => id,
-                _ => {
+            let (whole, now) = (self.actions.step.take(), cx.background_executor().now());
+            let goes_on = |t: &Typing| t.key == key && !whole && !t.whole && t.deleting == deleting && now.duration_since(t.last) < tk::timing::TYPING_PAUSE;
+            let id = match self.coalesce.filter(goes_on) {
+                Some(t) => t.id,
+                None => {
                     self.gesture_seq += 1;
-                    self.coalesce = Some((key, self.gesture_seq));
                     self.gesture_seq
                 }
             };
+            self.coalesce = Some(Typing { key, id, last: now, deleting, whole });
             CoalesceKey(format!("{to}#{id}"))
         });
         let mut ops = vec![EditOp::SetInput { scope: self.editor.scope().clone(), to, value: json }];

@@ -58,6 +58,22 @@ pub fn row(id: impl Into<ElementId>, selected: bool) -> Stateful<Div> {
     }
 }
 
+/// The ring of the keyboard on the row it is at; a screen reader goes there with it.
+pub fn ringed(row: Stateful<Div>, at: bool) -> Stateful<Div> {
+    let ink = match at {
+        true => theme::color(tk::ColorRole::Accent),
+        false => transparent_black(),
+    };
+    let row = row
+        .border_1()
+        .border_color(ink)
+        .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)));
+    match at {
+        true => row.aria_active_descendant(),
+        false => row,
+    }
+}
+
 /// The icon column of a row.
 pub fn glyph(glyph: Icon) -> Div {
     div()
@@ -118,6 +134,7 @@ pub fn fold_heading(
     heading_row()
         .id(id)
         .role(Role::Button)
+        .aria_expanded(open)
         .gap(theme::px_space(tk::Space::S))
         .cursor_pointer()
         .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
