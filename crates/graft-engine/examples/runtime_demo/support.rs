@@ -437,6 +437,8 @@ impl Demo {
             input_dir: Some(input_dir),
             outputs_dir: None,
             batch: None,
+            doc: None,
+            files: Vec::new(),
         }
     }
 

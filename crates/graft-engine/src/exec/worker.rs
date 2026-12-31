@@ -306,9 +306,9 @@ fn note_sizes(rt: &crate::runtime::Inner, holder: &Holder, inputs: &BTreeMap<Por
         v.held(&mut |h| {
             if let Held::Worker(hold) = h
                 && hold.worker == holder.worker
-                && let Some(parts) = holder.sizes.get(&hold.id)
+                && let Some(size) = holder.sizes.get(&hold.id)
             {
-                hold.set_parts(parts.clone());
+                hold.measured(size);
                 rt.memory.resized(hold);
             }
         });

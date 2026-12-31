@@ -10,6 +10,7 @@ use crate::{
     ledger::{EffectsLedger, LedgerEntry},
     limits::ResultLimits,
     sched::{LogFn, RunOrder, Scheduler},
+    storage::{Storage, StorageLimits},
 };
 use graft_compile::{CacheKey, JsonSeedState, Plan};
 use graft_graph::Transaction;
@@ -44,8 +45,14 @@ pub struct RuntimeConfig {
     /// Previews and other session files; removed when the runtime is dropped.
     pub temp_dir: PathBuf,
     pub cache_dir: PathBuf,
-    /// Disk cache bound (default 20 GiB).
+    /// Disk cache bound (default 20 GB).
     pub disk_cache_bytes: u64,
+    /// Bound of the session's temporary files (default 5 GB).
+    pub temp_bytes: u64,
+    /// Free space that stays on the disk (default 0: not looked at; the core sets its `[storage]` value).
+    pub keep_free_bytes: u64,
+    /// The queue pauses only below this much free space when `keep_free_bytes` is more.
+    pub pause_below: Option<u64>,
     pub wildcard_dirs: Vec<PathBuf>,
     /// Bounds of the in-memory result cache (default: shares of this machine's RAM).
     pub results: ResultLimits,
@@ -65,7 +72,10 @@ impl RuntimeConfig {
                 .join("tmp")
                 .join(format!("session-{}", std::process::id())),
             cache_dir: data_dir.join("cache"),
-            disk_cache_bytes: 20 << 30,
+            disk_cache_bytes: StorageLimits::default().cache,
+            temp_bytes: StorageLimits::default().temp,
+            keep_free_bytes: 0,
+            pause_below: None,
             wildcard_dirs: Vec::new(),
             results: ResultLimits::for_ram(crate::limits::machine_ram()),
             ledger_path: data_dir.join("effects-ledger.jsonl"),
@@ -89,6 +99,10 @@ pub struct JobSpec {
     pub outputs_dir: Option<PathBuf>,
     /// The job's place in its request's batch (none for a single run).
     pub batch: Option<crate::JobBatch>,
+    /// The open document it runs: what its nodes show stays while the document is open.
+    pub doc: Option<String>,
+    /// Temporary files its graph names, which stay until it has ended.
+    pub files: Vec<PathBuf>,
 }
 
 #[derive(
@@ -135,6 +149,8 @@ pub(crate) struct Inner {
     /// When results were last dropped because the system ran low on memory.
     relieved: Mutex<Option<Instant>>,
     pub disk: DiskCache,
+    /// The session's temporary files, the space left on the disk and whether the queue waits for it.
+    pub storage: Storage,
     pub ledger: EffectsLedger,
     /// Files identical earlier runs saved (`<cache>/saved-outputs.jsonl`).
     pub saved: crate::exec::saved::SavedOutputs,
@@ -382,12 +398,23 @@ impl Runtime {
             let _ = std::fs::create_dir_all(dir);
         }
         let session_lock = crate::session::claim(&config.temp_dir);
+        let disk = DiskCache::new(config.cache_dir.clone(), config.disk_cache_bytes);
+        disk.clean_unfinished(|pid| {
+            let other = config.temp_dir.with_file_name(format!("session-{pid}"));
+            pid != std::process::id() && crate::session::held(&other)
+        });
+        let limits = StorageLimits {
+            temp: config.temp_bytes,
+            cache: config.disk_cache_bytes,
+            keep_free: config.keep_free_bytes,
+        };
         let (gone, released) = mpsc::unbounded_channel();
         let inner = Arc::new(Inner {
             memory: Arc::new(MemoryCache::new(config.results)),
             gone,
             relieved: Mutex::default(),
-            disk: DiskCache::new(config.cache_dir.clone(), config.disk_cache_bytes),
+            disk,
+            storage: Storage::new(config.temp_dir.clone(), limits, config.pause_below),
             ledger: EffectsLedger::open(config.ledger_path.clone()),
             saved: crate::exec::saved::SavedOutputs::open(
                 config.cache_dir.join("saved-outputs.jsonl"),
@@ -428,6 +455,7 @@ impl Runtime {
         tokio::spawn(crate::queue::dispatch(rt.inner.clone()));
         tokio::spawn(crate::hold::release(Arc::downgrade(&rt.inner), released));
         tokio::spawn(watch_memory(Arc::downgrade(&rt.inner)));
+        tokio::spawn(crate::storage::watch(Arc::downgrade(&rt.inner)));
         rt
     }
 
@@ -539,6 +567,8 @@ impl Runtime {
         let job_batch = job.batch.clone();
         let state = Arc::new(JobState::new(id.clone(), job.title.clone(), job.priority));
         crate::lock(&self.inner.jobs).insert(id.clone(), state.clone());
+        let files = job.files.iter().map(PathBuf::as_path);
+        self.inner.storage.reads(&id, files);
         let seq = self.inner.job_seq.fetch_add(1, Ordering::Relaxed);
         crate::lock(&self.inner.queue).push(Queued {
             spec: job,
@@ -575,18 +605,28 @@ impl Runtime {
         };
         if queued {
             crate::queue::finish_unstarted(&self.inner, &state, JobStatus::Cancelled, None);
+            self.inner.queue_wake.notify_one();
         }
     }
 
     pub fn snapshot(&self, job: &JobId) -> Option<JobSnapshot> {
-        crate::lock(&self.inner.jobs).get(job).map(|s| s.snapshot())
+        let snap = crate::lock(&self.inner.jobs).get(job)?.snapshot();
+        let mut snap = self.told(snap);
+        crate::storage::mark_removed(&mut snap.outputs);
+        Some(snap)
     }
 
     pub fn jobs(&self) -> Vec<JobSnapshot> {
-        crate::lock(&self.inner.jobs)
-            .values()
-            .map(|s| s.snapshot())
-            .collect()
+        let jobs: Vec<Arc<JobState>> = crate::lock(&self.inner.jobs).values().cloned().collect();
+        jobs.iter().map(|s| self.told(s.snapshot())).collect()
+    }
+
+    /// With why it waits.
+    fn told(&self, mut snap: JobSnapshot) -> JobSnapshot {
+        if snap.status == JobStatus::Queued {
+            snap.paused = self.queue_pause().map(|p| p.message);
+        }
+        snap
     }
 
     /// Waits until the job has finished and returns its final snapshot.

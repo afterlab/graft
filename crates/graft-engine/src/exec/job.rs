@@ -94,6 +94,7 @@ impl JobState {
             error: None,
             outputs: Vec::new(),
             info: BTreeMap::new(),
+            paused: None,
         };
         Self {
             id,
@@ -132,6 +133,8 @@ pub(crate) struct JobCtx {
     /// Where this job's saved files go: the outputs folder of the project the workflow lives in, else the
     /// outputs folder as it was when the job started. A save node's own folder input comes before it.
     pub outputs_dir: PathBuf,
+    /// The open document it runs (`JobSpec.doc`).
+    pub doc: Option<String>,
     pub graph_json: String,
     pub manifest: Mutex<RunManifest>,
     pub outputs: Mutex<Vec<(OutputRecord, bool)>>,
