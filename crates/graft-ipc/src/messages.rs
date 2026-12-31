@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 pub(crate) const IPC_PROTOCOL: &str = "graft-ipc";
 pub(crate) const IPC_VERSION: (u16, u16) = (1, 2);
-/// The minor since which `storage`, `clear_storage`, `list_outputs`, `mark_outputs` and the events `storage` and
+/// The minor since which `storage`, `clear_storage`, `queue`, `list_outputs`, `mark_outputs` and the events `storage` and
 /// `outputs_marked` exist: an older side cannot read them.
 pub(crate) const STORAGE_SINCE: u16 = 2;
 
@@ -139,6 +139,10 @@ pub(crate) enum ApiCall {
     ClearStorage {
         part: StoragePart,
     },
+    Queue {
+        action: QueueAction,
+        origin: graph::Origin,
+    },
     ListModels {
         q: ModelQuery,
     },
@@ -253,6 +257,7 @@ impl ApiCall {
             Self::MarkOutputs { .. } => "mark_outputs",
             Self::Storage => "storage",
             Self::ClearStorage { .. } => "clear_storage",
+            Self::Queue { .. } => "queue",
             Self::ListModels { .. } => "list_models",
             Self::ListRecipes => "list_recipes",
             Self::ListVariables => "list_variables",
@@ -325,6 +330,7 @@ pub(crate) async fn call_engine(
         ApiCall::MarkOutputs { paths, mark } => value(engine.mark_outputs(paths, mark).await?),
         ApiCall::Storage => value(engine.storage().await?),
         ApiCall::ClearStorage { part } => value(engine.clear_storage(part).await?),
+        ApiCall::Queue { action, origin } => value(engine.queue(action, origin).await?),
         ApiCall::ListModels { q } => value(engine.list_models(q).await?),
         ApiCall::ListRecipes => value(engine.list_recipes().await?),
         ApiCall::ListVariables => value(engine.list_variables().await?),

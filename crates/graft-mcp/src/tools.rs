@@ -313,7 +313,7 @@ pub fn static_tools() -> Vec<Tool> {
                     "graph": graph_arg,
                     "inputs": {"type": "object", "description": "Interface input values by name, e.g. {\"prompt\": \"a red fox\"}. A size input takes any \"WxH\" (\"1920x1080\"), not only its presets; the picture comes out at exactly that size."},
                     "targets": {"description": "Node ids to compute, or \"interface\" for the interface outputs. Default: every output node.", "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "string", "enum": ["interface", "all_outputs"]}]},
-                    "count": {"type": "integer", "minimum": 1, "maximum": graft_core::MAX_RUN_COUNT, "default": 1, "description": "Queue N runs: random seeds change every run, increment seeds advance by one, fixed seeds stay."},
+                    "count": {"type": "integer", "minimum": 1, "maximum": graft_core::MAX_RUN_COUNT, "default": 1, "description": "Runs: random seeds change, increment seeds advance by one, fixed seeds stay."},
                     "wait": {"type": "boolean", "default": false},
                 }),
                 &[],
@@ -333,6 +333,15 @@ pub fn static_tools() -> Vec<Tool> {
             "cancel_job",
             "Cancel a queued or running job. Produced values stay cached.",
             object(json!({"job_id": {"type": "string"}}), &["job_id"]),
+            false,
+        ),
+        tool(
+            "queue",
+            "How many runs go and wait, and why none starts. pause: only when the user asks. resume: not a pause the user made.",
+            object(
+                json!({"action": {"type": "string", "enum": ["status", "pause", "resume"], "default": "status"}}),
+                &[],
+            ),
             false,
         ),
         tool(

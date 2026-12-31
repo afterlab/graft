@@ -104,13 +104,13 @@ fn open_recent(recent: &[Recent]) -> MenuItem {
 pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
     let sep = MenuItem::separator;
     let RunState { live, count, .. } = run;
-    // "Cancel All Runs (380)": how many it stops.
+    // "Stop All Runs (380)": how many it stops.
     let counted = |name: &str, n: usize| match n {
         0 => name.to_owned(),
         n => format!("{name} ({n})"),
     };
     let bring_back = match run.cancelled {
-        0 => "Bring Back Cancelled Runs".to_owned(),
+        0 => "Bring Back Stopped Runs".to_owned(),
         1 => "Bring Back 1 Run".to_owned(),
         n => format!("Bring Back {n} Runs"),
     };
@@ -244,13 +244,16 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
             "Run",
             vec![
                 MenuItem::action(run_label(live, count), RunGraph),
-                item("Run Until Cancelled", RunUntilCancelled),
+                item("Run Until Stopped", RunUntilCancelled),
                 item("Run to Selected", RunToSelected),
                 sep(),
+                item("Pause the Queue", PauseQueue),
+                item("Resume the Queue", ResumeQueue),
+                sep(),
                 item("Stop", CancelRun),
-                item("Cancel This Run", CancelThisRun),
-                MenuItem::action(counted("Cancel Batch", run.batch), CancelThisBatch),
-                MenuItem::action(counted("Cancel All Runs", run.all), CancelAllRuns),
+                item("Stop This Run", CancelThisRun),
+                MenuItem::action(counted("Stop Batch", run.batch), CancelThisBatch),
+                MenuItem::action(counted("Stop All Runs", run.all), CancelAllRuns),
                 MenuItem::action(bring_back, BringBackRuns),
                 sep(),
                 item("Run Count…", FocusRunCount),

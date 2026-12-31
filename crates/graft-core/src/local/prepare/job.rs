@@ -388,7 +388,7 @@ impl LocalEngine {
             (PrepareAction::Pause, PrepareState::Downloading) => {
                 let task = self.halt(id);
                 self.change(id, true, |k| rest(k, PrepareState::Paused));
-                self.let_go(id, task);
+                self.drop_job(id, task);
             }
             (PrepareAction::Resume, PrepareState::Paused | PrepareState::Failed) => {
                 return self.resume_preparation(id);
@@ -399,7 +399,7 @@ impl LocalEngine {
             ) => {
                 let task = self.halt(id);
                 self.change(id, true, |k| rest(k, PrepareState::Cancelled));
-                self.let_go(id, task);
+                self.drop_job(id, task);
             }
             _ => {}
         }
@@ -407,7 +407,7 @@ impl LocalEngine {
     }
 
     /// After Pause and Cancel: once the work has let go of its files, what is on the disk is counted, or thrown away.
-    fn let_go(&self, id: &str, task: Option<tokio::task::JoinHandle<()>>) {
+    fn drop_job(&self, id: &str, task: Option<tokio::task::JoinHandle<()>>) {
         self.change(id, false, |k| k.shown.stopping = true);
         let (me, id) = (self.me.clone(), id.to_owned());
         self.handle.spawn(async move {

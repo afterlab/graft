@@ -461,6 +461,9 @@ impl EngineApi for IpcEngine {
     async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared> {
         self.storage_rpc(ApiCall::ClearStorage { part }).await
     }
+    async fn queue(&self, action: QueueAction, origin: graph::Origin) -> Result<QueueStatus> {
+        self.storage_rpc(ApiCall::Queue { action, origin }).await
+    }
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
         self.rpc(ApiCall::ListModels { q }).await
     }

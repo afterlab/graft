@@ -904,7 +904,7 @@
           "removed": {"type": "boolean"}
         }
       },
-      "PauseReason": {"values": ["disk_space"]},
+      "PauseReason": {"values": ["disk_space", "user", "agent"]},
       "Platform": {"values": ["windows", "linux", "macos"]},
       "PluginChange": {
         "fields": {
@@ -1050,9 +1050,9 @@
         "fields": {
           "reason": {"type": "PauseReason", "required": true},
           "message": {"type": "string", "required": true},
-          "folder": {"type": "string", "required": true},
-          "free": {"type": "integer", "required": true, "min": 0},
-          "needed": {"type": "integer", "required": true, "min": 0}
+          "folder": {"type": "string", "required": true, "default": ""},
+          "free": {"type": "integer", "required": true, "min": 0, "default": 0},
+          "needed": {"type": "integer", "required": true, "min": 0, "default": 0}
         }
       },
       "RecipeMeta": {
@@ -1421,6 +1421,7 @@
       "plugin_gc": "PluginGcReport",
       "plugin_versions": "PluginVersions",
       "prepare_workflow": "Prepared",
+      "queue": "QueueStatus",
       "reload_plugins": "ReloadReport",
       "run": "RunAnswer",
       "save_graph": "Saved",
@@ -2499,6 +2500,7 @@
           "unmarked": {"type": "integer", "required": true, "min": 0}
         }
       },
+      "PauseReason": {"values": ["disk_space", "user", "agent"]},
       "Platform": {"values": ["windows", "linux", "macos"]},
       "PluginCapabilities": {
         "fields": {
@@ -2783,6 +2785,22 @@
         "fields": {
           "plan": {"type": "PreparePlan | null"},
           "preparation": {"type": "Preparation | null"}
+        }
+      },
+      "QueuePause": {
+        "fields": {
+          "reason": {"type": "PauseReason", "required": true},
+          "message": {"type": "string", "required": true},
+          "folder": {"type": "string", "required": true, "default": ""},
+          "free": {"type": "integer", "required": true, "min": 0, "default": 0},
+          "needed": {"type": "integer", "required": true, "min": 0, "default": 0}
+        }
+      },
+      "QueueStatus": {
+        "fields": {
+          "paused": {"type": "QueuePause | null"},
+          "running": {"type": "integer", "required": true, "min": 0},
+          "waiting": {"type": "integer", "required": true, "min": 0}
         }
       },
       "RecipeMeta": {

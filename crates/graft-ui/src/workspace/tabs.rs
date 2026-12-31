@@ -108,7 +108,7 @@ fn marks(t: &WorkflowInfo) -> Vec<&'static str> {
         (t.activity == TabActivity::Queued, "a run is waiting"),
         (
             t.activity == TabActivity::Paused,
-            "a run is waiting for disk space",
+            "a run is waiting: the queue is paused",
         ),
         (t.activity == TabActivity::Running, "running"),
         (t.activity == TabActivity::Failed, "the last run failed"),
@@ -221,7 +221,7 @@ impl Workspace {
         let mark = match t.activity {
             TabActivity::Idle => None,
             TabActivity::Queued | TabActivity::Running => Some(Icon::Busy),
-            TabActivity::Paused => Some(Icon::Warning),
+            TabActivity::Paused => Some(Icon::Pause),
             TabActivity::Failed => Some(Icon::ErrorCircle),
         };
         // The assistant works on this workflow, whichever tab is on screen.

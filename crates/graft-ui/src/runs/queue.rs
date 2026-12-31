@@ -16,7 +16,7 @@ use graft_core::KeptRun;
 use graft_engine::{JobId, JobStatus, RunEvent};
 use graft_tokens::{ColorRole, Radius, Size, Space, TypeRole};
 
-use super::board::{BatchTag, Drained, JobRun, Progress, Tally};
+use super::board::{BatchState, BatchTag, Drained, JobRun, Part, Progress, Tally};
 use super::stages::{self, Line};
 use super::status::running_text;
 use crate::actions::{self, ctx};
@@ -103,7 +103,7 @@ impl QueuePanel {
             cx.background_executor().spawn(clean).detach();
         }
         outputs.update(cx, |o, cx| o.learn_runs(history.items().to_vec(), cx));
-        Self {
+        let panel = Self {
             history,
             _events: events,
             focus: cx.focus_handle(),
@@ -130,7 +130,9 @@ impl QueuePanel {
             thumbs: HashMap::new(),
             gone: HashSet::new(),
             _watch: watch,
-        }
+        };
+        panel.restore(cx);
+        panel
     }
 
     /// Puts a job that just finished into the history.
@@ -166,9 +168,10 @@ impl QueuePanel {
         // A job taken out of the queue never ran: it leaves the list, and its batch says how many did.
         let ran = run.status != JobStatus::Cancelled || run.started.is_some();
         let past = ran.then(|| {
-            Past::of(run, outputs, self.session, |path| {
+            let past = Past::of(run, outputs, self.session, |path| {
                 self.title_of(job, path, cx).to_string()
-            })
+            });
+            self.in_its_batch(past, run)
         });
         let failed = run.status == JobStatus::Failed;
         if let Some(past) = past {
@@ -191,15 +194,95 @@ impl QueuePanel {
         for run in board.jobs().filter(|j| !j.live()) {
             let Some(tag) = run.batch else { continue };
             if !board.returned(&run.id) {
-                self.history.tag(&run.id, PastBatch::new(tag, self.session));
+                let mut of = PastBatch::new(tag, self.session);
+                of.key = self.key(tag.id);
+                self.history.tag(&run.id, of);
             }
             if seen.insert(tag.id)
                 && let Some(batch) = board.batch(tag.id)
             {
-                self.history.put_batch(Batch::of(batch, self.session));
+                self.history.put_batch(self.batch_of(batch, cx));
             }
         }
         self.write_soon(cx);
+    }
+
+    /// The key of a batch of the board: one that began in an earlier session keeps its own.
+    pub(super) fn key(&self, id: u64) -> String {
+        self.history.key_of(id, self.session)
+    }
+
+    fn held(&self, id: u64, cx: &App) -> u32 {
+        let held = self.bridge.read(cx).held_batches();
+        held.iter().filter(|(tag, _)| tag.id == id).count() as u32
+    }
+
+    /// "Stopped at 3 of 12": the rest of a batch that ended is held for Resume.
+    pub(super) fn stopped_at(&self, batch: &Batch, cx: &App) -> Option<String> {
+        let bridge = self.bridge.read(cx);
+        let of = |tag: &BatchTag| self.key(tag.id) == batch.key;
+        let held = bridge.held_batches().iter().any(|(tag, _)| of(tag));
+        let live = (bridge.board().live_jobs()).any(|j| j.batch.is_some_and(|tag| of(&tag)));
+        let at = batch.tally.done() + 1;
+        let total = batch.total.filter(|total| held && !live && at <= *total)?;
+        Some(format!("Stopped at {at} of {total}"))
+    }
+
+    fn batch_of(&self, state: &BatchState, cx: &App) -> Batch {
+        let mut batch = Batch::of(state, self.session);
+        batch.key = self.key(state.id);
+        // Those that are held have not ended: they come back.
+        let held = self.held(state.id, cx);
+        batch.tally.cancelled = batch.tally.cancelled.saturating_sub(held);
+        batch
+    }
+
+    pub(super) fn in_its_batch(&self, mut past: Past, run: &JobRun) -> Past {
+        if let (Some(of), Some(tag)) = (&mut past.batch, run.batch) {
+            of.key = self.key(tag.id);
+        }
+        past
+    }
+
+    /// The batches whose runs are held from an earlier session go on in their counts: the history has how the others of
+    /// them ended. A crash can have come before the last of that was written, but which runs are left is known.
+    fn restore(&self, cx: &mut Context<Self>) {
+        let mut left: HashMap<u64, (BatchTag, u32)> = HashMap::new();
+        for (tag, _) in self.bridge.read(cx).held_batches() {
+            left.entry(tag.id).or_insert((tag, 0)).1 += 1;
+        }
+        for (id, (tag, left)) in left {
+            let key = self.key(id);
+            let mut tally = self.history.batch(&key).tally;
+            let ended = tag.total.unwrap_or(0).saturating_sub(left);
+            tally.cancelled = tally.cancelled.min(ended.saturating_sub(tally.failed));
+            tally.ok = ended.saturating_sub(tally.failed + tally.cancelled);
+            // The board counts them as stopped until they come back.
+            tally.cancelled += left;
+            let (title, ms, runs) = self.history.took(&key);
+            let mean = ms / u64::from(runs.max(1));
+            let ran = mean * u64::from(tally.ok + tally.failed);
+            self.bridge.update(cx, |b, _| {
+                b.restore_batch(tag, title.as_deref().unwrap_or_default(), tally, ran)
+            });
+        }
+    }
+
+    /// How long a run of this workflow usually takes in milliseconds, and how much it saves.
+    pub(crate) fn usual(&self, work: u64) -> Option<(u64, u64)> {
+        self.history.usual(work)
+    }
+
+    /// The failed runs of these, also those of an earlier session.
+    pub(crate) fn failed_among(&self, parts: &[Part]) -> Vec<JobId> {
+        let of = parts.iter().flat_map(|part| match part {
+            Part::Batch(id) => self.history.failed_of(&self.key(*id)),
+            Part::One(job) => {
+                let failed = self.history.find(&job.0).is_some_and(Past::failed);
+                failed.then(|| job.clone()).into_iter().collect()
+            }
+        });
+        of.collect()
     }
 
     /// Keeps what a failed run needs to run again, now and after a restart.
@@ -255,23 +338,27 @@ impl QueuePanel {
         .detach();
     }
 
-    /// Graft quits: the runs that wait or go end now, as cancelled, and the history is written before the window goes.
+    /// Graft quits: the runs that wait or go end now, as cancelled, but for those that are kept for the next start. The
+    /// history is written before the window goes.
     pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
-        let board = self.bridge.read(cx).board();
+        let bridge = self.bridge.read(cx);
+        let (board, engine) = (bridge.board(), bridge.engine());
+        let ends = |run: &&JobRun| engine.is_none_or(|e| e.kept_open(&run.id).is_none());
         let mut dropped: Vec<(Past, bool)> = Vec::new();
         let mut batches: Vec<Batch> = Vec::new();
-        for run in board.live_jobs() {
+        for run in board.live_jobs().filter(ends) {
             let mut past = Past::of(run, &[], self.session, |path| {
                 self.title_of(&run.id, path, cx).to_string()
             });
+            past = self.in_its_batch(past, run);
             past.end_as_cancelled();
             let state = run.batch.and_then(|tag| board.batch(tag.id));
             if let Some(state) = state {
-                let key = jobs_queue::batch_key(state.id, self.session);
+                let key = self.key(state.id);
                 let at = match batches.iter().position(|b| b.key == key) {
                     Some(at) => at,
                     None => {
-                        batches.push(Batch::of(state, self.session));
+                        batches.push(self.batch_of(state, cx));
                         batches.len() - 1
                     }
                 };
@@ -681,11 +768,7 @@ impl QueuePanel {
         };
         let stopping = job.is_some_and(|j| j.stopping);
         let one = (jobs.len() == 1 && !stopping).then(|| {
-            let label = if batch.is_some() {
-                "Cancel Run"
-            } else {
-                "Cancel"
-            };
+            let label = if batch.is_some() { "Stop Run" } else { "Stop" };
             let action = actions::CancelJobs {
                 jobs: vec![id.clone()],
             };
@@ -694,7 +777,7 @@ impl QueuePanel {
         let all = batch.as_ref().filter(|(_, p)| !p.stopping).map(|(tag, _)| {
             let action = actions::CancelBatch { batch: tag.id };
             let id = format!("cancel-batch-{}", tag.id);
-            button(id, "Cancel Batch", Box::new(action))
+            button(id, "Stop Batch", Box::new(action))
         });
         let line = || div().flex().items_center().gap(px_space(Space::S));
         let small = |text: String| rows::name(text).text_color(theme::color(ColorRole::Muted));
@@ -861,9 +944,9 @@ impl QueuePanel {
         )
     }
 
-    /// Cancelled runs that can come back.
+    /// Stopped runs that can come back.
     fn cancelled_row(&self, count: usize) -> Div {
-        rows::heading(format!("{} cancelled", jobs_queue::runs_text(count)))
+        rows::heading(format!("{} stopped", jobs_queue::runs_text(count)))
             .h(px_size(Size::ListRow))
             .type_role(TypeRole::Ui)
             .justify_between()
@@ -932,10 +1015,13 @@ impl QueuePanel {
             .child(rows::name(newest.title.clone()));
         let row = match batch {
             Some(batch) => {
-                let words = batch_words(&batch);
+                let stopped = self.stopped_at(&batch, cx);
+                let words = batch_words(&batch, stopped.as_deref());
                 let clean = batch.tally.failed + batch.tally.cancelled == 0;
                 row.tooltip(move |window, cx| popup::tooltip(words.clone(), window, cx))
-                    .child(muted(jobs_queue::runs_text(batch.count())))
+                    .child(muted(
+                        stopped.unwrap_or_else(|| jobs_queue::runs_text(batch.count())),
+                    ))
                     .child(tally_marks(batch.tally))
                     .children(batch.ms.filter(|_| clean).map(|ms| muted(span(ms))))
             }
@@ -967,7 +1053,7 @@ impl QueuePanel {
             .flex()
             .flex_col();
         if let Some(pause) = self.bridge.read(cx).queue_pause() {
-            list = list.child(paused_note(&pause.message));
+            list = list.child(paused_note(pause));
         }
         if !self.running.is_empty() {
             list = list.child(stage_heading("Running"));
@@ -997,7 +1083,22 @@ impl QueuePanel {
 }
 
 /// Why nothing starts, above the list.
-fn paused_note(why: &str) -> Div {
+fn paused_note(pause: &graft_engine::QueuePause) -> Div {
+    let short = pause.reason == graft_engine::PauseReason::DiskSpace;
+    let (glyph, id, label) = match short {
+        true => (Icon::Warning, "paused-storage", "Storage settings…"),
+        // Agents cannot end a pause of the person: this and the Run widget are where it ends.
+        false => (Icon::Pause, "queue-resume", "Resume"),
+    };
+    let way_on = button(id, label, ButtonKind::Secondary, true).on_click(move |_, window, cx| {
+        let action: Box<dyn Action> = match short {
+            true => Box::new(actions::ShowPreferences {
+                page: crate::prefs::Page::Storage,
+            }),
+            false => Box::new(actions::ResumeQueue),
+        };
+        window.dispatch_action(action, cx)
+    });
     div()
         .debug_selector(|| "queue-paused".into())
         .flex_none()
@@ -1009,7 +1110,7 @@ fn paused_note(why: &str) -> Div {
         .border_1()
         .border_color(theme::color(ColorRole::Border))
         .bg(theme::color(ColorRole::SurfaceSunken))
-        .child(icon(Icon::Warning, Size::Icon, ColorRole::Foreground))
+        .child(icon(glyph, Size::Icon, ColorRole::Foreground))
         .child(
             div()
                 .flex_1()
@@ -1018,25 +1119,14 @@ fn paused_note(why: &str) -> Div {
                 .flex_col()
                 .items_start()
                 .gap(px_space(Space::S))
-                .child(why.to_owned())
-                .child(
-                    button(
-                        "paused-storage",
-                        "Storage settings…",
-                        ButtonKind::Secondary,
-                        true,
-                    )
-                    .on_click(|_, window, cx| {
-                        let page = crate::prefs::Page::Storage;
-                        window.dispatch_action(Box::new(actions::ShowPreferences { page }), cx)
-                    }),
-                ),
+                .child(pause.message.clone())
+                .child(way_on),
         )
 }
 
-/// "300 runs: 100 done, 67 failed, 133 cancelled, in 1 h 12 min".
-pub(super) fn batch_words(batch: &Batch) -> String {
-    let runs = jobs_queue::runs_text(batch.count());
+/// "300 runs: 100 done, 67 failed, 133 cancelled, in 1 h 12 min", or "Stopped at 3 of 12: 2 done, in 20 s".
+pub(super) fn batch_words(batch: &Batch, stopped: Option<&str>) -> String {
+    let runs = stopped.map_or_else(|| jobs_queue::runs_text(batch.count()), str::to_owned);
     let ended = jobs_queue::tally_text(batch.tally);
     let took = batch.ms.map(|ms| format!(", in {}", span(ms)));
     format!("{runs}: {ended}{}", took.unwrap_or_default())

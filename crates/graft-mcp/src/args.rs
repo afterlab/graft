@@ -123,6 +123,19 @@ pub(crate) struct CancelJob {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct Queue {
+    #[serde(default = "Queue::status")]
+    pub action: graft_core::QueueAction,
+}
+
+impl Queue {
+    fn status() -> graft_core::QueueAction {
+        graft_core::QueueAction::Status
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct GetOutputs {
     pub job_id: String,
     pub thumbnails: Option<bool>,

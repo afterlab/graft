@@ -22,8 +22,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
   about how long is left; the status bar does too. Its details go to the previous and the next failed run and can show only those.
 - **Run failed runs again:** Run Again on a failed run and Run N Failed Again on a batch queue them with the workflow, inputs and
   seeds they had, also after a restart.
-- **Bring Back:** cancelled runs can be queued again, with their seeds and in their batch, as long as Graft is open. They go on in the same
-  count.
+- **Stopped runs are kept:** "All 256 left" in the Run widget stops a batch and keeps the runs it had not done. **Resume 256** goes on with
+  them, in the same count and with the same settings and seeds, also after Graft was closed, crashed or lost power. Nothing starts by itself
+  then. Quit says how many runs are kept. **Bring Back** does the same for runs stopped in the Queue.
+- **Pause and Resume:** Pause lets the run that goes end and starts no other until you press Resume: in the Run widget, the Run menu and the Queue.
+  Agents can ask for the state of the queue and pause it (`queue` in MCP), and never end a pause you made. A command or an agent that waits
+  for a run is told that the queue is paused.
+- **Undo for added runs:** for a few seconds after a press of Add, Undo takes those runs back.
+- **Known before a run:** the Run widget says that a model, a plugin or a wire is missing, that all runs would be the same (with a button that
+  gives each its own seed), that the disk has room for fewer runs, and about how long they will take, once three runs have shown it.
 - **What happened overnight:** when a queue of several runs has ended, the status bar keeps "288 done, 12 failed" and the time it took
   until you open it, and one notification says how many failed.
 - **Double click opens a result in its own app:** on a thumbnail or the large view in Outputs, on the result a node shows and on a result in the
@@ -101,14 +108,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Run stays Run:** while runs go, Run in the Run widget reads Add, in the same place, and queues that many more. Stop is no longer under it
   but in a second part that opens above the row and says what goes on: which run, the time left, the node and its step, and how many failed.
 - **Stop and Cancel say what they stop:** Stop in the Run widget and Ctrl+. are for the workflow on screen and ask first when more runs are to
-  come: this run, or all that are left. It says "Stopping" until the runs have ended. In the Queue, Cancel Run stops one run and Cancel Batch
-  its batch. Run > Cancel All Runs stops everything; before, every one of these did. **Esc no longer stops runs.**
+  come: this run, or all that are left. It says "Stopping" until the runs have ended. In the Queue, Stop Run stops one run and Stop Batch
+  its batch. Run > Stop All Runs stops everything; before, every one of these did. **Esc no longer stops runs.**
 - **Number of runs:** plus doubles it and minus halves it. A click on the number selects it, so typing replaces it, and opens a list of numbers
   with Until stopped. A number over 9999 is refused instead of cut down.
 - What keeps a workflow from running, and how many runs failed, stay in sight in the Run widget with a button that shows them. Changing the
   number of runs no longer hides the reason.
 - The Queue and the Log no longer open by themselves at a run, which moved the Run widget away from the pointer.
-- Quitting or closing the window while runs wait or go asks first and says how many end; the history lists them as cancelled.
+- Quitting or closing the window while runs wait or go asks first and says how many are kept and how many end.
+- **The runs of a batch go one after the other.** Those without a Python node all started at once.
+- **Run Until Stopped** (was Run Until Cancelled) ends by itself after a run when nothing in the workflow varies, and says so. Pick, Run on Change
+  and the Assistant start one run, whatever the number in the Run widget is.
 - The history keeps 5000 runs instead of 200, keeps failed runs longest and is written in the background. Clear asks first.
 - A failed job shows its error above the runs of its batch, and a long batch scrolls in its own place.
 - **The canvas is smooth while a workflow runs.** The glow of the running node, a progress bar without a step count and the mark of an agent's

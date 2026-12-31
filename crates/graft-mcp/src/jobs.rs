@@ -146,6 +146,11 @@ pub(crate) async fn cancel_job(c: &Call<'_>, a: Args) -> ToolResult {
     Ok(Reply::json(&Nothing {}))
 }
 
+pub(crate) async fn queue(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::Queue = parse("queue", a)?;
+    Ok(Reply::json(&c.engine.queue(a.action, c.origin()).await?))
+}
+
 fn single(snap: &graft_core::JobSnapshot, approvals: &[ApprovalNote], timed_out: bool) -> Reply {
     Reply::json(&JobAnswer {
         job: snap.clone(),

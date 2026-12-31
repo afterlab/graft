@@ -144,7 +144,7 @@ when you look at the tab. Two workflows with one name show their folders. Rest o
   Left, Close Right, Close Saved and Close All leave it open.
 - **Close and reopen.** Closing several workflows asks once about all that have unsaved changes. After a close the tab you
   used before it comes on screen. Ctrl+Shift+T brings back the tab closed last, where it was. Closing a workflow
-  does not stop its runs: they finish and their files are saved. Only Run Until Cancelled starts no further run then.
+  does not stop its runs: they finish and their files are saved. Only Run Until Stopped starts no further run then.
 - **Arrange.** Drag a tab to another place; a line shows where it lands. Drop a `.graft` file on the row to open it there.
   When the tabs do not fit, scroll the row with the wheel, or pick one from the list at its right end.
 - **Right-click** a tab also for Copy Path, Show in Folder, Rename (the file in its folder, or the title of a workflow that
@@ -184,9 +184,10 @@ or pick a place in View > Run Widget Position; View > Run Widget hides it). Left
 number field, 1 to 9999: click it and type or pick one from its list, press plus for twice as many or minus for half (hold to
 repeat), scroll over it or use the Up and Down keys (Run > Run Count… puts the keyboard in it). Run and Ctrl+Enter queue
 that many runs at once, each with its own seeds by the same rule as `--count`. Each workflow keeps its own
-count, saved in the file with the view (`layout.root.run_count`). Run > Run Until Cancelled (also in the
+count, saved in the file with the view (`layout.root.run_count`). Run > Run Until Stopped (also in the
 widget's menu) queues one run, then the next whenever the last one finishes, for an overnight batch; it
-stops at Stop or when a run fails. The Queue shows a batch as one row ("portrait: 3 of 10"; a `--count` from the
+stops at Stop, when a run fails, and when another run would make nothing new (nothing in the workflow varies).
+The runs of one batch go one after the other, in their order. The Queue shows a batch as one row ("portrait: 3 of 10"; a `--count` from the
 command line or an agent's `count` too), the status bar reads "Run 3 of 10", and every run saves its own outputs, each
 with its manifest and seed, in Outputs.
 
@@ -195,19 +196,32 @@ it stops:
 
 - **Stop** is for the workflow on screen. It ends the only run at once; with more to come it asks whether to stop this run and go
   on with the next, or all that are left ([the Run widget](window.md#run-widget)).
-- **Cancel Run** (in the Queue; Run > Cancel This Run) stops one run. The rest of its batch goes on.
-- **Cancel Batch** (in the Queue and in the Run menu) stops the runs of that batch and nothing else.
-- **Cancel All Runs** (in the Run menu; Ctrl+. too when the workflow on screen has no runs) stops everything that waits or goes, in
+- **Stop Run** (in the Queue; Run > Stop This Run) stops one run. The rest of its batch goes on.
+- **Stop Batch** (in the Queue and in the Run menu) stops the runs of that batch and nothing else.
+- **Stop All Runs** (in the Run menu; Ctrl+. too when the workflow on screen has no runs) stops everything that waits or goes, in
   every tab and also what an agent or the command line queued.
 
 A running job stops mid-node (between sampler steps, upscale tiles or VAE decode tiles, within about a second). A node that does
 not stop within 5 seconds has its worker stopped and restarted. **Bring Back** (in the Queue, the status bar and the Run menu)
-queues again what the last cancel took out, each run in its place of its batch and with its seeds; press it again for the cancel
-before that. This works as long as Graft is open.
+queues again what the last stop took out, each run in its place of its batch and with its seeds; press it again for the stop
+before that.
+
+### Pause, resume and what is kept
+
+- **Pause** (in the Run widget; Run > Pause the Queue) lets the run that goes end and starts no other, of any workflow, until
+  **Resume** (in the widget, the Queue or the Run menu). Runs you add meanwhile wait too. Graft never ends a pause you made, and an
+  agent cannot either. When the disk is short of room Graft pauses by itself and goes on when there is room again.
+- **Stop, then All left** keeps the runs that have not ended, the one it stopped too. The widget says "Stopped at 137" with **Resume 256**: they go
+  on in the same count, with the same settings and seeds, whatever you changed in the workflow since. The cross lets them go, with an
+  Undo for a few seconds.
+- **After Graft was closed, or ended by a crash or a power cut,** the runs you started that had not ended are there again at the
+  next start, held in the same way. Nothing starts by itself: Resume does. The run that was going begins again from its start.
+  Runs of agents and of the command line are not kept, and of Run Until Stopped only the run that was going.
+- **Undo** in the widget takes back the runs you just added, as if they had never been queued.
 
 Esc never stops a run. On the canvas it leaves what is open or selected; while runs go it says once that they go on.
 
-Quitting or closing the window while runs wait or go asks first and says how many end. The history lists them as cancelled.
+Quitting or closing the window while runs wait or go asks first, and says how many are kept for the next start and how many end.
 
 Queue Another Run (and Queue N More Runs) is in the widget's menu.
 

@@ -389,16 +389,15 @@ fn the_list_sets_the_count_with_one_click(cx: &mut TestAppContext) {
     assert_eq!(*presses.borrow(), [Act::RunUntilStopped]);
 }
 
-/// The app has nothing that serves Pause, Resume and the like yet: such a button is not there.
 #[gpui_kit::test]
-fn a_running_batch_shows_only_buttons_that_work(cx: &mut TestAppContext) {
+fn a_running_batch_can_be_paused_and_stopped(cx: &mut TestAppContext) {
     let mut b = bench("real", cx);
     b.queue(12);
     b.tell(RunEvent::JobStarted { job: job(1) });
     b.cx.run_until_parked();
     b.wait(pill::EVERY);
     let glyphs = (b.widget).read_with(b.cx, |w, _| w.deck.as_ref().map(|d| d.glyphs.clone()));
-    assert_eq!(glyphs, Some(vec![Glyph::Stop]));
+    assert_eq!(glyphs, Some(vec![Glyph::Pause, Glyph::Stop]));
 }
 
 #[gpui_kit::test]
@@ -420,7 +419,9 @@ fn failures_are_said_whatever_the_last_run_did(cx: &mut TestAppContext) {
     b.wait(pill::EVERY);
     let title = (b.widget).read_with(b.cx, |w, _| w.deck.as_ref().unwrap().title.to_string());
     assert_eq!(title, "2 failed");
-    b.click("run-widget-close");
+    // Looked at in the Queue: the message has done its work.
+    b.click("run-widget-show");
+    b.wait(pill::EVERY);
     assert_eq!(b.phase(), Phase::Ready);
 }
 
@@ -510,6 +511,7 @@ fn another_count_keeps_the_blocker(cx: &mut TestAppContext) {
     let want = Phase::Blocked {
         title: "Latent is not connected".into(),
         place: "Sampler and 2 more".into(),
+        show: true,
     };
     assert_eq!(b.phase(), want);
     b.click("run-widget-plus");

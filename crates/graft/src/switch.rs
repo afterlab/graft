@@ -173,6 +173,13 @@ impl EngineApi for SwitchEngine {
     ) -> Result<graft_core::StorageCleared> {
         self.engine().clear_storage(part).await
     }
+    async fn queue(
+        &self,
+        action: graft_core::QueueAction,
+        origin: Origin,
+    ) -> Result<graft_core::QueueStatus> {
+        self.engine().queue(action, origin).await
+    }
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
         self.engine().list_models(q).await
     }
