@@ -80,6 +80,10 @@ illegible and were not corrected either). On the release's Shanghai travel-guide
 wrote a critique in the release's form (boxes on the picture and the text each should read, such as the title line to "行程时间：两天一晚"
 and "Day1-Day2") and made a revision in which those labels read as the critique said.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: **SenseNova edit** gets the pictures on `image` to `image_4` and the rest through `more_images`, with `<image>` where each is first mentioned.
+
 ## Limits
 
 - The bf16 single file, the release's folder and the GGUF files are checked by their headers only; the runs above used the int8 file.

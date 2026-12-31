@@ -39,6 +39,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   references, with Qwen-Image-Edit the pictures. `@mira.face` is one file. A model that reads words only gets the description, a text asset puts its text in with every model, and a
   LoRA of the asset is loaded with its words when it fits the model. Nothing is left out without a message that says what and why, and the results are the
   same, cache included, as of a workflow wired by hand. It works through wildcards, templates, weights, schedules and Prompt LoRAs.
+- **Assets with every model that takes references:** FLUX.2, FLUX 3, FLUX.1 Kontext, Krea 2 edit, Ideogram 4.6, MOSS-Image, H3-Image edit, Qwen-Image
+  2.1 edit, SenseNova, TaoMate, Wan (MAGREF, HuMo, VACE, SCAIL-2, Animate, S2V, InfiniteTalk, Fun Control). In a speech node a name at the start of the
+  text chooses the voice. A plain encoder that reads words only names the node that takes files.
 - **Asset node** (`Utilities > Assets`): the files of an asset as picture, video, sound, text or file, or the whole asset for the new node "MiniMax H3 references
   of an asset".
 - A workflow keeps the version of an asset it was made with, in the new table `assets`; only names in it are assets, so an "@word" in an older workflow stays the text it was.
@@ -207,6 +210,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Where the canvas has little room the minimap folds to its bar and opens over the canvas when you ask for it. It and the Run widget never cover each other.
 
 ### Fixed
+
+- The Ideogram 4.6 edit, outpaint and upscale templates could not be run: the size latent of "Fit Ideogram 4.6 reference" had no family, so every node
+  after it was refused.
 
 - **SeedVR2 at any size:** the upscaler stopped with "Padding size 4 is not supported for 5D input tensor" when a side of the result was not a
   multiple of 16. The same mistake in the Wan video networks, for a latent with an odd side, is gone too.

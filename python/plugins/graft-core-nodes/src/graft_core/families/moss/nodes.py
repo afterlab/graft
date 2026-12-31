@@ -97,6 +97,8 @@ def load_moss_model(ctx: g.Context, *, file: g.ModelFileRef, uncond_skip_layer: 
 
 @g.node(
     id="TextEncodeMoss",
+    references=g.refs.after("ReferenceLatent", latent="latent", words={"picture": "image {n}"}, pairs=True,
+                            size=g.refs.sized("ImageScale", set={"mode": "megapixels", "megapixels": 1.0, "divisible_by": 16, "round": "down"})),
     version="1.0",
     title="Text encode (MOSS-Image)",
     category="conditioning/text-encode",

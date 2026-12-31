@@ -50,6 +50,10 @@ image, 8 steps (a DMD LoRA). Examples: `moss` (SFT,
   at every step and for both CFG sides (about 50 MB per block for a one-megapixel reference, in the compute dtype). Add the reference
   to both the prompt and the negative.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: each picture is sized (1 megapixel), encoded and added on the prompt and on the negative prompt, called `image 1`, `image 2`.
+
 ## Limits
 
 - The reference's scheduler snaps sigmas to its 1000-step training grid and ends at sigma 0.024; the shared simple schedule does

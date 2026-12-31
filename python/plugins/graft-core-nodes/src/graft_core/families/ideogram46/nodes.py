@@ -80,6 +80,7 @@ def load_ideogram46(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weigh
 
 @g.node(
     id="TextEncodeIdeogram46",
+    references=g.refs.after("ReferenceLatent", latent="latent", words={"picture": "image {n}"}, size=g.refs.sized("FitIdeogram46Reference")),
     version="1.0",
     title="Text encode (Ideogram 4.6)",
     category="conditioning/text-encode",

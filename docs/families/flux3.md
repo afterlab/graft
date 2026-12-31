@@ -48,6 +48,10 @@ LoRA, reference and VAE nodes.
   `flux3.txt.block.<i>.post`, `flux3.image.block.<i>.post`, `flux3.cond.block.<i>.post`, `flux3.single.block.<i>.post`) and its
   attention on the shared call site (QK norm and RoPE in float32).
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: each picture goes through **FLUX 3 reference image** (`several` when there is more than one), the FLUX 3 VAE and Reference latent, and the prompt calls it `the first image`, `the second image`.
+
 ## Limits
 
 No inpainting. The box layout is read from the text (as the release does); the boxes of the shared Reference latent node are not used by

@@ -90,6 +90,7 @@ def load_qwen_image21(ctx: g.Context, *, file: g.ModelFileRef, variant: str, wei
 
 @g.node(
     id="TextEncodeQwenImage21",
+    references=g.refs.words_only("TextEncodeQwenImage21Edit"),
     version="1.0",
     title="Text encode (Qwen-Image 2.1)",
     category="conditioning/text-encode",
@@ -160,6 +161,7 @@ _N = C.MAX_REFERENCES
 
 @g.node(
     id="TextEncodeQwenImage21Edit",
+    references=g.refs.slots(picture=["image_1", "image_2", "image_3", "image_4", "image_5", "image_6"], words={"picture": "the {nth} image"}, pairs=True),
     version="1.1",
     title="Text encode with images (Qwen-Image 2.1)",
     category="conditioning/text-encode",

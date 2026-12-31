@@ -74,6 +74,10 @@ the file's names are the live names.
   `qwen_image.post_blocks`.
 - No watermark: the reference pipelines (text to image, Edit-Plus, Layered) apply none.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: **Text encode (Qwen-Image-Edit)** takes up to three pictures as `Picture 1` ... `Picture 3`, on the negative prompt as well. The plain Qwen-Image encoder reads words only and names the edit one.
+
 ## Limits
 
 - Layered needs a caption in the positive prompt (the release captions the picture itself when the prompt is empty): the

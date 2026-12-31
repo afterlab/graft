@@ -2958,6 +2958,18 @@
         "video super resolution",
         "video upscale"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "picture_1",
+          "picture_2",
+          "picture_3",
+          "picture_4"
+        ],
+        "words": {
+          "picture": "<Picture {n}>"
+        }
+      },
       "category_labels": {
         "restore": "Restoration",
         "restore/taomate": "TaoMate-RefVSR"
@@ -4315,6 +4327,6 @@
       "template": "overtone-restore-audio"
     }
   ],
-  "manifest_hash": "501c2a5514a18e1a57c09cde2f0a1ccb459249f54c62ed1b643271d7aece86f0",
-  "code_hash": "7219782f50f3ed0221c4c31ef087c8721fe81e80353d6fe146a642e543a8b741"
+  "manifest_hash": "1fc806a139f3815da6d062030b8f450aa059936d12f18e15be917b4ff47c12c9",
+  "code_hash": "0b78a9b46ea792b6bc04164c855d19c3912c40a6439c36f130f28ebedc8c8374"
 }

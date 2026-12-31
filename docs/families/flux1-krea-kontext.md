@@ -33,6 +33,10 @@ guidance default differs. A `flux1.dev` slot also takes a Krea file.
   FLUX.1 Kontext dev edit a picture. Examples: `flux-krea-dev`,
   `flux-kontext-edit`, `flux-speed-lora`.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: in a FLUX.1 Kontext workflow one picture goes through Kontext's scaling and the VAE into **FLUX.1 Kontext reference**, called `image 1`. Plain FLUX.1 reads words only and gets the asset's description. In a Krea 2 edit workflow up to two pictures go to the encoder and to the reference nodes (`image 1`, `image 2`).
+
 ## Limits
 
 The words "film grain" in a prompt make FLUX.1 draw the dark edge of a film scan at the left and right of the picture: leave them out.

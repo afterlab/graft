@@ -69,6 +69,10 @@ the result was looked at:
   example (the gray canvas is filled with more of the scene) and the restore example (640 x 360 to 2656 x 1488).
 - The bf16 transformer file was checked by its header only (every tensor has its place and format); it was not run.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: each picture is fitted as the release does (**Fit Ideogram 4.6 reference**), encoded and added as `image 1`, `image 2`.
+
 ## Limits
 
 - The licence has a revenue limit: read it before you use the weights for work. See [Gated models](../models.md#gated-models) for the download.
