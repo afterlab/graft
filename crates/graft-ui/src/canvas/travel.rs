@@ -249,7 +249,7 @@ impl CanvasView {
                         return false;
                     };
                     let Some(bounds) = v.shared.bounds.get() else { return false };
-                    v.viewport.pan_by(point(pull.x * -step, pull.y * -step));
+                    v.pan(point(pull.x * -step, pull.y * -step));
                     v.drag_to(v.pointer, bounds, cx);
                     cx.notify();
                     true

@@ -251,7 +251,7 @@ pub async fn read(engine: Arc<LocalEngine>) -> Result<(Catalog, InstalledModels)
         // The driver is asked once, before the first list.
         engine.list_model_cards().await.map_err(|e| e.to_string())?;
         let room = engine.models().room();
-        engine.models().set_room(graft_registry::Room {
+        engine.set_room(graft_registry::Room {
             card: Some(card.clone()),
             ..room
         });

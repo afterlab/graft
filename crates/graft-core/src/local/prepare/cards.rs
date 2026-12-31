@@ -61,7 +61,7 @@ impl LocalEngine {
                 token: true,
                 ..self.models.room()
             };
-            self.models.set_room(room);
+            self.set_room(room);
         }
         let me = self.me.upgrade();
         let me = me.ok_or_else(|| other("the engine is shutting down"))?;

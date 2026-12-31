@@ -956,11 +956,17 @@ impl AssetsView {
                 .border_color(theme::color(tk::ColorRole::Border))
                 .bg(theme::color(tk::ColorRole::Surface))
                 .child(
-                    button("asset-use", used, ButtonKind::Primary, true)
+                    // The name of the workflow may be longer than the button: it ends in dots, and the hint has all of it.
+                    button("asset-use", "", ButtonKind::Primary, true)
+                        .aria_label(used.clone())
                         .flex_1()
                         .min_w_0()
-                        .overflow_hidden()
                         .h(high)
+                        .child(div().min_w_0().truncate().child(used.clone()))
+                        .tooltip(move |window, cx| {
+                            use gpui_kit::component::tooltip::Tooltip;
+                            Tooltip::new(used.clone()).build(window, cx)
+                        })
                         .on_click(move |_, window, cx| {
                             super::use_in_workflow(used_id.clone(), window, cx)
                         }),

@@ -195,9 +195,17 @@ impl LocalEngine {
                     graft_engine::limits::machine_ram(),
                 )
             });
-            self.models.set_room(found.await.unwrap_or_default());
+            self.set_room(found.await.unwrap_or_default());
         };
         self.preparing.room.get_or_init(ask).await;
+    }
+
+    /// What this machine holds, once it is known: the sizes on offer follow it, so whoever shows some looks again.
+    pub fn set_room(&self, room: graft_registry::Room) {
+        if self.models.room() != room {
+            self.models.set_room(room);
+            self.hub.publish(crate::EngineEvent::ModelsChanged);
+        }
     }
 
     pub(super) fn network(&self) -> NetworkSettings {

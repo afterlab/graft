@@ -28,7 +28,7 @@ impl LocalEngine {
         if !asks || self.hf_token().await.is_none() {
             return Ok(plan);
         }
-        self.models.set_room(graft_registry::Room {
+        self.set_room(graft_registry::Room {
             token: true,
             ..self.models.room()
         });

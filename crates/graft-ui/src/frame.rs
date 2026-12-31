@@ -141,9 +141,19 @@ pub struct HeaderKeys {
     rooms: RefCell<HashMap<DockPlacement, Pixels>>,
 }
 
-/// Which tabs show their names in `room`, the others their icons: all of them, else the shown one, else none. No name
-/// is ever cut.
-fn named(names: &[f32], active: Option<usize>, icon: f32, gap: f32, room: f32) -> Vec<bool> {
+/// How a tab stands in its header.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Face {
+    Name,
+    Icon,
+    /// There is no room for it; the status bar's buttons show its panel.
+    Out,
+}
+
+/// How the tabs stand in `room`: with their names, else the shown one with its name and the others as icons, else all as
+/// icons a little closer, as many as there is room for with the shown one among them. Nothing is ever cut.
+fn faces(names: &[f32], active: Option<usize>, icon: f32, room: f32) -> Vec<Face> {
+    let (gap, close) = (tk::space(tk::Space::L), tk::space(tk::Space::S));
     let fits = |on: &dyn Fn(usize) -> bool| {
         let width = |(ix, name): (usize, &f32)| if on(ix) { *name } else { icon };
         let gaps = gap * names.len() as f32;
@@ -151,11 +161,29 @@ fn named(names: &[f32], active: Option<usize>, icon: f32, gap: f32, room: f32) -
     };
     let all = |_: usize| true;
     let shown = |ix: usize| Some(ix) == active;
-    match (fits(&all), fits(&shown)) {
-        (true, _) => vec![true; names.len()],
-        (_, true) => (0..names.len()).map(shown).collect(),
-        _ => vec![false; names.len()],
+    let count = names.len();
+    if fits(&all) {
+        return vec![Face::Name; count];
     }
+    if fits(&shown) {
+        let face = |ix| if shown(ix) { Face::Name } else { Face::Icon };
+        return (0..count).map(face).collect();
+    }
+    let places = (((room + close) / (icon + close)) as usize).max(1);
+    let others = places - active.map_or(0, |_| 1);
+    let mut before = 0;
+    let face = |ix| {
+        if shown(ix) {
+            return Face::Icon;
+        }
+        before += 1;
+        if before <= others {
+            Face::Icon
+        } else {
+            Face::Out
+        }
+    };
+    (0..count).map(face).collect()
 }
 
 /// The place under a dragged panel tab: a tab (it goes before it), the room after a header's tabs, or a region's
@@ -511,26 +539,29 @@ impl RegionFrame {
         let kinds = kinds(group, cx);
         let active = kind_at(group, group.active_ix(), cx);
         let focus = self.keys.focus(placement, cx);
-        let ring = focus.is_focused(window).then(|| {
-            let cursor = self.keys.cursor.borrow().get(&placement).copied();
-            cursor.filter(|k| kinds.contains(k)).or(active)
-        });
         let alone = kinds.len() == 1;
         let widths: Vec<f32> = (kinds.iter())
             .map(|k| crate::canvas::measure(window, k.title(), tk::TypeRole::Ui).ceil())
             .collect();
         let at = kinds.iter().position(|k| Some(*k) == active);
-        let (small, gap) = (tk::size(tk::Size::Icon), tk::space(tk::Space::L));
-        let named = move |room: Pixels| {
+        let faces = move |room: Pixels| {
             let room = f32::from(room) / theme::ui_scale();
-            named(&widths, at, small, gap, room)
+            faces(&widths, at, tk::size(tk::Size::Icon), room)
         };
         // The room is known once the header was laid out; the first time there is enough.
         let room = self.keys.rooms.borrow().get(&placement).copied();
-        let names_shown = named(room.unwrap_or(Pixels::MAX));
-        let (rooms, drawn) = (self.keys.clone(), names_shown.clone());
-        let tabs = kinds.iter().zip(names_shown).map(|(kind, named)| Tab {
-            named,
+        let drawn = faces(room.unwrap_or(Pixels::MAX));
+        let (rooms, named) = (self.keys.clone(), drawn.contains(&Face::Name));
+        let seen = kinds.iter().copied().zip(drawn.iter().copied());
+        let seen: Vec<_> = seen.filter(|(_, face)| *face != Face::Out).collect();
+        let ring = focus.is_focused(window).then(|| {
+            let cursor = self.keys.cursor.borrow().get(&placement).copied();
+            cursor
+                .filter(|k| seen.iter().any(|(kind, _)| kind == k))
+                .or(active)
+        });
+        let tabs = seen.iter().map(|(kind, face)| Tab {
+            named: *face == Face::Name,
             kind: *kind,
             region: placement,
             active: Some(*kind) == active,
@@ -551,15 +582,16 @@ impl RegionFrame {
             .flex()
             .items_center()
             .overflow_hidden()
-            .gap(theme::px_space(match drawn.contains(&true) {
+            .gap(theme::px_space(match named {
                 true => tk::Space::L,
                 false => tk::Space::S,
             }))
             .children(tabs.map(|tab| self.panel_tab(tab, &kinds)))
             .child(self.end_place(placement))
             .on_prepaint(move |b, window, _| {
-                rooms.rooms.borrow_mut().insert(placement, b.size.width);
-                if named(b.size.width) != drawn {
+                let room = b.size.width - room;
+                rooms.rooms.borrow_mut().insert(placement, room);
+                if faces(room) != drawn {
                     window.on_next_frame(|window, _| window.refresh());
                 }
             });
@@ -568,6 +600,7 @@ impl RegionFrame {
             toggle_action(placement).as_ref(),
         );
         let (keys, shell, places) = (self.keys.clone(), self.shell.clone(), self.keys.clone());
+        let kinds: Vec<PanelKind> = seen.iter().map(|(kind, _)| *kind).collect();
         div()
             .id(("region-header", placement as usize))
             .role(Role::TabList)
@@ -926,15 +959,20 @@ impl TabGroupRenderer for RegionFrame {
 
 #[cfg(test)]
 mod tests {
-    use super::named;
+    use super::Face::{Icon, Name, Out};
+    use super::faces;
 
     #[test]
     fn tabs_show_whole_names_or_icons() {
         let names = [50.0, 48.0, 60.0];
-        let at = |room| named(&names, Some(2), 16.0, 16.0, room);
-        assert_eq!(at(206.0), [true; 3]);
-        assert_eq!(at(205.0), [false, false, true]);
-        assert_eq!(at(140.0), [false, false, true]);
-        assert_eq!(at(139.0), [false; 3]);
+        let at = |room| faces(&names, Some(2), 16.0, room);
+        assert_eq!(at(206.0), [Name; 3]);
+        assert_eq!(at(205.0), [Icon, Icon, Name]);
+        assert_eq!(at(140.0), [Icon, Icon, Name]);
+        assert_eq!(at(139.0), [Icon; 3]);
+        assert_eq!(at(64.0), [Icon; 3]);
+        // The shown one is never the one that has no room.
+        assert_eq!(at(63.0), [Icon, Out, Icon]);
+        assert_eq!(at(20.0), [Out, Out, Icon]);
     }
 }
