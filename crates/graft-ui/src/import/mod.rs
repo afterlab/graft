@@ -15,6 +15,7 @@ pub(crate) mod comfy;
 pub(crate) mod comfy_graph;
 pub(crate) mod exif;
 pub(crate) mod graph;
+mod spread;
 
 use gpui_kit::*;
 use graft_registry::models::{ModelEntry, ModelQuery, ModelRegistry};
@@ -120,7 +121,7 @@ pub(crate) struct ComfyImported {
 pub(crate) fn import_comfy(
     doc: &comfy::ComfyDoc,
     source: &str,
-    catalog: &Catalog,
+    catalog: &std::sync::Arc<Catalog>,
     models: Option<&ModelRegistry>,
 ) -> Result<ComfyImported, String> {
     let types: Vec<comfy_graph::NodeType> = catalog
@@ -144,7 +145,8 @@ pub(crate) fn import_comfy(
         model: &model,
     };
     let c = comfy_graph::convert(&doc.value, source, &env)?;
-    let doc = graft_graph::GraphDoc::load(&c.graph.to_string()).map_err(|e| e.to_string())?;
+    let mut doc = graft_graph::GraphDoc::load(&c.graph.to_string()).map_err(|e| e.to_string())?;
+    spread::spread(&mut doc, catalog);
     Ok(ComfyImported {
         doc,
         converted: c.converted,
@@ -416,7 +418,7 @@ pub(crate) fn import_settings(
         let unet = match &entry {
             Some(e) if e.detected.kind.as_str() == "diffusion_model" => ref_of(e),
             Some(e) => {
-                notes.push(format!("{} is a single-file FLUX checkpoint; the graph loads a FLUX diffusion model file instead.", e.name));
+                notes.push(format!("{} is a single-file FLUX checkpoint; the workflow loads a FLUX diffusion model file instead.", e.name));
                 any_ref("diffusion_model", &arch)
             }
             None => named_ref(&model_name, "diffusion_model", Some(&arch)),

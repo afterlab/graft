@@ -325,13 +325,14 @@ fn a_new_run_counts_from_the_start_in_the_status_bar(cx: &mut TestAppContext) {
 fn the_status_bar_does_not_blink_between_nodes_and_runs(cx: &mut TestAppContext) {
     let dir = Dir::new("batch-steady");
     let mut s = open(&dir, cx);
-    s.answer.store(200, Ordering::SeqCst);
     s.act(|s, _, cx| {
         s.set_run_count(30, cx);
         trust(s, cx);
         s.run_graph(cx);
     });
-    s.wait("a run is named", |s, cx| s.run_shown(cx).is_some());
+    // Named in the bar as it was drawn. The server answers only now: 30 quick runs could all be over before it.
+    s.wait("a run is named", |s, _| s.status_seen.1.run.is_some());
+    s.answer.store(200, Ordering::SeqCst);
     let blinks = std::cell::Cell::new(0);
     s.wait("all are done", |s, cx| {
         let live = s.bridge.read(cx).board().live();

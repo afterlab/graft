@@ -370,7 +370,9 @@ impl EnvManager {
             let env_cuda = set.as_deref().is_some_and(|s| s.starts_with("cu"));
             let env_wants_gpu = env.torch_indexes.iter().any(|s| s.starts_with("cu"));
             if env_wants_gpu && !env_cuda && no_cuda.is_none() {
-                no_cuda = Some(project::no_cuda_reason(&env.torch_indexes, &machine));
+                let (plain, why) = project::no_cuda_reason(&env.torch_indexes, &machine);
+                notes.extend(why);
+                no_cuda = Some(plain);
             }
             if let Some(note) = project::arch_note(&env.torch_indexes, set.as_deref(), &machine)
                 && !notes.contains(&note)
@@ -441,7 +443,7 @@ impl EnvManager {
         .await;
         if let Some(why) = no_cuda {
             warnings.push(format!(
-                "Graft is installing the CPU build of PyTorch, which is many times slower than a GPU: {why}"
+                "Graft will install the CPU build of PyTorch, which is many times slower than a graphics card. {why}"
             ));
         }
         let Ok((torch, torch_exact, deps, deps_exact)) = measured else {

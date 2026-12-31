@@ -113,7 +113,7 @@ impl CanvasView {
         match part {
             Part::Back => self.render_back(cx).into_any_element(),
             Part::Cards => self.render_cards(window, cx).into_any_element(),
-            Part::Chrome => self.render_chrome(cx).into_any_element(),
+            Part::Chrome => self.render_chrome(window, cx).into_any_element(),
         }
     }
 
@@ -161,7 +161,7 @@ impl CanvasView {
         }
     }
 
-    fn render_chrome(&mut self, cx: &mut Context<Self>) -> Div {
+    fn render_chrome(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let empty = self.is_empty();
         let idle = self.palette.is_none() && self.context.is_none();
         let map = self.shared.bounds.get().and_then(|b| self.minimap_rect(b)).map(|r| {
@@ -182,6 +182,7 @@ impl CanvasView {
             .children(self.recovered_element(cx))
             .children(self.notice_element())
             .children(self.menu_element())
+            .children(self.large_prompt_element(window, cx))
             .children(self.palette_element(cx))
             .children(self.context_element(cx))
             .children(self.hover_card_element(cx))

@@ -89,6 +89,7 @@ icons! {
     Swap => "swap",
     Grid => "dots-nine",
     Star => "star",
+    TextAa => "text-aa",
     Frame => "browser",
     Shield => "shield",
     Waveform => "waveform",

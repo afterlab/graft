@@ -245,7 +245,9 @@ impl Command {
             other => other.label(),
         };
         // Menus write labels in title case; the keymap table may not.
-        let keys = crate::actions::keys_text(SHORTCUTS.iter().find(|s| s.label.eq_ignore_ascii_case(&label))?.keys);
+        // The keys as they are now, which the user may have changed.
+        let keys = SHORTCUTS.iter().filter(|s| s.label.eq_ignore_ascii_case(&label)).map(crate::prefs::keymap::effective).find(|k| !k.is_empty())?;
+        let keys = crate::actions::keys_text(&keys);
         (keys != self.label()).then_some(keys)
     }
 
@@ -550,6 +552,7 @@ impl CanvasView {
 
     pub(super) fn command_label(&self, cmd: Command, tree: &CatTree) -> String {
         match cmd {
+            Command::FitView if self.fits_selection() => "Zoom to Selection".to_owned(),
             Command::Category(0) => "Add Node".to_owned(),
             Command::Category(id) => tree.cats.get(id).map(|c| c.label.to_string()).unwrap_or_default(),
             Command::Entry(ix) => self.editor.catalog().entries().get(ix).map(|e| crate::display::title(&e.spec.title)).unwrap_or_default(),
@@ -771,6 +774,17 @@ impl CanvasView {
         system || self.clipboard.as_deref().is_some_and(|t| graft_graph::Fragment::from_json(t).is_ok())
     }
 
+    fn selected_indices(&self) -> Vec<u32> {
+        let graph = self.shared.graph.borrow();
+        self.selected_nodes().iter().filter_map(|id| graph.find(id.as_str())).collect()
+    }
+
+    /// Whether node `ix` has a part of a list that can be taken away.
+    fn has_removable_part(&self, ix: u32) -> bool {
+        let rows = self.shared.graph.borrow().nodes[ix as usize].inputs.len() as u16;
+        (0..rows).any(|index| self.row_edit(Socket { node: ix, side: Side::Input, index }) == RowEdit::Part { removable: true })
+    }
+
     /// Whether a selected node has an input changed from its default.
     fn can_reset(&self) -> bool {
         let indices: Vec<u32> = {
@@ -799,6 +813,15 @@ impl CanvasView {
                 self.selected_nodes().iter().filter_map(|id| graph.find(id.as_str())).any(|i| graph.nodes[i as usize].call.is_some())
             }
             _ if is(&a::ResetNodeDefaults) => self.can_reset(),
+            _ if is(&a::TidyUp) => !self.is_empty(),
+            _ if is(&a::LargePrompt) => {
+                let graph = self.shared.graph.borrow();
+                self.selected_nodes().iter().filter_map(|id| graph.find(id.as_str())).any(|ix| !super::prompt_panel::prompts_of(&graph, ix).is_empty())
+            }
+            _ if action.as_any().downcast_ref::<a::AlignNodes>().is_some() => action.as_any().downcast_ref::<a::AlignNodes>().is_some_and(|a| self.selected_nodes().len() >= super::arranging::needs(a.how)),
+            _ if is(&a::AddPart) => self.selected_indices().into_iter().any(|ix| !self.add_rows(ix).is_empty()),
+            _ if is(&a::RemovePart) => self.selected_indices().into_iter().any(|ix| self.has_removable_part(ix)),
+            _ if is(&crate::help::PublishSubgraph) => !self.editor.scope().is_root() || matches!(self.selected_type(), Some(graft_types::NodeTypeRef::Subgraph(_))),
             _ if is(&a::SelectAll) || is(&a::FitView) || is(&a::FindNode) => !self.is_empty(),
             _ if is(&a::SaveDocument) => self.editor.is_dirty(),
             _ => true,

@@ -706,18 +706,7 @@ impl Tools<'_> {
                 continue;
             }
             let path = PathBuf::from(str(&o["path"]));
-            let name = path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
-            let _ = write!(out, "{} made {}", str(&o["node"]), graph::quoted(&name));
-            if let (Some(w), Some(h)) = (o["width"].as_u64(), o["height"].as_u64()) {
-                let _ = write!(out, ", {w}x{h}");
-            }
-            if let Some(text) = o["text"].as_str() {
-                let _ = write!(out, ": {}", graph::quoted(text));
-            }
+            out.push_str(&made(o, &path));
             if let Some(n) = results.iter().position(|r| r.path == path) {
                 let _ = write!(out, " (output:{})", n + 1);
             }
@@ -806,6 +795,22 @@ fn many(n: u64, what: &str) -> String {
     }
 }
 
+/// What a run's answer says of one file it made.
+fn made(o: &Value, path: &std::path::Path) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let mut line = format!("{} made {}", str(&o["node"]), graph::quoted(&name));
+    if let (Some(w), Some(h)) = (o["width"].as_u64(), o["height"].as_u64()) {
+        let _ = write!(line, ", {w}x{h}");
+    }
+    if o["kind"] == "preview" {
+        line.push_str(crate::PREVIEW_MARK);
+    }
+    if let Some(text) = o["text"].as_str() {
+        let _ = write!(line, ": {}", graph::quoted(text));
+    }
+    line
+}
+
 fn str(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
 }
@@ -848,4 +853,25 @@ pub(super) fn results(engine: &LocalEngine, doc: &DocId) -> Vec<assets::Thing> {
         jobs.retain(ours);
     }
     assets::results(jobs.into_iter().map(|j| j.outputs))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::made;
+    use serde_json::json;
+    use std::path::Path;
+
+    #[test]
+    fn a_run_says_which_files_are_previews() {
+        let saved = json!({"node": "Save Image", "kind": "saved", "width": 64, "height": 32});
+        assert_eq!(
+            made(&saved, Path::new("/o/a.png")),
+            "Save Image made \"a.png\", 64x32"
+        );
+        let shown = json!({"node": "Preview Text", "kind": "preview", "text": "hello"});
+        assert_eq!(
+            made(&shown, Path::new("/t/t1-1.txt")),
+            "Preview Text made \"t1-1.txt\" (preview): \"hello\""
+        );
+    }
 }

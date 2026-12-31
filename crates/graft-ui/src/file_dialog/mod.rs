@@ -23,8 +23,8 @@ use win as native;
 pub(crate) enum Purpose {
     /// File > Open and the start screen: workflows, bundles and PNGs with a workflow.
     OpenWorkflow,
-    /// File > Import Workflow from PNG.
-    OpenPng,
+    /// File > Import…: a ComfyUI workflow, or a picture that carries a workflow.
+    Import,
     /// File > Save As: a workflow, `<name>.graft`.
     SaveWorkflow,
     /// File > Export Workflow: a bundle, `<name>.zip`.
@@ -120,7 +120,13 @@ impl Purpose {
                 &format!("Graft workflow (*{})", docfile::SUFFIX),
                 &[&format!("*{}", docfile::SUFFIX)],
             )],
-            Self::OpenPng => vec![png(), all],
+            Self::Import => vec![
+                filter(
+                    "ComfyUI workflow or picture (*.json, *.png)",
+                    &["*.json", "*.png"],
+                ),
+                all,
+            ],
             Self::SaveBundle => vec![bundle(), all],
             Self::SaveSvg => vec![filter("SVG (*.svg)", &["*.svg"]), all],
             Self::SavePng => vec![filter("PNG (*.png)", &["*.png"]), all],
@@ -149,7 +155,7 @@ impl Purpose {
     pub(crate) fn title(self) -> &'static str {
         match self {
             Self::OpenWorkflow => "Open Workflow",
-            Self::OpenPng => "Import Workflow from PNG",
+            Self::Import => "Import a ComfyUI Workflow or a Picture",
             Self::SaveWorkflow => "Save Workflow As",
             Self::SaveBundle => "Export Workflow",
             Self::SaveSvg => "Save as SVG",
@@ -172,12 +178,13 @@ impl Purpose {
     pub(crate) fn extension(self) -> &'static str {
         match self {
             Self::SaveBundle => "zip",
-            Self::OpenPng | Self::SavePng => "png",
+            Self::SavePng => "png",
             Self::SaveSvg => "svg",
             Self::SaveMaterial => "json",
             Self::OpenMedia(_)
             | Self::OpenLanguageModel
             | Self::OpenAttachments
+            | Self::Import
             | Self::SaveCopy => "",
             Self::SaveSplat { spz } => {
                 if spz {

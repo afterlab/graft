@@ -41,6 +41,7 @@ mod folders;
 mod follow;
 mod frame;
 mod frames;
+mod gallery;
 #[allow(dead_code)]
 mod help;
 #[allow(dead_code)]
@@ -66,10 +67,12 @@ mod numeric;
 mod opener;
 #[cfg(test)]
 mod opener_tests;
+mod pages;
 mod panels;
 #[allow(dead_code)]
 mod pick;
 mod pick_list;
+mod plain;
 mod plugins;
 #[allow(dead_code)]
 mod popup;

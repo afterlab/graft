@@ -108,8 +108,8 @@ fn text(
 }
 
 async fn tiers() -> anyhow::Result<()> {
-    let mut cfg = config(&data_dir());
-    cfg.settings.ram_budget_bytes = Some(600 * MIB);
+    let cfg = config(&data_dir());
+    cfg.settings.lock().unwrap().ram_budget_bytes = Some(600 * MIB);
     say(
         "RAM budget 600 MiB for the cpu tier; fake models of 256 MiB (accounting only, no real memory)",
     );

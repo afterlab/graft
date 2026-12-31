@@ -82,6 +82,11 @@ class TaskContext:
         self._last_progress = now
         self._send(p.Progress(task=self.task_id, step=int(step), total=int(total), activity=activity, message=message))
 
+    def loading(self, on: bool) -> None:
+        """What the model manager says while it reads a model or moves it to the card (`ModelManager.reporting`). Afterwards the
+        activity is empty again."""
+        self._send(p.Progress(task=self.task_id, step=0, total=0, activity="load" if on else "", message=None))
+
     def preview(self, value: Any, *, arch: str | None = None) -> None:
         """Throttled to the host's `min_interval_ms`; a latent goes through the arch's linear map."""
         if not self._preview_on:

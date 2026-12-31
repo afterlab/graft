@@ -10,6 +10,8 @@
 mod inhibit;
 mod on_change;
 
+pub(crate) use on_change::ToggleRunOnChange;
+
 use gpui_kit::*;
 use std::sync::Mutex;
 
@@ -35,14 +37,7 @@ pub(crate) fn sync() {
 
 pub(crate) fn menu_items(section: Section) -> Vec<MenuItem> {
     match section {
-        Section::Run => vec![MenuItem::action(
-            if settings::get().run_on_change {
-                "Run on Change: On"
-            } else {
-                "Run on Change: Off"
-            },
-            on_change::ToggleRunOnChange,
-        )],
+        Section::Run => vec![MenuItem::action("Run on Change", ToggleRunOnChange)],
         _ => Vec::new(),
     }
 }

@@ -5,7 +5,7 @@
 //! detail) behind Details. It can be hidden while the setup runs: graphs of built-in nodes keep
 //! working meanwhile. A run that needs an environment asks through this screen; its approval is
 //! answered by Set up; Later closes the screen and the run waits for the setup (the status bar offers
-//! "Set up Python"). Opened by the app itself, it closes on its own after a success.
+//! "Set up Python"). Opened for a run, it closes on its own after a success.
 
 mod view;
 
@@ -63,7 +63,7 @@ pub struct SetupScreen {
     pub(crate) finished: Option<std::time::Duration>,
     pub(crate) last_line: Option<String>,
     pub(crate) held: crate::dialog::While,
-    /// Opened by the app (first run, a run that needs Python), not by the user: closes itself after a success.
+    /// Opened by a run that needs Python, not by the user: closes itself after a success.
     pub(crate) auto_opened: bool,
     /// The Details section is expanded.
     pub(crate) details: bool,
@@ -103,20 +103,21 @@ impl SetupScreen {
                 }
             }));
         }
-        let open = engine.as_ref().is_some_and(|e| e.needs_env_setup());
+        // Not over the window at every start: Start offers it, the status bar says it, and a run that needs it asks.
+        let needed = engine.as_ref().is_some_and(|e| e.needs_env_setup());
         let mut screen = Self {
             ffmpeg: FfmpegState::Offered,
             bridge,
             plan: None,
             stage: Stage::Planning,
             progress: BTreeMap::new(),
-            open,
+            open: false,
             requests: Vec::new(),
             started: None,
             finished: None,
             last_line: None,
             held: Default::default(),
-            auto_opened: open,
+            auto_opened: false,
             details: false,
             env_lines: Vec::new(),
             ready_note_until: None,
@@ -124,7 +125,7 @@ impl SetupScreen {
             _tasks: tasks,
             _subscription: subscription,
         };
-        if open {
+        if needed {
             screen.refresh_plan(cx);
         }
         screen
@@ -667,5 +668,39 @@ mod tests {
         let torch = (step(StepState::Done, 0, 0), 1_900_000_000);
         assert!(share(&[packages, torch, install.clone()]) > 0.9);
         assert_eq!(share(&[install]), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::SetupScreen;
+    use crate::bridge::EngineBridge;
+    use gpui_kit::{AppContext as _, TestAppContext};
+    use graft_core::{Config, LocalEngine};
+
+    /// "Later" was asked again at every start: the setup is offered on Start, in the status bar and by a run.
+    #[gpui_kit::test]
+    fn a_start_does_not_lie_over_the_window(cx: &mut TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("graft-setup-start-{}", std::process::id()));
+        let config = Config {
+            data_dir: dir.join("data"),
+            outputs_dir: dir.join("out"),
+            ..Config::defaults()
+        };
+        // The engine works on its own threads.
+        cx.executor().allow_parking();
+        let engine = LocalEngine::start(config, true).unwrap();
+        assert!(engine.needs_env_setup());
+        let bridge = cx.new(|cx| EngineBridge::new(Some(engine), None, cx));
+        let screen = cx.new(|cx| SetupScreen::new(bridge, cx));
+        assert!(!screen.read_with(cx, |s, _| s.is_open()));
+        screen.update(cx, |s, cx| s.show(cx));
+        assert!(screen.read_with(cx, |s, _| s.is_open()));
+        // Its answer comes before the window goes.
+        while screen.read_with(cx, |s, _| s.plan.is_none()) {
+            cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

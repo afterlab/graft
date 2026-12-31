@@ -53,6 +53,7 @@ impl CanvasView {
                 self.widgets.focus(key, window, cx);
                 cx.notify();
             }
+            RowAct::LargePrompt(key) => self.open_large_prompt(Some(key.0), window, cx),
             RowAct::EditText(key, at, word) => {
                 self.widgets.focus_text(key, at, word, window, cx);
                 cx.notify();

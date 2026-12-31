@@ -1,7 +1,10 @@
 //! Manifest diff view: what differs between A and B (or every field of A alone).
 
+use std::collections::HashMap;
+
 use gpui_kit::*;
 use graft_tokens as tk;
+use graft_types::NodeTypeRef;
 
 use super::item::{ManifestState, OutputItem};
 use super::manifest_diff::{self, Change, Section};
@@ -72,18 +75,37 @@ impl OutputsPanel {
         }
     }
 
-    pub(super) fn manifest_table(&self) -> AnyElement {
+    /// The names of the nodes of these runs' graphs, the usual titles as the canvas shows them.
+    fn node_names(&self, graphs: &[&serde_json::Value], cx: &App) -> HashMap<String, String> {
+        let registry = self._bridge.read(cx).engine().map(|e| e.registry());
+        manifest_diff::names(graphs, |graph, ty| {
+            let ty = ty.parse::<NodeTypeRef>().ok()?;
+            match &ty {
+                NodeTypeRef::Subgraph(id) => {
+                    let sub = graph.get("subgraphs")?.get(id.to_string())?;
+                    Some(sub.get("title")?.as_str()?.to_owned())
+                }
+                NodeTypeRef::Plugin { .. } => registry
+                    .as_ref()?
+                    .resolve(&ty)
+                    .map(|s| crate::display::title(&s.title)),
+            }
+        })
+    }
+
+    pub(super) fn manifest_table(&self, cx: &App) -> AnyElement {
         let (a, b) = (self.selected(self.a), self.selected(self.b));
         let ma = match Self::manifest_of(a, "A") {
             Ok(m) => m,
             Err(text) => return message(Icon::Info, text, tk::ColorRole::Muted).into_any_element(),
         };
-        let Some(b) = b else { return self.single_manifest(a.map_or("", |i| i.name.as_str()), ma) };
+        let Some(b) = b else { return self.single_manifest(a.map_or("", |i| i.name.as_str()), ma, cx) };
         let mb = match Self::manifest_of(Some(b), "B") {
             Ok(m) => m,
             Err(text) => return message(Icon::Info, text, tk::ColorRole::Muted).into_any_element(),
         };
         let diff = manifest_diff::diff(ma, mb);
+        let names = self.node_names(&[&ma.graph, &mb.graph], cx);
         let name_a = a.map_or("A", |i| i.name.as_str());
         let mut list = scroller()
             .child(div().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Muted)).child(format!(
@@ -106,12 +128,15 @@ impl OutputsPanel {
                 Change::Added => (tk::ColorRole::Faint, tk::ColorRole::Ok),
                 Change::Removed => (tk::ColorRole::Error, tk::ColorRole::Faint),
             };
-            list = list.child(row().child(label_cell(&r.label)).child(cell(r.a.as_deref(), ink_a)).child(cell(r.b.as_deref(), ink_b)));
+            let named = |v: &Option<String>| v.as_deref().map(|v| manifest_diff::named_value(v, &names));
+            let (va, vb) = (named(&r.a), named(&r.b));
+            list = list.child(row().child(label_cell(&manifest_diff::named_label(&r.label, &names))).child(cell(va.as_deref(), ink_a)).child(cell(vb.as_deref(), ink_b)));
         }
         list.into_any_element()
     }
 
-    fn single_manifest(&self, name: &str, manifest: &graft_engine::RunManifest) -> AnyElement {
+    fn single_manifest(&self, name: &str, manifest: &graft_engine::RunManifest, cx: &App) -> AnyElement {
+        let names = self.node_names(&[&manifest.graph], cx);
         let mut list = scroller()
             .child(div().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Muted)).child("Manifest of A. Ctrl+click another thumbnail to compare."))
             .child(title_row(&[name]));
@@ -121,7 +146,8 @@ impl OutputsPanel {
                 current = Some(section);
                 list = list.child(section_header(section));
             }
-            list = list.child(row().child(label_cell(&key)).child(cell(Some(&value), tk::ColorRole::Foreground)));
+            let value = manifest_diff::named_value(&value, &names);
+            list = list.child(row().child(label_cell(&manifest_diff::named_label(&key, &names))).child(cell(Some(&value), tk::ColorRole::Foreground)));
         }
         list.into_any_element()
     }
