@@ -182,7 +182,7 @@ impl LibraryView {
         let about = [e.info.maker.clone(), section(&e.info.section).name.into()];
         let about = about
             .into_iter()
-            .chain((!e.info.tags.is_empty()).then(|| e.info.tags.join(", ")));
+            .chain((!e.info.tags.is_empty()).then(|| crate::display::tags(&e.info.tags)));
         let head = div()
             .flex()
             .items_center()

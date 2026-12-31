@@ -272,6 +272,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - A small update of Python parts that cannot be fetched says "Python parts not updated" and why, not "Python setup failed", and Start notices when
   Python is ready.
 - A download that ended before 0.1.5 shows no time instead of the time it began.
+- A workflow is no longer marked as changed after Undo went back to what is in its file.
 - Stop Run and Stop Batch of a running batch are in the Queue once, on its card.
 - The live preview of Z-Image shows its real colours, also without the small preview decoder.
 - With the Run widget on the left or right edge, the status that opens beside it covered nodes that a fitted view showed.
