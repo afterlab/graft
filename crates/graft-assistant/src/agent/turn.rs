@@ -7,18 +7,24 @@ use super::{
     talk::{Event, Inner, State, Talk},
 };
 use crate::{
-    chats::{End, Failure, Help, Part, ToolState, ToolUse, Turn},
+    chats::{Draft, End, Failure, Help, Part, ToolState, ToolUse, Turn},
     context::{self, Now},
     models::Picked,
 };
 use graft_core::{
-    DocId, EngineEvent, ErrorInfo, ErrorKind, GraphSource, JobStatus, Preparation, PrepareState,
-    StepEvent, StepRequest,
+    DocId, EngineEvent, ErrorInfo, ErrorKind, GraphSource, JobStatus, LocalEngine, Preparation,
+    PrepareState, StepEvent, StepRequest,
     graph::{CoalesceKey, Diagnostics, Item},
+    types::{
+        Asset,
+        asset_names::{KnownNames, close_name, find_names, unknown_names},
+    },
 };
+use graft_mcp::assets::Access;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap},
+    fmt::Write,
     sync::Arc,
     time::Duration,
 };
@@ -51,6 +57,8 @@ pub(super) struct Run<'a> {
     tools: Vec<Value>,
     /// The block about the workflow as it was when the turn began: the same for all its steps.
     pub now: String,
+    /// What this model or program may see of the user's assets, in this chat.
+    access: Arc<Access>,
     calls: u32,
     /// Time the model may still take.
     left: Duration,
@@ -82,8 +90,10 @@ pub(super) async fn run(talk: &Talk, id: &str, stop: &Stop) -> End {
         }
     };
     with_turn(talk, id, |t| t.model.clone_from(&model.title));
-    let now = now(talk, id).await;
     let outside = model.agent;
+    let access = talk.access(outside);
+    access.next_message();
+    let now = now(talk, id, &access).await;
     let mut run = Run {
         talk,
         id,
@@ -91,6 +101,7 @@ pub(super) async fn run(talk: &Talk, id: &str, stop: &Stop) -> End {
         model,
         tools: definitions(),
         now,
+        access,
         calls: 0,
         left: talk.shared.limits.model_time,
         refused: HashMap::new(),
@@ -111,7 +122,7 @@ pub(super) fn with_turn<R>(talk: &Talk, id: &str, f: impl FnOnce(&mut Turn) -> R
 }
 
 /// The workflow at the start of the turn, for the end of the newest message.
-async fn now(talk: &Talk, id: &str) -> String {
+async fn now(talk: &Talk, id: &str, access: &Access) -> String {
     let (engine, api) = (&talk.shared.engine, &talk.shared.api);
     let doc = talk.doc();
     let Ok((_, graph)) = api.get_graph(doc.clone()).await else {
@@ -141,7 +152,73 @@ async fn now(talk: &Talk, id: &str) -> String {
         preparing: preparing.as_ref().filter(shown),
         card,
     };
-    block.block(&named)
+    let mut out = block.block(&named);
+    let said = with_turn(talk, id, |t| t.draft.clone()).unwrap_or_default();
+    if let Some(line) = attached(&lock(&talk.inner).chat, &said) {
+        let _ = write!(out, "\n{line}");
+    }
+    let assets = named_assets(engine, &said.text);
+    let mut about = access.named(&assets);
+    // Whether there is one with a name like it is a word about the list.
+    if !access.leaves() {
+        for hint in close_names(engine, &said.text) {
+            let _ = write!(about, "\n{hint}");
+        }
+    }
+    if !about.is_empty() {
+        let _ = write!(out, "\n{}", about.trim_start());
+    }
+    match access.leaves() {
+        true => graft_mcp::assets::without_paths(&out),
+        false => out,
+    }
+}
+
+/// How edit_asset takes the files of this message: "attached to this message: attachment:3 (picture)".
+fn attached(chat: &crate::chats::Chat, draft: &Draft) -> Option<String> {
+    let mine = draft.attached().len();
+    let before = chat.attached().len().checked_sub(mine)?;
+    let kind = |i: usize| match i < draft.pictures.len() {
+        true => "picture",
+        false => "text",
+    };
+    let one = |i: usize| format!("attachment:{} ({})", before + i + 1, kind(i));
+    let all: Vec<String> = (0..mine).map(one).collect();
+    (mine > 0).then(|| format!("attached to this message: {}", all.join(", ")))
+}
+
+fn known(engine: &LocalEngine) -> KnownNames {
+    let names = engine.asset_library().names().unwrap_or_default();
+    KnownNames::new(names.into_iter().map(|n| (n.name, n.labels)))
+}
+
+/// The assets a text names with @, each once, as a prompt would read it.
+pub(super) fn named_assets(engine: &LocalEngine, text: &str) -> Vec<Asset> {
+    if !text.contains('@') {
+        return Vec::new();
+    }
+    let mut out: Vec<Asset> = Vec::new();
+    for used in find_names(text, &known(engine)) {
+        let asset = engine.asset_library().find(&used.name);
+        out.extend(asset.filter(|a| !out.iter().any(|o| o.id == a.id)));
+    }
+    out
+}
+
+/// "@mirra is no asset; the closest is @mira".
+fn close_names(engine: &LocalEngine, text: &str) -> Vec<String> {
+    if !text.contains('@') {
+        return Vec::new();
+    }
+    let known = known(engine);
+    let close = |(_, word): (std::ops::Range<usize>, &str)| {
+        let name = close_name(word, &known)?;
+        Some(format!("@{word} is no asset; the closest is @{name}"))
+    };
+    unknown_names(text, &known)
+        .into_iter()
+        .filter_map(close)
+        .collect()
 }
 
 /// The newest run of this workflow, when it failed. Job ids sort by time.
@@ -503,6 +580,7 @@ impl Run<'_> {
                 u.pictures = answer.pictures;
                 u.jobs = answer.jobs;
                 u.preparation = answer.preparation;
+                u.assets = answer.assets;
                 u.seconds = seconds;
             }
             t.tell(Event::Changed);
@@ -517,9 +595,9 @@ impl Run<'_> {
         self.calls += 1;
         self.talk.set_state(State::Tool);
         let shared = &self.talk.shared;
-        let (doc, started) = {
+        let (doc, started, attached) = {
             let t: &Inner = &lock(&self.talk.inner);
-            (t.doc.clone(), t.started.clone())
+            (t.doc.clone(), t.started.clone(), t.chat.attached())
         };
         let tools = Tools {
             engine: &shared.engine,
@@ -529,6 +607,8 @@ impl Run<'_> {
             doc: doc.clone(),
             turn: CoalesceKey::turn(self.id),
             sees: self.model.sees,
+            access: &self.access,
+            attached: &attached,
         };
         let events = shared.api.subscribe();
         let work = tools.call(name, args);
@@ -600,6 +680,9 @@ impl Run<'_> {
     fn took(&self, answer: &Answer, doc: &DocId) {
         if answer.edited {
             self.talk.note_edit(self.id, doc);
+        }
+        if !answer.undo.is_empty() {
+            self.talk.note_assets(self.id, &answer.undo);
         }
         if let Some(new) = &answer.moved {
             self.talk.move_to(new.clone());
