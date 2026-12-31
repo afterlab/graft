@@ -84,6 +84,7 @@ impl Shell {
         if !self.can_run(cx) || self.publish_gate(crate::shell::publish::Resume::Run, cx) {
             return;
         }
+        self.came_back(cx);
         let count = self.run_count(cx);
         let ticket = self.panels.graph().update(cx, |c, _| c.begin_run(count));
         // The engine makes one batch of a request of several runs, and says so with each job.
@@ -107,6 +108,7 @@ impl Shell {
             );
             return;
         }
+        self.came_back(cx);
         let ticket = self
             .panels
             .graph()
@@ -122,6 +124,7 @@ impl Shell {
         {
             return;
         }
+        self.came_back(cx);
         let uid = self.panels.graph().read(cx).active_uid();
         self.until = Some(Until {
             uid,
@@ -130,6 +133,12 @@ impl Shell {
             job: None,
         });
         self.queue_next_until(cx);
+    }
+
+    /// Somebody at the window starts runs: what the queue came to before was seen, and the next count is of the new
+    /// ones, as in the Run widget. (Runs that are brought back go on in their count.)
+    fn came_back(&mut self, cx: &mut Context<Self>) {
+        self.panels.queue().update(cx, |q, cx| q.summary_seen(cx));
     }
 
     fn can_run(&mut self, cx: &mut Context<Self>) -> bool {
@@ -433,6 +442,7 @@ impl Shell {
         }
         let count = runs.len() as u32;
         let graph = self.panels.graph().clone();
+        self.came_back(cx);
         let claimed = graph.update(cx, |c, _| c.claim_again(&jobs[0], count));
         let asked = Asked {
             title,

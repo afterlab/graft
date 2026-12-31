@@ -648,7 +648,22 @@ fn runs_cancelled_elsewhere_count_as_stopped(cx: &mut TestAppContext) {
         "{:?}",
         b.phase()
     );
-    for n in 2..=5 {
+    // Several went at once: with the second ended, the third is the one that stops.
+    b.tell(RunEvent::JobStarted { job: job(3) });
+    b.tell(RunEvent::JobFinished {
+        job: job(2),
+        status: JobStatus::Cancelled,
+        outputs: Vec::new(),
+        error: None,
+    });
+    b.cx.run_until_parked();
+    b.wait(pill::EVERY);
+    assert!(
+        matches!(b.phase(), Phase::Stopping { run: Some(3), .. }),
+        "{:?}",
+        b.phase()
+    );
+    for n in 3..=5 {
         b.tell(RunEvent::JobFinished {
             job: job(n),
             status: JobStatus::Cancelled,
