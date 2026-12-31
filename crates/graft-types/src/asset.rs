@@ -20,6 +20,10 @@ pub const LINK_FROM_BYTES: u64 = 500_000_000;
 /// The largest file that counts as a text.
 pub const MAX_TEXT_BYTES: u64 = 1_000_000;
 
+/// The opaque kind of a whole asset on a wire (`Opaque<graft.asset>`): the Asset node's output, taken by the reference
+/// nodes that declare a socket for it. The compiler puts the files in its place, so no such value exists in a run.
+pub const WHOLE_ASSET_KIND: &str = "graft.asset";
+
 string_id!(
     /// Asset id: `as_` and the 32 hex digits of a UUIDv7. It never changes, whatever the asset is called.
     AssetId
@@ -307,13 +311,14 @@ impl Asset {
                 .collect(),
             called: None,
             description: None,
+            loras: Vec::new(),
             extra: Map::new(),
         })
     }
 }
 
 /// One name in the `assets` table of a workflow: which asset and version it means, by identity and content and not
-/// by name. `called`, `description` and the files' `path` are there only when the workflow brings the asset along.
+/// by name. `called`, `description`, `loras` and the files' `path` are there only when the workflow brings the asset along.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AssetBinding {
     pub id: AssetId,
@@ -324,6 +329,8 @@ pub struct AssetBinding {
     pub called: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loras: Vec<AssetLora>,
     #[serde(flatten)]
     #[schemars(skip)]
     pub extra: Map<String, Value>,

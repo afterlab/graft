@@ -73,6 +73,23 @@ def _unlisted_models(node: dict[str, Any], handles: set[str]) -> list[str]:
             and p["name"] not in resources.get("models", [])]
 
 
+def _reference_problems(node: dict[str, Any], ins: set[str], outs: set[str]) -> list[str]:
+    """Sockets and texts that `references`, `text_through` and `names_in` name and the node does not have."""
+    refs = node.get("references", {})
+    sockets = [refs.get("input"), refs.get("asset"), refs.get("video_sound")] if refs.get("shape") in ("slots", "list", "link") else []
+    if refs.get("shape") in ("slots", "link"):
+        sockets += [name for kind in ("picture", "video", "sound") for name in refs.get(kind, [])]
+    out = [f"references names {name!r}, which is not an input" for name in sockets if name and name not in ins]
+    out += [f"names_in names {name!r}, which is not an input" for name in node.get("names_in", []) if name not in ins]
+    for text, output in node.get("text_through", {}).items():
+        if text not in ins or output not in outs:
+            out.append(f"text_through maps {text!r} to {output!r}, and they are not an input and an output")
+    for kind in refs.get("words", {}):
+        if kind not in ("picture", "video", "sound"):
+            out.append(f"references has words for {kind!r}; the kinds are picture, video and sound")
+    return out
+
+
 def _check_node(node: dict[str, Any]) -> list[str]:
     nid = node["id"]
     out = []
@@ -101,6 +118,7 @@ def _check_node(node: dict[str, Any]) -> list[str]:
     for group in node.get("require_any", []):
         for port in (p for p in group if p not in names):
             out.append(f"{nid}: require_any names {port!r}, which is not an input")
+    out += [f"{nid}: {problem}" for problem in _reference_problems(node, names, {p["name"] for p in outs})]
     for p in ins:
         pattern = p.get("constraints", {}).get("regex")
         try:

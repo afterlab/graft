@@ -247,7 +247,10 @@ async fn export(graph: PathBuf, out: PathBuf, vendor_plugins: bool) -> CliResult
             .export_workflow_with(
                 doc.clone(),
                 out,
-                graft_core::ExportOptions { vendor_plugins },
+                graft_core::ExportOptions {
+                    vendor_plugins,
+                    ..Default::default()
+                },
             )
             .await;
         if !open_before.contains(&doc) {

@@ -46,6 +46,8 @@ pub use cards::*;
 pub use config::*;
 pub use credentials::CredentialStore;
 pub use events::*;
+/// What `EngineApi::asset_report` says.
+pub use graft_graph::AssetReport;
 pub use local::*;
 pub use models::*;
 pub use plugin_caps::*;

@@ -126,6 +126,46 @@ fn named(id: &str, description: &str, inputs: Vec<Value>, outputs: Vec<Value>) -
     n
 }
 
+/// The Asset node: the compiler puts the loaders of its files in its place (`graft_compile`, step "assets").
+fn asset() -> Value {
+    let name = with(
+        input("asset", "String"),
+        json!({"const_only": true, "description": "The asset, by its name in this workflow."}),
+    );
+    let mut inputs = vec![name];
+    for (port, label, what) in [
+        ("picture", "Picture", "picture"),
+        ("video", "Video", "video"),
+        ("sound", "Sound", "sound"),
+        ("text", "Text", "text"),
+        ("file", "File", "file"),
+    ] {
+        let description = format!("Which {what} it gives, by its label. Empty: the first one.");
+        let extra = json!({"default": "", "label": label, "optional": true, "const_only": true, "description": description});
+        inputs.push(with(input(port, "String"), extra));
+    }
+    let labelled =
+        |name: &str, ty: &str, label: &str| with(output(name, ty), json!({"label": label}));
+    let mut n = node(
+        "Asset",
+        "Asset",
+        "utils/assets",
+        "Files of an asset from the Assets tab: a picture, a video, a sound, a text or any file, or the whole asset for a node that takes one. The workflow keeps the version it was made with. Writing @name in a prompt does the same without a node.",
+        "std.asset",
+        inputs,
+        vec![
+            labelled("picture", "Image", "Picture"),
+            labelled("video", "Video", "Video"),
+            labelled("sound", "Audio", "Sound"),
+            labelled("text", "String", "Text"),
+            labelled("file", "File<*/*>", "File"),
+            labelled("asset", "Opaque<graft.asset>", "Asset"),
+        ],
+    );
+    n["pure"] = json!(false);
+    n
+}
+
 pub(super) fn nodes() -> Vec<Value> {
     vec![
         primitive("Int", "Int", json!(0), json!({"widget": {"number": {}}})),
@@ -300,6 +340,7 @@ pub(super) fn nodes() -> Vec<Value> {
             vec![name_port()],
             vec![output("value", "T")],
         ),
+        asset(),
         node(
             "Math",
             "Math",

@@ -259,6 +259,13 @@ pub(crate) fn apply_op(w: &mut Work, op: &mut EditOp) -> Result<Inverse, EditErr
             plugins: std::mem::replace(&mut w.doc.requires.plugins, plugins.clone()),
         }]),
         E::SetBank { name, bank } => interface::set_bank(w, name, bank),
+        E::BindAsset {
+            name,
+            id,
+            version,
+            asset,
+        } => interface::bind_asset(w, name, id, *version, asset),
+        E::UnbindAsset { name } => interface::unbind_asset(w, name),
         E::ExposeInput { input } => interface::expose_input(w, input),
         E::UnexposeInput { name } => interface::unexpose_input(w, name),
         E::ExposeOutput { output } => interface::expose_output(w, output),

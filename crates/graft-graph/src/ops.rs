@@ -311,6 +311,19 @@ pub enum EditOp {
         #[serde(default)]
         bank: Option<Bank>,
     },
+    /// "@name" means this version of an asset of the library from now on. Writing a new name does it by itself.
+    BindAsset {
+        name: String,
+        id: AssetId,
+        version: u32,
+        /// The engine fills it in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asset: Option<AssetBinding>,
+    },
+    /// "@name" is plain text again.
+    UnbindAsset {
+        name: String,
+    },
     /// The inverse of structural edits: puts the named scopes (and the interface) back exactly as
     /// they were. Valid anywhere, but meant for undo.
     Restore {

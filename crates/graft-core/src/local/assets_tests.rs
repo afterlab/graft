@@ -1,7 +1,7 @@
 //! The library through `engine.assets()`, as every client sees it.
 
 use super::*;
-use crate::{AssetsExt, Config, CoreError};
+use crate::{AssetsExt, Config, CoreError, EngineApi};
 use graft_types::{AssetEdit, AssetError, AssetKind, AssetQuery, FileInput, NewAsset};
 use std::{fs, path::PathBuf, sync::Arc};
 
@@ -203,4 +203,216 @@ fn the_library_leaves_the_free_space_of_the_storage_setting() {
     );
     leave(0);
     add().unwrap();
+}
+
+/// Z-Image with this prompt; nothing of it is installed.
+fn prompt(text: &str) -> graft_graph::GraphDoc {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/templates/zimage-turbo.graft"
+    );
+    let mut doc: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    for node in doc["nodes"].as_object_mut().unwrap().values_mut() {
+        if node["type"]
+            .as_str()
+            .unwrap()
+            .ends_with("/TextEncodeZImage")
+        {
+            node["inputs"]["text"] = serde_json::json!({"value": text});
+        }
+    }
+    serde_json::from_value(doc).unwrap()
+}
+
+fn set_text(text: &str) -> graft_graph::Transaction {
+    let op =
+        serde_json::json!({"op": "set_input", "scope": "root", "to": "n_pos:text", "value": text});
+    graft_graph::Transaction {
+        ops: vec![serde_json::from_value(op).unwrap()],
+        label: None,
+        coalesce: None,
+    }
+}
+
+fn request(source: crate::GraphSource) -> crate::RunRequest {
+    serde_json::from_value(serde_json::json!({"source": source, "origin": graft_graph::Origin::Ui}))
+        .unwrap()
+}
+
+#[test]
+fn a_name_is_bound_by_the_edit_that_writes_it_and_the_report_says_what_it_becomes() {
+    let (h, engine) = home("names");
+    block(async {
+        let assets = engine.assets();
+        let add = |name: &str| {
+            let files = vec![FileInput::path(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../examples/input/mask.png"
+            ))];
+            let (name, description) = (name.to_owned(), "a woman with short grey hair".to_owned());
+            assets.add(NewAsset {
+                name,
+                description,
+                kind: Some(AssetKind::Character),
+                files,
+                ..NewAsset::default()
+            })
+        };
+        let mira = add("mira").await.unwrap().asset.id;
+        // What an old workflow writes stays text, whoever has an asset of that name.
+        let doc = engine
+            .open_document(crate::DocSource::Json {
+                graph: prompt("mail ann@mira.example, @mira"),
+            })
+            .await
+            .unwrap();
+        let of = |doc: &DocId| crate::GraphSource::Doc { doc: doc.clone() };
+        assert!(engine.graph_of(&doc).unwrap().1.assets.is_empty());
+        assert_eq!(
+            engine.asset_report(request(of(&doc))).await.unwrap(),
+            Default::default()
+        );
+
+        engine
+            .edit(&doc, set_text("@Mira walks"), None, graft_graph::Origin::Ui)
+            .unwrap();
+        let graph = engine.graph_of(&doc).unwrap().1;
+        assert_eq!(graph.assets["mira"].id, mira);
+        let report = engine.asset_report(request(of(&doc))).await.unwrap();
+        assert_eq!(report.prompts[0].text, "@Mira walks");
+        assert_eq!(report.prompts[0].sent, "a woman with short grey hair walks");
+
+        // One undo step; a name that is gone from the text is gone from the file.
+        engine
+            .undo(doc.clone(), graft_graph::Origin::Ui)
+            .await
+            .unwrap();
+        assert!(engine.graph_of(&doc).unwrap().1.assets.is_empty());
+        engine
+            .redo(doc.clone(), graft_graph::Origin::Ui)
+            .await
+            .unwrap();
+        engine
+            .edit(&doc, set_text("nobody"), None, graft_graph::Origin::Ui)
+            .unwrap();
+        let path = h.0.join("walk.graft");
+        engine
+            .save_document(doc.clone(), Some(path.clone()))
+            .await
+            .unwrap();
+        assert!(!fs::read_to_string(&path).unwrap().contains("mira"));
+
+        // A value given for one run names assets too, and the workflow stays as it is.
+        let mut once = request(of(&doc));
+        once.set = vec![("n_pos:text".into(), serde_json::json!("@mira, given"))];
+        let report = engine.asset_report(once).await.unwrap();
+        assert_eq!(
+            report.prompts[0].sent,
+            "a woman with short grey hair, given"
+        );
+        let kept = serde_json::to_string(&engine.graph_of(&doc).unwrap().1).unwrap();
+        assert!(kept.contains("nobody") && !kept.contains("given"));
+
+        // Deleted for good: the workflow says so and does not run.
+        engine
+            .edit(&doc, set_text("@mira"), None, graft_graph::Origin::Ui)
+            .unwrap();
+        fs::remove_dir_all(h.0.join("data/assets/items")).unwrap();
+        engine.asset_library().refresh().unwrap();
+        let report = engine.asset_report(request(of(&doc))).await.unwrap();
+        assert_eq!(report.prompts[0].names[0].notes[0].code, "asset.missing");
+    });
+}
+
+#[test]
+fn a_workflow_is_exported_with_its_assets_or_with_their_fingerprints() {
+    let (h, engine) = home("export");
+    let (_other, elsewhere) = home("export-elsewhere");
+    block(async {
+        let picture = FileInput::path(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/input/mask.png"
+        ));
+        let new = NewAsset {
+            name: "mira".into(),
+            kind: Some(AssetKind::Character),
+            files: vec![picture],
+            called: "the woman".into(),
+            description: "a woman with short grey hair".into(),
+            ..NewAsset::default()
+        };
+        engine.assets().add(new).await.unwrap();
+        let doc = engine
+            .open_document(crate::DocSource::Json { graph: prompt("") })
+            .await
+            .unwrap();
+        engine
+            .edit(
+                &doc,
+                set_text("@mira walks, @mira stops"),
+                None,
+                graft_graph::Origin::Ui,
+            )
+            .unwrap();
+        let export = |name: &str, assets| {
+            let opts = crate::ExportOptions {
+                assets,
+                ..Default::default()
+            };
+            engine.export_workflow_with(doc.clone(), h.0.join(name), opts)
+        };
+        let refused = export("no.zip", None).await.unwrap_err().to_string();
+        assert!(refused.contains("(@mira)"), "{refused}");
+
+        // With them it runs on a PC that has none of them, with the same words.
+        let report = export("with.zip", Some(true)).await.unwrap();
+        assert!(
+            report.files[1].path.starts_with("inputs/")
+                && report.files[1].path.ends_with("/mira-mask.png"),
+            "{report:?}"
+        );
+        let there = elsewhere
+            .import_workflow(h.0.join("with.zip"), Some(h.0.join("there")))
+            .await
+            .unwrap();
+        let source = crate::GraphSource::Doc { doc: there.clone() };
+        let sent = elsewhere
+            .asset_report(request(source.clone()))
+            .await
+            .unwrap()
+            .prompts
+            .remove(0);
+        assert_eq!(
+            sent.sent,
+            "a woman with short grey hair walks, the woman stops"
+        );
+        assert!(sent.names[0].asset.from_workflow);
+        // Saved in another folder it takes them along.
+        elsewhere
+            .save_document(there, Some(h.0.join("moved/walk.graft")))
+            .await
+            .unwrap();
+        assert!(h.0.join("moved").join(&report.files[1].path).is_file());
+
+        // Without them nothing but the fingerprint travels, and the run says what is missing.
+        let report = export("without", Some(false)).await.unwrap();
+        assert_eq!(report.files.len(), 1);
+        let text = fs::read_to_string(h.0.join("without/workflow.graft")).unwrap();
+        assert!(
+            !text.contains("grey hair")
+                && !text.contains("the woman")
+                && !text.contains("mask.png"),
+            "{text}"
+        );
+        let there = elsewhere
+            .import_workflow(h.0.join("without"), None)
+            .await
+            .unwrap();
+        let sent = elsewhere
+            .asset_report(request(crate::GraphSource::Doc { doc: there }))
+            .await
+            .unwrap();
+        assert_eq!(sent.prompts[0].names[0].notes[0].code, "asset.missing");
+    });
 }

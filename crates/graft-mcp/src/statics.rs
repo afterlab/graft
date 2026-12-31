@@ -314,6 +314,8 @@ const UNSCOPED: &[&str] = &[
     "set_run_count",
     "set_requires",
     "set_bank",
+    "bind_asset",
+    "unbind_asset",
     "restore",
 ];
 
@@ -397,6 +399,7 @@ pub async fn export_workflow(c: &Call<'_>, a: Args) -> ToolResult {
             a.path,
             graft_core::ExportOptions {
                 vendor_plugins: a.vendor_plugins,
+                ..Default::default()
             },
         )
         .await?;

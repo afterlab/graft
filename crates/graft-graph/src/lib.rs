@@ -6,6 +6,8 @@
 
 mod apply;
 pub mod arrange;
+pub mod asset_report;
+pub mod assets;
 mod cfg_scale;
 mod changes;
 pub mod constant;
@@ -33,6 +35,7 @@ mod typer;
 mod unknown;
 mod validate;
 
+pub use asset_report::*;
 pub use cfg_scale::{counts_cfg_from_0, raise_given};
 pub use constant::*;
 pub use diag::*;

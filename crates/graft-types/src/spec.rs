@@ -386,9 +386,150 @@ pub struct NodeSpec {
     /// Ids this node had before. A document, an edit or a search that uses one means this node.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<String>,
+    /// How the node takes reference files, so that a name of an asset in its prompt ("@mira") brings them along.
+    /// PROVISIONAL in 0.1.5. A declaration this Graft cannot read counts as none: the node then reads words only.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_references"
+    )]
+    pub references: Option<ReferenceSpec>,
+    /// Text inputs handed on unchanged, and the output each comes out of (Prompt LoRAs: `text` to `text`): a name in
+    /// such a text works at the encoder the text ends in. PROVISIONAL in 0.1.5.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub text_through: BTreeMap<PortName, PortName>,
+    /// The text inputs in which "@name" means an asset. Absent: every String input with the prompt field. PROVISIONAL
+    /// in 0.1.5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names_in: Option<Vec<PortName>>,
+}
+
+/// How a node takes reference files ([`NodeSpec::references`]). Which fields count depends on the shape.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ReferenceSpec {
+    pub shape: ReferenceShape,
+    /// Sockets for a picture each, in their order (a list input takes any number). For `link` and `after`: the one socket.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub picture: Vec<PortName>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub video: Vec<PortName>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sound: Vec<PortName>,
+    /// `list`: the socket the chain ends in. `link`: the socket the chain comes in at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<PortName>,
+    /// `list` and `after`: the small node, of the same plugin, or `<plugin>/<id>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+    /// `link`: the socket for a whole asset (`Opaque<graft.asset>`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<PortName>,
+    /// `after`: the small node takes the picture encoded, here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latent: Option<PortName>,
+    /// `after`: the small node encodes the picture itself, with this VAE.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vae: Option<PortName>,
+    /// `after`: the small node wants the latent the sampler starts from, here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<PortName>,
+    /// `after`: a node that sizes the picture first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<ReferenceSize>,
+    /// The most files of a kind; a kind with sockets and no number here takes as many as there are sockets.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub most: BTreeMap<crate::asset::FileKind, u32>,
+    /// The most files of all kinds together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all: Option<u32>,
+    /// A sound needs a picture or a video beside it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sound_needs_picture: bool,
+    /// A video's own sound is a reference too and takes the number of a sound before the next one. For `link`: the
+    /// switch that turns it off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_sound: Option<PortName>,
+    /// What the prompt calls a file of each kind: `<Picture {n}>`; `{nth}` is "first", "second". A kind without words
+    /// is described instead.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub words: BTreeMap<crate::asset::FileKind, String>,
+    /// What the prompt calls an asset with several files (`<Subject {n}>`), after a sentence that says which they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    /// The encoder of the negative prompt, of the same type and without references of its own, gets the same ones.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pairs: bool,
+    /// `none`: the node to use for references instead, `<plugin>/<id>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instead: Option<String>,
+}
+
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum ReferenceShape {
+    /// It reads words only (`instead` may name the node that takes references).
+    #[default]
+    None,
+    /// Free sockets on the node itself, or on the node its conditioning runs into.
+    Slots,
+    /// One socket that a chain of small nodes ends in, one node for each file.
+    List,
+    /// The small node of a `list`.
+    Link,
+    /// Nodes between the encoder and what reads its conditioning, one for each file.
+    After,
+    /// The text is spoken: a name is said as a word.
+    Spoken,
+}
+
+/// The node that sizes a picture before it becomes a reference.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ReferenceSize {
+    /// Of the same plugin, or `<plugin>/<id>`.
+    pub node: String,
+    pub input: PortName,
+    pub output: PortName,
+    /// Its settings with one reference, and those that differ with several.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub set: BTreeMap<PortName, serde_json::Value>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub set_several: BTreeMap<PortName, serde_json::Value>,
+}
+
+impl ReferenceSpec {
+    /// The sockets for a kind of file.
+    pub fn sockets(&self, kind: crate::asset::FileKind) -> &[PortName] {
+        use crate::asset::FileKind;
+        match kind {
+            FileKind::Picture => &self.picture,
+            FileKind::Video => &self.video,
+            FileKind::Sound => &self.sound,
+            FileKind::Text | FileKind::Other => &[],
+        }
+    }
+}
+
+fn lenient_references<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<ReferenceSpec>, D::Error> {
+    let value = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(value.and_then(|v| serde_json::from_value(v).ok()))
 }
 
 impl NodeSpec {
+    /// Whether "@name" in this text input means an asset ([`Self::names_in`]).
+    pub fn takes_names(&self, port: &PortName) -> bool {
+        match &self.names_in {
+            Some(ports) => ports.contains(port),
+            None => self.input_port(port).is_some_and(|p| {
+                matches!(p.widget, Some(WidgetHint::Prompt {}))
+                    && p.ty.concrete() == Some(&crate::Type::String)
+            }),
+        }
+    }
+
     /// The first port typed with a variable that `type_params` does not list, and that variable. An unknown
     /// type name reads as a variable too (a bare `Latent`, a type of a newer Graft) and would accept anything.
     pub fn undeclared_var(&self) -> Option<(&PortName, &TypeExpr, &VarName)> {

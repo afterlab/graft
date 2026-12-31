@@ -20,6 +20,9 @@ pub struct Fragment {
     /// Layout of the copied subgraphs, so a paste into another document keeps their arrangement.
     #[serde(default)]
     pub subgraph_layouts: BTreeMap<SubgraphId, ScopeLayout>,
+    /// The assets the copied texts and Asset nodes name (`GraphDoc::assets`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub assets: BTreeMap<String, AssetBinding>,
 }
 
 impl Fragment {
@@ -120,7 +123,10 @@ impl GraphDoc {
                     .map(|l| (id.clone(), l.clone()))
             })
             .collect();
+        let scopes = std::iter::once(&nodes).chain(subgraphs.values().map(|s| &s.nodes));
+        let assets = crate::assets::used_in(&self.assets, scopes);
         Fragment {
+            assets,
             format: FRAGMENT_FORMAT.to_owned(),
             nodes,
             layout,

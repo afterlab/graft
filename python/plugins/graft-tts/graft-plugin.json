@@ -350,6 +350,9 @@
         "voice clone",
         "voice cloning"
       ],
+      "references": {
+        "shape": "spoken"
+      },
       "category_labels": {
         "audio/speech": "Speech"
       }
@@ -513,6 +516,7 @@
         "timing",
         "word timestamps"
       ],
+      "names_in": [],
       "category_labels": {
         "audio/speech": "Speech"
       }
@@ -860,6 +864,9 @@
         "tts",
         "voice"
       ],
+      "references": {
+        "shape": "spoken"
+      },
       "category_labels": {
         "audio/speech": "Speech"
       }
@@ -1045,6 +1052,9 @@
         "voice cloning",
         "voice design"
       ],
+      "references": {
+        "shape": "spoken"
+      },
       "category_labels": {
         "audio/speech": "Speech"
       }
@@ -1432,6 +1442,9 @@
         "voice cloning",
         "voice design"
       ],
+      "references": {
+        "shape": "spoken"
+      },
       "category_labels": {
         "audio/speech": "Speech"
       }
@@ -1604,6 +1617,9 @@
         "voxcpm",
         "voxcpm2"
       ],
+      "references": {
+        "shape": "spoken"
+      },
       "category_labels": {
         "audio/speech": "Speech"
       }
@@ -3462,6 +3478,6 @@
       "template": "cohere-transcribe-subtitles"
     }
   ],
-  "manifest_hash": "629a7249b2f8a88eb93e9a0cc4a19f77bcf0f29942c64b2b549a8d396c1b52c2",
-  "code_hash": "114882bb020de4c436004c446b5f20d901076f1484a7fba83dc0cd4034265c1c"
+  "manifest_hash": "4d6ccf8015dccec6fba647c36a5b8a3cf491649144f4d99966ebe361fafdf59b",
+  "code_hash": "dcdce4f5ab46d166e5c4922856d243fcf4e646aa5fcc7477e38a8ed3bad28453"
 }

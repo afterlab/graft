@@ -101,6 +101,7 @@ def cohere_transcribe(ctx: g.Context, *, model, audio, language, mode, timestamp
         In("batch_size", "Int", default=8, min=1, max=32, step=1, advanced=True, description="Pieces of audio (35 s each) run together."),
         g.residency_input(),
     ],
+    names_in=[],
     outputs=[Out("cues", "String"), Out("segments", "List<String>"), Out("starts", "List<Float>"), Out("ends", "List<Float>"), Out("unaligned", "List<String>")],
     device="gpu", models=["model"],
     cache="memory",

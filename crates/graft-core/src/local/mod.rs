@@ -195,6 +195,10 @@ impl LocalEngine {
         runtime.set_seed_state(seeds.clone());
 
         let hub = Arc::new(EventHub::default());
+        let assets = assets::AssetsPart::new(&config, models.clone());
+        let library = assets.library.clone();
+        let file_hashes = graft_compile::InputDir::new(std::path::PathBuf::new())
+            .with_known(Arc::new(move |path| library.known_hash(path)));
         let engine = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             resolver: Arc::new(RegistryModels(models.clone())),
@@ -206,10 +210,10 @@ impl LocalEngine {
             pending: Mutex::default(),
             docs: Mutex::default(),
             credentials: CredentialStore::default(),
-            assets: assets::AssetsPart::new(&config, models.clone()),
+            assets,
             transfers: Default::default(),
             preparing: Default::default(),
-            file_hashes: graft_compile::InputDir::new(std::path::PathBuf::new()),
+            file_hashes,
             watchers: Mutex::default(),
             model_watch: Mutex::default(),
             folders: Mutex::new(folders),

@@ -254,6 +254,9 @@ impl StubEngine {
 
 #[async_trait::async_trait]
 impl EngineApi for StubEngine {
+    async fn asset_report(&self, _: RunRequest) -> Result<AssetReport> {
+        Ok(AssetReport::default())
+    }
     async fn asset_call(&self, _: types::AssetCall) -> Result<types::AssetReply> {
         Ok(types::AssetReply::List(types::AssetList::default()))
     }

@@ -210,12 +210,17 @@ impl IpcEngine {
     }
 
     async fn storage_rpc<T: DeserializeOwned>(&self, call: ApiCall) -> Result<T> {
-        if self.inner.server_minor.load(Ordering::SeqCst) < STORAGE_SINCE {
+        self.knows(STORAGE_SINCE)?;
+        self.rpc(call).await
+    }
+
+    fn knows(&self, since: u16) -> Result<()> {
+        if self.inner.server_minor.load(Ordering::SeqCst) < since {
             return Err(CoreError::Other {
                 message: "the running Graft is older than this command: restart it".into(),
             });
         }
-        self.rpc(call).await
+        Ok(())
     }
 
     async fn rpc<T: DeserializeOwned>(&self, call: ApiCall) -> Result<T> {
@@ -494,12 +499,12 @@ impl EngineApi for IpcEngine {
     async fn import_workflow(&self, bundle: PathBuf, dest: Option<PathBuf>) -> Result<DocId> {
         self.rpc(ApiCall::ImportWorkflow { bundle, dest }).await
     }
+    async fn asset_report(&self, req: RunRequest) -> Result<AssetReport> {
+        self.knows(ASSETS_SINCE)?;
+        self.rpc(ApiCall::AssetReport { req }).await
+    }
     async fn asset_call(&self, asset: types::AssetCall) -> Result<types::AssetReply> {
-        if self.inner.server_minor.load(Ordering::SeqCst) < ASSETS_SINCE {
-            return Err(CoreError::Other {
-                message: "the running Graft is older than this command: restart it".into(),
-            });
-        }
+        self.knows(ASSETS_SINCE)?;
         let asset = Box::new(asset);
         self.rpc(ApiCall::AssetCall { asset }).await
     }
