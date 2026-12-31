@@ -14,6 +14,7 @@ mod calls;
 mod card;
 mod disk;
 mod facts;
+mod look;
 mod mp4;
 mod ops;
 mod query;
@@ -25,6 +26,7 @@ mod tidy;
 pub mod uses;
 
 pub use facts::has_sound;
+pub use look::Look;
 pub use store::{KEEP_FREE, Library, LoraFinder, Options};
 pub use tidy::DELETED_DAYS;
 

@@ -36,15 +36,8 @@ impl Library {
         };
         let dir = lock(&self.options).thumbs.clone();
         let of = |ext: &str| dir.join(format!("{sha}.{ext}"));
-        for path in [of("jpg"), of("png")] {
-            if path.is_file() {
-                return Ok(AssetThumb::Picture { path });
-            }
-        }
-        if let Ok(peaks) = std::fs::read(of("peaks"))
-            && peaks.len() == sound::PEAKS
-        {
-            return Ok(AssetThumb::Waveform { peaks });
+        if let Some(made) = made_before(&of) {
+            return Ok(made);
         }
         // One at a time: a tab that opens on hundreds of pictures must not fill the memory.
         let mut failed = lock(&self.no_thumb);
@@ -54,27 +47,48 @@ impl Library {
         let FileState::Ready { path } = self.file_state(file) else {
             return Ok(AssetThumb::None);
         };
-        let made = match file.kind {
-            FileKind::Text => text(&path),
-            FileKind::Sound => sound::peaks(&path).map(|peaks| {
+        let made = self.make_thumb(&path, file, &of);
+        if made.is_none() {
+            failed.insert(sha.clone());
+        }
+        Ok(made.unwrap_or(AssetThumb::None))
+    }
+
+    /// The small picture of the file at `path` in the cache as `stem`: the one that is there, else a new one.
+    pub(crate) fn small_picture(
+        &self,
+        path: &Path,
+        file: &AssetFile,
+        stem: &str,
+    ) -> Option<AssetThumb> {
+        let dir = lock(&self.options).thumbs.clone();
+        let of = |ext: &str| dir.join(format!("{stem}.{ext}"));
+        made_before(&of).or_else(|| self.make_thumb(path, file, &of))
+    }
+
+    fn make_thumb(
+        &self,
+        path: &Path,
+        file: &AssetFile,
+        of: &dyn Fn(&str) -> PathBuf,
+    ) -> Option<AssetThumb> {
+        match file.kind {
+            FileKind::Text => text(path),
+            FileKind::Sound => sound::peaks(path).map(|peaks| {
                 if let Err(e) = write_atomic(&of("peaks"), &peaks) {
                     tracing::warn!("small pictures of assets: {e}");
                 }
                 AssetThumb::Waveform { peaks }
             }),
-            FileKind::Picture => small(&path)
-                .or_else(|| self.still(&path, file).and_then(|b| small_of(&b)))
-                .map(|(ext, bytes)| save(of(ext), &bytes, &path)),
+            FileKind::Picture => small(path)
+                .or_else(|| self.still(path, file).and_then(|b| small_of(&b)))
+                .map(|(ext, bytes)| save(of(ext), &bytes, path)),
             FileKind::Video => self
-                .still(&path, file)
+                .still(path, file)
                 .and_then(|b| small_of(&b))
-                .map(|(ext, bytes)| save(of(ext), &bytes, &path)),
+                .map(|(ext, bytes)| save(of(ext), &bytes, path)),
             FileKind::Other => None,
-        };
-        if made.is_none() {
-            failed.insert(sha.clone());
         }
-        Ok(made.unwrap_or(AssetThumb::None))
     }
 
     /// One frame of a video as a PNG, by ffmpeg.
@@ -164,6 +178,19 @@ impl Library {
     /// The facts of a file that stays where it is (a card's picture before its import).
     pub(crate) fn describe(&self, path: &Path) -> Result<AssetFile> {
         self.link(path).map(|f| AssetFile { link: None, ..f })
+    }
+}
+
+/// The small picture that lies in the cache already.
+fn made_before(of: &dyn Fn(&str) -> PathBuf) -> Option<AssetThumb> {
+    let picture = [of("jpg"), of("png")].into_iter().find(|p| p.is_file());
+    let peaks = || {
+        let peaks = std::fs::read(of("peaks")).ok()?;
+        (peaks.len() == sound::PEAKS).then_some(AssetThumb::Waveform { peaks })
+    };
+    match picture {
+        Some(path) => Some(AssetThumb::Picture { path }),
+        None => peaks(),
     }
 }
 

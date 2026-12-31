@@ -23,7 +23,7 @@ pub(crate) struct Intake {
     pub new: Vec<AssetFile>,
 }
 
-fn file_of(facts: Facts, sha256: Sha256, bytes: u64, name: String) -> AssetFile {
+pub(crate) fn file_of(facts: Facts, sha256: Sha256, bytes: u64, name: String) -> AssetFile {
     AssetFile {
         // ops makes a label of it.
         label: Path::new(&name)
