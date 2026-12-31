@@ -48,6 +48,10 @@ The Animate prompt is the release's "视频中的人在做动作"; Animate-2's r
 `examples/wan22-s2v-14b.graft`, `examples/wan22-animate-14b.graft`; templates: Wan 2.2 S2V picture and speech
 to video, Wan 2.2 Animate replace a character.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: S2V takes one picture and the asset's sound as the speech, Animate one character picture.
+
 ## Limits
 
 - Sides must be multiples of 16. Long clips are several segments wired in sequence (each continues from the video so

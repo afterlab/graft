@@ -56,6 +56,10 @@ from diffusers (Apache-2.0); the official repository ships no model code.
   `rope`, `rows`, `plan`, `block_call`).
 - No watermark: the reference pipeline applies none.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: **Text encode with images** takes up to six pictures, called `the first image` and so on, on the negative prompt as well.
+
 ## Limits
 
 - The prompt enhancer is a separate preset of the LLM node.

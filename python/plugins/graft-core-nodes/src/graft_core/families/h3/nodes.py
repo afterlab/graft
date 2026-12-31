@@ -264,7 +264,7 @@ def text_encode_minimax_h3_keyframes(ctx: g.Context, *, clip: g.ModelHandle, vae
               "minimax", "h3"],
     description="Add one reference to a MiniMax H3 Ref2VA list: a picture (subject, style or scene; a batch adds one reference per "
                 "picture), a video (motion and camera, with its own sound unless video sound is off) or an audio clip (voice or "
-                "music; never alone). The order is the meaning: references are labelled Picture 1, Video 1, Audio 1 (numbered per "
+                "music; never alone). The order is the meaning: references are labelled <Picture 1>, <Video 1>, <Audio 1> (numbered per "
                 "kind, a video's sound labelled just before it) in the order they are added, and the prompt refers to them by those "
                 "names. At most 9 pictures, 3 videos, 3 audio clips and 12 references in all; videos and sound are cut to the "
                 "generated clip's length.",
@@ -338,7 +338,7 @@ def minimax_h3_asset_reference(ctx: g.Context, *, asset: Any, references: Any = 
     description="Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references "
                 "from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the "
                 "prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, "
-                "all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The "
+                "all held as anchors of the whole run. Refer to the references as <Picture 1>, <Video 1>, <Audio 1> in the prompt. The "
                 "latent sets the canvas and length (references never do). Frame guides (role keyframe, at frame 0 and/or -1) "
                 "pin the clip's first and last frame besides: each is put on the canvas (cover-cropped), encoded by the video VAE "
                 "and held at its frame, as MiniMax H3 guides are; the prompt does not see them.",
@@ -374,7 +374,7 @@ def text_encode_minimax_h3_references(ctx: g.Context, *, clip: g.ModelHandle, va
     from graft_core.families.h3.text import encode_references
 
     if not text.strip():
-        raise g.UserError("the prompt is empty: describe the clip and refer to the references (Picture 1, Video 1, Audio 1)")
+        raise g.UserError("the prompt is empty: describe the clip and refer to the references (<Picture 1>, <Video 1>, <Audio 1>)")
     if vae.descriptor.get("vae") != video_vae.VAE_ID:
         raise g.UserError("the VAE input takes the MiniMax H3 video VAE")
     video = (latent.parts or {}).get("video", latent.samples)

@@ -29,6 +29,10 @@ The mode (Base, CustomVoice, VoiceDesign) is read from the folder's `config.json
 - Streaming: with `stream` on, the decoded speech reaches the Audio preview while it is made; the final file replaces it.
 - Weights run in bf16 (as shipped); the run is offline.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: a name at the very start of the text chooses the voice (the sound goes to `reference`, its transcript to `reference_text` when that is empty) and is not spoken.
+
 ## Limits
 
 - Batch size one; text is spoken in one pass (very long text hits `max_new_tokens`, 4096 frames = about 5.5 minutes).

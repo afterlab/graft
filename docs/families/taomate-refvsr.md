@@ -84,3 +84,7 @@ and bf16 Ref2VA files with the adapter.
 Without weights: `python -m graft_core_dev.check_family taomate_refvsr` runs both nodes on tiny random files (also with every
 block streamed, in `test_streamed_families.py`), and `test_taomate.py` covers the adapter's names, the upsampler, the pipeline's
 grid, windows and packed call.
+
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: the upscale takes up to four pictures, as `<Picture 1>` ... `<Picture 4>`.

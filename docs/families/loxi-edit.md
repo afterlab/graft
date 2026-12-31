@@ -66,3 +66,7 @@ at 833.3 and 625. The text is a fixed context that comes with the release (`repl
   of the two correlate at 0.9997 to 0.9999 in every chunk (2 % relative RMS difference, bf16 rounding), with no drift from chunk to chunk.
 - On tiny random weights the network and the loop over nine chunks (the cache filled and moved three times, the copy rule after steps
   1 and 3) equal the release's own code to 2e-7 of the scale, latents and caches alike (`python/plugins/graft-core-nodes/tests/test_loxi.py`).
+
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: the node takes one character picture from the asset wired or named in a workflow with a prompt; Loxi-Edit has no prompt of its own, so wire an **Asset** node to `reference`.
