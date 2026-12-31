@@ -434,6 +434,7 @@ impl PickList {
     }
 
     /// Whether nothing matches what is typed.
+    #[allow(dead_code)]
     pub fn is_empty(&self) -> bool {
         self.lines.is_empty()
     }
@@ -618,6 +619,7 @@ impl PickList {
             .aria_position_in_set(rows_before + 1)
             .aria_size_of_set(rows)
             .when(lit, |d| d.aria_active_descendant())
+            .w_full()
             .h(self.row)
             .pl(px_space(Space::S))
             .pr(px_space(Space::S) + px_size(Size::ScrollBarTrack))
@@ -758,11 +760,9 @@ impl Render for PickList {
             .clone()
             .and_then(|draw| draw(self.lit_item()?, window, cx));
         let field = self.filter.as_ref().map(|(f, _)| {
-            div().pb(pad).child(
-                Input::new(f)
-                    .small()
-                    .aria_label(format!("Filter {}", self.title)),
-            )
+            div()
+                .pb(pad)
+                .child(Input::new(f).aria_label(format!("Filter {}", self.title)))
         });
         let note = self.note.clone().map(|text| {
             div()
