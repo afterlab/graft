@@ -357,11 +357,13 @@ pub struct InputRow {
     /// A select whose options read differently from the text a pick writes (a Get's name picker lists
     /// "name · Type"): the text written for each option.
     pub picks: Option<Rc<[SharedString]>>,
+    /// An "@name" in this text means an asset: the list opens there and names are coloured.
+    pub names: bool,
 }
 
 impl InputRow {
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, needs: None, body: None, empty: false, grown: false, picks: None }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, needs: None, body: None, empty: false, grown: false, picks: None, names: false }
     }
 }
 

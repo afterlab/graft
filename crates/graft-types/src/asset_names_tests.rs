@@ -232,3 +232,35 @@ fn a_long_text_with_many_names_is_quick() {
     assert_eq!(find_names(&text, &known).len(), 400);
     assert!(start.elapsed().as_secs() < 2, "{:?}", start.elapsed());
 }
+
+/// Where the "@" list opens, with `|` for the cursor.
+#[test]
+fn the_name_being_written() {
+    let at = |marked: &str| {
+        let cursor = marked.find('|').expect("a cursor");
+        name_typed(&marked.replace('|', ""), cursor)
+    };
+    for (text, want) in [
+        ("@|", Some(0)),
+        ("a cat, @mi|", Some(7)),
+        ("a cat, @mi| runs", Some(7)),
+        ("(@mira|:1.2)", Some(1)),
+        ("{@mira|@tom|", None),
+        ("@mira.|", Some(0)),
+        ("@mira.fa|", Some(0)),
+        ("@mira.face.|", None),
+        ("@.|", None),
+        ("@mira |", None),
+        ("@mi|ra", None),
+        ("ann@|", None),
+        ("ann@example.com|", None),
+        ("a.b+c@ex|", None),
+        ("\\@mi|", None),
+        ("\\\\@mi|", Some(2)),
+        ("雨の中を@美|が走る", Some(12)),
+        ("미라@미|", Some(6)),
+        ("no name|", None),
+    ] {
+        assert_eq!(at(text), want, "{text}");
+    }
+}

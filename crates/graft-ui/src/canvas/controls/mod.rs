@@ -26,6 +26,7 @@ pub mod publish;
 pub mod rem;
 pub mod repeat_rows;
 pub mod rich;
+pub mod text_field;
 
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::select::{SelectEvent, SelectState};

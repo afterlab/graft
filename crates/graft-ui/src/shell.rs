@@ -42,6 +42,8 @@ mod held_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
+mod name_tests;
+#[cfg(test)]
 mod page_tests;
 mod picker;
 pub(crate) mod publish;
@@ -164,6 +166,7 @@ impl Shell {
     ) -> Self {
         let panels = PanelSet::new(&bridge, canvas, cx);
         crate::assets_tab::attach(panels.graph(), cx);
+        crate::assets_tab::at_list::follow(&bridge, cx);
         for kind in PanelKind::ALL {
             let set = panels.clone();
             register_panel(cx, kind.name(), move |_, _, _| set.handle(kind));

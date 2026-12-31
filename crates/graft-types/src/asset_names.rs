@@ -237,16 +237,46 @@ pub fn close_name<'a>(word: &str, known: &'a KnownNames) -> Option<&'a str> {
     }
 }
 
+/// Where the @ is of the name that is being written at `cursor`, a lone @ included; none in an address, after a
+/// backslash, or when the word goes on behind the cursor. Behind the @ may be a name, or a name, a dot and the
+/// beginning of a label.
+pub fn name_typed(text: &str, cursor: usize) -> Option<usize> {
+    let (before, after) = (text.get(..cursor)?, text.get(cursor..)?);
+    let at = before.rfind('@')?;
+    let word = &before[at + 1..];
+    let mut parts = word.splitn(2, '.');
+    let fits = |p: &str| p.chars().all(in_name);
+    let name = parts.next().unwrap_or_default();
+    if !fits(name)
+        || parts
+            .next()
+            .is_some_and(|label| name.is_empty() || !fits(label))
+    {
+        return None;
+    }
+    let slashes = before[..at]
+        .bytes()
+        .rev()
+        .take_while(|b| *b == b'\\')
+        .count();
+    let goes_on = after.starts_with(|c| c == '@' || in_name(c) && !no_spaces(c));
+    (may_start(before, at) && slashes % 2 == 0 && !goes_on).then_some(at)
+}
+
+/// Whether what stands before the @ at `at` lets a name begin there.
+fn may_start(text: &str, at: usize) -> bool {
+    // A mark belongs to the letter before it.
+    let before = text[..at].chars().rev().find(|c| !is_combining_mark(*c));
+    before.is_none_or(|c| {
+        !(c.is_alphanumeric() || matches!(c, '.' | '+' | '_')) || no_spaces(c) || hangul(c)
+    })
+}
+
 /// Where an @ starts a word that may be a name.
 fn starts(text: &str) -> impl Iterator<Item = usize> + '_ {
     text.match_indices('@').filter_map(|(at, _)| {
         let begins = text[at + 1..].starts_with(|c| in_name(c) && !is_combining_mark(c));
-        // A mark belongs to the letter before it.
-        let before = text[..at].chars().rev().find(|c| !is_combining_mark(*c));
-        let free = before.is_none_or(|c| {
-            !(c.is_alphanumeric() || matches!(c, '.' | '+' | '_')) || no_spaces(c) || hangul(c)
-        });
-        (begins && free).then_some(at)
+        (begins && may_start(text, at)).then_some(at)
     })
 }
 
