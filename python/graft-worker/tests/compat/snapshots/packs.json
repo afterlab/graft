@@ -114,7 +114,7 @@
       }
     },
     "model_kinds": ["annotator", "audio_encoder", "checkpoint", "clip_vision", "diffusion_model", "lora", "lut", "model_patch", "sam", "text_encoder", "upscale", "vae", "captioner", "embedding"],
-    "types": ["graft.core.crop", "graft.core.frame_guides", "graft.core.h3_references", "graft.core.llm", "graft.core.upscale_model", "graft.core.cameras", "graft.core.unlimited_svg"],
+    "types": ["graft.core.crop", "graft.core.frame_guides", "graft.core.h3_references", "graft.core.llm", "graft.core.upscale_model", "graft.core.cameras", "graft.core.unlimited_svg", "graft.asset"],
     "model_rules": [
       {"kind": "vae", "arch": "qwen_image", "capabilities": ["encoder"], "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 16, 3, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [3, null, 3, 3, 3]}, {"name": "conv2.weight", "shape": [16, 16, 1, 1, 1]}, {"name": "encoder.conv1.weight", "shape": [null, 3, 3, 3, 3]}, {"name": "conv1.weight", "shape": [32, 32, 1, 1, 1]}]},
       {"kind": "vae", "arch": "qwen_image", "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 16, 3, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [3, null, 3, 3, 3]}, {"name": "conv2.weight", "shape": [16, 16, 1, 1, 1]}]},
@@ -789,7 +789,7 @@
     }
   },
   "graft.sand3d": {"archs": {}, "model_kinds": [], "types": []},
-  "graft.std": {"archs": {}, "model_kinds": [], "types": ["graft.secret", "graft.mesh3d.mesh"]},
+  "graft.std": {"archs": {}, "model_kinds": [], "types": ["graft.secret", "graft.mesh3d.mesh", "graft.asset"]},
   "graft.stems": {
     "archs": {"bs_roformer": {}, "demucs": {}, "mel_band_roformer": {}, "roformer": {}},
     "model_kinds": ["stems"],

@@ -2,15 +2,17 @@
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use graft_core::library_art::{ArtKind, CardArt};
 use graft_tokens as tk;
-use graft_types::fs_util::size_label;
 use std::path::Path;
 
 use super::faces::{Face, Outline, drawing};
 use super::recent::Recent;
 use super::screen::StartScreen;
 use super::templates::{Template, display_name, is_shipped};
+use crate::gallery::cover::{Picture, still};
 use crate::icons::{Icon, icon};
+use crate::models::words;
 use crate::theme::{self, StyledExt};
 
 /// How many cards no narrower than `least` stand side by side, and how wide each is then.
@@ -76,31 +78,31 @@ pub(super) fn heading(text: &'static str, more: Option<Stateful<Div>>) -> Div {
 fn when(opened: u64) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let now = now.map_or(0, |d| d.as_millis() as u64);
-    let said = crate::models::words::ended(opened * 1000, now, &jiff::tz::TimeZone::system());
+    let said = words::ended(opened * 1000, now, &jiff::tz::TimeZone::system());
     let mut letters = said.chars();
     letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
 }
 
-/// The side of its card a picture fills: a card clips to its box, not to its round corners.
-#[derive(Clone, Copy)]
-pub(super) enum Edge {
-    Top,
-    Left,
+/// The round of a card's corners, inside its line: a card clips to its box, not to its round corners.
+pub(super) fn inner_round() -> Pixels {
+    theme::px_radius(tk::Radius::Large) - theme::px_size(tk::Size::Hairline)
 }
 
-impl Edge {
-    fn round<E: Styled>(self, e: E) -> E {
-        let r = theme::px_radius(tk::Radius::Large) - theme::px_size(tk::Size::Hairline);
-        match self {
-            Self::Top => e.rounded_t(r),
-            Self::Left => e.rounded_l(r),
-        }
+/// The cover of a model, as the Model library shows it.
+pub(super) fn art_picture(art: &CardArt, size: Size<Pixels>, corners: Corners<Pixels>) -> Picture<'_> {
+    Picture {
+        path: Some(&art.cover),
+        alt: art.alt.clone().into(),
+        icon: Icon::Image,
+        mark: (art.kind == ArtKind::Drawn).then_some("Drawn"),
+        size,
+        corners,
     }
 }
 
 impl StartScreen {
     /// The picture at `path`, filling its place; it is read when it comes into view.
-    pub(super) fn face(&self, path: &Path, alt: &str, instead: Icon, edge: Edge, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn face(&self, path: &Path, alt: &str, instead: Icon, cx: &mut Context<Self>) -> AnyElement {
         let frame = div()
             .id("face")
             .role(Role::Image)
@@ -109,9 +111,9 @@ impl StartScreen {
             .size_full()
             .overflow_hidden()
             .bg(theme::color(tk::ColorRole::Canvas))
-            .map(|d| edge.round(d));
+            .rounded_t(inner_round());
         match self.faces.get(path) {
-            Some(Face::Picture(image)) => frame.child(edge.round(img(image.clone()).size_full().object_fit(ObjectFit::Cover))),
+            Some(Face::Picture(image)) => frame.child(img(image.clone()).size_full().object_fit(ObjectFit::Cover).rounded_t(inner_round())),
             Some(Face::Drawing(outline)) => frame.child(self.drawn(outline.clone(), instead)),
             Some(Face::Asked) => frame,
             Some(Face::Nothing) => frame.child(self.drawn(Outline::default(), instead)),
@@ -208,7 +210,7 @@ impl StartScreen {
                 move |window, cx| gpui_kit::component::tooltip::Tooltip::new(path.clone()).build(window, cx)
             })
             .on_click(cx.listener(move |this, _, _, cx| this.open_path(path.clone(), cx)))
-            .child(div().h(theme::scaled(tk::start::RECENT_PICTURE)).flex_none().child(self.face(shows, alt, Icon::Tree, Edge::Top, cx)))
+            .child(div().h(theme::scaled(tk::start::RECENT_PICTURE)).flex_none().child(self.face(shows, alt, Icon::Tree, cx)))
             .child(
                 div()
                     .p(theme::px_space(tk::Space::M))
@@ -220,7 +222,7 @@ impl StartScreen {
     }
 
     /// A template: its cover, or its nodes; what it does; and what is still to download for it.
-    pub(super) fn template_card(&self, t: &Template, (cols, width): (usize, Pixels), cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn template_card(&self, t: &Template, (cols, width): (usize, Pixels), window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let known = self.library.of(&t.name);
         let about = match known.filter(|k| k.own) {
             Some(k) => k.card.summary.clone(),
@@ -229,17 +231,22 @@ impl StartScreen {
         let state = known.map(|k| {
             let left = k.card.versions.get(k.card.recommended).map_or(0, |v| v.download_bytes);
             match (k.card.ready, k.card.downloading) {
-                (true, _) => ("Ready".to_owned(), tk::ColorRole::Ok),
+                (true, _) => ("Installed".to_owned(), tk::ColorRole::Ok),
                 (_, true) => ("Downloading".to_owned(), tk::ColorRole::Muted),
-                _ => (format!("{} to download", size_label(left)), tk::ColorRole::Muted),
+                _ => (words::to_download(left), tk::ColorRole::Muted),
             }
         });
         let art = known.filter(|k| k.own).and_then(|k| self.library.art.get(&k.card.id));
+        // As wide as the card inside its lines, in the shape of the covers.
+        let place = size(width - theme::px_size(tk::Size::Hairline) * 2.0, width * tk::library::COVER_RATIO);
         let face = match art {
-            Some(art) => self.face(&art.cover, &art.alt, Icon::Image, Edge::Top, cx),
+            Some(art) => {
+                let round = Corners { top_left: inner_round(), top_right: inner_round(), ..Corners::default() };
+                still(art_picture(art, place, round), window, cx)
+            }
             None => {
                 let outline = self.outlines.get(&t.name).cloned().unwrap_or_default();
-                Edge::Top.round(div().size_full().bg(theme::color(tk::ColorRole::Canvas))).child(self.drawn(outline, Icon::Tree)).into_any_element()
+                div().h(place.height).child(self.drawn(outline, Icon::Tree))
             }
         };
         let mut said = format!("{}. {about}", t.title);
@@ -249,7 +256,7 @@ impl StartScreen {
         let name = t.name.clone();
         self.card(format!("template {}", t.name), said, cols, cx)
             .on_click(cx.listener(move |this, _, _, cx| this.open_template(&name, cx)))
-            .child(div().h(width * tk::start::COVER).flex_none().child(face))
+            .child(face.flex_none().rounded_t(inner_round()).bg(theme::color(tk::ColorRole::Canvas)))
             .child(
                 div()
                     .flex_1()
@@ -264,5 +271,23 @@ impl StartScreen {
                         d.child(div().type_role(tk::TypeRole::Value).text_color(theme::color(ink)).child(text))
                     }),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::art_picture;
+    use graft_core::library_art::{ArtKind, library_art};
+    use gpui_kit::{Corners, px, size};
+
+    /// The same picture says the same here and in the Model library.
+    #[test]
+    fn a_drawn_cover_is_marked() {
+        let all = library_art();
+        for art in all.values() {
+            let shown = art_picture(art, size(px(250.0), px(100.0)), Corners::default());
+            assert_eq!(shown.mark.is_some(), art.kind == ArtKind::Drawn, "{}", art.title);
+        }
+        assert!(all.values().any(|a| a.kind == ArtKind::Drawn));
     }
 }

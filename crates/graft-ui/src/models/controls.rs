@@ -123,7 +123,7 @@ fn value(text: impl Into<SharedString>, ink: tk::ColorRole) -> Div {
         .child(text.into())
 }
 
-/// "28 GB download", what an earlier one left counted off, or "Installed".
+/// "28 GB to download", what an earlier one left counted off, or "Installed".
 pub(crate) fn size_line(left: u64, whole: u64) -> Div {
     match (left, whole) {
         (0, _) => value("Installed", tk::ColorRole::Ok),
@@ -131,10 +131,7 @@ pub(crate) fn size_line(left: u64, whole: u64) -> Div {
             format!("{} of {} left", size_label(left), size_label(whole)),
             tk::ColorRole::Muted,
         ),
-        (left, _) => value(
-            format!("{} download", size_label(left)),
-            tk::ColorRole::Muted,
-        ),
+        (left, _) => value(words::to_download(left), tk::ColorRole::Muted),
     }
 }
 

@@ -1735,6 +1735,17 @@
       "batch": {"type": "Int"}
     }
   },
+  "MiniMaxH3AssetReference@1": {
+    "version": "1.0",
+    "inputs": {
+      "references": {"type": "Opaque<graft.core.h3_references>", "optional": true},
+      "asset": {"type": "Opaque<graft.asset>"},
+      "video_sound": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "references": {"type": "Opaque<graft.core.h3_references>"}
+    }
+  },
   "MiniMaxH3ImageCanvas@1": {
     "version": "1.0",
     "inputs": {
