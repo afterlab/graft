@@ -538,6 +538,15 @@ impl EngineApi for IpcEngine {
     async fn list_model_cards(&self) -> Result<Vec<graft_core::ModelCardInfo>> {
         self.rpc(ApiCall::ListModelCards).await
     }
+    async fn installed_models(&self) -> Result<graft_core::InstalledModels> {
+        self.rpc(ApiCall::InstalledModels).await
+    }
+    async fn trash_models(&self, req: graft_core::TrashModels) -> Result<graft_core::TrashReport> {
+        self.rpc(ApiCall::TrashModels { req }).await
+    }
+    async fn restore_models(&self, id: String) -> Result<graft_core::TrashedModels> {
+        self.rpc(ApiCall::RestoreModels { id }).await
+    }
     async fn download_models(
         &self,
         req: graft_core::ModelDownloadRequest,

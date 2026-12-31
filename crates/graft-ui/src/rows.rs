@@ -140,7 +140,7 @@ pub fn fold_heading(
         .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
         .child(icon(caret, tk::Size::Icon, tk::ColorRole::Muted))
         .child(name(title))
-        .child(note(count.to_string()))
+        .children((count > 0).then(|| note(count.to_string())))
 }
 
 /// A panel's search field, under its header.

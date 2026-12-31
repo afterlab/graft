@@ -1,9 +1,6 @@
-//! Get models, the end of the Models panel's list: install by Hugging Face repo or link, Civitai version or link, or any
-//! HTTPS link. A lookup asks the source first (name, size, source, licence, gated); Download then goes the way of
-//! every other one ([`super::ask`]).
+//! A model by link: a Hugging Face repo or link, a Civitai version or link, or any HTTPS link. A lookup asks the source
+//! first (name, size, source, licence, gated); Download then goes the way of every other one ([`super::ask`]).
 
-use gpui_kit::component::Sizable;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_core::sources::{
@@ -88,18 +85,11 @@ enum Lookup {
     Failed(String),
 }
 
+/// What a link leads to; the field it is typed in belongs to the page.
 #[derive(Default)]
 pub(crate) struct GetModels {
-    /// It shows what a link given to it leads to, and no field of its own.
-    bare: bool,
-    /// What the panel's search field holds, in lower case.
-    query: String,
-    input: Option<Entity<InputState>>,
-    subscriptions: Vec<Subscription>,
     folder: usize,
     lookup: Lookup,
-    /// What changing the download folder said.
-    target_said: Option<(String, tk::ColorRole)>,
 }
 
 /// The secrets a step may use, from the OS keychain (a keychain error reads as "none").
@@ -241,66 +231,12 @@ pub(super) fn download_link(id: (&'static str, usize), m: &ResolvedModel, cx: &A
     )
 }
 
-/// Where models are downloaded, with Change… (under the title of the list of needed models, else of Get
-/// models).
-pub(super) fn target(cx: &App) -> Option<Div> {
-    let view = view()?;
-    let said = view.read(cx).target_said.clone();
-    target_row(view, said, cx)
-}
-
-fn target_row(
-    view: Entity<GetModels>,
-    said: Option<(String, tk::ColorRole)>,
-    cx: &App,
-) -> Option<Div> {
-    let dir = engine(cx)?.download_folder();
-    let small = |text: String, ink: tk::ColorRole| {
-        div()
-            .type_role(tk::TypeRole::UiSmall)
-            .text_color(theme::color(ink))
-            .child(text)
-    };
-    let row = div()
-        .flex()
-        .items_center()
-        .gap(theme::px_space(tk::Space::S))
-        .child(
-            small(
-                format!("Downloads to {}", dir.display()),
-                tk::ColorRole::Muted,
-            )
-            .flex_1()
-            .min_w_0(),
-        )
-        .child(
-            text_button("download-target", "Change…", false, true)
-                .on_click(move |_, _, cx| view.update(cx, |v, cx| v.change_target(cx))),
-        );
-    Some(
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::Xxs))
-            .child(row)
-            .children(said.map(|(text, ink)| small(text, ink))),
-    )
-}
-
 /// A sentence for whoever shows notices: why something did not go on.
 pub(crate) struct Said(pub String);
 
 impl EventEmitter<Said> for GetModels {}
 
 impl GetModels {
-    /// For a place that has a field already.
-    pub(crate) fn for_link() -> Self {
-        Self {
-            bare: true,
-            ..Self::default()
-        }
-    }
-
     /// Asks the source of a link what is there.
     pub(crate) fn look_up(&mut self, text: &str, cx: &mut Context<Self>) {
         match sources::parse(text) {
@@ -328,32 +264,16 @@ impl GetModels {
                         let config = crate::prefs::store::user_file();
                         crate::folders::set_downloads(&engine, config.as_deref(), &text)
                     },
-                    |this, done, cx| {
-                        this.target_said = done.err().map(|e| (e, tk::ColorRole::Error));
-                        cx.notify();
+                    |_, done, cx| {
+                        if let Err(e) = done {
+                            cx.emit(Said(e));
+                        }
                     },
                 );
             })
             .ok();
         })
         .detach();
-    }
-
-    pub(in crate::models) fn set_query(&mut self, query: &str, cx: &mut Context<Self>) {
-        if self.query != query {
-            self.query = query.to_owned();
-            cx.notify();
-        }
-    }
-
-    fn lookup_text(&mut self, cx: &mut Context<Self>) {
-        let Some(input) = &self.input else { return };
-        let text = input.read(cx).value().to_string();
-        if text.trim().is_empty() {
-            self.lookup = Lookup::Idle;
-            return cx.notify();
-        }
-        self.look_up(&text, cx);
     }
 
     fn lookup(&mut self, input: SourceInput, cx: &mut Context<Self>) {
@@ -371,26 +291,6 @@ impl GetModels {
             };
             cx.notify();
         });
-    }
-
-    fn ensure_input(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
-        if let Some(i) = &self.input {
-            return i.clone();
-        }
-        let state = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Hugging Face, Civitai or https link")
-        });
-        self.subscriptions.push(cx.subscribe_in(
-            &state,
-            window,
-            |this, _, event: &InputEvent, _, cx| {
-                if matches!(event, InputEvent::PressEnter { .. }) {
-                    this.lookup_text(cx);
-                }
-            },
-        ));
-        self.input = Some(state.clone());
-        state
     }
 
     fn render_found(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -458,22 +358,7 @@ impl GetModels {
 }
 
 impl Render for GetModels {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let listed = super::needs::offers(cx);
-        let target = (!listed)
-            .then(|| target_row(cx.entity(), self.target_said.clone(), cx))
-            .flatten();
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::M))
-            .px(crate::rows::inset())
-            .pb(theme::px_space(tk::Space::M))
-            .children(target);
-        // A search looks for names; the link field is not one of them.
-        if !self.query.trim().is_empty() {
-            return body;
-        }
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Where a looked-up file goes is asked once there is one.
         let kinds = matches!(self.lookup, Lookup::Found(Resolution::Ready { .. })).then(|| {
             let kinds = FOLDERS.iter().enumerate().map(|(ix, (_, label))| {
@@ -497,35 +382,11 @@ impl Render for GetModels {
                 )
                 .children(kinds)
         });
-        let found = div()
+        div()
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::S))
             .children(kinds)
-            .children(self.render_found(cx));
-        if self.bare {
-            return found;
-        }
-        let input = self.ensure_input(window, cx);
-        let look = !matches!(self.lookup, Lookup::Busy);
-        body.child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(theme::px_space(tk::Space::S))
-                .child(crate::widgets::section_title("Install by link"))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(theme::px_space(tk::Space::S))
-                        .child(div().flex_1().min_w_0().child(Input::new(&input).small()))
-                        .child(
-                            text_button("source-lookup", "Look up", false, look)
-                                .on_click(cx.listener(|this, _, _, cx| this.lookup_text(cx))),
-                        ),
-                )
-                .child(found),
-        )
+            .children(self.render_found(cx))
     }
 }

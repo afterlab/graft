@@ -586,6 +586,15 @@ impl EngineApi for StubEngine {
     async fn list_model_cards(&self) -> Result<Vec<graft_core::ModelCardInfo>> {
         Ok(Vec::new())
     }
+    async fn installed_models(&self) -> Result<graft_core::InstalledModels> {
+        Ok(Default::default())
+    }
+    async fn trash_models(&self, _req: graft_core::TrashModels) -> Result<graft_core::TrashReport> {
+        Err(unsupported("trash_models"))
+    }
+    async fn restore_models(&self, _id: String) -> Result<graft_core::TrashedModels> {
+        Err(unsupported("restore_models"))
+    }
     async fn download_models(&self, _req: ModelDownloadRequest) -> Result<ModelDownloadReport> {
         Err(unsupported("download_models"))
     }

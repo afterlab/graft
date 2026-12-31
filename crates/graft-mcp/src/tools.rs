@@ -93,7 +93,7 @@ const APP_OPS: &[&str] = &[
     "unbind_asset",
 ];
 
-const DOC: &str = "Document id. Default: the user's active document.";
+const DOC: &str = "Document id; default: the active one.";
 
 fn object(props: Value, required: &[&str]) -> Value {
     let mut schema = json!({"type": "object", "properties": props, "additionalProperties": false});
@@ -291,7 +291,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "open_template",
-            "Open a shipped workflow as a new document, with the installed models filled in. Returns the document id; the next document edits go to it. A name that does not exist is answered with the closest ones.",
+            "Open a shipped workflow as a new document, with the installed models filled in. Returns the document id; the next edits go to it.",
             object(
                 json!({"name": {"type": "string", "description": "A name from list_templates, e.g. 'sdxl-text-to-image'."}}),
                 &["name"],
@@ -326,7 +326,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "save_graph",
-            "Save a document to its path, or to a new path. Workflows are saved as .graft; a path ending in .graft.json is saved as .graft next to it. Returns the path written.",
+            "Save a document to its path, or to a new path. Workflows are saved as .graft. Returns the path written.",
             object(
                 json!({"doc": {"type": "string", "description": DOC}, "path": {"type": "string"}}),
                 &[],
@@ -335,7 +335,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "run",
-            "Queue a run of a document (doc), a workflow file (path) or an inline graph. Returns the job ids; with wait=true the final status (with progress notifications if you pass a token; cancelling the request cancels the job). Risky actions (environment builds, side-effect nodes) need approval: see the server instructions; model files load without one, pickle formats included.",
+            "Queue a run of a document (doc), a workflow file (path) or an inline graph. Returns the job ids; with wait=true the final status (with progress notifications if you pass a token; cancelling the request cancels the job). Risky actions (environment builds, side-effect nodes) need approval: see the server instructions.",
             object(
                 json!({
                     "doc": {"type": "string", "description": DOC},
@@ -405,7 +405,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "close_document",
-            "Close an open document (it is not saved: call save_graph first to keep its changes). The next document becomes active.",
+            "Close an open document without saving it (save_graph first keeps its changes).",
             object(json!({"doc": {"type": "string", "description": DOC}}), &[]),
             false,
         ),
@@ -432,7 +432,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "reload_plugins",
-            "Re-read the plugins after editing one: changed manifests are rebuilt, open documents see the new node specs at once, workers of changed plugins restart on the next run. Returns what changed and every manifest problem.",
+            "Re-read the plugins after editing one: changed manifests are rebuilt, open documents see the new nodes at once, changed workers restart on the next run. Returns what changed and every manifest problem.",
             object(
                 json!({
                     "plugins": {"type": "array", "items": {"type": "string"}, "description": "Only these plugins. Default: every one whose manifest is out of date."},
@@ -444,7 +444,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "plugin_versions",
-            "The tags and branches of a plugin's git repository. source: a git path (github.com/owner/repo, owner/repo, host/path, optional //subdir) or a URL (https, ssh, git, file).",
+            "The tags and branches of a plugin's git repository. source: a git path (owner/repo, host/path, optional //subdir) or a URL.",
             object(json!({"source": {"type": "string"}}), &["source"]),
             true,
         ),
@@ -459,7 +459,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "plugin_gc",
-            "Unused plugin versions in the store, with their size. apply: true deletes them (a workflow that records one fetches it again).",
+            "Plugin versions nothing uses, with their size. apply: true deletes them (a workflow that records one fetches it again).",
             object(json!({"apply": {"type": "boolean", "default": false}}), &[]),
             false,
         ),
@@ -474,7 +474,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "install_plugin",
-            "Install a plugin from git at a version (latest, v1 / v1.2 = newest matching tag, a tag, a branch or a commit), resolved to an exact commit first. The user is always asked in the app; a headless engine refuses and names the command the user can run. replace: switch an installed plugin of the same name to this version.",
+            "Install a plugin from git at a version (latest, v1 / v1.2 = newest matching tag, a tag, a branch or a commit); it is resolved to an exact commit first. The user is asked in the app; headless it is refused, with the command to run. replace: switch an installed plugin of the same name to this version.",
             object(
                 json!({"source": {"type": "string"}, "version": {"type": "string"}, "replace": {"type": "boolean", "default": false}}),
                 &["source"],
@@ -492,7 +492,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "list_models",
-            "The model files and model folders the registry knows: name, kind, arch, prediction, dtype, adapter, size, sha256 (once hashed), folder. As a node input: {\"value\": {\"name\": name, \"kind\": kind}} for a ModelFile<kind> port, with \"folder\": true for a ModelDir<kind> port.",
+            "The model files and folders on this PC: name, kind, arch, prediction, dtype, adapter, size, sha256 (once hashed), folder. As a node input: {\"value\": {\"name\": name, \"kind\": kind}} for a ModelFile<kind> port, with \"folder\": true for a ModelDir<kind> port.",
             object(
                 json!({"kind": {"type": "string"}, "arch": {"type": "string"}, "query": {"type": "string"}, "folder": {"type": "boolean", "description": "true: only model folders; false: only files."}}),
                 &[],
@@ -501,7 +501,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "list_variables",
-            "The variables a Variable node can name (the user sets them in Preferences > Variables): name, whether it is a secret, whether it is set. Values are never given. A secret's output fits only the Key input of HTTP request and the key inputs of Upload to object storage, and is sent only to the sites the user allowed for it.",
+            "The variables a Variable node can name (the user sets them in Preferences > Variables): name, whether it is a secret, whether it is set. Never its value. A secret fits only the Key input of HTTP request and the key inputs of Upload to object storage, and goes only to the sites the user allowed.",
             object(json!({}), &[]),
             true,
         ),
@@ -521,6 +521,19 @@ pub fn static_tools() -> Vec<Tool> {
             true,
         ),
         tool(
+            "installed_models",
+            "The models on this PC: size, last use, workflows that use them, copies, the trash. trash moves some there once the user agreed.",
+            object(
+                json!({
+                    "unused_days": {"type": "integer", "description": "Only what no run used for that long."},
+                    "trash": {"type": "array", "items": {"type": "string"}, "description": "Names, or cards; shared parts stay."},
+                    "restore": {"type": "string", "description": "An id of in_trash."},
+                }),
+                &[],
+            ),
+            false,
+        ),
+        tool(
             "download_models",
             "Download a model a plugin declares (without model: every missing one of the plugin), resumable and hash-checked. The user is always asked first; headless without a remembered approval it is denied. Returns each model's outcome.",
             object(
@@ -531,7 +544,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "prepare_workflow",
-            "Everything a workflow needs before it can run, in one go: the missing models of all inputs, Graft's Python parts, missing packs. Alone it changes nothing and answers plan: each download with size, source, licence, why that file fits this PC and the others that would do; what no plugin has a source for (unknown); other problems; free disk space (blocked says why nothing can be downloaded now). With start the user is asked once for the whole list; then it downloads in the background, fills the inputs in and checks the workflow: the answer is preparation, with its id. Call again with id for its state.",
+            "Everything a workflow needs before it can run: the missing models of all inputs, Graft's Python parts, missing packs. Alone it changes nothing and answers plan: each download with size, source, licence, why that file fits this PC and the others that would do; what no plugin has a source for (unknown); other problems; free disk space (blocked: why nothing can be downloaded now). With start the user is asked once for the whole list; then it downloads in the background and fills the inputs in: the answer is preparation, with its id. Call again with id for its state.",
             object(
                 json!({
                     "doc": {"type": "string", "description": DOC},

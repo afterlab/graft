@@ -17,7 +17,7 @@ use crate::canvas::CanvasOptions;
 use crate::chrome;
 use crate::icons::{Icon, icon};
 use crate::layout_store::{LayoutStore, SavedLayouts};
-use crate::models::{ModelsEvent, ModelsPanel, picker_popover};
+use crate::models::{ModelPicker, ModelsClosed, picker_popover};
 use crate::panels::{PanelKind, PanelSet};
 use crate::runs;
 use crate::setup::SetupScreen;
@@ -127,7 +127,7 @@ pub struct Shell {
     /// The memory card (hover state, the last memory action).
     pub(crate) memory: crate::memory::MemoryUi,
     /// The loader picker popover: its panel and the window position it opens at.
-    pub(crate) picker: Option<(Entity<ModelsPanel>, Point<Pixels>)>,
+    pub(crate) picker: Option<(Entity<ModelPicker>, Point<Pixels>)>,
     /// The bottom panel has not been open yet: it opens at the first log error (the log lines seen
     /// so far).
     pub(crate) bottom_waiting: Option<usize>,
@@ -231,13 +231,7 @@ impl Shell {
             cx.subscribe_in(
                 panels.models(),
                 window,
-                |this, _, event: &ModelsEvent, window, cx| match event {
-                    ModelsEvent::Closed => this.focus_canvas(window, cx),
-                    ModelsEvent::Unload(env, key, label) => {
-                        this.unload_resident(env.clone(), key.clone(), label.clone(), cx)
-                    }
-                    _ => {}
-                },
+                |this, _, _: &ModelsClosed, window, cx| this.focus_canvas(window, cx),
             ),
             cx.subscribe_in(
                 panels.graph(),
@@ -983,7 +977,13 @@ impl Render for Shell {
                     match this.panels.selected_loader_kind(cx) {
                         Some((kind, archs)) => {
                             let at = window.mouse_position();
-                            this.show_model_picker(&kind, archs, false, None, at, None, window, cx);
+                            let want = crate::models::picker::Want {
+                                kind,
+                                archs,
+                                current: None,
+                                folder: false,
+                            };
+                            this.show_model_picker(want, at, None, window, cx);
                         }
                         None => this.bridge.update(cx, |b, cx| {
                             b.note(
@@ -1032,6 +1032,12 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|this, a: &actions::OpenModelLibrary, w, cx| {
                 this.show_library(Some(a.place.clone()), w, cx)
+            }))
+            .on_action(
+                cx.listener(|this, a: &actions::UseModel, w, cx| this.use_model(&a.path, w, cx)),
+            )
+            .on_action(cx.listener(|this, a: &actions::UnloadModel, _, cx| {
+                this.unload_resident(a.env.clone(), a.key.clone(), a.label.clone(), cx)
             }))
             .on_action(
                 cx.listener(|this, _: &actions::ShowAssistant, w, cx| this.show_assistant(w, cx)),
