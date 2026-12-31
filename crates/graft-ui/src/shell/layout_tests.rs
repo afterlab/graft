@@ -112,6 +112,7 @@ pub(super) fn output() -> EngineEvent {
         manifest: "result.bin.graft-manifest.json".into(),
         meta: Default::default(),
         text: None,
+        removed: false,
     };
     EngineEvent::Run {
         run: RunEvent::JobFinished {
@@ -365,4 +366,41 @@ fn the_models_button_counts_what_the_workflow_misses(cx: &mut TestAppContext) {
         !regions(&shell, cx)[1],
         "the right sidebar does not open by itself"
     );
+}
+
+#[gpui_kit::test]
+fn the_status_bar_says_that_the_queue_waits_for_disk_space(cx: &mut TestAppContext) {
+    let data = Dir::new("paused");
+    let (shell, events, cx) = open(&data.0, cx);
+    let storage = |paused: bool| EngineEvent::Storage {
+        state: graft_engine::StorageState {
+            paused: paused.then(|| graft_engine::QueuePause {
+                reason: graft_engine::PauseReason::DiskSpace,
+                message: "Paused: disk space.".into(),
+                folder: "/data".into(),
+                free: 1,
+                needed: 2,
+            }),
+            ..Default::default()
+        },
+        removed: Vec::new(),
+    };
+    let mut send = |event| {
+        events.try_send(event).expect("the bridge listens");
+        cx.run_until_parked();
+        cx.debug_bounds("status-paused")
+    };
+    // Nothing waits: nothing to say.
+    assert!(send(storage(true)).is_none());
+    let queued = RunEvent::JobQueued {
+        job: JobId("a".into()),
+        batch: None,
+    };
+    let item = send(EngineEvent::Run { run: queued }).expect("a job waits");
+    cx.simulate_click(item.center(), gpui_kit::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(shown(&shell, Bottom, cx), Some(PanelKind::Queue));
+    events.try_send(storage(false)).expect("the bridge listens");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("status-paused").is_none());
 }

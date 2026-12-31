@@ -62,6 +62,21 @@ impl Stage<'_> {
         self.draw();
     }
 
+    fn storage(&mut self, paused: bool, removed: Vec<std::path::PathBuf>) {
+        let mut state = graft_engine::StorageState::default();
+        state.paused = paused.then(|| graft_engine::QueuePause {
+            reason: graft_engine::PauseReason::DiskSpace,
+            message: "Paused: disk space. 1 GB is free.".into(),
+            folder: "/data".into(),
+            free: 1,
+            needed: 2,
+        });
+        self.events
+            .try_send(EngineEvent::Storage { state, removed })
+            .expect("the bridge listens");
+        self.draw();
+    }
+
     fn queue(&mut self, name: &str) {
         self.send(RunEvent::JobQueued {
             job: job(name),
@@ -251,4 +266,51 @@ fn a_narrow_panel_shows_the_details_over_the_list(cx: &mut TestAppContext) {
         !s.panel.read_with(s.cx, |p, _| p.narrow()),
         "a wide panel shows both"
     );
+}
+
+#[gpui_kit::test]
+fn a_pause_is_said_above_the_waiting_jobs_and_goes(cx: &mut TestAppContext) {
+    let mut s = open(cx, 1200.0);
+    s.queue("a");
+    s.storage(true, Vec::new());
+    assert!(s.cx.debug_bounds("queue-paused").is_some());
+    s.storage(false, Vec::new());
+    assert!(s.cx.debug_bounds("queue-paused").is_none());
+}
+
+#[gpui_kit::test]
+fn a_run_says_which_previews_are_no_longer_kept(cx: &mut TestAppContext) {
+    let mut s = open(cx, 1200.0);
+    s.queue("a");
+    s.start("a");
+    let path = |n: u32| std::path::PathBuf::from(format!("/tmp/session/a/{n}.png"));
+    let record = |n| graft_engine::OutputRecord {
+        job: job("a"),
+        node: "preview".into(),
+        port: "file".into(),
+        index: n,
+        path: path(n),
+        mime: "image/png".into(),
+        bytes: 1,
+        width: None,
+        height: None,
+        duration_ms: None,
+        kind: graft_engine::OutputKind::Preview,
+        manifest: Default::default(),
+        meta: Default::default(),
+        text: None,
+        removed: false,
+    };
+    s.send(RunEvent::JobFinished {
+        job: job("a"),
+        status: JobStatus::Succeeded,
+        outputs: vec![record(0), record(1)],
+        error: None,
+    });
+    assert!(s.cx.debug_bounds("previews-gone").is_none());
+    s.storage(false, vec![path(0), "/tmp/session/other/1.png".into()]);
+    assert!(s.cx.debug_bounds("previews-gone").is_some());
+    s.panel.read_with(s.cx, |p, _| {
+        assert_eq!(p.gone.len(), 1, "only those of listed runs are remembered");
+    });
 }

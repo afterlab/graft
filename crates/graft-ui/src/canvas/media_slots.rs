@@ -720,6 +720,7 @@ mod tests {
             manifest: Default::default(),
             meta: Default::default(),
             text: None,
+            removed: false,
         }
     }
 
@@ -771,6 +772,7 @@ mod tests {
             manifest: Default::default(),
             meta: Default::default(),
             text: None,
+            removed: false,
         };
         RunEvent::NodeOutputs { job: JobId(job.into()), node: "n_pick".into(), outputs: (0..4).map(record).collect() }
     }

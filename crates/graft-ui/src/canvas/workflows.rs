@@ -176,6 +176,15 @@ impl CanvasView {
     pub(super) fn forget_runs(&mut self, mut log: RunLog) {
         log.release_all();
         self.parked_retired.extend(log.take_retired());
+        self.hold_shown();
+    }
+
+    /// The previews the open workflows show stay on the disk.
+    pub(super) fn hold_shown(&self) {
+        let Some(engine) = &self.engine else { return };
+        let logs = self.flows.parked.iter().flatten().map(|p| &p.runs).chain([&self.runs]);
+        let files: Vec<PathBuf> = logs.flat_map(RunLog::shown_files).cloned().collect();
+        engine.hold_files("canvas", &files);
     }
 }
 

@@ -295,10 +295,20 @@ impl QueuePanel {
         for (i, path) in past.files().take(PICTURES).cloned().enumerate() {
             let image = self.thumb(&path, cx);
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
-            let name = SharedString::from(name.unwrap_or_default());
+            let mut name = name.unwrap_or_default();
+            let kept = !self.gone.contains(&path);
+            if !kept {
+                name = format!("{name}: {}", graft_core::NO_LONGER_KEPT);
+            }
+            let name = SharedString::from(name);
             let outputs = self.outputs.clone();
+            let ink = if kept {
+                ColorRole::Muted
+            } else {
+                ColorRole::Faint
+            };
             tiles = tiles.child(
-                picture(image, Icon::List, ColorRole::Muted)
+                picture(image, Icon::List, ink)
                     .size(px_size(Size::NodeImagePreview))
                     .id(("result", i))
                     .cursor_pointer()
@@ -310,7 +320,19 @@ impl QueuePanel {
             );
         }
         let more = count.saturating_sub(PICTURES);
-        Some(tiles.children((more > 0).then(|| rows::note(format!("and {more} more")))))
+        let gone = past.files().filter(|p| self.gone.contains(*p)).count();
+        let gone = (gone > 0).then(|| {
+            let text = match gone {
+                1 => "1 preview is no longer kept".to_owned(),
+                n => format!("{n} previews are no longer kept"),
+            };
+            rows::note(text).debug_selector(|| "previews-gone".into())
+        });
+        Some(
+            tiles
+                .children((more > 0).then(|| rows::note(format!("and {more} more"))))
+                .children(gone),
+        )
     }
 }
 

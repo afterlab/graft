@@ -21,6 +21,7 @@ mod plugin_cmd;
 mod plugin_git_cmd;
 mod run_cmd;
 mod scaffold;
+mod storage_cmd;
 mod switch;
 mod tools;
 mod vars_cmd;
@@ -144,6 +145,7 @@ async fn dispatch(command: Command) -> CliResult {
         Command::Graph { cmd } => tools::graph(cmd).await,
         Command::Plugin { cmd } => plugin_cmd::run(cmd).await,
         Command::Vars { cmd } => vars_cmd::run(cmd),
+        Command::Storage { cmd } => storage_cmd::run(cmd).await,
     }
 }
 

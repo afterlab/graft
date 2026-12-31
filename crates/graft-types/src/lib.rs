@@ -11,6 +11,7 @@ pub mod docfile;
 pub mod folder;
 pub mod fs_util;
 pub mod ids;
+pub mod log_file;
 mod macros;
 mod manifest_hash;
 pub mod models;
