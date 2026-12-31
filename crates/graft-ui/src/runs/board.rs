@@ -29,6 +29,18 @@ pub struct NodeEntry {
     pub ended: Option<Instant>,
 }
 
+impl NodeEntry {
+    /// The node's new state. A start of the worker or a load of a model is no step of its work, so its pace, the time
+    /// left, is counted from after it.
+    fn takes(&mut self, state: NodeRunState) {
+        let waits = |s: &NodeRunState| matches!(s, NodeRunState::Running { activity, .. } if matches!(activity.as_str(), "start" | "load" | "place"));
+        if waits(&self.state) && matches!(state, NodeRunState::Running { .. }) && !waits(&state) {
+            self.started = Some(Instant::now());
+        }
+        self.state = state;
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct JobRun {
     pub id: JobId,
@@ -226,6 +238,20 @@ pub struct Running {
     pub activity: String,
     /// A rough time to finish this node from its pace so far.
     pub eta_ms: Option<u64>,
+}
+
+/// "about 40 s left", for the status bar and the Run widget. Of several runs it is what the ended ones tell
+/// (`Progress::left_ms`); of one run alone, the estimate of the node that runs, from the steps it has done.
+pub fn time_left_words(
+    one_run: bool,
+    batch_left_ms: Option<u64>,
+    running: Option<&Running>,
+) -> Option<String> {
+    let ms = match one_run {
+        true => running?.eta_ms,
+        false => batch_left_ms,
+    };
+    ms.map(crate::run_widget::left)
 }
 
 /// How the runs of a batch ended so far.
@@ -798,7 +824,7 @@ impl RunBoard {
                     entry.ms = Some(*ms);
                     entry.ended = Some(Instant::now());
                 }
-                entry.state = state.clone();
+                entry.takes(state.clone());
             }
             RunEvent::NodeProgress {
                 job,
@@ -810,11 +836,11 @@ impl RunBoard {
             } => {
                 let entry = self.job_mut(job).entry(node);
                 entry.started.get_or_insert_with(Instant::now);
-                entry.state = NodeRunState::Running {
+                entry.takes(NodeRunState::Running {
                     step: *step,
                     total: *total,
                     activity: activity.clone(),
-                };
+                });
             }
             RunEvent::JobFinished {
                 job,
@@ -875,6 +901,30 @@ impl RunBoard {
 mod tests {
     use super::*;
     use core::prelude::v1::test;
+
+    /// The worker reports the start and the load; neither is a step of the sampler, so neither counts for its pace.
+    #[test]
+    fn a_load_before_the_steps_is_not_in_the_time_left() {
+        let mut board = RunBoard::default();
+        let job = JobId("j".into());
+        let say = |board: &mut RunBoard, step, total, activity: &str| {
+            board.apply(&RunEvent::NodeProgress {
+                job: job.clone(),
+                node: "sampler".into(),
+                step,
+                total,
+                activity: activity.into(),
+                message: None,
+            })
+        };
+        say(&mut board, 0, 0, "load");
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        say(&mut board, 0, 0, "");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        say(&mut board, 1, 10, "sample");
+        let eta = board.job(&job).unwrap().running().unwrap().eta_ms.unwrap();
+        assert!(eta < 2000, "{eta} ms");
+    }
 
     #[test]
     fn a_long_session_keeps_the_last_jobs_only() {

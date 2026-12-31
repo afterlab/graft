@@ -73,6 +73,7 @@ class ModelManager:
         self._mode, self._escalate = "auto", False
         self.assistant = False  # whether the task that runs is a `call`: the models it uses are marked
         self.on_change: Callable[[], None] = lambda: None
+        self._says = threading.local()  # who is told that this thread's task reads or moves a model (`reporting`)
         # The streaming hook: (torch, module, onload device, offload device, available=bytes) -> handle with remove(),
         # describe(), and optionally replan(available) and device_bytes().
         self.group_offload_hook: Callable[..., Any] = offload.install
@@ -81,6 +82,35 @@ class ModelManager:
         self._lessons: dict[tuple[Any, ...], learned.Lesson] = {}  # (size, model keys) -> what running out of memory taught
         self._planned: dict[str, int] = {}  # key -> the bytes a streamed entry was last planned for
         self._gives_more = False  # whether the call that ran out of memory last could still hold less of its models
+
+    # -- what is said of loading --
+
+    @contextmanager
+    def reporting(self, say: Callable[[bool], None]) -> Iterator[None]:
+        """While this is open, `say(True)` when this thread starts to read a model from disk or to move one to the card, and
+        `say(False)` when it is done. Loads inside loads are one. Other threads (prefetch) say nothing."""
+        before = getattr(self._says, "say", None), getattr(self._says, "depth", 0)
+        self._says.say, self._says.depth = say, 0
+        try:
+            yield
+        finally:
+            self._says.say, self._says.depth = before
+
+    @contextmanager
+    def _loading(self) -> Iterator[None]:
+        say = getattr(self._says, "say", None)
+        if say is None:
+            yield
+            return
+        self._says.depth += 1
+        try:
+            if self._says.depth == 1:
+                say(True)
+            yield
+        finally:
+            self._says.depth -= 1
+            if self._says.depth == 0:
+                say(False)
 
     # -- bookkeeping --
 
@@ -199,7 +229,8 @@ class ModelManager:
             if e.module is None:  # mmap -> cpu/gpu, or a module dropped because its hooks could not come off
                 self._reload(e)
             if tier == "gpu":
-                self.backend.to_device(e.module)
+                with self._loading():
+                    self.backend.to_device(e.module)
             elif src == "gpu":
                 self.backend.to_host(e.module)
                 self._left_card(e)
@@ -226,7 +257,8 @@ class ModelManager:
         if e.assistant:
             self._room_in_ram(e.bytes, e.label, keep=e)
         t0 = time.monotonic()
-        e.module = e.loader()  # type: ignore[misc] - entries without a loader never reach the mmap tier
+        with self._loading():
+            e.module = e.loader()  # type: ignore[misc] - entries without a loader never reach the mmap tier
         e.tier = "cpu"
         self._dirty = True
         log.info("reloaded %s mmap -> cpu (%s) in %d ms", e.label, _size(e.bytes), (time.monotonic() - t0) * 1000)
@@ -354,7 +386,8 @@ class ModelManager:
                         if self.assistant:
                             self._room_in_ram(int(bytes_hint or 0), label or key)
                 if entry is None:
-                    module = load()
+                    with self._loading():
+                        module = load()
                     with self._lock:
                         size = int(bytes_hint or module_nbytes(module))
                         entry = Entry(key=key, label=label or key, bytes=size, module=module, arch=arch, loader=load, policy=_policy(offload),
@@ -637,7 +670,11 @@ class ModelManager:
             self._move(e, "cpu", "sequential offload keeps the module on the CPU")
         available = self._planned[e.key] = self._stream_room(e, workspace, keep)
         try:
-            self._stream(e, available)
+            if e.hooks is None:  # the first time: the parts of it that stay are moved to the card
+                with self._loading():
+                    self._stream(e, available)
+            else:
+                self._stream(e, available)
             if hasattr(e.hooks, "spare"):  # nothing once the call ran out of memory: what it had spare is not known any more
                 free = self.backend.free(self._gpu_used()) or 0
                 e.hooks.spare = 0 if keep is not None else max(0, free - (workspace or modes.auto_headroom(self.backend.capacity() or 0)))

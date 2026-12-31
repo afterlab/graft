@@ -9,6 +9,8 @@
 //! A copy Velopack did not install (built from source, a development build) has no updates: Help > Check for
 //! Updates says they come with the installed app.
 
+#[cfg(target_os = "linux")]
+mod restart;
 mod shell;
 #[cfg(test)]
 mod tests;
@@ -286,9 +288,26 @@ pub fn apply_on_exit() {
         start_again();
         return;
     }
-    if let Err(e) = manager.wait_exit_then_apply_updates(&asset, false, true, Vec::<String>::new())
+    // An AppImage starts the new version itself, without what would keep the old one's runtime (`restart`).
+    #[cfg(target_os = "linux")]
+    let image = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
+    #[cfg(not(target_os = "linux"))]
+    let image: Option<std::path::PathBuf> = None;
+    if let Err(e) =
+        manager.wait_exit_then_apply_updates(&asset, false, image.is_none(), Vec::<String>::new())
     {
         tracing::error!(target: "graft", "could not start the updater: {e}");
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(image) = image {
+        match restart::updater().map(|pid| restart::start_after(pid, &image)) {
+            Some(Ok(_)) => {}
+            Some(Err(e)) => tracing::error!(target: "graft", "could not start Graft again: {e}"),
+            None => {
+                tracing::error!(target: "graft", "the updater ended at once: start Graft again")
+            }
+        }
     }
 }
 

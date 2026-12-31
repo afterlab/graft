@@ -260,7 +260,7 @@ impl OutputsPanel {
             ViewMode::Difference => self.difference(cx),
             // The onion skin is the media viewer's, above; without its pair there is nothing to lay over the output.
             ViewMode::Onion => self.single(cx),
-            ViewMode::Manifest => self.manifest_table(),
+            ViewMode::Manifest => self.manifest_table(cx),
             ViewMode::Mask => self.mask_view(window, cx),
         }
     }

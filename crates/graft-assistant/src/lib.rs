@@ -93,3 +93,6 @@ pub mod outside;
 pub mod tasks;
 
 pub use agent::{Assistant, Event, Limits, Snapshot, State, Talk};
+
+/// Ends the line of a file in a run's answer that is a preview: it goes away with the session.
+pub const PREVIEW_MARK: &str = " (preview)";
