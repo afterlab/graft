@@ -15,6 +15,16 @@
     "plugin": {"type": "string", "required": true},
     "model": {"type": "string"}
   },
+  "edit_asset": {
+    "do": {"type": "\"make\" | \"add_files\" | \"remove_files\" | \"rename\" | \"set\" | \"delete\" | \"undo\"", "required": true},
+    "name": {"type": "string", "required": true},
+    "to": {"type": "string"},
+    "files": {"type": "list<{from?: string, label?: string}>"},
+    "kind": {"type": "string"},
+    "called": {"type": "string"},
+    "description": {"type": "string"},
+    "tags": {"type": "list<string>"}
+  },
   "edit_graph": {
     "doc": {"type": "string"},
     "base_revision": {"type": "integer", "min": 0},
@@ -44,6 +54,13 @@
     "job_id": {"type": "string", "required": true},
     "wait": {"type": "boolean", "default": false},
     "timeout_s": {"type": "number", "min": 0}
+  },
+  "list_assets": {
+    "query": {"type": "string"},
+    "kind": {"type": "string"},
+    "tag": {"type": "string"},
+    "name": {"type": "string"},
+    "look": {"type": "boolean"}
   },
   "list_declared_models": {},
   "list_documents": {},

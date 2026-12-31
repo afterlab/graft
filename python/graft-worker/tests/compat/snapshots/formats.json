@@ -27,6 +27,28 @@
         "vae": {"type": "boolean"}
       }
     },
+    "AssetBinding": {
+      "fields": {
+        "called": {"type": "string | null"},
+        "description": {"type": "string | null"},
+        "files": {"type": "list<BoundFile>", "required": true},
+        "id": {"type": "string", "required": true},
+        "kind": {"type": "AssetKind", "required": true},
+        "loras": {"type": "list<AssetLora>"},
+        "version": {"type": "integer", "required": true, "min": 0}
+      }
+    },
+    "AssetKind": {"values": ["character", "place", "object", "style", "picture", "video", "sound", "text", "other"]},
+    "AssetLora": {
+      "fields": {
+        "family": {"type": "string", "required": true},
+        "name": {"type": "string", "required": true},
+        "sha256": {"type": "string", "required": true},
+        "source": {"type": "string | null"},
+        "strength": {"type": "number", "default": 1.0},
+        "words": {"type": "string"}
+      }
+    },
     "Bank": {
       "variants": {
         "entries": {
@@ -50,6 +72,14 @@
         "from_input_or_model_file": {
           "from_input_or_model_file": {"type": "{file: string, input: string}", "required": true}
         }
+      }
+    },
+    "BoundFile": {
+      "fields": {
+        "kind": {"type": "FileKind", "required": true},
+        "label": {"type": "string", "required": true},
+        "path": {"type": "string | null"},
+        "sha256": {"type": "string", "required": true}
       }
     },
     "CachePolicy": {"values": ["memory", "disk", "none", "passthrough"]},
@@ -292,6 +322,11 @@
         "set_bank": {
           "name": {"type": "string", "required": true},
           "bank": {"type": "Bank | null"}
+        },
+        "bind_asset": {
+          "name": {"type": "string", "required": true},
+          "id": {"type": "string", "required": true},
+          "version": {"type": "integer", "required": true, "min": 0}
         }
       }
     },
@@ -312,6 +347,7 @@
         "torch": {"type": "TorchSpec | null"}
       }
     },
+    "FileKind": {"values": ["picture", "video", "sound", "text", "other"]},
     "FileRef": {
       "fields": {
         "path": {"type": "string", "required": true},
@@ -330,6 +366,7 @@
     "FrameMode": {"values": ["active", "bypass", "mute"]},
     "GraphDoc": {
       "fields": {
+        "assets": {"type": "map<AssetBinding>"},
         "banks": {"type": "map<Bank>"},
         "format": {"type": "string", "required": true},
         "id": {"type": "string", "required": true},
@@ -566,12 +603,15 @@
         "inputs": {"type": "list<PortSpec>", "default": []},
         "keywords": {"type": "list<string>"},
         "migrations": {"type": "list<Migration>", "default": []},
+        "names_in": {"type": "list<string> | null"},
         "output_node": {"type": "boolean", "default": false},
         "outputs": {"type": "list<OutPortSpec>", "default": []},
         "ports_from": {"type": "PortsFrom | null"},
         "pure": {"type": "boolean", "default": false},
+        "references": {"type": "ReferenceSpec | null"},
         "require_any": {"type": "list<list<string>>"},
         "resources": {"type": "ResourceSpec", "default": {"chain": false, "device": "any", "models": [], "vram_hint_mb": null}},
+        "text_through": {"type": "map<string>"},
         "title": {"type": "string", "required": true},
         "type_params": {"type": "list<TypeParam>", "default": []},
         "version": {"type": "string", "required": true},
@@ -690,6 +730,39 @@
         "description": {"type": "string", "default": ""},
         "publish": {"type": "boolean", "default": false},
         "slug": {"type": "string", "required": true}
+      }
+    },
+    "ReferenceShape": {"values": ["none", "slots", "list", "link", "after", "spoken"]},
+    "ReferenceSize": {
+      "fields": {
+        "input": {"type": "string", "required": true},
+        "node": {"type": "string", "required": true},
+        "output": {"type": "string", "required": true},
+        "set": {"type": "object"},
+        "set_several": {"type": "object"}
+      }
+    },
+    "ReferenceSpec": {
+      "fields": {
+        "all": {"type": "integer | null", "min": 0},
+        "asset": {"type": "string | null"},
+        "input": {"type": "string | null"},
+        "instead": {"type": "string | null"},
+        "latent": {"type": "string | null"},
+        "most": {"type": "{other?: integer, picture?: integer, sound?: integer, text?: integer, video?: integer}"},
+        "node": {"type": "string | null"},
+        "pairs": {"type": "boolean"},
+        "picture": {"type": "list<string>"},
+        "shape": {"type": "ReferenceShape", "required": true},
+        "size": {"type": "ReferenceSize | null"},
+        "sound": {"type": "list<string>"},
+        "sound_needs_picture": {"type": "boolean"},
+        "subject": {"type": "string | null"},
+        "target": {"type": "string | null"},
+        "vae": {"type": "string | null"},
+        "video": {"type": "list<string>"},
+        "video_sound": {"type": "string | null"},
+        "words": {"type": "{other?: string, picture?: string, sound?: string, text?: string, video?: string}"}
       }
     },
     "Requires": {
