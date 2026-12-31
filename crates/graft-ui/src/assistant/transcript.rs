@@ -166,7 +166,9 @@ fn reading(
         .bg(theme::color(tk::ColorRole::SurfaceSunken))
         .border_1()
         .border_color(theme::color(tk::ColorRole::Border))
-        .rounded(theme::px_radius(tk::Radius::Medium));
+        .rounded(theme::px_radius(tk::Radius::Medium))
+        // A line of its own for the Copy button, which stands in the corner: it covers no code.
+        .pt(theme::px_size(tk::Size::Control));
     let style = TextViewStyle::default()
         .paragraph_gap(theme::rem_of(tk::chat::PARAGRAPH_GAP))
         .heading_font_size(heading)
