@@ -571,7 +571,9 @@ pub fn worked(parts: &[Part]) -> String {
 
 /// "Made 2 pictures in 8 s", from the files a run names.
 fn ran(tool: &ToolUse) -> String {
-    let files: Vec<&str> = made(tool).collect();
+    // A preview shows what a file next to it holds: it counts only when the run saved nothing.
+    let (previews, saved): (Vec<&str>, Vec<&str>) = made(tool).partition(|l| is_preview(l));
+    let files = if saved.is_empty() { previews } else { saved };
     let what = match files.len() {
         0 => return format!("Ran the workflow in {}", seconds(tool.seconds)),
         n if files.iter().all(|f| is_picture(f)) => count(n, "picture"),
@@ -583,6 +585,11 @@ fn ran(tool: &ToolUse) -> String {
 /// The lines of a run's answer that name a file it made.
 fn made(tool: &ToolUse) -> impl Iterator<Item = &str> {
     tool.result.lines().filter(|l| l.contains(" made \""))
+}
+
+/// The line of a file that goes away with the session (`(preview)` after its name and size).
+fn is_preview(line: &str) -> bool {
+    line.contains(graft_assistant::PREVIEW_MARK)
 }
 
 fn is_picture(line: &str) -> bool {
@@ -929,6 +936,18 @@ mod tests {
             ToolState::Done,
             made
         )));
+        let both = "The run is done.\nPreview Image made \"t1-1.png\", 1024x1024 (preview)\nSave Image made \"fox_00001.png\", 1024x1024";
+        assert_eq!(
+            say("run", json!({}), both),
+            "Made 1 picture in 8 s",
+            "one picture, shown and saved"
+        );
+        let shown = "The run is done.\nPreview Image made \"t1-1.png\", 1024x1024 (preview)\nPreview Image made \"t1-2.png\", 1024x1024 (preview)";
+        assert_eq!(
+            say("run", json!({}), shown),
+            "Made 2 pictures in 8 s",
+            "nothing saved: the previews count"
+        );
         let text = "The run is done.\nPreview Text made \"text-1.txt\"";
         assert!(!made_pictures(&tool(
             "run",

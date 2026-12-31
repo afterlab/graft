@@ -94,6 +94,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **SeedVR2 at any size:** the upscaler stopped with "Padding size 4 is not supported for 5D input tensor" when a side of the result was not a
   multiple of 16. The same mistake in the Wan video networks, for a latent with an odd side, is gone too.
 - A saved video with an odd width or height no longer has a black line at its right or bottom edge.
+- The Assistant counted the preview of a saved picture as a second picture ("Made 2 pictures" for one).
 - **Depth Anything V2 works from its download:** the depth map asked for a config.json that the download does not bring.
 - **A long batch no longer fills the disk with previews:** temporary files take at most 5 GB per session. The oldest runs' previews go first;
   what an open workflow shows, a viewer has open or a run still reads stays. The Queue, Outputs and MCP say "preview no longer kept" for one
