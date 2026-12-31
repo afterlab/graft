@@ -11,8 +11,8 @@ mod view;
 
 use gpui_kit::*;
 use graft_core::{
-    ApprovalDecision, ApprovalKind, ApprovalRequest, EngineEvent, EnvId, SetupFailure, SetupPlan,
-    SetupProgress, StepKey, StepState,
+    ApprovalDecision, ApprovalKind, ApprovalRequest, EngineEvent, EnvId, PrepareFileState,
+    PrepareState, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState,
 };
 use graft_tokens as tk;
 use std::{collections::BTreeMap, time::Instant};
@@ -71,6 +71,8 @@ pub struct SetupScreen {
     pub(crate) env_lines: Vec<String>,
     /// The status bar says "Python ready" until then (after the screen closed itself).
     ready_note_until: Option<Instant>,
+    /// A model's download sets it up now, with its own progress: nothing asks for a setup beside it.
+    comes_with_download: bool,
     /// Refreshes elapsed time and progress text once a second while the setup runs.
     ticker: Option<Task<()>>,
     _tasks: Vec<Task<()>>,
@@ -121,6 +123,7 @@ impl SetupScreen {
             details: false,
             env_lines: Vec::new(),
             ready_note_until: None,
+            comes_with_download: false,
             ticker: None,
             _tasks: tasks,
             _subscription: subscription,
@@ -159,6 +162,9 @@ impl SetupScreen {
     }
 
     fn needs_setup_hint(&self) -> bool {
+        if self.comes_with_download {
+            return false;
+        }
         self.plan.as_ref().is_some_and(|p| !p.is_ready()) || !self.requests.is_empty()
     }
 
@@ -474,6 +480,27 @@ impl SetupScreen {
                 }
                 cx.notify();
             }
+            EngineEvent::Preparation { preparation } if self.stage != Stage::Running => {
+                let Some(python) = &preparation.python else {
+                    return;
+                };
+                let goes = matches!(
+                    (preparation.state, python.state),
+                    (
+                        PrepareState::Downloading,
+                        PrepareFileState::Waiting | PrepareFileState::Downloading
+                    )
+                );
+                if goes != self.comes_with_download {
+                    self.comes_with_download = goes;
+                    if !goes {
+                        // Nothing is asked for until it is known what is missing now.
+                        self.plan = None;
+                        self.refresh_plan(cx);
+                    }
+                    cx.notify();
+                }
+            }
             EngineEvent::PluginsChanged if !matches!(self.stage, Stage::Running) => {
                 self.refresh_plan(cx)
             }
@@ -676,7 +703,7 @@ mod start_tests {
     use super::SetupScreen;
     use crate::bridge::EngineBridge;
     use gpui_kit::{AppContext as _, TestAppContext};
-    use graft_core::{Config, LocalEngine};
+    use graft_core::{Config, EngineEvent, LocalEngine, PrepareFileState, PrepareState};
 
     /// "Later" was asked again at every start: the setup is offered on Start, in the status bar and by a run.
     #[gpui_kit::test]
@@ -697,10 +724,35 @@ mod start_tests {
         screen.update(cx, |s, cx| s.show(cx));
         assert!(screen.read_with(cx, |s, _| s.is_open()));
         // Its answer comes before the window goes.
-        while screen.read_with(cx, |s, _| s.plan.is_none()) {
-            cx.run_until_parked();
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        let plan = |cx: &mut TestAppContext| {
+            while screen.read_with(cx, |s, _| s.plan.is_none()) {
+                cx.run_until_parked();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        };
+        plan(cx);
+
+        // "Make your first picture" and Try it bring Python along: the status bar does not ask for it meanwhile, and
+        // looks again when that is over.
+        screen.update(cx, |s, cx| s.close(cx));
+        let asks = |cx: &mut TestAppContext| screen.read_with(cx, |s, _| s.status().is_some());
+        let mut download = crate::models::demo::downloads(0).remove(0).0;
+        let mut told = |state, python, cx: &mut TestAppContext| {
+            download.state = state;
+            let mut file = download.files[0].clone();
+            file.state = python;
+            download.python = Some(file);
+            let preparation = Box::new(download.clone());
+            let event = EngineEvent::Preparation { preparation };
+            screen.update(cx, |s, cx| s.on_event(&event, cx));
+        };
+        assert!(asks(cx));
+        told(PrepareState::Downloading, PrepareFileState::Downloading, cx);
+        assert!(!asks(cx), "it is on its way");
+        told(PrepareState::Downloading, PrepareFileState::Done, cx);
+        assert!(!asks(cx), "not before it is known what is missing");
+        plan(cx);
+        assert!(asks(cx), "nothing was set up in this test");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
