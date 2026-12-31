@@ -104,12 +104,6 @@ impl Kept {
         let left = p.total_bytes.saturating_sub(p.done_bytes);
         p.seconds_left =
             (known && p.bytes_per_sec > 0).then(|| left.div_ceil(p.bytes_per_sec.max(1)));
-        let over = p.state.is_over();
-        p.ended_ms = match p.ended_ms {
-            _ if !over => None,
-            None => Some(now_ms()),
-            then => then,
-        };
     }
 
     /// The models of its rows: with an empty graph this is what it is about.
@@ -209,8 +203,15 @@ impl LocalEngine {
         let shown = {
             let mut jobs = lock(&self.preparing.jobs);
             let kept = &mut jobs.iter_mut().find(|j| j.kept.shown.id == id)?.kept;
+            let was_over = kept.shown.state.is_over();
             f(kept);
             kept.recount();
+            // One that ended before this was kept (0.1.4) has no time, and gets none later.
+            match kept.shown.state.is_over() {
+                true if !was_over => kept.shown.ended_ms = Some(now_ms()),
+                true => {}
+                false => kept.shown.ended_ms = None,
+            }
             kept.shown.clone()
         };
         let shown = self.with_doc(shown);

@@ -288,7 +288,8 @@ Speech, music, sound for video, video upscaling, Pixal3D and the other Wan model
 
 ## Known limits
 
-- Graft needs an NVIDIA graphics card for these models.
+- Graft needs an NVIDIA graphics card for these models. Without one the library marks small picture, sound and speech models "Slow without a
+  graphics card": they run on the processor, a picture takes minutes there. All others say "Needs a graphics card".
 - The video workflows are sized for a card with 24 GB. Six of them also ran with the card limited to 12 GB
   ([Times and memory](#times-and-memory)). What does not fit is streamed from system memory ([Memory](#memory)).
 - Hands and small faces blur in fast movement. VACE 1.3B breaks them most; VACE Fun A14B holds up better.

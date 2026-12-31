@@ -146,6 +146,20 @@ fn a_drag_held_at_the_edge_scrolls_the_canvas_until_it_stops(cx: &mut TestAppCon
     assert_eq!(view(&canvas, cx), stopped, "Escape stops it");
 }
 
+/// A selection box held at the edge does not scroll the workflow out of the window.
+#[gpui_kit::test]
+fn a_box_held_at_the_edge_keeps_the_workflow_in_view(cx: &mut TestAppContext) {
+    let (canvas, cx) = canvas("edge-box", 1, cx);
+    drag(point(px(500.0), px(600.0)), point(px(995.0), px(600.0)), MouseButton::Left, cx);
+    for _ in 0..40 {
+        settle(&canvas, cx);
+    }
+    canvas.read_with(cx, |v, _| {
+        let content = v.viewport.rect_to_screen(v.content_bounds().unwrap(), v.shared.bounds.get().unwrap());
+        assert!(content.right() >= px(40.0), "{content:?}");
+    });
+}
+
 #[gpui_kit::test]
 fn the_arrows_pan_with_nothing_selected(cx: &mut TestAppContext) {
     let (canvas, cx) = canvas("arrows", 4, cx);

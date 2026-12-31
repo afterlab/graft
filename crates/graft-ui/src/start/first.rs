@@ -65,7 +65,7 @@ pub(super) fn recommended<'a>(choices: &[&'a ModelCardInfo]) -> Option<&'a Model
     let good = || GOOD.iter().filter_map(|id| choices.iter().find(|c| c.id == *id));
     let here = good().find(|c| c.ready).or(choices.iter().find(|c| c.ready));
     let free = || good().filter(|c| !c.needs_token);
-    let fits = free().find(|c| fit_of(c) == Some(Fit::Fits));
+    let fits = free().find(|c| matches!(fit_of(c), Some(Fit::Fits | Fit::Processor)));
     here.or(fits).or(free().next_back()).or(choices.first()).copied()
 }
 
@@ -234,7 +234,8 @@ impl StartScreen {
         };
         let ready = steps.as_ref().is_some_and(|s| s.python == Step::Done && s.model == Step::Done);
         let why = match version.fit {
-            Fit::NoCard => "Graft found no NVIDIA graphics card. It works without one, but a picture takes minutes.".to_owned(),
+            Fit::Processor => "Graft found no NVIDIA graphics card. It works without one, but a picture takes minutes.".to_owned(),
+            Fit::NoCard => "Graft found no NVIDIA graphics card, and this model needs one.".to_owned(),
             _ if version.why.is_empty() => String::new(),
             _ => {
                 let mut letters = version.why.chars();
@@ -377,8 +378,11 @@ impl StartScreen {
             let version = c.versions.get(c.recommended);
             let left = version.map_or(0, |v| v.download_bytes);
             let size = if c.ready { "Installed".to_owned() } else { size_label(left) };
-            let slow = version.is_some_and(|v| v.fit == Fit::Slower);
-            let detail = if slow { format!("{size}, slower on your card") } else { size };
+            let fit = version.map(|v| v.fit).filter(|fit| *fit != Fit::Fits);
+            let detail = match fit {
+                Some(fit) => format!("{size}, {}", lower_first(words::fit(fit))),
+                None => size,
+            };
             Item::new(c.title.clone()).detail(detail).words(c.summary.clone()).on(key_of(c) == key)
         });
         let view = cx.entity().downgrade();

@@ -66,6 +66,12 @@ pub fn cached(node: &CanvasNode, zoom: f32) -> Option<HeaderFit> {
     FITS.with(|m| m.borrow().get(&key(node, zoom)).cloned())
 }
 
+/// Where the title ends as it is drawn at `zoom`, from the card's left edge in graph units.
+pub fn title_end(window: &mut Window, node: &CanvasNode, zoom: f32) -> f32 {
+    let room = fit(window, node, zoom).title_width;
+    geometry::title_left() + measure_at(window, &node.title, tk::canvas::NODE_TITLE_TYPE, zoom).min(room)
+}
+
 /// The title's room when nothing was measured yet.
 pub fn fallback_title_width(node: &CanvasNode) -> f32 {
     inner(node)

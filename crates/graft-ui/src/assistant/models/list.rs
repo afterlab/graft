@@ -467,7 +467,7 @@ mod tests {
         Program {
             agent: Agent::Codex,
             title: "Codex",
-            about: "Runs the Codex on this PC",
+            about: "Runs Codex on this PC",
             notice: Agent::Codex.notice(),
             download: None,
         }

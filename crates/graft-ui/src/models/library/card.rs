@@ -88,11 +88,6 @@ impl LibraryView {
     /// What a card says to someone who hears it.
     fn said(e: &Entry, version: &CardVersionInfo) -> SharedString {
         let i = &e.info;
-        let fit = match version.fit {
-            graft_core::Fit::Fits => "Fits your card",
-            graft_core::Fit::Slower => "Slower on your card",
-            graft_core::Fit::NoCard => "Needs a graphics card",
-        };
         let licence = i.license.as_ref().map(words::licence_short);
         let size = match e.is_ready() {
             true => "Installed".to_owned(),
@@ -103,7 +98,7 @@ impl LibraryView {
         };
         let mut said = vec![format!("{}, {}", i.title, i.maker)];
         said.extend((!i.summary.is_empty()).then(|| i.summary.clone()));
-        said.push(fit.into());
+        said.push(words::fit(version.fit).into());
         said.extend(licence.map(str::to_owned));
         said.push(size);
         said.join(". ").into()

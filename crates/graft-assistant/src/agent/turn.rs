@@ -11,6 +11,7 @@ use crate::{
     context::{self, Now},
     models::Picked,
 };
+use graft_core::types::fs_util::card_label;
 use graft_core::{
     DocId, EngineEvent, ErrorInfo, ErrorKind, GraphSource, JobStatus, LocalEngine, Preparation,
     PrepareState, StepEvent, StepRequest,
@@ -137,10 +138,12 @@ async fn now(talk: &Talk, id: &str, access: &Access) -> String {
     let Diagnostics(mut problems) = problems.unwrap_or_default();
     graft_mcp::names::problems(access, &mut problems);
     let named = with_turn(talk, id, |t| t.draft.nodes.clone()).unwrap_or_default();
-    let card = talk.shared.pc().await.card.map(|c| {
-        let gb = (c.total as f64 / f64::from(1 << 30)).round();
-        format!("{}, {gb} GB", c.name)
-    });
+    let card = talk
+        .shared
+        .pc()
+        .await
+        .card
+        .map(|c| format!("{}, {}", c.name, card_label(c.total)));
     let mut all = engine.preparations().into_iter().rev();
     let preparing = all.find(|p| p.graph == graph.id);
     let shown = |p: &&Preparation| !p.state.is_over() || p.state == PrepareState::Failed;

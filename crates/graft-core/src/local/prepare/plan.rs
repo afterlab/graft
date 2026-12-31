@@ -257,7 +257,7 @@ impl LocalEngine {
                 token: true,
                 ..self.models.room()
             };
-            self.models.set_room(room);
+            self.set_room(room);
             return Box::pin(self.draft(src, changes)).await;
         }
         plan.title = self.title_of(src, &graph);

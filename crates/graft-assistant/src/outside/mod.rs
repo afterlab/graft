@@ -80,8 +80,8 @@ impl Agent {
     /// One line for the picker.
     pub fn about(self) -> &'static str {
         match self {
-            Self::Claude => "Runs the Claude Code on this PC",
-            Self::Codex => "Runs the Codex on this PC",
+            Self::Claude => "Runs Claude Code on this PC",
+            Self::Codex => "Runs Codex on this PC",
         }
     }
 

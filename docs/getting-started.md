@@ -6,7 +6,7 @@ From the download to a first picture: install Graft, let it set up Python, get a
 
 - **Windows 10 or 11, or Linux**, 64-bit. On Linux: Wayland or X11, and a Vulkan driver.
 - **An NVIDIA graphics card** with a current driver. Nodes that only work on pictures, text or media files also run without
-  one.
+  one, and small models such as SD 1.5 and Kokoro do, slowly.
 - **Disk space** for PyTorch and the models. Graft shows the sizes before it downloads anything.
 - **ffmpeg**, only for video and sound. On Windows the Python setup offers to download it; on Linux install it with your
   package manager.
@@ -132,7 +132,8 @@ unsaved work first, and it never deletes your models, outputs, plugins, settings
 General. A copy built from source does not update itself.
 
 The Python packages are checked after an update. When up to 50 MB of new ones are needed, Graft fetches them by itself and the
-status bar says so. For more it offers **Set up Python** there, and a run that needs them asks.
+status bar says so. Without internet it says that they were not updated, and Graft goes on. For more it offers
+**Update Python parts** there, and a run that needs them asks.
 
 ### What an update replaces
 

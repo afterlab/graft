@@ -8,7 +8,7 @@
 //! send `trim_vram` first when their estimate exceeds free VRAM.
 
 use graft_protocol::{Descriptor, ModelCmd, ModelState, Tier, WorkerSettings};
-use graft_types::fs_util::size_label;
+use graft_types::fs_util::memory_label;
 use graft_workers::{EnvId, WorkerHandle};
 use std::{
     cmp::Reverse,
@@ -419,16 +419,16 @@ impl Scheduler {
             .map(|b| (b.saturating_sub(used), b));
         let (free, cap) = match room {
             Some((room, budget)) if room <= ms.ram.free => {
-                (room, format!("its {} budget", size_label(budget)))
+                (room, format!("its {} budget", memory_label(budget)))
             }
             _ => (ms.ram.free, "free RAM".to_owned()),
         };
         if need > free {
             return Err(format!(
                 "it needs {} and the cpu tier has {} free ({} in use, {cap}); a prefetch never evicts",
-                size_label(need),
-                size_label(free),
-                size_label(used)
+                memory_label(need),
+                memory_label(free),
+                memory_label(used)
             ));
         }
         Ok(missing)
@@ -450,8 +450,8 @@ impl Scheduler {
                 format!(
                     "env {}: trim_vram to {} free (estimate exceeds {} free)",
                     self.env,
-                    size_label(need),
-                    size_label(vram.free)
+                    memory_label(need),
+                    memory_label(vram.free)
                 ),
             );
             if let Err(e) = h.model_cmd(ModelCmd::TrimVram { target_free: need }).await {

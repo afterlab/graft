@@ -27,6 +27,8 @@ from graft_worker import taehv, taesd
 _MATRICES: dict[str, tuple[np.ndarray, np.ndarray]] = {}
 _LAYERS: dict[str, list[tuple[np.ndarray, np.ndarray, str | None]]] = {}
 _OWNERS: dict[str, str] = {}  # arch -> the plugin root whose map it is
+# These sample in the latent space of another architecture (the same VAE, scale and shift): without a map of their own they take its.
+_SAME_LATENTS = {"zimage": "flux1"}
 _ACTS = {None: lambda v: v, "silu": lambda v: v * 0.5 * (1.0 + np.tanh(0.5 * v))}
 
 
@@ -72,8 +74,9 @@ def load_matrices(plugin_root: Path) -> list[str]:
 
 def _lookup(table: dict[str, Any], arch: str | None) -> Any:
     while arch:
-        if arch in table:
-            return table[arch]
+        for name in (arch, _SAME_LATENTS.get(arch)):
+            if name in table:
+                return table[name]
         arch = arch.rpartition(".")[0]
     return None
 

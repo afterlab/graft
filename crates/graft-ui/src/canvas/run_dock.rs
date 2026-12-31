@@ -319,6 +319,13 @@ impl CanvasView {
         !covers(canvas, dock, r).iter().any(|part| part.intersects(&card) || part.top() < canvas.top())
     }
 
+    /// What the Run widget covers: its row or column, and the room its deck opens into.
+    pub(super) fn run_covers(&self, canvas: Bounds<Pixels>) -> Option<[Bounds<Pixels>; 2]> {
+        self.run_widget.as_ref().filter(|_| self.settings.run_widget_shown)?;
+        let (r, _) = self.run_widget_rect(self.run_dock())?;
+        Some(covers(canvas, self.run_dock(), r))
+    }
+
     /// The Run widget in its place (positions are the canvas's own: it follows the canvas's size).
     pub(super) fn run_widget_slot(&self) -> Option<AnyElement> {
         if !self.settings.run_widget_shown {

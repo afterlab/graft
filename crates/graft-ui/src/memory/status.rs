@@ -6,20 +6,26 @@ use gpui_kit::*;
 use graft_engine::MemUse;
 use graft_tokens::{self as tk, breakpoints};
 
-use super::{Over, nearly_full};
+use super::{Over, card_label, gib, nearly_full};
 use crate::chrome;
 use crate::shell::Shell;
 use crate::theme;
 
-/// "21.1 / 25.8 GB", the used part padded to the width of the total.
-fn reading(m: MemUse) -> String {
-    let total = format!("{:.1}", m.total as f64 / 1e9);
-    let used = format!("{:.1}", m.used as f64 / 1e9);
-    format!("{used:>width$} / {total} GB", width = total.len())
+/// "21.1 / 24 GB", the used part padded to the width it has when the memory is full. A graphics card has the size it is
+/// sold with, RAM what the system counts.
+fn reading(m: MemUse, card: bool) -> String {
+    let (used, full) = (gib(m.used), gib(m.total));
+    let used = used.trim_end_matches(" GB");
+    let total = if card {
+        card_label(m.total)
+    } else {
+        full.clone()
+    };
+    format!("{used:>width$} / {total}", width = full.len() - " GB".len())
 }
 
 /// One memory: its name, a bar (when there is room) and the numbers; "—" while the engine has no figure.
-fn meter(name: &'static str, m: Option<MemUse>, bar: bool) -> Div {
+fn meter(name: &'static str, m: Option<MemUse>, card: bool, bar: bool) -> Div {
     let row = div()
         .flex_none()
         .flex()
@@ -35,7 +41,7 @@ fn meter(name: &'static str, m: Option<MemUse>, bar: bool) -> Div {
         tk::ColorRole::Muted
     };
     let fraction = (m.used as f32 / m.total.max(1) as f32).clamp(0.0, 1.0);
-    let text = reading(m);
+    let text = reading(m, card);
     let chars = text.chars().count();
     row.children(bar.then(|| {
         div()
@@ -80,8 +86,8 @@ impl Shell {
             .items_center()
             .gap(theme::px_space(tk::Space::L))
             .cursor_pointer()
-            .child(meter("VRAM", vram, bars))
-            .children((width >= breakpoints::STATUS_RAM).then(|| meter("RAM", ram, bars)))
+            .child(meter("VRAM", vram, true, bars))
+            .children((width >= breakpoints::STATUS_RAM).then(|| meter("RAM", ram, false, bars)))
             .children(gpu)
             .child(
                 canvas(move |bounds, _, _| anchor.set(bounds), |_, _, _, _| {})
@@ -92,5 +98,19 @@ impl Shell {
                 cx.listener(|this, over: &bool, _, cx| this.memory_hover(Over::Segment, *over, cx)),
             )
             .on_click(cx.listener(|this, _, _, cx| this.memory_toggle_pin(cx)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    #[test]
+    fn a_card_reads_as_it_is_sold() {
+        let of = |used: u64, total: u64| MemUse { used, total };
+        assert_eq!(reading(of(3 << 29, 24_564 << 20), true), " 1.5 / 24 GB");
+        assert_eq!(reading(of(15 << 30, 16_311 << 20), true), "15.0 / 16 GB");
+        assert_eq!(reading(of(21 << 30, 64_120 << 20), false), "21.0 / 62.6 GB");
     }
 }

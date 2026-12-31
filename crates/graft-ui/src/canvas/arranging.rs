@@ -99,9 +99,13 @@ impl CanvasView {
             arrange::tidy(&doc, &scope, &Tidy { moves: Vec::new(), layout: Some(layout), title: None }, &size)
         };
         match tidied {
-            Ok(t) if t.ops.is_empty() => self.notice("Already tidy"),
+            Ok(t) if t.ops.is_empty() => {
+                self.notice("Already tidy");
+                self.show_all(cx);
+            }
             Ok(t) => {
                 self.transact(Transaction { ops: t.ops, label: Some("Tidy up".into()), coalesce: None }, cx);
+                self.show_all(cx);
             }
             Err(why) => self.notice(why),
         }

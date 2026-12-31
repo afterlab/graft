@@ -183,8 +183,8 @@ impl Room {
         let slower = "part of it waits in memory, so it runs slower";
         match (self.holds(bytes), choice) {
             (true, true) => format!(
-                "the best that fits your {short} ({} GB)",
-                total.div_ceil(1 << 30)
+                "the best that fits your {short} ({})",
+                graft_types::fs_util::card_label(*total)
             ),
             (true, false) => String::new(),
             (false, true) => format!("the smallest; on your {short} {slower}"),

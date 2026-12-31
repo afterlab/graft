@@ -20,21 +20,21 @@ It is one native app: no browser tab, no server to start, no Python to install, 
 **0.1.0 is the first release that promises to stay compatible:** your workflows, plugins and scripts keep working in every 0.1.x
 ([the promise](#what-you-can-build-on)).
 
-**New in 0.1.4:** 3D Gaussian splats (Apple Sharp, Apple FLiTo, splat training and H3 Image to Splat) with their own viewer, PBR materials
-with Comfy Tatami, an SVG viewer and Unlimited-SVG, editable 3D models with Sand3D and Dust, remeshing to quads, display modes in the 3D
-viewer, and in the window chat threads, dockable panels and a tool that tidies a workflow ([changelog](CHANGELOG.md)).
+**New in 0.1.5**
 
-**New in 0.1.3:** video with sound and speech from SANA-Video 2.5, pictures made, edited and self-corrected by SenseNova U1.6, video
-upscaling with TaoMate-RefVSR and ObsSplat, replacing the person in a video with Loxi-Edit, sound effects from text with MOSS-SoundEffect,
-and repair of compressed audio with Overtone ([changelog](CHANGELOG.md)).
+- **Your first picture with one button.** The new Start page picks a model that fits your graphics card, fetches it with everything it needs and opens
+  the workflow. When you come back, your last workflows are there.
+- **A model library.** See what each model makes, in pictures, films and sounds, and press Try it. It also shows what you have installed and what you no
+  longer use.
+- **Long batches you can leave alone.** Pause and resume them, also after a restart, run only the failed ones again, and go through the results with two keys:
+  keep or reject.
+- **Your characters, places and styles by name.** Save them once and write @mira in a prompt.
+- **A calmer window.** The canvas stays smooth while a workflow runs, settings save themselves, and Ctrl+K finds every action.
 
-**New in 0.1.2:** picture and video upscaling with Kandinsky ImageSR and Kandinsky VSR, Direct3D-V3 for detailed 3D models from a photo,
-speech to text with word timestamps (Cohere Transcribe 2.0), text to speech in 30 languages at 48 kHz (VoxCPM2) and in more than 600
-languages (OmniVoice), Ideogram 4.6 for text to image and picture editing, and Qwen4 35B-A3B in the Assistant's model list ([changelog](CHANGELOG.md)).
+Everything else, and the versions before it, is in the [changelog](CHANGELOG.md).
 
-**New in 0.1.1: the Assistant.** Describe what you want in a chat beside the canvas. It builds, changes, repairs, explains and runs the
-workflow on screen, and every answer is one Undo. It runs on your own graphics card and sends nothing anywhere, or it can use the Claude
-Code or Codex you already have. Ask it to install what a workflow needs, and it fetches the missing models after one question
+**The Assistant** builds, changes, repairs, explains and runs the workflow on screen from what you write in a chat beside the canvas, and every answer is
+one Undo. It runs on your own graphics card and sends nothing anywhere, or it can use the Claude Code or Codex you already have
 ([The Assistant](docs/assistant.md)).
 
 | In the box | |
