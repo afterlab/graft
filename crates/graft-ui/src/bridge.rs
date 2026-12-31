@@ -366,6 +366,7 @@ impl EngineBridge {
 
     pub(crate) fn restore_batch(&mut self, tag: BatchTag, title: &str, tally: Tally, ran_ms: u64) {
         self.board.restore(tag, title, tally, ran_ms);
+        self.runs_changed += 1;
     }
 
     /// The held runs `of` a workflow, in their order.
