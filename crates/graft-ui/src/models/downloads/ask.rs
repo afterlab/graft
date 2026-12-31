@@ -196,6 +196,7 @@ pub(crate) fn control(id: &str, action: PrepareAction, cx: &mut App) {
 }
 
 /// Pause all, Resume all.
+#[cfg_attr(not(feature = "dev"), allow(dead_code))]
 pub(crate) fn control_all(action: PrepareAction, cx: &mut App) {
     if let Some(engine) = get::engine(cx) {
         engine.control_downloads(action);
@@ -300,9 +301,14 @@ fn licences(plan: &PreparePlan) -> Vec<(String, Option<String>)> {
         let Some(l) = d.license.as_ref().filter(|l| words::has_limits(l)) else {
             continue;
         };
-        if !out.iter().any(|(said, _)| said == l.sentence()) {
+        let said = match l.terms {
+            // What nobody put in plain words goes by its name.
+            None => format!("{}. {}", l.name, l.sentence()),
+            Some(_) => l.sentence().to_owned(),
+        };
+        if !out.iter().any(|(other, _)| *other == said) {
             let page = l.url.clone().or_else(|| d.page.clone());
-            out.push((l.sentence().to_owned(), page));
+            out.push((said, page));
         }
     }
     out

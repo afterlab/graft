@@ -23,6 +23,11 @@ pub(crate) fn time_left(seconds: u64) -> String {
 
 /// "9.3 GB of 40 GB · 48 MB/s · 10 min left"; a server that does not say how much it is leaves out the rest.
 pub(crate) fn sizes(p: &Preparation) -> String {
+    size_parts(p).join(" · ")
+}
+
+/// The same, one by one.
+pub(crate) fn size_parts(p: &Preparation) -> Vec<String> {
     let mut files = p.files.iter().chain(&p.python);
     let unknown = files.any(|f| f.bytes == 0 && f.state != PrepareFileState::Done);
     let mut out = vec![match unknown || p.total_bytes == 0 {
@@ -37,7 +42,7 @@ pub(crate) fn sizes(p: &Preparation) -> String {
         out.extend((p.bytes_per_sec > 0).then(|| format!("{}/s", size_label(p.bytes_per_sec))));
         out.extend(p.seconds_left.map(time_left));
     }
-    out.join(" · ")
+    out
 }
 
 /// How much of it is here, 0 to 1.
@@ -239,12 +244,9 @@ pub(crate) fn licence_short(l: &LicenseInfo) -> &str {
     }
 }
 
-/// Whether the licence keeps something back that a person should know before the download.
+/// Whether the licence keeps something back that a person should know before the download, or nobody said that it does not.
 pub(crate) fn has_limits(l: &LicenseInfo) -> bool {
-    matches!(
-        l.terms,
-        Some(LicenseTerms::Limits | LicenseTerms::NonCommercial)
-    )
+    l.terms != Some(LicenseTerms::Free)
 }
 
 /// Two letters for a maker without a logo: "Black Forest Labs" is BF, "Lightricks" is LI, "Wan (Alibaba)" is WA.

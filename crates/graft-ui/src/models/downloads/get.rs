@@ -194,10 +194,10 @@ pub(super) fn about(m: &ResolvedModel) -> Div {
         0 => "Size unknown".into(),
         bytes => size_label(bytes),
     };
-    let licence = m.license.as_ref().map(|l| match l.note.as_str() {
-        "" => format!("Licence: {}", l.name),
-        note => format!("Licence: {} ({note})", l.name),
-    });
+    let licence = match &m.license {
+        Some(l) => format!("Licence: {}. {}", l.name, l.sentence()),
+        None => "The source names no licence".to_owned(),
+    };
     let hashed = m.files.iter().all(|f| f.sha256.is_some());
     div()
         .flex()
@@ -207,7 +207,7 @@ pub(super) fn about(m: &ResolvedModel) -> Div {
             format!("{size} from {}", m.source),
             tk::ColorRole::Muted,
         ))
-        .children(licence.map(|l| small(l, tk::ColorRole::Muted)))
+        .child(small(licence, tk::ColorRole::Muted))
         .when(m.gated && m.host == Host::HuggingFace, |d| {
             d.child(token_note(&m.title))
         })

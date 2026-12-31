@@ -7,6 +7,9 @@
 //! - [`download_card`]: one download of the Downloads page. [`download_row`]: the same in the side panel.
 //! - [`finished_row`], [`token_note`].
 
+// What only the library's pages take is drawn by the development gallery until they do.
+#![cfg_attr(not(feature = "dev"), allow(dead_code))]
+
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -385,10 +388,15 @@ pub(crate) fn download_row(p: &Preparation, maker: Option<&str>) -> Stateful<Div
     let now = words::standing(p);
     let icons = |x: &Press| matches!(x, Press::Pause | Press::Resume | Press::Cancel);
     let (short, long): (Vec<Press>, Vec<Press>) = now.presses.iter().cloned().partition(icons);
-    let mut lines = vec![(now.line.clone(), now.ink)];
-    if now.bar.is_some() {
-        lines.push((words::sizes(p), tk::ColorRole::Muted));
-    }
+    // In a narrow panel a line breaks between two numbers, never inside one.
+    let sizes = now.bar.map(|_| {
+        let parts = words::size_parts(p).into_iter();
+        div()
+            .flex()
+            .flex_wrap()
+            .gap_x(theme::px_space(tk::Space::S))
+            .children(parts.map(|t| small(t, tk::ColorRole::Muted).whitespace_nowrap()))
+    });
     card()
         .id(SharedString::from(format!("download-{}", p.id)))
         .role(Role::Group)
@@ -408,11 +416,12 @@ pub(crate) fn download_row(p: &Preparation, maker: Option<&str>) -> Stateful<Div
                         .min_w_0()
                         .child(
                             div()
-                                .truncate()
+                                .line_clamp(2)
                                 .type_role(tk::TypeRole::Ui)
                                 .child(p.title.clone()),
                         )
-                        .children(lines.into_iter().map(|(t, ink)| small(t, ink))),
+                        .child(small(now.line.clone(), now.ink))
+                        .children(sizes),
                 )
                 .children(short.into_iter().map(|x| press_icon(p, x))),
         )
