@@ -270,4 +270,27 @@ mod tests {
         }
         assert_eq!(shots, 16);
     }
+
+    /// The cards stand in the packs' manifests.
+    #[test]
+    fn every_card_has_artwork_and_every_first_choice_a_shot() {
+        let art = read(&folder()).unwrap();
+        let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins");
+        for pack in std::fs::read_dir(packs).unwrap() {
+            let Ok(text) = std::fs::read_to_string(pack.unwrap().path().join("graft-plugin.json"))
+            else {
+                continue;
+            };
+            let manifest: serde_json::Value = serde_json::from_str(&text).unwrap();
+            for card in manifest["cards"].as_array().into_iter().flatten() {
+                let id = card["id"].as_str().unwrap();
+                let kind = art.get(id).map(|a| a.kind);
+                assert!(kind.is_some(), "{id} has no picture");
+                // The licence of MiniMax H3 reaches to its outputs and leaves out some countries.
+                if card["pick"] == true && id != "minimax-h3" {
+                    assert_eq!(kind, Some(ArtKind::Shot), "{id}");
+                }
+            }
+        }
+    }
 }
