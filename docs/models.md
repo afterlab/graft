@@ -299,9 +299,23 @@ the size and the licence. Where a model comes in several sizes, it is the larges
 same one. The node takes the file as soon as it has arrived. For the other models,
 download the files from the model's page; its page in [families](families/) says which ones and where they go.
 
-To get everything a workflow needs at once, ask the assistant to "install what this workflow needs". It shows one list (names, sizes,
-sources, licences and what they leave out, free disk space) and downloads nothing before you agree. The download goes on in the
-background, also after a restart, and can be paused. Then the inputs are filled in and the workflow is ready to run.
+To get everything a workflow needs at once, press **Download all** under "Needed by this workflow" in the Models tab, or ask the assistant to
+"install what this workflow needs". The button names the size of all of it; the assistant shows one list (names, sizes, sources, licences and
+what they leave out, free disk space) and downloads nothing before you agree. The download goes on in the background, also after a restart, and
+can be paused. Then the inputs are filled in and the workflow is ready to run.
+
+### Downloads
+
+Every download is in one list, wherever you started it: the Models tab, the list of a node, "Needed by this workflow", the Assistant or an agent.
+Two places that ask for the same file share one download.
+
+- **Before it starts** you see the size. Graft asks first only when there is something to know: the licence has limits or is not known to
+  Graft, the model needs your own access, or the disk has too little room (Graft always leaves some of it free, `[storage] keep_free_gb`).
+- **While it goes on** its button turns into the progress, with Pause and Cancel. The Models tab shows it too, with speed and time left. Cancel
+  asks before it deletes what has arrived.
+- **When Graft closes** or the connection is lost, what has arrived stays, and the download goes on from there. A paused one stays paused.
+- **At the end** the size is checked, and the checksum when the source publishes one. A file that is cut or different never counts as installed.
+  The finished ones stay listed until you press Clear list.
 
 Graft reads every file header to tell what a file is (kind, architecture, storage type) instead of trusting its name, keeps
 an index of what it found, and never renames or changes your files.
@@ -435,7 +449,8 @@ search over it, has these groups; one with nothing in it does not show:
 - **Needed by this workflow**: the models the workflow on screen names that are not installed, with the download sources it
   recorded. A template asks for a kind of model, not a file: any file of that kind will do. The number beside the Models button
   in the status bar counts them.
-- **Downloads**: progress, speed, Cancel, Retry and Dismiss. While one runs, the Models button shows how far it is.
+- **Downloads**: progress, speed, time left, Pause, Resume, Retry and Cancel, then the finished ones until Clear list. While one runs, the
+  Models button shows how far it is.
 - **Loaded now**: what the workers hold in VRAM and RAM, with Unload on each model, Free VRAM, Unload All Models and Clear Results. Parsed LoRA files the worker keeps for the next run are listed
   there too ("Parsed LoRA files") while it holds them; Unload All Models and Free VRAM drop them.
 - **Installed**, by kind. Click a model for its details: Add Loader, Show in Folder, Copy hash, Move to Trash (the system's trash,
@@ -443,6 +458,9 @@ search over it, has these groups; one with nothing in it does not show:
   a right click has the same actions.
 - **Available to download**: the models that Graft's packs and your plugins declare, and a field for a Hugging Face, Civitai or
   https link. "Downloads to" names the folder, and Change… sets another one.
+
+With the keyboard: Down goes from the search field into the list, where the arrow keys, Home and End move; Enter or Space folds a group or opens
+a model, and Tab goes through the buttons. Escape clears the search first, then goes back.
 
 The ⋮ menu of the panel has Rescan, Storage (disk use, files that are there twice, and the model folders of a ComfyUI or
 Automatic1111 install to add) and Model folders…, which opens Preferences.
@@ -459,7 +477,7 @@ model, or a file with its weights alone (a state dict).
 
 A plugin can declare the weights its nodes need (source, licence, size and SHA-256 of every file). Graft
 shows them as "Available to download" in the model picker and in the Models panel, each with its size, source and
-licence; Download there (and Retry under Downloads) starts it without a second question. A download a
+licence; Download there starts it, with one question when the licence has limits. A download a
 plugin or an agent asks for shows the approval dialog, with Download as the default button. From the command line:
 
 ```sh
@@ -482,8 +500,9 @@ cannot accept them for you and ships no token of its own. To download one:
 2. Make a **read** token in your Hugging Face account settings (Access Tokens).
 3. Paste it in Preferences > Models, or run `graft models token set`. It is kept in the OS keychain.
 
-Each user uses their own token, and Graft sends it to huggingface.co only, and only for models that are gated. The download
-question marks a gated model and names its licence. If a download is refused, see
+Each user uses their own token, and Graft sends it to huggingface.co only, and only for models that are gated. Download on a gated model
+says so before anything is fetched, with a button for the page of the terms and one for the token; when the token is stored, a download that
+waited for it goes on. If a download is refused, see
 [Troubleshooting](troubleshooting.md#common-problems).
 
 ## Memory

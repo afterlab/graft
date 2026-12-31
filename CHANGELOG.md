@@ -5,6 +5,31 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **One list for every download:** the Models panel, the list of a node, "Needed by this workflow", the Assistant's models and agents all
+  start and show the same downloads. A button turns into its progress, with Pause, Resume, Retry and Cancel, and time left. Downloads go on after
+  a restart from where they were ([Models](docs/models.md#downloads)).
+- **Download all** gets everything the open workflow needs in one go, and the button says how much that is.
+- A repository with several files lists them, also when a workflow names it.
+- MCP: `list_downloads` shows every download; `prepare_workflow` with its id pauses, resumes or cancels it.
+- The Models panel and the model pickers work with the keyboard: arrow keys, Home, End, Enter, Space and Tab.
+
+### Changed
+
+- Graft asks before a download only when there is something to know: a licence with limits or one it does not know, a model that needs your own
+  access, or a disk that is too full. Cancel asks before it deletes what has arrived.
+- **In the Assistant's model list only the Download button starts a download**, not a click or Enter on the row.
+- Escape in the Models panel clears the search first.
+
+### Fixed
+
+- Two places that asked for the same file downloaded it twice; now they share one download.
+- A model file that was cut short or has the wrong content is no longer listed as installed.
+- A button that looked disabled could still be pressed in some places.
+- Starting a download moved the list away under the pointer. A row stayed on "started" after its download had failed.
+- Add Loader in the Models panel says whether the loader was added, and why not.
+
 ### Fixed
 
 - **Streamed sound:** a node that plays while it generates (ACE-Step Flash, Qwen3-TTS, VoxCPM2 and others) no longer copies the whole
