@@ -371,6 +371,46 @@ pub async fn without_places(engine: &Arc<dyn EngineApi>, access: &Access, text: 
             hide(&format!(" ({name}) {after}"), &format!(" {after}"));
         }
     }
+    for path in own.iter().flat_map(|f| &f.links) {
+        text = without_file(text, std::path::Path::new(path));
+    }
+    text
+}
+
+/// A text without this file, however its place is written: over a link, or with a short name of a folder (`RUNNER~1`).
+fn without_file(mut text: String, file: &std::path::Path) -> String {
+    let real = |p: &std::path::Path| Some(p.parent()?.canonicalize().ok()?.join(p.file_name()?));
+    let slash = |c: char| matches!(c, '/' | '\\');
+    let (Some(name), Some(place)) = (file.file_name().and_then(|n| n.to_str()), real(file)) else {
+        return text;
+    };
+    let mut from = 0;
+    while let Some(at) = text[from..].find(name).map(|n| from + n) {
+        from = at + name.len();
+        let before = &text[..at];
+        if !before.ends_with(slash) {
+            continue;
+        }
+        let line = before
+            .rfind(['"', '\n', '\r', '<', '>', '|'])
+            .map_or(0, |i| i + 1);
+        // In a sentence the path begins after one of the spaces.
+        let spaces = before[line..].match_indices([' ', '=', '(', '\'']);
+        let starts = std::iter::once(line).chain(spaces.map(|(i, _)| line + i + 1));
+        let mut starts = starts.filter(|start| {
+            let mut path = text[*start..from].to_owned();
+            // In JSON a backslash is two, in JSON inside of JSON four.
+            while path.contains(r"\\") {
+                path = path.replace(r"\\", r"\");
+            }
+            let path = std::path::Path::new(&path);
+            path.is_absolute() && real(path).as_ref() == Some(&place)
+        });
+        if let Some(start) = starts.next() {
+            text.replace_range(start..from, HIDDEN);
+            from = start + HIDDEN.len();
+        }
+    }
     text
 }
 

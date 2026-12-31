@@ -678,7 +678,14 @@ async fn the_place_of_a_linked_file_stays_here() {
     };
     c.engine.assets().add(new).await.unwrap();
     let mut graph: Value = serde_json::to_value(GraphDoc::new("film")).unwrap();
-    graph["nodes"] = json!({"load": {"type": "graft.std@1.0/LoadText", "inputs": {"file": {"value": {"path": place}}}}});
+    let node = |path: &std::path::Path| json!({"type": "graft.std@1.0/LoadText", "inputs": {"file": {"value": {"path": path}}}});
+    graph["nodes"] = json!({"load": node(&place)});
+    // The same file, written another way.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&c.dir, c.dir.join("by link")).unwrap();
+        graph["nodes"]["again"] = node(&c.dir.join("by link/My holiday 2026.txt"));
+    }
     let src = DocSource::Json {
         graph: GraphDoc::load(&graph.to_string()).unwrap(),
     };
