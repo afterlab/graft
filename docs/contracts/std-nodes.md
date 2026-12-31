@@ -10,6 +10,7 @@ variable (`TypeParamKind::Type`), optionally bounded by `one_of` ([types.md §3]
 | node | inputs | outputs | notes |
 |---|---|---|---|
 | std/Int, Float, String, Bool | `value` (const, widget per type) | `value` | pure, folded |
+| std/Asset | `asset: String` (a name of the workflow's `assets` table), `picture`, `video`, `sound`, `text`, `file: String` (a label; empty: the first one) | `picture: Image`, `video: Video`, `sound: Audio`, `text: String`, `file: File<*/*>`, `asset: Opaque<graft.asset>` | category `utils/assets`; provisional. The compiler puts ordinary loaders in its place ([core-api.md §11](core-api.md)), so it never runs and has no cache key; `asset` goes into a node that takes a whole asset (MiniMax H3 references of an asset) |
 | std/Seed | `seed: Seed` (seed widget: fixed/random/increment + value) | `seed: Seed` | resolved by the compiler, recorded |
 | std/StringTemplate | `template: String`, `values: String…` (variadic), `names: String` (optional) | `text: String` | `{0}`, `{1}` (the instance `values.N`) or `{label}` placeholders; `names` is a comma-separated list giving `values.0`, `values.1`… their labels (`subject,color`); `{{` and `}}` write braces; an unknown placeholder, or a placeholder whose value is empty, is an error |
 | std/StringConcat | `parts: String…` (variadic, at least 1), `separator` | `text` | empty parts are left out |

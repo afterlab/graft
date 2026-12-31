@@ -33,6 +33,8 @@ mod dock_tests;
 #[cfg(test)]
 mod focus_tests;
 #[cfg(test)]
+mod held_tests;
+#[cfg(test)]
 mod layout_tests;
 mod picker;
 pub(crate) mod publish;
@@ -47,6 +49,15 @@ mod stop_tests;
 #[cfg(test)]
 mod tab_tests;
 mod tabs;
+
+/// The questions the shell draws itself.
+#[derive(Default)]
+pub(crate) struct Dialogs {
+    pub unsaved: crate::dialog::While,
+    pub publish: crate::dialog::While,
+    pub about: crate::dialog::While,
+    pub prompt: crate::dialog::While,
+}
 
 pub struct Shell {
     pub(crate) bridge: Entity<EngineBridge>,
@@ -75,6 +86,8 @@ pub struct Shell {
     /// Told by Stop: the Run requests still waiting for the engine are given up.
     pub(crate) stop_requests: tokio::sync::watch::Sender<()>,
     pub(crate) run_epoch: u64,
+    /// Held runs on their way back into the queue: their workflow tab and how many.
+    pub(crate) returning: Option<(Option<u64>, u32)>,
     /// Escape said how to stop the runs that go now.
     pub(crate) escape_told: bool,
     /// The last Run the engine refused: one status-bar line (a click pans to the node).
@@ -119,8 +132,12 @@ pub struct Shell {
     _fields_subscription: Option<Subscription>,
     /// The question before a workflow from someone else sends over the network (which sites; Run or Cancel).
     pub(crate) publish_ask: Option<publish::PublishAsk>,
-    /// The question was just opened: the next draw gives it the keyboard.
-    publish_focus: bool,
+    /// What the status bar said of the engine at its last news, and which news of the runs that was.
+    status_seen: (u64, status::StatusSeen),
+    /// Where the keyboard was before each question of the shell's own.
+    pub(crate) dialogs: Dialogs,
+    /// The full view of an output was open at the last draw.
+    full_view: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -228,7 +245,7 @@ impl Shell {
                 this.follow_until(cx);
                 this.follow_queue(cx);
                 this.restart_if_idle(window, cx);
-                cx.notify();
+                this.redraw_if_said(cx);
             }),
         ];
         let mut subscriptions = subscriptions;
@@ -292,6 +309,7 @@ impl Shell {
             pending_runs: 0,
             stop_requests: tokio::sync::watch::channel(()).0,
             run_epoch: 0,
+            returning: None,
             escape_told: false,
             blocked: None,
             interface: None,
@@ -315,7 +333,9 @@ impl Shell {
             fields_editor: None,
             _fields_subscription: None,
             publish_ask: None,
-            publish_focus: false,
+            status_seen: Default::default(),
+            dialogs: Dialogs::default(),
+            full_view: false,
             _subscriptions: subscriptions,
         };
         // The floating Run widget lives in the canvas, which places it in its dock.
@@ -544,6 +564,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.leave_full_view(cx);
         let (panels, places) = (self.panels.clone(), self.saved.arrangement.clone());
         self.area.update(cx, |area, cx| {
             arrangement::show(area, kind, &places, &panels, window, cx)
@@ -644,7 +665,15 @@ impl Shell {
     }
 
     /// Focus returns to the canvas (after a dialog or menu), where the editing actions are handled.
+    /// Something else of the window is asked for: the full view of an output makes way.
+    pub(crate) fn leave_full_view(&self, cx: &mut Context<Self>) {
+        self.panels.outputs().update(cx, |o, cx| {
+            o.close_full(cx);
+        });
+    }
+
     pub(crate) fn focus_canvas(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_full_view(cx);
         let focus = self.panels.graph().read(cx).focus_handle(cx);
         window.focus(&focus, cx);
     }
@@ -692,6 +721,7 @@ impl Shell {
     pub fn set_start(&mut self, open: bool, cx: &mut Context<Self>) {
         self.start_open = open;
         if open {
+            self.leave_full_view(cx);
             self.start.update(cx, |start, cx| start.refresh(cx));
         }
         cx.notify();
@@ -713,6 +743,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.start_open = false;
+        self.leave_full_view(cx);
         let doc = (*graph).clone();
         self.graph_do(cx, |c, cx| c.open_workflow(doc, source, cx));
     }
@@ -746,8 +777,20 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::frames::begin();
         self.leave_question_to_chat(cx);
-        if std::mem::take(&mut self.publish_focus) {
-            window.focus(&self.focus, cx);
+        let held = self
+            .dialogs
+            .prompt
+            .open(self.plugin_prompt.is_some(), window, cx);
+        if let Some(prompt) = &self.plugin_prompt {
+            prompt.update(cx, |p, _| p.held = held);
+        }
+        let full = self.panels.outputs().read(cx).full();
+        if std::mem::replace(&mut self.full_view, full.is_some())
+            && full.is_none()
+            && !self.panel_shown(PanelKind::Outputs, cx)
+        {
+            // It was opened from the menu: the panel it would go back to is not there.
+            self.focus_canvas(window, cx);
         }
         let bp = tk::breakpoints::classify(theme::logical_width(window));
         if bp != self.breakpoint {
@@ -765,9 +808,10 @@ impl Render for Shell {
             .min_h_0()
             .w_full()
             .relative()
-            .child(self.area.clone())
-            .children(self.drop_places(cx))
-            .children(crate::help::overlay(window, cx));
+            .map(|d| match full {
+                Some(full) => d.child(full),
+                None => d.child(self.area.clone()).children(self.drop_places(cx)),
+            });
 
         div()
             .id("shell")
@@ -836,22 +880,6 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)),
             )
-            // The About box, a help page and the tour close on Escape wherever the keyboard is (the canvas and the
-            // text fields bind Escape themselves).
-            .when(self.about_open || crate::help::is_open(cx), |root| {
-                root.capture_action(
-                    cx.listener(|this, _: &actions::ClearSelection, window, cx| {
-                        this.close_box(window, cx);
-                    }),
-                )
-                .capture_key_down(cx.listener(
-                    |this, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.key == "escape" {
-                            this.close_box(window, cx);
-                        }
-                    },
-                ))
-            })
             .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| {
                 // The workflow switcher and the unsaved-changes question first, then the memory card, the loader picker, the Plugins
                 // window, the interface dialog, else the About box.
@@ -904,6 +932,18 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ShowOutputs, w, cx| {
                 this.show_panel(PanelKind::Outputs, w, cx)
             }))
+            .on_action(
+                cx.listener(|this, _: &actions::ToggleFullView, window, cx| {
+                    if this.covered(cx) {
+                        return;
+                    }
+                    this.panels.outputs().update(cx, |o, cx| {
+                        if !o.close_full(cx) {
+                            o.open_full(window, cx)
+                        }
+                    })
+                }),
+            )
             .on_action(cx.listener(|this, _: &actions::ShowQueue, w, cx| {
                 this.show_panel(PanelKind::Queue, w, cx)
             }))
@@ -919,10 +959,8 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &actions::ShowStart, w, cx| this.show_start_first(w, cx)),
             )
-            .on_action(cx.listener(|this, _: &actions::ShowAbout, window, cx| {
+            .on_action(cx.listener(|this, _: &actions::ShowAbout, _, cx| {
                 this.about_open = true;
-                // The box takes the keyboard (the menu bar or a canvas would keep Escape for themselves).
-                window.focus(&this.focus, cx);
                 cx.notify();
             }))
             .on_action(cx.listener(|this, a: &actions::ShowPreferences, w, cx| {
@@ -995,6 +1033,7 @@ impl Render for Shell {
                 }),
             )
             .on_action(cx.listener(|this, _: &actions::RunGraph, w, cx| this.press_run(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::RunOnce, _, cx| this.run_once(cx)))
             .on_action(
                 cx.listener(|this, _: &actions::RunToSelected, _, cx| this.run_to_selected(cx)),
             )
@@ -1040,6 +1079,8 @@ impl Render for Shell {
                 let (queue, job) = (this.panels.queue().clone(), a.job.clone());
                 queue.update(cx, |q, cx| q.show(job, cx));
             }))
+            .on_action(cx.listener(|this, _: &actions::PauseQueue, _, cx| this.pause_queue(cx)))
+            .on_action(cx.listener(|this, _: &actions::ResumeQueue, _, cx| this.resume_queue(cx)))
             .on_action(cx.listener(|this, _: &actions::BringBackRuns, _, cx| this.bring_back(cx)))
             .on_action(
                 cx.listener(|this, a: &actions::RunAgain, _, cx| this.run_again(&a.jobs, cx)),
@@ -1066,22 +1107,26 @@ impl Render for Shell {
             .children(self.interface.clone())
             .children(self.plugins_window.clone())
             .children(self.plugin_prompt.clone())
-            .children(self.about_open.then(|| {
-                let weak = cx.entity().downgrade();
-                crate::about::about_dialog(move |_, cx| {
-                    weak.update(cx, |this, cx| {
-                        this.about_open = false;
-                        cx.notify();
-                    })
-                    .ok();
-                })
-            }))
+            .children(
+                self.dialogs
+                    .about
+                    .open(self.about_open, window, cx)
+                    .map(|held| {
+                        let close = cx.listener(|this, _: &(), _, cx| {
+                            this.about_open = false;
+                            cx.notify();
+                        });
+                        crate::about::about_dialog(&held, close)
+                    }),
+            )
+            .children(crate::help::overlay(window, cx))
             .child(self.setup.clone())
             .child(self.approvals.clone())
             .children(self.switcher_list(cx))
-            .children(self.unsaved_dialog(cx))
+            .children(self.unsaved_dialog(window, cx))
             .children(self.fields_editor.clone())
-            .children(self.publish_dialog(cx))
+            .children(self.publish_dialog(window, cx))
+            .children(crate::dialog::layer(window, cx))
             .children(crate::snack::overlay(
                 self.panels.graph().read(cx).notice_lift(),
                 cx,

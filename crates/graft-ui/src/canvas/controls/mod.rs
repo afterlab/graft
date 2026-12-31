@@ -110,6 +110,8 @@ pub enum RowAct {
     CurveChannel(Key, usize),
     /// Put the keyboard cursor in a prompt or file field.
     EditPrompt(Key),
+    /// The same at this byte of its text, or with the word there selected.
+    EditText(Key, usize, bool),
     /// The pose editor of a pose input.
     Pose(Key, pose::PoseAct),
     /// The box, point or crop editor of a `bbox`, `points` or `crop` input.
@@ -146,6 +148,10 @@ pub struct RowActions {
     pub menu_open: Rc<Cell<Option<Key>>>,
     /// What prompt completions draw from (embeddings, LoRAs, wildcard banks) and their Settings toggle.
     pub prompt: Rc<crate::canvas::prompt::Sources>,
+    /// The zoom the cards are drawn at.
+    pub zoom: Rc<Cell<f32>>,
+    /// Raised when the next change to a text is an undo step of its own (a paste, a cut, a completion).
+    pub step: Rc<Cell<bool>>,
     /// The number being typed, and where Tab stops.
     pub(crate) numbers: Rc<number::Numbers>,
     /// The variables saved in Preferences > Variables (names, whether secret, whether set), as last read: what the
@@ -162,14 +168,14 @@ pub struct RowCtx<'a> {
     pub kind: &'a WidgetKind,
     pub value: &'a Value,
     pub state: Option<WidgetState>,
+    /// The issue of the node that a Download button here answers: this row's model is missing and Graft knows its file.
+    pub download: Option<usize>,
     pub actions: &'a RowActions,
 }
 
 fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
     match kind {
         WidgetKind::Text { .. }
-        | WidgetKind::Number { .. }
-        | WidgetKind::Seed
         | WidgetKind::Prompt
         | WidgetKind::Abc
         | WidgetKind::Lyrics { .. }
@@ -177,11 +183,10 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Color
         | WidgetKind::Bbox { .. }
         | WidgetKind::Points { .. }
-        | WidgetKind::Crop { .. }
         | WidgetKind::File { .. }
         | WidgetKind::Variable
         | WidgetKind::Folder { .. } => true,
-        WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
+        WidgetKind::Slider { .. } | WidgetKind::Select { .. } | WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Crop { .. } => set == WidgetSet::Kit,
         WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } | WidgetKind::Fields => false,
     }
 }
@@ -389,14 +394,36 @@ impl WidgetCache {
         window.focus(&handle, cx);
     }
 
-    /// A whole text in a number field, as typed by the user (the arrow keys).
-    pub fn type_text(&self, key: Key, text: String, window: &mut Window, cx: &mut App) {
-        let Some(WidgetState::Input(s)) = self.entries.get(&key).map(|e| &e.state) else { return };
-        s.update(cx, |s, cx| {
-            s.set_value(text, window, cx);
-            s.select_all(window, cx);
-            cx.emit(InputEvent::Change);
-        });
+    /// Puts the cursor at byte `at` of a row's text, or selects the word there.
+    pub fn focus_text(&self, key: Key, at: usize, word: bool, window: &mut Window, cx: &mut App) {
+        self.focus(key, window, cx);
+        match self.entries.get(&key).map(|e| &e.state) {
+            // The resting text showed its beginning: so does the field.
+            Some(WidgetState::Area(s)) => s.update(cx, |s, cx| {
+                s.set_scroll_offset(Point::default(), cx);
+                s.set_selected_range(spot(&s.value(), at, word), cx);
+            }),
+            Some(WidgetState::Input(s)) => s.update(cx, |s, cx| s.set_selected_range(spot(&s.value(), at, word), cx)),
+            _ => {}
+        }
+    }
+
+    /// The next field inside a form of several; false at its end, or when the row is no form.
+    pub fn step_in_form(&self, key: Key, back: bool, window: &mut Window, cx: &mut App) -> bool {
+        let Some(WidgetState::Form(f)) = self.entries.get(&key).map(|e| &e.state) else { return false };
+        let next = f.read(cx).beside(back, window, cx);
+        if let Some(next) = &next {
+            window.focus(next, cx);
+        }
+        next.is_some()
+    }
+
+    /// The bounds of the text being edited when it is longer than its field, so the wheel scrolls it.
+    pub fn scrolls(&self, window: &Window, cx: &App) -> Option<Bounds<Pixels>> {
+        self.entries.values().filter(|e| focused(&e.state, window, cx)).find_map(|e| match &e.state {
+            WidgetState::Area(s) => overflowing(s.read(cx)),
+            _ => None,
+        })
     }
 
     /// Whether a row still has its widget entity.
@@ -465,8 +492,18 @@ impl WidgetCache {
                 continue;
             }
             match &e.state {
-                WidgetState::Input(s) => s.update(cx, |s, cx| s.set_value(row.value.display(Some(kind)), window, cx)),
-                WidgetState::Area(s) => s.update(cx, |s, cx| s.set_value(row.value.display(Some(kind)), window, cx)),
+                WidgetState::Input(s) => s.update(cx, |s, cx| {
+                    let (old, new) = (s.value(), row.value.display(Some(kind)));
+                    let end = change_end(&old, &new);
+                    s.set_value(new, window, cx);
+                    s.set_selected_range(end..end, cx);
+                }),
+                WidgetState::Area(s) => s.update(cx, |s, cx| {
+                    let (old, new) = (s.value(), row.value.display(Some(kind)));
+                    let end = change_end(&old, &new);
+                    s.set_value(new, window, cx);
+                    s.set_selected_range(end..end, cx);
+                }),
                 WidgetState::Form(f) => f.update(cx, |f, cx| f.set_text(&row.value.display(Some(kind)), window, cx)),
                 WidgetState::Slider(s) => s.update(cx, |s, cx| s.set_value(row.value.as_f64() as f32, window, cx)),
                 WidgetState::Select(s) => {
@@ -476,21 +513,6 @@ impl WidgetCache {
                 }
             }
         }
-    }
-
-    /// Number and seed fields that are not focused but show text other than their value (typed out
-    /// of range or unreadable), with the text the value prints as, so the field shows what is kept.
-    pub fn stale_fields(&self, graph: &CanvasGraph, window: &Window, cx: &App) -> Vec<(Entity<InputState>, SharedString)> {
-        self.entries
-            .iter()
-            .filter_map(|(key, e)| {
-                let WidgetState::Input(s) = &e.state else { return None };
-                let row = &graph.nodes[key.0 as usize].inputs[key.1 as usize];
-                let kind = row.widget.as_ref().filter(|k| matches!(k, WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Crop { .. }))?;
-                let text = row.value.display(Some(kind));
-                (s.read(cx).value() != text && !focused(&e.state, window, cx)).then(|| (s.clone(), text))
-            })
-            .collect()
     }
 
     /// Drop the least recently used entities beyond the cache size, never one that holds focus.
@@ -513,6 +535,31 @@ impl WidgetCache {
     }
 }
 
+/// Where a text longer than its field is on screen.
+pub fn overflowing(text: &TextareaState) -> Option<Bounds<Pixels>> {
+    let at = text.input_bounds();
+    (text.content_height_f64() > f64::from(at.size.height)).then_some(at)
+}
+
+/// Where the part of `new` ends that `old` does not have: the cursor goes there when a text changes under it.
+fn change_end(old: &str, new: &str) -> usize {
+    let start = new.char_indices().zip(old.chars()).find(|((_, a), b)| a != b).map_or(new.len().min(old.len()), |((i, _), _)| i);
+    let same = new[start..].chars().rev().zip(old.get(start..).unwrap_or("").chars().rev()).take_while(|(a, b)| a == b).map(|(a, _)| a.len_utf8()).sum::<usize>();
+    new.len() - same
+}
+
+/// The place of byte `at` in `text`, or the word around it.
+fn spot(text: &str, at: usize, word: bool) -> std::ops::Range<usize> {
+    let at = (0..=at.min(text.len())).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
+    if !word {
+        return at..at;
+    }
+    let part = |c: char| c.is_alphanumeric() || c == '_';
+    let start = text[..at].char_indices().rev().take_while(|(_, c)| part(*c)).last().map_or(at, |(i, _)| i);
+    let end = text[at..].char_indices().find(|(_, c)| !part(*c)).map_or(text.len(), |(i, _)| at + i);
+    start..end
+}
+
 pub fn focused(state: &WidgetState, window: &Window, cx: &App) -> bool {
     match state {
         WidgetState::Input(s) => s.read(cx).focus_handle(cx).is_focused(window),
@@ -533,10 +580,16 @@ pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -
     if matches!(row.kind, WidgetKind::Rows { .. }) {
         return repeat_rows::control(&row, window, cx);
     }
-    match set {
+    let stop = crate::canvas::field_keys::pressed(row.kind).then(|| (row.actions.numbers.clone(), number::Spot::slider(row.key)));
+    let control = match set {
         WidgetSet::Kit => kit::control(row, window, cx),
         WidgetSet::Rem => rem::control(row, window, cx),
-    }
+    };
+    let Some((numbers, spot)) = stop else { return control };
+    // The keyboard's stop on a control without a text of its own, and its ring.
+    let stop = numbers.stop(spot, cx);
+    let ring = stop.is_focused(window).then(|| numeric::outline(TextAlign::Center).border_color(crate::theme::color(graft_tokens::ColorRole::Accent)));
+    div().relative().flex().flex_1().min_w_0().child(control).children(ring).child(div().absolute().size_0().track_focus(&stop)).into_any_element()
 }
 
 /// A value held where its widget's bounds pin it (what the control would read back), so a
@@ -568,6 +621,22 @@ fn int_range(kind: &WidgetKind) -> (i64, i64) {
         }
         WidgetKind::Seed => (0, SEED_MAX),
         _ => (i64::MIN, i64::MAX),
+    }
+}
+
+/// The limits and the step of a number that is typed.
+pub fn number_range(kind: &WidgetKind) -> (f64, f64, f64) {
+    match kind {
+        WidgetKind::Slider { step, limits, .. } => (limits.0, limits.1, *step),
+        WidgetKind::Number { min, max, step, integer: false } => {
+            let (lo, hi) = float_range(*min, *max);
+            (lo, hi, *step)
+        }
+        _ => {
+            let (lo, hi) = int_range(kind);
+            let step = if let WidgetKind::Number { step, .. } | WidgetKind::Crop { step, .. } = kind { step.round().max(1.0) } else { 1.0 };
+            (lo as f64, hi as f64, step)
+        }
     }
 }
 

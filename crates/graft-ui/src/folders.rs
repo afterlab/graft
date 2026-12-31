@@ -80,15 +80,24 @@ pub fn set_downloads(
 
 /// The system's folder dialog: the folder chosen, `None` when it was cancelled, or why it did not open.
 pub fn pick(cx: &mut App) -> Task<Result<Option<PathBuf>, String>> {
+    ask(false, "folder", cx)
+}
+
+/// The same for one file.
+pub fn pick_file(cx: &mut App) -> Task<Result<Option<PathBuf>, String>> {
+    ask(true, "file", cx)
+}
+
+fn ask(files: bool, what: &'static str, cx: &mut App) -> Task<Result<Option<PathBuf>, String>> {
     let picked = cx.prompt_for_paths(PathPromptOptions {
-        files: false,
-        directories: true,
+        files,
+        directories: !files,
         multiple: false,
         prompt: Some("Choose".into()),
     });
     cx.spawn(async move |_| {
         let failed = |why: String| {
-            format!("The folder dialog did not open ({why}). Type the folder instead.")
+            format!("The {what} dialog did not open ({why}). Type the {what} instead.")
         };
         match picked.await {
             Ok(Ok(paths)) => Ok(paths.and_then(|p| p.into_iter().next())),

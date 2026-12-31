@@ -76,6 +76,43 @@ pub(super) fn regions(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> [boo
     })
 }
 
+/// The full view of an output fills the window from the menu, closed panel or not, and makes way for a panel asked for.
+#[gpui_kit::test]
+fn the_full_view_covers_the_panels_and_makes_way(cx: &mut TestAppContext) {
+    let dir = Dir::new("full-view");
+    let picture = dir.0.join("a.png");
+    image::RgbImage::new(32, 32).save(&picture).unwrap();
+    let (shell, _events, cx) = open(&dir.0, cx);
+    let draw = |cx: &mut VisualTestContext| {
+        for _ in 0..3 {
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+    };
+    let outputs = shell.read_with(cx, |s, _| s.panels.outputs().clone());
+    outputs.update(cx, |o, cx| o.show_file(picture, cx));
+    draw(cx);
+    let is_full = |cx: &mut VisualTestContext| outputs.read_with(cx, |o, _| o.full().is_some());
+    let toggle = |cx: &mut VisualTestContext| {
+        cx.dispatch_action(crate::actions::ToggleFullView);
+        draw(cx);
+    };
+    cx.update(|window, cx| shell.update(cx, |s, cx| s.focus_canvas(window, cx)));
+    draw(cx);
+    toggle(cx);
+    let covers = cx.debug_bounds("outputs-full").expect("the full view");
+    let window = cx.update(|window, _| window.viewport_size());
+    assert_eq!(covers.size.width, window.width);
+    toggle(cx);
+    assert!(!is_full(cx) && cx.debug_bounds("outputs-full").is_none());
+    let keyboard = cx.update(|window, cx| window.focused(cx).is_some());
+    assert!(keyboard, "the keyboard is somewhere on screen");
+    toggle(cx);
+    cx.update(|window, cx| shell.update(cx, |s, cx| s.show_panel(PanelKind::Queue, window, cx)));
+    draw(cx);
+    assert!(!is_full(cx), "another panel was asked for");
+}
+
 fn shown(
     shell: &Entity<Shell>,
     at: DockPlacement,
@@ -410,4 +447,49 @@ fn the_status_bar_says_that_the_queue_waits_for_disk_space(cx: &mut TestAppConte
     cx.run_until_parked();
     assert!(cx.debug_bounds("status-paused").is_none());
     assert_eq!(tab(cx), crate::canvas::TabActivity::Queued);
+}
+
+/// The status bar and the title bar are drawn again when they say something else, not for every event.
+#[gpui_kit::test]
+fn the_shell_draws_again_only_for_what_it_shows(cx: &mut TestAppContext) {
+    let dir = Dir::new("redraw");
+    let (shell, events, cx) = open(&dir.0, cx);
+    let job = JobId("job".into());
+    let drawn = std::rc::Rc::new(std::cell::Cell::new(0));
+    let (count, watched) = (drawn.clone(), shell.clone());
+    let _watch = cx.update(|_, cx| cx.observe(&watched, move |_, _| count.set(count.get() + 1)));
+    let say = |cx: &mut VisualTestContext, run: RunEvent| {
+        events
+            .try_send(EngineEvent::Run { run })
+            .expect("the bridge listens");
+        cx.run_until_parked();
+        drawn.replace(0)
+    };
+    let step = |step: u32| RunEvent::NodeProgress {
+        job: job.clone(),
+        node: "n".into(),
+        step,
+        total: 8,
+        activity: String::new(),
+        message: None,
+    };
+    let log = |message: &str| RunEvent::Log {
+        level: "info".into(),
+        source: "worker".into(),
+        message: message.into(),
+    };
+    say(cx, log("the first event"));
+    say(cx, RunEvent::JobStarted { job: job.clone() });
+    assert!(say(cx, step(1)) > 0, "the bar says the step");
+    assert_eq!(say(cx, log("hello")), 0);
+    let preview = RunEvent::NodePreview {
+        job: job.clone(),
+        node: "n".into(),
+        step: 1,
+        width: 1,
+        height: 1,
+        rgb: vec![9; 3],
+    };
+    assert_eq!(say(cx, preview), 0);
+    assert!(say(cx, step(2)) > 0, "the bar says the next step");
 }

@@ -15,7 +15,9 @@ pub mod download;
 pub mod events;
 pub mod gitsrc;
 pub mod hub;
+pub mod library_art;
 pub mod local;
+pub mod marks;
 pub mod models;
 pub mod plugin_caps;
 pub mod plugin_git;
@@ -48,6 +50,7 @@ pub use events::*;
 /// What `EngineApi::asset_report` says.
 pub use graft_graph::AssetReport;
 pub use local::*;
+pub use marks::OutputMarks;
 pub use models::*;
 pub use plugin_caps::*;
 pub use plugin_git::*;

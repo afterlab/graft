@@ -109,6 +109,14 @@ impl Header {
     }
 }
 
+/// Whether a safetensors file ends before its last tensor does.
+pub fn is_cut(path: &Path) -> bool {
+    matches!(
+        read_safetensors_header(path),
+        Err(HeaderError::Truncated(_))
+    )
+}
+
 /// Read only the header of a safetensors file.
 pub(crate) fn read_safetensors_header(path: &Path) -> Result<Header, HeaderError> {
     let mut f = File::open(path)?;

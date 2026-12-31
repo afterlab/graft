@@ -59,7 +59,7 @@ impl CanvasView {
         if self.pending_rebind.is_none() {
             let changes = self.widgets.changes(&self.shared.graph.borrow(), cx);
             for (key, value) in changes {
-                let typing = self.coalesce.is_some_and(|(k, _)| k == key);
+                let typing = self.coalesce.is_some_and(|t| t.key == key);
                 self.commit_value(key, value, typing, cx);
             }
         }

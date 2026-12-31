@@ -43,6 +43,11 @@ pub enum EngineEvent {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         removed: Vec<std::path::PathBuf>,
     },
+    /// Outputs were marked, or lost their mark (`mark_outputs`, the Outputs panel).
+    OutputsMarked {
+        paths: Vec<std::path::PathBuf>,
+        mark: Option<crate::OutputMark>,
+    },
     /// Plugins were reloaded, installed, updated or removed: node specs, categories and environments may differ.
     PluginsChanged,
     RecipesChanged,

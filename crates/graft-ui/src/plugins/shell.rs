@@ -37,8 +37,6 @@ impl Shell {
             })
             .detach();
         });
-        let focus = dialog.read(cx).focus_handle();
-        window.focus(&focus, cx);
         self.plugins_window = Some(dialog);
         cx.notify();
     }
@@ -90,7 +88,7 @@ impl Shell {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
-        let prompt = cx.new(|cx| PluginPrompt::new(engine, (*graph).clone(), title, check, cx));
+        let prompt = cx.new(|_| PluginPrompt::new(engine, (*graph).clone(), title, check));
         cx.subscribe(&prompt, |this, _, event: &PromptEvent, cx| {
             let PromptEvent::Closed { installed } = event;
             this.plugin_prompt = None;

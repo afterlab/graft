@@ -123,7 +123,12 @@ fn mistakes_are_said_while_typing(cx: &mut TestAppContext) {
     assert_eq!(stage.doc(), before, "nothing is applied");
     typed(&mut stage, "m");
     assert!(notes(&mut stage).is_ok());
+    // Options were typed: Escape asks, and Discard closes.
     keys(&mut stage, "escape");
+    assert!(stage.view.read_with(stage.cx, |v, _| v.control.as_ref().is_some_and(|d| d.held.is_asking())));
+    let discard = stage.cx.debug_bounds("socket-control-discard-typed").expect("Discard").center();
+    stage.cx.simulate_click(discard, Default::default());
+    stage.settle();
     assert!(stage.view.read_with(stage.cx, |v, _| v.control.is_none()));
     assert_eq!(stage.doc(), before);
 }

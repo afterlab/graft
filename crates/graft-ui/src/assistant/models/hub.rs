@@ -1,9 +1,8 @@
 //! What the model picker and the first screen share: what this PC has, what is downloading, how far the Python parts are,
 //! and what the user chose. One per window; the panel draws from it and its buttons call it.
 //!
-//! Downloads go through Graft's own downloader and its rows (`models::downloads`), so the Models panel lists them too and
-//! the status bar counts them. Pause keeps the part file, Cancel removes it, Resume goes on from it (also after Graft was
-//! closed: the part file is found on disk). The Python parts are the core pack's environment only.
+//! Downloads are the engine's, in the one list every download is in (`EngineBridge::downloads`), one after the other. Pause
+//! keeps the part file, Cancel removes it, Resume goes on from it; one that ran goes on by itself after a restart. The Python parts are the core pack's environment only.
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
@@ -13,9 +12,9 @@ use graft_assistant::outside::{Agent, Row as Program};
 use graft_core::sources::NetworkSettings;
 use graft_core::sources::ResolvedModel;
 use graft_core::{
-    EngineEvent, EnvInfo, LocalEngine, SetupFailure, SetupPlan, SetupProgress, StepKey,
+    DownloadRequest, DownloadWhat, EngineEvent, EnvInfo, LocalEngine, Preparation, PrepareAction,
+    PrepareState, SetupFailure, SetupPlan, SetupProgress, StepKey,
 };
-use graft_registry::download::{DISK_MARGIN, free_bytes};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     future::Future,
@@ -29,7 +28,6 @@ use super::list::{self, Item, Known, Pick};
 use super::{config, words};
 use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::file_dialog::{self, Purpose};
-use crate::models::downloads::get_view;
 
 /// The answer to "which model now" changed: the panel asks again.
 pub enum HubEvent {
@@ -75,6 +73,8 @@ pub enum Dl {
         total: u64,
         rate: u64,
     },
+    /// Paused or cancelled a moment ago: the file is still being let go of.
+    Stopping,
     Paused {
         done: u64,
         total: u64,
@@ -178,8 +178,6 @@ pub struct Hub {
     pub signed_in: HashMap<Agent, bool>,
     pub python: Python,
     pub picker: Option<Picker>,
-    /// Models waiting for the download before them.
-    queue: Vec<String>,
     /// "Set up and start": this model answers as soon as everything is here.
     after: Option<String>,
     pub problems: HashMap<String, Problem>,
@@ -195,8 +193,6 @@ pub struct Hub {
     pub(super) resolver: Rc<dyn Fn(&Model) -> ResolvedModel>,
     /// Where a choice is kept: the config file. Tests keep it in a list.
     pub(super) keep: Keep,
-    /// Downloads of the list that were on their way at the last look.
-    watching: HashSet<String>,
     pub(super) looked: bool,
     /// A picture holds the state of the Python parts (development builds).
     pub(super) fixed: bool,
@@ -206,9 +202,17 @@ pub struct Hub {
 
 impl EventEmitter<HubEvent> for Hub {}
 
+/// Its downloads come one after the other.
+const LINE: &str = "assistant";
+
 /// The key the downloader files a model of the list under.
 pub fn key_of(id: &str) -> String {
     format!("assistant:{id}")
+}
+
+fn is_ours(p: &Preparation) -> bool {
+    let mut files = p.files.iter();
+    files.any(|f| f.model.starts_with("assistant:"))
 }
 
 impl Hub {
@@ -217,11 +221,20 @@ impl Hub {
         assistant: Option<Assistant>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let subs = vec![cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| {
-            if matches!(*event.0, EngineEvent::ModelsChanged) && this.looked {
-                this.look_at_files(cx);
-            }
-        })];
+        let subs = vec![cx.subscribe(
+            &bridge,
+            |this, _, event: &BridgeEvent, cx| match &*event.0 {
+                EngineEvent::ModelsChanged if this.looked => this.look_at_files(cx),
+                EngineEvent::Preparation { preparation } if is_ours(preparation) => {
+                    let ended = preparation.state != PrepareState::Downloading;
+                    if this.looked && ended && !preparation.stopping {
+                        this.look_at_files(cx);
+                    }
+                    cx.notify();
+                }
+                _ => {}
+            },
+        )];
         let hub = Self {
             bridge,
             assistant,
@@ -233,7 +246,6 @@ impl Hub {
             signed_in: HashMap::new(),
             python: Python::Looking,
             picker: None,
-            queue: Vec::new(),
             after: None,
             problems: HashMap::new(),
             said: None,
@@ -242,7 +254,6 @@ impl Hub {
             parts: Rc::new(Own),
             resolver: Rc::new(|model| model.resolved(&NetworkSettings::load())),
             keep: Rc::new(config::keep),
-            watching: HashSet::new(),
             looked: false,
             steps: BTreeMap::new(),
             fixed: false,
@@ -269,10 +280,6 @@ impl Hub {
             return;
         }
         self.looked = true;
-        if let Some(view) = get_view() {
-            cx.observe(&view, |this, _, cx| this.downloads_moved(cx))
-                .detach();
-        }
         self.listen_to_setup(cx);
         self.look_at_files(cx);
         self.look_at_python(cx);
@@ -419,107 +426,121 @@ impl Hub {
 
     // ---- downloads -------------------------------------------------------------------------------------------------
 
-    /// One model's download as its row tells it.
-    pub fn dl(&self, id: &str, cx: &App) -> Dl {
-        let item = get_view().and_then(|v| v.read(cx).item_of(&key_of(id)));
-        if let Some(item) = item {
-            let (done, total) = item
-                .progress
-                .as_ref()
-                .map_or((0, 0), |p| (p.done_bytes, p.total_bytes));
-            return match (&item.progress, item.failed, item.finished) {
-                (_, true, _) if item.cancelled() => Dl::Paused { done, total },
-                (_, true, _) => Dl::Failed(item.message.clone().unwrap_or_default()),
-                (_, _, true) => Dl::Idle,
-                (None, ..) => Dl::Starting,
-                (Some(p), ..) => Dl::Running {
-                    done,
-                    total,
-                    rate: p.bytes_per_sec,
-                },
-            };
-        }
-        if self.queue.iter().any(|q| q == id) {
-            return Dl::Waiting;
-        }
-        match (self.problems.get(id), self.kept.get(id)) {
-            (Some(Problem::NoRoom { needed, free }), _) => {
-                Dl::Failed(words::no_room(*needed, *free))
-            }
-            (None, Some(&(done, total))) => Dl::Paused { done, total },
-            _ => Dl::Idle,
-        }
+    /// The download of a model in the engine's list, the last one asked for.
+    fn listed<'a>(&self, id: &str, cx: &'a App) -> Option<&'a Preparation> {
+        let key = key_of(id);
+        let all = self.bridge.read(cx).downloads();
+        let of = |p: &&Preparation| p.files.iter().any(|f| f.model == key);
+        all.iter().rev().find(of)
     }
 
-    fn running(&self, cx: &App) -> bool {
-        let keys = get_view()
-            .map(|v| v.read(cx).running_keys())
-            .unwrap_or_default();
-        keys.iter().any(|k| k.starts_with("assistant:"))
+    /// One model's download as its row tells it.
+    pub fn dl(&self, id: &str, cx: &App) -> Dl {
+        let (kept, here) = (self.kept.get(id), self.here.contains(id));
+        if let Some(Problem::NoRoom { needed, free }) = self.problems.get(id) {
+            return Dl::Failed(words::no_room(*needed, *free));
+        }
+        let left = || match kept {
+            Some(&(done, total)) if !here => Dl::Paused { done, total },
+            _ => Dl::Idle,
+        };
+        let Some(p) = self.listed(id, cx) else {
+            return left();
+        };
+        let (done, total) = (p.done_bytes, p.total_bytes);
+        match p.state {
+            _ if p.stopping => Dl::Stopping,
+            PrepareState::Downloading if p.files.iter().any(|f| is_on(f.state)) => Dl::Running {
+                done,
+                total,
+                rate: p.bytes_per_sec,
+            },
+            // The one before it in the line goes on, or it begins this moment.
+            PrepareState::Downloading => {
+                let all = self.bridge.read(cx).downloads().iter();
+                let mut before = all.take_while(|o| o.id != p.id);
+                match before.any(|o| is_ours(o) && o.state == PrepareState::Downloading) {
+                    true => Dl::Waiting,
+                    false => Dl::Starting,
+                }
+            }
+            PrepareState::Paused => Dl::Paused { done, total },
+            PrepareState::Failed => {
+                let mut files = p.files.iter();
+                let why = files.find_map(|f| f.problem.as_ref());
+                Dl::Failed(why.map(|p| p.message.clone()).unwrap_or_default())
+            }
+            PrepareState::Cancelled => left(),
+            PrepareState::Finishing | PrepareState::Done => Dl::Idle,
+        }
     }
 
     /// Download, Resume and Retry: at once, or when the one before it is over.
     pub fn download(&mut self, id: &str, cx: &mut Context<Self>) {
-        if models::model(id).is_none() || self.here.contains(id) {
+        self.problems.remove(id);
+        let goes_on = matches!(
+            self.dl(id, cx),
+            Dl::Running { .. } | Dl::Starting | Dl::Waiting | Dl::Stopping
+        );
+        let (Some(model), Some(engine)) = (models::model(id), self.engine(cx)) else {
+            return;
+        };
+        if goes_on || self.here.contains(id) {
             return;
         }
-        self.problems.remove(id);
-        if self.running(cx) && !self.queue.iter().any(|q| q == id) {
-            if !matches!(self.dl(id, cx), Dl::Running { .. } | Dl::Starting) {
-                self.queue.push(id.to_owned());
-            }
-        } else {
-            self.begin(id, cx);
+        let resolved = (self.resolver)(model);
+        let (left, room) = (still_needed(&resolved, &engine), engine.download_room());
+        if let Some(free) = room.free.filter(|_| !room.fits(left)) {
+            let needed = left.saturating_add(room.keep_free);
+            let needed = needed.saturating_add(room.promised);
+            let problem = Problem::NoRoom { needed, free };
+            self.problems.insert(id.to_owned(), problem);
+            return cx.notify();
         }
+        let what = DownloadWhat::Link(resolved);
+        let begun = engine.start_download(DownloadRequest {
+            line: Some(LINE.into()),
+            ..DownloadRequest::new(model.title.clone(), what)
+        });
+        if let Err(e) = begun {
+            self.said = Some(e.to_string());
+        }
+        self.refresh(cx);
+    }
+
+    /// The list as the engine has it now.
+    fn refresh(&self, cx: &mut Context<Self>) {
+        self.bridge.update(cx, |b, cx| b.refresh_downloads(cx));
         cx.notify();
     }
 
-    fn begin(&mut self, id: &str, cx: &mut Context<Self>) {
-        let (Some(model), Some(engine), Some(view)) =
-            (models::model(id), self.engine(cx), get_view())
-        else {
-            return;
+    /// Does `action` with the download of a model; `false`: there is none it is for.
+    fn control(&self, id: &str, action: PrepareAction, cx: &mut Context<Self>) -> bool {
+        let found = self.listed(id, cx);
+        let found = found.filter(|p| !p.state.is_over() || p.state == PrepareState::Failed);
+        let (Some(job), Some(engine)) = (found.map(|p| p.id.clone()), self.engine(cx)) else {
+            return false;
         };
-        let resolved = (self.resolver)(model);
-        let (needed, free) = (
-            still_needed(&resolved, &engine),
-            free_bytes(&engine.download_folder()),
-        );
-        if let Some(free) = free.filter(|free| *free < needed + DISK_MARGIN) {
-            self.problems.insert(
-                id.to_owned(),
-                Problem::NoRoom {
-                    needed: needed + DISK_MARGIN,
-                    free,
-                },
-            );
-            return;
+        if let Err(e) = engine.control_preparation(&job, action) {
+            tracing::warn!("{id}: {e}");
         }
-        self.watching.insert(id.to_owned());
-        view.update(cx, |get, cx| get.start(resolved, cx));
+        self.refresh(cx);
+        true
     }
 
     pub fn pause(&mut self, id: &str, cx: &mut Context<Self>) {
-        self.queue.retain(|q| q != id);
-        if let Some(view) = get_view() {
-            view.update(cx, |get, cx| get.stop(&key_of(id), false, cx));
-        }
-        cx.notify();
+        self.control(id, PrepareAction::Pause, cx);
     }
 
     /// Cancel: the download stops and what came is removed.
     pub fn cancel(&mut self, id: &str, cx: &mut Context<Self>) {
-        self.queue.retain(|q| q != id);
         self.problems.remove(id);
         if self.after.as_deref() == Some(id) {
             self.after = None;
         }
-        let running = matches!(self.dl(id, cx), Dl::Running { .. } | Dl::Starting);
-        if let Some(view) = get_view() {
-            view.update(cx, |get, cx| get.stop(&key_of(id), true, cx));
-        }
-        if !running {
-            // Nothing is writing: what an earlier run left goes now.
+        self.kept.remove(id);
+        if !self.control(id, PrepareAction::Cancel, cx) {
+            // Not in the list: what an earlier run left goes now.
             if let (Some(engine), Some(model)) = (self.engine(cx), models::model(id)) {
                 let dir = engine.download_folder();
                 let net = NetworkSettings::default();
@@ -527,26 +548,6 @@ impl Hub {
                     graft_core::download::discard(f, &dir).ok();
                 }
             }
-            self.kept.remove(id);
-        }
-        cx.notify();
-    }
-
-    /// The downloader says something moved.
-    fn downloads_moved(&mut self, cx: &mut Context<Self>) {
-        let mut ended = false;
-        for id in self.watching.clone() {
-            if !matches!(self.dl(&id, cx), Dl::Running { .. } | Dl::Starting) {
-                self.watching.remove(&id);
-                ended = true;
-            }
-        }
-        if ended {
-            self.look_at_files(cx);
-        }
-        if !self.running(cx) && !self.queue.is_empty() {
-            let next = self.queue.remove(0);
-            self.begin(&next, cx);
         }
         cx.notify();
     }
@@ -617,15 +618,8 @@ impl Hub {
                 });
             }
             _ if !item.runs() => {}
-            Pick::Listed(id) if !item.here => {
-                // Enter on a row that loads already changes nothing; its buttons pause and cancel.
-                if matches!(
-                    self.dl(id, cx),
-                    Dl::Idle | Dl::Paused { .. } | Dl::Failed(_)
-                ) {
-                    self.download(id, cx);
-                }
-            }
+            // Up to 33 GB: only its Download button starts that.
+            Pick::Listed(_) if !item.here => {}
             pick => {
                 if let Some(choice) = pick.choice() {
                     self.use_choice(choice, cx);
@@ -898,6 +892,10 @@ pub(super) fn resident_of<'a>(
 ) -> impl Iterator<Item = &'a graft_engine::ResidentModel> {
     let file = file.to_owned();
     held.iter().filter(move |m| m.label.contains(&file))
+}
+
+fn is_on(state: graft_core::PrepareFileState) -> bool {
+    state == graft_core::PrepareFileState::Downloading
 }
 
 /// Which listed models are here whole, and what an interrupted download of the others kept.

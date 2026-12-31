@@ -20,12 +20,12 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft models declared` | The Models panel lists the models plugins declare that are not installed, with size, source and licence, under Available to download. |
 | `graft models download` | The Models panel: Download on a declared model; a refused Run offers Download… for a missing declared model. |
 | `graft models cancel` | Cancel under Downloads in the Models panel. |
-| `graft models token` | Preferences > Models: Hugging Face token with Save, Clear and whether one is stored (OS keychain only). |
+| `graft models token` | Preferences > Models: Hugging Face token with Set… or Replace…, Remove… and whether one is stored (OS keychain only). |
 | `graft env status` | Preferences > Python and Media lists every environment with its state; the status bar shows "Set up Python" or progress. |
 | `graft env plan` | The Python setup screen lists what it downloads (Python, PyTorch, plugin packages) with sizes and the disk check before Set up. |
 | `graft env sync` | Window > Python Setup… (Ctrl+Shift+P), Preferences > Python and Media > Run Setup… and Rebuild…; a Run that needs Python opens the setup screen. |
 | `graft env gc` | Preferences > Python and Media > Old environments > Remove…. |
-| `graft storage status`, `clear` | None for the sizes, limits and clearing: they are in the config file and this command ([Troubleshooting](troubleshooting.md#common-problems)). A pause for disk space shows in the status bar and the Queue. |
+| `graft storage status`, `clear` | Preferences > Storage: the sizes, their limits, the free space Graft leaves, and Clear…. A pause for disk space shows in the status bar, the Run widget and the Queue, there with a button to this page. |
 | `graft graph migrate` | Opening a workflow upgrades its node versions and layout; File > Save writes the current format. |
 | `graft graph export` | File > Export Workflow… (Ctrl+Shift+E) and File > Export Workflow with Plugin Sources…. |
 | `graft graph import` | File > Open… accepts workflow bundles (`.zip`), as does dropping one on the window. |
@@ -36,11 +36,11 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft plugin pin` | Window > Plugins… > Pin… on an installed plugin. |
 | `graft plugin sync` | Opening a workflow that records missing or different plugins shows one prompt with Install; a refused Run offers Install plugin…. |
 | `graft plugin list` | Window > Plugins… lists every plugin with source, version, commit and problems; Preferences > Plugins sums them up. |
-| `graft plugin update` | Window > Plugins… > Update on an installed plugin. |
-| `graft plugin remove` | Window > Plugins… > Remove on an installed plugin. |
+| `graft plugin update` | Window > Plugins… > Update… on an installed plugin. |
+| `graft plugin remove` | Window > Plugins… > Remove… on an installed plugin. |
 | `graft plugin gc` | Window > Plugins… > Remove unused versions…. |
 | `graft plugin reload` | Window > Reload Plugins (Ctrl+Shift+R); Preferences > Plugins > Reload. |
-| `graft vars list`, `set`, `remove` | Preferences > Variables: NAME, value, Secret and Only send to, paste or import a `.env` file; a saved secret is never shown again, only replaced. |
+| `graft vars list`, `set`, `remove` | Preferences > Variables: Add Variable…, Edit… and Remove…, paste or import a `.env` file; a saved secret is never shown again, only replaced. |
 
 ## MCP tools
 
@@ -56,10 +56,13 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `set_selection` | Selecting on the canvas (click, drag a box, Ctrl+A). |
 | `validate_graph` | Graph > Validate. |
 | `save_graph` | File > Save (Ctrl+S) and Save As… (Ctrl+Shift+S). |
-| `run` | The Run widget in the canvas, Run > Run (Ctrl+Enter); `count` is the widget's count (the number field; Run > Run Count…), and Run > Run Until Cancelled keeps going. |
+| `run` | The Run widget in the canvas, Run > Run (Ctrl+Enter); `count` is the widget's count (the number field; Run > Run Count…), and Run > Run Until Stopped keeps going. |
 | `job_status` | The Queue panel (Window > Queue) and the status bar's running segment; node badges on the canvas. |
-| `cancel_job` | Cancel in the Queue panel or Run > Cancel This Run for one job, Cancel Batch for a batch; the Run widget's Stop (Ctrl+.) for the workflow on screen, Run > Cancel All Runs for all. |
+| `cancel_job` | Stop in the Queue panel or Run > Stop This Run for one job, Stop Batch for a batch; the Run widget's Stop (Ctrl+.) for the workflow on screen, Run > Stop All Runs for all. |
+| `queue` | Pause and Resume in the Run widget, Run > Pause the Queue and Resume the Queue, Resume in the Queue panel; the counts are in the Queue and the status bar. |
 | `get_outputs` | The Outputs panel (Window > Outputs) and the image in Save and Preview nodes. |
+| `list_outputs` | The Outputs panel, with its filters by kind and by mark. |
+| `mark_outputs` | Keep (K) and Reject (X) in the Outputs panel and its full view; U takes a mark away. |
 | `close_document` | The tab's close button, File > Close Workflow (Ctrl+W); several at once with File > Close Several or a tab's menu. |
 | `set_active_document` | Clicking a tab, Ctrl+Tab (last used first), Ctrl+PageDown and Ctrl+PageUp, Alt+1 to Alt+9. |
 | `export_workflow` | File > Export Workflow… and Export Workflow with Plugin Sources…. |
@@ -75,4 +78,5 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `list_variables` | Preferences > Variables, and the name picker of the Variable node (names only, as for agents). |
 | `list_declared_models` | The Models panel: Available to download. |
 | `download_models` | The Models panel > Download. |
-| `prepare_workflow` | The assistant: "Install what this workflow needs", with the list to agree to and the card with Pause, Resume and Cancel. |
+| `prepare_workflow` | The Models panel: Download all under Needed by this workflow. The assistant: "Install what this workflow needs", with the list to agree to and the card with Pause, Resume and Cancel. |
+| `list_downloads` | The Models panel: Downloads. |

@@ -48,6 +48,9 @@ passed on as it is, because workflows with such nodes ran before 0.1.0, and the 
 takes the colour of any of them. One without four dimensions fails the node with the output's name. Values a little outside 0..1 are fine (a VAE
 gives them): whoever needs the range clamps. Other forms may come in a later 0.1.x; a port gets only `[B,H,W,3]` unless it declares that it takes more.
 
+**A whole asset** is `Opaque<graft.asset>` (since 0.1.5, provisional): only the Asset node gives it, and the compiler replaces it, so no value of this
+type ever reaches a node ([plugin-manifest.md §3.2](plugin-manifest.md)).
+
 **Text form** (manifests, documents, MCP, UI tooltips; `Display`/`FromStr` round-trip; serde uses it):
 `Int`, `Latent<sdxl>`, `Model<A>`, `Model<A: flux1>`, `List<Image>`, `Opaque<graft.detect.detections>`,
 `File<image/*>`, `ModelFile<lora>`, `ModelDir<text_encoder>`, `T`. An identifier that starts with an upper-case ASCII letter

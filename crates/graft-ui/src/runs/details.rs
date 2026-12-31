@@ -5,6 +5,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_engine::{JobId, JobStatus};
 use graft_tokens::{ColorRole, Radius, Size, Space, TypeRole};
+use std::cell::Cell;
+use std::ops::Range;
+use std::rc::Rc;
 
 use super::board::JobRun;
 use super::queue::{
@@ -22,6 +25,49 @@ use crate::{popup, rows};
 
 /// Result pictures shown before "and 12 more".
 const PICTURES: usize = 24;
+
+/// How far the details of one run are scrolled, and where the timeline's lines start in them.
+#[derive(Default)]
+pub(super) struct DetailsScroll {
+    of: String,
+    at: ScrollHandle,
+    top: Rc<Cell<Pixels>>,
+}
+
+/// Lines of the timeline drawn above and below those on screen.
+const LINES_BESIDE: usize = 6;
+
+impl DetailsScroll {
+    /// The lines of `count` on screen, and a few beside them. Before the first draw the height is a guess.
+    fn on_screen(&self, count: usize) -> Range<usize> {
+        let tall = match self.at.bounds().size.height {
+            Pixels::ZERO => px_size(Size::QueueRunsMax) * 4.0,
+            tall => tall,
+        };
+        let above = -self.at.offset().y - self.top.get();
+        let line = |y: Pixels| (y / rows::height()).max(0.0) as usize;
+        let from = line(above).saturating_sub(LINES_BESIDE).min(count);
+        from..(line(above + tall) + 1 + LINES_BESIDE).min(count)
+    }
+
+    /// Sees where the lines start; when that moved, they are drawn once more.
+    fn measure(&self, cx: &Context<QueuePanel>) -> impl IntoElement + use<> {
+        let (at, top, panel) = (self.at.clone(), self.top.clone(), cx.weak_entity());
+        canvas(
+            move |bounds, _, cx| {
+                let now = bounds.top() - at.bounds().top() - at.offset().y;
+                if (top.replace(now) - now).abs() > px(1.0) {
+                    cx.defer(move |cx| {
+                        panel.update(cx, |_, cx| cx.notify()).ok();
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0()
+    }
+}
 
 /// One line of the timeline: the name column, the track and the duration column.
 fn lane(name: Div, track: Div, end: Div) -> Div {
@@ -96,9 +142,10 @@ impl QueuePanel {
             return Some(past.clone());
         }
         let run = self.bridge.read(cx).board().job(&id)?;
-        let mut now = Past::of(run, &[], self.session, |path| {
+        let now = Past::of(run, &[], self.session, |path| {
             self.title_of(&id, path, cx).to_string()
         });
+        let mut now = self.in_its_batch(now, run);
         if self.running.contains(&id) {
             now.status = "running".to_owned();
         }
@@ -110,11 +157,18 @@ impl QueuePanel {
         let Some(past) = self.shown(cx) else {
             return pane;
         };
+        if self.details_scroll.of != past.id {
+            self.details_scroll = DetailsScroll {
+                of: past.id.clone(),
+                ..Default::default()
+            };
+        }
         let body = div()
             .id(SharedString::from(format!("details-{}", past.id)))
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.details_scroll.at)
             .flex()
             .flex_col()
             .gap(px_space(Space::M))
@@ -122,7 +176,12 @@ impl QueuePanel {
             .children(past.failed().then(|| self.failure(&past, cx)))
             .children(self.pictures(&past, cx))
             .children(self.batch_runs(&past, cx))
-            .children(timeline(&past, self.ruler_labels(), cx));
+            .children(timeline(
+                &past,
+                self.ruler_labels(),
+                &self.details_scroll,
+                cx,
+            ));
         let width = self.details_width.clone();
         let measure = canvas(move |b, _, _| width.set(b.size.width), |_, _, _, _| {});
         pane.relative()
@@ -176,9 +235,9 @@ impl QueuePanel {
             None
         } else if past.status == "running" {
             let label = if past.batch.is_some() {
-                "Cancel Run"
+                "Stop Run"
             } else {
-                "Cancel"
+                "Stop"
             };
             let cancel = text_button("details-cancel", label, false, true);
             Some(cancel.on_click(move |_, window, cx| {
@@ -238,7 +297,7 @@ impl QueuePanel {
         let board = self.bridge.read(cx).board();
         let of_batch = |j: &&JobRun| {
             let tag = j.batch.as_ref();
-            tag.is_some_and(|t| jobs_queue::batch_key(t.id, self.session) == *key)
+            tag.is_some_and(|t| self.key(t.id) == *key)
         };
         let live = board.live_jobs().find(of_batch).and_then(|j| j.batch);
         let live = live.and_then(|tag| Some((tag.id, board.progress(tag.id)?)));
@@ -247,7 +306,7 @@ impl QueuePanel {
         }
         let words = match &live {
             Some((_, now)) => progress_words(now).join(" · "),
-            None => batch_words(&batch),
+            None => batch_words(&batch, self.stopped_at(&batch, cx).as_deref()),
         };
         let bar = live.as_ref().filter(|(_, now)| now.total.is_some());
         let bar = bar.map(|(_, now)| progress_bar(now.fraction(), ColorRole::AccentHover));
@@ -299,7 +358,7 @@ impl QueuePanel {
         });
         let cancel = live.as_ref().filter(|(_, p)| !p.stopping).map(|(id, _)| {
             let batch = *id;
-            text_button("details-cancel-batch", "Cancel Batch", false, true).on_click(
+            text_button("details-cancel-batch", "Stop Batch", false, true).on_click(
                 move |_, window, cx| {
                     window.dispatch_action(Box::new(actions::CancelBatch { batch }), cx)
                 },
@@ -406,7 +465,7 @@ impl QueuePanel {
         });
         let live = self.bridge.read(cx).board().live_jobs().filter_map(|j| {
             let tag = j.batch?;
-            let of = jobs_queue::batch_key(tag.id, self.session) == key;
+            let of = self.key(tag.id) == key;
             of.then(|| RunCell {
                 index: tag.index,
                 id: j.id.clone(),
@@ -572,7 +631,13 @@ impl QueuePanel {
 }
 
 /// One bar per node on a common ruler, the slowest marked; a click goes to the node on the canvas.
-fn timeline(past: &Past, labels: u64, cx: &Context<QueuePanel>) -> Option<Div> {
+/// Only the lines on screen are made: a workflow of a thousand nodes costs what one of fifty does.
+fn timeline(
+    past: &Past,
+    labels: u64,
+    scroll: &DetailsScroll,
+    cx: &Context<QueuePanel>,
+) -> Option<Div> {
     let list = div().flex_none().w_full().flex().flex_col();
     if past.nodes.is_empty() {
         let text = match past.status.as_str() {
@@ -610,10 +675,24 @@ fn timeline(past: &Past, labels: u64, cx: &Context<QueuePanel>) -> Option<Div> {
         .type_role(TypeRole::UiSmallStrong)
         .text_color(theme::color(ColorRole::Muted))
         .child("Timeline");
-    let mut list = list.child(lane(heading, lines(true), div()));
+    let list = list.child(lane(heading, lines(true), div()));
+    let shown = scroll.on_screen(past.nodes.len());
+    let mut nodes = div()
+        .absolute()
+        .top(rows::height() * shown.start as f32)
+        .left_0()
+        .w_full()
+        .flex()
+        .flex_col();
     let ended = !matches!(past.status.as_str(), "running" | "queued");
     let slowest = past.slowest().filter(|_| ended);
-    for (i, node) in past.nodes.iter().enumerate() {
+    for (i, node) in past
+        .nodes
+        .iter()
+        .enumerate()
+        .take(shown.end)
+        .skip(shown.start)
+    {
         let slow = slowest == Some(i);
         let bar = node.start.map(|start| {
             let took = node.ms.unwrap_or(0).min(total.saturating_sub(start));
@@ -657,9 +736,10 @@ fn timeline(past: &Past, labels: u64, cx: &Context<QueuePanel>) -> Option<Div> {
         };
         let (id, path) = (JobId(past.id.clone()), node.node.clone());
         let end = div().text_color(theme::color(ink)).child(end);
-        list = list.child(
+        nodes = nodes.child(
             lane(name, lines(false).children(bar), end)
                 .id(("timeline", i))
+                .debug_selector(move || format!("timeline-{i}"))
                 .cursor_pointer()
                 .hover(|s| {
                     s.bg(theme::hsla(graft_tokens::surface(
@@ -671,5 +751,12 @@ fn timeline(past: &Past, labels: u64, cx: &Context<QueuePanel>) -> Option<Div> {
                 .on_click(cx.listener(move |this, _, _, cx| this.reveal(&id, &path, cx))),
         );
     }
-    Some(list)
+    let all = div()
+        .relative()
+        .flex_none()
+        .w_full()
+        .h(rows::height() * past.nodes.len() as f32)
+        .child(scroll.measure(cx))
+        .child(nodes);
+    Some(list.child(all))
 }

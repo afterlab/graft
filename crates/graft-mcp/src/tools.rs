@@ -93,10 +93,14 @@ const APP_OPS: &[&str] = &[
     "unbind_asset",
 ];
 
-const DOC: &str = "Document id (see list_documents). Default: the document the user has active.";
+const DOC: &str = "Document id. Default: the user's active document.";
 
 fn object(props: Value, required: &[&str]) -> Value {
-    json!({"type": "object", "properties": props, "required": required, "additionalProperties": false})
+    let mut schema = json!({"type": "object", "properties": props, "additionalProperties": false});
+    if !required.is_empty() {
+        schema["required"] = json!(required);
+    }
+    schema
 }
 
 fn edit_graph_schema() -> Value {
@@ -110,8 +114,8 @@ fn edit_graph_schema() -> Value {
     let mut s = object(
         json!({
             "doc": {"type": "string", "description": DOC},
-            "base_revision": {"type": "integer", "minimum": 0, "description": "The revision you read (get_graph). The edit is refused with stale_revision when the document moved on."},
-            "label": {"type": "string", "description": "Shown in the editor's undo history and toasts, e.g. 'add hires fix'."},
+            "base_revision": {"type": "integer", "minimum": 0, "description": "The revision you read. The edit is refused with stale_revision when the document moved on."},
+            "label": {"type": "string", "description": "The undo step's name, e.g. 'add hires fix'."},
             "ops": ops,
         }),
         &["ops"],
@@ -275,7 +279,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "get_graph",
-            "The document's graph and revision. Layout (node positions) is omitted unless include_layout is true; then bypassed and muted frames are listed as frame_modes with the nodes they bypass or mute (a frame's mode overrides its nodes' own). Named wires (graft.std Set and Get) are listed as named_wires (scope, name, sets, gets): each Get's value is what feeds its Set's value, as if linked.",
+            "The document's graph and revision. include_layout adds node positions, and bypassed and muted frames as frame_modes with their nodes (a frame's mode overrides its nodes' own). Named wires (graft.std Set and Get) are listed as named_wires (scope, name, sets, gets): each Get's value is what feeds its Set's value, as if linked.",
             object(
                 json!({"doc": {"type": "string", "description": DOC}, "include_layout": {"type": "boolean", "default": false}}),
                 &[],
@@ -310,7 +314,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "run",
-            "Queue a run of a document (doc), a workflow file (path) or an inline graph. Returns the job ids; with wait=true it waits and returns the final status (progress notifications are sent when you pass a progress token; cancelling the request cancels the job). Risky actions (environment builds, side-effect nodes) need approval: see the server instructions; model files load without one, pickle formats included.",
+            "Queue a run of a document (doc), a workflow file (path) or an inline graph. Returns the job ids; with wait=true the final status (with progress notifications if you pass a token; cancelling the request cancels the job). Risky actions (environment builds, side-effect nodes) need approval: see the server instructions; model files load without one, pickle formats included.",
             object(
                 json!({
                     "doc": {"type": "string", "description": DOC},
@@ -318,7 +322,7 @@ pub fn static_tools() -> Vec<Tool> {
                     "graph": graph_arg,
                     "inputs": {"type": "object", "description": "Interface input values by name, e.g. {\"prompt\": \"a red fox\"}. A size input takes any \"WxH\" (\"1920x1080\"), not only its presets; the picture comes out at exactly that size."},
                     "targets": {"description": "Node ids to compute, or \"interface\" for the interface outputs. Default: every output node.", "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "string", "enum": ["interface", "all_outputs"]}]},
-                    "count": {"type": "integer", "minimum": 1, "maximum": graft_core::MAX_RUN_COUNT, "default": 1, "description": "Queue N runs: random seeds change every run, increment seeds advance by one, fixed seeds stay."},
+                    "count": {"type": "integer", "minimum": 1, "maximum": graft_core::MAX_RUN_COUNT, "default": 1, "description": "Runs: random seeds change, increment seeds advance by one, fixed seeds stay."},
                     "wait": {"type": "boolean", "default": false},
                 }),
                 &[],
@@ -341,13 +345,40 @@ pub fn static_tools() -> Vec<Tool> {
             false,
         ),
         tool(
+            "queue",
+            "How many runs go and wait, and why none starts. pause: only when the user asks. resume: not a pause the user made.",
+            object(
+                json!({"action": {"type": "string", "enum": ["status", "pause", "resume"], "default": "status"}}),
+                &[],
+            ),
+            false,
+        ),
+        tool(
             "get_outputs",
-            "What a job made. The first block is JSON: {job_id, max_side, outputs: [{node, port, index, kind, path, manifest, mime, bytes, width, height, text?, image_block?}]}. Then comes one image block per picture: a PNG preview no larger than max_side (image_block is its index among them), not the full picture. The full-size file is at path, the settings it was made with at manifest; video, audio and other files come by path only.",
+            "What a job made: JSON {job_id, max_side, outputs: [{node, port, index, kind, path, manifest, mime, bytes, width, height, text?, image_block?}]}, then a PNG preview per picture, at most max_side (image_block is its index). The full-size file is at path, its settings at manifest; other media come by path only.",
             object(
                 json!({"job_id": {"type": "string"}, "thumbnails": {"type": "boolean", "default": true}, "max_side": {"type": "integer", "minimum": 16, "maximum": 2048, "default": 512}}),
                 &["job_id"],
             ),
             true,
+        ),
+        tool(
+            "list_outputs",
+            "Saved files of every run, newest first, with their keep or reject mark, and the counts.",
+            object(
+                json!({"mark": {"enum": ["keep", "reject", "unmarked"]}, "limit": {"type": "integer", "default": 50}}),
+                &[],
+            ),
+            true,
+        ),
+        tool(
+            "mark_outputs",
+            "Mark saved files for the user's Outputs panel. Nothing is deleted: that stays with the user.",
+            object(
+                json!({"paths": {"type": "array", "items": {"type": "string"}}, "mark": {"enum": ["keep", "reject", "none"]}}),
+                &["paths", "mark"],
+            ),
+            false,
         ),
         tool(
             "close_document",
@@ -378,10 +409,10 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "reload_plugins",
-            "Re-read the plugins after editing one: manifests whose code changed are rebuilt (in the plugin's own environment), open documents see the new node specs at once (describe_node, search_nodes, validate_graph), and the workers of changed plugins restart on the next run. Returns what changed and every manifest problem per plugin.",
+            "Re-read the plugins after editing one: changed manifests are rebuilt (in the plugin's own environment), open documents see the new node specs at once, and the workers of changed plugins restart on the next run. Returns what changed and every manifest problem per plugin.",
             object(
                 json!({
-                    "plugins": {"type": "array", "items": {"type": "string"}, "description": "Only rebuild these plugins' manifests (plugin names). Default: every plugin whose manifest is out of date."},
+                    "plugins": {"type": "array", "items": {"type": "string"}, "description": "Only these plugins. Default: every one whose manifest is out of date."},
                     "regenerate": {"type": "boolean", "default": true, "description": "false only re-reads the manifests as they are."},
                 }),
                 &[],
@@ -396,7 +427,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "plugin_capabilities",
-            "What a plugin at an exact commit can do, read from its files without running anything: nodes that act outside Graft, pickle model loading, network use, other programs, native libraries, its Python environment, model downloads. Each is marked risky or not; the user sees them in the one install question. source and version as for install_plugin; the commit is fetched into the plugin store (inert) when needed.",
+            "What a plugin at an exact commit can do, read from its files without running anything: nodes that act outside Graft, pickle model loading, network use, other programs, native libraries, its Python environment, model downloads. Each is marked risky or not, as in the install question. source and version as for install_plugin.",
             object(
                 json!({"source": {"type": "string"}, "version": {"type": "string"}}),
                 &["source"],
@@ -411,7 +442,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "check_plugins",
-            "The plugins a workflow records (requires.plugins: source, version, commit) that are missing or installed at another commit, each with the exact `graft plugin add …@<commit>` command. Give doc (default: the active document), path (a graph file) or graph.",
+            "The plugins a workflow records (requires.plugins: source, version, commit) that are missing or installed at another commit, each with the exact `graft plugin add …@<commit>` command. Give doc, path (a graph file) or graph.",
             object(
                 json!({"doc": {"type": "string", "description": DOC}, "path": {"type": "string"}, "graph": {"type": "object"}}),
                 &[],
@@ -453,15 +484,15 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "list_declared_models",
-            "Models the installed plugins declare for download: plugin, model id, title, kind, arch, folder, size, what is left to download, source, licence, gated, and whether it is installed. A workflow input that is missing but declared can be downloaded with download_models; prepare_workflow gets all a workflow needs.",
+            "Models the installed plugins declare for download: plugin, model id, title, kind, arch, folder, size, what is left to download, source, licence, gated, and whether it is installed. download_models gets one; prepare_workflow all a workflow needs.",
             object(json!({}), &[]),
             true,
         ),
         tool(
             "download_models",
-            "Download a model a plugin declares (or, without model, every missing one of the plugin) into Graft's model folder: resumable, hash-checked, after a disk-space check. The user is always asked first (size, source and licence are shown in the app); headless without a remembered approval the call is denied with an explanation. Sends progress notifications; returns each model's outcome.",
+            "Download a model a plugin declares (or, without model, every missing one of the plugin) into Graft's model folder, resumable and hash-checked. The user is always asked first (size, source, licence); headless without a remembered approval the call is denied. Sends progress notifications; returns each model's outcome.",
             object(
-                json!({"plugin": {"type": "string"}, "model": {"type": "string", "description": "The declared model id (list_declared_models); default every missing model of the plugin."}}),
+                json!({"plugin": {"type": "string"}, "model": {"type": "string", "description": "A declared model id (list_declared_models)."}}),
                 &["plugin"],
             ),
             false,
@@ -479,12 +510,18 @@ pub fn static_tools() -> Vec<Tool> {
                     "instead": {"type": "array", "items": {"type": "string"}, "description": "Model ids from a row's others, taken in place of its own."},
                     "then_run": {"type": "boolean", "default": false, "description": "Run the workflow once it is ready."},
                     "wait": {"type": "boolean", "default": false, "description": "Answer when it is over or paused, with progress notifications. Giving the call up does not stop the download."},
-                    "id": {"type": "string", "description": "A preparation that has begun (preparation.id)."},
+                    "id": {"type": "string", "description": "One that has begun: preparation.id or list_downloads."},
                     "action": {"type": "string", "enum": ["pause", "resume", "cancel"], "description": "With id. resume also retries files that failed."},
                 }),
                 &[],
             ),
             false,
+        ),
+        tool(
+            "list_downloads",
+            "Every model download: id, state, files, problems, how much is here, time left. Pause, resume or cancel: prepare_workflow (id, action).",
+            object(json!({}), &[]),
+            true,
         ),
     ]
 }

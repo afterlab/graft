@@ -125,7 +125,9 @@ impl Range {
     /// "0 to 1", for a tooltip.
     pub fn words(&self) -> Option<String> {
         let n = |v: f64| v.to_string();
-        match (self.min.is_finite(), self.max.is_finite()) {
+        // A whole number as large as an input can hold is no limit anybody set.
+        let set = |v: f64| v.abs() < crate::canvas::model::SEED_MAX as f64;
+        match (set(self.min), set(self.max)) {
             (true, true) => Some(format!("{} to {}", n(self.min), n(self.max))),
             (true, false) => Some(format!("{} or more", n(self.min))),
             (false, true) => Some(format!("{} or less", n(self.max))),
@@ -325,19 +327,24 @@ impl NumberEdit {
             .get()
             .then(|| parse(&self.input.read(cx).value()).and_then(|v| self.range.past(v)))
             .flatten();
-        div()
-            .absolute()
-            .top_0()
-            // The text stays where the resting number had it.
-            .right(theme::rem_of(-out))
-            .w(theme::rem_of(width))
-            .h(rem_size(Size::NodeControl))
+        // In a frame of its own (a whole number) the field fills it; else it lies over the text, which stays where the
+        // resting number had it.
+        let framed = self.align == TextAlign::Left;
+        let field = div().absolute().top_0().h(rem_size(Size::NodeControl));
+        let field = if framed {
+            field.left_0().right_0()
+        } else {
+            field
+                .right(theme::rem_of(-out))
+                .w(theme::rem_of(width))
+                .rounded(theme::rem_of(tk::canvas::NODE_CONTROL_RADIUS))
+                .bg(theme::color(ColorRole::Field))
+                .border_1()
+                .border_color(theme::color(ColorRole::Accent))
+        };
+        field
             .flex()
             .items_center()
-            .rounded(theme::rem_of(tk::canvas::NODE_CONTROL_RADIUS))
-            .bg(theme::color(ColorRole::Field))
-            .border_1()
-            .border_color(theme::color(ColorRole::Accent))
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             // The field's own menu would take the keyboard, and with it close the field.
@@ -352,7 +359,7 @@ impl NumberEdit {
                     .appearance(false)
                     .aria_label(label)
                     .h(rem_size(Size::NodeControl))
-                    .px(rem_space(Space::Xxs))
+                    .px(rem_space(if framed { Space::Xs } else { Space::Xxs }))
                     .py(Pixels::ZERO)
                     .text_align(self.align)
                     .font_family(font.family)
@@ -365,12 +372,12 @@ impl NumberEdit {
 }
 
 /// How far a field reaches past the place of its number, in design px: bare text (on the right) gets its border and
-/// padding around it, a number centred in a cell of its own keeps to the cell.
+/// padding around it, a number in a cell or a frame of its own keeps to that.
 fn overhang(align: TextAlign) -> f32 {
-    if align == TextAlign::Center {
-        0.0
-    } else {
+    if align == TextAlign::Right {
         tk::space(Space::Xxs) + tk::size(Size::Hairline)
+    } else {
+        0.0
     }
 }
 

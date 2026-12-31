@@ -1,32 +1,23 @@
 //! Declared model downloads (`download_models`): consent first (size, source and licence in the
-//! approval), the user's Hugging Face token for gated models only, the download on a blocking thread
-//! with progress as events, then a rescan so the picker shows the model.
+//! approval), then a download like any other ([`super::prepare`]): in the list of the window, shared with whoever wants
+//! the same file, kept over a restart.
 
 use super::LocalEngine;
-use crate::sources::network::DEFAULT_HF_ENDPOINT;
 use crate::{
     ApprovalDecision, ApprovalKind, ApprovalRequest, CoreError, DeclaredModelInfo, DownloadOutcome,
-    EngineEvent, HF_TOKEN_ACCOUNT, ModelDownloadReport, ModelDownloadRequest, Result, RunConsent,
-    util::{lock, short_id},
+    HF_TOKEN_ACCOUNT, ModelDownloadReport, ModelDownloadRequest, Result, RunConsent,
+    util::short_id,
 };
 use graft_registry::DeclaredEntry;
-use graft_registry::download::{self, DownloadError, DownloadProgress, ErrorKind};
+use graft_registry::download::{self, DownloadError, ErrorKind};
 use graft_types::fs_util::size_label;
-use std::{
-    collections::HashMap,
-    path::PathBuf,
-    sync::{Arc, Mutex, atomic::AtomicBool},
-};
-
-/// Running downloads by (plugin, model id): their cancel flags.
-pub(crate) type Active = Arc<Mutex<HashMap<(String, String), Arc<AtomicBool>>>>;
+use std::collections::HashMap;
 
 impl LocalEngine {
     /// Every model the loaded plugins declare, with its install state and download plan (the model
     /// browser and picker read it synchronously).
     pub fn declared_models(&self) -> Vec<DeclaredModelInfo> {
         let dir = self.download_folder();
-        let active = lock(&self.model_downloads).clone();
         let mut card_of = HashMap::new();
         for (plugin, card) in self.nodes.get().model_cards() {
             let versions = card.versions.iter().flat_map(|v| &v.models);
@@ -39,12 +30,17 @@ impl LocalEngine {
         self.models
             .declared()
             .into_iter()
-            .map(|d| DeclaredModelInfo {
+            .map(|d| (self.models.installed(&d).map(|e| e.name), d))
+            .map(|(installed, d)| DeclaredModelInfo {
                 card: card_of.remove(&(d.plugin.to_string(), d.model.id.clone())),
                 plugin: d.plugin.to_string(),
-                installed: self.models.installed(&d).map(|e| e.name),
-                downloading: active.contains_key(&(d.plugin.to_string(), d.model.id.clone())),
-                plan: download::plan(&d, &dir),
+                downloading: self.transfers.runs(&d.name),
+                // A file in its place that is not the declared one is no part of it.
+                plan: match &installed {
+                    Some(_) => download::plan(&d, &dir),
+                    None => download::plan_missing(&d, &dir),
+                },
+                installed,
                 name: d.name.clone(),
                 digest: d.digest.clone(),
                 model: d.model,
@@ -54,13 +50,9 @@ impl LocalEngine {
 
     /// Asks a running download to stop (what arrived is kept for resuming). False when none runs.
     pub(crate) fn cancel_download(&self, plugin: &str, model: &str) -> bool {
-        match lock(&self.model_downloads).get(&(plugin.to_owned(), model.to_owned())) {
-            Some(flag) => {
-                flag.store(true, std::sync::atomic::Ordering::Relaxed);
-                true
-            }
-            None => false,
-        }
+        let mut all = self.models.declared().into_iter();
+        let d = all.find(|d| d.plugin.as_str() == plugin && d.model.id == model);
+        d.is_some_and(|d| self.transfers.stop(&d.name))
     }
 
     pub(crate) async fn download_declared(
@@ -142,9 +134,18 @@ impl LocalEngine {
             ));
             return out;
         }
-        let plan = download::plan(d, &dir);
-        if let Some(e) = plan.space_problem() {
-            out.error = Some(e);
+        let plan = download::plan_missing(d, &dir);
+        let room = self.download_room();
+        if !room.fits(plan.download_bytes) {
+            let text = format!(
+                "{} needs {} in {}, Graft leaves {} free, and {} is free; free some space and retry",
+                d.model.title,
+                size_label(plan.download_bytes),
+                dir.display(),
+                size_label(room.keep_free),
+                size_label(room.free.unwrap_or(0))
+            );
+            out.error = Some(DownloadError::new(ErrorKind::DiskFull, text));
             return out;
         }
         let license = d.model.license.as_ref().map(|l| {
@@ -217,16 +218,18 @@ impl LocalEngine {
         match decided {
             Ok(ApprovalDecision::Approved { .. }) => {}
             Ok(ApprovalDecision::Denied { reason }) => {
+                // How to do it by hand is for whoever has no window with a button.
+                let hint = match req.origin {
+                    graft_graph::Origin::Ui => String::new(),
+                    _ => format!(
+                        " (from a terminal: `graft models download {} {}`)",
+                        d.plugin, d.model.id
+                    ),
+                };
+                let reason = reason.unwrap_or_else(|| "denied".into());
                 out.error = Some(DownloadError::new(
                     ErrorKind::Other,
-                    format!(
-                        "not downloaded: {}{}",
-                        reason.unwrap_or_else(|| "denied".into()),
-                        format_args!(
-                            " (from a terminal: `graft models download {} {}`)",
-                            d.plugin, d.model.id
-                        )
-                    ),
+                    format!("not downloaded: {reason}{hint}"),
                 ));
                 return out;
             }
@@ -235,20 +238,28 @@ impl LocalEngine {
                 return out;
             }
         }
-        // The token is read only for a gated model and only from the OS keychain.
-        let token = if d.model.gated {
+        // Said at once: the download itself reads it again, only for a gated model and only from the OS keychain.
+        if d.model.gated {
             match self
                 .credentials
                 .get_async(HF_TOKEN_ACCOUNT.to_owned())
                 .await
             {
-                Ok(Some(t)) if !t.trim().is_empty() => Some(t.trim().to_owned()),
+                Ok(Some(t)) if !t.trim().is_empty() => {}
                 Ok(_) => {
                     let page = plan.page.clone().unwrap_or_default();
+                    let how = match req.origin {
+                        graft_graph::Origin::Cli => {
+                            "store a Hugging Face token with `graft models token set` (it goes to the OS keychain)"
+                        }
+                        _ => {
+                            "store a Hugging Face token in Preferences > Models (it goes to the OS keychain; never type it into a chat)"
+                        }
+                    };
                     out.error = Some(DownloadError::new(
                         ErrorKind::Unauthorized,
                         format!(
-                            "{} is gated: accept its terms at {page}, then store a Hugging Face token with `graft models token set` (it goes to the OS keychain)",
+                            "{} is gated: accept its terms at {page}, then {how}",
                             d.model.title
                         ),
                     ));
@@ -265,90 +276,43 @@ impl LocalEngine {
                     return out;
                 }
             }
-        } else {
-            None
+        }
+        let what = crate::DownloadWhat::Declared {
+            plugin: d.plugin.to_string(),
+            model: d.model.id.clone(),
         };
-        match self
-            .fetch_declared(d, token, Arc::default(), Box::new(|_| {}))
-            .await
-        {
-            Ok(path) => out.path = Some(path),
-            Err(e) => out.error = Some(e),
+        let start = crate::DownloadRequest {
+            origin: req.origin.clone(),
+            // The question named this one.
+            only: true,
+            ..crate::DownloadRequest::new(d.model.title.clone(), what)
+        };
+        let events = self.stream();
+        let ended = match self.start_download(start) {
+            Ok(p) => self.download_ended(&p.id, &events).await,
+            Err(e) => Err(e),
+        };
+        match ended {
+            Ok(p) if p.state == crate::PrepareState::Done => {
+                out.path = self.models.installed(d).map(|e| e.path);
+                if out.path.is_none() {
+                    out.path = Some(download::destination(d, &dir));
+                }
+            }
+            Ok(p) => {
+                out.error = Some(match p.state {
+                    crate::PrepareState::Failed => self.download_error(&p.id),
+                    _ => None,
+                }
+                .unwrap_or_else(|| {
+                    DownloadError::new(
+                        ErrorKind::Cancelled,
+                        "the download was cancelled; what arrived is kept and resumes next time",
+                    )
+                }));
+            }
+            Err(e) => out.error = Some(DownloadError::new(ErrorKind::Other, e.to_string())),
         }
         out
     }
-
-    pub(super) fn is_downloading(&self, d: &DeclaredEntry) -> bool {
-        lock(&self.model_downloads).contains_key(&(d.plugin.to_string(), d.model.id.clone()))
-    }
-
-    /// Downloads one model, whoever asked, and lists it once it is here. `cancel` stops it and keeps what arrived;
-    /// `on_progress` hears what the events tell.
-    pub(super) async fn fetch_declared(
-        &self,
-        d: &DeclaredEntry,
-        token: Option<String>,
-        cancel: Arc<AtomicBool>,
-        on_progress: Box<dyn Fn(&DownloadProgress) + Send + Sync>,
-    ) -> std::result::Result<PathBuf, DownloadError> {
-        let key = (d.plugin.to_string(), d.model.id.clone());
-        {
-            let mut active = lock(&self.model_downloads);
-            if active.contains_key(&key) {
-                return Err(DownloadError::new(
-                    ErrorKind::Other,
-                    format!("{} is already downloading", d.model.title),
-                ));
-            }
-            active.insert(key.clone(), cancel.clone());
-        }
-        let (hub, dir) = (self.hub.clone(), self.download_folder());
-        let entry = mirrored(d, &self.network().hf_endpoint());
-        let result = tokio::task::spawn_blocking(move || {
-            let publish = |progress: DownloadProgress| {
-                on_progress(&progress);
-                hub.publish(EngineEvent::ModelDownload { progress });
-            };
-            download::download(&entry, &dir, token.as_deref(), &cancel, &publish)
-        })
-        .await;
-        lock(&self.model_downloads).remove(&key);
-        let path = result.unwrap_or_else(|e| {
-            let message = format!("the download task failed: {e}");
-            Err(DownloadError::new(ErrorKind::Other, message))
-        })?;
-        tracing::info!(
-            "downloaded {} of plugin {} into the model folder",
-            d.model.id,
-            d.plugin
-        );
-        // Every file was verified against its declared sha256: the content hash is known.
-        let (models, here, digest) = (self.models.clone(), path.clone(), d.digest.clone());
-        let _ = tokio::task::spawn_blocking(move || {
-            if let Err(e) = models.scan() {
-                tracing::warn!("model scan after the download: {e}");
-            }
-            models.record_verified(&here, digest);
-        })
-        .await;
-        Ok(path)
-    }
-}
-
-/// The same files from the Hugging Face mirror of Preferences > Network; hashes and names stay.
-fn mirrored(d: &DeclaredEntry, endpoint: &str) -> DeclaredEntry {
-    let mut d = d.clone();
-    if endpoint != DEFAULT_HF_ENDPOINT {
-        let urls: Vec<Option<String>> = (d.model.files.iter())
-            .map(|f| {
-                let url = d.model.url_of(f)?;
-                let rest = url.strip_prefix(DEFAULT_HF_ENDPOINT)?;
-                Some(format!("{endpoint}{rest}"))
-            })
-            .collect();
-        for (f, url) in d.model.files.iter_mut().zip(urls) {
-            f.url = url.or_else(|| f.url.take());
-        }
-    }
-    d
 }

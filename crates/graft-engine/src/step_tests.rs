@@ -392,6 +392,7 @@ fn plan(node: &str, env: &str, device: Device, model_bytes: u64) -> Plan {
         seeds_given: false,
         diagnostics: Default::default(),
         folded: Vec::new(),
+        assets: Default::default(),
     }
 }
 
@@ -690,13 +691,21 @@ async fn a_job_that_started_without_the_slot_takes_it_before_it_uses_a_worker() 
     step.words(5).await;
     let state = Arc::new(JobState::new(JobId("late".into()), String::new(), 0));
     let plan = plan("late", "other", Device::Gpu, 0);
+    let turn = b.rt.inner.turns.join(crate::turns::Ask {
+        job: state.id.clone(),
+        priority: 0,
+        seq: 0,
+        lane: Default::default(),
+        worker: false,
+        begun: false,
+    });
     let job = start_job(
         b.rt.inner.clone(),
         state.clone(),
         plan,
         Bits::default(),
         0,
-        None,
+        turn,
     );
     tokio::time::timeout(Duration::from_secs(20), job)
         .await

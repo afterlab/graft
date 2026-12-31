@@ -38,6 +38,22 @@ each of those widths); Window > Reset Layout brings the first layout back.
 - While a workflow runs, the running node glows and dashes run along the wires that feed it, from the outputs its data comes from. When a
   node finishes, a pulse travels along its wires to the nodes that read the result; a node served from the cache sends none. Preferences >
   Canvas > Living wires turns this off. With `GRAFT_REDUCED_MOTION=1` set, nothing moves: the wires in use only show dashes that stand still.
+- **Values on a node:** a click into a prompt puts the cursor where you clicked, and the wheel scrolls the text you edit (Ctrl+wheel still
+  zooms). While you write, the length in tokens stands beside the input's name. A long prompt makes its node taller and the nodes under it make
+  room on screen; dots at its end say that there is more text than the field shows. Numbers and seeds open with a click: Enter keeps what
+  you typed, Esc drops it, Up and Down step (ten steps with Shift), and a number past a limit is held there with a message.
+- **Reset** one value with the button that shows at the end of its row, or in its right-click menu. Ctrl+click only adds nodes to
+  the selection.
+- **Undo** (Ctrl+Z) goes back by stretches of typing: a pause of a second, a paste, a cut, a completion and the change between writing and
+  deleting each start a new step.
+- **By keyboard:** Enter goes into the selected node, Tab and Shift+Tab go round its fields, Enter or Space presses a switch or opens a
+  list, and Esc keeps the text and goes back to the canvas with the node selected. Alt+Left and Alt+Right go to the node wired into this one and
+  to the one it is wired into.
+- **Lists** (choices, models, nodes, menus, completions) stay inside the window, open up or down where there is room, and scroll with the wheel or
+  the bar at their side. The arrow keys, Page Up, Page Down, Home and End move in them, and long ones have a filter field.
+- The info icon in a node's header shows what the node does. A node with a problem, or with something to report from its last run, shows
+  that when you point at it. A model that is not installed is named in the warning colour, with a Download button when Graft knows the file.
+- Files dropped on the canvas are copied in the background, so a pile of large pictures does not hold up the window.
 - Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph.
 - Sound has its own views inside nodes: a waveform that plays while a run is still making it, the stems of a separation node with
   solo, mute and gain on each (Apply adds the mix as nodes), a lyrics editor and a music caption form, and an ABC score you edit as text
@@ -53,14 +69,22 @@ say, and holds everything that stops.
   the field, go by 1, with Shift by 10. A click on the number selects it, so you can type another, and opens a list: 1, 4, 10, 50, 100,
   the last other number you used, and **Until stopped**. A number over 9999 is not used, and the widget says so. Every run has its own seeds.
 - **Adding.** While runs go, Run reads **Add**: it is in the same place and queues that many more. A double click counts as one press.
+  For a few seconds **Undo** takes them back.
+- **Before a run** it says what is known: that a model, a plugin or a wire is missing, that all runs would be the same (**Vary the seed**
+  gives each its own; Ctrl+Z takes that back), that the disk has room for fewer runs, and about how long they take, once at least three
+  runs of the workflow with the same settings have ended.
 - **While runs go** it says which run it is, how long the rest takes (after two finished runs; click the time for how long it took so
   far), how many failed, and the node at work with its step. The bar is that of the whole batch, or of the run when there is only one.
 - **Stopping.** One run stops at once. With more to come, Stop asks first: **This run** stops the current one and goes on with the
   next, **All 256 left** ends them all; Esc, the cross or 6 seconds without an answer close the question. Then it reads "Stopping" until
-  the runs have really ended.
-- **Paused.** When the disk is short of room nothing new starts, and it says so with the free space and how many runs wait.
-- **Afterwards** it says how many are done and how long they took, until the next edit or run. Failures stay until you press **Show**,
-  which opens the Queue, or close them.
+  the runs have really ended. When others have runs in the queue too, **Every run** stops those as well.
+- **Resume.** The runs that All left stopped are kept, also when Graft is closed or crashes: **Resume 256** goes on with them in the same
+  count and with their seeds. The cross lets them go ([what is kept](workflows.md#pause-resume-and-what-is-kept)).
+- **Pause** lets the run that goes end and starts no other until you press **Resume**. When the disk is short of room Graft pauses by itself
+  and says how much is free; a click on that opens the output folder.
+- **Afterwards** it says how many are done and how long they took, until the next edit or run. When every result was there
+  already it says "Nothing new". Failures stay until you press **Show**, which opens the Queue; **Run 3 again** repeats the failed ones with
+  their inputs and seeds.
 - **When the workflow cannot run** Run is grey, and **Show** (or a click on Run) selects the node and opens what fixes it.
 
 Drag the widget to another edge or corner, or hide it in the View menu. Ctrl+Enter is Run and Ctrl+. is Stop, wherever the widget is; with
@@ -82,13 +106,30 @@ A single click shows a workflow in a preview tab that the next click reuses. A d
 
 Outputs shows the selected picture, clip, sound, 3D model, splat, SVG drawing or material in a box with its controls and its name, size,
 date and time (yours), seed, length, models and prompt. Point at the name or the prompt for all of it. Under the box are all results of
-your outputs folders as thumbnails, however many there are, with a search. A clip or a sound is centred in the box and its controls sit on the bottom edge, in the same place
+your outputs folders as thumbnails, however many there are, with a search. The thumbnail of a sound is its waveform. A clip or a sound is centred in the box and its controls sit on the bottom edge, in the same place
 for both: play, time and loop, with the three-dot menu at the right end of the same row.
 
 **Double click** opens a result in the app your system has for it: on a thumbnail, on the large view, on the result a node shows and on a
 result in the Queue. The key O and **Open with System App** in the menu do the same. A material opens its folder. When no app opens that kind
 of file, or the file is gone, Graft says so and offers **Show in Folder**. A preview that is not saved opens too; Graft tells you that it
 is deleted when Graft closes, and **Save…** keeps a copy.
+
+**The full view** shows the output over the whole window: press Space on a picture (Enter on anything), F11 from anywhere, the button with
+the four corners under the view, or **Full View** in the menu. It has everything the panel's view has, all thumbnails in a row below, and
+Reject and Keep between them. Space or Esc closes it.
+
+**Going through many results.** K keeps the output shown and X rejects it, and the next one comes. Nothing is deleted by it: a rejected output
+only gets a mark, and U takes a mark away. Once something is marked, a row over the thumbnails counts all, the kept, the rejected and those
+still to go, and a click shows only these. Under **Rejected**, one button moves them all to the trash, after a question that says how many
+they are. Ctrl+Z takes back the last step: a mark, a deletion or a move. The marks stay after a restart and belong to the file as it is: a new
+file with the same name has none.
+
+**Choosing several.** Shift+click or Shift with the arrow keys chooses a range, Ctrl+click adds one more (the second is compared with the first,
+the third makes it a choice of three), Ctrl+A takes all that show, and a click on the heading of a group takes the group. K, X, Delete and the
+menu are then for all of them: copy or move them to a folder, copy their paths, or move them to the trash. Files with the same name in that
+folder are never overwritten: the new one gets a number.
+
+The button beside the search shows only one kind of file or one mark, and groups the thumbnails by day or by the run or batch that made them.
 
 A run that finishes shows its newest result, unless you are looking at an older one, zoomed in, comparing, painting a mask, reading the
 settings or playing something. Then your view stays as it is and a **New output** button over it takes you there.
@@ -98,14 +139,20 @@ Keys, after a click in Outputs:
 | Key | What it does |
 |---|---|
 | Arrow keys, Page Up, Page Down, Home, End | Select another output; the thumbnails scroll along |
+| Shift with these | Choose all outputs from here to there; Ctrl+A chooses all that show |
+| Space, F11 | Open and close the full view (Space on a clip or a sound plays it; Enter opens the full view of anything) |
+| K, X, U | Keep, reject, take the mark away; after K and X the next output shows |
+| Ctrl+C, Ctrl+Shift+C | Copy the picture (without its workflow); copy the file path |
 | O | Open in the system's app |
 | Space | Play or pause a clip, a sound or a pair of them |
 | F, 1 | Fit the view (or put a model, splat or material back as it was), actual size |
 | M | Next view: the output, the comparisons, its settings, the mask painter |
 | G | Frame guides and scopes |
-| Delete, then Enter or Esc | Move the output to the trash, or not |
-| Ctrl+Z | Bring the last deleted output back; while painting a mask, undo a stroke (Ctrl+Shift+Z: redo) |
-| Esc | Leave the comparison, the settings or the mask painter |
+| Delete, then Enter or Esc | Move the output, or all chosen ones, to the trash, or not |
+| Ctrl+Z | Take back the last mark, deletion or move; while painting a mask, undo a stroke (Ctrl+Shift+Z: redo) |
+| Esc | Leave the choice of several, the comparison, the settings or the mask painter, then the full view |
+
+In the full view Up and Down go to the previous and the next output too, and Page Up and Page Down go ten further.
 
 - A sound shows its waveform. Drag on the ruler to select a region, drag its edges to change it, Ctrl+wheel to zoom and Shift+wheel to
   move while zoomed; the tools row has the spectrogram and the region's peak, RMS and loudness. A sound that is still being made plays
@@ -135,10 +182,14 @@ Keys, after a click in Outputs:
   switch between A and B on the same clock. The menu over the view has the ways to compare the two: pictures side by side, with a wipe, by their
   difference or as an onion skin, clips side by side or with a wipe. Pictures zoom together. Two pictures of the same shape and another size,
   such as a picture and its upscale, are compared at the size of the first; Graft says so under them.
-- **Paint Mask** in the menu paints a mask on any picture, with undo and redo. A mask you have not saved stays when you select another
+- A picture shows at once as its thumbnail and then sharp. It is read as fine as it is shown, and in full only when you zoom in, so very large
+  pictures do not hold the window up.
+- **Paint Mask** in the menu paints a mask on any picture: paint or erase, a slider for the brush, undo, redo, invert and clear. A mask you have not saved stays when you select another
   output (its thumbnail says **Mask**) and is there when you come back, until you save or clear it or close Graft.
 - Deleting moves the file and what Graft saved with it to the system's trash. **Undo** in the message, or Ctrl+Z, brings it back (on macOS
   take it out of the Trash).
+- **Copy Image**, **Copy File Path**, **Save a Copy…** and **Move to Folder…** are in the menu. On Linux, Copy Image needs `wl-copy`
+  (Wayland) or `xclip` (X11); without them Graft offers the file path instead.
 - Right-click a result for what you can do with it, such as compare, delete, or a **recipe** that starts from it: upscale, vary,
   refine, fix faces.
 - Press G for frame guides and scopes (histogram, waveform, vectorscope).
@@ -153,7 +204,8 @@ Keys, after a click in Outputs:
 ## Models
 
 One list with one search: what the open workflow still needs, what is downloading, what is loaded now, what is installed, and
-what you can download: the models Graft knows, or a model by its link. Click a model for its details. "Loaded now" also gives memory
+what you can download: the models Graft knows, or a model by its link. A download can be paused, goes on after a restart, and is the same one
+wherever you look at it. Click a model for its details. "Loaded now" also gives memory
 back: it unloads one model or all of them. [Models](models.md) says which models work.
 
 A node without its file says in its field what it needs. Its list offers the download when Graft knows where the file is:
@@ -169,8 +221,8 @@ A failed job shows its error and the node first.
 
 A batch is one row and one card: how many of its runs are done, failed and cancelled, the time so far and about how long is left.
 Its details go to the previous and the next failed run, show only the failed ones, and run all failed ones again with their
-inputs and seeds, also after a restart. **Cancel Run** stops one run and the batch goes on, **Cancel Batch** stops that batch.
-Cancelled runs come back with **Bring Back** as long as Graft is open.
+inputs and seeds, also after a restart. **Stop Run** stops one run and the batch goes on, **Stop Batch** stops that batch.
+Stopped runs come back with **Bring Back**. A batch whose rest waits for Resume reads "Stopped at 3 of 12".
 [More about batches](workflows.md#the-queue).
 
 **Log** has the messages of the engine and the nodes. Click a line to read all of it, copy it, or show the run it is about.
@@ -182,12 +234,16 @@ The status bar shows the running job (of a batch, how far all of it is and about
 and the loaded models; click to keep it open.
 When several runs have ended, it says how many were done and failed and how long they took, until you click it.
 
-Quitting or closing the window while runs wait or go asks first and says how many end.
+Quitting or closing the window while runs wait or go asks first and says how many are kept for the next start and how many end.
 
 ## Preferences
 
-Edit > Preferences… (Ctrl+,) opens a window of its own with a search. Changes apply at once; a setting that needs Python started
-again says so and has the button for it.
+Edit > Preferences… (Ctrl+,) opens a window of its own. The field at the top searches every setting of every page.
+
+**If there is a Save button, you are in a dialog. Everywhere else it is already saved.** A switch, a choice and a shortcut are saved the
+moment you change them, and the row says "Saved". What you type (a folder, an address, a key, a variable) has a small dialog of its own
+with Save and Cancel. A changed setting has Reset, which puts the default back, and Reset Page… does that for a whole page. A setting
+that needs Python started again says so and has the button for it.
 
 <p align="center">
   <img src="images/preferences.jpg" alt="The Preferences window on the page General: the list of pages on the left, the folders for workflows and outputs on the right">
@@ -195,10 +251,11 @@ again says so and has the button for it.
 
 | Page | What is there |
 |---|---|
-| General | The folders for workflows, outputs, data and wildcards, what happens when a run finishes, update checks |
+| General | The folders for workflows, outputs and wildcards, what happens when the queue is done, Run on change, update checks |
 | Appearance | The size of text and controls, high contrast |
 | Canvas | Wires, the grid and living wires, the Run widget and the minimap, prompts and tabs |
 | Models | Model folders, the download folder, the Hugging Face token and the Civitai key |
+| Storage | How much room previews and kept results take, their limits, Clear, and the free space Graft leaves on the disk |
 | Performance | Attention, compiling, step previews |
 | Python and Media | Python setup and its environments, the logs, ffmpeg |
 | Plugins | What is installed, reloading |
@@ -207,5 +264,5 @@ again says so and has the button for it.
 | Network | Working offline, mirrors, the addresses Graft connects to |
 | Keyboard Shortcuts | Every shortcut, each can be changed |
 
-**Open config.toml** at the top opens the file with the settings that have no row, such as the
+**Open settings file** at the bottom of the list opens the file with the settings that have no row, such as the
 [memory limits](models.md#memory).

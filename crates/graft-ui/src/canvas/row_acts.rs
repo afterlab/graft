@@ -53,6 +53,10 @@ impl CanvasView {
                 self.widgets.focus(key, window, cx);
                 cx.notify();
             }
+            RowAct::EditText(key, at, word) => {
+                self.widgets.focus_text(key, at, word, window, cx);
+                cx.notify();
+            }
             RowAct::PickRow(key, n) => self.request_row_model(key, n, cx),
             RowAct::Add(s) => self.add_at(s, window, cx),
             RowAct::Remove(s) => self.remove_at(s, window, cx),

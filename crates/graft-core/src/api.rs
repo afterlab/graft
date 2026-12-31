@@ -2,7 +2,8 @@
 
 use crate::{ApprovalDecision, ApprovalRequest, EngineEvent};
 use graft_engine::{
-    CacheMode, JobId, JobSnapshot, OutputRecord, StepRequest, StepRun, StorageCleared, StorageState,
+    CacheMode, JobId, JobSnapshot, OutputRecord, QueuePause, StepRequest, StepRun, StorageCleared,
+    StorageState,
 };
 use graft_graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, Transaction};
 use graft_registry::{ModelEntry, ModelQuery, NodeQuery, NodeSummary};
@@ -132,6 +133,76 @@ pub enum CoreError {
 
 pub type Result<T, E = CoreError> = std::result::Result<T, E>;
 
+/// What a person thinks of an output. It changes no file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OutputMark {
+    Keep,
+    Reject,
+}
+
+/// Which outputs `list_outputs` gives, by their mark.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkFilter {
+    Keep,
+    Reject,
+    Unmarked,
+}
+
+impl MarkFilter {
+    pub fn takes(self, mark: Option<OutputMark>) -> bool {
+        match self {
+            Self::Keep => mark == Some(OutputMark::Keep),
+            Self::Reject => mark == Some(OutputMark::Reject),
+            Self::Unmarked => mark.is_none(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct OutputQuery {
+    /// Every output when left out.
+    pub mark: Option<MarkFilter>,
+    /// At most so many, the newest (1 to [`Self::MOST`]).
+    pub limit: u32,
+}
+
+impl OutputQuery {
+    pub const MOST: u32 = 500;
+}
+
+impl Default for OutputQuery {
+    fn default() -> Self {
+        Self {
+            mark: None,
+            limit: 50,
+        }
+    }
+}
+
+/// A file Graft saved.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ListedOutput {
+    pub path: PathBuf,
+    pub bytes: u64,
+    /// When it was written (RFC 3339, UTC).
+    pub modified: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<OutputMark>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct OutputsPage {
+    /// The newest first.
+    pub outputs: Vec<ListedOutput>,
+    /// How many fit the question, also those past the limit.
+    pub total: usize,
+    pub kept: usize,
+    pub rejected: usize,
+    pub unmarked: usize,
+}
+
 /// What `clear_storage` clears.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -140,6 +211,27 @@ pub enum StoragePart {
     Temp,
     /// The disk cache.
     Cache,
+}
+
+/// What `queue` does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum QueueAction {
+    /// Only tells.
+    Status,
+    /// The runs that go end, no other starts.
+    Pause,
+    /// Ends the pause somebody made. An agent cannot end the person's.
+    Resume,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct QueueStatus {
+    /// Why no run starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<QueuePause>,
+    pub running: u32,
+    pub waiting: u32,
 }
 
 /// Async stream of engine events.
@@ -175,10 +267,16 @@ pub trait EngineApi: Send + Sync {
     async fn cancel(&self, job: JobId) -> Result<()>;
     async fn job_status(&self, job: JobId) -> Result<JobSnapshot>;
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>>;
+    /// The files Graft saved in the outputs folder and the other folders of the Outputs panel, newest first.
+    async fn list_outputs(&self, q: OutputQuery) -> Result<OutputsPage>;
+    /// Marks saved outputs as Keep or Reject, or takes the mark away (`None`). No file changes and none is deleted.
+    async fn mark_outputs(&self, paths: Vec<PathBuf>, mark: Option<OutputMark>) -> Result<()>;
     /// The temporary files and the disk cache with their limits, the free space, and whether the queue waits for it.
     async fn storage(&self) -> Result<StorageState>;
     /// Deletes the temporary files nothing uses, or empties the disk cache. Saved outputs are never touched.
     async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared>;
+    /// The queue: how many runs go and wait, and its pause. `origin`: who asks.
+    async fn queue(&self, action: QueueAction, origin: Origin) -> Result<QueueStatus>;
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>>;
     async fn list_recipes(&self) -> Result<Vec<RecipeInfo>>;
     /// The variables' names (Preferences > Variables), whether each is a secret and is set: never a value.

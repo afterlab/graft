@@ -3,7 +3,13 @@
 //! and statistics.
 
 use super::Fail;
-use crate::{jobs::*, manifest::*, runtime::Inner, turns::Slot, value::Value};
+use crate::{
+    jobs::*,
+    manifest::*,
+    runtime::Inner,
+    turns::{Ask, Lane, Slot},
+    value::Value,
+};
 use graft_compile::PlanNode;
 use graft_graph::Transaction;
 use graft_protocol::CancelReason;
@@ -11,7 +17,7 @@ use graft_std::BankSource;
 use graft_types::{ConstValue, PortName, WidgetHint};
 use graft_workers::{EnvId, WorkerHandle};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -146,7 +152,7 @@ pub(crate) struct JobCtx {
     pub background: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     /// Its place in the queue.
     pub seq: u64,
-    /// The worker slot, from the start or since `take_turn`.
+    /// Its turn, with the worker slot from the start or since `take_turn`.
     pub slot: tokio::sync::Mutex<Option<Slot>>,
 }
 
@@ -177,18 +183,28 @@ impl JobCtx {
     /// Waits for the worker slot when the job started without it: every result it needs was cached, and one has gone since.
     pub async fn take_turn(&self) {
         let mut slot = self.slot.lock().await;
-        if slot.is_none() {
-            let turn = self
-                .rt
-                .turns
-                .join(self.id().clone(), self.state.priority, self.seq);
-            *slot = tokio::select! {
-                slot = turn => slot.ok(),
-                () = self.state.cancel.wait() => {
-                    self.rt.turns.leave(self.id());
-                    None
-                }
-            };
+        if slot.as_ref().is_some_and(Slot::has_worker) {
+            return;
+        }
+        let turn = self.rt.turns.join(Ask {
+            job: self.id().clone(),
+            priority: self.state.priority,
+            seq: self.seq,
+            lane: Lane::default(),
+            worker: true,
+            begun: true,
+        });
+        let worker = tokio::select! {
+            worker = turn => worker.ok(),
+            () = self.state.cancel.wait() => {
+                self.rt.turns.leave(&BTreeSet::from([self.id()]));
+                None
+            }
+        };
+        match (slot.as_mut(), worker) {
+            (Some(slot), Some(worker)) => slot.take_worker(worker),
+            (None, worker) => *slot = worker,
+            (_, None) => {}
         }
     }
 

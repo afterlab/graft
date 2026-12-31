@@ -487,9 +487,14 @@ impl CanvasNode {
         self.issues.iter().any(|i| i.kind == IssueKind::Warned)
     }
 
-    /// The title band has a mark at its right end: a warning, the lock, or the plug of a missing plugin.
+    /// The title band has a mark at its right end: a warning, a missing model or file, the lock, or the plug of a missing plugin.
     pub fn marked(&self) -> bool {
-        self.locked || self.unavailable() || self.warned()
+        self.locked || self.unavailable() || self.warned() || self.lacks_file()
+    }
+
+    /// An input names a model or a file that is not here.
+    pub fn lacks_file(&self) -> bool {
+        self.issues.iter().any(|i| i.kind == IssueKind::Unavailable && i.port.is_some())
     }
 
     /// The node failed in the last run (the slim accent on its title band).

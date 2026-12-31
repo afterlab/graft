@@ -454,11 +454,20 @@ impl EngineApi for IpcEngine {
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>> {
         self.rpc(ApiCall::Outputs { job }).await
     }
+    async fn list_outputs(&self, q: OutputQuery) -> Result<OutputsPage> {
+        self.storage_rpc(ApiCall::ListOutputs { q }).await
+    }
+    async fn mark_outputs(&self, paths: Vec<PathBuf>, mark: Option<OutputMark>) -> Result<()> {
+        self.storage_rpc(ApiCall::MarkOutputs { paths, mark }).await
+    }
     async fn storage(&self) -> Result<StorageState> {
         self.storage_rpc(ApiCall::Storage).await
     }
     async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared> {
         self.storage_rpc(ApiCall::ClearStorage { part }).await
+    }
+    async fn queue(&self, action: QueueAction, origin: graph::Origin) -> Result<QueueStatus> {
+        self.storage_rpc(ApiCall::Queue { action, origin }).await
     }
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
         self.rpc(ApiCall::ListModels { q }).await

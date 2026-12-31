@@ -169,6 +169,7 @@ out-of-memory failure: set the FLUX loader's `memory_mode` to `model_offload`).
    fixed. Persisted in `<data>/seed-state.json`; the CLI shares the store. The same step
    resolves `"auto"` constants of ports with `arch_defaults` from the arch the node's outputs reach
    (`TextEncodeFlux.max_length`), recorded in `plan.resolved` as well.
+   (Asset nodes became loaders before step 4; names of assets in prompts become references after step 7: §11.)
 7. **Constant folding**: `pure` Rust nodes with all-constant inputs run now; links to them become
    constants. Folding sees resolved seeds, so wildcards fold per run.
 8. **Prune** to nodes reachable backwards from targets (default: every `output_node` and every node with
@@ -296,8 +297,12 @@ hit equals a miss.
 | `validate(GraphSource) -> Diagnostics` | `GraphSource`: open doc / inline graph / recipe slug |
 | `run(RunRequest) -> Vec<JobId>` | `count` (1 to `MAX_RUN_COUNT` = 9999, else refused) queues N jobs; each job compiles when it starts, so a random seed is drawn per run and an increment seed advances by one per run; fixed seeds stay |
 | `cancel`, `job_status`, `outputs` | the previews of a finished job asked for stay for five minutes (§8 Storage) |
-| `storage() -> StorageState` | measured now: `temp` and `cache` `{bytes, limit}`, `keep_free`, `free` and `paused? {reason: disk_space, message, folder, free, needed}` (§8 Storage) |
+| `list_outputs(OutputQuery) -> OutputsPage`, `mark_outputs(paths, OutputMark?)` | the saved outputs of the folders the Outputs panel lists, newest first (`mark?: keep, reject, unmarked`, `limit` 1 to 500), with `total`, `kept`, `rejected` and `unmarked`; a mark is `keep`, `reject` or none. Marks are in `output-marks.json` of the UI data folder and hold for the file as it was when marked (its time of writing), so a new file of the same name has none. No file changes. Over IPC since 1.2 |
+| `storage() -> StorageState` | measured now: `temp` and `cache` `{bytes, limit}`, `keep_free`, `free` and `paused? {reason: disk_space\|user\|agent, message, folder, free, needed}` (§8 Storage; `folder` is empty and the numbers are 0 for a pause somebody made) |
 | `clear_storage(StoragePart) -> StorageCleared` | `temp`: the temporary files nothing uses; `cache`: the whole disk cache; `{bytes, after}`. Saved outputs are never touched |
+| `queue(QueueAction, Origin) -> QueueStatus` | `status`, `pause` (the run that goes ends, no other starts; waiting runs keep their places) or `resume`; answers `{paused?, running, waiting}`. An agent (origin `mcp`) cannot end a pause the user made (`Denied`). One pause for every reason: a pause for disk space ends by itself, one somebody made lasts until somebody resumes |
+| `check_run(GraphSource) -> RunCheck` (`LocalEngine` only) | what a run would be refused with, and `varies`: whether two runs of it would differ (none: not known) |
+| `hold_runs(jobs)`, `held_runs()`, `prepare_back(jobs, doc)`, `bring_back(jobs)`, `let_go(jobs)`, `kept_open(job)`, `must_prepare(jobs)` (`LocalEngine` only) | runs of the user that were stopped but kept: `hold_runs` stops and keeps them, `bring_back` queues them again with their seeds and places in the batch, each once. They are written to `<data>/ui/open-runs` as they are queued, so a run that had not ended when the app closed or crashed is held at the next start; nothing starts by itself. Runs of agents and of `graft run` are not kept |
 | `set_storage_limits(StorageLimits)`, `storage_limits()`, `queue_pause()`, `hold_files(owner, paths)`, `job_snapshot(job)` (`LocalEngine` only) | new limits hold at once; `job_snapshot` is `job_status` for the app's own views, which keeps no file |
 | `list_models(ModelQuery)`, `list_recipes` | |
 | `list_variables() -> Vec<VariableName>` | `{name, secret, set}` of every variable (`graft_core::Variables`); never a value |
@@ -314,7 +319,7 @@ hit equals a miss.
 | `plugin_versions(source) -> PluginVersions`, `resolve_plugin(ResolvePlugin { source, version? }) -> ResolvedPlugin` | the tags and branches of a repository; what a version resolves to (`repo`, `subdir`, `url`, `resolution {requested, tag?, branch?, commit}`, `in_store`) without installing |
 | `plugin_capabilities(CapabilityRequest { source, commit }) -> PluginCapabilities`, `plugin_gc(apply, origin) -> PluginGcReport` | what the plugin at that commit can do (fetched into the store, read, never run; information inside the one install consent; a denied install removes what it fetched); the store versions nothing uses, deleted only with `apply`, with no approval from any origin (UI and CLI show the list first) |
 | `check_plugins(GraphSource) -> PluginCheck`, `sync_plugins(PluginSync { graph, approved, origin }) -> SyncReport` | the plugins a workflow records that are missing or different (with the exact install command); install them exactly as recorded, after one question |
-| `export_workflow_with(doc, target, ExportOptions { vendor_plugins })` | `export_workflow`, optionally carrying the git plugins' sources |
+| `export_workflow_with(doc, target, ExportOptions { vendor_plugins, assets })` | `export_workflow`, optionally carrying the git plugins' sources; `assets` says whether the files of the assets it names go along ([graph-format.md §2](graph-format.md)) |
 | `rename_document(doc, name) -> PathBuf` | renames a saved workflow's file in its folder as its tab's Rename does (the app's tab does it when a window holds the document: `LocalEngine::set_renamer`); the document stays as it is and nothing goes into Undo. Refused for a document without a file (its title is its name: `set_meta`), a shipped example, a taken name and a name no file can have. The caller asks first (`rename_file` approval) |
 | `list_declared_models() -> Vec<DeclaredModelInfo>` | every model the loaded plugins declare (`PluginManifest.models`): plugin, the declaration, install name, content hash, the installed copy's name if any, whether it is downloading, and its `DownloadPlan` (files done or partial, bytes left, free space on the model folder's drive, source label and page, licence, gated); `card` (since 0.1.5): the id of the card that names it |
 | `list_model_cards() -> Vec<ModelCardInfo>` (since 0.1.5) | the model library in one call: every card of the loaded plugins (`PluginManifest.cards`), and a plain one in the section `other` for each declared model that no card names and no workflow of a card asks for. Per card: plugin, id, title, maker, section, summary, tags, pick, licence and the strictest `terms` of what the recommended version needs, extras, `recommended` (index), installed, `ready` (its workflow has everything), downloading, `needs_token`. Per version: label, its models, the `parts` its template needs besides them, `bytes`, `download_bytes` (what is left of both), `card_bytes` (the graphics card it fits on), `fit` (`fits`, `slower`, `no_card`), `why`, installed, `missing` (inputs no plugin has a file for), template. Which version is recommended follows the rule of the downloads: the largest that fits. To prepare a template with another version than its own first choice, give `prepare_workflow` the version's models in `instead` |
@@ -323,6 +328,7 @@ hit equals a miss.
 | `prepare_plan(PrepareRequest { source, origin, skip, instead, then_run, turn, approvals, asked }) -> PreparePlan` | what a workflow needs before it can run (§8b); changes nothing |
 | `prepare(PrepareRequest) -> Preparation` | asks once for the whole list, then downloads in the background and fills the inputs in; returns when the work has begun, or with the one that runs for this workflow already |
 | `prepare_control(id, PrepareAction) -> Preparation`, `list_preparations() -> Vec<Preparation>` | pause, resume (also Retry) and cancel; every preparation since the start and those that were not over before it |
+| `asset_report(RunRequest) -> AssetReport` | what the names of assets become in a run, without running (§11). Provisional |
 | `asset_call(AssetCall) -> AssetReply` | one call on the user's library of assets; clients use the methods of `engine.assets()` (§11). Provisional |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
@@ -346,7 +352,7 @@ repaint per frame).
 `EngineEvent`: `doc_changed {doc, revision, origin, label, changes}` (agent edits appear live through
 this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `models_changed`,
 `recipes_changed`, `plugins_changed` (node specs, categories or environments may differ: ask again), `model_download {progress: DownloadProgress {plugin, model, title, state: checking \| downloading \| verifying \| installing \| done \| failed \| cancelled, file?, file_index, files, done_bytes, total_bytes, bytes_per_sec, message?}}` (a resume, a retry or an error in `message`; the app's Models panel and `graft models download` render it), `approval_requested`, `approval_resolved`, `memory {state: MemoryState}` (after every worker report and
-worker stop: the status bar's VRAM and RAM and the resident-model card stay live from it), `storage {state: StorageState, removed?: [path]}` (after every job, Clear, change of a limit, pause and resume; `removed`: previews no longer kept). `RunEvent`: `job_queued {job, batch?: {first, index, total}}` (`batch` when one request queued several runs: the first job's id names the batch, `index` counts from 1; the app's Queue groups by it), `job_started`,
+worker stop: the status bar's VRAM and RAM and the resident-model card stay live from it), `storage {state: StorageState, removed?: [path]}` (after every job, Clear, change of a limit, pause and resume; `removed`: previews no longer kept), `outputs_marked {paths, mark}` (`mark` null: the mark was taken away). `RunEvent`: `job_queued {job, batch?: {first, index, total}}` (`batch` when one request queued several runs: the first job's id names the batch, `index` counts from 1; the app's Queue groups by it), `job_started`,
 `node_state {Queued|Cached|Running|Done|Failed|Cancelled|Skipped}` (constant nodes the compiler folded, `Plan.folded`, are `Done` when the job starts; a node a cancel stopped is `Cancelled`; when a job ends no node is left `Queued` or `Running`: waiting nodes of a succeeded job are `Cached` (what they feed came from the cache), of a failed or cancelled one `Skipped`), `node_progress {step, total, activity}`,
 `node_preview {RGB8 ≤ 512 px}`, `node_audio {node, port, sample_rate, channels, pcm}` (a chunk of the sound a node streams while it
 runs, `ctx.stream` or `ctx.audio_chunk`: interleaved little-endian f32; the app plays it in the node's media slot or in the output node it feeds until the
@@ -559,6 +565,15 @@ and at the end `ready` or `problems`. A `PrepareProblem` is a sentence with a `h
 - **The end.** The files go into the inputs as one edit with the turn that asked (`turn`), the workflow is checked again, and
   with `then_run` it runs when it is `ready`. A closed document takes the files for its patterns when it is opened again, as after any download. For a graph or a file
   only the models are downloaded.
+- **One path for every model file** (since 0.1.5). A single model or a looked-up link is a `Preparation` too, with an empty `graph`:
+  `LocalEngine::offer_download(&DownloadRequest) -> PreparePlan` says size, room, licence and whether a token is missing,
+  `start_download(DownloadRequest) -> Preparation` begins, `prepare_control` steers, `clear_downloads` empties the list of those that are over.
+  `download_models` and the Assistant's model list use it as well. `DownloadRequest.what` is `Declared { plugin, model }` (with what it `needs`,
+  unless `only`) or `Link(ResolvedModel)`; requests with the same `line` go one after the other.
+  Files are fetched by place on the disk: whoever asks for a file that is on its way joins that transfer, and it stops only when nobody wants it
+  any more. A file moves to its name after its size and, where the source has one, its SHA-256 were checked.
+  `download_room() -> DownloadRoom` has the free space, the reserve and what running downloads still need.
+  New fields: `card`, `ended_ms`, `stopping` (the file is being let go of) and `removed_bytes` (what Cancel deleted).
 
 ## 9. Outputs
 
@@ -723,6 +738,42 @@ exported. `LocalEngine::asset_lora(name)` gives an installed one in this shape.
 **For the compiler and for binding** (`LocalEngine::asset_library()`, no waiting once it is loaded): `known_names()` for `find_names`, `bind(name)` (the
 name as the library has it and the `AssetBinding` for the workflow's table), `get(id)` with every version, `file_state(&file)` for its path, and
 `known_hash(path)`, the SHA-256 of a copy without reading it.
+
+**In a run.** `compile_with(doc, specs, options, &dyn AssetSource)` gives the plan and an `AssetReport`; `compile` is the same without a library.
+What it adds are ordinary nodes beside the encoder (`n_pos/asset_1`): loaders, the reference nodes the encoder declares ([plugin-manifest.md
+§3.2](plugin-manifest.md)), VAE Encode and Load LoRA. The plan and its keys are those of the same graph wired by hand, so a renamed asset or a changed tag
+runs nothing again, and a workflow without the `assets` table compiles as it always did (`crates/graft-compile/tests/same_plans.rs` runs every shipped workflow).
+
+- **Which files.** Wired references first, then files named one by one (`@mira.face`), then one of each whole asset in turn, up to the model's limit. One that is
+  wired or named already is not sent twice. The numbers follow the wired ones in the order of the first mention, and a video's own sound takes the number before it.
+- **Which words.** At the first mention "the woman from Picture 1", later "the woman"; with several files on a model that has subjects, one sentence before the prompt says
+  which they are and the name becomes `<Subject 1>`. Between double quotes a name is spoken text: "Mira". A text asset is its text, for every model. A model
+  that reads words only gets the description; without one the run stops.
+- **Where names count.** After wildcards, templates and other text nodes are worked out, so only the name that is drawn is sent. Brackets, colons and bars of a description are
+  escaped inside a weight or a schedule. A text written during the run is not searched.
+- **LoRAs** of an asset go on the sampler's model path once, with their words at the first mention, when the family fits. One that is loaded there already counts with its own strength.
+- **Notes.** Nothing is left out in silence. Each note is in the report and in the plan's diagnostics:
+
+| Code | When |
+|---|---|
+| `asset.missing` | it is not on this computer and the workflow does not bring it (stops) |
+| `asset.file_gone`, `asset.changed` | a linked file is not where it was, or has other content; an Asset node asks for a file the asset does not have (stops) |
+| `asset.no_references` | the model reads words only or takes none of the files: the description is used, or the run stops |
+| `asset.too_many` | some files have no room; the run stops when a wired or singly named file or a whole asset has none |
+| `asset.kind_left_out` | a voice for a picture model |
+| `asset.lora` | a LoRA is not used: another family, a missing file, a path that cannot be followed |
+| `asset.sound_unknown` | sounds cannot be numbered, because nobody can tell whether a wired video has one (stops) |
+| `asset.unbound` | a bank wrote a name the library knows and the workflow does not |
+| `asset.written_in_run` | a name was written during the run and stays text; a `NodeWarning` of the node that reads it, without the code |
+
+**`asset_report(RunRequest)`** (also over the app IPC) says all of this without queueing anything, and also when the run would be refused. `AssetReport { prompts, nodes }`: for each
+prompt the node and input, where the text was written, `text` with the wildcards drawn and `sent`, what the model gets; its `names` (which version, what stands for it: `files`,
+`description`, `text`, `name` or `nothing`, each file with `sent_as`, its LoRAs, `newer`, `now_called`, `from_workflow`, `one_of` for a wildcard's choice, notes) and its numbered
+`references`, those that are wired included; and each Asset node. A random seed draws anew for each report and for the run.
+
+**The run manifest** has `assets: [{name, id, version, files: [{label, kind, sha256, sent_as}], loras}]` for those that were used and `prompts: [{node, port, text}]` with the texts as
+sent. Its `graph`, and the one in a PNG, keep "@mira" and the table, so Restore Graph brings back a workflow that works. The last use of an asset is written down when
+a run starts, at most once a minute.
 
 **Names** (`graft_types::asset_names`, the one set of rules for everybody). 1 to 40 letters and digits of any language and `_`;
 composed (NFC), compared without case, unique in the library (deleted ones not counted); a label is unique in its asset.

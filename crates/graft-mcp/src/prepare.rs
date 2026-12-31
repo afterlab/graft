@@ -51,6 +51,7 @@ pub async fn prepare_workflow(c: &Call<'_>, a: Option<Map<String, Value>>) -> To
                 turn: c.turn.as_ref().and_then(|t| t.turn_id()).map(str::to_owned),
                 approvals: Vec::new(),
                 asked: false,
+                card: None,
             };
             let mut plan = c.engine.prepare_plan(req.clone()).await?;
             if !a.skip.is_empty() || !a.instead.is_empty() {
@@ -80,6 +81,12 @@ pub async fn prepare_workflow(c: &Call<'_>, a: Option<Map<String, Value>>) -> To
         preparation: Some(work),
     })
     .flag_error(failed))
+}
+
+/// Every download there is, whoever asked for it: a workflow's files, one model, a link of the user.
+pub async fn list_downloads(c: &Call<'_>, a: Option<Map<String, Value>>) -> ToolResult {
+    let _: args::NoArgs = parse("list_downloads", a)?;
+    Ok(Reply::json(&c.engine.list_preparations().await?))
 }
 
 /// The rows these model ids name, or `plugin/model` where two plugins use one id.

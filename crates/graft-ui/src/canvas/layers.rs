@@ -181,7 +181,7 @@ impl CanvasView {
             .children(self.history_element(cx))
             .children(self.recovered_element(cx))
             .children(self.notice_element())
-            .children(self.menu_element(cx))
+            .children(self.menu_element())
             .children(self.palette_element(cx))
             .children(self.context_element(cx))
             .children(self.hover_card_element(cx))

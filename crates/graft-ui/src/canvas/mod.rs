@@ -39,6 +39,7 @@ mod agent;
 mod align;
 pub(crate) mod assist;
 mod blocked;
+mod work;
 mod activity_edge;
 mod activity_paint;
 mod card;
@@ -88,6 +89,7 @@ mod minimap;
 pub mod model;
 mod node_commands;
 mod node_help;
+mod field_keys;
 mod number_edits;
 #[cfg(feature = "dev")]
 mod overlay;
@@ -137,6 +139,8 @@ mod snap;
 mod socket_control;
 mod sockets;
 pub mod settings;
+#[cfg(test)]
+mod editing_tests;
 #[cfg(test)]
 mod fitting_tests;
 #[cfg(test)]
