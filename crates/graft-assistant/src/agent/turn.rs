@@ -31,7 +31,7 @@ use std::{
 use tokio::time::Instant;
 
 /// The function of the core pack a step calls (`docs/contracts/assistant-step.md`).
-const STEP: &str = "graft_core.assistant.step:step";
+pub(super) const STEP: &str = "graft_core.assistant.step:step";
 /// The same without writing: the model is loaded and has read what it is given.
 const PREPARE: &str = "graft_core.assistant.step:prepare";
 /// A step or a tool that does not end by itself after Stop is left behind after this; the turn is over within a second.
