@@ -7,9 +7,6 @@
 //! - [`download_card`]: one download of the Downloads page. [`download_row`]: the same in the side panel.
 //! - [`finished_row`], [`token_note`].
 
-// What only the library's pages take is drawn by the development gallery until they do.
-#![cfg_attr(not(feature = "dev"), allow(dead_code))]
-
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -19,6 +16,7 @@ use graft_types::{LicenseInfo, LicenseTerms, fs_util::size_label};
 use std::rc::Rc;
 
 use super::downloads;
+pub(crate) use super::library::card::tile;
 use super::words::{self, Press};
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
@@ -58,8 +56,8 @@ pub(crate) fn table_row() -> Div {
         .py(theme::px_space(tk::Space::S))
 }
 
-/// The maker's initials on a label colour, `side` one of [`tk::library`]'s. No logos.
-pub(crate) fn tile(maker: &str, side: f32) -> Div {
+/// The maker's initials on a label colour, for a model without a picture ([`tile`]). No logos.
+pub(crate) fn initials(maker: &str, side: f32) -> Div {
     let ink = words::label_of(maker);
     let role = match side >= tk::library::TILE_DOWNLOAD {
         true => tk::TypeRole::Title,
@@ -81,6 +79,7 @@ pub(crate) fn tile(maker: &str, side: f32) -> Div {
 }
 
 /// A quiet word on a card or a page: "fast", "photo", the name of a version.
+#[cfg_attr(not(feature = "dev"), allow(dead_code))]
 pub(crate) fn tag(text: impl Into<SharedString>) -> Div {
     crate::widgets::chip(text, tk::ColorRole::Muted)
 }
@@ -361,7 +360,11 @@ pub(crate) fn download_card(
                 .flex_wrap()
                 .items_center()
                 .gap(theme::px_space(tk::Space::M))
-                .child(tile(maker.unwrap_or(&p.title), tk::library::TILE_DOWNLOAD))
+                .child(tile(
+                    p.card.as_deref(),
+                    maker.unwrap_or(&p.title),
+                    tk::library::TILE_DOWNLOAD,
+                ))
                 .child(
                     div()
                         .flex_1()
@@ -409,7 +412,11 @@ pub(crate) fn download_row(p: &Preparation, maker: Option<&str>) -> Stateful<Div
                 .flex()
                 .items_start()
                 .gap(theme::px_space(tk::Space::S))
-                .child(tile(maker.unwrap_or(&p.title), tk::library::TILE_LIST))
+                .child(tile(
+                    p.card.as_deref(),
+                    maker.unwrap_or(&p.title),
+                    tk::library::TILE_LIST,
+                ))
                 .child(
                     div()
                         .flex_1()
@@ -442,7 +449,11 @@ pub(crate) fn finished_row(p: &Preparation, maker: Option<&str>, open: Option<Op
     };
     let size = (p.state == PrepareState::Done).then(|| size_label(p.total_bytes));
     table_row()
-        .child(tile(maker.unwrap_or(&p.title), tk::library::TILE_LIST))
+        .child(tile(
+            p.card.as_deref(),
+            maker.unwrap_or(&p.title),
+            tk::library::TILE_LIST,
+        ))
         .child(
             div()
                 .flex_1()

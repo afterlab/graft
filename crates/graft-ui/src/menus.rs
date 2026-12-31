@@ -291,6 +291,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Workflows", ShowWorkflows),
                 item("Templates", ShowTemplates),
                 item("Models", ShowModels),
+                item("Model Library", ShowModelLibrary),
                 item("Assistant", ShowAssistant),
                 sep(),
                 item("Plugins…", ShowPlugins),

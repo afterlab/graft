@@ -659,6 +659,8 @@ pub mod library {
     pub const MARGIN_NARROW: f32 = 16.0;
     /// Rows built above and below what is in view.
     pub const OVERDRAW: f32 = 200.0;
+    /// Two lines of what a model is good for.
+    pub const SUMMARY: f32 = 34.0;
     /// The search field, at its widest and narrowest.
     pub const SEARCH: f32 = 330.0;
     pub const SEARCH_MIN: f32 = 200.0;

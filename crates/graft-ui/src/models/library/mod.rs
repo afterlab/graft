@@ -1,0 +1,1016 @@
+//! The Model library, a tab of the window: what one can make with which model, with a picture made by it, and one press
+//! that downloads it and opens a workflow with it. The engine says what there is ([`catalog`]); downloads go the one way of
+//! [`super::downloads`]; the grid, the pictures and the list of places are [`crate::gallery`]'s.
+//!
+//! The page has places ([`Place`]): Discover with a row for each thing to make, a page for each section, a model's own
+//! page ([`page`]), what is installed, and the downloads ([`lists`]). [`try_it`] is the press.
+
+use gpui_kit::base::ElementExt as _;
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use graft_core::{EngineEvent, PrepareState};
+use graft_tokens as tk;
+use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc};
+
+use super::controls::{link, small};
+use super::downloads;
+use crate::bridge::{BridgeEvent, EngineBridge};
+use crate::gallery::grid::{Grid, Row, columns};
+use crate::gallery::side::{self, side};
+use crate::gallery::stage::{Changed, Places, Stage};
+use crate::icons::{Icon, icon};
+use crate::pick_list;
+use crate::prefs::Page;
+use crate::theme::{self, StyledExt};
+use crate::widgets::{ButtonKind, button};
+
+pub(crate) mod card;
+pub(crate) mod catalog;
+mod lists;
+mod page;
+#[cfg(test)]
+mod tests;
+pub(crate) mod try_it;
+
+use catalog::{Catalog, Filter, Line, SECTIONS};
+
+/// Where one is in the library.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Place {
+    Discover,
+    /// All first choices.
+    Picks,
+    Section(&'static str),
+    Installed,
+    Downloads,
+    /// The page of a model, by `plugin/id`.
+    Card(SharedString),
+    /// What the search field asks for.
+    Search,
+    /// What goes into an input: the kind of file, and the architectures it takes (none: all).
+    Fitting {
+        kind: String,
+        archs: Vec<String>,
+    },
+}
+
+/// A place one came from, as it was.
+struct Left {
+    place: Place,
+    top: ListOffset,
+    cursor: Option<SharedString>,
+    query: String,
+}
+
+/// The page without what moves on it: a frame of a film does not build it again.
+struct Still {
+    library: WeakEntity<LibraryView>,
+    _follow: Subscription,
+}
+
+impl Render for Still {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.library
+            .update(cx, |library, cx| library.draw(window, cx))
+            .unwrap_or_else(|_| Empty.into_any_element())
+    }
+}
+
+pub struct LibraryView {
+    bridge: Entity<EngineBridge>,
+    pub(crate) focus: FocusHandle,
+    side_focus: FocusHandle,
+    catalog: Arc<Catalog>,
+    /// Read once at least; before it nothing is said to be missing.
+    read: bool,
+    failed: Option<String>,
+    /// Counts the reads: only the last one counts.
+    reading: u64,
+    place: Place,
+    history: Vec<Left>,
+    /// The place was entered since the last draw: its list starts at the top, or where it was left.
+    entered: bool,
+    restore: Option<Left>,
+    grid: Grid<Line>,
+    search: Entity<InputState>,
+    query: String,
+    filter: Filter,
+    /// Install by link, for a link in the search field.
+    link: Entity<downloads::GetModels>,
+    /// The version chosen on the page of a model.
+    version: Option<usize>,
+    version_focus: HashMap<usize, FocusHandle>,
+    scroll: ScrollHandle,
+    stage: Entity<Stage>,
+    places: Places,
+    /// The card the keyboard started a film on.
+    looked_at: Option<SharedString>,
+    still: Entity<Still>,
+    size: Rc<Cell<Size<Pixels>>>,
+    /// What the downloads were when the page was drawn last.
+    seen: Vec<(String, PrepareState, u64)>,
+    _follow: Vec<Subscription>,
+}
+
+impl LibraryView {
+    pub fn new(bridge: Entity<EngineBridge>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(SEARCH));
+        let stage = cx.new(Stage::new);
+        let me = cx.entity();
+        let still = cx.new(|cx| Still {
+            library: me.downgrade(),
+            _follow: cx.observe(&me, |_, _, cx| cx.notify()),
+        });
+        let follow = vec![
+            cx.subscribe_in(&search, window, Self::typed),
+            cx.subscribe(&stage, |_, _, _: &Changed, cx| cx.notify()),
+            cx.subscribe(&bridge, |this, _, e: &BridgeEvent, cx| {
+                if matches!(*e.0, EngineEvent::ModelsChanged) {
+                    this.read_catalog(cx);
+                }
+            }),
+            cx.observe(&bridge, |this, _, cx| this.follow_downloads(cx)),
+        ];
+        let places = stage.read(cx).places.clone();
+        let mut view = Self {
+            bridge,
+            focus: cx.focus_handle(),
+            side_focus: cx.focus_handle(),
+            catalog: Arc::default(),
+            read: false,
+            failed: None,
+            reading: 0,
+            place: Place::Discover,
+            history: Vec::new(),
+            entered: true,
+            restore: None,
+            grid: Grid::default(),
+            search,
+            query: String::new(),
+            filter: Filter {
+                fits: true,
+                free: false,
+            },
+            link: cx.new(|_| downloads::GetModels::for_link()),
+            version: None,
+            version_focus: HashMap::new(),
+            scroll: ScrollHandle::new(),
+            stage,
+            places,
+            looked_at: None,
+            still,
+            size: Rc::default(),
+            seen: Vec::new(),
+            _follow: follow,
+        };
+        view.read_catalog(cx);
+        view
+    }
+
+    /// The cards as the engine has them now, read in the background; what is on screen stays until then.
+    fn read_catalog(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            self.failed = Some("The library needs Graft's own engine.".into());
+            return;
+        };
+        self.reading += 1;
+        let reading = self.reading;
+        crate::rt::call(cx, catalog::read(engine), move |this, found, cx| {
+            if this.reading != reading {
+                return;
+            }
+            match found {
+                Ok(catalog) => {
+                    this.catalog = Arc::new(catalog);
+                    (this.read, this.failed) = (true, None);
+                }
+                Err(e) => this.failed = Some(e),
+            }
+            cx.notify();
+        });
+    }
+
+    #[cfg(feature = "dev")]
+    pub(crate) fn preset_search(
+        &mut self,
+        words: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let words = words.to_owned();
+        self.search
+            .update(cx, |s, cx| s.set_value(words.clone(), window, cx));
+        self.query = words;
+        self.go(Place::Search, window, cx);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn show_catalog(&mut self, catalog: Catalog, cx: &mut Context<Self>) {
+        self.reading += 1;
+        (self.catalog, self.read, self.failed) = (Arc::new(catalog), true, None);
+        cx.notify();
+    }
+
+    /// Draws again when a download shown here got on; the bridge has news of other things all the time.
+    fn follow_downloads(&mut self, cx: &mut Context<Self>) {
+        let all = self.bridge.read(cx).downloads().iter();
+        let now: Vec<_> = all
+            .map(|p| {
+                let percent = super::words::percent(p.done_bytes, p.total_bytes);
+                // The page of the downloads shows the bytes too.
+                let how_far = match self.place {
+                    Place::Downloads => p.done_bytes,
+                    _ => percent,
+                };
+                (p.id.clone(), p.state, how_far)
+            })
+            .collect();
+        if now != self.seen {
+            self.seen = now;
+            cx.notify();
+        }
+    }
+
+    // ----- places -----
+
+    /// Goes to a place; Back leads here again.
+    pub(crate) fn go(&mut self, place: Place, window: &mut Window, cx: &mut Context<Self>) {
+        if place == self.place {
+            return;
+        }
+        let left = Left {
+            place: std::mem::replace(&mut self.place, place),
+            top: self.grid.list.logical_scroll_top(),
+            cursor: self.grid.cursor().cloned(),
+            query: self.query.clone(),
+        };
+        self.history.push(left);
+        self.enter(None, window, cx);
+        if self.place != Place::Search && !self.query.is_empty() && !self.is_page() {
+            self.query.clear();
+            self.search.update(cx, |s, cx| s.set_value("", window, cx));
+        }
+    }
+
+    fn is_page(&self) -> bool {
+        matches!(self.place, Place::Card(_))
+    }
+
+    fn enter(&mut self, back: Option<Left>, window: &mut Window, cx: &mut Context<Self>) {
+        self.entered = true;
+        self.restore = back;
+        self.version = None;
+        self.looked_at = None;
+        self.scroll.set_offset(Point::default());
+        self.stage.update(cx, |s, cx| s.hush(cx));
+        // The card that had the keyboard is gone; a place chosen in the list keeps it there.
+        if !self.side_focus.is_focused(window) && !self.typing(window, cx) {
+            window.focus(&self.focus, cx);
+        }
+        cx.notify();
+    }
+
+    fn typing(&self, window: &Window, cx: &App) -> bool {
+        self.search.read(cx).focus_handle(cx).is_focused(window)
+    }
+
+    /// False when there is nowhere to go back to.
+    pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(left) = self.history.pop() else {
+            return false;
+        };
+        self.place = left.place.clone();
+        // A search is as it was; elsewhere the field is empty.
+        if self.query != left.query && (self.place == Place::Search || !self.typing(window, cx)) {
+            self.query = left.query.clone();
+            let query = left.query.clone();
+            self.search
+                .update(cx, |s, cx| s.set_value(query, window, cx));
+        }
+        self.enter(Some(left), window, cx);
+        true
+    }
+
+    fn typed(
+        &mut self,
+        search: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            InputEvent::Change => {
+                let query = search.read(cx).value().trim().to_owned();
+                if query == self.query {
+                    return;
+                }
+                self.query = query;
+                self.entered = true;
+                match (self.query.is_empty(), &self.place) {
+                    (false, Place::Search) => cx.notify(),
+                    (false, _) => self.go(Place::Search, window, cx),
+                    (true, Place::Search) => {
+                        if !self.back(window, cx) {
+                            self.go(Place::Discover, window, cx);
+                        }
+                    }
+                    (true, _) => {}
+                }
+            }
+            InputEvent::PressEnter { .. } if catalog::is_link(&self.query) => {
+                let query = self.query.clone();
+                self.link.update(cx, |link, cx| link.look_up(&query, cx));
+            }
+            _ => {}
+        }
+    }
+
+    fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The field tells of its change, which leaves the results.
+        self.search.update(cx, |s, cx| {
+            s.set_value("", window, cx);
+            s.focus(window, cx);
+        });
+        if self.place == Place::Search {
+            self.query.clear();
+            if !self.back(window, cx) {
+                self.go(Place::Discover, window, cx);
+            }
+        }
+    }
+
+    fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = &e.keystroke;
+        match keys.key.as_str() {
+            "f" if keys.modifiers.secondary(cx) => {
+                self.search.update(cx, |s, cx| s.focus(window, cx));
+            }
+            "escape" if self.place == Place::Search => self.clear_search(window, cx),
+            "escape" => {
+                if !self.back(window, cx) {
+                    return;
+                }
+            }
+            "left" if keys.modifiers.alt => {
+                if !self.back(window, cx) {
+                    return;
+                }
+            }
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    // ----- drawing -----
+
+    fn title(&self) -> SharedString {
+        match &self.place {
+            Place::Discover => "Discover".into(),
+            Place::Picks => "Good first choices".into(),
+            Place::Section(id) => catalog::section(id).name.into(),
+            Place::Installed => "Installed".into(),
+            Place::Downloads => "Downloads".into(),
+            Place::Search => "Search".into(),
+            Place::Fitting { .. } => "For this input".into(),
+            Place::Card(key) => match self.catalog.get(key) {
+                Some(e) => e.info.title.clone().into(),
+                None => "Model".into(),
+            },
+        }
+    }
+
+    /// What stands under the title.
+    fn about(&self, narrow: bool) -> String {
+        let count = |n: usize| match n {
+            1 => "1 model".to_owned(),
+            n => format!("{n} models"),
+        };
+        if !self.read {
+            return self.failed.clone().unwrap_or("Reading the models".into());
+        }
+        let all = &self.catalog;
+        match &self.place {
+            Place::Discover => {
+                let solid = all.of("3d").count();
+                let flat = all.cards.len() - solid;
+                match all.device_size() {
+                    Some(size) if narrow => format!("For your card, {size}"),
+                    Some(size) => format!(
+                        "{flat} models to try, and {solid} for 3D. Sizes are for your card, {size}."
+                    ),
+                    None => format!("{flat} models to try, and {solid} for 3D"),
+                }
+            }
+            Place::Picks => count(all.picks().len()),
+            Place::Section(id) => count(all.of(id).count()),
+            Place::Installed => match all.installed().len() {
+                0 => String::new(),
+                n => count(n),
+            },
+            Place::Downloads => {
+                "Downloads go on when you close this tab, and continue where they stopped after a restart."
+                    .into()
+            }
+            Place::Search => match catalog::is_link(&self.query) {
+                true => "A link".into(),
+                false => format!("{} for “{}”", count(all.search(&self.query).len()), self.query),
+            },
+            Place::Fitting { kind, archs } => {
+                let kind = crate::display::words(kind).to_lowercase();
+                let archs: Vec<String> = archs.iter().map(|a| super::arch_label(a)).collect();
+                match archs.len() {
+                    1..=3 => format!("Models with a {} {kind}", archs.join(" or ")),
+                    _ => format!("Models with a file for a {kind} input"),
+                }
+            }
+            Place::Card(_) => String::new(),
+        }
+    }
+
+    fn header(&self, narrow: bool, stacked: bool, cx: &mut Context<Self>) -> Div {
+        let words = div()
+            .flex_1()
+            .min_w(theme::scaled(tk::library::SEARCH_MIN))
+            .child(
+                div()
+                    .id("library-title")
+                    .role(Role::Heading)
+                    .aria_level(1)
+                    .aria_label(self.title())
+                    .type_role(tk::TypeRole::PageTitle)
+                    .child(self.title()),
+            )
+            .child(
+                div()
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .child(self.about(narrow)),
+            );
+        let me = cx.entity();
+        let pick = |what: fn(&mut Filter, bool)| {
+            let me = me.clone();
+            move |ix: usize, _: &mut Window, cx: &mut App| {
+                me.update(cx, |this, cx| {
+                    what(&mut this.filter, ix == 0);
+                    this.entered = true;
+                    cx.notify();
+                })
+            }
+        };
+        let choice = |a: &'static str, b: &'static str, first: bool| {
+            vec![
+                pick_list::Item::new(a).on(first),
+                pick_list::Item::new(b).on(!first),
+            ]
+        };
+        let filtered = !matches!(self.place, Place::Downloads | Place::Installed);
+        let fits = (filtered && self.catalog.device.is_some()).then(|| {
+            pick_list::dropdown(
+                "library-fits",
+                "Size",
+                choice("Fits my card", "Any size", self.filter.fits),
+                pick(|f, on| f.fits = on),
+            )
+            .tall()
+        });
+        let free = filtered.then(|| {
+            pick_list::dropdown(
+                "library-licence",
+                "Licence",
+                choice("Free, also for work", "Any licence", self.filter.free),
+                pick(|f, on| f.free = on),
+            )
+            .tall()
+        });
+        let field = div()
+            .when(!stacked, |d| d.w(theme::scaled(tk::library::SEARCH)))
+            .when(stacked, |d| d.flex_1())
+            .min_w(theme::scaled(tk::library::SEARCH_MIN))
+            .child(
+                Input::new(&self.search)
+                    .with_size(gpui_kit::component::Size::Size(theme::px_size(
+                        tk::Size::ListRow,
+                    )))
+                    .rounded(theme::px_radius(tk::Radius::Medium))
+                    .aria_label("Search the models, or paste a link")
+                    .cleanable(true)
+                    .prefix(icon(
+                        Icon::Search,
+                        tk::Size::IconSmall,
+                        tk::ColorRole::Faint,
+                    )),
+            );
+        div()
+            .flex_none()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(theme::px_space(tk::Space::S))
+            .pt(theme::px_space(tk::Space::Xl))
+            .pb(theme::px_space(tk::Space::L))
+            .child(words)
+            .child(
+                div()
+                    .flex()
+                    .when(stacked, |d| d.w_full())
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::S))
+                    .child(field)
+                    .children(fits)
+                    .children(free),
+            )
+    }
+
+    fn side(&self, narrow: bool, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let all = &self.catalog;
+        let mut items = vec![side::Item::new("discover", Icon::Star, "Discover")];
+        for s in &SECTIONS {
+            let count = all.of(s.id).count();
+            if count > 0 || (!self.read && s.id != "other") {
+                let item = side::Item::new(s.id, s.icon, s.name).sub();
+                items.push(match self.read {
+                    true => item.count(count),
+                    false => item,
+                });
+            }
+        }
+        let installed = side::Item::new("installed", Icon::Stack, "Installed").apart();
+        items.push(match all.installed().len() {
+            0 => installed,
+            n => installed.count(n),
+        });
+        let going = |p: &&graft_core::Preparation| !p.state.is_over() && p.had_work();
+        let going = (self.bridge.read(cx).downloads().iter())
+            .filter(going)
+            .count();
+        let loads = side::Item::new("downloads", Icon::Download, "Downloads");
+        items.push(match going {
+            0 => loads,
+            n => loads.count(n),
+        });
+        let foot = [
+            side::Item::new("folders", Icon::FolderOpen, "Model folders…"),
+            side::Item::new("tokens", Icon::Lock, "Access tokens…"),
+        ];
+        let on = match &self.place {
+            Place::Discover | Place::Picks => "discover",
+            Place::Section(id) => id,
+            Place::Installed => "installed",
+            Place::Downloads => "downloads",
+            Place::Card(key) => match all.get(key) {
+                Some(e) => catalog::section(&e.info.section).id,
+                None => "",
+            },
+            Place::Search | Place::Fitting { .. } => "",
+        };
+        let me = cx.entity();
+        side(
+            "Model library",
+            &items,
+            &foot,
+            on,
+            narrow,
+            &self.side_focus,
+            window,
+            move |id, window, cx| {
+                let place = match id {
+                    "discover" => Place::Discover,
+                    "installed" => Place::Installed,
+                    "downloads" => Place::Downloads,
+                    "folders" | "tokens" => {
+                        let page = Page::Models;
+                        let show = crate::actions::ShowPreferences { page };
+                        return window.dispatch_action(Box::new(show), cx);
+                    }
+                    id => Place::Section(catalog::section(id).id),
+                };
+                me.update(cx, |this, cx| this.go(place, window, cx));
+            },
+        )
+    }
+
+    /// The rows of the grid at this place; none where there is another page.
+    fn rows(&self, columns: usize) -> Option<Vec<Row<Line>>> {
+        let all = &self.catalog;
+        // Without a card nothing is slower than another.
+        let filter = Filter {
+            fits: self.filter.fits && all.device.is_some(),
+            ..self.filter
+        };
+        Some(match &self.place {
+            Place::Discover => catalog::discover(all, filter, columns),
+            Place::Picks => catalog::page(&all.picks(), filter, columns),
+            Place::Section(id) => catalog::page(&all.shelf(id), filter, columns),
+            Place::Installed if all.installed().is_empty() => return None,
+            Place::Installed => catalog::page(&all.installed(), Filter::default(), columns),
+            Place::Search => catalog::found(all, &self.query, filter, columns),
+            Place::Fitting { kind, archs } => {
+                let fitting = all.fitting(kind, archs);
+                match fitting.is_empty() {
+                    true => vec![Row::Other(Line::Nothing)],
+                    false => catalog::page(&fitting, filter, columns),
+                }
+            }
+            Place::Downloads | Place::Card(_) => return None,
+        })
+    }
+
+    /// The page: the list of places, and the place.
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.places.clear();
+        let whole = match self.size.get().width {
+            Pixels::ZERO => window.viewport_size().width,
+            width => width,
+        };
+        let narrow = whole < theme::scaled(tk::library::NARROW);
+        let list = match narrow {
+            true => tk::library::SIDE_ICONS,
+            false => tk::library::SIDE_WIDTH,
+        };
+        let margin = theme::scaled(match whole < theme::scaled(tk::library::ASIDE_FROM) {
+            true => tk::library::MARGIN_NARROW,
+            false => tk::library::MARGIN,
+        });
+        let width = (whole - theme::scaled(list) - margin * 2.0).max(theme::scaled(1.0));
+        let gap = theme::px_space(tk::Space::L);
+        let (columns, card) = columns(width, theme::scaled(tk::library::CARD_MIN), gap);
+        let stacked = width < theme::scaled(tk::library::STACKED);
+
+        let body = match self.rows(columns) {
+            Some(_) if !self.read => Empty.into_any_element(),
+            Some(rows) => {
+                self.grid.set(rows, self.entered);
+                self.entered = false;
+                if let Some(left) = self.restore.take() {
+                    self.grid.list.scroll_to(left.top);
+                    if let Some(id) = left.cursor {
+                        self.grid.touch(&id);
+                        let handle = self.grid.handle(&id, cx);
+                        // Back on the card one came from, unless the keyboard is somewhere else.
+                        if self.focus.is_focused(window) {
+                            window.focus(&handle, cx);
+                        }
+                    }
+                }
+                self.look(window, cx);
+                let view = self.stage.read(cx).view.clone();
+                let rows = list_of(self, card, margin, cx);
+                pick_list::scrolling(
+                    div()
+                        .size_full()
+                        .on_prepaint(move |b, _, _| view.set(b))
+                        .child(rows),
+                    &self.grid.list,
+                )
+                .into_any_element()
+            }
+            None => {
+                self.entered = false;
+                self.restore = None;
+                let page = match &self.place {
+                    Place::Card(key) => match self.catalog.get(key).cloned() {
+                        Some(e) => self.page(&e, width, stacked, window, cx).into_any_element(),
+                        None if self.read => small(
+                            "This model is not in the library any more.",
+                            tk::ColorRole::Muted,
+                        )
+                        .into_any_element(),
+                        None => Empty.into_any_element(),
+                    },
+                    Place::Installed if self.read => {
+                        self.nothing_yet(width, window, cx).into_any_element()
+                    }
+                    Place::Downloads => self.downloads(window, cx).into_any_element(),
+                    _ => Empty.into_any_element(),
+                };
+                let view = self.stage.read(cx).view.clone();
+                pick_list::scrolling(
+                    div()
+                        .id("library-page")
+                        .size_full()
+                        .on_prepaint(move |b, _, _| view.set(b))
+                        .overflow_y_scroll()
+                        .track_scroll(&self.scroll)
+                        .px(margin)
+                        .pb(margin)
+                        .child(page),
+                    &self.scroll,
+                )
+                .into_any_element()
+            }
+        };
+        let short = width < theme::scaled(tk::library::ASIDE_FROM);
+        let header = (!self.is_page()).then(|| self.header(short, stacked, cx).px(margin));
+        let failed = self.failed.clone().filter(|_| self.read);
+        div()
+            .size_full()
+            .flex()
+            .child(self.side(narrow, window, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .children(header)
+                    .children(
+                        failed.map(|e| div().px(margin).child(small(e, tk::ColorRole::Error))),
+                    )
+                    .child(body),
+            )
+            .into_any_element()
+    }
+
+    /// The film of the card the keyboard is on.
+    fn look(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let at = self.grid.cursor().cloned();
+        let at = at.filter(|id| {
+            window.last_input_was_keyboard() && self.grid.handle(id, cx).is_focused(window)
+        });
+        if at == self.looked_at {
+            return;
+        }
+        let before = std::mem::replace(&mut self.looked_at, at.clone());
+        let film = at.and_then(|id| {
+            let art = self.catalog.get(&id)?.art?;
+            Some((id, art.loop_clip.as_deref()?))
+        });
+        let scale = window.scale_factor();
+        self.stage.update(cx, |stage, cx| {
+            if let Some(before) = before {
+                stage.leave(&before, cx);
+            }
+            if let Some((id, path)) = film {
+                stage.enter(id, path, scale, cx);
+            }
+        });
+    }
+
+    /// A line of the list.
+    fn row(
+        &mut self,
+        ix: usize,
+        card: Pixels,
+        margin: Pixels,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let gap = theme::px_space(tk::Space::L);
+        let row = match self.grid.row(ix).cloned() {
+            Some(Row::Cards(ids)) => {
+                let all = self.catalog.clone();
+                let cards: Vec<AnyElement> = (ids.iter())
+                    .filter_map(|id| all.get(id))
+                    .map(|e| self.card(e, card, window, cx).into_any_element())
+                    .collect();
+                div().flex().gap(gap).pb(gap).children(cards)
+            }
+            Some(Row::Other(line)) => self.line(line, cx),
+            None => div(),
+        };
+        row.w_full().px(margin).into_any_element()
+    }
+
+    fn line(&mut self, line: Line, cx: &mut Context<Self>) -> Div {
+        let gap = theme::px_space(tk::Space::S);
+        let me = cx.entity();
+        match line {
+            Line::Heading(text, more) => div()
+                .w_full()
+                .flex()
+                .items_center()
+                .justify_between()
+                .pt(theme::px_space(tk::Space::M))
+                .pb(gap)
+                .child(
+                    div()
+                        .id(text)
+                        .role(Role::Heading)
+                        .aria_level(2)
+                        .aria_label(text)
+                        .type_role(tk::TypeRole::Title)
+                        .child(text),
+                )
+                .children(more.map(|(label, to)| {
+                    let place = match to {
+                        "picks" => Place::Picks,
+                        id => Place::Section(id),
+                    };
+                    link(
+                        ("library-more", id_of(to)),
+                        label.clone(),
+                        move |window, cx| {
+                            me.update(cx, |this, cx| this.go(place.clone(), window, cx))
+                        },
+                    )
+                    .aria_label(SharedString::from(format!("{label}: {text}")))
+                    .flex()
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::Xs))
+                    .child(icon(
+                        Icon::CaretRight,
+                        tk::Size::IconSmall,
+                        tk::ColorRole::AccentHover,
+                    ))
+                })),
+            Line::Hidden(count) => {
+                let (what, are) = match (self.filter.fits, self.filter.free) {
+                    (true, false) => ("slower on your card", "are"),
+                    (false, true) => ("not free for every work", "are"),
+                    _ => ("left out by the choices above", "are"),
+                };
+                let text = match count {
+                    1 => format!("1 more is {what}."),
+                    n => format!("{n} more {are} {what}."),
+                };
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(gap)
+                    .pb(theme::px_space(tk::Space::L))
+                    .child(
+                        div()
+                            .text_color(theme::color(tk::ColorRole::Muted))
+                            .child(text),
+                    )
+                    .child(link("library-all", "Show them", move |_, cx| {
+                        me.update(cx, |this, cx| {
+                            this.filter = Filter::default();
+                            cx.notify();
+                        })
+                    }))
+            }
+            Line::Nothing => self.nothing_found(cx),
+            Line::Link => {
+                let (query, look) = (self.query.clone(), self.link.clone());
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(theme::px_space(tk::Space::M))
+                    .child(
+                        div()
+                            .type_role(tk::TypeRole::Title)
+                            .child("Install from this link"),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .text_color(theme::color(tk::ColorRole::Muted))
+                            .child(self.query.clone()),
+                    )
+                    .child(
+                        button("library-link", "Look it up", ButtonKind::Primary, true).on_click(
+                            move |_, _, cx| look.update(cx, |l, cx| l.look_up(&query, cx)),
+                        ),
+                    )
+                    .child(div().w_full().child(self.link.clone()))
+            }
+            Line::Parts => self.parts(cx),
+        }
+    }
+
+    fn nothing_found(&mut self, cx: &mut Context<Self>) -> Div {
+        let gap = theme::px_space(tk::Space::S);
+        let searched = self.place == Place::Search;
+        let (title, text) = match searched {
+            true => (
+                format!("No model for “{}”", self.query),
+                "Try a shorter word, or what you want to make: song, upscale, voice.",
+            ),
+            false => (
+                "No model of the library goes in there".to_owned(),
+                "Search Hugging Face or Civitai, and paste the link into the search field above.",
+            ),
+        };
+        let query = self.query.clone();
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(gap)
+            .py(theme::px_space(tk::Space::Xxl))
+            .child(icon(
+                Icon::Search,
+                tk::Size::IconLarge,
+                tk::ColorRole::Muted,
+            ))
+            .child(div().type_role(tk::TypeRole::Title).child(title))
+            .child(
+                div()
+                    .text_center()
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .child(text),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .justify_center()
+                    .gap(gap)
+                    .pt(gap)
+                    .when(searched, |d| {
+                        d.child(
+                            button("library-clear", "Clear search", ButtonKind::Primary, true)
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| {
+                                        this.clear_search(window, cx)
+                                    }),
+                                ),
+                        )
+                    })
+                    .child(
+                        button(
+                            "library-web",
+                            "Search on Hugging Face",
+                            ButtonKind::Secondary,
+                            true,
+                        )
+                        .on_click(move |_, _, cx| {
+                            let mut words = String::new();
+                            for b in query.bytes() {
+                                match b.is_ascii_alphanumeric() {
+                                    true => words.push(b as char),
+                                    false => words.push_str(&format!("%{b:02X}")),
+                                }
+                            }
+                            cx.open_url(&format!("https://huggingface.co/models?search={words}"))
+                        }),
+                    ),
+            )
+    }
+}
+
+const SEARCH: &str = "Search, or paste a Hugging Face or Civitai link";
+
+/// A number for an id made of a name and one.
+fn id_of(place: &str) -> usize {
+    SECTIONS
+        .iter()
+        .position(|s| s.id == place)
+        .unwrap_or(SECTIONS.len())
+}
+
+fn list_of(
+    view: &LibraryView,
+    card: Pixels,
+    margin: Pixels,
+    cx: &mut Context<LibraryView>,
+) -> List {
+    let draw = cx.processor(move |this: &mut LibraryView, ix: usize, window, cx| {
+        this.row(ix, card, margin, window, cx)
+    });
+    list(view.grid.list.clone(), draw).size_full()
+}
+
+impl Focusable for LibraryView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for LibraryView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (size, me) = (self.size.clone(), cx.entity_id());
+        let whole = StyleRefinement::default().absolute().size_full();
+        div()
+            .id("model-library")
+            .role(Role::Main)
+            .aria_label("Model library")
+            .track_focus(&self.focus)
+            .key_context("ModelLibrary")
+            .size_full()
+            .relative()
+            .overflow_hidden()
+            .occlude()
+            .bg(theme::color(tk::ColorRole::Background))
+            .text_color(theme::color(tk::ColorRole::Foreground))
+            .type_role(tk::TypeRole::Ui)
+            .on_key_down(cx.listener(Self::key))
+            .on_action(
+                cx.listener(|this, _: &crate::actions::WorkflowBack, window, cx| {
+                    if !this.back(window, cx) {
+                        cx.propagate();
+                    }
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(|this, _, window, cx| {
+                    if this.back(window, cx) {
+                        cx.stop_propagation();
+                    }
+                }),
+            )
+            // How wide it is is known after the layout: another width is drawn with the next frame.
+            .on_prepaint(move |b, window, _| {
+                if size.replace(b.size) != b.size {
+                    window.on_next_frame(move |_, cx| cx.notify(me));
+                }
+            })
+            .child(self.still.clone().cached(whole))
+            .child(self.stage.clone())
+    }
+}

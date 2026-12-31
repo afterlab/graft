@@ -347,11 +347,13 @@ mod gallery {
                             .gap(theme::px_space(tk::Space::S))
                             .p(theme::px_space(tk::Space::M))
                             .child(
-                                line().child(c::tile(maker, tk::library::TILE_CARD)).child(
-                                    div()
-                                        .child(heading(title))
-                                        .child(c::small(maker, tk::ColorRole::Muted)),
-                                ),
+                                line()
+                                    .child(c::tile(None, maker, tk::library::TILE_CARD))
+                                    .child(
+                                        div()
+                                            .child(heading(title))
+                                            .child(c::small(maker, tk::ColorRole::Muted)),
+                                    ),
                             )
                             .child(line().child(c::tag("fast")).child(c::tag("photo")))
                             .child(c::about_line(Some(fit), Some(&licence(terms))))
@@ -437,8 +439,8 @@ mod gallery {
                 .child(heading("Tiles, tags and the note of a gated model"))
                 .child(
                     line()
-                        .children(sizes.map(|s| c::tile("Krea", s)))
-                        .children(makers.map(|m| c::tile(m, tk::library::TILE_CARD)))
+                        .children(sizes.map(|s| c::tile(Some("krea-2-turbo"), "Krea", s)))
+                        .children(makers.map(|m| c::tile(None, m, tk::library::TILE_CARD)))
                         .child(c::tag("nvfp4"))
                         .child(c::link("example", "Read the licence", |_, _| {})),
                 )

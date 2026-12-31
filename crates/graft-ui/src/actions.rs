@@ -85,6 +85,8 @@ actions!(
         ToggleFullView,
         ShowQueue,
         ShowModels,
+        // The Model library, a tab beside the workflows.
+        ShowModelLibrary,
         // The Assistant panel, with the cursor in its box; from there it closes the panel.
         ShowAssistant,
         ShowPlugins,
@@ -272,6 +274,13 @@ pub struct OpenTemplate {
     pub preview: bool,
 }
 
+/// The Model library at one of its places: a model, a section, the downloads, what fits an input.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct OpenModelLibrary {
+    pub place: crate::models::library::Place,
+}
+
 /// Show a workflow file in the preview tab (a single click in the Workflows panel).
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = graft, no_json)]
@@ -320,6 +329,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("f11", Some(ctx::SHELL), "Full view of the output", ToggleFullView),
     shortcut!("secondary-4", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
+    shortcut!("", Some(ctx::SHELL), "Model library", ShowModelLibrary),
     shortcut!("secondary-i", Some(ctx::SHELL), "Show assistant", ShowAssistant),
     shortcut!("secondary-6", Some(ctx::SHELL), "Show workflows", ShowWorkflows),
     shortcut!("secondary-8", Some(ctx::SHELL), "Show templates", ShowTemplates),

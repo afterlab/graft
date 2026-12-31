@@ -914,11 +914,21 @@ pub fn dropdown(
         title: title.into(),
         items,
         pick: Rc::new(pick),
+        tall: false,
+    }
+}
+
+impl Dropdown {
+    /// As high as a list row: beside the search field of a page.
+    pub fn tall(mut self) -> Self {
+        self.tall = true;
+        self
     }
 }
 
 #[derive(IntoElement)]
 pub struct Dropdown {
+    tall: bool,
     id: ElementId,
     title: SharedString,
     items: Vec<Item>,
@@ -947,6 +957,12 @@ impl RenderOnce for Dropdown {
                     .dropdown_caret(true)
                     .outline()
                     .small()
+                    .when(self.tall, |b| {
+                        b.h(theme::px_size(Size::ListRow))
+                            .px(theme::px_space(Space::M))
+                            .rounded(theme::px_radius(Radius::Medium))
+                            .type_role(TypeRole::Ui)
+                    })
                     .on_click(move |_, window, cx| {
                         if let Some(list) = open.read(cx).clone() {
                             return list.update(cx, |list, cx| list.close(window, cx));

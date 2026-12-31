@@ -460,15 +460,6 @@ impl CanvasView {
         self.changed(cx);
     }
 
-    /// The next or previous tab in the row, around its ends.
-    pub fn step_workflow(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let n = self.flows.parked.len();
-        if n > 1 {
-            let i = if forward { (self.flows.active + 1) % n } else { (self.flows.active + n - 1) % n };
-            self.activate_workflow(i, cx);
-        }
-    }
-
     /// The document in a graph file, or why it cannot be read.
     pub(super) fn read_graph(path: &Path) -> Result<GraphDoc, String> {
         read_bounded(path, MAX_GRAPH_BYTES, "a graph").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display())))

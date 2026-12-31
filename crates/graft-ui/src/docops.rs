@@ -30,7 +30,7 @@ fn extension(path: &Path) -> String {
 impl Shell {
     pub(crate) fn tell(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
         let text = text.into();
-        if self.start_open {
+        if self.canvas_covered() {
             self.tell_over_start(text.clone(), cx);
         }
         self.graph_do(cx, |c, cx| c.tell(text, cx));
@@ -59,7 +59,11 @@ impl Shell {
 
     /// The notice over the start screen, which covers the canvas.
     pub(crate) fn start_notice_toast(&self) -> Option<AnyElement> {
-        let text = self.start_notice.1.clone().filter(|_| self.start_open)?;
+        let text = self
+            .start_notice
+            .1
+            .clone()
+            .filter(|_| self.canvas_covered())?;
         Some(crate::canvas::notice_toast(
             text,
             crate::theme::px_space(graft_tokens::Space::L),

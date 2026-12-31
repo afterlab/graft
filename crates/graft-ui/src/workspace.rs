@@ -8,7 +8,7 @@ use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::*;
 use std::{cell::Cell, rc::Rc};
 
-use crate::canvas::CanvasView;
+use crate::canvas::{CanvasView, WorkflowInfo};
 use crate::frame::header_height;
 use crate::panels::PanelKind;
 use crate::shell::Shell;
@@ -69,7 +69,7 @@ impl Workspace {
         self.render_tabs(window, cx).into_any_element()
     }
 
-    /// The start screen and its notices.
+    /// The start screen, and the notices over it or over a page.
     fn draw_over(&mut self, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let over = self
             .shell
@@ -83,6 +83,15 @@ impl Workspace {
     pub fn attach(&mut self, shell: &Entity<Shell>, cx: &mut Context<Self>) {
         let follow = cx.observe(shell, |_, _, cx| cx.notify());
         self.shell = Some((shell.downgrade(), follow));
+    }
+
+    /// The tabs of the row: the workflows and the open pages.
+    fn all_tabs(&self, cx: &App) -> Vec<WorkflowInfo> {
+        let shell = self.shell.as_ref().and_then(|(s, _)| s.upgrade());
+        match shell {
+            Some(shell) => shell.read(cx).all_tabs(cx),
+            None => self.canvas.read(cx).workflows(),
+        }
     }
 
     /// Run something on the shell, which follows what changed.
@@ -119,11 +128,10 @@ impl Panel for Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let covered = self
-            .shell
-            .as_ref()
-            .and_then(|(shell, _)| shell.upgrade())
-            .is_some_and(|shell| shell.read(cx).start_covers());
+        let shell = self.shell.as_ref().and_then(|(s, _)| s.upgrade());
+        let covered = (shell.as_ref()).is_some_and(|shell| shell.read(cx).canvas_covered());
+        // Not in a part of its own: what moves on a page would draw the whole part again.
+        let page = shell.and_then(|shell| Some(shell.read(cx).pages.shown()?.view.clone()));
         self.canvas.update(cx, |canvas, _| canvas.covered = covered);
         let [tabs, over] = &self.parts;
         let row = StyleRefinement::default()
@@ -159,6 +167,7 @@ impl Render for Workspace {
                     .overflow_hidden()
                     .on_prepaint(move |b, _, _| bounds.set(b))
                     .child(self.canvas.clone())
+                    .children(page.map(|page| div().absolute().inset_0().child(page)))
                     .child(over.clone().cached(whole)),
             )
     }

@@ -3,7 +3,9 @@
 
 use gpui_kit::SharedString;
 use graft_core::library_art::{ArtKind, CardArt};
-use graft_core::{CardModel, CardVersionInfo, DeclaredModelInfo, Fit, LocalEngine, ModelCardInfo};
+use graft_core::{
+    CardModel, CardVersionInfo, DeclaredModelInfo, EngineApi as _, Fit, LocalEngine, ModelCardInfo,
+};
 use graft_types::LicenseTerms;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -134,13 +136,19 @@ impl Entry {
             models.chain([&*v.label])
         });
         let extras = info.extras.iter().map(|m| &*m.title);
-        let words: Vec<&str> = [&*info.id, &info.maker, &info.summary, place.name, place.words]
-            .into_iter()
-            .chain(info.tags.iter().map(String::as_str))
-            .chain(licence)
-            .chain(versions)
-            .chain(extras)
-            .collect();
+        let words: Vec<&str> = [
+            &*info.id,
+            &info.maker,
+            &info.summary,
+            place.name,
+            place.words,
+        ]
+        .into_iter()
+        .chain(info.tags.iter().map(String::as_str))
+        .chain(licence)
+        .chain(versions)
+        .chain(extras)
+        .collect();
         Self {
             key: format!("{}/{}", info.plugin, info.id).into(),
             art: art(&info.id),
@@ -163,7 +171,9 @@ impl Entry {
     /// takes it.
     pub fn opens(&self, version: &CardVersionInfo) -> Option<Opens> {
         let template = version.template.clone()?;
-        let shot = self.art.filter(|a| a.workflow.is_some() && !version.by_hand);
+        let shot = self
+            .art
+            .filter(|a| a.workflow.is_some() && !version.by_hand);
         Some(match shot {
             Some(art) => Opens::Shot(art),
             None => Opens::Template(template),
@@ -218,8 +228,27 @@ pub struct Catalog {
     pub workflows: HashMap<SharedString, Vec<(String, String)>>,
 }
 
+#[cfg(feature = "dev")]
+static CARD: OnceLock<(String, u64)> = OnceLock::new();
+
+/// The library as on another machine, for pictures.
+#[cfg(feature = "dev")]
+pub(crate) fn pretend_card(name: String, bytes: u64) {
+    CARD.set((name, bytes)).ok();
+}
+
 /// Off the window's thread: it reads every template.
 pub async fn read(engine: Arc<LocalEngine>) -> Result<Catalog, String> {
+    #[cfg(feature = "dev")]
+    if let Some(card) = CARD.get() {
+        // The driver is asked once, before the first list.
+        engine.list_model_cards().await.map_err(|e| e.to_string())?;
+        let room = engine.models().room();
+        engine.models().set_room(graft_registry::Room {
+            card: Some(card.clone()),
+            ..room
+        });
+    }
     let cards = engine.list_model_cards().await.map_err(|e| e.to_string())?;
     let rest = tokio::task::spawn_blocking(move || {
         let workflows = engine.card_workflows().into_iter();
@@ -265,13 +294,17 @@ impl Catalog {
     /// "16 GB".
     pub fn device_size(&self) -> Option<String> {
         let (_, bytes) = self.device.as_ref()?;
-        Some(format!("{} GB", (*bytes as f64 / (1u64 << 30) as f64).round()))
+        Some(format!(
+            "{} GB",
+            (*bytes as f64 / (1u64 << 30) as f64).round()
+        ))
     }
 
     /// The first choices, one of each section after the other, so that the first row shows what all is possible.
     pub fn picks(&self) -> Vec<&Arc<Entry>> {
         let of = |s: &Section| -> Vec<&Arc<Entry>> {
-            self.of(s.id).filter(|e| e.info.pick && s.id != "3d").collect()
+            let shelf = self.shelf(s.id).into_iter();
+            shelf.filter(|e| e.info.pick && s.id != "3d").collect()
         };
         let all: Vec<Vec<&Arc<Entry>>> = SECTIONS.iter().map(of).collect();
         let longest = all.iter().map(Vec::len).max().unwrap_or(0);
@@ -296,7 +329,10 @@ impl Catalog {
         let words: Vec<String> = (query.to_lowercase().split_whitespace())
             .map(str::to_owned)
             .collect();
-        let hits = self.cards.iter().filter_map(|e| Some((e.found(&words)?, e)));
+        let hits = self
+            .cards
+            .iter()
+            .filter_map(|e| Some((e.found(&words)?, e)));
         let mut hits: Vec<(usize, &Arc<Entry>)> = hits.collect();
         // 3D comes after everything else that fits as well.
         hits.sort_by_key(|(rank, e)| (*rank, e.info.section == "3d", !e.info.pick));
@@ -320,6 +356,32 @@ impl Catalog {
         };
         let found = self.models.iter().filter(named);
         found.filter(|d| !of_a_card(d)).collect()
+    }
+
+    /// "LoRA", "Text encoder": what a model is.
+    pub fn kind_of(&self, m: &CardModel) -> Option<String> {
+        let mut all = self.models.iter();
+        let d = all.find(|d| d.plugin == m.plugin && d.model.id == m.model)?;
+        Some(crate::display::words(d.model.kind.as_str()))
+    }
+
+    /// The models that have a file for an input of this kind; no architectures: any.
+    pub fn fitting(&self, kind: &str, archs: &[String]) -> Vec<&Arc<Entry>> {
+        let of = |d: &&DeclaredModelInfo| {
+            let arch = d.model.arch.as_ref().map(|a| a.to_string());
+            d.model.kind.as_str() == kind
+                && (archs.is_empty() || arch.is_some_and(|a| archs.contains(&a)))
+        };
+        let fits: Vec<&DeclaredModelInfo> = self.models.iter().filter(of).collect();
+        let is = |m: &CardModel| {
+            let mut all = fits.iter();
+            all.any(|d| d.plugin == m.plugin && d.model.id == m.model)
+        };
+        let has = |e: &&Arc<Entry>| {
+            let own = e.info.versions.iter().flat_map(|v| &v.models);
+            own.chain(&e.info.extras).any(is)
+        };
+        self.cards.iter().filter(has).collect()
     }
 
     /// What a file of a download is for, in a few words.
@@ -347,7 +409,10 @@ impl Catalog {
             _ if own => does,
             [] => does,
             [one] => format!("{does}; {} uses it too", one.info.title),
-            [one, two] => format!("{does}; {} and {} use it too", one.info.title, two.info.title),
+            [one, two] => format!(
+                "{does}; {} and {} use it too",
+                one.info.title, two.info.title
+            ),
             more => format!("{does}; {} other models use it too", more.len()),
         }
     }
@@ -358,7 +423,6 @@ impl Catalog {
 pub enum Line {
     /// A heading, and the link to all of it: its words and the section (`picks` for the first choices).
     Heading(&'static str, Option<(String, &'static str)>),
-    Text(String),
     /// Cards the filter leaves out: how many, and what the button turns off.
     Hidden(usize),
     /// Nothing was found.
@@ -391,7 +455,8 @@ pub fn discover(all: &Catalog, filter: Filter, columns: usize) -> Vec<Row<Line>>
         if row.is_empty() {
             continue;
         }
-        let more = (shelf.len() > row.len()).then(|| (format!("All {}", shelf.len()), section(id).id));
+        let more =
+            (shelf.len() > row.len()).then(|| (format!("All {}", shelf.len()), section(id).id));
         out.push(Row::Other(Line::Heading(section(id).heading, more)));
         out.push(Row::Cards(keys(&row)));
     }
