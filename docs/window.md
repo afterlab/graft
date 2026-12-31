@@ -266,7 +266,8 @@ files. Your files stay on this PC; Graft sends them nowhere.
   pictures. It looks only when you press it, and nothing is kept until you save.
 - **LoRAs of it** names the LoRAs that were trained on it. They stay in the Model library and are never exported.
 - **Finding:** by type and tag in the list at the left, by the search, and sorted by last used, newest or name.
-- **Using:** **Use** puts an Asset node in the open workflow; dragging a card there does the same.
+- **Using:** **Use** puts an Asset node in the open workflow; so does dragging a card: hold it over the tab
+  of a workflow until that opens, and drop it where it should be.
 - **Its page** (press a card) shows the files, how it is written in a prompt, the workflows that use it, and its versions. Each
   saved change of files or words is a new version. A workflow keeps the version it was made with until you say **Update it**; an earlier version can be
   looked at and used again.

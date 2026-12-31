@@ -114,6 +114,10 @@ impl Shared {
             match event {
                 StepEvent::Done { result, .. } => {
                     let text = tidy(result["message"]["text"].as_str().unwrap_or_default());
+                    let text = match words {
+                        Words::Asset { what } => bare(text, what),
+                        Words::Picture => text,
+                    };
                     return match text.is_empty() {
                         true => Err(NoWords::Failed(format!("{} wrote nothing", model.title))),
                         false => Ok(text),
@@ -177,6 +181,20 @@ fn tidy(text: &str) -> String {
     bare.chars().take(MOST_CHARS).collect()
 }
 
+/// "The character is a woman with short hair" stands in a prompt as "a woman with short hair".
+fn bare(text: String, what: &str) -> String {
+    let start = format!("the {what} is ");
+    match text.get(..start.len()) {
+        Some(s) if s.eq_ignore_ascii_case(&start) => {
+            let rest = &text[start.len()..];
+            let mut letters = rest.chars();
+            let first = letters.next().map(|c| c.to_uppercase().to_string());
+            first.unwrap_or_default() + letters.as_str()
+        }
+        _ => text,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,6 +203,18 @@ mod tests {
         fake::{Fails, Fake, Step},
         outside::{Agent, Agents},
     };
+
+    #[test]
+    fn a_description_begins_with_what_it_describes() {
+        let of = |text: &str| bare(text.into(), "character");
+        assert_eq!(
+            of("The character is a woman in green."),
+            "A woman in green."
+        );
+        assert_eq!(of("The character isolated"), "The character isolated");
+        assert_eq!(of("美咲、緑のコートの女性"), "美咲、緑のコートの女性");
+        assert_eq!(of(""), "");
+    }
 
     async fn assistant(name: &str, step: Step, sees: bool, choice: Choice) -> (Assistant, Fake) {
         let app = with_packs(&format!("describe-{name}"), Vec::new(), |_| ()).await;

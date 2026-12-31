@@ -397,6 +397,43 @@ fn four_files_are_one_asset(cx: &mut TestAppContext) {
     lib.until("it is gone", |v| v.names() == ["tom"]);
 }
 
+/// A card held over the tab of a workflow brings it on screen; dropped there it is a node.
+#[gpui_kit::test]
+fn a_card_is_dragged_into_a_workflow(cx: &mut TestAppContext) {
+    let dir = Dir::new("asset-drag");
+    let mut lib = Lib::start(&dir, &["tom"], cx);
+    let tom = lib.named("tom").id;
+    let canvas = lib.shell.read_with(lib.cx, |s, _| s.panels.graph().clone());
+    let id = &*format!("asset-{}", tom.as_str()).leak();
+    let card = lib.cx.debug_bounds(id).expect("the card").center();
+    let workspace = lib
+        .shell
+        .read_with(lib.cx, |s, _| s.panels.workspace().clone());
+    let uid = canvas.read_with(lib.cx, |c, _| c.workflows()[0].uid);
+    let tab = workspace.read_with(lib.cx, |w, _| w.tab_place(uid).expect("drawn"));
+    let tab = tab.center();
+    let (left, none) = (gpui_kit::MouseButton::Left, gpui_kit::Modifiers::none());
+    lib.cx.simulate_mouse_down(card, left, none);
+    for at in [card + gpui_kit::point(px(9.0), px(9.0)), tab] {
+        lib.cx.simulate_mouse_move(at, left, none);
+        lib.cx.run_until_parked();
+    }
+    let hidden = |lib: &mut Lib| {
+        lib.shell
+            .read_with(lib.cx, |s, _| s.pages.shown().is_some())
+    };
+    assert!(hidden(&mut lib), "not yet");
+    lib.cx.executor().advance_clock(Duration::from_millis(500));
+    lib.cx.run_until_parked();
+    assert!(!hidden(&mut lib), "its workflow came on screen");
+    let middle = gpui_kit::point(px(700.0), px(500.0));
+    lib.cx.simulate_mouse_move(middle, left, none);
+    lib.cx.simulate_mouse_up(middle, left, none);
+    lib.cx.run_until_parked();
+    let users = canvas.read_with(lib.cx, |c, _| c.asset_users(&tom));
+    assert_eq!(users.len(), 1);
+}
+
 /// A chosen asset comes to who asked, by keyboard alone.
 #[gpui_kit::test]
 fn the_picker_gives_the_first_that_was_found(cx: &mut TestAppContext) {
