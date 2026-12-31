@@ -211,7 +211,10 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
                 None => (
                     format!("{agent} wants to read your asset list"),
                     "your asset list".to_owned(),
-                    vec![("What", text::LISTED.to_owned())],
+                    vec![
+                        ("What", text::LISTED.to_owned()),
+                        ("Not sent", "Pictures, sounds, texts and files".to_owned()),
+                    ],
                 ),
                 Some(name) => (
                     format!("{agent} wants to look at @{name}"),

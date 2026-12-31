@@ -38,8 +38,8 @@ pub(super) fn first_screen(panel: &AssistantPanel, why: &str, cx: &mut Cx) -> An
 }
 
 /// The turn waits for the user's answer (`State::Question`; `Talk::answer`): a card in place of the next line.
-pub(super) fn question(panel: &mut AssistantPanel, cx: &mut Cx) -> AnyElement {
-    cards::question(panel, cx)
+pub(super) fn question(panel: &mut AssistantPanel, window: &mut Window, cx: &mut Cx) -> AnyElement {
+    cards::question(panel, window, cx)
 }
 
 /// A run the assistant started, or the preparation of a workflow it began.
@@ -47,8 +47,12 @@ pub(super) fn run_card(
     panel: &mut AssistantPanel,
     row: &Row,
     run: &ToolUse,
+    window: &mut Window,
     cx: &mut Cx,
 ) -> AnyElement {
+    if !run.assets.is_empty() {
+        return cards::asset(panel, row, run, window, cx);
+    }
     match &run.preparation {
         Some(id) => cards::progress(panel, id, cx),
         None => cards::run(panel, row, run, cx),

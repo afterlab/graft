@@ -34,7 +34,7 @@ mod words;
 use gpui_kit::*;
 use graft_core::LocalEngine;
 use graft_tokens as tk;
-use graft_types::AssetSummary;
+use graft_types::{AssetSummary, FileKind};
 use std::sync::Arc;
 
 use crate::canvas::CanvasView;
@@ -63,6 +63,59 @@ pub(crate) fn canvas(cx: &App) -> Option<Entity<CanvasView>> {
 
 pub(crate) fn engine(cx: &App) -> Option<Arc<LocalEngine>> {
     crate::models::downloads::engine(cx)
+}
+
+/// The file that stands for an asset in a small place: its first picture or film, else its first file.
+pub(crate) fn face_file(asset: &graft_types::Asset) -> Option<&graft_types::AssetFile> {
+    let files = &asset.now()?.files;
+    let seen = |f: &&graft_types::AssetFile| matches!(f.kind, FileKind::Picture | FileKind::Video);
+    files.iter().find(seen).or_else(|| files.first())
+}
+
+/// The small picture of a file of an asset, `side` high and wide; a sign for what has none.
+pub(crate) fn small_picture(
+    asset: &graft_types::Asset,
+    file: Option<&graft_types::AssetFile>,
+    side: Pixels,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let seen = file.and_then(|f| thumbs::seen(&asset.id, f, window, cx));
+    let drawn = match seen.as_ref().map(|s| &s.small) {
+        Some(small @ (thumbs::Small::Picture(_) | thumbs::Small::Wave(_))) => {
+            let corners = Corners::all(theme::px_radius(tk::Radius::Small));
+            let kind = file.map_or(FileKind::Other, |f| f.kind);
+            thumbs::face(
+                Some(small),
+                kind,
+                size(side, side),
+                corners,
+                false,
+                window,
+                cx,
+            )
+            .into_any_element()
+        }
+        _ => icon(
+            words::icon(asset.kind),
+            tk::Size::Icon,
+            tk::ColorRole::Muted,
+        )
+        .into_any_element(),
+    };
+    div()
+        .size(side)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(drawn)
+}
+
+/// "Character · 3 pictures, voice".
+pub(crate) fn summed_up(asset: &graft_types::Asset) -> String {
+    let files = asset.now().map(|v| v.files.as_slice()).unwrap_or_default();
+    format!("{} · {}", words::kind(asset.kind), words::holds(files))
 }
 
 /// Puts an Asset node for the asset into the workflow on screen, or the one opened last, and goes there.

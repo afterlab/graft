@@ -18,7 +18,11 @@ use crate::theme;
 type Cx<'a> = Context<'a, AssistantPanel>;
 
 /// The turn waits for the user's answer (`State::Question`; `Talk::answer`).
-pub(in crate::assistant) fn question(panel: &mut AssistantPanel, cx: &mut Cx) -> AnyElement {
+pub(in crate::assistant) fn question(
+    panel: &mut AssistantPanel,
+    window: &mut Window,
+    cx: &mut Cx,
+) -> AnyElement {
     let Some(req) = panel.asking_request() else {
         // The answer came while the row was still there.
         return transcript::line(Icon::Info, "Waiting for your answer", false).into_any_element();
@@ -30,7 +34,7 @@ pub(in crate::assistant) fn question(panel: &mut AssistantPanel, cx: &mut Cx) ->
     };
     let card = match PreparePlan::asked(&req) {
         Some(list) => plan::plan(panel, &req, &list, cx),
-        None => generic(panel, &req, &ask::asked(&req, Some(&names.doc)), cx),
+        None => generic(panel, &req, &ask::asked(&req, Some(&names.doc)), window, cx),
     };
     let me = cx.entity();
     let id = req.id.clone();
@@ -57,7 +61,14 @@ fn hash(of: &str) -> u64 {
     h.finish()
 }
 
-fn generic(panel: &AssistantPanel, req: &ApprovalRequest, asked: &Asked, cx: &mut Cx) -> Div {
+fn generic(
+    panel: &AssistantPanel,
+    req: &ApprovalRequest,
+    asked: &Asked,
+    window: &mut Window,
+    cx: &mut Cx,
+) -> Div {
+    let shown = super::asset::pictures(req, window, cx);
     let (yes_me, no_me) = (cx.entity(), cx.entity());
     let (id_yes, id_no) = (req.id.clone(), req.id.clone());
     let remember = panel.cards.remember.contains(&req.id);
@@ -65,6 +76,7 @@ fn generic(panel: &AssistantPanel, req: &ApprovalRequest, asked: &Asked, cx: &mu
     let page = asked.page.clone();
     frame()
         .child(head(asked.glyph, tk::ColorRole::Muted, asked.title.clone()))
+        .children(shown)
         .children(
             asked
                 .facts

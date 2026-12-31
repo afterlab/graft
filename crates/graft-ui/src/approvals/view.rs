@@ -77,8 +77,10 @@ impl ApprovalCenter {
                 .on_click(move |_, _, cx| cx.open_url(&url)),
             )
         });
+        let shown = crate::assistant::asset_pictures(&request, window, cx);
         let dialog = Dialog::new("approval-modal", text.title.clone(), &held)
             .width(Width::Medium)
+            .children(shown)
             .children(
                 text.lines
                     .into_iter()

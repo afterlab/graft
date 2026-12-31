@@ -9,7 +9,7 @@ use crate::{
 use graft_core::{
     ApprovalDecision, ApprovalRequest, DocId, LocalEngine,
     graph::{CoalesceKey, TurnEdits},
-    types::AssetUndo,
+    types::{Asset, AssetId, AssetUndo},
 };
 use graft_mcp::assets::{Access, Reader};
 use std::sync::{Arc, Mutex};
@@ -373,6 +373,33 @@ impl Talk {
         (!stay.is_empty()).then(|| stay.join(" "))
     }
 
+    /// Whether what this turn did to the asset can still be taken back on its own.
+    pub fn asset_undo(&self, turn: &str, id: &AssetId) -> bool {
+        let all = lock(&self.shared.assets);
+        (all.get(turn)).is_some_and(|a| !a.undone && a.changes.iter().any(|u| u.id == *id))
+    }
+
+    /// Takes back what the turn did to one asset and leaves the rest of it: the card's Undo. The sentence when it
+    /// stays, because it was changed since.
+    pub fn undo_asset(&self, turn: &str, id: &AssetId) -> Option<String> {
+        let engine = &self.shared.engine;
+        let mut all = lock(&self.shared.assets);
+        let mine = all.get_mut(turn).filter(|a| !a.undone)?;
+        let chain = mine.chains().into_iter().find(|c| c[0].id == *id)?;
+        match engine.undo_assets(chain.clone()) {
+            Ok(_) => {
+                mine.changes.retain(|u| u.id != *id);
+                None
+            }
+            Err(e) => Some(match engine.asset_library().get(id) {
+                Some(a) if !is_newest(engine, &chain) => {
+                    format!("@{} was changed since, so it stays as it is.", a.name)
+                }
+                _ => format!("The asset stays as it is: {e}"),
+            }),
+        }
+    }
+
     /// The turn changed assets.
     pub(super) fn note_assets(&self, turn: &str, undo: &[AssetUndo]) {
         lock(&self.shared.assets)
@@ -398,6 +425,16 @@ impl Talk {
         }));
         t.access.push((agent, access.clone()));
         access
+    }
+
+    /// The vendor a message to it goes to, and the assets it names with @. `None` while the model on this PC answers, or
+    /// without a name.
+    pub fn sent_with(&self, text: &str) -> Option<(&'static str, Vec<Asset>)> {
+        let Choice::Outside(agent) = *lock(&self.shared.choice) else {
+            return None;
+        };
+        let assets = turn::named_assets(&self.shared.engine, text);
+        (!assets.is_empty()).then(|| (agent.company(), assets))
     }
 
     /// What goes to another vendor with this text because it names assets, for the box before it is sent: "The names,

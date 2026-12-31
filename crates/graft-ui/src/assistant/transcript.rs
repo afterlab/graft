@@ -237,7 +237,7 @@ impl AssistantPanel {
         let turn = row.key.turn.clone();
         let marked = self.marked(window).is_some_and(|t| *t == turn)
             && !matches!(row.key.kind, Kind::Earlier | Kind::Switched);
-        let body = self.row_body(&row, marked, cx);
+        let body = self.row_body(&row, marked, window, cx);
         div()
             .id(ElementId::Name(
                 format!("{turn}-{:?}-{}", row.key.kind, row.key.part).into(),
@@ -267,7 +267,13 @@ impl AssistantPanel {
             .into_any_element()
     }
 
-    fn row_body(&mut self, row: &Row, marked: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn row_body(
+        &mut self,
+        row: &Row,
+        marked: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let Some(now) = self.shown.clone() else {
             return div().into_any_element();
         };
@@ -295,13 +301,13 @@ impl AssistantPanel {
             }
             (Kind::Thinking, Some(Part::Thinking { text })) => self.thinking(row, text, cx),
             (Kind::Tool, Some(Part::Tool(tool))) => self.tool_line(row, tool, cx),
-            (Kind::Run, Some(Part::Tool(tool))) => slots::run_card(self, row, tool, cx),
+            (Kind::Run, Some(Part::Tool(tool))) => slots::run_card(self, row, tool, window, cx),
             (Kind::Steps, _) => {
                 let text = lines::worked(&turn.parts[row.key.part..row.until]);
                 self.fold_line(row, Icon::Bolt, text, cx).into_any_element()
             }
             (Kind::Status, _) => self.status(&now.state),
-            (Kind::Question, _) => slots::question(self, cx),
+            (Kind::Question, _) => slots::question(self, window, cx),
             (Kind::Answered, _) => {
                 let said = self
                     .cards
