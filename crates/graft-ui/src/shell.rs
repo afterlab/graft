@@ -48,6 +48,15 @@ mod stop_tests;
 mod tab_tests;
 mod tabs;
 
+/// The questions the shell draws itself.
+#[derive(Default)]
+pub(crate) struct Dialogs {
+    pub unsaved: crate::dialog::While,
+    pub publish: crate::dialog::While,
+    pub about: crate::dialog::While,
+    pub prompt: crate::dialog::While,
+}
+
 pub struct Shell {
     pub(crate) bridge: Entity<EngineBridge>,
     area: Entity<DockArea>,
@@ -120,7 +129,10 @@ pub struct Shell {
     /// The question before a workflow from someone else sends over the network (which sites; Run or Cancel).
     pub(crate) publish_ask: Option<publish::PublishAsk>,
     /// The question was just opened: the next draw gives it the keyboard.
-    publish_focus: bool,
+    /// What the status bar said of the engine at its last news, and which news of the runs that was.
+    status_seen: (u64, status::StatusSeen),
+    /// Where the keyboard was before each question of the shell's own.
+    pub(crate) dialogs: Dialogs,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -228,7 +240,7 @@ impl Shell {
                 this.follow_until(cx);
                 this.follow_queue(cx);
                 this.restart_if_idle(window, cx);
-                cx.notify();
+                this.redraw_if_said(cx);
             }),
         ];
         let mut subscriptions = subscriptions;
@@ -315,7 +327,8 @@ impl Shell {
             fields_editor: None,
             _fields_subscription: None,
             publish_ask: None,
-            publish_focus: false,
+            status_seen: Default::default(),
+            dialogs: Dialogs::default(),
             _subscriptions: subscriptions,
         };
         // The floating Run widget lives in the canvas, which places it in its dock.
@@ -746,8 +759,12 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::frames::begin();
         self.leave_question_to_chat(cx);
-        if std::mem::take(&mut self.publish_focus) {
-            window.focus(&self.focus, cx);
+        let held = self
+            .dialogs
+            .prompt
+            .open(self.plugin_prompt.is_some(), window, cx);
+        if let Some(prompt) = &self.plugin_prompt {
+            prompt.update(cx, |p, _| p.held = held);
         }
         let bp = tk::breakpoints::classify(theme::logical_width(window));
         if bp != self.breakpoint {
@@ -766,8 +783,7 @@ impl Render for Shell {
             .w_full()
             .relative()
             .child(self.area.clone())
-            .children(self.drop_places(cx))
-            .children(crate::help::overlay(window, cx));
+            .children(self.drop_places(cx));
 
         div()
             .id("shell")
@@ -836,22 +852,6 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)),
             )
-            // The About box, a help page and the tour close on Escape wherever the keyboard is (the canvas and the
-            // text fields bind Escape themselves).
-            .when(self.about_open || crate::help::is_open(cx), |root| {
-                root.capture_action(
-                    cx.listener(|this, _: &actions::ClearSelection, window, cx| {
-                        this.close_box(window, cx);
-                    }),
-                )
-                .capture_key_down(cx.listener(
-                    |this, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.key == "escape" {
-                            this.close_box(window, cx);
-                        }
-                    },
-                ))
-            })
             .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| {
                 // The workflow switcher and the unsaved-changes question first, then the memory card, the loader picker, the Plugins
                 // window, the interface dialog, else the About box.
@@ -919,10 +919,8 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &actions::ShowStart, w, cx| this.show_start_first(w, cx)),
             )
-            .on_action(cx.listener(|this, _: &actions::ShowAbout, window, cx| {
+            .on_action(cx.listener(|this, _: &actions::ShowAbout, _, cx| {
                 this.about_open = true;
-                // The box takes the keyboard (the menu bar or a canvas would keep Escape for themselves).
-                window.focus(&this.focus, cx);
                 cx.notify();
             }))
             .on_action(cx.listener(|this, a: &actions::ShowPreferences, w, cx| {
@@ -1066,22 +1064,25 @@ impl Render for Shell {
             .children(self.interface.clone())
             .children(self.plugins_window.clone())
             .children(self.plugin_prompt.clone())
-            .children(self.about_open.then(|| {
-                let weak = cx.entity().downgrade();
-                crate::about::about_dialog(move |_, cx| {
-                    weak.update(cx, |this, cx| {
-                        this.about_open = false;
-                        cx.notify();
-                    })
-                    .ok();
-                })
-            }))
+            .children(
+                self.dialogs
+                    .about
+                    .open(self.about_open, window, cx)
+                    .map(|held| {
+                        let close = cx.listener(|this, _: &(), _, cx| {
+                            this.about_open = false;
+                            cx.notify();
+                        });
+                        crate::about::about_dialog(&held, close)
+                    }),
+            )
+            .children(crate::help::overlay(window, cx))
             .child(self.setup.clone())
             .child(self.approvals.clone())
             .children(self.switcher_list(cx))
-            .children(self.unsaved_dialog(cx))
+            .children(self.unsaved_dialog(window, cx))
             .children(self.fields_editor.clone())
-            .children(self.publish_dialog(cx))
+            .children(self.publish_dialog(window, cx))
             .children(crate::dialog::layer(window, cx))
             .children(crate::snack::overlay(
                 self.panels.graph().read(cx).notice_lift(),

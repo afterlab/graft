@@ -218,9 +218,7 @@ impl Needs {
         });
         let button = crate::widgets::button("needs-all", label, ButtonKind::Primary, true)
             .w_full()
-            .on_click(move |_, window, cx| {
-                super::ask::prepare(req.clone(), title.clone(), window, cx)
-            });
+            .on_click(move |_, window, cx| super::prepare(req.clone(), title.clone(), window, cx));
         Some(
             div()
                 .w_full()

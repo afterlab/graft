@@ -392,7 +392,6 @@ fn plain_row(hub: &Entity<Hub>, state: &Hub, item: &Item, ix: usize, selected: b
                 .min_w_0()
                 .child(
                     div()
-                        .truncate()
                         .text_color(theme::color(ink))
                         .child(item.title.clone()),
                 )
@@ -575,7 +574,7 @@ fn row(
                 .flex()
                 .items_center()
                 .gap(theme::px_space(tk::Space::Xs))
-                .child(div().min_w_0().truncate().child(title.clone()))
+                .child(div().min_w_0().child(title.clone()))
                 .children(
                     item.recommended
                         .then(|| chip("Recommended", tk::ColorRole::Accent)),

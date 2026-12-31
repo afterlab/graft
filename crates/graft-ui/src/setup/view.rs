@@ -8,14 +8,11 @@ use graft_core::{PlanStep, StepKey, StepState};
 use graft_tokens as tk;
 
 use super::{SetupScreen, Stage};
+use crate::dialog::{Dialog, Width};
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
-use crate::widgets::{chip, modal, progress_bar, text_button};
+use crate::widgets::{chip, progress_bar, text_button};
 
-/// The dialog's width (560 px) as the multiple of the panel minimum `modal` takes; narrower windows shrink it.
-fn width_scale() -> f32 {
-    tk::dock::DIALOG_WIDTH / tk::size(tk::Size::PanelMinWidth)
-}
 /// Lines of the error detail Details shows.
 const DETAIL_LINES: usize = 12;
 
@@ -334,31 +331,16 @@ impl SetupScreen {
         };
         div()
             .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::Xxs))
+            .items_center()
+            .gap(theme::px_space(tk::Space::S))
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::px_space(tk::Space::S))
-                    .child(div().flex_none().child(icon(
-                        Icon::Brand,
-                        tk::Size::IconLarge,
-                        tk::ColorRole::Foreground,
-                    )))
-                    .child(
-                        clipped("Python setup")
-                            .flex_1()
-                            .type_role(tk::TypeRole::Title),
-                    )
-                    .child(chip(label, ink)),
-            )
-            .child(
-                div()
-                    .type_role(tk::TypeRole::UiSmall)
+                    .flex_1()
+                    .min_w_0()
                     .text_color(theme::color(tk::ColorRole::Muted))
                     .child(line),
             )
+            .child(chip(label, ink).flex_none())
     }
 
     /// Notes, paths, uv's last line and the error detail: wrapped or clipped, scrolled when long.
@@ -440,6 +422,14 @@ impl SetupScreen {
     fn details_toggle(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         div()
             .id("setup-details-toggle")
+            .role(Role::Button)
+            .aria_label("Details")
+            .aria_expanded(self.details)
+            .tab_index(0)
+            .rounded(theme::px_radius(tk::Radius::Small))
+            .border_1()
+            .border_color(transparent_black())
+            .focus_visible(|d| d.border_color(theme::color(tk::ColorRole::AccentHover)))
             .flex()
             .flex_none()
             .items_center()
@@ -463,61 +453,29 @@ impl SetupScreen {
             }))
     }
 
-    fn footer(&mut self, cx: &mut Context<Self>) -> Div {
+    fn dialog(&mut self, held: &crate::dialog::Held, cx: &mut Context<Self>) -> Dialog {
         let total = self.plan.as_ref().map_or(0, |p| p.download_bytes);
         let set_up = if total > 0 {
             format!("Set up ({})", size(total))
         } else {
             "Set up".to_string()
         };
-        let (secondary, primary): (Option<&str>, (String, bool)) = match &self.stage {
-            Stage::Planning => (Some("Later"), ("Set up".into(), false)),
+        // What closes it, and what goes on (none: closing is all there is to do).
+        let (close, main): (&str, Option<(String, bool)>) = match &self.stage {
+            Stage::Planning => ("Later", Some(("Set up".into(), false))),
             Stage::Ready => (
-                Some("Later"),
-                (set_up, self.plan.as_ref().is_none_or(|p| p.disk_ok())),
+                "Later",
+                Some((set_up, self.plan.as_ref().is_none_or(|p| p.disk_ok()))),
             ),
-            Stage::Running => (None, ("Hide".into(), true)),
-            Stage::Failed(_) => (Some("Later"), ("Retry".into(), true)),
-            Stage::Done => (None, ("Done".into(), true)),
+            Stage::Running => ("Hide", None),
+            Stage::Failed(_) => ("Later", Some(("Retry".into(), true))),
+            Stage::Done => ("Done", None),
         };
         let status = match (&self.stage, self.started, self.finished) {
             (Stage::Running, Some(t), _) => format!("{} s", t.elapsed().as_secs()),
             (Stage::Done, _, Some(d)) => format!("Done in {} s", d.as_secs()),
             _ => String::new(),
         };
-        let (label, enabled) = primary;
-        div()
-            .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::S))
-            .child(self.details_toggle(cx))
-            .child(
-                clipped(status)
-                    .flex_1()
-                    .type_role(tk::TypeRole::Value)
-                    .text_color(theme::color(tk::ColorRole::Faint)),
-            )
-            .when_some(secondary, |row, label| {
-                row.child(
-                    text_button("setup-later", label, false, true)
-                        .flex_none()
-                        .border_1()
-                        .border_color(theme::color(tk::ColorRole::Border))
-                        .on_click(cx.listener(|this, _, _, cx| this.close(cx))),
-                )
-            })
-            .child(
-                text_button("setup-primary", label, true, enabled)
-                    .flex_none()
-                    .border_1()
-                    .border_color(theme::color(tk::ColorRole::Accent))
-                    .when(enabled, |b| {
-                        b.on_click(cx.listener(|this, _, _, cx| this.primary(cx)))
-                    }),
-            )
-    }
-
-    fn body(&mut self, cx: &mut Context<Self>) -> Div {
         let mut steps = div().flex().flex_col();
         match &self.plan {
             Some(plan) => {
@@ -529,59 +487,52 @@ impl SetupScreen {
                     steps = steps.child(self.step_row(step));
                 }
             }
-            None => steps = steps.child(small("Checking what is needed...", tk::ColorRole::Muted)),
+            None => steps = steps.child(small("Checking what is needed…", tk::ColorRole::Muted)),
         }
-        // In a short window only Details gives up height (it scrolls); everything else keeps its own.
-        div()
-            .w_full()
-            .min_w_0()
-            .min_h_0()
+        let aside = div()
             .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::M))
-            .child(self.header().flex_none())
-            .child(steps.flex_none())
-            .children(self.warning_lines().into_iter().map(|d| d.flex_none()))
-            .children(self.disk_line().map(|d| d.flex_none()))
-            .children(self.ffmpeg_offer(cx).map(|d| d.flex_none()))
-            .children(self.failure_line().map(|d| d.flex_none()))
+            .items_center()
+            .gap(theme::px_space(tk::Space::S))
+            .child(self.details_toggle(cx))
+            .child(
+                clipped(status)
+                    .flex_1()
+                    .type_role(tk::TypeRole::Value)
+                    .text_color(theme::color(tk::ColorRole::Faint)),
+            );
+        let dialog = Dialog::new("setup-screen", "Python setup", held)
+            .width(Width::Medium)
+            // Enter sets up as soon as the check is done.
+            .first(held.frame())
+            .child(self.header())
+            .child(steps)
+            .children(self.warning_lines())
+            .children(self.disk_line())
+            .children(self.ffmpeg_offer(cx))
+            .children(self.failure_line())
             .children(self.details_panel())
-            .child(self.footer(cx).flex_none())
+            .aside(aside)
+            .cancel(close, cx.listener(|this, _: &(), _, cx| this.close(cx)));
+        match main {
+            Some((label, enabled)) => dialog.main(
+                label,
+                enabled,
+                cx.listener(|this, _: &(), _, cx| this.primary(cx)),
+            ),
+            None => dialog,
+        }
     }
 }
 
 impl Render for SetupScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if !self.open {
-            self.was_open = false;
-            return div().into_any_element();
+        match self.held.open(self.open, window, cx) {
+            Some(held) => div()
+                .absolute()
+                .inset_0()
+                .child(self.dialog(&held, cx))
+                .into_any_element(),
+            None => div().into_any_element(),
         }
-        if !self.was_open {
-            let focus = self.focus.clone();
-            cx.defer_in(window, move |_, window, cx| window.focus(&focus, cx));
-        }
-        self.was_open = true;
-        let body = self.body(cx);
-        div()
-            .absolute()
-            .inset_0()
-            .child(
-                modal("setup-screen", width_scale(), body)
-                    .key_context("Setup")
-                    .track_focus(&self.focus)
-                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                        match event.keystroke.key.as_str() {
-                            "escape" => this.close(cx),
-                            "enter" => this.primary(cx),
-                            "d" => {
-                                this.details = !this.details;
-                                cx.notify();
-                            }
-                            _ => {}
-                        }
-                        cx.stop_propagation();
-                    })),
-            )
-            .into_any_element()
     }
 }

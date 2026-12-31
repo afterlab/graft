@@ -1,21 +1,21 @@
 //! Preferences > Variables: the named values workflows read through the Variable node (docs/variables.md).
-//! A list (NAME, the value of a plain one, Secret, "Only send to", set or not set), a form to add or edit one, and
-//! a .env file to paste or import. A saved secret's value is never shown again, only replaced (an empty field keeps
-//! it). Plain values are kept in the data folder, secrets in the OS keychain.
+//! A list (NAME, the value of a plain one, where a secret may go, "No value yet"), a dialog to add or edit one, and a
+//! .env file to paste or import. A saved secret's value is never shown again, only replaced (an empty field keeps it). Plain values are kept in the data folder, secrets in the OS keychain.
 
-use gpui_kit::component::{Sizable as _, button::Button, setting::SettingGroup};
 use gpui_kit::*;
 use graft_core::variables::{VariableInfo, parse_env, valid_name};
 use graft_tokens as tk;
 use std::sync::Mutex;
 
-use super::rows::{Row, section};
-use super::{Field, PrefsWindow};
+use super::rows::{Row, Section, section};
+use super::{PrefsWindow, answer};
+use crate::dialog::form::{Field, Form, Problem};
+use crate::dialog::{self, Ask};
 
-/// A name to offer in the form when the window is shown ("ISEKAI_KEY is not set" on a run's error).
+/// A name to offer in the dialog when the window is shown ("ISEKAI_KEY is not set" on a run's error).
 static ADD: Mutex<Option<String>> = Mutex::new(None);
 
-/// Asks the Preferences window to open the form with this name ready to add.
+/// Asks the Preferences window to open the dialog with this name ready to add.
 pub(crate) fn ask_to_add(name: &str) {
     *ADD.lock().unwrap_or_else(|e| e.into_inner()) = Some(name.to_owned());
 }
@@ -35,9 +35,8 @@ pub(super) fn looks_secret(name: &str) -> bool {
     ["KEY", "SECRET", "TOKEN", "PASSWORD", "PASSWD", "PASS"].iter().any(|w| n.contains(w))
 }
 
-/// What the form says it stands for.
-const NAME_HINT: &str = "API_KEY";
-const SITES_HINT: &str = "api.example.com";
+const LIST: &str = "variables";
+const ENV: &str = "var-env";
 
 /// What an import did.
 #[derive(Default)]
@@ -55,7 +54,7 @@ impl Imported {
         }
         if !self.needs_site.is_empty() {
             parts.push(format!(
-                "Not imported: {} look like keys and need an Only send to site. Type it in the form above, then import again.",
+                "Not imported: {} look like keys and need a site they may be sent to. Import again and name it.",
                 self.needs_site.join(", ")
             ));
         }
@@ -93,91 +92,39 @@ pub(super) fn import_env(vars: &graft_core::Variables, text: &str, sites: &[Stri
 }
 
 impl PrefsWindow {
-    pub(super) fn variables_page(&self, cx: &Context<Self>) -> Vec<SettingGroup> {
-        let mut list: Vec<Row> = Vec::new();
-        match &self.vars {
-            None => list.push(self.row("var-loading", "Reading the variables…", "", cx)),
-            Some(Err(e)) => list.push(self.row("var-error", "The variables could not be read", e.clone(), cx).note("The Log has the details.", tk::ColorRole::Error)),
-            Some(Ok(vars)) if vars.is_empty() => list.push(self.row(
-                "var-none",
-                "No variables yet",
-                "Add one below, or paste a .env file. A workflow holds only the NAME, so you can share it without your keys.",
-                cx,
-            )),
-            Some(Ok(vars)) => {
-                for (i, v) in vars.iter().enumerate() {
-                    list.push(self.variable_row(i, v, cx));
-                }
+    pub(super) fn variables_page(&self, cx: &Context<Self>) -> Vec<Section> {
+        let list: Vec<Row> = match &self.vars {
+            None => vec![self.row(LIST, "Reading the variables…", "", cx)],
+            Some(Err(_)) => vec![self.row(LIST, "The variables could not be read", "The Log has the reason.", cx)],
+            Some(Ok(vars)) if vars.is_empty() => {
+                vec![self.row(LIST, "No variables yet", "Keys and addresses your workflows use. A workflow holds only the name, so you can share it without your keys.", cx).words("env environment")]
             }
-        }
-        let view = cx.entity();
-        let sure = self.var_confirm.clone();
-        let _ = (&view, &sure);
-
-        let editing = self.var_editing.clone();
-        let saved_secret = self.saved_secret();
-        let value_about = match (self.var_secret, saved_secret) {
-            (true, true) => "A saved secret is never shown again. Leave this empty to keep it, or type a new value to replace it.",
-            (true, false) => "Kept in the OS keychain, never shown again after it is saved.",
-            (false, _) => "Plain text, kept in Graft's data folder. A workflow gets it as text.",
+            Some(Ok(vars)) => vars.iter().map(|v| self.variable_row(v, cx)).collect(),
         };
-        let form = [
-            self.row("var-name", if editing.is_some() { "Edit variable" } else { "NAME" }, "Letters, digits and _, not starting with a digit (like an environment variable).", cx)
-                .words("variable env environment key add new")
-                .field(&self.fields[&Field::VarName]),
-            self.row("var-value", "Value", value_about, cx).field(&self.fields[&Field::VarValue]),
-            self.row("var-secret", "Secret", "A secret goes to the OS keychain and only to the sites named below; a node can pass it only to a Secret input.", cx)
-                .words("password token key keychain")
-                .switch(self.var_secret, |this, on, cx| {
-                    this.var_secret = on;
-                    this.var_mask_dirty = true;
-                    cx.notify();
-                }),
-            self.row("var-sites", "Only send to", "For a secret: the sites it may be sent to, separated by commas (api.example.com, localhost:3000). Graft refuses to send it anywhere else. A secret needs at least one.", cx)
-                .words("host domain address allow")
-                .field(&self.fields[&Field::VarSites]),
-            self.row("var-save", "", "", cx).button("Save", !self.busy, |this, _, cx| this.save_variable(cx)).button("Clear the form", true, |this, _, cx| this.clear_variable_form(cx)),
-        ];
+        let ready = self.engine(cx).is_some() && !self.busy;
         let env = [self
-            .row("var-env", ".env file", "Paste or import NAME=value lines. Names that look like keys, tokens or passwords become secrets for the sites typed above; the rest are plain.", cx)
-            .words("dotenv import paste")
-            .button("Paste .env", !self.busy, |this, _, cx| this.paste_env(cx))
-            .button("Import .env File…", !self.busy, |this, _, cx| this.import_env_file(cx))];
-        vec![section("Variables", list), section("Add or edit", form), section("Import", env)]
+            .row(ENV, ".env file", "NAME=value lines, from a file or the clipboard.", cx)
+            .words("dotenv import paste variables")
+            .button("Paste…", ready, |this, window, cx| this.paste_env(window, cx))
+            .button("Import File…", ready, |this, window, cx| this.import_env_file(window, cx))];
+        vec![section("Your variables", list).action("Add Variable…", ready, |this, window, cx| this.ask_variable(None, String::new(), window, cx)), section("Import", env)]
     }
 
-    fn saved_secret(&self) -> bool {
-        match (&self.var_editing, &self.vars) {
-            (Some(name), Some(Ok(vars))) => vars.iter().any(|v| &v.name == name && v.secret && v.set),
-            _ => false,
-        }
-    }
-
-    fn variable_row(&self, i: usize, v: &VariableInfo, cx: &Context<Self>) -> Row {
+    fn variable_row(&self, v: &VariableInfo, cx: &Context<Self>) -> Row {
         let about = if v.secret {
-            let sites = if v.send_to.is_empty() { "no site yet: it is never sent".to_owned() } else { v.send_to.join(", ") };
-            format!("Secret. Only sent to {sites}.")
+            match v.send_to.is_empty() {
+                true => "Secret, for no site yet: it is never sent.".to_owned(),
+                false => format!("Secret, sent only to {}.", v.send_to.join(", ")),
+            }
         } else {
             let value = v.value.clone().unwrap_or_default();
-            let shown: String = value.chars().take(120).collect();
-            if value.is_empty() { "Plain. Empty.".to_owned() } else { format!("Plain. {shown}") }
+            if value.is_empty() { "Empty".to_owned() } else { value.chars().take(120).collect() }
         };
-        let (state, ink) = if v.set { ("Set", tk::ColorRole::Ok) } else { ("Not set: type its value with Edit.", tk::ColorRole::Warn) };
-        let view = cx.entity();
-        let (edit_name, delete_name) = (v.name.clone(), v.name.clone());
-        let confirming = self.var_confirm.as_deref() == Some(v.name.as_str());
-        let row = self.row(format!("var-{}", v.name), v.name.clone(), about, cx).words("variable env").note(state, ink);
-        let row = if confirming { row.note(format!("Click Confirm to remove {}.", v.name), tk::ColorRole::Warn) } else { row };
-        let (v1, v2) = (view.clone(), view);
-        row.control(move |_, _| {
-            let (view, name) = (v1.clone(), edit_name.clone());
-            Button::new(("var-edit", i)).label("Edit").accessibility_label(format!("Edit {name}")).outline().small().on_click(move |_, _, cx| view.update(cx, |this, cx| this.edit_variable(&name, cx))).into_any_element()
-        })
-        .control(move |_, _| {
-            let (view, name) = (v2.clone(), delete_name.clone());
-            let (label, said) = if confirming { ("Confirm", format!("Confirm: remove {name}")) } else { ("Remove", format!("Remove {name}")) };
-            Button::new(("var-delete", i)).label(label).accessibility_label(said).outline().small().on_click(move |_, _, cx| view.update(cx, |this, cx| this.delete_variable(&name, cx))).into_any_element()
-        })
+        let row = self.row(format!("var-{}", v.name), v.name.clone(), about, cx).words("variable env environment");
+        let row = if v.set { row } else { row.note("No value yet", tk::ColorRole::Warn) };
+        let (edit, gone) = (v.clone(), v.name.clone());
+        row.button("Edit…", !self.busy, move |this, window, cx| this.ask_variable(Some(edit.clone()), String::new(), window, cx))
+            .button("Remove…", !self.busy, move |this, window, cx| this.ask_remove_variable(gone.clone(), window, cx))
     }
 
     pub(super) fn load_variables(&mut self, cx: &mut Context<Self>) {
@@ -195,152 +142,153 @@ impl PrefsWindow {
         });
     }
 
-    /// Puts the variable in the form: its name, a plain one's value, a secret's sites (its value stays in the keychain).
-    fn edit_variable(&mut self, name: &str, cx: &mut Context<Self>) {
-        let Some(Ok(vars)) = &self.vars else { return };
-        let Some(v) = vars.iter().find(|v| v.name == name).cloned() else { return };
-        self.var_confirm = None;
-        self.var_editing = Some(v.name.clone());
-        self.var_secret = v.secret;
-        self.var_mask_dirty = true;
-        self.fill(Field::VarName, v.name.clone());
-        self.fill(Field::VarValue, v.value.clone().unwrap_or_default());
-        self.fill(Field::VarSites, v.send_to.join(", "));
-        self.said.remove("var-save");
-        cx.notify();
-    }
-
-    fn delete_variable(&mut self, name: &str, cx: &mut Context<Self>) {
-        if self.var_confirm.as_deref() != Some(name) {
-            self.var_confirm = Some(name.to_owned());
-            cx.notify();
-            return;
-        }
-        self.var_confirm = None;
+    /// The dialog to add a variable (`name` is offered), or to change `old`. A saved secret is never shown: its field is
+    /// empty, and stays so to keep it.
+    pub(super) fn ask_variable(&mut self, old: Option<VariableInfo>, name: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(engine) = self.engine(cx) else { return };
-        let (vars, name) = (engine.variables(), name.to_owned());
-        let shown = name.clone();
-        crate::rt::call(cx, async move { vars.delete(&name).map_err(|e| e.to_string()) }, move |this, done, cx| {
-            match done {
-                Ok(_) => {
-                    if this.var_editing.as_deref() == Some(shown.as_str()) {
-                        this.clear_variable_form(cx);
-                    }
-                    this.say("var-save", format!("Deleted {shown}."), tk::ColorRole::Ok, cx);
-                }
-                Err(e) => this.say("var-save", e, tk::ColorRole::Error, cx),
-            }
-            this.load_variables(cx);
-        });
-    }
-
-    pub(super) fn clear_variable_form(&mut self, cx: &mut Context<Self>) {
-        self.var_editing = None;
-        self.var_secret = false;
-        self.var_mask_dirty = true;
-        self.fill(Field::VarName, String::new());
-        self.fill(Field::VarValue, String::new());
-        self.fill(Field::VarSites, String::new());
-        self.said.remove("var-save");
-        cx.notify();
-    }
-
-    /// The form's Save (also Enter in one of its fields).
-    pub(super) fn save_variable(&mut self, cx: &mut Context<Self>) {
-        let Some(engine) = self.engine(cx) else { return };
-        let name = self.text(Field::VarName, cx);
-        let value = self.fields[&Field::VarValue].read(cx).value().to_string();
-        let sites = sites_of(&self.text(Field::VarSites, cx));
-        if !valid_name(&name) {
-            let said = if name.is_empty() { "Type the variable's NAME first.".to_owned() } else { format!("{name} is not a variable name: letters, digits and _, not starting with a digit.") };
-            return self.say("var-save", said, tk::ColorRole::Error, cx);
-        }
-        let secret = self.var_secret;
-        if secret && sites.is_empty() {
-            return self.say("var-save", "A secret needs at least one Only send to site (the address it is for, such as api.example.com).", tk::ColorRole::Error, cx);
-        }
-        let vars = engine.variables();
-        self.busy = true;
-        cx.notify();
-        let shown = name.clone();
-        let change = async move {
-            if secret {
-                vars.set_secret(&name, Some(value.as_str()).filter(|v| !v.is_empty()), &sites).map_err(|e| e.to_string())
-            } else {
-                vars.set_plain(&name, &value).map_err(|e| e.to_string())
-            }
+        let view = cx.weak_entity();
+        let kept_secret = old.as_ref().is_some_and(|v| v.secret && v.set);
+        let title = match &old {
+            Some(v) => format!("Edit {}", v.name),
+            None => "Add a variable".to_owned(),
         };
-        crate::rt::call(cx, change, move |this, done, cx| {
-            this.busy = false;
-            match done {
-                Ok(()) => {
-                    this.clear_variable_form(cx);
-                    this.say("var-save", format!("Saved {shown}."), tk::ColorRole::Ok, cx);
+        let (value, secret, sites) = old.as_ref().map(|v| (v.value.clone().unwrap_or_default(), v.secret, v.send_to.join(", "))).unwrap_or_default();
+        let name = old.as_ref().map_or(name, |v| v.name.clone());
+        let before = old.map(|v| v.name);
+        Form::new(title)
+            .field(Field::new("name", "Name").about("Letters, digits and _, such as API_KEY.").hint("API_KEY").value(name))
+            .field(Field::new("value", "Value").verbatim().value(value).secret_when(|v| v.on("secret")).hint_when(move |v| match (v.on("secret"), kept_secret) {
+                (true, true) => "Saved. Type to replace it.".into(),
+                _ => "".into(),
+            }))
+            .field(Field::switch("secret", "Secret", secret).about("For a key or a password. It is kept in the keychain of your system and never shown again."))
+            .field(Field::new("sites", "Only send to").about("The sites that may get it, separated by commas. Graft sends it nowhere else.").hint("api.example.com").value(sites).when(|v| v.on("secret")))
+            .open(window, cx, move |values, _, cx| {
+                let (name, value) = (values.text("name").to_owned(), values.text("value").to_owned());
+                let (secret, sites) = (values.on("secret"), sites_of(values.text("sites")));
+                if !valid_name(&name) {
+                    let why = if name.is_empty() { "Give it a name." } else { "Only letters, digits and _, and no digit first." };
+                    return Task::ready(Err(Problem::at("name", why)));
                 }
-                Err(e) => this.say("var-save", e, tk::ColorRole::Error, cx),
+                if secret && sites.is_empty() {
+                    return Task::ready(Err(Problem::at("sites", "Name at least one site, such as api.example.com.")));
+                }
+                let same = before.as_deref() == Some(name.as_str());
+                // The value of a secret cannot be read back, so it cannot move to another name by itself.
+                if secret && value.is_empty() && !(same && kept_secret) {
+                    return Task::ready(Err(Problem::at("value", "Type the value.")));
+                }
+                let (vars, gone) = (engine.variables(), before.clone().filter(|_| !same));
+                let row = format!("var-{name}");
+                let work = async move {
+                    let taken = !same && vars.list().is_ok_and(|all| all.iter().any(|v| v.name == name));
+                    if taken {
+                        return Err(Problem::at("name", format!("There is a variable {name} already.")));
+                    }
+                    let kept = match secret {
+                        true => vars.set_secret(&name, Some(value.as_str()).filter(|v| !v.is_empty()), &sites),
+                        false => vars.set_plain(&name, &value),
+                    };
+                    kept.map_err(|e| Problem::of(e.to_string()))?;
+                    // Renamed: the old name goes only after the new one is kept.
+                    if let Some(gone) = gone {
+                        vars.delete(&gone).map_err(|e| Problem::of(format!("Saved, but {gone} is still there: {e}")))?;
+                    }
+                    Ok(())
+                };
+                answer(&view, cx, work, move |this, (), cx| {
+                    this.saved(row, cx);
+                    this.load_variables(cx);
+                })
+            });
+    }
+
+    fn ask_remove_variable(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let ask = Ask::danger(format!("Remove {name}?"), "Remove").text("Its value goes for good. Workflows that use it stop until you add it again.");
+        let view = cx.entity();
+        dialog::confirm(ask, window, cx, move |_, cx| view.update(cx, |this, cx| this.delete_variable(name, cx)));
+    }
+
+    fn delete_variable(&mut self, name: String, cx: &mut Context<Self>) {
+        let Some(engine) = self.engine(cx) else { return };
+        let (vars, row) = (engine.variables(), format!("var-{name}"));
+        crate::rt::call(cx, async move { vars.delete(&name).map_err(|e| e.to_string()) }, move |this, done, cx| {
+            if let Err(why) = done {
+                this.say(row, format!("It was not removed: {why}"), tk::ColorRole::Error, cx);
             }
             this.load_variables(cx);
         });
     }
 
-    fn paste_env(&mut self, cx: &mut Context<Self>) {
+    fn paste_env(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match cx.read_from_clipboard().and_then(|c| c.text()) {
-            Some(text) => self.run_import(text, cx),
-            None => self.say("var-env", "The clipboard holds no text.", tk::ColorRole::Warn, cx),
+            Some(text) => self.ask_import(text, window, cx),
+            None => self.say(ENV, "The clipboard holds no text.", tk::ColorRole::Warn, cx),
         }
     }
 
-    fn import_env_file(&mut self, cx: &mut Context<Self>) {
-        let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = picked.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
-            this.update(cx, |this, cx| match std::fs::metadata(&path) {
-                Ok(m) if m.len() > 1 << 20 => this.say("var-env", format!("{} is too big for a .env file.", path.display()), tk::ColorRole::Error, cx),
-                _ => match std::fs::read_to_string(&path) {
-                    Ok(text) => this.run_import(text, cx),
-                    Err(e) => this.say("var-env", format!("Cannot read {}: {e}", path.display()), tk::ColorRole::Error, cx),
-                },
+    fn import_env_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picked = crate::folders::pick_file(cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(picked) = picked.await.transpose() else { return };
+            this.update_in(cx, |this, window, cx| match picked.and_then(|path| read_env(&path)) {
+                Ok(text) => this.ask_import(text, window, cx),
+                Err(why) => this.say(ENV, why, tk::ColorRole::Error, cx),
             })
             .ok();
         })
         .detach();
     }
 
-    fn run_import(&mut self, text: String, cx: &mut Context<Self>) {
+    /// Before an import: what is in it, and for keys the sites they may be sent to.
+    pub(super) fn ask_import(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(engine) = self.engine(cx) else { return };
-        let sites = sites_of(&self.text(Field::VarSites, cx));
-        let vars = engine.variables();
-        self.busy = true;
-        cx.notify();
-        crate::rt::call(cx, async move { import_env(&vars, &text, &sites) }, |this, done, cx| {
-            this.busy = false;
-            let (said, ink) = done.text();
-            this.say("var-env", said, ink, cx);
-            this.load_variables(cx);
+        let (keys, plain): (Vec<String>, Vec<String>) = parse_env(&text).into_iter().map(|(name, _)| name).partition(|n| looks_secret(n));
+        if keys.is_empty() && plain.is_empty() {
+            return self.say(ENV, "No NAME=value lines found.", tk::ColorRole::Warn, cx);
+        }
+        self.said.remove(ENV);
+        let mut about = Vec::new();
+        if !plain.is_empty() {
+            about.push(format!("As text: {}.", plain.join(", ")));
+        }
+        if !keys.is_empty() {
+            about.push(format!("As secrets, kept in the keychain of your system: {}.", keys.join(", ")));
+        }
+        about.push("One with the same name is replaced.".into());
+        let form = Form::new("Import variables").about(about.join(" ")).main("Import");
+        let form = match keys.is_empty() {
+            true => form,
+            false => form.field(Field::new("sites", "Only send the secrets to").about("The sites that may get them, separated by commas.").hint("api.example.com")),
+        };
+        let view = cx.weak_entity();
+        form.open(window, cx, move |values, _, cx| {
+            let sites = sites_of(values.text("sites"));
+            if !keys.is_empty() && sites.is_empty() {
+                return Task::ready(Err(Problem::at("sites", "Name at least one site, such as api.example.com.")));
+            }
+            let (vars, text) = (engine.variables(), text.clone());
+            answer(&view, cx, async move { Ok(import_env(&vars, &text, &sites)) }, |this, done, cx| {
+                let (said, ink) = done.text();
+                this.say(ENV, said, ink, cx);
+                this.load_variables(cx);
+            })
         });
     }
 
-    /// At every draw: a name asked for from outside goes into the form; the value field is masked for a secret.
-    pub(super) fn variables_draw(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// At every draw: a name asked for from outside opens the dialog.
+    pub(super) fn take_asked_variable(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(name) = take_asked() {
-            self.clear_variable_form(cx);
-            self.fill(Field::VarName, name);
-        }
-        if std::mem::take(&mut self.var_mask_dirty) {
-            let masked = self.var_secret;
-            self.fields[&Field::VarValue].update(cx, |s, cx| s.set_masked(masked, window, cx));
-        }
-        let hint = if self.var_secret && self.saved_secret() { "Saved. Type to replace it." } else if self.var_secret { "Paste the key" } else { "The value" };
-        if self.var_hint != hint {
-            self.var_hint = hint;
-            self.fields[&Field::VarValue].update(cx, |s, cx| s.set_placeholder(hint, window, cx));
+            cx.defer_in(window, move |this, window, cx| this.ask_variable(None, name, window, cx));
         }
     }
 }
 
-pub(super) fn field_hints() -> [(Field, &'static str); 3] {
-    [(Field::VarName, NAME_HINT), (Field::VarValue, "The value"), (Field::VarSites, SITES_HINT)]
+fn read_env(path: &std::path::Path) -> Result<String, String> {
+    match std::fs::metadata(path) {
+        Ok(m) if m.len() > 1 << 20 => Err(format!("{} is too big for a .env file.", path.display())),
+        _ => std::fs::read_to_string(path).map_err(|e| format!("Cannot read {}: {e}", path.display())),
+    }
 }
 
 #[cfg(test)]

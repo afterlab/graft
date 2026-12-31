@@ -2,12 +2,12 @@
 //! (`[workers] attention` / `compile`, handed to the next worker as `GRAFT_ATTENTION` / `GRAFT_COMPILE`) and
 //! the step previews (`[preview]` method, interval and size, used by the next node that samples).
 
-use gpui_kit::component::setting::SettingGroup;
 use gpui_kit::*;
 use graft_core::config::{PreviewSection, WorkersSection};
 use graft_tokens as tk;
+use std::collections::BTreeSet;
 
-use super::rows::{Row, choice, section};
+use super::rows::{Row, Section, choice, section};
 use super::{PrefsWindow, store};
 
 const ATTENTION: [(&str, &str); 5] = [("auto", "Automatic"), ("sdpa", "PyTorch"), ("sdpa_flash", "PyTorch, flash only"), ("sage", "SageAttention"), ("flash", "FlashAttention")];
@@ -20,14 +20,14 @@ const SIZE: [(u32, &str); 4] = [(192, "192 px"), (320, "320 px"), (512, "512 px"
 pub(super) struct Performance {
     workers: WorkersSection,
     preview: PreviewSection,
-    /// The worker row changed last, while a worker may still run with the setting before.
-    changed: Option<&'static str>,
+    /// The rows changed since Python started, while it may still run with the settings before.
+    pub changed: BTreeSet<&'static str>,
 }
 
 impl Performance {
     pub fn of(config: Option<&graft_core::Config>) -> Self {
         let (workers, preview) = config.map(|c| (c.workers.clone(), c.preview.clone())).unwrap_or_default();
-        Self { workers, preview, changed: None }
+        Self { workers, preview, changed: BTreeSet::new() }
     }
 }
 
@@ -45,55 +45,87 @@ fn pick<T: PartialEq + Copy + ToString + 'static>(row: Row, all: &'static [(T, &
 }
 
 impl PrefsWindow {
-    pub(super) fn performance_page(&self, cx: &Context<Self>) -> Vec<SettingGroup> {
+    pub(super) fn performance_page(&self, cx: &Context<Self>) -> Vec<Section> {
         let (w, p) = (&self.perf.workers, &self.perf.preview);
         // A name of the file outside the list is shown through a static slice of the list's own type.
         let known = |all: &'static [(&'static str, &'static str)], now: &str| all.iter().map(|(v, _)| *v).find(|v| *v == now).unwrap_or("custom");
+        let (dw, dp) = (WorkersSection::default(), PreviewSection::default());
         let speed = [
             pick(
-                self.worker_row("attention", "Attention", "Automatic uses SageAttention when it is installed and the call supports it, else PyTorch's own.", cx).words("sdpa flash sage xformers speed backend"),
+                self.worker_row("attention", "Attention", "How a model compares the parts of a picture. Automatic takes the fastest that is installed.", cx).words("sdpa flash sage xformers speed backend"),
                 &ATTENTION,
                 known(&ATTENTION, &w.attention),
                 |this, name, cx| this.set_worker("attention", name, cx),
-            ),
+            )
+            .reset(w.attention != dw.attention, |this, _, cx| this.set_worker("attention", "auto", cx)),
             pick(
-                self.worker_row("compile", "Compile models", "torch.compile, for repeated blocks or the whole network. The first run after a change is slower.", cx).words("torch.compile speed jit"),
+                self.worker_row("compile", "Compile models", "Faster steps with some models. The first run after a change is slower.", cx).words("torch.compile speed jit"),
                 &COMPILE,
                 known(&COMPILE, &w.compile),
                 |this, name, cx| this.set_worker("compile", name, cx),
-            ),
+            )
+            .reset(w.compile != dw.compile, |this, _, cx| this.set_worker("compile", "off", cx)),
         ];
         let previews = [
             pick(
-                self.row("preview-method", "Step previews", "TAESD is sharper and needs its decoder file in a model folder; without it the fast preview is shown.", cx).words("live preview sampling latent taesd"),
+                self.row("preview-method", "Step previews", "TAESD is sharper and needs its own small model; without it the fast preview shows.", cx).words("live preview sampling latent taesd"),
                 &METHOD,
                 known(&METHOD, &p.method),
                 |this, name, cx| this.set_preview("preview-method", "method", name, |p| p.method = name.into(), cx),
-            ),
-            pick(self.row("preview-interval", "Preview interval", "The least time between two previews of a node.", cx).words("live preview speed"), &INTERVAL, p.interval_ms, |this, ms, cx| {
+            )
+            .reset(p.method != dp.method, |this, _, cx| {
+                let method = PreviewSection::default().method;
+                this.set_preview("preview-method", "method", method.clone(), |p| p.method = method, cx)
+            }),
+            pick(self.row("preview-interval", "Time between previews", "The least time between two previews of a node.", cx).words("live preview speed"), &INTERVAL, p.interval_ms, |this, ms, cx| {
+                this.set_preview("preview-interval", "interval_ms", i64::from(ms), |p| p.interval_ms = ms, cx)
+            })
+            .reset(p.interval_ms != dp.interval_ms, |this, _, cx| {
+                let ms = PreviewSection::default().interval_ms;
                 this.set_preview("preview-interval", "interval_ms", i64::from(ms), |p| p.interval_ms = ms, cx)
             }),
-            pick(self.row("preview-size", "Preview size", "The long side of a preview.", cx).words("live preview resolution"), &SIZE, p.size, |this, px, cx| this.set_preview("preview-size", "size", i64::from(px), |p| p.size = px, cx)),
+            pick(self.row("preview-size", "Preview size", "The long side of a preview.", cx).words("live preview resolution"), &SIZE, p.size, |this, px, cx| this.set_preview("preview-size", "size", i64::from(px), |p| p.size = px, cx))
+                .reset(p.size != dp.size, |this, _, cx| {
+                    let px = PreviewSection::default().size;
+                    this.set_preview("preview-size", "size", i64::from(px), |p| p.size = px, cx)
+                }),
         ];
         vec![section("Speed", speed), section("Previews while sampling", previews)]
     }
 
-    /// A setting a worker reads at its start: while one runs with the setting before, the row says so and
-    /// offers the restart.
+    /// A setting Python reads at its start: while it runs with the setting before, the row says so. The bar at the bottom
+    /// of the window restarts it.
     fn worker_row(&self, id: &'static str, title: &'static str, about: &'static str, cx: &Context<Self>) -> Row {
         let row = self.row(id, title, about, cx);
-        if self.perf.changed != Some(id) || !self.engine(cx).is_some_and(|e| e.workers_running()) {
-            return row;
+        match self.perf.changed.contains(id) && self.python_runs(cx) {
+            true => row.note("Restart needed", tk::ColorRole::Warn),
+            false => row,
         }
-        row.note("Restart to apply: Python still runs with the setting before. Its models are loaded again.", tk::ColorRole::Warn).button("Restart Python", !self.busy, move |this, _, cx| this.restart_workers(id, cx))
     }
 
-    fn set_worker(&mut self, row: &'static str, name: &'static str, cx: &mut Context<Self>) {
+    fn python_runs(&self, cx: &App) -> bool {
+        #[cfg(test)]
+        if self.python_on {
+            return true;
+        }
+        self.engine(cx).is_some_and(|e| e.workers_running())
+    }
+
+    /// The changed settings Python has not read yet, by name.
+    pub(super) fn waits_for_restart(&self, cx: &App) -> Option<String> {
+        if self.perf.changed.is_empty() || !self.python_runs(cx) {
+            return None;
+        }
+        let name = |row: &&str| if *row == "attention" { "Attention" } else { "Compile models" };
+        Some(self.perf.changed.iter().map(name).collect::<Vec<_>>().join(" and "))
+    }
+
+    pub(super) fn set_worker(&mut self, row: &'static str, name: &'static str, cx: &mut Context<Self>) {
         match row {
             "attention" => self.perf.workers.attention = name.into(),
             _ => self.perf.workers.compile = name.into(),
         }
-        self.perf.changed = Some(row);
+        self.perf.changed.insert(row);
         self.save_config(row, cx, |doc| store::set(doc, "workers", row, toml_edit::value(name)));
         if let Some(engine) = self.engine(cx) {
             engine.set_worker_env(&self.perf.workers);
@@ -108,20 +140,18 @@ impl PrefsWindow {
         }
     }
 
-    fn restart_workers(&mut self, row: &'static str, cx: &mut Context<Self>) {
+    pub(super) fn restart_workers(&mut self, cx: &mut Context<Self>) {
         let Some(engine) = self.engine(cx) else { return };
         self.busy = true;
+        self.restart_said = None;
         cx.notify();
-        crate::rt::call(cx, async move { engine.restart_workers().await }, move |this, done, cx| {
+        crate::rt::call(cx, async move { engine.restart_workers().await }, |this, done, cx| {
             this.busy = false;
             match done {
-                Ok(()) => {
-                    this.perf.changed = None;
-                    this.said.remove(row);
-                    cx.notify();
-                }
-                Err(e) => this.say(row, e, tk::ColorRole::Warn, cx),
+                Ok(()) => this.perf.changed.clear(),
+                Err(why) => this.restart_said = Some(why),
             }
+            cx.notify();
         });
     }
 }

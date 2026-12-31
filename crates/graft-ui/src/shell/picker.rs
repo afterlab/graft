@@ -109,7 +109,7 @@ impl Shell {
                 self.tabs_changed(cx);
                 cx.notify();
             }
-            CanvasEvent::ConfirmClose { uids } => self.ask_close(uids.clone(), window, cx),
+            CanvasEvent::ConfirmClose { uids } => self.ask_close(uids.clone(), cx),
             CanvasEvent::PathUsed { path, title } => self
                 .start
                 .update(cx, |start, cx| start.remember(path, title, cx)),
