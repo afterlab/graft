@@ -131,7 +131,7 @@ impl<'a> Lib<'a> {
     fn on_the_first(&mut self) {
         self.view.update_in(self.cx, |v, window, cx| {
             window.focus(&v.focus, cx);
-            v.to_first(window, cx);
+            v.go_to_first(window, cx);
         });
         self.cx.run_until_parked();
     }
@@ -489,6 +489,12 @@ fn five_thousand_assets_are_not_drawn_at_once(cx: &mut TestAppContext) {
     lib.cx.run_until_parked();
     assert!(lib.cx.debug_bounds("asset-a00000").is_some());
     assert!(lib.cx.debug_bounds("asset-a04999").is_none());
+    // The scrollbar knows them all, also after the window took another width.
+    lib.cx.simulate_resize(size(px(1500.0), px(1000.0)));
+    lib.wait("the height of all rows", |s| {
+        let list = s.view.read_with(s.cx, |v, _| v.grid.list.clone());
+        list.max_offset_for_scrollbar().y > px(100_000.0)
+    });
     lib.on_the_first();
     lib.keys("end");
     assert!(lib.cx.debug_bounds("asset-a04999").is_some());

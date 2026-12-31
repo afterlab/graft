@@ -313,6 +313,7 @@ impl Render for Picker {
             self.grid.set(all, self.fresh, high + gap);
             (self.fresh, self.laid) = (false, count);
         }
+        self.grid.even(width, window, cx);
         let draw = cx.processor(move |this: &mut Self, ix: usize, window, cx| {
             this.row(ix, card, window, cx)
         });

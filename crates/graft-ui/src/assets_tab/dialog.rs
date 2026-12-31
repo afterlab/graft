@@ -1017,6 +1017,7 @@ struct Failed {
 }
 
 /// All of it or nothing: when one of several assets is refused, those before it are taken back.
+#[allow(clippy::result_large_err)]
 async fn store(engine: &LocalEngine, draft: &Draft) -> Result<Vec<AssetChange>, Failed> {
     let assets = engine.assets();
     if let Some(was) = &draft.was {

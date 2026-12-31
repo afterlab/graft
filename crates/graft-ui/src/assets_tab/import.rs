@@ -295,6 +295,7 @@ impl Render for ImportDialog {
             .map(|n| n.to_string_lossy().into_owned());
         let foot = match n {
             0 => "Nothing is chosen.".to_owned(),
+            _ if bytes == 0 => "The library has these files already, nothing is copied.".to_owned(),
             _ => format!("Copies {} into the library.", size_label(bytes)),
         };
         let error = self.error.clone().map(|e| {

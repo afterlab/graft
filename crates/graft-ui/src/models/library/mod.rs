@@ -682,6 +682,7 @@ impl LibraryView {
                 let high = card * tk::library::COVER_RATIO + theme::scaled(tk::library::CARD_WORDS);
                 self.grid.set(rows, self.entered, high + gap);
                 self.entered = false;
+                self.grid.even(width, window, cx);
                 if let Some(left) = self.restore.take() {
                     self.grid.list.scroll_to(left.top);
                     if let Some(id) = left.cursor {

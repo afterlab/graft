@@ -13,7 +13,7 @@ use graft_types::{AssetId, AssetKind, AssetList, AssetSort, AssetSummary};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use std::{cell::Cell, path::PathBuf};
 
 use super::page::PageData;
@@ -29,13 +29,11 @@ use crate::theme::{self, StyledExt};
 use crate::widgets::{ButtonKind, button, with_icon};
 use crate::{pick_list, popup};
 
-/// Letters typed one after the other within this time are one word.
-const TYPED: Duration = Duration::from_millis(1000);
 const SEARCH: &str = "Search names, tags, descriptions";
 
 /// What stands between the cards.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Line {
+pub(crate) enum Line {
     /// An item that cannot be read, by its number.
     Damaged(usize),
     /// Nothing is here, or nothing was found.
@@ -98,7 +96,7 @@ pub struct AssetsView {
     /// The place was entered since the last draw.
     entered: bool,
     restore: Option<Left>,
-    pub(super) grid: Grid<Line>,
+    pub(crate) grid: Grid<Line>,
     search: Entity<InputState>,
     pub(crate) query: String,
     /// The hint in the search field is the short one.
@@ -336,7 +334,7 @@ impl AssetsView {
         cx.notify();
     }
 
-    fn to_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn go_to_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.place.is_page() && !self.back(window, cx) {
             self.go(Place::All, window, cx);
         }
@@ -347,8 +345,8 @@ impl AssetsView {
         let (key, m) = (e.keystroke.key.as_str(), &e.keystroke.modifiers);
         let typing = self.typing(window, cx);
         match key {
-            "f" if m.secondary(cx) => self.to_search(window, cx),
-            "/" if !typing && !m.modified() => self.to_search(window, cx),
+            "f" if m.secondary(cx) => self.go_to_search(window, cx),
+            "/" if !typing && !m.modified() => self.go_to_search(window, cx),
             "a" if m.secondary(cx) && !typing && !self.place.is_page() => {
                 self.ticks.all(&self.order);
                 cx.notify();
@@ -426,7 +424,10 @@ impl AssetsView {
         if !typed.chars().all(|c| c.is_alphanumeric() || c == '_') {
             return None;
         }
-        let goes_on = self.typed.1.is_some_and(|at| at.elapsed() < TYPED);
+        let goes_on = self
+            .typed
+            .1
+            .is_some_and(|at| at.elapsed() < tk::timing::TYPED);
         let before = std::mem::take(&mut self.typed.0);
         // The same letter again goes to the next one.
         let word = match goes_on && before != typed {
@@ -541,8 +542,8 @@ impl AssetsView {
         let me = cx.entity().downgrade();
         let which = self.named(&ids);
         // The keyboard goes on to the card after them.
-        let next = self.order.iter().skip_while(|id| !ids.contains(id));
-        let next = next.filter(|id| !ids.contains(id)).next().cloned();
+        let mut next = self.order.iter().skip_while(|id| !ids.contains(id));
+        let next = next.find(|id| !ids.contains(id)).cloned();
         let next = next.or_else(|| {
             self.order
                 .iter()
@@ -1118,6 +1119,7 @@ impl AssetsView {
             self.laid = now;
             self.entered = false;
         }
+        self.grid.even(width, window, cx);
         if let Some(left) = self.restore.take_if(|l| {
             // It waits for the list that has the card.
             l.cursor.as_ref().is_none_or(|c| self.cards.contains_key(c))
@@ -1530,7 +1532,7 @@ impl AssetsView {
     }
 
     #[cfg(test)]
-    pub(crate) fn to_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn go_to_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = self.order.first() {
             self.grid.go(id.as_str().to_owned().into(), window, cx);
         }
@@ -1578,7 +1580,7 @@ impl AssetsView {
                 let ids: Vec<AssetId> = rest.split(',').filter_map(named).collect();
                 // The list must be there, or they would be forgotten.
                 cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(TYPED).await;
+                    cx.background_executor().timer(tk::timing::TYPED).await;
                     this.update(cx, |this, cx| {
                         ids.iter().for_each(|id| this.tick(id, false, cx))
                     })

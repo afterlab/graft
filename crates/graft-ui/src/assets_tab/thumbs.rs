@@ -109,7 +109,7 @@ fn read_on(cx: &mut App) {
             // A film and a sound are played from their file; the words of a text are counted in it.
             let path = match kind {
                 FileKind::Picture | FileKind::Other => None,
-                _ => place_of(&*engine, id, &sha).await,
+                _ => place_of(&engine, id, &sha).await,
             };
             let mut small = thumb.map_or(Small::None, Small::from);
             if let (Small::Text(_, words), Some(path)) = (&mut small, &path)

@@ -801,6 +801,8 @@ pub mod prefs {
 /// Throttles that are timing tokens.
 pub mod timing {
     use std::time::Duration;
+    /// Letters typed on a card one after the other within this time are one word.
+    pub const TYPED: Duration = Duration::from_millis(1000);
     pub const PREVIEW_MIN_INTERVAL: Duration = Duration::from_millis(250);
     pub const TOAST: Duration = Duration::from_millis(4000);
     /// How long a setting says "Saved" after a change.

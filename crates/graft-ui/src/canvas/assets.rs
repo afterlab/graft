@@ -80,11 +80,16 @@ impl CanvasView {
     ) -> Result<NodeId, String> {
         let plugin = PluginName::new("graft.std");
         let newest = self.editor.catalog().versions(&plugin, "Asset").pop();
-        let version = newest.ok_or("this Graft has no Asset node")?.version.clone();
+        let version = newest.ok_or("this Graft has no Asset node")?.version;
         let ty: NodeTypeRef = format!("{plugin}@{version}/Asset").parse()?;
         let mut at = match at {
             Some(at) => self.graph_point(at),
-            None => self.viewport.center,
+            None => {
+                // Its middle in the middle, not its corner.
+                let half = graft_tokens::size(graft_tokens::Size::NodeCardWidth) / 2.0;
+                let middle = self.viewport.center;
+                point(middle.x - half, middle.y - half)
+            }
         };
         let scope = self.editor.scope().clone();
         let doc = self.editor.doc();

@@ -252,6 +252,41 @@ A node without its file says in its field what it needs. Its list offers the dow
   <img src="images/model-offer.jpg" alt="The window with a workflow whose models are missing. The list of the text encoder node is open: it says that no Qwen3-VL 8B file is there yet and offers the download with its size and licence. On the right, the Models tab lists what the workflow needs">
 </p>
 
+## Assets
+
+Window > Assets (or the bookmark in the status bar) opens a tab with what you use again and again: characters, places, objects, styles,
+pictures, videos, sounds, texts and other files, for every workflow. An asset has a name, and **@name in any prompt** gives the model its
+files. Your files stay on this PC; Graft sends them nowhere.
+
+- **Adding:** press **Add asset**, drop files on the tab, or paste a picture. All files of a character dropped together become one asset, with its name and
+  the labels (face, body, side, voice) taken from the file names; change any of them, or choose one asset for each file. The
+  first file is the most important one. Graft keeps a copy; a large file can stay where it is (**Keep where it is**).
+- **What you write about it:** what each picture shows, what is said in a recording, what it is called in a prompt ("the woman"), tags, and a
+  description for models that read words only. **Suggest** writes the description, or that of one picture, with a language model on this PC that sees
+  pictures. It looks only when you press it, and nothing is kept until you save.
+- **LoRAs of it** names the LoRAs that were trained on it. They stay in the Model library and are never exported.
+- **Finding:** by type and tag in the list at the left, by the search, and sorted by last used, newest or name.
+- **Using:** **Use** puts an Asset node in the open workflow; dragging a card there does the same.
+- **Its page** (press a card) shows the files, how it is written in a prompt, the workflows that use it, and its versions. Each
+  saved change of files or words is a new version. A workflow keeps the version it was made with until you say **Update it**; an earlier version can be
+  looked at and used again.
+- **Deleting** asks first when a workflow uses the asset. Undo brings it back, and so does **Deleted**, for 30 days.
+- **Export** makes one `.assets.zip` of one or more assets, with their pictures and voices in it. **Import** shows what a file holds and takes
+  what you choose; a name that is taken gets another. Character cards can be imported too.
+- When a file that stays where it is was moved, the asset's page says so and **Find file…** points to its new place.
+
+| Key | In the list |
+|---|---|
+| Arrows, Home, End, Page Up, Page Down | Go from card to card |
+| A letter | The next name that begins with it |
+| Enter | Open the asset's page; Esc goes back |
+| Space, Ctrl+A | Select one or all, to tag, export or delete them together |
+| Menu key, Shift+F10 | Everything else that can be done with it |
+| Delete | Delete, with Undo |
+| /, Ctrl+F | Search |
+
+In the dialog, Alt+Up and Alt+Down move a file. Under reduced motion no film starts by itself; its play button does it.
+
 ## Queue and Log
 
 **Queue** lists the running job, the ones waiting and the history. Select a job to see its results and how long each node took.
