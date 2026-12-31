@@ -1821,7 +1821,8 @@
         "shots",
         "soundscape",
         "speech"
-      ]
+      ],
+      "names_in": []
     },
     {
       "id": "TextEncodeLTX",
@@ -2774,6 +2775,6 @@
       "template": "sana-video-2.5-text-to-video"
     }
   ],
-  "manifest_hash": "0d7775c5b25562b66b94be8a4810a9cb2ca99ab07ecbc20c0e45d63b5368d0b7",
-  "code_hash": "bd582cf8b7409f7167f4590ecb2a1f0edeb8a15282b607eb218875bf89343f55"
+  "manifest_hash": "58c7084578d7a584db40485b625c86de19a48e7c415b7f001629eb7d8fa9d14e",
+  "code_hash": "d8999e465d4a1d64a868d085944ffb750dbc1c40bfe1e942d80b027aa868e930"
 }

@@ -111,6 +111,11 @@ impl Shell {
         self.tell(text, cx);
     }
 
+    fn memory_failed(&mut self, what: &str, error: &dyn std::fmt::Display, cx: &mut Context<Self>) {
+        self.memory.note = Some((format!("{what}."), tk::ColorRole::Error));
+        self.failed(what, error, cx);
+    }
+
     /// The memory picture right now, without waiting for the next engine change.
     fn memory_refresh(&mut self, cx: &mut Context<Self>) {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
@@ -170,9 +175,7 @@ impl Shell {
                             cx,
                         );
                     }
-                    Err(e) => {
-                        this.memory_said(format!("Free VRAM failed: {e}"), tk::ColorRole::Error, cx)
-                    }
+                    Err(e) => this.memory_failed("Could not free the VRAM", &e, cx),
                 }
                 this.memory_refresh(cx);
             },
@@ -198,11 +201,7 @@ impl Shell {
                         };
                         this.memory_said(unloaded_text(&report), ink, cx);
                     }
-                    Err(e) => this.memory_said(
-                        format!("Unload All Models failed: {e}"),
-                        tk::ColorRole::Error,
-                        cx,
-                    ),
+                    Err(e) => this.memory_failed("Could not unload the models", &e, cx),
                 }
                 this.memory_refresh(cx);
             },
@@ -228,11 +227,7 @@ impl Shell {
                         };
                         this.memory_said(cleared_text(&report), ink, cx);
                     }
-                    Err(e) => this.memory_said(
-                        format!("Clear Results failed: {e}"),
-                        tk::ColorRole::Error,
-                        cx,
-                    ),
+                    Err(e) => this.memory_failed("Could not clear the results", &e, cx),
                 }
                 this.memory_refresh(cx);
             },
@@ -262,11 +257,7 @@ impl Shell {
                     Ok(()) => {
                         this.memory_said(format!("Unloaded {label}"), tk::ColorRole::Foreground, cx)
                     }
-                    Err(e) => this.memory_said(
-                        format!("Could not unload {label}: {e}"),
-                        tk::ColorRole::Error,
-                        cx,
-                    ),
+                    Err(e) => this.memory_failed(&format!("Could not unload {label}"), &e, cx),
                 }
                 this.memory_refresh(cx);
             },

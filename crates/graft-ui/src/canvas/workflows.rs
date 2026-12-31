@@ -142,7 +142,7 @@ impl CanvasView {
     }
 
     /// The document of the workflow with this number.
-    pub(super) fn doc_of(&self, uid: u64) -> Option<Arc<GraphDoc>> {
+    pub(crate) fn doc_of(&self, uid: u64) -> Option<Arc<GraphDoc>> {
         self.editor_of(uid).map(Editor::doc)
     }
 
@@ -460,18 +460,9 @@ impl CanvasView {
         self.changed(cx);
     }
 
-    /// The next or previous tab in the row, around its ends.
-    pub fn step_workflow(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let n = self.flows.parked.len();
-        if n > 1 {
-            let i = if forward { (self.flows.active + 1) % n } else { (self.flows.active + n - 1) % n };
-            self.activate_workflow(i, cx);
-        }
-    }
-
     /// The document in a graph file, or why it cannot be read.
     pub(super) fn read_graph(path: &Path) -> Result<GraphDoc, String> {
-        read_bounded(path, MAX_GRAPH_BYTES, "a graph").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display())))
+        read_bounded(path, MAX_GRAPH_BYTES, "a workflow").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display())))
     }
 
     /// Reads a graph file into a new tab; says why when it cannot.
@@ -498,7 +489,7 @@ impl CanvasView {
                     cx.notify();
                     return true;
                 }
-                self.notice(format!("Could not open the graph: {e}"));
+                self.notice(format!("Could not open the workflow: {e}"));
                 cx.notify();
                 false
             }

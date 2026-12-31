@@ -48,13 +48,17 @@ impl SwitchEngine {
     }
 
     /// Continues on `next`. `aliases` maps the document ids of the old engine to the new one's.
-    /// Subscribers are told the recipe and model lists may differ.
+    /// Subscribers are told the recipe, model and asset lists may differ.
     pub fn switch(&self, next: Arc<dyn EngineApi>, aliases: HashMap<DocId, DocId>) {
         *self.aliases.write().expect("aliases lock") = aliases;
         *self.current.write().expect("engine lock") = next.clone();
         self.start_pump(next.subscribe());
         publish(&self.subscribers, EngineEvent::RecipesChanged);
         publish(&self.subscribers, EngineEvent::ModelsChanged);
+        publish(
+            &self.subscribers,
+            EngineEvent::AssetsChanged { ids: Vec::new() },
+        );
     }
 
     fn start_pump(&self, events: EventStream) {
@@ -214,6 +218,16 @@ impl EngineApi for SwitchEngine {
     }
     async fn import_workflow(&self, bundle: PathBuf, dest: Option<PathBuf>) -> Result<DocId> {
         self.engine().import_workflow(bundle, dest).await
+    }
+    async fn asset_report(&self, mut req: RunRequest) -> Result<graft_core::AssetReport> {
+        req.source = self.source(req.source);
+        self.engine().asset_report(req).await
+    }
+    async fn asset_call(
+        &self,
+        call: graft_core::types::AssetCall,
+    ) -> Result<graft_core::types::AssetReply> {
+        self.engine().asset_call(call).await
     }
     async fn list_plugins(&self) -> Result<Vec<PluginInfo>> {
         self.engine().list_plugins().await

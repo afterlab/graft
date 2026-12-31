@@ -1,9 +1,9 @@
-//! Preferences > Performance: the attention backend and torch.compile mode workers start with
+//! Preferences > Performance: the memory (`memory`), the attention backend and torch.compile mode workers start with
 //! (`[workers] attention` / `compile`, handed to the next worker as `GRAFT_ATTENTION` / `GRAFT_COMPILE`) and
 //! the step previews (`[preview]` method, interval and size, used by the next node that samples).
 
 use gpui_kit::*;
-use graft_core::config::{PreviewSection, WorkersSection};
+use graft_core::config::{CacheSection, PreviewSection, WorkersSection};
 use graft_tokens as tk;
 use std::collections::BTreeSet;
 
@@ -18,7 +18,8 @@ const SIZE: [(u32, &str); 4] = [(192, "192 px"), (320, "320 px"), (512, "512 px"
 
 /// What the page shows: the values in the file, updated as the user picks.
 pub(super) struct Performance {
-    workers: WorkersSection,
+    pub workers: WorkersSection,
+    pub cache: CacheSection,
     preview: PreviewSection,
     /// The rows changed since Python started, while it may still run with the settings before.
     pub changed: BTreeSet<&'static str>,
@@ -26,13 +27,13 @@ pub(super) struct Performance {
 
 impl Performance {
     pub fn of(config: Option<&graft_core::Config>) -> Self {
-        let (workers, preview) = config.map(|c| (c.workers.clone(), c.preview.clone())).unwrap_or_default();
-        Self { workers, preview, changed: BTreeSet::new() }
+        let (workers, cache, preview) = config.map(|c| (c.workers.clone(), c.cache.clone(), c.preview.clone())).unwrap_or_default();
+        Self { workers, cache, preview, changed: BTreeSet::new() }
     }
 }
 
 /// A dropdown over (value, label) pairs; a value of the file that is not among them shows as it is.
-fn pick<T: PartialEq + Copy + ToString + 'static>(row: Row, all: &'static [(T, &'static str)], now: T, set: impl Fn(&mut PrefsWindow, T, &mut Context<PrefsWindow>) + 'static) -> Row {
+pub(super) fn pick<T: PartialEq + Copy + ToString + 'static>(row: Row, all: &'static [(T, &'static str)], now: T, set: impl Fn(&mut PrefsWindow, T, &mut Context<PrefsWindow>) + 'static) -> Row {
     let mut choices: Vec<_> = all.iter().map(|(v, label)| choice(*label, *v == now)).collect();
     if !choices.iter().any(|c| c.on) {
         choices.push(choice(now.to_string(), true));
@@ -90,12 +91,12 @@ impl PrefsWindow {
                     this.set_preview("preview-size", "size", i64::from(px), |p| p.size = px, cx)
                 }),
         ];
-        vec![section("Speed", speed), section("Previews while sampling", previews)]
+        vec![section("Speed", speed), self.memory_section(cx), section("Previews while sampling", previews)]
     }
 
     /// A setting Python reads at its start: while it runs with the setting before, the row says so. The bar at the bottom
     /// of the window restarts it.
-    fn worker_row(&self, id: &'static str, title: &'static str, about: &'static str, cx: &Context<Self>) -> Row {
+    pub(super) fn worker_row(&self, id: &'static str, title: &'static str, about: &'static str, cx: &Context<Self>) -> Row {
         let row = self.row(id, title, about, cx);
         match self.perf.changed.contains(id) && self.python_runs(cx) {
             true => row.note("Restart needed", tk::ColorRole::Warn),
@@ -116,19 +117,32 @@ impl PrefsWindow {
         if self.perf.changed.is_empty() || !self.python_runs(cx) {
             return None;
         }
-        let name = |row: &&str| if *row == "attention" { "Attention" } else { "Compile models" };
-        Some(self.perf.changed.iter().map(name).collect::<Vec<_>>().join(" and "))
+        let name = |row: &&str| match *row {
+            "attention" => "Attention",
+            "compile" => "Compile models",
+            "memory_mode" => "Models on the graphics card",
+            "memory-models" => "Models kept in RAM",
+            _ => "RAM for other programs",
+        };
+        let names: Vec<_> = self.perf.changed.iter().map(name).collect();
+        Some(match names.split_last() {
+            Some((last, [])) => (*last).to_owned(),
+            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+            None => return None,
+        })
     }
 
     pub(super) fn set_worker(&mut self, row: &'static str, name: &'static str, cx: &mut Context<Self>) {
         match row {
             "attention" => self.perf.workers.attention = name.into(),
+            "memory_mode" => self.perf.workers.memory_mode = name.into(),
             _ => self.perf.workers.compile = name.into(),
         }
         self.perf.changed.insert(row);
         self.save_config(row, cx, |doc| store::set(doc, "workers", row, toml_edit::value(name)));
         if let Some(engine) = self.engine(cx) {
             engine.set_worker_env(&self.perf.workers);
+            engine.set_memory(&self.perf.workers, &self.perf.cache);
         }
     }
 

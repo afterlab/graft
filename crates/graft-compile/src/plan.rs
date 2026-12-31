@@ -40,6 +40,8 @@ pub struct Plan {
     /// Root nodes the compiler evaluated (constant folding) whose values the plan reads: they never
     /// run, and the engine reports them finished.
     pub folded: Vec<NodePath>,
+    /// The assets the run uses, and what each became.
+    pub assets: graft_graph::AssetReport,
 }
 
 /// The nodes of one region body (or of a whole plan): topologically ordered, with the regions their

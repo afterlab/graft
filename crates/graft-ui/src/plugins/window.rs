@@ -16,6 +16,10 @@ pub enum PluginsEvent {
     Closed,
     /// The Reload Plugins button: the shell reloads and reports into the window.
     Reload,
+    /// What a library said when something did not work: a line for the Log.
+    Raw(String),
+    /// The button beside a problem.
+    Help(crate::plain::Help),
 }
 
 impl EventEmitter<PluginsEvent> for PluginsWindow {}
@@ -58,6 +62,8 @@ pub struct PluginsWindow {
     /// "Remove unused versions": what would go, shown for confirmation.
     pub(super) gc: Option<PluginGcReport>,
     pub(super) status: Option<(String, tk::ColorRole)>,
+    /// The button beside the status: what helps when something did not work.
+    pub(super) help: Option<crate::plain::Help>,
     pub(super) busy: bool,
 }
 
@@ -68,9 +74,7 @@ impl PluginsWindow {
         cx: &mut Context<Self>,
     ) -> Self {
         let url = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(
-                "github.com/owner/repo, owner/repo, a URL or a git path (//folder, @version)",
-            )
+            InputState::new(window, cx).placeholder("github.com/owner/repo or a git address")
         });
         let mut this = Self {
             engine,
@@ -85,6 +89,7 @@ impl PluginsWindow {
             review: None,
             gc: None,
             status: None,
+            help: None,
             busy: false,
         };
         this.refresh();
@@ -110,8 +115,27 @@ impl PluginsWindow {
         cx: &mut Context<Self>,
     ) {
         self.status = Some((text.into(), ink));
+        self.help = None;
         self.busy = false;
         cx.notify();
+    }
+
+    /// Something did not work: why in plain words, with the button that helps; the raw words go to the Log.
+    pub(super) fn failed(
+        &mut self,
+        what: &str,
+        error: &dyn std::fmt::Display,
+        cx: &mut Context<Self>,
+    ) {
+        let raw = error.to_string();
+        let trouble = crate::plain::trouble(&raw);
+        cx.emit(PluginsEvent::Raw(format!("{what}: {raw}")));
+        self.say(
+            format!("{what}. {}", trouble.text),
+            tk::ColorRole::Error,
+            cx,
+        );
+        self.help = trouble.help;
     }
 
     fn typed(&self, cx: &App) -> String {
@@ -173,11 +197,7 @@ impl PluginsWindow {
                         cx,
                     );
                 }
-                Err(e) => this.say(
-                    format!("Could not list the versions: {e}"),
-                    tk::ColorRole::Error,
-                    cx,
-                ),
+                Err(e) => this.failed("Could not list the versions", &e, cx),
             },
         );
     }
@@ -232,11 +252,7 @@ impl PluginsWindow {
                         cx,
                     );
                 }
-                Err(e) => this.say(
-                    format!("Could not resolve that version: {e}"),
-                    tk::ColorRole::Error,
-                    cx,
-                ),
+                Err(e) => this.failed("Could not read the plugin", &e, cx),
             },
         );
     }
@@ -313,11 +329,7 @@ impl PluginsWindow {
                         cx,
                     );
                 }
-                Err(e) => this.say(
-                    format!("Could not check for updates: {e}"),
-                    tk::ColorRole::Error,
-                    cx,
-                ),
+                Err(e) => this.failed("Could not check for updates", &e, cx),
             },
         );
     }
@@ -352,7 +364,7 @@ impl PluginsWindow {
                 this.refresh();
                 match result {
                 Ok(name) => this.say(format!("Removed {name} (its files stay in the plugin store for workflows that use that version; Remove unused versions frees them)."), tk::ColorRole::Ok, cx),
-                Err(e) => this.say(format!("Could not remove it: {e}"), tk::ColorRole::Error, cx),
+                Err(e) => this.failed("Could not remove it", &e, cx),
             }
             },
         );
@@ -404,7 +416,7 @@ impl PluginsWindow {
                             cx,
                         )
                     }
-                    Err(e) => this.say(format!("Not installed: {e}"), tk::ColorRole::Error, cx),
+                    Err(e) => this.failed("Not installed", &e, cx),
                 }
             },
         );

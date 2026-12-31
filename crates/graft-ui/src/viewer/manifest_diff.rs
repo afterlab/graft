@@ -4,7 +4,7 @@
 
 use graft_engine::RunManifest;
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Section {
@@ -75,6 +75,51 @@ pub fn short(value: &Value) -> String {
 }
 
 type Flat = BTreeMap<String, String>;
+
+/// What a person calls each root node of the graphs compared: its title (`titled` gives the usual one of a type),
+/// with the id only when two nodes have the same one.
+pub fn names(
+    graphs: &[&Value],
+    titled: impl Fn(&Value, &str) -> Option<String>,
+) -> HashMap<String, String> {
+    let mut titles: BTreeMap<String, String> = BTreeMap::new();
+    for graph in graphs {
+        for (id, node) in graph.get("nodes").and_then(Value::as_object).into_iter().flatten() {
+            let own = node.get("title").and_then(Value::as_str).map(str::to_owned);
+            let title = own.or_else(|| titled(graph, node.get("type")?.as_str()?));
+            // The first graph's name stands for both.
+            titles.entry(id.clone()).or_insert_with(|| title.unwrap_or_else(|| id.clone()));
+        }
+    }
+    let mut same: HashMap<&str, usize> = HashMap::new();
+    titles.values().for_each(|t| *same.entry(t).or_default() += 1);
+    let name = |(id, title): (&String, &String)| {
+        let name = match same[title.as_str()] > 1 && id != title {
+            true => format!("{title} ({id})"),
+            false => title.clone(),
+        };
+        (id.clone(), name)
+    };
+    titles.iter().map(name).collect()
+}
+
+/// A field's label with the node's name in place of its id (`n_1.seed`, `n_1 type`, `n_1 ms`, `n_1/inner`).
+pub fn named_label(label: &str, names: &HashMap<String, String>) -> String {
+    let end = label.find(['.', ' ', '/']).unwrap_or(label.len());
+    match names.get(&label[..end]) {
+        Some(name) => format!("{name}{}", &label[end..]),
+        None => label.to_owned(),
+    }
+}
+
+/// A value with the node's name in the link it may be (`from n_1:port`).
+pub fn named_value(value: &str, names: &HashMap<String, String>) -> String {
+    let link = value.strip_prefix("from ").and_then(|v| v.split_once(':'));
+    match link.and_then(|(id, port)| Some((names.get(id)?, port))) {
+        Some((name, port)) => format!("from {name}:{port}"),
+        None => value.to_owned(),
+    }
+}
 
 /// `node.input` and `node (type)` lines of the graph's root nodes.
 fn flatten_inputs(graph: &Value) -> Flat {
@@ -199,6 +244,31 @@ pub fn diff(a: &RunManifest, b: &RunManifest) -> ManifestDiff {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::{named_label, named_value, names};
+    use serde_json::{Value, json};
+
+    #[test]
+    fn nodes_are_called_by_title_and_by_id_only_where_two_share_one() {
+        let graph = json!({"nodes": {
+            "n_seed": {"type": "std/Seed"},
+            "n_a": {"type": "std/Text"},
+            "n_b": {"type": "std/Text"},
+            "n_mine": {"type": "std/Text", "title": "Scene"}
+        }});
+        let titled = |_: &Value, ty: &str| ty.strip_prefix("std/").map(str::to_owned);
+        let names = names(&[&graph, &graph], titled);
+        assert_eq!(named_label("n_seed.seed", &names), "Seed.seed");
+        assert_eq!(named_label("n_a.value", &names), "Text (n_a).value");
+        assert_eq!(named_label("n_b ms", &names), "Text (n_b) ms");
+        assert_eq!(named_label("n_mine type", &names), "Scene type");
+        assert_eq!(named_label("app os", &names), "app os");
+        assert_eq!(named_value("from n_mine:text", &names), "from Scene:text");
+        assert_eq!(named_value("from the sea: a gull", &names), "from the sea: a gull");
+    }
 }
 
 #[cfg(test)]

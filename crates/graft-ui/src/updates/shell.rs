@@ -18,6 +18,23 @@ impl Shell {
         }
     }
 
+    /// Something the user asked for did not work: why, with the one thing that helps as the button.
+    pub(crate) fn ask_help(
+        &mut self,
+        title: &'static str,
+        trouble: crate::plain::Trouble,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let help = trouble.help.unwrap_or(crate::plain::Help::Log);
+        let ask = crate::dialog::Ask::new(title, help.label())
+            .text(trouble.text)
+            .no("Close");
+        crate::dialog::confirm(ask, window, cx, move |window, cx| {
+            window.dispatch_action(help.action(), cx)
+        });
+    }
+
     /// Work an update must not interrupt: jobs queued or running (whoever started them), a Run being sent,
     /// Run Until Cancelled, a Python setup.
     fn update_waits(&self, cx: &App) -> bool {

@@ -133,6 +133,7 @@ impl LocalEngine {
         let envs = self.runtime.workers.envs.clone();
         let live = self.runtime.workers.config.live_env.clone();
         let host_env = self.config.media.clone();
+        let library = self.asset_library().clone();
         self.handle.spawn(async move {
             let (ffmpeg, ffprobe) = envs.install_ffmpeg().await?;
             let mut media = host_env;
@@ -143,6 +144,7 @@ impl LocalEngine {
                 &crate::MediaSection::VARS,
                 media.worker_env(|var| std::env::var_os(var)),
             );
+            Self::set_asset_tools(&library, &media);
             Ok((ffmpeg, ffprobe))
         })
     }

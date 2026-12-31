@@ -170,22 +170,16 @@ pub struct Example {
 }
 
 impl Example {
-    /// The lower-case text the search looks in.
+    /// The lower-case text the search looks in: the name, the task and the file's own name.
     pub fn key(&self) -> String {
-        format!(
-            "{} {} {} {}",
-            self.title,
-            self.description,
-            self.tags.join(" "),
-            self.path.display()
-        )
-        .to_lowercase()
+        let file = self.path.file_stem().unwrap_or_default().to_string_lossy();
+        format!("{} {} {file}", self.title, self.tags.join(" ")).to_lowercase()
     }
 }
 
 /// The title, description and tags of a graph file, read without building the graph.
 fn read(path: PathBuf) -> Option<Example> {
-    let text = read_bounded(&path, MAX_GRAPH_BYTES, "a graph").ok()?;
+    let text = read_bounded(&path, MAX_GRAPH_BYTES, "a workflow").ok()?;
     let value: serde_json::Value = serde_json::from_str(&text).ok()?;
     if value.get("format").and_then(|f| f.as_str()) != Some("graft.graph") {
         return None;

@@ -24,6 +24,7 @@ use crate::canvas::{CloseTabs, TabActivity, WorkflowInfo};
 use crate::chrome::icon_button;
 use crate::frame::{header_height, hint};
 use crate::icons::{Icon, icon};
+use crate::pages::PageKind;
 use crate::popup::{self, Item};
 use crate::theme::{self, StyledExt};
 
@@ -119,6 +120,9 @@ fn marks(t: &WorkflowInfo) -> Vec<&'static str> {
 }
 
 fn about(t: &WorkflowInfo) -> String {
+    if PageKind::of(t.uid).is_some() {
+        return t.title.clone();
+    }
     let file = match &t.path {
         Some(path) => path.display().to_string(),
         None => "Not saved to a file yet".to_owned(),
@@ -224,6 +228,8 @@ impl Workspace {
             TabActivity::Paused => Some(Icon::Pause),
             TabActivity::Failed => Some(Icon::ErrorCircle),
         };
+        let page = PageKind::of(uid);
+        let mark = mark.or(page.map(PageKind::icon));
         // The assistant works on this workflow, whichever tab is on screen.
         let works = crate::assistant::working(cx).is_some_and(|d| t.doc.as_ref() == Some(&d));
         let title = match self.tabs.rename.as_ref().filter(|r| r.uid == uid) {
@@ -346,8 +352,11 @@ impl Workspace {
                     this.open_menu(uid, below.unwrap_or(e.position), window, cx);
                 }),
             )
-            .on_drag(TabDrag { uid }, move |_, _, _, cx| {
-                cx.new(|_| TabGhost(ghost.clone()))
+            // Pages stay right of the workflows.
+            .when(page.is_none(), |d| {
+                d.on_drag(TabDrag { uid }, move |_, _, _, cx| {
+                    cx.new(|_| TabGhost(ghost.clone()))
+                })
             })
     }
 
@@ -453,7 +462,7 @@ impl Workspace {
     fn drag_over(&mut self, at: Point<Pixels>, row: Bounds<Pixels>, cx: &mut Context<Self>) {
         self.tabs.pointer = at;
         let landing = row.contains(&at).then(|| {
-            let tabs = self.canvas.read(cx).workflows();
+            let tabs = self.all_tabs(cx);
             self.gap_at(at.x, &tabs)
         });
         if self.tabs.landing != landing {
@@ -534,7 +543,7 @@ impl Workspace {
         if self.tabs.rename.is_some() {
             return;
         }
-        let tabs = self.canvas.read(cx).workflows();
+        let tabs = self.all_tabs(cx);
         let here = tabs
             .iter()
             .position(|t| Some(t.uid) == self.tabs.cursor)
@@ -614,7 +623,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let tabs: Vec<WorkflowInfo> = self.canvas.read(cx).workflows();
+        let tabs: Vec<WorkflowInfo> = self.all_tabs(cx);
         self.tabs
             .places
             .borrow_mut()
@@ -825,11 +834,7 @@ impl Workspace {
     /// The list of all tabs, when they do not fit in the row.
     fn open_list(&self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let me = cx.entity();
-        let items = self
-            .canvas
-            .read(cx)
-            .workflows()
-            .into_iter()
+        let items = (self.all_tabs(cx).into_iter())
             .map(|t| {
                 let (me, uid) = (me.clone(), t.uid);
                 Item::new(t.full_name(), move |window, cx| {

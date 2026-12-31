@@ -1,6 +1,6 @@
 # The window
 
-The menus (File, Edit, View, Graph, Run, Window, Help) are in the title bar. On Windows the bar is Graft's own and also holds
+The menus (File, Edit, View, Workflow, Run, Window, Help) are in the title bar. On Windows the bar is Graft's own and also holds
 the minimize, maximize and close buttons: the menu names take the click, while the logo and the empty part of the bar move the
 window, and a double click there maximizes it. The Preferences window has the same bar.
 
@@ -20,13 +20,36 @@ Every tab can go to any of the three, in any order: drag it by its tab to a plac
 lands) or onto an area (it goes after the last tab). While you drag, a closed area shows a drop place at its edge of the window.
 Without a mouse: Tab to an area's header, choose a tab with the arrow keys, and the menu key (or F10) opens its menu with Move to
 Left Sidebar, Right Sidebar or Bottom Panel, Move Left and Move Right; a right click on a tab opens the same menu. An area left
-with no tab closes. The graph stays in the middle.
+with no tab closes. The canvas stays in the middle.
 
 Whatever shows a panel finds it where it is: the Window menu and its shortcuts, Ctrl+I for the Assistant, the buttons of the
 status bar (those of the left area at its left end, those of the bottom and right areas at its right end), and Outputs opening
 by itself at the first output. The buttons at both ends of the status bar open the same tabs. Drag the line between two areas to
 resize them. Graft remembers where each tab is (the same for a wide, medium and narrow window), the sizes and what was open (for
 each of those widths); Window > Reset Layout brings the first layout back.
+
+## Start page
+
+<p align="center">
+  <img src="images/start.jpg" alt="The Start page at the first start: the kinds of work on the left, a card that gets the first picture ready in three steps, and templates to begin with below it">
+</p>
+
+Graft opens on the Start page. Help > Start Page (Ctrl+Shift+N) shows it again.
+
+- **Go on with** has your last workflows, the newest first, each with its last picture. At the first start there are none yet, and
+  **Make your first picture** stands in their place: it names the model that fits your graphics card and what will be downloaded.
+  **Get it ready** fetches Python and the model, shows how far it is, and opens the workflow. The list beside it has other models, and **Not
+  now** puts the card away.
+- **Good first choices** are templates for a start. The list on the left shows all of them by kind, and the search finds them by name, model or
+  task. A card says how much is still to download, or that everything is there.
+- **By keyboard:** Tab goes through the page, the arrow keys go from card to card, Enter opens one, and Esc clears the search.
+- **Take the tour** shows on a workflow where to write, how to run, and where results, models and the Assistant are. It also starts by
+  itself with the first workflow you open from this page.
+
+## Find an action
+
+Ctrl+K (or Help > Find an Action…) finds everything by typing a part of its name: every menu item with its shortcut, your recent workflows, and
+every setting. Enter does it, or opens Preferences at that setting. What cannot be used now is grey.
 
 ## Canvas
 
@@ -96,8 +119,10 @@ say, and holds everything that stops.
 - **Before a run** it says what is known: that a model, a plugin or a wire is missing, that all runs would be the same (**Vary the seed**
   gives each its own; Ctrl+Z takes that back), that the disk has room for fewer runs, and about how long they take, once at least three
   runs of the workflow with the same settings have ended.
-- **While runs go** it says which run it is, how long the rest takes (after two finished runs; click the time for how long it took so
-  far), how many failed, and the node at work with its step. The bar is that of the whole batch, or of the run when there is only one.
+- **While runs go** it says which run it is, how long the rest takes (of a batch after two finished runs; of a single run from the
+  steps its sampler has done, as the status bar says it; click the time for how long it took so far), how many failed, and the node at
+  work with its step. The first run after a start reads **Starting Python** while the worker comes up, and **loading** while a model is
+  read from disk or moved to the graphics card. The bar is that of the whole batch, or of the run when there is only one.
 - **Stopping.** One run stops at once. With more to come, Stop asks first: **This run** stops the current one and goes on with the
   next, **All 256 left** ends them all; Esc, the cross or 6 seconds without an answer close the question. Then it reads "Stopping" until
   the runs have really ended. When others have runs in the queue too, **Every run** stops those as well.

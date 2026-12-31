@@ -9,6 +9,8 @@
 //! A copy Velopack did not install (built from source, a development build) has no updates: Help > Check for
 //! Updates says they come with the installed app.
 
+#[cfg(target_os = "linux")]
+mod restart;
 mod shell;
 #[cfg(test)]
 mod tests;
@@ -62,7 +64,11 @@ pub(crate) enum Restart {
 }
 
 /// A line for the canvas notice (only for a check the user asked for).
-pub(crate) struct UpdateNotice(pub SharedString);
+pub(crate) enum UpdateNotice {
+    Said(SharedString),
+    /// The check did not work: what happened, and what helps.
+    Failed(crate::plain::Trouble),
+}
 
 pub(crate) struct Updates {
     manager: Option<UpdateManager>,
@@ -130,7 +136,7 @@ impl Updates {
         let Some(manager) = self.manager.clone() else {
             if asked {
                 let why = graft_core::program_folder::updates_off().unwrap_or(UNAVAILABLE);
-                cx.emit(UpdateNotice(why.into()));
+                cx.emit(UpdateNotice::Said(why.into()));
             }
             return;
         };
@@ -143,7 +149,7 @@ impl Updates {
             Phase::Downloading { version, percent } => {
                 if asked {
                     self.asked = true;
-                    cx.emit(UpdateNotice(
+                    cx.emit(UpdateNotice::Said(
                         format!("Downloading Graft {version}: {percent}%").into(),
                     ));
                 }
@@ -207,12 +213,15 @@ impl Updates {
             }
             Msg::Failed(e) => {
                 tracing::warn!(target: "graft", "update check failed: {e}");
-                self.phase = Phase::Failed(e.clone());
-                Some(format!("Could not check for updates: {e}"))
+                if self.asked {
+                    cx.emit(UpdateNotice::Failed(crate::plain::trouble(&e)));
+                }
+                self.phase = Phase::Failed(e);
+                None
             }
         };
         if let Some(said) = said.filter(|_| self.asked) {
-            cx.emit(UpdateNotice(said.into()));
+            cx.emit(UpdateNotice::Said(said.into()));
         }
         cx.notify();
     }
@@ -286,9 +295,26 @@ pub fn apply_on_exit() {
         start_again();
         return;
     }
-    if let Err(e) = manager.wait_exit_then_apply_updates(&asset, false, true, Vec::<String>::new())
+    // An AppImage starts the new version itself, without what would keep the old one's runtime (`restart`).
+    #[cfg(target_os = "linux")]
+    let image = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
+    #[cfg(not(target_os = "linux"))]
+    let image: Option<std::path::PathBuf> = None;
+    if let Err(e) =
+        manager.wait_exit_then_apply_updates(&asset, false, image.is_none(), Vec::<String>::new())
     {
         tracing::error!(target: "graft", "could not start the updater: {e}");
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(image) = image {
+        match restart::updater().map(|pid| restart::start_after(pid, &image)) {
+            Some(Ok(_)) => {}
+            Some(Err(e)) => tracing::error!(target: "graft", "could not start Graft again: {e}"),
+            None => {
+                tracing::error!(target: "graft", "the updater ended at once: start Graft again")
+            }
+        }
     }
 }
 

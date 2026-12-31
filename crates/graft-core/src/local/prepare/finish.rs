@@ -82,13 +82,42 @@ impl LocalEngine {
         });
     }
 
+    /// The workflow a preparation without a document was for (a template, a shot of the model library), its inputs filled
+    /// with the files that arrived: what "Open" opens. None for one of an open document and for models alone.
+    pub fn prepared_workflow(&self, id: &str) -> Option<GraphDoc> {
+        let kept = {
+            let jobs = lock(&self.preparing.jobs);
+            jobs.iter().find(|j| j.kept.shown.id == id)?.kept.clone()
+        };
+        match &kept.source {
+            Some(GraphSource::Graph { graph }) => Some(self.filled(graph, &kept)),
+            _ => None,
+        }
+    }
+
     /// The files that arrived go into their inputs, as one step with the turn that asked for them.
     fn fill_prepared(&self, doc: &DocId, kept: &Kept) {
         let Some(before) = self.with_session(doc, |s| s.snapshot()) else {
             return;
         };
+        let graph = self.filled(&before, kept);
+        let ops = graft_registry::input_edits(&before, &graph);
+        if ops.is_empty() {
+            return;
+        }
+        let tx = Transaction {
+            ops,
+            label: Some("Use the downloaded models".into()),
+            coalesce: kept.shown.turn.as_deref().map(CoalesceKey::turn),
+        };
+        if let Err(e) = self.edit(doc, tx, None, Origin::System) {
+            tracing::warn!("filling in the downloaded models: {e}");
+        }
+    }
+
+    fn filled(&self, before: &GraphDoc, kept: &Kept) -> GraphDoc {
         let installed = self.models.list(&ModelQuery::default());
-        let mut graph = (*before).clone();
+        let mut graph = before.clone();
         for c in &kept.choices {
             let mut declared = self.models.declared().into_iter();
             let d = declared.find(|d| d.plugin.as_str() == c.plugin && d.model.id == c.model);
@@ -128,18 +157,7 @@ impl LocalEngine {
             set_empty(&mut graph, (&g.scope, &g.node, &g.port), &g.model);
         }
         graft_registry::fill_open_slots(&mut graph, &installed);
-        let ops = graft_registry::input_edits(&before, &graph);
-        if ops.is_empty() {
-            return;
-        }
-        let tx = Transaction {
-            ops,
-            label: Some("Use the downloaded models".into()),
-            coalesce: kept.shown.turn.as_deref().map(CoalesceKey::turn),
-        };
-        if let Err(e) = self.edit(doc, tx, None, Origin::System) {
-            tracing::warn!("filling in the downloaded models: {e}");
-        }
+        graph
     }
 }
 

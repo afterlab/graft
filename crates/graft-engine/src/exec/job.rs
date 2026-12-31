@@ -27,6 +27,9 @@ use std::{
 };
 use tokio::sync::{Notify, watch};
 
+/// The activity of a node that waits for its worker to start.
+const START: &str = "start";
+
 pub(crate) struct Cancel {
     flag: AtomicBool,
     reason: Mutex<Option<CancelReason>>,
@@ -142,6 +145,9 @@ pub(crate) struct JobCtx {
     /// The open document it runs (`JobSpec.doc`).
     pub doc: Option<String>,
     pub graph_json: String,
+    /// The names of assets the workflow uses, and where one that was written during the run is told already.
+    pub names: graft_types::asset_names::KnownNames,
+    pub said: Mutex<std::collections::BTreeSet<(String, String)>>,
     pub manifest: Mutex<RunManifest>,
     pub outputs: Mutex<Vec<(OutputRecord, bool)>>,
     pub started: Instant,
@@ -255,6 +261,30 @@ impl JobCtx {
         });
     }
 
+    /// `asset.written_in_run`: a text that was made during the run is not searched for names of assets. One that has some
+    /// says so, once for each name and node.
+    pub(crate) fn written_names(&self, n: &PlanNode, port: &PortName, v: &Value) {
+        // A text node hands its text on; what reads it says it.
+        if self.names.is_empty() || n.spec.pure || !n.spec.takes_names(port) {
+            return;
+        }
+        let Some(ConstValue::String(text)) = v.as_const() else {
+            return;
+        };
+        for m in graft_types::asset_names::find_names(text, &self.names) {
+            if m.escaped || m.quoted {
+                continue;
+            }
+            let message = format!(
+                "@{} was written during the run and stays text. Wire an Asset node",
+                m.name
+            );
+            if crate::lock(&self.said).insert((n.path.0.clone(), m.name)) {
+                self.warn(&n.path.0, message);
+            }
+        }
+    }
+
     /// Shows `message` on the node.
     pub(crate) fn warn(&self, path: &str, message: String) {
         self.emit(RunEvent::NodeWarning {
@@ -287,6 +317,38 @@ impl JobCtx {
             node: path.to_owned(),
             state,
         });
+    }
+
+    /// The node's task began in its worker. What the node was doing until then, a start of the worker said on it, is
+    /// not its own run time: that counts from here.
+    pub(crate) fn worker_started(&self, path: &str) {
+        let waited = matches!(
+            crate::lock(&self.state.snap).nodes.get(path),
+            Some(NodeRunState::Running { activity, .. }) if activity == START
+        );
+        if waited {
+            crate::lock(&self.state.started).remove(path);
+        }
+        self.set_node(
+            path,
+            NodeRunState::Running {
+                step: 0,
+                total: 0,
+                activity: String::new(),
+            },
+        );
+    }
+
+    /// Says on the node that its worker is not up yet.
+    pub(crate) fn starting_worker(&self, path: &str) {
+        self.set_node(
+            path,
+            NodeRunState::Running {
+                step: 0,
+                total: 0,
+                activity: START.into(),
+            },
+        );
     }
 
     pub fn progress(

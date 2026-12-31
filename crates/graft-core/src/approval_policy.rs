@@ -28,7 +28,8 @@ pub struct ApprovalsSection {
     /// Building a Python environment (the first-run setup and rebuilds a run needs).
     #[serde(default)]
     pub sync_environment: ApprovalMode,
-    /// Anything an agent asks for over MCP: downloads, installs, environment builds, runs with save nodes.
+    /// Anything an agent asks for over MCP: downloads, installs, environment builds, runs with save nodes, changes to
+    /// assets that are asked about, reading them.
     #[serde(default)]
     pub agent_actions: ApprovalMode,
 }
@@ -85,6 +86,12 @@ impl ApprovalsSection {
         if tag.only_the_user() {
             return None;
         }
+        // In the assistant's chat it is a program of another vendor that reads: only the user answers for that.
+        if tag == ApprovalKindTag::AssetRead
+            && matches!(origin, Origin::Mcp { client } if client == crate::ASSISTANT)
+        {
+            return None;
+        }
         if matches!(origin, Origin::Mcp { .. }) {
             return Some(ApprovalRow::AgentActions);
         }
@@ -99,5 +106,42 @@ impl ApprovalsSection {
     /// True when the user set the deciding row to Allow.
     pub fn allows(&self, tag: ApprovalKindTag, origin: &Origin) -> bool {
         Self::row_for(tag, origin).is_some_and(|row| self.get(row) == ApprovalMode::Allow)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ASSISTANT, ApprovalKind, AssetAction};
+
+    #[test]
+    fn what_is_read_of_the_assets_goes_out_only_after_an_answer() {
+        let from = |client: &str| Origin::Mcp {
+            client: client.into(),
+        };
+        let open = ApprovalsSection {
+            agent_actions: ApprovalMode::Allow,
+            ..Default::default()
+        };
+        let read = ApprovalKind::AssetRead {
+            agent: "Claude Agent".into(),
+            goes_to: Some("Anthropic".into()),
+            name: None,
+            files: Vec::new(),
+        };
+        // A client connected by hand follows its row; in the assistant's chat no setting answers.
+        assert!(open.allows(read.tag(), &from("claude-code")));
+        assert!(!open.allows(read.tag(), &from(ASSISTANT)));
+        assert!(!ApprovalsSection::default().allows(read.tag(), &from("claude-code")));
+        assert!(!read.keeps(true), "a yes ends with the chat");
+        let gone = ApprovalKind::AssetChange {
+            action: AssetAction::Delete,
+            name: "mira".into(),
+            asset: "a1".into(),
+            files: Vec::new(),
+        };
+        assert!(open.allows(gone.tag(), &from(ASSISTANT)));
+        assert!(!ApprovalsSection::default().allows(gone.tag(), &from(ASSISTANT)));
+        assert!(gone.keeps(true) && !gone.keeps(false));
     }
 }

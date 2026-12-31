@@ -7,6 +7,7 @@
 mod again;
 mod api;
 mod approve;
+mod assets;
 mod bundle;
 mod check;
 mod docs;
@@ -90,6 +91,8 @@ pub struct LocalEngine {
     journal: Arc<journal::Journal>,
     pub(crate) recipes: Arc<recipes::RecipeBook>,
     pub(crate) credentials: CredentialStore,
+    /// The user's library of assets.
+    pub(crate) assets: assets::AssetsPart,
     /// Content hashes of input files, cached by (size, mtime).
     pub(crate) file_hashes: graft_compile::InputDir,
     /// Model files on their way, whoever asked for them.
@@ -200,6 +203,10 @@ impl LocalEngine {
         runtime.set_seed_state(seeds.clone());
 
         let hub = Arc::new(EventHub::default());
+        let assets = assets::AssetsPart::new(&config, models.clone());
+        let library = assets.library.clone();
+        let file_hashes = graft_compile::InputDir::new(std::path::PathBuf::new())
+            .with_known(Arc::new(move |path| library.known_hash(path)));
         let engine = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             resolver: Arc::new(RegistryModels(models.clone())),
@@ -216,9 +223,10 @@ impl LocalEngine {
             pending: Mutex::default(),
             docs: Mutex::default(),
             credentials: CredentialStore::default(),
+            assets,
             transfers: Default::default(),
             preparing: Default::default(),
-            file_hashes: graft_compile::InputDir::new(std::path::PathBuf::new()),
+            file_hashes,
             watchers: Mutex::default(),
             model_watch: Mutex::default(),
             folders: Mutex::new(folders),
@@ -243,6 +251,7 @@ impl LocalEngine {
         engine.spawn_replanned();
         engine.spawn_autosave();
         engine.start_watchers();
+        engine.start_assets();
         if headless {
             // A command reads the index right away: bring it up to date with the model folders and the
             // plugins' rules first (cheap when nothing changed), so no `graft models scan` is needed.
@@ -590,18 +599,15 @@ fn workers_config(config: &Config, temp: &std::path::Path) -> crate::Result<Work
         outputs: text(&config.outputs_dir),
     });
     wc.idle_timeout = config.workers.idle_timeout;
-    wc.settings.memory_mode = config.workers.memory_mode.clone();
-    wc.settings.device_index = config.workers.device_index;
-    let ram = limits::machine_ram();
-    wc.settings.ram_budget_bytes = match config.workers.ram_budget_mb {
-        Some(0) => None,
-        Some(mb) => Some(mb << 20),
-        None => limits::models_ram(ram),
-    };
-    wc.settings.ram_keep_free_bytes = Some(config.cache.result_limits(ram).keep_free);
-    wc.settings.vram_budget_bytes = config.workers.vram_budget_mb.map(|mb| mb << 20);
-    wc.settings.attention = config.workers.attention.clone();
-    wc.settings.preview_method = config.preview.method.clone();
+    {
+        let mut settings = lock(&wc.settings);
+        let workers = &config.workers;
+        workers.apply_memory(&config.cache, limits::machine_ram(), &mut settings);
+        settings.device_index = workers.device_index;
+        settings.vram_budget_bytes = workers.vram_budget_mb.map(|mb| mb << 20);
+        settings.attention = workers.attention.clone();
+        settings.preview_method = config.preview.method.clone();
+    }
     *lock(&wc.preview) = config.preview.spec();
     let mut env = config
         .media

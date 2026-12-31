@@ -62,6 +62,22 @@ fn step_name(step: &PlanStep) -> String {
     }
 }
 
+fn disk_text(download: u64, needed: u64, free: Option<u64>, ok: bool) -> String {
+    let uses = match download {
+        0 => format!("Uses {} on the disk", size(needed)),
+        bytes => format!(
+            "Downloads {}, uses {} on the disk",
+            size(bytes),
+            size(needed)
+        ),
+    };
+    match free {
+        Some(free) if ok => format!("{uses} ({} free)", size(free)),
+        Some(free) => format!("{uses}, but only {} are free", size(free)),
+        None => uses,
+    }
+}
+
 impl SetupScreen {
     fn step_row(&self, step: &PlanStep) -> Div {
         let view = self.step_view(step.key);
@@ -139,18 +155,14 @@ impl SetupScreen {
             )
     }
 
-    /// "Needs 2.2 GB, 72 GB free" (no path: that is in Details).
+    /// "Downloads 953 MB, uses 5.8 GB on the disk (72 GB free)"; the path is in Details.
     fn disk_line(&self) -> Option<Div> {
         let plan = self.plan.as_ref()?;
         if plan.is_ready() || matches!(self.stage, Stage::Done) {
             return None;
         }
         let ok = plan.disk_ok();
-        let text = match plan.disk_free {
-            Some(free) if ok => format!("Needs {}, {} free", size(plan.disk_needed), size(free)),
-            Some(free) => format!("Needs {}, only {} free", size(plan.disk_needed), size(free)),
-            None => format!("Needs {}", size(plan.disk_needed)),
-        };
+        let text = disk_text(plan.download_bytes, plan.disk_needed, plan.disk_free, ok);
         Some(
             div()
                 .flex()
@@ -214,7 +226,7 @@ impl SetupScreen {
         let offer = self.plan.as_ref()?.ffmpeg.clone()?;
         let (text, ink) = match &self.ffmpeg {
             Installed => ("ffmpeg installed".to_string(), tk::ColorRole::Ok),
-            Downloading => ("Downloading ffmpeg...".to_string(), tk::ColorRole::Accent),
+            Downloading => ("Downloading ffmpeg…".to_string(), tk::ColorRole::Accent),
             Failed(why) => (
                 format!("ffmpeg download failed: {why}"),
                 tk::ColorRole::Error,
@@ -327,7 +339,7 @@ impl SetupScreen {
         let line = if self.requests.is_empty() {
             "Graft installs its own Python. Nothing on your system changes."
         } else {
-            "Your graph needs it. Graft installs its own Python; nothing on your system changes."
+            "Your workflow needs it. Graft installs its own Python; nothing on your system changes."
         };
         div()
             .flex()
@@ -534,5 +546,27 @@ impl Render for SetupScreen {
                 .into_any_element(),
             None => div().into_any_element(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::disk_text;
+
+    #[test]
+    fn what_is_downloaded_and_what_stays_on_the_disk_are_told_apart() {
+        let text = |free, ok| disk_text(953_000_000, 5_800_000_000, free, ok);
+        assert_eq!(
+            text(Some(72_000_000_000), true),
+            "Downloads 953 MB, uses 5.8 GB on the disk (72.0 GB free)"
+        );
+        assert_eq!(
+            text(Some(2_000_000_000), false),
+            "Downloads 953 MB, uses 5.8 GB on the disk, but only 2.0 GB are free"
+        );
+        assert_eq!(
+            disk_text(0, 1_000_000_000, None, true),
+            "Uses 1.0 GB on the disk"
+        );
     }
 }

@@ -18,7 +18,9 @@ use crate::icons::{Icon, icon};
 use crate::popup;
 use crate::rows;
 use crate::theme::{self, StyledExt};
-use crate::widgets::{chip, icon_text_button, message, progress_bar, size_label};
+use crate::widgets::{
+    ButtonKind, button, chip, icon_text_button, message, progress_bar, size_label, with_icon,
+};
 
 /// The picker's "Model Info" on a row: the Models panel shows that file.
 pub(super) fn info_button(
@@ -455,7 +457,20 @@ impl ModelsPanel {
             cx.processor(|this, ix: usize, _, cx| this.line(ix, cx)),
         )
         .size_full();
-        let mut out = vec![rows::search(&search).into_any_element()];
+        let library = button("models-library", "Model library", ButtonKind::Primary, true);
+        let library =
+            with_icon(library, Icon::Stack, tk::ColorRole::OnAccent).on_click(|_, window, cx| {
+                window.dispatch_action(Box::new(crate::actions::ShowModelLibrary), cx)
+            });
+        let library = div()
+            .flex_none()
+            .px(rows::inset())
+            .pt(theme::px_space(tk::Space::S))
+            .child(library.w_full());
+        let mut out = vec![
+            library.into_any_element(),
+            rows::search(&search).into_any_element(),
+        ];
         out.extend(self.render_hashing().map(IntoElement::into_any_element));
         out.push(filling(lines.into_any_element()));
         out

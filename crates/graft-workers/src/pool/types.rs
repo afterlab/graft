@@ -19,7 +19,8 @@ pub struct WorkersConfig {
     /// `None` (default): start-up never times out. Slow first imports (antivirus scans, cold disks)
     /// are reported as start-up progress; the user can stop a start that looks stuck.
     pub startup_timeout: Option<Duration>,
-    pub settings: WorkerSettings,
+    /// Read again at every worker start, so a change made while Graft runs reaches the next worker.
+    pub settings: Arc<Mutex<WorkerSettings>>,
     pub dirs: WorkerDirs,
     /// `debug` | `info` | `warning` | `error`.
     pub log_level: String,
@@ -42,7 +43,7 @@ impl WorkersConfig {
             unresponsive_after: Duration::from_secs(60),
             shutdown_grace: Duration::from_secs(5),
             startup_timeout: None,
-            settings: WorkerSettings {
+            settings: Arc::new(Mutex::new(WorkerSettings {
                 device_index: 0,
                 vram_budget_bytes: None,
                 ram_budget_bytes: None,
@@ -51,7 +52,7 @@ impl WorkersConfig {
                 attention: "sdpa".into(),
                 deterministic: false,
                 preview_method: "latent_rgb".into(),
-            },
+            })),
             dirs,
             log_level: "info".into(),
             extra_env: Vec::new(),

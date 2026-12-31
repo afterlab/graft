@@ -42,6 +42,8 @@ pub fn icon(tool: &str) -> Icon {
         "run" => Icon::Play,
         "open_template" => Icon::Star,
         "tidy_workflow" => Icon::Grid,
+        "list_assets" => Icon::Gallery,
+        "edit_asset" => Icon::Edit,
         _ => Icon::Bolt,
     }
 }
@@ -58,6 +60,8 @@ pub fn line(tool: &ToolUse, names: &dyn Titles, again: bool) -> String {
             "prepare_workflow" => "Looked at what the workflow needs".into(),
             "download_models" => "Nothing was downloaded".into(),
             "run" => "Did not run".into(),
+            "list_assets" => "Did not look at your assets".into(),
+            "edit_asset" => "Left the asset as it is".into(),
             _ => failed(tool, names),
         };
     }
@@ -168,6 +172,8 @@ fn running(tool: &ToolUse, names: &dyn Titles) -> String {
         "run" => "Running the workflow".into(),
         "open_template" => "Opening a template".into(),
         "tidy_workflow" => "Tidying the workflow".into(),
+        "list_assets" => "Looking at your assets".into(),
+        "edit_asset" => "Changing your assets".into(),
         other => display::words(other),
     }
 }
@@ -208,6 +214,12 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
             None => "Looked at the templates".into(),
         },
         "tidy_workflow" => tidied(tool),
+        "list_assets" => match (arg(tool, "name"), arg(tool, "query")) {
+            ("", "") => "Looked at your assets".into(),
+            ("", words) => format!("Looked for “{}” in your assets", short(words)),
+            (name, _) => format!("Looked at @{}", short(name.trim_start_matches('@'))),
+        },
+        "edit_asset" => asset(tool).to_owned(),
         other => display::words(other),
     }
 }
@@ -244,6 +256,8 @@ fn failed(tool: &ToolUse, names: &dyn Titles) -> String {
         "run" => "The run did not finish".into(),
         "open_template" => "Found no such template".into(),
         "tidy_workflow" => "Could not tidy the workflow".into(),
+        "list_assets" => "Could not look at your assets".into(),
+        "edit_asset" => "Could not change the asset".into(),
         other => format!("{} did not work", display::words(other)),
     }
 }
@@ -583,7 +597,9 @@ pub fn worked(parts: &[Part]) -> String {
 
 /// "Made 2 pictures in 8 s", from the files a run names.
 fn ran(tool: &ToolUse) -> String {
-    let files: Vec<&str> = made(tool).collect();
+    // A preview shows what a file next to it holds: it counts only when the run saved nothing.
+    let (previews, saved): (Vec<&str>, Vec<&str>) = made(tool).partition(|l| is_preview(l));
+    let files = if saved.is_empty() { previews } else { saved };
     let what = match files.len() {
         0 => return format!("Ran the workflow in {}", seconds(tool.seconds)),
         n if files.iter().all(|f| is_picture(f)) => count(n, "picture"),
@@ -595,6 +611,11 @@ fn ran(tool: &ToolUse) -> String {
 /// The lines of a run's answer that name a file it made.
 fn made(tool: &ToolUse) -> impl Iterator<Item = &str> {
     tool.result.lines().filter(|l| l.contains(" made \""))
+}
+
+/// The line of a file that goes away with the session (`(preview)` after its name and size).
+fn is_preview(line: &str) -> bool {
+    line.contains(graft_assistant::PREVIEW_MARK)
 }
 
 fn is_picture(line: &str) -> bool {
@@ -756,6 +777,30 @@ pub fn changed_by<'a>(tools: impl Iterator<Item = &'a ToolUse>, names: &dyn Titl
     match all.is_empty() {
         true => String::new(),
         false => lower(&edited(&all, names)),
+    }
+}
+
+/// "Made @harbour (1 picture)": what the answer says before the number of its Undo.
+fn asset(tool: &ToolUse) -> &str {
+    let all = tool.result.lines().next().unwrap_or_default();
+    all.split(". ").next().unwrap_or(all).trim_end_matches('.')
+}
+
+/// What a turn did, for the line with its Undo. `workflow`: what it changed there, empty when nothing can be said of it.
+pub fn did<'a>(changes: u32, workflow: &str, tools: impl Iterator<Item = &'a ToolUse>) -> String {
+    let done: Vec<&ToolUse> = tools.filter(|t| !t.assets.is_empty()).collect();
+    let assets: Vec<String> = done.iter().map(|t| lower(asset(t))).collect();
+    let assets = match assets.as_slice() {
+        [one] => one.clone(),
+        [first, .., last] if assets.len() > 3 => format!("{first}, …, {last}"),
+        all => all.join(", "),
+    };
+    match (changes as usize > done.len(), workflow, assets.as_str()) {
+        (false, _, some) if !some.is_empty() => format!("Changed your assets: {some}"),
+        (_, "", "") => "Changed the workflow".into(),
+        (_, "", some) => format!("Changed the workflow, {some}"),
+        (_, what, "") => format!("Changed the workflow: {what}"),
+        (_, what, some) => format!("Changed the workflow: {what}, {some}"),
     }
 }
 
@@ -941,6 +986,18 @@ mod tests {
             ToolState::Done,
             made
         )));
+        let both = "The run is done.\nPreview Image made \"t1-1.png\", 1024x1024 (preview)\nSave Image made \"fox_00001.png\", 1024x1024";
+        assert_eq!(
+            say("run", json!({}), both),
+            "Made 1 picture in 8 s",
+            "one picture, shown and saved"
+        );
+        let shown = "The run is done.\nPreview Image made \"t1-1.png\", 1024x1024 (preview)\nPreview Image made \"t1-2.png\", 1024x1024 (preview)";
+        assert_eq!(
+            say("run", json!({}), shown),
+            "Made 2 pictures in 8 s",
+            "nothing saved: the previews count"
+        );
         let text = "The run is done.\nPreview Text made \"text-1.txt\"";
         assert!(!made_pictures(&tool(
             "run",
@@ -1092,6 +1149,39 @@ mod tests {
             "1 node removed"
         );
         assert_eq!(changed(&doc(20, true), &doc(20, true), &Sdxl), "");
+    }
+
+    #[test]
+    fn what_was_done_to_assets() {
+        let mut made = tool(
+            "edit_asset",
+            json!({"do": "make"}),
+            ToolState::Done,
+            "Made @harbour (1 picture). Undo: a_1",
+        );
+        assert_eq!(line(&made, &Sdxl, false), "Made @harbour (1 picture)");
+        let id = "0123456789abcdef0123456789abcdef";
+        let touched = json!([{"id": id, "name": "harbour"}]);
+        made.assets = serde_json::from_value(touched).unwrap();
+        let all = || std::iter::once(&made);
+        assert_eq!(
+            did(1, "", all()),
+            "Changed your assets: made @harbour (1 picture)"
+        );
+        assert_eq!(
+            did(2, "steps 20 to 28", all()),
+            "Changed the workflow: steps 20 to 28, made @harbour (1 picture)"
+        );
+        assert_eq!(did(1, "", std::iter::empty()), "Changed the workflow");
+        let no = tool(
+            "edit_asset",
+            json!({"do": "delete"}),
+            ToolState::Failed,
+            "denied: the user said not now",
+        );
+        assert_eq!(line(&no, &Sdxl, true), "Left the asset as it is");
+        let look = tool("list_assets", json!({"name": "@mira"}), ToolState::Done, "");
+        assert_eq!(line(&look, &Sdxl, false), "Looked at @mira");
     }
 
     #[test]

@@ -129,7 +129,7 @@ def _args(fmt: str, o: Options, has_alpha: bool, profile: int | None, w: int) ->
     if "prores_ks" not in ff.encoders():
         raise g.UserError("this ffmpeg build has no ProRes encoder (prores_ks); choose another format or install a fuller ffmpeg build")
     assert profile is not None
-    pad = [] if profile == 4 or w % 2 == 0 else ["pad=ceil(iw/2)*2:ih"]
+    pad = [] if profile == 4 or w % 2 == 0 else [vio.even(1, 0)]
     pix = ("yuva444p10le" if has_alpha else "yuv444p10le") if profile == 4 else "yuv422p10le"
     return pad, ["-c:v", "prores_ks", "-profile:v", str(profile), "-vendor", "apl0", "-pix_fmt", pix], "mov", True
 

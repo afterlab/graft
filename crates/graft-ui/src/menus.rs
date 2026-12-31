@@ -1,4 +1,4 @@
-//! The menu bar's content: File, Edit, View, Graph, Run, Window and Help, each item one action of the
+//! The menu bar's content: File, Edit, View, Workflow, Run, Window and Help, each item one action of the
 //! keymap (the menus show the shortcuts bound to their actions). Installed once at start-up; the
 //! menu bar (`menubar`) draws them and greys the rows that would do nothing now.
 
@@ -128,7 +128,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Save", SaveDocument),
                 item("Save As…", SaveDocumentAs),
                 sep(),
-                item("Import Workflow from PNG…", ImportWorkflowPng),
+                item("Import…", ImportWorkflow),
                 item("Export Workflow…", ExportWorkflow),
                 item(
                     "Export Workflow with Plugin Sources…",
@@ -228,7 +228,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
             ],
         ),
         menu(
-            "Graph",
+            "Workflow",
             vec![
                 item("Convert to Subgraph", GroupNodes),
                 item("Unpack Subgraph", UngroupNodes),
@@ -302,13 +302,13 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                     ],
                 )),
                 sep(),
-                item("Graph", ShowGraph),
+                item("Canvas", ShowGraph),
                 item("Queue", ShowQueue),
                 item("Outputs", ShowOutputs),
                 item("Log", ShowLog),
+                item("Models", ShowModels),
                 item("Workflows", ShowWorkflows),
                 item("Templates", ShowTemplates),
-                item("Models", ShowModels),
                 item("Assistant", ShowAssistant),
                 sep(),
                 item("Plugins…", ShowPlugins),
@@ -323,6 +323,19 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 sep(),
                 item("Reset Layout", ResetLayout),
             ];
+            // The large pages stand under the panels.
+            let under = window
+                .iter()
+                .position(|i| matches!(i, MenuItem::Action { name, .. } if name == "Plugins…"));
+            let at = under.map_or(window.len(), |ix| ix - 1);
+            let pages = crate::pages::PageKind::ALL.map(|page| MenuItem::Action {
+                name: page.menu_title().into(),
+                action: page.action(),
+                os_action: None,
+                checked: false,
+                disabled: false,
+            });
+            window.splice(at..at, pages);
             if !PanelKind::Assistant.enabled() {
                 let there = |i: &MenuItem| matches!(i, MenuItem::Action { name, .. } if name == "Assistant");
                 window.retain(|i| !there(i));
@@ -332,6 +345,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
         menu(
             "Help",
             vec![
+                item("Find an Action…", FindAction),
                 item("Keyboard Shortcuts…", ShowPreferences { page: Page::Keys }),
                 item("Documentation", OpenDocumentation),
                 item(
@@ -346,7 +360,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                     ShowPreferences { page: Page::Agents },
                 ),
                 sep(),
-                item("Welcome", ShowStart),
+                item("Start Page", ShowStart),
                 item("Check for Updates…", CheckForUpdates),
                 item("About Graft", ShowAbout),
             ],
@@ -361,7 +375,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
             "File" => Section::File,
             "Edit" => Section::Edit,
             "View" => Section::View,
-            "Graph" => Section::Graph,
+            "Workflow" => Section::Graph,
             "Run" => Section::Run,
             "Window" => Section::Window,
             _ => Section::Help,
@@ -373,4 +387,64 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
         }
     }
     menus
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Menu, MenuItem, RunState, menus};
+    use crate::actions::action_shortcut;
+
+    fn named(name: &str) -> Menu {
+        let all = menus(&[], RunState::default());
+        all.into_iter().find(|m| m.name == name).expect(name)
+    }
+
+    /// Ctrl+1 to Ctrl+8 stand in their order.
+    #[test]
+    fn the_window_menu_counts_up() {
+        let keys: Vec<String> = named("Window")
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                MenuItem::Action { action, .. } => action_shortcut(action.as_ref()),
+                _ => None,
+            })
+            .filter(|k| k.starts_with("Ctrl+") && k.ends_with(|c: char| c.is_ascii_digit()))
+            .collect();
+        let mut sorted = keys.clone();
+        sorted.sort();
+        assert!(keys.len() > 5);
+        assert_eq!(keys, sorted);
+    }
+
+    /// Every row that opens something more ends in "…", never in three dots, and no row spells its state.
+    #[test]
+    fn the_rows_are_written_alike() {
+        fn all(items: &[MenuItem], seen: &mut Vec<String>) {
+            for item in items {
+                match item {
+                    MenuItem::Action { name, .. } => seen.push(name.to_string()),
+                    MenuItem::Submenu(menu) => all(&menu.items, seen),
+                    _ => {}
+                }
+            }
+        }
+        let mut names = Vec::new();
+        for menu in menus(&[], RunState::default()) {
+            all(&menu.items, &mut names);
+        }
+        for name in names {
+            assert!(
+                !name.contains("...") && !name.ends_with(": On") && !name.ends_with(": Off"),
+                "{name}"
+            );
+            assert!(
+                !name
+                    .to_lowercase()
+                    .replace("subgraph", "")
+                    .contains("graph"),
+                "{name}"
+            );
+        }
+    }
 }

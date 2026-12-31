@@ -46,7 +46,7 @@ actions!(
         OpenFolder,
         SaveDocument,
         SaveDocumentAs,
-        ImportWorkflowPng,
+        ImportWorkflow,
         ExportWorkflow,
         ExportWorkflowWithPlugins,
         // Workflow tabs.
@@ -62,6 +62,8 @@ actions!(
         // The switcher (most recently used first), and back and forward through the workflows visited.
         SwitchWorkflow,
         SwitchWorkflowBack,
+        // Help > Find an Action…: the list of everything Graft can do, and of its settings.
+        FindAction,
         WorkflowBack,
         WorkflowForward,
         PinWorkflow,
@@ -85,6 +87,8 @@ actions!(
         ToggleFullView,
         ShowQueue,
         ShowModels,
+        // The Model library, a tab beside the workflows.
+        ShowModelLibrary,
         // The Assistant panel, with the cursor in its box; from there it closes the panel.
         ShowAssistant,
         ShowPlugins,
@@ -313,6 +317,13 @@ pub struct OpenGraph {
     pub graph: std::sync::Arc<graft_graph::GraphDoc>,
 }
 
+/// The workflow a download was for, its files filled in: its tab when it is open, else a new one.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct OpenPrepared {
+    pub id: String,
+}
+
 /// A new workflow from a template of the Templates panel (nothing is on disk yet): in the preview tab, or in a
 /// tab of its own, which is the preview tab when that shows this template already.
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -321,6 +332,13 @@ pub struct OpenTemplate {
     pub graph: std::sync::Arc<graft_graph::GraphDoc>,
     pub name: String,
     pub preview: bool,
+}
+
+/// The Model library at one of its places: a model, a section, the downloads, what fits an input.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct OpenModelLibrary {
+    pub place: crate::models::library::Place,
 }
 
 /// Show a workflow file in the preview tab (a single click in the Workflows panel).
@@ -362,22 +380,23 @@ macro_rules! shortcut {
 pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-q", None, "Quit", Quit),
     // Menus show an action's first row: File > New shows Ctrl+N; Ctrl+T works too.
-    shortcut!("secondary-n", Some(ctx::SHELL), "New graph", NewDocument),
-    shortcut!("secondary-t", Some(ctx::SHELL), "New graph", NewDocument),
+    shortcut!("secondary-n", Some(ctx::SHELL), "New workflow", NewDocument),
+    shortcut!("secondary-t", Some(ctx::SHELL), "New workflow", NewDocument),
     shortcut!("secondary-o", Some(ctx::SHELL), "Open", OpenDocument),
     shortcut!("", Some(ctx::SHELL), "Open folder", OpenFolder),
     shortcut!("secondary-s", Some(ctx::SHELL), "Save", SaveDocument),
     shortcut!("secondary-shift-s", Some(ctx::SHELL), "Save as", SaveDocumentAs),
-    shortcut!("secondary-j", Some(ctx::SHELL), "Bottom Panel", ToggleBottomPanel),
-    shortcut!("secondary-b", Some(ctx::SHELL), "Left Sidebar", ToggleLeftSidebar),
-    shortcut!("secondary-alt-b", Some(ctx::SHELL), "Right Sidebar", ToggleRightSidebar),
-    // The Window menu's order: Graph, Queue, Outputs, Log, then Models.
-    shortcut!("secondary-1", Some(ctx::SHELL), "Show graph", ShowGraph),
+    shortcut!("secondary-j", Some(ctx::SHELL), "Bottom panel", ToggleBottomPanel),
+    shortcut!("secondary-b", Some(ctx::SHELL), "Left sidebar", ToggleLeftSidebar),
+    shortcut!("secondary-alt-b", Some(ctx::SHELL), "Right sidebar", ToggleRightSidebar),
+    // The Window menu's order: Canvas, Queue, Outputs, Log, Models, Workflows, Templates.
+    shortcut!("secondary-1", Some(ctx::SHELL), "Show canvas", ShowGraph),
     shortcut!("secondary-2", Some(ctx::SHELL), "Show queue", ShowQueue),
     shortcut!("secondary-3", Some(ctx::SHELL), "Show outputs", ShowOutputs),
     shortcut!("f11", Some(ctx::SHELL), "Full view of the output", ToggleFullView),
     shortcut!("secondary-4", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
+    shortcut!("", Some(ctx::SHELL), "Model library", ShowModelLibrary),
     shortcut!("secondary-i", Some(ctx::SHELL), "Show assistant", ShowAssistant),
     shortcut!("secondary-6", Some(ctx::SHELL), "Show workflows", ShowWorkflows),
     shortcut!("secondary-8", Some(ctx::SHELL), "Show templates", ShowTemplates),
@@ -411,10 +430,11 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("", Some(ctx::SHELL), "Duplicate workflow", DuplicateWorkflow),
     shortcut!("", Some(ctx::SHELL), "Copy workflow path", CopyWorkflowPath),
     shortcut!("", Some(ctx::SHELL), "Show workflow in folder", ShowWorkflowInFolder),
-    shortcut!("secondary-shift-i", Some(ctx::SHELL), "Import workflow from PNG", ImportWorkflowPng),
+    shortcut!("secondary-shift-i", Some(ctx::SHELL), "Import a workflow", ImportWorkflow),
     shortcut!("secondary-shift-e", Some(ctx::SHELL), "Export workflow", ExportWorkflow),
     shortcut!("secondary-alt-i", Some(ctx::CANVAS), "Interface and recipe", EditInterface),
-    shortcut!("secondary-shift-n", Some(ctx::SHELL), "Start screen", ShowStart),
+    shortcut!("secondary-k", Some(ctx::SHELL), "Find an action or a setting", FindAction),
+    shortcut!("secondary-shift-n", Some(ctx::SHELL), "Start page", ShowStart),
     shortcut!("secondary-,", Some(ctx::SHELL), "Preferences", ShowPreferences { page: crate::prefs::Page::General }),
     shortcut!("secondary-shift-a", Some(ctx::SHELL), "Approvals", ShowPreferences { page: crate::prefs::Page::Approvals }),
     shortcut!("secondary-shift-p", Some(ctx::SHELL), "Python setup", ShowSetup),
@@ -430,7 +450,8 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("", Some(ctx::SHELL), "Pause the queue after this run", PauseQueue),
     shortcut!("", Some(ctx::SHELL), "Resume the queue", ResumeQueue),
     shortcut!("", Some(ctx::SHELL), "Bring back the stopped runs", BringBackRuns),
-    shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM", FreeVram),
+    shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM: move idle models from the graphics card to RAM", FreeVram),
+    shortcut!("", Some(ctx::SHELL), "Unload all models from memory", UnloadAllModels),
     shortcut!("secondary-alt-p", Some(ctx::SHELL), "Plugins", ShowPlugins),
     shortcut!("secondary-shift-r", Some(ctx::SHELL), "Reload plugins", ReloadPlugins),
     shortcut!("secondary-z", Some(ctx::CANVAS), "Undo", Undo),
@@ -444,9 +465,9 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("backspace", Some(ctx::CANVAS_KEYS), "Delete", Delete),
     shortcut!("secondary-a", Some(ctx::CANVAS), "Select all", SelectAll),
     shortcut!("escape", Some(ctx::CANVAS_KEYS), "Clear selection", ClearSelection),
-    shortcut!("secondary-g", Some(ctx::CANVAS), "Convert to Subgraph", GroupNodes),
+    shortcut!("secondary-g", Some(ctx::CANVAS), "Convert to subgraph", GroupNodes),
     shortcut!("f1", Some(ctx::CANVAS_KEYS), "Node help", crate::help::ShowNodeHelp),
-    shortcut!("secondary-shift-g", Some(ctx::CANVAS), "Unpack Subgraph", UngroupNodes),
+    shortcut!("secondary-shift-g", Some(ctx::CANVAS), "Unpack subgraph", UngroupNodes),
     shortcut!("secondary-shift-f", Some(ctx::CANVAS), "Frame selection", FrameSelection),
     shortcut!("secondary-shift-b", Some(ctx::CANVAS), "Bypass", BypassNodes),
     shortcut!("secondary-m", Some(ctx::CANVAS), "Mute", MuteNodes),
@@ -515,7 +536,7 @@ pub fn keys_text(keys: &str) -> String {
 
 /// The first shortcut bound to `action`, as a menu shows it.
 pub fn action_shortcut(action: &dyn Action) -> Option<String> {
-    SHORTCUTS.iter().filter(|s| (s.action)().partial_eq(action)).map(crate::prefs::keymap::effective).find(|k| !k.is_empty()).map(|k| keys_text(&k))
+    SHORTCUTS.iter().filter(|s| s.runs(action)).map(crate::prefs::keymap::effective).find(|k| !k.is_empty()).map(|k| keys_text(&k))
 }
 
 /// Build the key bindings, one per [`SHORTCUTS`] row (`secondary` resolves against the host OS).

@@ -408,6 +408,49 @@ class NothingFits(unittest.TestCase):
             self.assertTrue(errors.error_info(raw).message.startswith("CUDA out of memory"))
 
 
+class Loading(unittest.TestCase):
+    """What a task is told while its models are read and moved, for every loader in one place."""
+
+    def test_reading_and_moving_are_said_and_a_model_that_is_there_says_nothing(self):
+        m = ModelManager(torch, backend=SimulatedBackend(1 << 30))
+        said: list[bool] = []
+        with m.reporting(said.append):
+            entry = m.get("net", load=lambda: torch.nn.Linear(64, 64))
+            self.assertEqual(said, [True, False])
+            del said[:]
+            with m.use(entry):
+                pass
+            self.assertEqual(said, [True, False], "to the card")
+            del said[:]
+            with m.use(entry):
+                pass
+            self.assertEqual(said, [], "it is there already")
+        m.get("other", load=lambda: torch.nn.Linear(4, 4))
+        self.assertEqual(said, [], "nobody listens any more")
+
+    def test_loads_inside_a_load_are_one_and_a_failed_one_ends_it(self):
+        m = ModelManager(torch, backend=SimulatedBackend(1 << 30))
+        said: list[bool] = []
+
+        def both() -> torch.nn.Module:
+            m.get("part", load=lambda: torch.nn.Linear(4, 4))
+            raise OSError("broken file")
+
+        with m.reporting(said.append):
+            with self.assertRaises(OSError):
+                m.get("net", load=both)
+        self.assertEqual(said, [True, False])
+
+    def test_another_thread_says_nothing(self):
+        m = ModelManager(torch, backend=SimulatedBackend(1 << 30))
+        said: list[bool] = []
+        with m.reporting(said.append):
+            t = threading.Thread(target=lambda: m.get("net", load=lambda: torch.nn.Linear(4, 4)))
+            t.start()
+            t.join()
+        self.assertEqual(said, [])
+
+
 class ModuleDevice(unittest.TestCase):
     card = torch.device("cuda", 0)
 

@@ -7,7 +7,7 @@ use crate::{
     args::parse,
     call::Call,
     reply::{Reply, ToolResult},
-    results::DeclaredModelRow,
+    results::{DeclaredModelRow, ModelCardRow},
 };
 use graft_core::{EngineEvent, ModelDownloadRequest};
 use serde::Deserialize;
@@ -27,6 +27,22 @@ pub async fn list_declared_models(c: &Call<'_>, a: Args) -> ToolResult {
     let _: crate::args::NoArgs = parse("list_declared_models", a)?;
     let models = c.engine.list_declared_models().await?;
     let rows: Vec<DeclaredModelRow> = models.into_iter().map(DeclaredModelRow::from).collect();
+    Ok(Reply::json(&rows))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cards {
+    section: Option<String>,
+}
+
+/// The model library: what there is to try, first choices first.
+pub async fn list_model_cards(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: Cards = parse("list_model_cards", a)?;
+    let cards = c.engine.list_model_cards().await?.into_iter();
+    let rows = cards.filter(|m| a.section.as_ref().is_none_or(|s| *s == m.section));
+    let mut rows: Vec<ModelCardRow> = rows.filter_map(ModelCardRow::new).collect();
+    rows.sort_by_key(|m| !m.pick);
     Ok(Reply::json(&rows))
 }
 

@@ -975,7 +975,7 @@ impl AudioPlayer {
 
     /// Per frame, from `render`: while playing, end, loop (the region when there is one) or wait for
     /// the next chunk of a stream; a zoomed view pages along with the cursor.
-    pub(super) fn tick(&mut self, window: &mut Window) {
+    pub(crate) fn tick(&mut self, window: &mut Window) {
         if self.state != AudioState::Playing {
             return;
         }

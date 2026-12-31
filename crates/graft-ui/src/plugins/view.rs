@@ -114,7 +114,21 @@ impl PluginsWindow {
 
 impl Render for PluginsWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let status = self.status.clone().map(|(text, ink)| small(text, ink));
+        let help = self.help.map(|help| {
+            button("plugins-help", help.label(), ButtonKind::Secondary, true)
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(PluginsEvent::Help(help))))
+        });
+        let status = self.status.clone().map(|(text, ink)| {
+            div()
+                .id("plugins-status")
+                .role(Role::Status)
+                .aria_label(text.clone())
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::S))
+                .child(small(text, ink).flex_1().min_w_0())
+                .children(help)
+        });
         let add = self.add_section(cx);
         let versions = self.versions_section(cx);
         let installed = self.installed_section(cx);

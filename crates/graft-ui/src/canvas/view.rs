@@ -253,7 +253,7 @@ fn open(options: &CanvasOptions, engine: Option<&Arc<graft_core::LocalEngine>>) 
         extra.push(manifest);
         doc
     } else if let Some(path) = &options.graph {
-        match read_bounded(path, MAX_GRAPH_BYTES, "a graph").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display()))) {
+        match read_bounded(path, MAX_GRAPH_BYTES, "a workflow").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display()))) {
             Ok(doc) => doc,
             Err(e) => {
                 problems.push(e);

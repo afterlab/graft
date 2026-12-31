@@ -247,7 +247,7 @@ impl OutputsPanel {
 
     pub(super) fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if self.items.is_empty() {
-            return message(Icon::Gallery, if self.scanning { "Reading the outputs folder\u{2026}" } else { "Finished images, clips, sounds and 3D models appear here." }, tk::ColorRole::Faint)
+            return message(Icon::Gallery, if self.scanning { "Reading the outputs folder\u{2026}" } else { "Finished pictures, videos and sounds appear here." }, tk::ColorRole::Faint)
                 .into_any_element();
         }
         if self.media_pair().is_some() {
@@ -260,7 +260,7 @@ impl OutputsPanel {
             ViewMode::Difference => self.difference(cx),
             // The onion skin is the media viewer's, above; without its pair there is nothing to lay over the output.
             ViewMode::Onion => self.single(cx),
-            ViewMode::Manifest => self.manifest_table(),
+            ViewMode::Manifest => self.manifest_table(cx),
             ViewMode::Mask => self.mask_view(window, cx),
         }
     }

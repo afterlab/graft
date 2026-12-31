@@ -32,6 +32,24 @@ pub(super) fn paste(
             fragment.format
         )));
     }
+    let mut assets = std::mem::take(&mut fragment.assets);
+    let mut scopes: Vec<&mut crate::NodeMap> = vec![&mut fragment.nodes];
+    scopes.extend(fragment.subgraphs.values_mut().map(|s| &mut s.nodes));
+    crate::assets::fit_names(&mut assets, &w.doc.assets, &mut scopes);
+    // What reads like a name that comes in now was text in this document, and stays it.
+    let mut undo = Vec::new();
+    if !assets.is_empty() {
+        let before = w.snapshot(&w.doc.scopes().collect::<Vec<_>>(), false);
+        if crate::assets::keep_as_text(&mut w.doc, &assets) {
+            undo.push(before);
+        }
+    }
+    undo.extend(
+        assets
+            .keys()
+            .map(|n| EditOp::UnbindAsset { name: n.clone() }),
+    );
+    w.doc.assets.extend(assets.clone());
     // Subgraphs: same id and same content is reused, a clash gets a new id.
     let mut sg_map: BTreeMap<SubgraphId, SubgraphId> = BTreeMap::new();
     let mut taken_sg: BTreeSet<String> = w.doc.subgraphs.keys().map(ToString::to_string).collect();
@@ -162,7 +180,7 @@ pub(super) fn paste(
         .collect();
     let mut scopes = vec![scope.clone()];
     scopes.extend(new_sgs.iter().cloned().map(Scope::Subgraph));
-    let undo = w.snapshot(&scopes, false);
+    undo.insert(0, w.snapshot(&scopes, false));
     let subgraphs: BTreeMap<SubgraphId, Subgraph> = fragment
         .subgraphs
         .iter()
@@ -213,6 +231,7 @@ pub(super) fn paste(
         layout,
         subgraphs,
         subgraph_layouts,
+        assets,
     };
-    Ok(vec![undo])
+    Ok(undo)
 }

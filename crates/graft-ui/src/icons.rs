@@ -91,6 +91,7 @@ icons! {
     Magnet => "magnet-straight",
     Minimap => "minimap",
     Star => "star",
+    TextAa => "text-aa",
     Frame => "browser",
     Shield => "shield",
     Waveform => "waveform",

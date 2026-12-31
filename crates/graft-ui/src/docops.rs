@@ -30,7 +30,7 @@ fn extension(path: &Path) -> String {
 impl Shell {
     pub(crate) fn tell(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
         let text = text.into();
-        if self.start_open {
+        if self.canvas_covered() {
             self.tell_over_start(text.clone(), cx);
         }
         self.graph_do(cx, |c, cx| c.tell(text, cx));
@@ -59,7 +59,11 @@ impl Shell {
 
     /// The notice over the start screen, which covers the canvas.
     pub(crate) fn start_notice_toast(&self) -> Option<AnyElement> {
-        let text = self.start_notice.1.clone().filter(|_| self.start_open)?;
+        let text = self
+            .start_notice
+            .1
+            .clone()
+            .filter(|_| self.canvas_covered())?;
         Some(crate::canvas::notice_toast(
             text,
             crate::theme::px_space(graft_tokens::Space::L),
@@ -134,21 +138,20 @@ impl Shell {
                 Ok(doc_path) => this.graph_do(cx, |c, cx| {
                     c.open_workflow_path(doc_path, cx);
                 }),
-                Err(e) => this.tell(format!("Could not open the bundle: {e}"), cx),
+                Err(e) => this.failed("Could not open the bundle", &e, cx),
             },
         );
     }
 
-    /// File > Import Workflow from PNG.
-    pub(crate) fn import_png_dialog(&mut self, cx: &mut Context<Self>) {
+    /// File > Import…: a workflow made in ComfyUI, or a picture that carries one.
+    pub(crate) fn import_dialog(&mut self, cx: &mut Context<Self>) {
         let dir = self.panels.graph().read(cx).workflow_dir();
-        let chosen = file_dialog::open_files(Purpose::OpenPng, false, &dir, cx);
+        let chosen = file_dialog::open_files(Purpose::Import, false, &dir, cx);
         cx.spawn(async move |this, cx| {
             if let Some(paths) = chosen.await
                 && let Some(path) = paths.into_iter().next()
             {
-                this.update(cx, |shell, cx| shell.import_png(&path, cx))
-                    .ok();
+                this.update(cx, |shell, cx| shell.open_any(path, cx)).ok();
             }
         })
         .detach();
@@ -170,7 +173,11 @@ impl Shell {
                 c.flag_outside(&doc);
                 c.open_workflow(doc, None, cx)
             }),
-            Err(e) => self.tell(format!("Could not import {}: {e}", path.display()), cx),
+            Err(e) => {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                let what = format!("Could not import {}", name.to_string_lossy());
+                self.failed(&what, &e, cx)
+            }
         }
     }
 
@@ -245,6 +252,7 @@ impl Shell {
                         target.clone(),
                         graft_core::ExportOptions {
                             vendor_plugins: vendor,
+                            ..Default::default()
                         },
                     )
                     .await;
@@ -254,7 +262,7 @@ impl Shell {
             if let Ok(result) = done.recv().await {
                 this.update(cx, |shell, cx| match result {
                     Ok(target) => shell.tell(format!("Exported to {}", target.display()), cx),
-                    Err(e) => shell.tell(format!("Export failed: {e}"), cx),
+                    Err(e) => shell.failed("Could not export the workflow", &e, cx),
                 })
                 .ok();
             }
@@ -277,7 +285,7 @@ impl Shell {
                 let diagnostics = match result {
                     Ok(d) => d,
                     Err(CoreError::Invalid { diagnostics }) => diagnostics,
-                    Err(e) => return this.tell(format!("Could not validate: {e}"), cx),
+                    Err(e) => return this.failed("Could not check the workflow", &e, cx),
                 };
                 let block = this
                     .panels

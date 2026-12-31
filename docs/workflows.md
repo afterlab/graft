@@ -14,7 +14,7 @@ node once per item.
 
 Other parts of a graph:
 
-- **Subgraphs** (Graph > Convert to Subgraph, Ctrl+G) fold a group of nodes into one node with its own inputs
+- **Subgraphs** (Workflow > Convert to Subgraph, Ctrl+G) fold a group of nodes into one node with its own inputs
   and outputs ([below](#the-sockets-of-a-subgraph)). Plugins ship node types made this way (the face detailer of
   `graft.detect` is one).
 - **Control flow**: `graft.flow` has Map, Loop, If and Retry, for example "run the detailer again until the
@@ -22,10 +22,10 @@ Other parts of a graph:
 - **Frames** group nodes visually; **reroutes** shape long wires. Frames are structure: a new, resized, fitted
   or grown frame lands on the canvas's dot grid, rounding outward, so frames around similar nodes line up. With
   Snap to Grid on (the default; View menu, or the magnet under the minimap) nodes, frames and
-  reroutes also move by whole grid cells while you drag them (Alt held bypasses it). Graph > Align to Grid puts the
+  reroutes also move by whole grid cells while you drag them (Alt held bypasses it). Workflow > Align to Grid puts the
   selection, or everything when nothing is selected, back on the grid in one undoable step; opening a file never
   moves anything.
-- **Interface**: named inputs and outputs of the whole workflow (Graph > Interface and Recipe, Ctrl+Alt+I),
+- **Interface**: named inputs and outputs of the whole workflow (Workflow > Interface and Recipe, Ctrl+Alt+I),
   bound to node ports. They are what `graft run --input` sets and what an agent sees when the workflow is
   published as a recipe ([MCP and agents](mcp.md#recipes)).
 
@@ -61,7 +61,7 @@ String template, String concat, Switch, Make list, Path join, And, Or, Combine c
 and the Wan HuMo and MAGREF nodes take any number of parts, up to the node's maximum.
 
 - **Add**: the "Add part" row (or "Add image", "Add value") at the end of the list. Click it for an empty part, or drop a
-  wire on it to add and connect one. With the node selected, Alt+A or Graph > Add Part does the same. At the maximum
+  wire on it to add and connect one. With the node selected, Alt+A or Workflow > Add Part does the same. At the maximum
   the row is gone. A node with two lists (the views and masks of Pixal3D multi-view prompt) takes the part in the list
   under the pointer, else in the first.
 - **Remove**: the x that shows on a part under the pointer, Remove in its menu, or Alt+Shift+A for the last one. The
@@ -106,7 +106,7 @@ subgraph or on the node outside, also for an input that is a dropdown already.
 - A value that is not in the list, for example typed before the list was made, stays and is shown as "… (not an option)"
   until you pick one. A wire into the input can carry any text.
 
-Graph > Interface and Recipe is something else: the inputs and outputs of the whole workflow.
+Workflow > Interface and Recipe is something else: the inputs and outputs of the whole workflow.
 
 Results are cached per node: change one input and only the nodes downstream of it run again. Expensive
 results (text encodings, decoded images) can also be cached on disk across sessions.
@@ -333,7 +333,8 @@ graft graph import ~/sdxl-basic.zip
 `import` unpacks next to the zip (or `--into DIR`) and prints the path of the workflow inside. In the app
 these are File > Export Workflow and File > Open. File > Export Workflow with Plugin Sources (and
 `graft graph export --vendor-plugins`) also packs the source of every git plugin the workflow uses, so the
-bundle opens offline. Model files are never put in a bundle; the workflow names them by name and hash.
+bundle opens offline. A workflow that uses assets asks what becomes of them: `--assets include` packs their files and descriptions,
+`--assets leave-out` only their names and fingerprints. Model files are never put in a bundle; the workflow names them by name and hash.
 
 ## The examples
 
@@ -470,7 +471,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `wan22-vae-round-trip` | Encodes a picture at 1280x704 with the Wan 2.2 VAE (48 channels, x16) and decodes the same latent twice: whole, and in 512 px tiles with 128 px overlap. The run log gives each decode's plan (tiles, chunk length, memory estimate) and time; compare both outputs with the input and with each other. |
 
 Each image family also ships text to image, image to image, hires fix and tiled upscale templates, and each video family its text to video, image to video and first and last frame templates (the Templates
-tab, or the start screen). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
+tab, or the Start page). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
 
 The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio). The audio packs
 bring `ace-step-text2music-repaint-extract`, `ace-flash-streamed-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-proof` and `moss-sfx-chinese-and-ambience`

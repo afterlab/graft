@@ -22,11 +22,6 @@ pub struct Ask {
 }
 
 impl Ask {
-    /// The Assistant with the cursor in the box, and no words.
-    pub fn blank() -> Self {
-        Self::default()
-    }
-
     pub fn about_node(id: &str) -> Self {
         Self {
             text: format!("What does {NODE} do?"),

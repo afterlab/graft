@@ -67,6 +67,7 @@ def _device(ctx: g.Context) -> torch.device:
         In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed(), advanced=True),
         g.residency_input(),
     ],
+    references=g.refs.spoken(),
     outputs=[Out("audio", "Audio")],
     device="gpu", models=["model"],
     cache="memory",

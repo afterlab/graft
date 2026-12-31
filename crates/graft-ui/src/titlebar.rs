@@ -111,6 +111,9 @@ impl Shell {
             _ if is(&actions::RunGraph) || is(&actions::RunOnce) || is(&actions::ValidateGraph) => {
                 (engine, None)
             }
+            _ if is(&crate::awake::ToggleRunOnChange) => {
+                (true, Some(crate::notify::settings::get().run_on_change))
+            }
             _ if is(&actions::RunToSelected) => (
                 engine && !self.panels.graph().read(cx).run_targets().is_empty(),
                 None,

@@ -1,11 +1,12 @@
 //! What a question of the chat says: its title, the facts under it, the two buttons, and what is left behind once
 //! it is answered. Pure, so the words are tested without a window.
 
-use graft_core::{ApprovalKind, ApprovalRequest};
+use graft_core::{ApprovalKind, ApprovalRequest, AssetAction};
 use graft_graph::{GraphDoc, Input};
 use graft_types::NodeTypeRef;
 use graft_types::fs_util::size_label;
 
+use crate::approvals::text;
 use crate::icons::Icon;
 
 /// One question in the words of the chat.
@@ -160,6 +161,77 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
                 no: "Not now",
                 allowed: format!("You allowed the rename to “{}”", name(to)),
                 refused: "The file keeps its name".into(),
+                remember: false,
+            }
+        }
+        ApprovalKind::AssetChange {
+            action,
+            name,
+            files,
+            ..
+        } => {
+            let (_, note, yes) = text::asset_change(*action);
+            let what = files.join(", ");
+            let title = match action {
+                AssetAction::Delete => format!("Delete @{name}?"),
+                AssetAction::RemoveFiles => format!("Remove {what} from @{name}?"),
+                AssetAction::ReplaceFiles => format!("Replace {what} of @{name}?"),
+            };
+            Asked {
+                glyph: match action {
+                    AssetAction::ReplaceFiles => Icon::Edit,
+                    _ => Icon::Trash,
+                },
+                title,
+                facts: text::used_by(&req.details)
+                    .into_iter()
+                    .map(|w| ("Used in", w))
+                    .collect(),
+                note: Some(note.into()),
+                page: None,
+                yes,
+                no: "Not now",
+                allowed: match action {
+                    AssetAction::Delete => format!("You allowed deleting @{name}"),
+                    AssetAction::RemoveFiles => format!("You allowed removing {what} from @{name}"),
+                    AssetAction::ReplaceFiles => format!("You allowed replacing {what} of @{name}"),
+                },
+                refused: format!("@{name} stays as it is"),
+                remember: false,
+            }
+        }
+        ApprovalKind::AssetRead {
+            agent,
+            goes_to,
+            name,
+            ..
+        } => {
+            let to = goes_to.clone().unwrap_or_else(|| "that program".into());
+            let (title, what, facts) = match name {
+                None => (
+                    format!("{agent} wants to read your asset list"),
+                    "your asset list".to_owned(),
+                    vec![("What", text::LISTED.to_owned())],
+                ),
+                Some(name) => (
+                    format!("{agent} wants to look at @{name}"),
+                    format!("@{name}"),
+                    text::shown(&req.details)
+                        .into_iter()
+                        .map(|w| ("Sends", w))
+                        .collect(),
+                ),
+            };
+            Asked {
+                glyph: Icon::Eye,
+                title,
+                facts,
+                note: Some(format!("It goes to {to}. A yes lasts for this chat.")),
+                page: None,
+                yes: "Allow",
+                no: "Not now",
+                allowed: format!("You let {agent} read {what}"),
+                refused: format!("{agent} did not get {what}"),
                 remember: false,
             }
         }
@@ -321,6 +393,51 @@ mod tests {
         );
         assert_eq!((asked.yes, asked.remember), ("Rename", false));
         assert!(asked.note.is_some_and(|n| n.contains("Undo does not")));
+    }
+
+    #[test]
+    fn a_question_about_an_asset_shows_what_goes_and_where() {
+        let read = |name: Option<&str>| ApprovalKind::AssetRead {
+            agent: "Claude Agent".into(),
+            goes_to: Some("Anthropic".into()),
+            name: name.map(str::to_owned),
+            files: vec!["face".into(), "story".into()],
+        };
+        let list = asked(&request(read(None), ""), None);
+        assert_eq!(list.title, "Claude Agent wants to read your asset list");
+        assert_eq!(list.facts[0].1, "Names, types, tags and short descriptions");
+        let note = list.note.unwrap();
+        assert_eq!(note, "It goes to Anthropic. A yes lasts for this chat.");
+        assert!(!list.remember);
+        let look = ApprovalRequest {
+            details: json!({"files": [{"label": "face"}], "texts": [{"label": "story", "text": "She drives."}]}),
+            ..request(read(Some("mira")), "")
+        };
+        let look = asked(&look, None);
+        assert_eq!(look.title, "Claude Agent wants to look at @mira");
+        let sends = ["Small pictures (512 pixels): face", "story: She drives."];
+        assert!(look.facts.iter().map(|(_, w)| w).eq(sends));
+    }
+
+    #[test]
+    fn deleting_an_asset_names_it_and_where_it_is_used() {
+        let kind = ApprovalKind::AssetChange {
+            action: AssetAction::Delete,
+            name: "mira".into(),
+            asset: "0123".into(),
+            files: Vec::new(),
+        };
+        let req = ApprovalRequest {
+            details: json!({"used_by": ["Film", "Poster"]}),
+            ..request(kind, "")
+        };
+        let asked = asked(&req, None);
+        assert_eq!(
+            (asked.title.as_str(), asked.yes),
+            ("Delete @mira?", "Delete")
+        );
+        assert_eq!(asked.facts, [("Used in", "Film, Poster".to_owned())]);
+        assert!(asked.note.unwrap().contains("30 days"));
     }
 
     #[test]

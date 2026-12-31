@@ -6,6 +6,8 @@ use std::path::PathBuf;
 
 pub(crate) const IPC_PROTOCOL: &str = "graft-ipc";
 pub(crate) const IPC_VERSION: (u16, u16) = (1, 2);
+/// The minor since which `asset_call`, `asset_report` and the event `assets_changed` exist: an older side cannot read them.
+pub(crate) const ASSETS_SINCE: u16 = 2;
 /// The minor since which `storage`, `clear_storage`, `queue`, `list_outputs`, `mark_outputs` and the events `storage` and
 /// `outputs_marked` exist: an older side cannot read them.
 pub(crate) const STORAGE_SINCE: u16 = 2;
@@ -232,6 +234,12 @@ pub(crate) enum ApiCall {
         doc: DocId,
         name: String,
     },
+    AssetReport {
+        req: RunRequest,
+    },
+    AssetCall {
+        asset: Box<types::AssetCall>,
+    },
 }
 
 impl ApiCall {
@@ -288,6 +296,8 @@ impl ApiCall {
             Self::SyncPlugins { .. } => "sync_plugins",
             Self::ExportWorkflowWith { .. } => "export_workflow_with",
             Self::RenameDocument { .. } => "rename_document",
+            Self::AssetReport { .. } => "asset_report",
+            Self::AssetCall { .. } => "asset_call",
         }
     }
 }
@@ -374,5 +384,101 @@ pub(crate) async fn call_engine(
             value(engine.export_workflow_with(doc, target, opts).await?)
         }
         ApiCall::RenameDocument { doc, name } => value(engine.rename_document(doc, name).await?),
+        ApiCall::AssetReport { req } => value(engine.asset_report(req).await?),
+        ApiCall::AssetCall { asset } => value(engine.asset_call(*asset).await?),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use graft_core::types::*;
+    use graft_protocol::framing::{read_frame_async, write_frame_async};
+
+    /// What the library is asked and answers comes through the wire as it was.
+    #[tokio::test]
+    async fn calls_and_answers_of_the_assets_keep_everything() {
+        let sha = Sha256::new("a".repeat(64));
+        let lora = AssetLora {
+            sha256: sha.clone(),
+            name: "mira.safetensors".into(),
+            family: "sdxl".into(),
+            strength: 0.8,
+            words: String::new(),
+            source: None,
+            extra: [("later".to_owned(), 7.into())].into_iter().collect(),
+        };
+        let edit = AssetEdit {
+            files: Some(vec![
+                FileInput::path("/films/雨.png").label("顔"),
+                FileInput::keep(sha.clone()),
+            ]),
+            loras: Some(vec![lora]),
+            alt: Some([(sha.to_string(), "a face".to_owned())].into()),
+            ..AssetEdit::default()
+        };
+        let asset = AssetCall::Edit {
+            id: AssetId::new("as_1"),
+            rev: u64::MAX,
+            edit: Box::new(edit),
+        };
+        let sent = ClientMsg::Request {
+            id: 1,
+            call: Box::new(ApiCall::AssetCall {
+                asset: Box::new(asset.clone()),
+            }),
+        };
+        let mut wire = Vec::new();
+        write_frame_async(&mut wire, &sent).await.unwrap();
+        let got = read_frame_async::<_, ClientMsg>(&mut wire.as_slice(), MAX_FRAME).await;
+        let Ok(Some(ClientMsg::Request { call, .. })) = got else {
+            panic!("the call did not arrive");
+        };
+        assert!(matches!(*call, ApiCall::AssetCall { asset: a } if *a == asset));
+
+        let counts = AssetCounts {
+            all: 2,
+            kinds: [(AssetKind::Character, 2)].into(),
+            ..AssetCounts::default()
+        };
+        let list = AssetList {
+            counts,
+            ..AssetList::default()
+        };
+        let answers = [
+            AssetReply::Done,
+            AssetReply::Asset(None),
+            AssetReply::List(list),
+            AssetReply::Bytes(1 << 60),
+            AssetReply::Thumb(AssetThumb::Waveform {
+                peaks: vec![0, 255],
+            }),
+        ];
+        for answer in answers {
+            let sent = ServerMsg::Response {
+                id: 1,
+                result: value(answer.clone()),
+            };
+            let mut wire = Vec::new();
+            write_frame_async(&mut wire, &sent).await.unwrap();
+            let got = read_frame_async::<_, ServerMsg>(&mut wire.as_slice(), MAX_FRAME).await;
+            let Ok(Some(ServerMsg::Response { result, .. })) = got else {
+                panic!("the answer did not arrive");
+            };
+            let back: AssetReply = serde_json::from_value(result.unwrap()).unwrap();
+            assert_eq!(back, answer);
+        }
+        let refused = CoreError::from(AssetError::Outdated {
+            name: "mira".into(),
+            rev: 3,
+        });
+        let json = serde_json::to_value(&refused).unwrap();
+        let back: CoreError = serde_json::from_value(json).unwrap();
+        assert!(matches!(
+            back,
+            CoreError::Asset {
+                problem: AssetError::Outdated { rev: 3, .. }
+            }
+        ));
     }
 }

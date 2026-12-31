@@ -18,6 +18,7 @@ graft-std.workspace = true
 # The publishing nodes (Variable, HTTP request, Upload to object storage) and the variables they read.
 graft-publish.workspace = true
 graft-registry.workspace = true
+graft-assets.workspace = true
 graft-engine.workspace = true
 graft-protocol.workspace = true
 graft-workers.workspace = true

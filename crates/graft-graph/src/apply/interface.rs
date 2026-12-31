@@ -21,6 +21,49 @@ pub(super) fn set_bank(
     }])
 }
 
+/// Another version or asset for a name that is bound already takes its place.
+pub(super) fn bind_asset(
+    w: &mut Work,
+    name: &str,
+    id: &AssetId,
+    version: u32,
+    asset: &Option<AssetBinding>,
+) -> Result<Inverse, EditError> {
+    let known = asset
+        .as_ref()
+        .filter(|b| b.id == *id && b.version == version);
+    let Some(binding) = known.cloned() else {
+        return Err(w.bad(format!(
+            "there is no asset {id} with a version {version} on this PC"
+        )));
+    };
+    let name = asset_names::check_name(name).map_err(|e| w.bad(e))?;
+    let old = crate::assets::entry(&w.doc.assets, &name).map(|(n, _)| n.clone());
+    let previous = old.and_then(|n| w.doc.assets.remove(&n).map(|b| (n, b)));
+    w.doc.assets.insert(name.clone(), binding);
+    let mut undo = vec![EditOp::UnbindAsset { name }];
+    undo.extend(previous.map(|(name, b)| EditOp::BindAsset {
+        name,
+        id: b.id.clone(),
+        version: b.version,
+        asset: Some(b),
+    }));
+    Ok(undo)
+}
+
+pub(super) fn unbind_asset(w: &mut Work, name: &str) -> Result<Inverse, EditError> {
+    let old = crate::assets::entry(&w.doc.assets, name).map(|(n, _)| n.clone());
+    let Some((name, b)) = old.and_then(|n| w.doc.assets.remove(&n).map(|b| (n, b))) else {
+        return Err(w.bad(format!("this workflow has no asset called @{name}")));
+    };
+    Ok(vec![EditOp::BindAsset {
+        name,
+        id: b.id.clone(),
+        version: b.version,
+        asset: Some(b),
+    }])
+}
+
 /// A root node port must exist for an interface bind or output to point at it.
 fn root_in_port(w: &Work, r: &InPortRef) -> Result<PortSpec, EditError> {
     let typer = w.typer();

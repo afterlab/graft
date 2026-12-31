@@ -165,7 +165,7 @@ Pages of `hello-image` and your own plugins show the same way.
 
 ## Publishing a subgraph
 
-Convert nodes to a subgraph, then right-click the subgraph node > Publish to My Nodes (or Graph > Publish Subgraph to My
+Convert nodes to a subgraph, then right-click the subgraph node > Publish to My Nodes (or Workflow > Publish Subgraph to My
 Nodes while a subgraph tab is open). The subgraph becomes a node of your own pack `user.pack` in the data folder's
 `plugins/user.pack`: its inputs and outputs become the node's ports, and a starter help page is written to
 `docs/nodes/<Id>.md`. Window > Reload Plugins adds it to Add Node under "My nodes". Publishing a subgraph with the

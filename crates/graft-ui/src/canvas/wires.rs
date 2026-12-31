@@ -590,7 +590,7 @@ impl CanvasView {
             {
                 self.notice("More than one Set gives this name")
             }
-            None => self.notice("No Set gives this name in this graph"),
+            None => self.notice("No Set gives this name in this workflow"),
         }
     }
 

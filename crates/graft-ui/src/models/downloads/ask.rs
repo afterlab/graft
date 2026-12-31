@@ -38,18 +38,22 @@ pub(crate) fn download(req: DownloadRequest, window: &mut Window, cx: &mut App) 
 
 /// A model a pack declares, by its plugin and id.
 pub(crate) fn declared(plugin: &str, model: &str, window: &mut Window, cx: &mut App) {
-    let title = get::engine(cx).and_then(|e| {
-        let all = e.declared_models();
-        let mut all = all.into_iter();
-        let d = all.find(|d| d.plugin == plugin && d.model.id == model)?;
-        Some(d.model.title)
+    let known = get::engine(cx).and_then(|e| {
+        let mut all = e.declared_models().into_iter();
+        all.find(|d| d.plugin == plugin && d.model.id == model)
     });
     let what = graft_core::DownloadWhat::Declared {
         plugin: plugin.to_owned(),
         model: model.to_owned(),
     };
+    let title = known.as_ref().map(|d| d.model.title.clone());
     let title = title.unwrap_or_else(|| model.to_owned());
-    download(DownloadRequest::new(title, what), window, cx);
+    let card = known.and_then(|d| Some(format!("{}/{}", d.plugin, d.card?)));
+    let req = DownloadRequest {
+        card,
+        ..DownloadRequest::new(title, what)
+    };
+    download(req, window, cx);
 }
 
 /// Download all: everything a workflow needs.
@@ -104,8 +108,13 @@ fn begin(start: Start, cx: &mut App) {
     };
     let begun = async move {
         match start {
-            Start::Models(req) => engine.start_download(req).map(|_| ()),
-            Start::Workflow(req) => engine.prepare(*req).await.map(|_| ()),
+            Start::Models(req) => engine.start_download(req).map(|_| None),
+            // The library opens the workflow when its files are here.
+            Start::Workflow(req) => {
+                let tried = req.card.is_some();
+                let begun = engine.prepare(*req).await;
+                begun.map(|p| tried.then_some(p.id))
+            }
         }
     };
     let answer = crate::rt::spawn(begun);
@@ -114,6 +123,9 @@ fn begin(start: Start, cx: &mut App) {
             return;
         };
         cx.update(|cx| {
+            if let Ok(Some(id)) = &done {
+                crate::models::library::try_it::asked(id, cx);
+            }
             refresh(cx);
             if let Err(e) = done {
                 say(e.to_string(), cx);
@@ -196,7 +208,6 @@ pub(crate) fn control(id: &str, action: PrepareAction, cx: &mut App) {
 }
 
 /// Pause all, Resume all.
-#[cfg_attr(not(feature = "dev"), allow(dead_code))]
 pub(crate) fn control_all(action: PrepareAction, cx: &mut App) {
     if let Some(engine) = get::engine(cx) {
         engine.control_downloads(action);
@@ -264,7 +275,7 @@ impl Concern {
 }
 
 /// The question about a plan, for a picture or a test.
-#[cfg(any(test, feature = "dev"))]
+#[cfg(feature = "dev")]
 pub(crate) fn show_question(title: String, plan: PreparePlan, window: &mut Window, cx: &mut App) {
     let Some(concern) = Concern::of(&plan) else {
         return;

@@ -9,7 +9,7 @@ use graft_tokens as tk;
 use super::panel::{Mode, ModelsPanel};
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
-use crate::widgets::text_button;
+use crate::widgets::{ButtonKind, button, text_button};
 
 /// The folder of Graft's own model folder (ComfyUI layout) that a kind of model goes in.
 fn subfolder(kind: &str) -> &str {
@@ -35,6 +35,27 @@ pub(super) fn folders_page() -> crate::actions::ShowPreferences {
 }
 
 impl ModelsPanel {
+    /// In the picker of an input: what the library has for it.
+    fn library_button(&self) -> Option<Stateful<Div>> {
+        let Mode::Picker { kind, archs, .. } = &self.mode else {
+            return None;
+        };
+        let place = super::library::Place::Fitting {
+            kind: kind.clone(),
+            archs: archs.clone(),
+        };
+        let find = button(
+            "models-find",
+            "Find one in the Model library",
+            ButtonKind::Primary,
+            true,
+        );
+        Some(find.on_click(move |_, window, cx| {
+            let place = place.clone();
+            window.dispatch_action(Box::new(crate::actions::OpenModelLibrary { place }), cx)
+        }))
+    }
+
     /// Shown instead of the list while nothing is installed (the picker: nothing that fits its input).
     pub(super) fn render_empty(&self, cx: &mut Context<Self>) -> Div {
         let picker = self.is_picker();
@@ -103,16 +124,16 @@ impl ModelsPanel {
                     .child(dir.display().to_string())
             }))
             .child(text(where_to, tk::ColorRole::Faint))
+            .children(self.library_button())
             .child(
                 div()
                     .flex()
                     .gap(theme::px_space(tk::Space::S))
                     .child(
-                        text_button("models-add-folder", "Add model folder…", true, true).on_click(
-                            |_, window, cx| {
+                        text_button("models-add-folder", "Add model folder…", false, true)
+                            .on_click(|_, window, cx| {
                                 window.dispatch_action(Box::new(folders_page()), cx);
-                            },
-                        ),
+                            }),
                     )
                     .child(
                         text_button(

@@ -25,6 +25,7 @@ mod dialog;
 pub(crate) mod downloads;
 mod empty;
 mod keys;
+pub mod library;
 pub(crate) mod words;
 
 pub use dialog::picker_popover;

@@ -150,8 +150,11 @@ impl PrefsWindow {
             (keys_text(&keys), tk::ColorRole::Muted)
         };
         let text = shown.clone();
+        // An action with two keys has two rows, which differ by name.
+        let twin = SHORTCUTS[..i].iter().any(|o| o.label == s.label && o.context == s.context);
+        let title = if twin { format!("{}, second shortcut", s.label) } else { s.label.to_owned() };
         let row = self
-            .row(format!("key-{i}"), s.label, "", cx)
+            .row(format!("key-{i}"), title, "", cx)
             .words(format!("shortcut {shown}"))
             .control(move |_, _| small(text.clone(), ink).type_role(tk::TypeRole::Value).into_any_element())
             .button(if recording { "Cancel" } else { "Change" }, true, move |this, window, cx| {

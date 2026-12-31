@@ -182,10 +182,6 @@ pub enum Size {
     LargePromptHeight,
     /// Level column of a log line.
     LogLevelColumn,
-    /// A template card on the start screen.
-    StartCardWidth,
-    /// Widest content column of the start screen.
-    StartContentMax,
     /// Label column of the viewer metadata tables.
     ViewerLabelColumn,
     /// Tallest metadata block in the viewer before it scrolls.
@@ -349,8 +345,6 @@ pub fn size(s: Size) -> f32 {
         LargePromptWidth => 920.0,
         LargePromptHeight => 420.0,
         LogLevelColumn => 43.2,
-        StartCardWidth => 270.0,
-        StartContentMax => 1200.0,
         ViewerLabelColumn => 153.6,
         ViewerMetaMax => 600.0,
         ModelsInfoWidth => 420.0,
@@ -622,6 +616,8 @@ pub mod dock {
     pub const SWITCHER_WIDTH: f32 = 420.0;
     /// The space kept above and below the workflow switcher.
     pub const SWITCHER_TOP: f32 = 112.0;
+    /// How far under the top of the window Find an Action opens.
+    pub const FINDER_TOP: f32 = 72.0;
     /// The interface and recipe dialog.
     pub const DIALOG_WIDTH: f32 = 560.0;
     /// While a panel tab is dragged, a closed region shows a drop place this deep at its edge of the window.
@@ -641,6 +637,25 @@ pub mod dialog {
     pub const SMALL: f32 = 440.0;
     pub const MEDIUM: f32 = 560.0;
     pub const LARGE: f32 = 760.0;
+    /// The least height a dialog beside something on screen gets; with less room it stands in the middle.
+    pub const BESIDE_MIN: f32 = 180.0;
+}
+
+/// The Start page.
+pub mod start {
+    /// The list of sections at the left. Under NARROW the sections stand over the page instead.
+    pub const NAV: f32 = 208.0;
+    pub const NARROW: f32 = 720.0;
+    pub const CONTENT_MAX: f32 = 1336.0;
+    pub const SEARCH: f32 = 240.0;
+    /// The least width of a template's card and of a recent workflow's.
+    pub const CARD: f32 = 250.0;
+    pub const RECENT: f32 = 196.0;
+    pub const RECENT_PICTURE: f32 = 110.0;
+    /// Height of a cover by its width.
+    pub const COVER: f32 = 33.0 / 80.0;
+    /// The card of the first picture has its own picture from this width on.
+    pub const HERO: f32 = 640.0;
 }
 
 /// The model library: its cards, its lists and the downloads.
@@ -652,6 +667,44 @@ pub mod library {
     pub const TILE_PAGE: f32 = 56.0;
     /// How much of its colour fills a tile.
     pub const TILE_FILL: f32 = 0.16;
+    /// The list of places at the left, and the same with icons only in a page narrower than `NARROW`.
+    pub const SIDE_WIDTH: f32 = 200.0;
+    pub const SIDE_ICONS: f32 = 48.0;
+    pub const SIDE_ROW: f32 = 32.0;
+    pub const NARROW: f32 = 720.0;
+    /// What a card is at least wide, its picture's height by its width, and the same for the pictures of a page.
+    pub const CARD_MIN: f32 = 260.0;
+    pub const COVER_RATIO: f32 = 33.0 / 80.0;
+    /// About what stands under the picture of a card is high: how long the list is before its rows were drawn.
+    pub const CARD_WORDS: f32 = 165.0;
+    pub const PAGE_RATIO: f32 = 0.55;
+    /// The room left and right of a page, and what it takes at most.
+    pub const MARGIN: f32 = 32.0;
+    pub const MARGIN_NARROW: f32 = 16.0;
+    /// Rows built above and below what is in view.
+    pub const OVERDRAW: f32 = 200.0;
+    /// Two lines of what a model is good for.
+    pub const SUMMARY: f32 = 34.0;
+    /// The search field, at its widest and narrowest.
+    pub const SEARCH: f32 = 330.0;
+    pub const SEARCH_MIN: f32 = 200.0;
+    /// The right column of a model's page, the same in a middling window, and the width under which it stands below.
+    pub const ASIDE: f32 = 400.0;
+    pub const ASIDE_SMALL: f32 = 300.0;
+    pub const ASIDE_FROM: f32 = 1040.0;
+    pub const STACKED: f32 = 700.0;
+    /// The three cards of a library with nothing in it.
+    pub const EMPTY: f32 = 900.0;
+    /// The dot of a choice of one, and the same when it is not chosen.
+    pub const RADIO: f32 = 14.0;
+    pub const RADIO_LINE: f32 = 4.0;
+    /// The round play button and the waveform on a picture; a bar takes this much of its step.
+    pub const PLAY: f32 = 30.0;
+    pub const WAVE: f32 = 26.0;
+    pub const WAVE_FILL: f32 = 0.6;
+    /// How dark the field under words on a picture is, and how strong the words of a quiet mark.
+    pub const SHADE: f32 = 0.75;
+    pub const MARK_INK: f32 = 0.85;
     /// The column of sizes in a table of files.
     pub const SIZE_COLUMN: f32 = 72.0;
 }
@@ -706,6 +759,8 @@ pub mod timing {
     pub const UPDATE_RECHECK: Duration = Duration::from_secs(12 * 60 * 60);
     /// How often `--frame-log` prints the overlay readings.
     pub const FRAME_LOG_INTERVAL: Duration = Duration::from_millis(1000);
+    /// How long the pointer rests on a card before its film starts.
+    pub const LOOP_DELAY: Duration = Duration::from_millis(150);
     /// How long the pointer rests on a menu row before its submenu opens.
     pub const SUBMENU_DELAY: Duration = Duration::from_millis(180);
     /// How long the pointer rests on a node before its hover card appears.

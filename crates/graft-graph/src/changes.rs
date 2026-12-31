@@ -106,7 +106,8 @@ pub(crate) fn diff(
     c.interface_changed = before.interface != after.interface;
     c.meta_changed = before.meta != after.meta
         || before.requires != after.requires
-        || before.banks != after.banks;
+        || before.banks != after.banks
+        || before.assets != after.assets;
     if !(c.nodes_added.is_empty()
         && c.nodes_removed.is_empty()
         && c.inputs_changed.is_empty()

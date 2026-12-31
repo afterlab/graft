@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 558 nodes in 17 built-in packs: `graft.control` (25), `graft.core` (191), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (73), `graft.mesh3d` (49), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.sand3d` (3), `graft.std` (45), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 560 nodes in 17 built-in packs: `graft.control` (25), `graft.core` (192), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (73), `graft.mesh3d` (49), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.sand3d` (3), `graft.std` (46), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -29,6 +29,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 - [Models](#models)
 - [3D](#3d)
 - [Restoration](#restoration)
+- [Utils](#utils)
 
 ## Loaders
 
@@ -334,6 +335,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Wan MAGREF reference to video | `graft.core@1.1/WanMagrefToVideo` | Reference-to-video conditioning for Wan MAGREF (a Wan 2.1 I2V 14B model: load it with Load Wan model). Up to eight subject pictures (people, objects, a background) are laid out on one white canvas at the video size, in the order given, each scaled to fit its block with white padding; the canvas is encoded as the first frame with the region mask of the pictures, and its CLIP ViT-H features feed the image branch, on both prompts. Describe how the subjects appear and move in the prompt. The latent is the clip to sample. |
 | Wan sound to video | `graft.core@1.1/WanSoundToVideo` | Speech-to-video conditioning for Wan 2.2 S2V, one segment, frames long at 16 fps: the reference picture (the person, kept at model time 0), the speech's wav2vec2 features for this clip's time window, an optional pose video (16 fps) and, to continue a longer video, the video so far (its last 73 frames are the motion frames). The negative side gets the same inputs with silent audio. Decode with Wan S2V decode. segments tells how many segments the speech fills. |
 | Wan VACE | `graft.core@1.1/WanVace` | The VACE context for a Wan VACE model (Load Wan VACE model), on both prompts. reference_image: pictures whose subject, character or style the clip takes (every picture of the batch is one reference, up to 4). control_frames: control frames (pose, depth, lines, gray scale, a layout ... one picture per frame) the clip follows. Either, both or neither. The latent is the clip to sample with one latent frame per reference before it: after sampling, Wan VACE trim references drops them. Chain the node to stack contexts. |
+| MiniMax H3 references of an asset | `graft.core@1.0/MiniMaxH3AssetReference` | Add a whole asset to a MiniMax H3 Ref2VA list: wire the Asset output of an Asset node, and every picture, video and sound of it becomes a reference, in its order. In the prompt, @name calls them by their numbers. Before a run Graft puts one MiniMax H3 reference node for each file in its place. At most 9 pictures, 3 videos, 3 audio clips and 12 references in all. |
 
 ## Latent
 
@@ -599,7 +601,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Canny edges | `graft.control@1.0/Canny` | Canny edge map for ControlNets: white edges on black, same size as the input. Resolution is the short side the detector runs at (0 = input size); the map is resized back to the input size. Runs on the CPU. |
-| Depth map (Depth Anything V2) | `graft.control@1.0/DepthMap` | Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. Needs the annotator in Hugging Face layout (config.json next to model.safetensors). |
+| Depth map (Depth Anything V2) | `graft.control@1.0/DepthMap` | Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. Takes the annotator in Hugging Face layout. |
 | Depth map (Depth Anything 3) | `graft.control@1.1/DepthMapDA3` | Depth Anything 3 depth map for ControlNets and depth-aware nodes: true depth turned into a map normalised to 0..1 per image (near = white by default), plus a confidence map. Takes the model.safetensors of DA3-SMALL, DA3-LARGE or DA3MONO-LARGE; sky in the mono variants is drawn as the farthest depth. |
 | Line art | `graft.control@1.0/Lineart` | Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black unless invert is off. The weights are a safetensors file or a pickle that holds only weights. |
 | Line art (anime) | `graft.control@1.0/LineartAnime` | Clean line art from an illustration or anime picture for line-art ControlNets, white lines on black unless invert is off. Uses the Anime2Sketch generator; the weights are a safetensors file or a pickle that holds only weights. |
@@ -1196,3 +1198,11 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | ObsSplat upscale video | `graft.restore@1.0/ObsSplatUpscaleVideo` | Upscale a video x2, x4, x6 or x8 and, with time above 1, add frames between its frames (T frames give (T - 1) x time + 1 at the frame rate x time) with ObsSplat. The core grid is x4: x2 is its bicubic reduction, x6 and x8 its learned refinement. Long clips go through in windows of 20 frames, large frames in overlapping tiles sized from the free card memory. A hard cut between shots (auto: when time is above 1) holds the frames on both sides instead of blending them. The sound is kept. Upscaled text and faces are a reconstruction, not a recording. |
+
+## Utils
+
+### Assets
+
+| Node | Type | What it does |
+|---|---|---|
+| Asset | `graft.std@1.0/Asset` | Files of an asset from the Assets tab: a picture, a video, a sound, a text or any file, or the whole asset for a node that takes one. The workflow keeps the version it was made with. Writing @name in a prompt does the same without a node. |
