@@ -624,7 +624,7 @@ impl ModelsPanel {
     }
 
     pub(super) fn add_loader(&mut self, request: Arc<LoaderRequest>, cx: &mut Context<Self>) {
-        self.notice = Some(format!("Asked the graph to add: {}", request.model.name));
+        self.notice = Some(format!("Added to the workflow: {}", request.model.name));
         cx.emit(ModelsEvent::AddLoader(request));
         cx.notify();
     }

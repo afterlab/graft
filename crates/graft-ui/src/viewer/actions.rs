@@ -44,7 +44,7 @@ impl OutputsPanel {
         let Some(item) = self.item(id) else { return };
         let (name, text) = (item.name.clone(), item.graph.clone());
         let Some(text) = text else {
-            self.say(Severity::Warn, format!("{name} carries no embedded graph"), cx);
+            self.say(Severity::Warn, format!("{name} carries no workflow"), cx);
             return;
         };
         match GraphDoc::load(&text) {
@@ -56,11 +56,11 @@ impl OutputsPanel {
                         nodes.values().filter_map(|n| n.get("inputs")?.as_object()).flat_map(|i| i.values()).filter(|i| i.get("from").is_some()).count()
                     });
                 let title = Some(doc.meta.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| "untitled".into());
-                let summary = format!("Restored graph \u{201c}{title}\u{201d} from {name}: {} nodes, {links} links", doc.nodes.len());
+                let summary = format!("Restored workflow \u{201c}{title}\u{201d} from {name}: {} nodes, {links} links", doc.nodes.len());
                 cx.emit(ViewerEvent::RestoreGraph { graph: Arc::new(doc) });
                 self.say(Severity::Info, summary, cx);
             }
-            Err(e) => self.say(Severity::Error, format!("The graph embedded in {name} is not valid: {e}"), cx),
+            Err(e) => self.say(Severity::Error, format!("The workflow in {name} cannot be read: {e}"), cx),
         }
     }
 

@@ -103,6 +103,9 @@ impl Shell {
                 (engine && self.until.is_none(), Some(self.until.is_some()))
             }
             _ if is(&actions::RunGraph) || is(&actions::ValidateGraph) => (engine, None),
+            _ if is(&crate::awake::ToggleRunOnChange) => {
+                (true, Some(crate::notify::settings::get().run_on_change))
+            }
             _ if is(&actions::RunToSelected) => (
                 engine && !self.panels.graph().read(cx).run_targets().is_empty(),
                 None,

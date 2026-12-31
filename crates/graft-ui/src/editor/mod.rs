@@ -165,7 +165,7 @@ impl Editor {
     pub fn scope_title(&self, scope: &Scope) -> String {
         let doc = self.with(|s| s.snapshot());
         match scope {
-            Scope::Root if doc.meta.title.is_empty() => "Graph".to_owned(),
+            Scope::Root if doc.meta.title.is_empty() => "Workflow".to_owned(),
             Scope::Root => doc.meta.title.clone(),
             Scope::Subgraph(id) => doc
                 .subgraphs

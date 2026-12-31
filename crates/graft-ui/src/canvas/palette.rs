@@ -276,7 +276,7 @@ impl CanvasView {
         };
         let allowed: Vec<usize> = (0..entries.len()).filter(|&i| link.as_ref().is_none_or(|l| l.allows(&entries[i].spec, src.as_ref()))).collect();
         let filter = link.as_ref().map_or_else(|| "none".to_owned(), PendingLink::describe);
-        let hint = if find.is_some() { "Find a node or frame in this graph" } else { "Search nodes" };
+        let hint = if find.is_some() { "Find a node or frame in this workflow" } else { "Search nodes" };
         let query = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         query.update(cx, |s, cx| s.focus(window, cx));
         self.log(format_args!("palette open at {},{} entries={} filter={filter}", f32::from(at.x).round(), f32::from(at.y).round(), allowed.len()));

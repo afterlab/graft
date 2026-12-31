@@ -416,7 +416,7 @@ pub(crate) fn import_settings(
         let unet = match &entry {
             Some(e) if e.detected.kind.as_str() == "diffusion_model" => ref_of(e),
             Some(e) => {
-                notes.push(format!("{} is a single-file FLUX checkpoint; the graph loads a FLUX diffusion model file instead.", e.name));
+                notes.push(format!("{} is a single-file FLUX checkpoint; the workflow loads a FLUX diffusion model file instead.", e.name));
                 any_ref("diffusion_model", &arch)
             }
             None => named_ref(&model_name, "diffusion_model", Some(&arch)),

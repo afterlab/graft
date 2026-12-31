@@ -152,7 +152,7 @@ impl CanvasView {
                     msg.push(' ');
                     msg.push_str(first);
                     msg.push_str(
-                        " The note at the top of the graph lists what was not carried over.",
+                        " The note at the top of the workflow lists what was not carried over.",
                     );
                 }
                 self.notice(msg);

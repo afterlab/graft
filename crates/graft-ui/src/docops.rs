@@ -139,16 +139,15 @@ impl Shell {
         );
     }
 
-    /// File > Import Workflow from PNG.
-    pub(crate) fn import_png_dialog(&mut self, cx: &mut Context<Self>) {
+    /// File > Import…: a workflow made in ComfyUI, or a picture that carries one.
+    pub(crate) fn import_dialog(&mut self, cx: &mut Context<Self>) {
         let dir = self.panels.graph().read(cx).workflow_dir();
-        let chosen = file_dialog::open_files(Purpose::OpenPng, false, &dir, cx);
+        let chosen = file_dialog::open_files(Purpose::Import, false, &dir, cx);
         cx.spawn(async move |this, cx| {
             if let Some(paths) = chosen.await
                 && let Some(path) = paths.into_iter().next()
             {
-                this.update(cx, |shell, cx| shell.import_png(&path, cx))
-                    .ok();
+                this.update(cx, |shell, cx| shell.open_any(path, cx)).ok();
             }
         })
         .detach();
