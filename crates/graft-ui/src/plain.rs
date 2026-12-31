@@ -4,7 +4,10 @@
 use gpui_kit::*;
 
 use crate::actions;
+use crate::bridge::Severity;
 use crate::prefs::Page;
+use crate::shell::Shell;
+use crate::snack;
 
 /// The one action offered beside a problem.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +64,17 @@ const NOT_THERE: &[&str] = &[
     "not appear to be a git repository",
     "404",
 ];
+const NO_FILE: &[&str] = &[
+    "no such file",
+    "cannot find the file",
+    "cannot find the path",
+];
+const NO_ACCESS: &[&str] = &[
+    "permission denied",
+    "access is denied",
+    "read-only file system",
+];
+const NO_ROOM: &[&str] = &["no space left", "not enough space"];
 /// How the raw words of a library look.
 const RAW: &[&str] = &[
     "fatal:",
@@ -106,12 +120,44 @@ pub(crate) fn trouble(raw: &str) -> Trouble {
             Help::Log,
         );
     }
+    if has(NO_FILE) {
+        return said("The file or folder is not there any more.", Help::Log);
+    }
+    if has(NO_ACCESS) {
+        return said("Graft may not read or change files there.", Help::Log);
+    }
+    if has(NO_ROOM) {
+        return said("The disk is full.", Help::Log);
+    }
     if has(RAW) {
         return said("It did not work. The Log has the reason.", Help::Log);
     }
     Trouble {
         text: raw.to_owned(),
         help: None,
+    }
+}
+
+impl Shell {
+    /// Something the user asked for did not work: what, why in plain words, and the button that helps. The raw words go
+    /// to the Log.
+    pub(crate) fn failed(
+        &mut self,
+        what: &str,
+        error: &dyn std::fmt::Display,
+        cx: &mut Context<Self>,
+    ) {
+        let raw = error.to_string();
+        let said = trouble(&raw);
+        self.bridge.update(cx, |b, cx| {
+            b.note(Severity::Error, "app", format!("{what}: {raw}"), cx)
+        });
+        let help = said.help.unwrap_or(Help::Log);
+        let button = snack::Action::new(help.label(), move |window, cx| {
+            window.dispatch_action(help.action(), cx)
+        });
+        let text = format!("{what}. {}", said.text);
+        snack::show(Severity::Error, text, vec![button], cx);
     }
 }
 
@@ -142,6 +188,14 @@ mod tests {
         assert_eq!(
             said("git ls-remote: fatal: bad object").0,
             "It did not work. The Log has the reason."
+        );
+        assert_eq!(
+            said("/a/b.graft: No such file or directory (os error 2)").0,
+            "The file or folder is not there any more."
+        );
+        assert_eq!(
+            said("/a: Permission denied (os error 13)").0,
+            "Graft may not read or change files there."
         );
         // What the engine says in plain words already stays.
         let plain = "It has no graft-plugin.toml, so it is not a Graft plugin.";

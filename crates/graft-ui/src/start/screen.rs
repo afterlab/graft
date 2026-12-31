@@ -254,7 +254,7 @@ impl StartScreen {
                 self.recent = self.store.push(&path, &title);
                 cx.emit(StartEvent::Open { graph: Arc::new(graph), source: Some(path) });
             }
-            Err(e) => self.say(format!("Could not open the workflow: {e}"), cx),
+            Err(e) => self.say(format!("Could not open the workflow. {}", crate::plain::trouble(&e).text), cx),
         }
     }
 

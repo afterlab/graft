@@ -134,7 +134,7 @@ impl Shell {
                 Ok(doc_path) => this.graph_do(cx, |c, cx| {
                     c.open_workflow_path(doc_path, cx);
                 }),
-                Err(e) => this.tell(format!("Could not open the bundle: {e}"), cx),
+                Err(e) => this.failed("Could not open the bundle", &e, cx),
             },
         );
     }
@@ -169,7 +169,11 @@ impl Shell {
                 c.flag_outside(&doc);
                 c.open_workflow(doc, None, cx)
             }),
-            Err(e) => self.tell(format!("Could not import {}: {e}", path.display()), cx),
+            Err(e) => {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                let what = format!("Could not import {}", name.to_string_lossy());
+                self.failed(&what, &e, cx)
+            }
         }
     }
 
@@ -253,7 +257,7 @@ impl Shell {
             if let Ok(result) = done.recv().await {
                 this.update(cx, |shell, cx| match result {
                     Ok(target) => shell.tell(format!("Exported to {}", target.display()), cx),
-                    Err(e) => shell.tell(format!("Export failed: {e}"), cx),
+                    Err(e) => shell.failed("Could not export the workflow", &e, cx),
                 })
                 .ok();
             }
@@ -276,7 +280,7 @@ impl Shell {
                 let diagnostics = match result {
                     Ok(d) => d,
                     Err(CoreError::Invalid { diagnostics }) => diagnostics,
-                    Err(e) => return this.tell(format!("Could not validate: {e}"), cx),
+                    Err(e) => return this.failed("Could not check the workflow", &e, cx),
                 };
                 let block = this
                     .panels

@@ -15,6 +15,7 @@ pub(crate) mod comfy;
 pub(crate) mod comfy_graph;
 pub(crate) mod exif;
 pub(crate) mod graph;
+mod spread;
 
 use gpui_kit::*;
 use graft_registry::models::{ModelEntry, ModelQuery, ModelRegistry};
@@ -120,7 +121,7 @@ pub(crate) struct ComfyImported {
 pub(crate) fn import_comfy(
     doc: &comfy::ComfyDoc,
     source: &str,
-    catalog: &Catalog,
+    catalog: &std::sync::Arc<Catalog>,
     models: Option<&ModelRegistry>,
 ) -> Result<ComfyImported, String> {
     let types: Vec<comfy_graph::NodeType> = catalog
@@ -144,7 +145,8 @@ pub(crate) fn import_comfy(
         model: &model,
     };
     let c = comfy_graph::convert(&doc.value, source, &env)?;
-    let doc = graft_graph::GraphDoc::load(&c.graph.to_string()).map_err(|e| e.to_string())?;
+    let mut doc = graft_graph::GraphDoc::load(&c.graph.to_string()).map_err(|e| e.to_string())?;
+    spread::spread(&mut doc, catalog);
     Ok(ComfyImported {
         doc,
         converted: c.converted,

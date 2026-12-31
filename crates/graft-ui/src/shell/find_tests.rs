@@ -77,6 +77,8 @@ fn a_choice_is_named_after_its_submenu_and_what_cannot_be_used_is_not_chosen(
 
 #[gpui_kit::test]
 fn a_setting_opens_preferences_at_it(cx: &mut TestAppContext) {
+    // Preferences asks the keychain from a thread of its own.
+    cx.executor().allow_parking();
     let dir = Dir::new("find-setting");
     let (shell, _events, cx) = open(&dir.0, cx);
     shell.update_in(cx, |s, window, cx| s.show_start_first(window, cx));
