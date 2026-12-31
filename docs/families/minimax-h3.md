@@ -190,7 +190,7 @@ the same projection with the time embedder.
 
 ## Assets (@name)
 
-With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: for the reference model every file of the asset is added through **MiniMax H3 reference** nodes, numbered `<Picture 1>`, `<Audio 1>`, and at the first mention the name becomes "the woman from `<Picture 1>` and `<Picture 2>` with the voice of `<Audio 1>`". **MiniMax H3 references of an asset** takes a whole asset from an **Asset** node in one wire. The plain H3 encoder names the one with references.
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: for the reference model every file of the asset is added through **MiniMax H3 reference** nodes, numbered `<Picture 1>`, `<Audio 1>`, and a character with several pictures is introduced once as `<Subject 1>`. **MiniMax H3 references of an asset** takes a whole asset from an **Asset** node in one wire. The plain H3 encoder names the one with references.
 
 ## Measured for 0.1.0
 

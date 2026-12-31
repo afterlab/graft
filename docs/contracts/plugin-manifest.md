@@ -126,7 +126,7 @@ No category holds more than about 15 nodes directly. Every model loader declares
 
 `most` (per kind) and `all` are the limits, `sound_needs_picture` says that a sound is never alone, and `pairs` that the encoder of the
 negative prompt gets the same files. `words` are what the prompt calls a file of each kind: `"<Picture {n}>"`, or `{nth}` for first, second.
-`python -m graft check` refuses a socket the node does not have.
+`subject` (`"<Subject {n}>"`) names an asset with several files. `python -m graft check` refuses a socket the node does not have.
 
 ## 4. Widget kinds (closed set; plugins never ship UI code)
 

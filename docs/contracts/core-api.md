@@ -749,8 +749,8 @@ runs nothing again, and a workflow without the `assets` table compiles as it alw
 
 - **Which files.** Wired references first, then files named one by one (`@mira.face`), then one of each whole asset in turn, up to the model's limit. One that is
   wired or named already is not sent twice. The numbers follow the wired ones in the order of the first mention, and a video's own sound takes the number before it.
-- **Which words.** At the first mention "the woman from Picture 1", later "the woman"; several files are listed
-  there ("the woman from <Picture 1> and <Picture 2> with the voice of <Audio 1>"). Between double quotes a name is spoken text: "Mira". A text asset is its text, for every model. A model
+- **Which words.** At the first mention "the woman from Picture 1", later "the woman"; with several files on a model that has subjects, one sentence before the prompt says
+  which they are and the name becomes `<Subject 1>`. Between double quotes a name is spoken text: "Mira". A text asset is its text, for every model. A model
   that reads words only gets the description; without one the run stops.
 - **Where names count.** After wildcards, templates and other text nodes are worked out, so only the name that is drawn is sent. Brackets, colons and bars of a description are
   escaped inside a weight or a schedule. A text written during the run is not searched.
