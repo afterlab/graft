@@ -73,7 +73,18 @@ impl<H: Clone + PartialEq> Grid<H> {
                 .take_while(|(a, b)| a == b)
                 .count()
                 .min(old.min(new) - head);
-            self.list.splice(head..old - tail, new - head - tail);
+            let anew = new - head - tail;
+            if anew > 1 {
+                // Rows that were never drawn have no height in a spliced list: End and the scrollbar would miss them.
+                let top = self.list.logical_scroll_top();
+                self.list.reset_with_uniform_height(new, height);
+                self.list.scroll_to(ListOffset {
+                    item_ix: top.item_ix.min(new.saturating_sub(1)),
+                    ..top
+                });
+            } else {
+                self.list.splice(head..old - tail, anew);
+            }
         }
         self.rows = rows;
         let there = self

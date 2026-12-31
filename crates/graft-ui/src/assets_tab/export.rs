@@ -194,10 +194,11 @@ impl Render for ExportDialog {
                 .aria_label(e)
         });
         let busy = self.busy;
-        Dialog::new("export", title, &self.held)
+        let dialog = Dialog::new("export", title, &self.held)
             .width(Width::Medium)
-            .busy(busy)
-            .children(self.about().into_iter().map(|t| div().child(t)))
+            .busy(busy);
+        let dialog = self.about().into_iter().fold(dialog, Dialog::text);
+        dialog
             .children(versions)
             .children(error)
             .aside(small(size, tk::ColorRole::Muted))

@@ -249,8 +249,12 @@ impl Dialog {
     /// A paragraph in the quiet ink: what happens, or what the dialog is for.
     pub fn text(self, text: impl Into<SharedString>) -> Self {
         let text = text.into();
+        let ix = self.content.len();
         self.child(
             div()
+                .id(("dialog-text", ix))
+                .role(Role::Paragraph)
+                .aria_label(text.clone())
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(text),
         )
@@ -698,6 +702,12 @@ pub fn holds_window(window: &mut Window, cx: &mut App) -> bool {
 /// The form on top, for tests that fill it in.
 #[cfg(test)]
 pub(crate) fn top_form(window: &Window, cx: &App) -> Option<Entity<form::FormView>> {
+    top_view(window, cx)
+}
+
+/// The dialog in front, when it is a `V`.
+#[cfg(test)]
+pub(crate) fn top_view<V: 'static>(window: &Window, cx: &App) -> Option<Entity<V>> {
     let id = window.window_handle().window_id();
     let layers = cx.try_global::<Layers>()?.0.get(&id)?;
     layers.last()?.view.clone().downcast().ok()

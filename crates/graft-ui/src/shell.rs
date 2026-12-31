@@ -27,6 +27,8 @@ use graft_graph::GraphDoc;
 use std::sync::Arc;
 
 #[cfg(test)]
+mod asset_tests;
+#[cfg(test)]
 mod batch_tests;
 #[cfg(test)]
 mod dock_tests;

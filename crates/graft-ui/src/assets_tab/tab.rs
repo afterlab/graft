@@ -93,24 +93,27 @@ pub struct AssetsView {
     read: bool,
     failed: Option<String>,
     reading: u64,
-    pub(super) place: Place,
+    pub(crate) place: Place,
     history: Vec<Left>,
     /// The place was entered since the last draw.
     entered: bool,
     restore: Option<Left>,
     pub(super) grid: Grid<Line>,
     search: Entity<InputState>,
-    query: String,
+    pub(crate) query: String,
     /// The hint in the search field is the short one.
     short: bool,
     sort: AssetSort,
-    pub(super) ticks: Ticks,
+    pub(crate) ticks: Ticks,
     typed: (String, Option<Instant>),
-    pub(super) data: Option<PageData>,
+    pub(crate) data: Option<PageData>,
     pub(super) scroll: ScrollHandle,
-    pub(super) stage: Entity<Stage>,
+    pub(crate) stage: Entity<Stage>,
     pub(super) places: Places,
     looked_at: Option<SharedString>,
+    /// How often the page was drawn.
+    #[cfg(test)]
+    pub(crate) drawn: usize,
     still: Entity<Still>,
     over: Entity<Over>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -170,6 +173,8 @@ impl AssetsView {
             stage,
             places,
             looked_at: None,
+            #[cfg(test)]
+            drawn: 0,
             still,
             over,
             bounds: Rc::default(),
@@ -226,7 +231,7 @@ impl AssetsView {
     }
 
     #[cfg(test)]
-    pub(super) fn show_list(&mut self, list: AssetList, cx: &mut Context<Self>) {
+    pub(crate) fn show_list(&mut self, list: AssetList, cx: &mut Context<Self>) {
         self.reading += 1;
         self.take_list(list);
         cx.notify();
@@ -1003,6 +1008,10 @@ impl AssetsView {
     /// The page: the list of places, and the place.
     fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.places.clear();
+        #[cfg(test)]
+        {
+            self.drawn += 1;
+        }
         let whole = match self.bounds.get().size.width {
             Pixels::ZERO => window.viewport_size().width,
             width => width,
@@ -1521,12 +1530,25 @@ impl AssetsView {
     }
 
     #[cfg(test)]
-    pub(super) fn at(&self) -> Option<SharedString> {
+    pub(crate) fn to_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.order.first() {
+            self.grid.go(id.as_str().to_owned().into(), window, cx);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn on_a_card(&mut self, window: &Window, cx: &mut App) -> bool {
+        let at = self.grid.cursor().cloned();
+        at.is_some_and(|id| self.grid.handle(&id, cx).is_focused(window))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn at(&self) -> Option<SharedString> {
         self.grid.cursor().cloned()
     }
 
     #[cfg(test)]
-    pub(super) fn names(&self) -> Vec<&str> {
+    pub(crate) fn names(&self) -> Vec<&str> {
         self.list.assets.iter().map(|a| a.name.as_str()).collect()
     }
 

@@ -151,12 +151,6 @@ impl AssetsView {
         });
     }
 
-    #[cfg(test)]
-    pub(super) fn show_page(&mut self, data: PageData, cx: &mut Context<Self>) {
-        self.data = Some(data);
-        cx.notify();
-    }
-
     /// How many versions stand before the current one or beside it.
     pub(super) fn earlier(&self) -> usize {
         let data = self.data.as_ref();

@@ -363,7 +363,8 @@ impl AssetsView {
         let places = self.places.clone();
         let face = picture(a, seen.as_ref(), inner, Some(&places), window, cx)
             .when(deleted, |d| d.opacity(tk::DIM_OPACITY));
-        let alt = shown(a).map(|f| words::alt(f, None));
+        let seen_as = |f: &&AssetFile| matches!(f.kind, FileKind::Picture | FileKind::Video);
+        let alt = shown(a).filter(seen_as).map(|f| words::alt(f, None));
         let film = path.filter(|_| kind == Some(FileKind::Video));
         let (stage, of) = (self.stage.clone(), id.clone());
         let (open, press, right) = (a.clone(), a.id.clone(), a.id.clone());

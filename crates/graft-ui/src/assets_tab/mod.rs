@@ -25,8 +25,6 @@ pub mod picker;
 mod samples;
 mod shelf;
 mod tab;
-#[cfg(test)]
-mod tests;
 pub mod thumbs;
 mod words;
 

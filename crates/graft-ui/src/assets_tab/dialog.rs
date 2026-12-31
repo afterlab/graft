@@ -167,7 +167,7 @@ struct RowDrag(u64);
 
 pub struct AssetDialog {
     engine: Arc<LocalEngine>,
-    pub(super) draft: Draft,
+    pub(crate) draft: Draft,
     held: Held,
     then: Then,
     name: Entity<InputState>,
@@ -209,6 +209,12 @@ enum Refusal {
     /// Somebody else changed the asset; what was typed is kept.
     Outdated,
     Other(String),
+}
+
+/// The dialog that is open.
+#[cfg(test)]
+pub(crate) fn top(window: &Window, cx: &App) -> Option<Entity<AssetDialog>> {
+    dialog::top_view(window, cx)
 }
 
 impl Drop for AssetDialog {
@@ -918,7 +924,7 @@ impl AssetDialog {
         all
     }
 
-    pub(super) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.busy || self.looking > 0 {
             return;
         }

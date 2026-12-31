@@ -91,6 +91,12 @@ pub struct Picker {
     _follow: Subscription,
 }
 
+/// The picker that is open.
+#[cfg(test)]
+pub(crate) fn top(window: &Window, cx: &App) -> Option<Entity<Picker>> {
+    dialog::top_view(window, cx)
+}
+
 impl Picker {
     fn new(
         engine: Arc<LocalEngine>,
@@ -168,7 +174,7 @@ impl Picker {
     }
 
     #[cfg(test)]
-    pub(super) fn order(&self) -> &[SharedString] {
+    pub(crate) fn order(&self) -> &[SharedString] {
         &self.order
     }
 
@@ -332,6 +338,7 @@ impl Render for Picker {
                 pick_list::scrolling(
                     div()
                         .id("picker-grid")
+                        .debug_selector(|| "picker-grid".into())
                         .role(Role::Grid)
                         .aria_label(self.title.clone())
                         .w_full()

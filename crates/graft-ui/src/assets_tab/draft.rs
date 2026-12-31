@@ -600,7 +600,7 @@ mod tests {
         assert_eq!(
             files[0].source,
             FileSource::Keep {
-                sha256: Sha256::new("bb")
+                sha256: graft_types::Sha256::new("bb")
             }
         );
         let mut d = Draft::of(&mira());
