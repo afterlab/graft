@@ -326,7 +326,7 @@ impl CanvasView {
         }
         let slot = self.run_widget.as_ref()?;
         // The canvas draws often; the widget only when it has something new.
-        let view = (slot.view.clone()).cached(StyleRefinement::default().size_full());
+        let view = crate::kept::kept(slot.view.clone(), StyleRefinement::default().size_full());
         let canvas = self.canvas_bounds()?;
         let (rect, _) = self.run_widget_rect(self.run_dock())?;
         let at = rect.origin - canvas.origin;

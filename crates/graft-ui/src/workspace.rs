@@ -158,7 +158,7 @@ impl Render for Workspace {
                     this.with_shell(cx, |shell, cx| shell.go_workflow(false, window, cx))
                 }),
             )
-            .child(tabs.clone().cached(row))
+            .child(crate::kept::kept(tabs.clone(), row))
             .child(
                 div()
                     .flex_1()
@@ -169,7 +169,7 @@ impl Render for Workspace {
                     .on_prepaint(move |b, _, _| bounds.set(b))
                     .child(self.canvas.clone())
                     .children(page.map(|page| div().absolute().inset_0().child(page)))
-                    .child(over.clone().cached(whole)),
+                    .child(crate::kept::kept(over.clone(), whole)),
             )
     }
 }
