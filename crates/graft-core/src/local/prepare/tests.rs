@@ -1,5 +1,7 @@
 //! Preparing a workflow from the question to "ready", with a file server on this PC and files of a few bytes.
 
+#[path = "alone_tests.rs"]
+mod alone;
 #[path = "cards_tests.rs"]
 mod cards;
 
@@ -254,6 +256,7 @@ fn request(doc: &DocId) -> PrepareRequest {
         turn: None,
         approvals: Vec::new(),
         asked: false,
+        card: None,
     }
 }
 
@@ -575,7 +578,10 @@ async fn changes_are_told_in_the_order_they_were_made() {
     });
     let mut last = 0;
     while let Ok(e) = events.try_recv() {
-        if let EngineEvent::Preparation { preparation } = e {
+        // The last word of the preparation itself can come after its state is seen: it has no speed.
+        if let EngineEvent::Preparation { preparation } = e
+            && preparation.bytes_per_sec > 0
+        {
             assert!(
                 preparation.bytes_per_sec > last,
                 "{last} then {}",
