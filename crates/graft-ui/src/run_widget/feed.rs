@@ -203,7 +203,7 @@ impl RunFeed {
     pub fn after_this(&mut self, cx: &mut Context<Self>) {
         let canvas = self.canvas.read(cx);
         let uid = canvas.active_uid();
-        let comes = canvas.runs_on_their_way(uid) > 0;
+        let comes = canvas.has_runs(uid);
         if let Some(session) = self.tally.session_mut(uid) {
             session.last_comes = comes && !session.live();
         }
@@ -265,7 +265,7 @@ impl RunFeed {
         if !bridge.is_connected() && (gone || bridge.engine().is_none()) {
             return Phase::NoEngine { stopped: gone };
         }
-        let comes = self.canvas.read(cx).runs_on_their_way(uid) > 0;
+        let comes = self.canvas.read(cx).has_runs(uid);
         if !comes && let Some(session) = self.tally.session_mut(uid) {
             session.last_comes = false;
         }

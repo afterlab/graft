@@ -264,6 +264,12 @@ impl CanvasView {
         self.owners.claimed(uid)
     }
 
+    /// Whether a run of a workflow waits, goes or is on its way, as the canvas knows it: also in the moment between the
+    /// engine's answer to a Run and its first event.
+    pub fn has_runs(&self, uid: u64) -> bool {
+        self.owners.live(uid).is_some()
+    }
+
     /// The nodes of the workflow on screen that need a plugin: the shell offers to install it.
     pub fn ask_for_plugins(&mut self, cx: &mut Context<Self>) {
         cx.emit(super::events::CanvasEvent::InstallPlugins);
