@@ -30,8 +30,10 @@ each of those widths); Window > Reset Layout brings the first layout back.
 
 ## Canvas
 
-- **Space**, Shift+A or a double click opens Add Node. Ctrl+F finds a node or a frame that is already in the graph.
-- A wire dropped on an empty spot offers the nodes that fit it.
+- **Space**, Shift+A or a double click opens Add Node. Before you type, it lists your favourites and recent nodes, or the common ones while
+  you have none. Ctrl+F finds a node or a frame that is already in the graph; nodes of the same kind show their prompt, model or frame, and
+  the view follows the row you are on (Esc puts it back).
+- A wire dropped on an empty spot offers the nodes that fit it, those the templates connect there most under Suggested.
 - A model wired into a Sampler gives it the steps, CFG, sampler and scheduler that fit that model (Z-Image Turbo 9 steps at CFG 1, SDXL 28 at CFG 6),
   in the same undo step; a value you typed stays. Right-click the Sampler and choose Use the Model's Settings to have them over your own values too.
 - **Moving around:** drag with the middle button, or hold **Space** and drag (a tap of Space still opens Add Node). The wheel zooms, about an

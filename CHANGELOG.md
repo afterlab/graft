@@ -14,6 +14,10 @@ nodes selected zooms to them and, pressed again, fits everything; Fit keeps clea
 its left end instead of as blank blocks.
 - **Readable far out:** blocks too small for their content carry the node's name, and a node's title is no longer cut to make room for its
 category. Nodes waiting in the queue keep their normal border; the "queued" tag says it.
+- **Finding nodes:** a wire dropped on empty canvas first suggests the nodes the templates connect to that output, and Add Node without a
+history of your own offers the common ones. Search puts a match in the name first ("upscale" finds the upscalers before DyPE), leaves out
+letters-scattered matches when a word is found, and shows names in full. Find Node shows the prompt, model or frame of look-alikes and the
+view follows the row you are on.
 - **Living wires:** while a workflow runs, dashes run along the wires that feed the running node, in each wire's own colour, and the outputs
   they come from light up. A node that finishes sends one pulse along its wires to the nodes that read its result; a cached node sends none.
   It works through reroutes, Set and Get, bypassed and collapsed nodes and subgraphs. Preferences > Canvas > Living wires turns it off, and

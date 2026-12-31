@@ -177,6 +177,8 @@ pub enum Size {
     ContextLabelColumn,
     /// Widest category tail beside a palette result.
     PaletteTailMax,
+    /// The node search list.
+    PaletteWidth,
     /// Level column of a log line.
     LogLevelColumn,
     /// A template card on the start screen.
@@ -344,6 +346,7 @@ pub fn size(s: Size) -> f32 {
         ToggleKnob => 12.0,
         ContextLabelColumn => 45.0,
         PaletteTailMax => 120.0,
+        PaletteWidth => 380.0,
         LogLevelColumn => 43.2,
         StartCardWidth => 270.0,
         StartContentMax => 1200.0,
