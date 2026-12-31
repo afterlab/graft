@@ -53,14 +53,22 @@ say, and holds everything that stops.
   the field, go by 1, with Shift by 10. A click on the number selects it, so you can type another, and opens a list: 1, 4, 10, 50, 100,
   the last other number you used, and **Until stopped**. A number over 9999 is not used, and the widget says so. Every run has its own seeds.
 - **Adding.** While runs go, Run reads **Add**: it is in the same place and queues that many more. A double click counts as one press.
+  For a few seconds **Undo** takes them back.
+- **Before a run** it says what is known: that a model, a plugin or a wire is missing, that all runs would be the same (**Vary the seed**
+  gives each its own; Ctrl+Z takes that back), that the disk has room for fewer runs, and about how long they take, once at least three
+  runs of the workflow with the same settings have ended.
 - **While runs go** it says which run it is, how long the rest takes (after two finished runs; click the time for how long it took so
   far), how many failed, and the node at work with its step. The bar is that of the whole batch, or of the run when there is only one.
 - **Stopping.** One run stops at once. With more to come, Stop asks first: **This run** stops the current one and goes on with the
   next, **All 256 left** ends them all; Esc, the cross or 6 seconds without an answer close the question. Then it reads "Stopping" until
-  the runs have really ended.
-- **Paused.** When the disk is short of room nothing new starts, and it says so with the free space and how many runs wait.
-- **Afterwards** it says how many are done and how long they took, until the next edit or run. Failures stay until you press **Show**,
-  which opens the Queue, or close them.
+  the runs have really ended. When others have runs in the queue too, **Every run** stops those as well.
+- **Resume.** The runs that All left stopped are kept, also when Graft is closed or crashes: **Resume 256** goes on with them in the same
+  count and with their seeds. The cross lets them go ([what is kept](workflows.md#pause-resume-and-what-is-kept)).
+- **Pause** lets the run that goes end and starts no other until you press **Resume**. When the disk is short of room Graft pauses by itself
+  and says how much is free; a click on that opens the output folder.
+- **Afterwards** it says how many are done and how long they took, until the next edit or run. When every result was there
+  already it says "Nothing new". Failures stay until you press **Show**, which opens the Queue; **Run 3 again** repeats the failed ones with
+  their inputs and seeds.
 - **When the workflow cannot run** Run is grey, and **Show** (or a click on Run) selects the node and opens what fixes it.
 
 Drag the widget to another edge or corner, or hide it in the View menu. Ctrl+Enter is Run and Ctrl+. is Stop, wherever the widget is; with
@@ -169,8 +177,8 @@ A failed job shows its error and the node first.
 
 A batch is one row and one card: how many of its runs are done, failed and cancelled, the time so far and about how long is left.
 Its details go to the previous and the next failed run, show only the failed ones, and run all failed ones again with their
-inputs and seeds, also after a restart. **Cancel Run** stops one run and the batch goes on, **Cancel Batch** stops that batch.
-Cancelled runs come back with **Bring Back** as long as Graft is open.
+inputs and seeds, also after a restart. **Stop Run** stops one run and the batch goes on, **Stop Batch** stops that batch.
+Stopped runs come back with **Bring Back**. A batch whose rest waits for Resume reads "Stopped at 3 of 12".
 [More about batches](workflows.md#the-queue).
 
 **Log** has the messages of the engine and the nodes. Click a line to read all of it, copy it, or show the run it is about.
@@ -182,7 +190,7 @@ The status bar shows the running job (of a batch, how far all of it is and about
 and the loaded models; click to keep it open.
 When several runs have ended, it says how many were done and failed and how long they took, until you click it.
 
-Quitting or closing the window while runs wait or go asks first and says how many end.
+Quitting or closing the window while runs wait or go asks first and says how many are kept for the next start and how many end.
 
 ## Preferences
 
