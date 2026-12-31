@@ -328,6 +328,6 @@ mod tests {
             assert_eq!(engine.marks().get(&old, written(&old)), None);
             assert!(old.exists() && new.exists(), "a mark deletes nothing");
         });
-        engine.shutdown();
+        rt.block_on(engine.shutdown());
     }
 }
