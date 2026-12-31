@@ -27,6 +27,10 @@ pub struct Row {
     pub alt: String,
     /// A new file that stays where it is.
     pub link: bool,
+    /// It must be copied: it is no file of the user (a result, a pasted picture).
+    pub must_copy: bool,
+    /// The name of the asset made of this file alone.
+    pub part: String,
 }
 
 impl Row {
@@ -58,6 +62,7 @@ impl Row {
 pub struct Found {
     pub path: PathBuf,
     pub file: AssetFile,
+    pub must_copy: bool,
 }
 
 /// What is wrong, by the field it belongs to.
@@ -83,8 +88,6 @@ pub struct Draft {
     /// Each file is an asset of its own.
     pub apart: bool,
     pub made_by: Option<String>,
-    /// Files must be copied: they are no files of the user (an output, a pasted picture).
-    pub copy_only: bool,
     next: u64,
     /// The name and the type were typed or chosen, so files that come later do not change them.
     pub named: bool,
@@ -124,6 +127,8 @@ impl Draft {
                     .cloned()
                     .unwrap_or_default(),
                 link: file.link.is_some(),
+                must_copy: false,
+                part: String::new(),
                 file,
             };
             draft.rows.push(row);
@@ -156,10 +161,21 @@ impl Draft {
                 self.kind = Some(guessed.kind);
             }
         }
+        let mut parts: HashSet<String> = self.rows.iter().map(|r| name_key(&r.part)).collect();
         for (found, label) in files.into_iter().zip(guessed.labels) {
+            let part = guess::single(&found.file.name);
+            let part = if part.is_empty() {
+                found.file.kind.as_str().to_owned()
+            } else {
+                part
+            };
+            let part = free_name(&part, |key| parts.contains(key));
+            parts.insert(name_key(&part));
             let row = Row {
                 key: self.key(),
-                link: !self.copy_only && found.file.bytes >= LINK_FROM_BYTES,
+                part,
+                must_copy: found.must_copy,
+                link: !found.must_copy && found.file.bytes >= LINK_FROM_BYTES,
                 path: Some(found.path),
                 said: found.file.said.clone().unwrap_or_default(),
                 file: found.file,
@@ -180,7 +196,7 @@ impl Draft {
 
     /// Another file in the place of this one, under the same label.
     pub fn replace(&mut self, key: u64, with: Found) {
-        let link = !self.copy_only && with.file.bytes >= LINK_FROM_BYTES;
+        let link = !with.must_copy && with.file.bytes >= LINK_FROM_BYTES;
         if let Some(row) = self.row_mut(key) {
             // What was said in, and seen on, the old one is not true of the new one.
             row.said = with.file.said.clone().unwrap_or_default();
@@ -188,6 +204,7 @@ impl Draft {
             row.path = Some(with.path);
             row.file = with.file;
             row.link = link;
+            row.must_copy = with.must_copy;
         }
     }
 
@@ -224,7 +241,8 @@ impl Draft {
         self.was.is_none() && self.rows.len() > 1
     }
 
-    fn parts(&self) -> bool {
+    /// Whether Save makes an asset of each file.
+    pub fn parts(&self) -> bool {
         self.apart && self.can_part()
     }
 
@@ -234,23 +252,28 @@ impl Draft {
         new.map(|r| r.file.bytes).sum()
     }
 
-    /// The names an asset of each file gets, free among `taken` (keys of names).
-    pub fn part_names(&self, taken: &HashSet<String>) -> Vec<String> {
+    /// Gives each file's asset a name no other has. `taken`: keys of names.
+    pub fn free_parts(&mut self, taken: &HashSet<String>) {
         let mut taken = taken.clone();
-        self.rows
+        for row in &mut self.rows {
+            row.part = free_name(&row.part, |key| taken.contains(key));
+            taken.insert(name_key(&row.part));
+        }
+    }
+
+    /// The new files that may stay where they are, and their bytes.
+    pub fn can_stay(&self) -> u64 {
+        let new = self
+            .rows
             .iter()
-            .map(|r| {
-                let name = guess::single(&r.file.name);
-                let name = if name.is_empty() {
-                    r.file.kind.as_str().to_owned()
-                } else {
-                    name
-                };
-                let name = free_name(&name, |key| taken.contains(key));
-                taken.insert(name_key(&name));
-                name
-            })
-            .collect()
+            .filter(|r| r.path.is_some() && !r.link && !r.must_copy);
+        new.map(|r| r.file.bytes).sum()
+    }
+
+    pub fn keep_where_they_are(&mut self) {
+        for row in &mut self.rows {
+            row.link |= row.path.is_some() && !row.must_copy;
+        }
     }
 
     /// Everything that keeps Save from working. `taken`: the keys of the names other assets have.
@@ -259,19 +282,29 @@ impl Draft {
         if self.rows.is_empty() {
             out.insert(At::Files, "Add at least one file.".to_owned());
         }
-        if self.parts() {
-            return out;
-        }
-        match check_name(&self.name) {
-            Err(e) => drop(out.insert(At::Name, e)),
+        let named = |name: &str| match check_name(name) {
+            Err(e) => Some(e),
             Ok(name) if taken.contains(&name_key(&name)) => {
                 let free = free_name(&name, |key| taken.contains(key));
-                out.insert(
-                    At::Name,
-                    format!("There is an asset @{name} already. @{free} is free."),
-                );
+                Some(format!(
+                    "There is an asset @{name} already. @{free} is free."
+                ))
             }
-            Ok(_) => {}
+            Ok(_) => None,
+        };
+        if self.parts() {
+            let mut seen: HashSet<String> = HashSet::new();
+            for row in &self.rows {
+                let twice = !seen.insert(name_key(row.part.trim()));
+                let twice = twice.then(|| format!("Two files are named @{}.", row.part.trim()));
+                if let Some(problem) = named(&row.part).or(twice) {
+                    out.insert(At::Label(row.key), problem);
+                }
+            }
+            return out;
+        }
+        if let Some(problem) = named(&self.name) {
+            out.insert(At::Name, problem);
         }
         let mut seen: HashSet<String> = HashSet::new();
         for row in &self.rows {
@@ -289,12 +322,13 @@ impl Draft {
     }
 
     /// What Save adds: one asset, or one for each file.
-    pub fn new_assets(&self, taken: &HashSet<String>) -> Vec<NewAsset> {
+    pub fn new_assets(&self) -> Vec<NewAsset> {
         if self.parts() {
-            let named = self.rows.iter().zip(self.part_names(taken));
-            return named
-                .map(|(row, name)| NewAsset {
-                    name,
+            return self
+                .rows
+                .iter()
+                .map(|row| NewAsset {
+                    name: row.part.trim().to_owned(),
                     kind: None,
                     files: vec![FileInput {
                         label: Some(row.file.kind.as_str().to_owned()),
@@ -316,6 +350,13 @@ impl Draft {
             loras: self.loras.clone(),
             made_by: self.made_by.clone(),
         }]
+    }
+
+    /// Whether this Save makes a version.
+    pub fn makes_version(&self) -> bool {
+        self.edit().is_some_and(|e| {
+            e.files.is_some() || e.called.is_some() || e.description.is_some() || e.loras.is_some()
+        })
     }
 
     /// What Save changes: only what is different. None when nothing is.
@@ -423,6 +464,7 @@ mod tests {
 
     fn found(name: &str, kind: &str, bytes: u64) -> Found {
         Found {
+            must_copy: false,
             path: PathBuf::from(format!("/somewhere/{name}")),
             file: file("", kind, "", name, bytes),
         }
@@ -461,7 +503,7 @@ mod tests {
             found("pavel_take3.wav", "sound", 5),
         ]);
         assert!(d.dirty() && d.problems(&none()).is_empty());
-        let all = d.new_assets(&none());
+        let all = d.new_assets();
         assert_eq!(all.len(), 1);
         assert_eq!(
             (&*all[0].name, all[0].kind),
@@ -474,11 +516,15 @@ mod tests {
             .collect();
         assert_eq!(labels, ["face", "body", "side", "voice"]);
         d.apart = true;
-        let names: Vec<_> = d
-            .new_assets(&["pavel_full".to_owned()].into())
-            .into_iter()
-            .map(|a| a.name)
-            .collect();
+        let taken = ["pavel_full".to_owned()].into();
+        assert!(
+            d.problems(&taken)
+                .values()
+                .any(|p| p.contains("@pavel_full_2 is free"))
+        );
+        d.free_parts(&taken);
+        assert!(d.problems(&taken).is_empty());
+        let names: Vec<_> = d.new_assets().into_iter().map(|a| a.name).collect();
         assert_eq!(
             names,
             ["pavel_front", "pavel_full_2", "pavel_side", "pavel"]
@@ -524,12 +570,16 @@ mod tests {
             (d.rows[0].link, d.rows[1].link, d.copies()),
             (true, false, 7)
         );
-        let mut d = Draft {
-            copy_only: true,
-            ..Draft::new()
-        };
-        d.add(vec![found("film.mp4", "video", LINK_FROM_BYTES)]);
-        assert!(!d.rows[0].link);
+        d.keep_where_they_are();
+        assert_eq!((d.copies(), d.can_stay()), (0, 0));
+        let mut d = Draft::new();
+        let film = found("film.mp4", "video", LINK_FROM_BYTES);
+        d.add(vec![Found {
+            must_copy: true,
+            ..film
+        }]);
+        d.keep_where_they_are();
+        assert_eq!((d.rows[0].link, d.can_stay()), (false, 0));
     }
 
     #[test]
