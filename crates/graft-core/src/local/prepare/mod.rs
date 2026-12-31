@@ -58,7 +58,7 @@ pub(crate) struct Given {
 pub(crate) struct Preparing {
     jobs: Mutex<Vec<job::Job>>,
     /// Held from a change to the telling of it, so that listeners (and the file) hear the changes in the order they
-    /// were made. Taken before `jobs`, never under it.
+    /// were made. `preparations` takes it too: a state that can be read has been told. Taken before `jobs`, never under it.
     told: Mutex<()>,
     /// What the user changed in the list, by the question's id, until [`LocalEngine::prepare_workflow`] takes it.
     answers: Mutex<HashMap<String, Changes>>,

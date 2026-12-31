@@ -5,6 +5,7 @@ decoders are random networks of the right shape."""
 
 from __future__ import annotations
 
+import contextlib
 import tempfile
 import threading
 import unittest
@@ -131,7 +132,7 @@ class Previews(unittest.TestCase):
             return {}
 
         node = SimpleNamespace(node_type="t@1/Node", spec={"inputs": [], "outputs": [], "type_params": []}, fn=sampler)
-        models = SimpleNamespace(begin_call=lambda _s: None, begin_task=lambda *_a, **_k: None, end_task=lambda: None)
+        models = SimpleNamespace(begin_call=lambda _s: None, begin_task=lambda *_a, **_k: None, end_task=lambda: None, reporting=lambda _say: contextlib.nullcontext())
         sent: list = []
         ex = Executor(worker_id="w", send=sent.append, plugins=SimpleNamespace(by_entry={"e": node}, failed={}),
                       store=SimpleNamespace(next_id=lambda: 0, release=lambda _r: None, sizes=lambda _i: []), models=models,

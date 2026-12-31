@@ -147,7 +147,7 @@ pub(crate) async fn launch(
                 interface_hash: p.interface_hash.clone(),
             })
             .collect(),
-        settings: config.settings.clone(),
+        settings: crate::lock(&config.settings).clone(),
         dirs: config.dirs.clone(),
         path_map: Vec::new(),
         shm_prefix: a.shm_prefix.to_string(),

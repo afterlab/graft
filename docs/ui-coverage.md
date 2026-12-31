@@ -10,7 +10,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 |---|---|
 | `graft [WORKFLOW]...` | Opens the files in the app (what a file manager passes for a `.graft` file), each in a tab of the app already running if there is one; File > Open… (Ctrl+O), File > Open Recent. |
 | `graft run` | The Run widget in the canvas, Run > Run (Ctrl+Enter); `--count` is the widget's count (the number field; Run > Run Count…). The widget's Stop or Run > Stop (Ctrl+.) stops it. `--attach` is the app itself. |
-| `graft validate` | Graph > Validate: the status line names the first error (a click pans to the node), the Log lists every diagnostic. |
+| `graft validate` | Workflow > Validate: the status line names the first error (a click pans to the node), the Log lists every diagnostic. |
 | `graft mcp` | Preferences > Agents and Approvals: the Claude Code, Codex or generic stdio configuration (picked in a selector) with Copy, who is connected, and the switch Allow agents. The status bar shows "Agent: <client>" while one is. |
 | `graft nodes list` | Edit > Add Node… (Space, Shift+A, double-click the canvas): the Add Node palette and its category tree. Edit > Find Node… (Ctrl+F) finds a node already in the graph. |
 | `graft nodes describe` | The hover card of a node type in the palette, and of a placed node (ports, types, defaults). |
@@ -25,11 +25,12 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft env plan` | The Python setup screen lists what it downloads (Python, PyTorch, plugin packages) with sizes and the disk check before Set up. |
 | `graft env sync` | Window > Python Setup… (Ctrl+Shift+P), Preferences > Python and Media > Run Setup… and Rebuild…; a Run that needs Python opens the setup screen. |
 | `graft env gc` | Preferences > Python and Media > Old environments > Remove…. |
+| `graft assets list`, `show`, `add`, `edit`, `delete`, `export`, `import` | The Assets tab. |
 | `graft storage status`, `clear` | Preferences > Storage: the sizes, their limits, the free space Graft leaves, and Clear…. A pause for disk space shows in the status bar, the Run widget and the Queue, there with a button to this page. |
 | `graft graph migrate` | Opening a workflow upgrades its node versions and layout; File > Save writes the current format. |
 | `graft graph export` | File > Export Workflow… (Ctrl+Shift+E) and File > Export Workflow with Plugin Sources…. |
 | `graft graph import` | File > Open… accepts workflow bundles (`.zip`), as does dropping one on the window. |
-| `graft graph from-png` | File > Import Workflow from PNG… (Ctrl+Shift+I); File > Open… and a drop accept such PNGs too. |
+| `graft graph from-png` | File > Import… (Ctrl+Shift+I); File > Open… and a drop accept such PNGs too. |
 | `graft plugin new` | None: it scaffolds a folder of plugin source code for developers, who work in an editor and a terminal (docs/plugins.md). |
 | `graft plugin add` | Window > Plugins… (Ctrl+Alt+P) > Add from git. |
 | `graft plugin versions` | Window > Plugins… > Other version…. |
@@ -49,12 +50,12 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `search_nodes` | The Add Node palette's search. |
 | `describe_node` | The hover card of a node type in the palette, and of a placed node. |
 | `list_documents` | The workflow tabs (and the list of all tabs at the end of the row when they do not fit), Ctrl+Tab. |
-| `open_graph` | File > Open… (Ctrl+O), File > Open Recent, the start screen. |
+| `open_graph` | File > Open… (Ctrl+O), File > Open Recent, the Start page. |
 | `get_graph` | The canvas itself. |
 | `edit_graph` | Editing on the canvas: add, connect (a model wired into a Sampler gives it the steps, CFG, sampler and scheduler that fit the model, where they are unset or still hold the previous model's; a Sampler's menu has "Use the Model's Settings"), set values, add and remove list parts (the "Add" row, Alt+A), change a subgraph's sockets (its Inputs and Outputs cards) and make a String input a dropdown ("Text or Dropdown…" in the socket's menu), move, group, delete (an agent's edits appear live and share the undo history). |
 | `tidy_workflow` | The Assistant does it when asked ([Tidy a workflow](assistant.md#tidy-a-workflow)). By hand: drag nodes, put them in frames, and Rename on the tab; there is no menu entry that lays a graph out. |
 | `set_selection` | Selecting on the canvas (click, drag a box, Ctrl+A). |
-| `validate_graph` | Graph > Validate. |
+| `validate_graph` | Workflow > Validate. |
 | `save_graph` | File > Save (Ctrl+S) and Save As… (Ctrl+Shift+S). |
 | `run` | The Run widget in the canvas, Run > Run (Ctrl+Enter); `count` is the widget's count (the number field; Run > Run Count…), and Run > Run Until Stopped keeps going. |
 | `job_status` | The Queue panel (Window > Queue) and the status bar's running segment; node badges on the canvas. |
@@ -63,6 +64,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `get_outputs` | The Outputs panel (Window > Outputs) and the image in Save and Preview nodes. |
 | `list_outputs` | The Outputs panel, with its filters by kind and by mark. |
 | `mark_outputs` | Keep (K) and Reject (X) in the Outputs panel and its full view; U takes a mark away. |
+| `list_assets`, `edit_asset` | The Assets tab. |
 | `close_document` | The tab's close button, File > Close Workflow (Ctrl+W); several at once with File > Close Several or a tab's menu. |
 | `set_active_document` | Clicking a tab, Ctrl+Tab (last used first), Ctrl+PageDown and Ctrl+PageUp, Alt+1 to Alt+9. |
 | `export_workflow` | File > Export Workflow… and Export Workflow with Plugin Sources…. |
@@ -77,6 +79,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `list_models` | The Models panel (Ctrl+5) and the model picker of a loader node. |
 | `list_variables` | Preferences > Variables, and the name picker of the Variable node (names only, as for agents). |
 | `list_declared_models` | The Models panel: Available to download. |
-| `download_models` | The Models panel > Download. |
+| `list_model_cards` | Window > Model Library. |
+| `download_models` | The Models panel > Download, and Try it in the Model library. |
 | `prepare_workflow` | The Models panel: Download all under Needed by this workflow. The assistant: "Install what this workflow needs", with the list to agree to and the card with Pause, Resume and Cancel. |
 | `list_downloads` | The Models panel: Downloads. |

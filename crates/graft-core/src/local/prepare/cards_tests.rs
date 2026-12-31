@@ -32,6 +32,7 @@ async fn every_shipped_card_is_whole() {
     engine.know_room().await;
     let registry = engine.nodes.get();
     let templates = crate::templates::templates();
+    let art = crate::library_art::library_art();
     let mut wrong = Vec::new();
     for gib in [0, 8, 16, 24] {
         engine.models().set_room(room(gib));
@@ -73,10 +74,17 @@ async fn every_shipped_card_is_whole() {
                         .collect(),
                     ..Changes::default()
                 };
-                let (draft, _) = engine.models_of(&t.graph, &changes);
-                let rows: Vec<String> = draft.plan.downloads.into_iter().map(|d| d.model).collect();
-                for m in v.models.iter().filter(|m| !rows.contains(&m.model)) {
-                    wrong.push(format!("{version}: {} does not take {}", t.name, m.model));
+                // "Try it" opens the workflow of the card's own picture where there is one.
+                let shot = art.get(&info.id).filter(|_| !v.by_hand);
+                let shot = shot.and_then(|a| a.new_document());
+                for (name, graph) in [(&*t.name, Some(&t.graph)), ("the shot", shot.as_ref())] {
+                    let Some(graph) = graph else { continue };
+                    let (draft, _) = engine.models_of(graph, &changes);
+                    let rows = draft.plan.downloads.into_iter().map(|d| d.model);
+                    let rows: Vec<String> = rows.collect();
+                    for m in v.models.iter().filter(|m| !rows.contains(&m.model)) {
+                        wrong.push(format!("{version}: {name} does not take {}", m.model));
+                    }
                 }
             }
         }

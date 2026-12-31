@@ -91,6 +91,8 @@ impl CanvasView {
             // Up and down step through the rows of a subgraph's inputs and outputs cards.
             if dy != 0.0 && self.lit_socket().is_some() {
                 self.step_socket(dy as isize, cx);
+            } else {
+                self.pan_step(dx, dy, cx);
             }
             return;
         }

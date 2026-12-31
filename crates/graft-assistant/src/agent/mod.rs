@@ -55,6 +55,8 @@ struct Shared {
     talks: Mutex<Talks>,
     /// The documents each turn edited, in the order it came to them: Undo of a turn, in whatever chat is shown.
     edited: Mutex<BTreeMap<String, Vec<DocId>>>,
+    /// What each turn did to assets, for the same Undo.
+    assets: Mutex<BTreeMap<String, talk::TurnAssets>>,
     /// One turn at a time, in the order they came: there is one model.
     turn: tokio::sync::Mutex<()>,
     /// The model is being loaded ahead of a message ([`Talk::prepare`]).
@@ -206,6 +208,7 @@ impl Assistant {
             choice: Mutex::new(choice),
             talks: Mutex::default(),
             edited: Mutex::default(),
+            assets: Mutex::default(),
             turn: tokio::sync::Mutex::default(),
             preparing: Mutex::default(),
             outside,
@@ -406,6 +409,8 @@ impl Assistant {
     }
 }
 
+#[cfg(test)]
+mod asset_tests;
 #[cfg(test)]
 mod prepare_tests;
 #[cfg(test)]

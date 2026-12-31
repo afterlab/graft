@@ -180,7 +180,7 @@ class HuMoModel(WanModel):
                         continue
                     r = r.to(x.device, x.dtype)
                     if tuple(r.shape[-2:]) != (h, w):  # the adapter padded an odd side
-                        r = F.pad(r, (0, w - r.shape[-1], 0, h - r.shape[-2]), mode="replicate")
+                        r = F.pad(r, (0, w - r.shape[-1], 0, h - r.shape[-2], 0, 0), mode="replicate")
                     n = r.shape[2]
                     x[i * b:(i + 1) * b, :r.shape[1], frames - n:] = r
         dt = self.compute_dtype

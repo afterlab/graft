@@ -17,6 +17,7 @@
 //!
 //! A Save button belongs in a dialog. Outside one, a change is saved at once.
 
+mod beside;
 pub mod form;
 #[cfg(test)]
 mod tests;
@@ -54,6 +55,8 @@ struct Kept {
     follow: Follow,
     /// What had the keyboard inside the dialog when it asked about what was typed.
     typing: RefCell<Option<FocusHandle>>,
+    /// The button that takes the keyboard at the next draw.
+    next: RefCell<Option<FocusHandle>>,
     drawn: Cell<bool>,
     dirty: Cell<bool>,
     asking: Cell<bool>,
@@ -74,6 +77,7 @@ impl Held {
             before,
             follow: Follow::default(),
             typing: RefCell::new(None),
+            next: RefCell::new(None),
             drawn: Cell::new(false),
             dirty: Cell::new(false),
             asking: Cell::new(false),
@@ -91,6 +95,11 @@ impl Held {
     /// yet.
     pub fn frame(&self) -> FocusHandle {
         self.0.frame.clone()
+    }
+
+    /// The next of a few steps in the same dialog: the keyboard starts again on the main button.
+    pub fn next_step(&self) {
+        *self.0.next.borrow_mut() = Some(self.0.main.clone());
     }
 
     /// Whether something was typed that closing would lose. If so the dialog asks, and stays.
@@ -182,6 +191,8 @@ pub struct Dialog {
     /// Beside the buttons, at the left: a status, "Details".
     aside: Option<AnyElement>,
     cancel: Option<Press>,
+    /// What Escape does in a dialog without a Cancel.
+    leave: Option<Act>,
     others: Vec<Press>,
     main: Option<Press>,
     danger: bool,
@@ -189,6 +200,7 @@ pub struct Dialog {
     busy: bool,
     dirty: bool,
     first: Option<FocusHandle>,
+    beside: Option<Bounds<Pixels>>,
 }
 
 impl Dialog {
@@ -201,6 +213,7 @@ impl Dialog {
             content: Vec::new(),
             aside: None,
             cancel: None,
+            leave: None,
             others: Vec::new(),
             main: None,
             danger: false,
@@ -208,6 +221,7 @@ impl Dialog {
             busy: false,
             dirty: false,
             first: None,
+            beside: None,
         }
     }
 
@@ -258,6 +272,12 @@ impl Dialog {
         self
     }
 
+    /// What Escape does when no button changes nothing (the last page of a tour has only Back and Done).
+    pub fn on_escape(mut self, act: impl Fn(&(), &mut Window, &mut App) + 'static) -> Self {
+        self.leave = Some(Rc::new(act));
+        self
+    }
+
     /// A button between Cancel and the main one ("Discard"). Its id is "<dialog>-<part>".
     pub fn other(
         mut self,
@@ -304,6 +324,13 @@ impl Dialog {
         self
     }
 
+    /// Points at something in the window: a ring round it, the rest dimmed, and the dialog where it does not cover it.
+    /// Without a place the dialog stands in the middle as usual.
+    pub fn beside(mut self, target: Option<Bounds<Pixels>>) -> Self {
+        self.beside = target;
+        self
+    }
+
     /// Where the keyboard starts (a field), instead of on a button.
     pub fn first(mut self, first: FocusHandle) -> Self {
         self.first = Some(first);
@@ -334,6 +361,8 @@ impl RenderOnce for Dialog {
             });
             // After this draw: a handle takes the keyboard only once it is part of the window.
             window.defer(cx, move |window, cx| window.focus(&first, cx));
+        } else if let Some(next) = kept.next.borrow_mut().take() {
+            window.defer(cx, move |window, cx| window.focus(&next, cx));
         } else {
             // The button that had the keyboard is gone, or cannot be pressed now: the dialog itself keeps it.
             let press =
@@ -356,8 +385,9 @@ impl RenderOnce for Dialog {
         let cancel = self
             .cancel
             .as_ref()
-            .filter(|_| !self.busy)
-            .map(|c| c.act.clone());
+            .map(|c| c.act.clone())
+            .or(self.leave.clone())
+            .filter(|_| !self.busy);
         let leave: Act = Rc::new(move |_, window, cx| {
             if let Some(cancel) = &cancel
                 && !held.asks_first(window, cx)
@@ -547,19 +577,57 @@ impl RenderOnce for Dialog {
             })
             .child(footer)
             .focus_trap(SharedString::from(format!("{}-trap", self.id)), &kept.frame);
-        div()
+        let shade =
+            theme::hsla(tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY));
+        let scrim = div()
             .id(SharedString::from(format!("{}-scrim", self.id)))
             .absolute()
             .inset_0()
-            .p(theme::px_space(tk::Space::L))
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme::hsla(
-                tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY),
-            ))
-            .occlude()
-            .child(panel)
+            .occlude();
+        let Some(target) = self.beside else {
+            return scrim
+                .p(theme::px_space(tk::Space::L))
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(shade)
+                .child(panel);
+        };
+        let gap = theme::px_space(tk::Space::M);
+        let target = target.dilate(theme::px_space(tk::Space::Xs));
+        // Whole pixels, or a line of light shows between two parts of the shade.
+        let (from, to) = (target.origin, target.bottom_right());
+        let target = Bounds::from_corners(
+            point(from.x.floor(), from.y.floor()),
+            point(to.x.ceil(), to.y.ceil()),
+        );
+        let room = window.viewport_size();
+        let least = theme::scaled(tk::dialog::BESIDE_MIN);
+        let place = beside::place(target, room, width, gap, least);
+        let at = |b: Bounds<Pixels>| {
+            div()
+                .absolute()
+                .left(b.left())
+                .top(b.top())
+                .w(b.size.width)
+                .h(b.size.height)
+        };
+        let ring = at(target)
+            .rounded(theme::px_radius(tk::Radius::Large))
+            .border_2()
+            .border_color(theme::color(tk::ColorRole::Accent));
+        let shades = beside::around(target, room).map(|b| at(b).bg(shade));
+        scrim.children(shades).child(ring).child(
+            at(place.area)
+                .flex()
+                .flex_col()
+                .map(|d| match place.stands {
+                    beside::Stands::Top => d.justify_start(),
+                    beside::Stands::Bottom => d.justify_end(),
+                    beside::Stands::Middle => d.justify_center(),
+                })
+                .child(panel),
+        )
     }
 }
 
@@ -681,15 +749,15 @@ impl Ask {
         }
     }
 
-    /// A paragraph: what goes, and what stays.
-    pub fn text(mut self, text: impl Into<SharedString>) -> Self {
-        self.text.push(text.into());
+    /// The word on the button that does nothing, when "Cancel" does not fit: something is only being said.
+    pub fn no(mut self, no: impl Into<SharedString>) -> Self {
+        self.no = no.into();
         self
     }
 
-    /// Another word for Cancel, where the question itself is about cancelling.
-    pub fn no(mut self, no: impl Into<SharedString>) -> Self {
-        self.no = no.into();
+    /// A paragraph: what goes, and what stays.
+    pub fn text(mut self, text: impl Into<SharedString>) -> Self {
+        self.text.push(text.into());
         self
     }
 }

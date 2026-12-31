@@ -53,7 +53,7 @@ impl Notes {
 }
 
 impl CanvasView {
-    fn notes_of_scope(&self) -> Vec<(NoteId, Note)> {
+    pub(super) fn notes_of_scope(&self) -> Vec<(NoteId, Note)> {
         let doc = self.editor.doc();
         doc.scope_layout(self.editor.scope())
             .map(|l| {

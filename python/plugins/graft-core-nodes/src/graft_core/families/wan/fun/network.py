@@ -116,7 +116,7 @@ def _fit(v: torch.Tensor | None, shape: tuple[int, ...], device: torch.device) -
         v = v.expand(shape[0], *v.shape[1:])
     pad_h, pad_w = shape[-2] - v.shape[-2], shape[-1] - v.shape[-1]
     if pad_h or pad_w:
-        v = F.pad(v, (0, pad_w, 0, pad_h), mode="replicate")
+        v = F.pad(v, (0, pad_w, 0, pad_h) + (0, 0) * (v.ndim - 4), mode="replicate")
     return v
 
 

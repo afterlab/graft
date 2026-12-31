@@ -136,6 +136,35 @@ fn every_change_can_be_taken_back_and_no_version_number_comes_twice() {
     assert_eq!(lib.list(&q).unwrap().total, 1);
 }
 
+/// What an agent did in one message: it goes back in one step, unless somebody else changed the asset between.
+#[test]
+fn several_changes_of_one_asset_go_back_together() {
+    let h = Home::new("chain");
+    let lib = h.open();
+    let a = lib.add(new("mira", vec![h.text("a.txt")])).unwrap();
+    let all = |list: Vec<&AssetChange>| AssetCall::Undo {
+        changes: list.into_iter().map(|c| c.undo.clone().unwrap()).collect(),
+    };
+    let two = edit(&lib, &a.asset, describe("two"));
+    let three = edit(&lib, &two.asset, describe("three"));
+    let back = changes(&lib, all(vec![&two, &three])).unwrap().remove(0);
+    assert_eq!((back.asset.current, back.asset.rev), (1, 4));
+    // And forth again, with the one Undo that made.
+    let forth = changes(&lib, all(vec![&back])).unwrap().remove(0);
+    assert_eq!(forth.asset.now().unwrap().description, "three");
+    // A change of the user's between two of the agent's: nothing goes back.
+    let theirs = edit(&lib, &forth.asset, describe("mine"));
+    let four = edit(&lib, &theirs.asset, describe("four"));
+    let refused = changes(&lib, all(vec![&forth, &four])).unwrap_err();
+    assert!(matches!(refused, AssetError::Outdated { .. }));
+    assert_eq!(lib.get(&a.asset.id).unwrap().rev, four.asset.rev);
+    // Making it is a change like the others.
+    let b = lib.add(new("tom", vec![h.text("t.txt")])).unwrap();
+    let more = edit(&lib, &b.asset, describe("more"));
+    changes(&lib, all(vec![&b, &more])).unwrap();
+    assert!(lib.find("tom").is_none());
+}
+
 #[test]
 fn deleting_waits_and_a_name_given_away_is_not_taken_back() {
     let h = Home::new("delete");

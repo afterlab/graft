@@ -6,8 +6,8 @@ use crate::{
     CardModel, CardVersionInfo, DeclaredModelInfo, Fit, ModelCardInfo, OTHER_SECTION, Result,
     local::LocalEngine, templates, util::other,
 };
-use graft_graph::{GraphDoc, Scope};
-use graft_registry::{Fill, Room};
+use graft_graph::{GraphDoc, Input, Scope};
+use graft_registry::{DeclaredEntry, Fill, Room};
 use graft_types::{CardVersion, InPortRef, LicenseTerms, ModelCard, card_model};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -68,6 +68,59 @@ impl LocalEngine {
         tokio::task::spawn_blocking(move || me.model_cards())
             .await
             .map_err(|e| other(e.to_string()))
+    }
+
+    /// The shipped workflows that take one of the models of a card, by plugin and id of the card: name and title, the
+    /// card's own first. It reads every template: call it once, off the window's thread.
+    pub fn card_workflows(&self) -> BTreeMap<Key, Vec<(String, String)>> {
+        let cards = self.nodes.get().model_cards();
+        let mut of: HashMap<Key, Vec<Key>> = HashMap::new();
+        for (plugin, card) in &cards {
+            for name in card.versions.iter().flat_map(|v| &v.models) {
+                let (from, id) = card_model(plugin.as_str(), name);
+                let at = of.entry((from.to_owned(), id.to_owned())).or_default();
+                at.push((plugin.to_string(), card.id.clone()));
+            }
+        }
+        let mut out: BTreeMap<Key, Vec<(String, String)>> = BTreeMap::new();
+        for (name, graph) in TEMPLATES.iter() {
+            let mut takes = BTreeSet::new();
+            let mut take = |d: &DeclaredEntry| {
+                let key = (d.plugin.to_string(), d.model.id.clone());
+                takes.extend(of.get(&key).into_iter().flatten().cloned());
+            };
+            let mut filled = graph.clone();
+            graft_graph::for_each_node_mut(&mut filled.nodes, |_, node| {
+                for (_, input) in node.inputs.iter_mut() {
+                    if let Input::Const { value } = input {
+                        graft_registry::for_each_ref(value, &mut |_, m| {
+                            if !crate::sources::origins::is_open(&m)
+                                && let Some(d) = self.models.declared_for(&m)
+                            {
+                                take(&d);
+                            }
+                        });
+                    }
+                }
+            });
+            for slot in self.models.fill_with_offers(&mut filled, &[]) {
+                if let Fill::Declared { models, .. } = slot.fill {
+                    models.iter().for_each(&mut take);
+                }
+            }
+            for card in takes {
+                let title = graph.meta.title.clone();
+                out.entry(card).or_default().push((name.clone(), title));
+            }
+        }
+        let own: HashMap<Key, Option<String>> = (cards.into_iter())
+            .map(|(plugin, card)| ((plugin.to_string(), card.id), card.template))
+            .collect();
+        for (card, list) in &mut out {
+            let own = own.get(card).and_then(Option::as_ref);
+            list.sort_by(|a, b| (Some(&a.0) != own, &a.1).cmp(&(Some(&b.0) != own, &b.1)));
+        }
+        out
     }
 
     /// The model library: every card of the loaded plugins, and a plain one for each declared model no card names.

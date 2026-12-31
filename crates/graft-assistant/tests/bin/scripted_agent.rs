@@ -17,7 +17,7 @@
 //! | `env`, `cwd`, `pid`, `pictures` | says the names of its environment, its folder, its number, how many pictures came |
 //!
 //! Started with `--signed-out`, `--crash` (at once), `--no-asking` (cannot be told to ask). With `--log file` it keeps every
-//! line it was sent.
+//! line it was sent, those of Graft's tools among them.
 
 use serde_json::{Value, json};
 use std::{
@@ -50,14 +50,10 @@ fn main() {
         .position(|a| a == "--log")
         .map(|i| args[i + 1].clone());
     let (tx, lines) = channel();
+    let said = log.clone();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-            if let Some(log) = &log {
-                let mut options = std::fs::OpenOptions::new();
-                let file = options.create(true).append(true).open(log);
-                file.and_then(|mut f| writeln!(f, "{line}"))
-                    .expect("the log");
-            }
+            keep(said.as_deref(), &line);
             let message = serde_json::from_str(&line).expect("a message");
             if tx.send(message).is_err() {
                 return;
@@ -75,10 +71,21 @@ fn main() {
         stopped: false,
         deaf: false,
         next: 100,
+        log,
     };
     while let Ok(message) = play.lines.recv() {
         play.take(&message);
     }
+}
+
+/// One line more in the log.
+fn keep(log: Option<&str>, line: &str) {
+    let Some(log) = log else { return };
+    let mut options = std::fs::OpenOptions::new();
+    let file = options.create(true).append(true).open(log);
+    // In one piece: two threads write.
+    file.and_then(|mut f| f.write_all(format!("{line}\n").as_bytes()))
+        .expect("the log");
 }
 
 struct Play {
@@ -94,6 +101,7 @@ struct Play {
     stopped: bool,
     deaf: bool,
     next: u64,
+    log: Option<String>,
 }
 
 enum End {
@@ -550,6 +558,7 @@ impl Play {
         let mut answers = from.lines().map_while(Result::ok);
         let mut answer = |id: u64| loop {
             let line = answers.next().expect("an answer of Graft's tools");
+            keep(self.log.as_deref(), &line);
             let message: Value = serde_json::from_str(&line).expect("JSON");
             if message["id"] == id {
                 return message["result"].clone();

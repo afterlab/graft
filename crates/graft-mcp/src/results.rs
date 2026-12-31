@@ -2,10 +2,10 @@
 //! of 0.1.x: fields are added, never taken away. `tests/agent.rs` compares them with real answers.
 
 use graft_core::{
-    ApprovalKind, CoreError, DeclaredModelInfo, DocId, DocInfo, JobId, JobSnapshot, JobStatus,
-    ModelDownloadReport, ModelEntry, NodeSummary, OutputKind, OutputRecord, PluginCapabilities,
-    PluginCheck, PluginGcReport, PluginInfo, PluginVersions, Preparation, PreparePlan,
-    ReloadReport, ResolvedPlugin, SyncReport, VariableName,
+    ApprovalKind, CoreError, DeclaredModelInfo, DocId, DocInfo, Fit, JobId, JobSnapshot, JobStatus,
+    ModelCardInfo, ModelDownloadReport, ModelEntry, NodeSummary, OutputKind, OutputRecord,
+    PluginCapabilities, PluginCheck, PluginGcReport, PluginInfo, PluginVersions, Preparation,
+    PreparePlan, ReloadReport, ResolvedPlugin, SyncReport, VariableName,
     graph::{ChangeSet, Diagnostic, Diagnostics, Fitting, GraphDoc, Revision, Selection},
     templates::Template,
     types::{ArchId, LicenseInfo, ModelKind, NodeSpec, Sha256},
@@ -127,6 +127,10 @@ pub struct Edited {
     /// before). The edit itself sets none of them: send `ops` (or your own values) as the next edit.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub fitting: Vec<Fitting>,
+    /// What each name of an asset in the workflow becomes in a run ("@mira in n_pos: Picture 1 to 3"), and every "@word"
+    /// of the edit that stayed text.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assets: Vec<String>,
 }
 
 /// What `tidy_workflow` did.
@@ -163,6 +167,9 @@ pub struct Selected {
 pub struct Validated {
     pub ok: bool,
     pub diagnostics: Diagnostics,
+    /// What each name of an asset in the workflow becomes in a run.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assets: Vec<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -363,6 +370,59 @@ impl From<DeclaredModelInfo> for DeclaredModelRow {
     }
 }
 
+/// A model of the library, as short as a choice between them needs it: with the version for this PC only.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ModelCardRow {
+    pub plugin: String,
+    /// What `list_declared_models` calls `card`.
+    pub card: String,
+    pub title: String,
+    pub maker: String,
+    pub section: String,
+    pub summary: String,
+    pub tags: Vec<String>,
+    /// One of the first choices.
+    pub pick: bool,
+    /// The version for this PC, and its models for `prepare_workflow` (`instead`).
+    pub version: String,
+    pub models: Vec<String>,
+    pub fit: Fit,
+    /// Still to download, with everything its workflow needs.
+    pub left_to_download: u64,
+    /// Its workflow runs with what is here.
+    pub ready: bool,
+    pub needs_token: bool,
+    /// What its licence allows, in one sentence.
+    pub license: Option<String>,
+    /// For `open_template`.
+    pub template: Option<String>,
+}
+
+impl ModelCardRow {
+    /// None for a card without a version.
+    pub fn new(c: ModelCardInfo) -> Option<Self> {
+        let version = c.versions.into_iter().nth(c.recommended)?;
+        Some(Self {
+            plugin: c.plugin,
+            card: c.id,
+            title: c.title,
+            maker: c.maker,
+            section: c.section,
+            summary: c.summary,
+            tags: c.tags,
+            pick: c.pick,
+            version: version.label,
+            models: version.models.into_iter().map(|m| m.model).collect(),
+            fit: version.fit,
+            left_to_download: version.download_bytes,
+            ready: c.ready,
+            needs_token: c.needs_token,
+            license: c.license.map(|l| l.sentence().to_owned()),
+            template: version.template,
+        })
+    }
+}
+
 /// `prepare_workflow`: what is missing, or how far the work is.
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Prepared {
@@ -444,6 +504,9 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("cancel_job", schema::<Nothing>()),
         ("queue", schema::<graft_core::QueueStatus>()),
         ("get_outputs", schema::<Outputs>()),
+        // Words, a line for each asset between marks.
+        ("list_assets", schema::<String>()),
+        ("edit_asset", schema::<String>()),
         ("list_outputs", schema::<graft_core::OutputsPage>()),
         ("mark_outputs", schema::<Marked>()),
         ("close_document", schema::<Closed>()),
@@ -460,6 +523,7 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("list_models", schema::<Vec<ModelRow>>()),
         ("list_variables", schema::<Vec<VariableName>>()),
         ("list_declared_models", schema::<Vec<DeclaredModelRow>>()),
+        ("list_model_cards", schema::<Vec<ModelCardRow>>()),
         ("download_models", schema::<ModelDownloadReport>()),
         ("prepare_workflow", schema::<Prepared>()),
         ("list_downloads", schema::<Vec<Preparation>>()),

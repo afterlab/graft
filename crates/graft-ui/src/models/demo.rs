@@ -5,9 +5,10 @@
 //! these downloads), `question-licence`, `question-token`, `question-space` (the one question before a download).
 
 use graft_core::{
-    Preparation, PrepareDownload, PrepareFile, PrepareFileState, PrepareHelp, PreparePlan,
-    PrepareProblem, PrepareState,
+    Preparation, PrepareFile, PrepareFileState, PrepareHelp, PrepareProblem, PrepareState,
 };
+#[cfg(feature = "dev")]
+use graft_core::{PrepareDownload, PreparePlan};
 use graft_graph::Origin;
 use graft_types::{LicenseInfo, LicenseTerms};
 
@@ -156,6 +157,7 @@ pub(crate) fn licence(terms: LicenseTerms) -> LicenseInfo {
 }
 
 /// What the question is about: a licence with limits, a missing token, or a disk that is too small.
+#[cfg(feature = "dev")]
 pub(crate) fn plan(what: &str) -> PreparePlan {
     let row = |title: &str, mb: u64, terms| PrepareDownload {
         plugin: "graft.example".into(),
@@ -347,11 +349,13 @@ mod gallery {
                             .gap(theme::px_space(tk::Space::S))
                             .p(theme::px_space(tk::Space::M))
                             .child(
-                                line().child(c::tile(maker, tk::library::TILE_CARD)).child(
-                                    div()
-                                        .child(heading(title))
-                                        .child(c::small(maker, tk::ColorRole::Muted)),
-                                ),
+                                line()
+                                    .child(c::tile(None, maker, tk::library::TILE_CARD))
+                                    .child(
+                                        div()
+                                            .child(heading(title))
+                                            .child(c::small(maker, tk::ColorRole::Muted)),
+                                    ),
                             )
                             .child(line().child(c::tag("fast")).child(c::tag("photo")))
                             .child(c::about_line(Some(fit), Some(&licence(terms))))
@@ -437,8 +441,8 @@ mod gallery {
                 .child(heading("Tiles, tags and the note of a gated model"))
                 .child(
                     line()
-                        .children(sizes.map(|s| c::tile("Krea", s)))
-                        .children(makers.map(|m| c::tile(m, tk::library::TILE_CARD)))
+                        .children(sizes.map(|s| c::tile(Some("krea-2-turbo"), "Krea", s)))
+                        .children(makers.map(|m| c::tile(None, m, tk::library::TILE_CARD)))
                         .child(c::tag("nvfp4"))
                         .child(c::link("example", "Read the licence", |_, _| {})),
                 )

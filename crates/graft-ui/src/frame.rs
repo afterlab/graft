@@ -495,7 +495,12 @@ impl RegionFrame {
             alone,
             ring: ring == Some(Some(*kind)),
         });
+        // Room before the first tab for the line of a tab that lands there.
+        let room = theme::px_size(tk::Size::SelectionEdge) * 2.0;
         let names = div()
+            .debug_selector(move || format!("panel-tabs {}", region_name(placement)))
+            .ml(-room)
+            .pl(room)
             // A press there leaves the keyboard where it is, as on a tab.
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .flex_1()
@@ -692,9 +697,9 @@ struct Tab {
 /// The line that shows where a dragged tab lands: before a tab, or after the last one. It takes no room.
 fn landing(first: bool) -> Div {
     let width = theme::px_size(tk::Size::SelectionEdge);
-    // In the middle of the gap before its place; the first tab has none before it.
+    // In the middle of the gap before its place; before the first tab there is only a little room.
     let gap = if first {
-        Pixels::ZERO
+        width
     } else {
         theme::px_space(tk::Space::L) / 2.0
     };

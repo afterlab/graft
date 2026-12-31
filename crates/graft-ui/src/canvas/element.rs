@@ -282,6 +282,12 @@ impl Element for CanvasElement {
                 decor::wires(window, &graph, decor, &vp, bounds, shape);
                 *self.shared.drawn_wires.borrow_mut() = shown;
             }
+            // Names go over the wires too: far out they are all that tells one block from another.
+            if lod == Lod::Silhouette {
+                for &ix in &state.nodes {
+                    paint::silhouette_title(window, cx, &graph.nodes[ix as usize], &vp, bounds);
+                }
+            }
             // Phase tags go over every node, so a tag is never hidden by its neighbour.
             for &ix in &state.nodes {
                 if let Some(v) = activity.nodes.get(&ix) {

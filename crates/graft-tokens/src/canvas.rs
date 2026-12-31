@@ -17,6 +17,13 @@ pub const GRID_DOT: f32 = 1.0;
 pub const GRID_VIGNETTE_INNER: f32 = 0.3;
 pub const GRID_VIGNETTE_OUTER: f32 = 0.88;
 
+/// A zoom step eases in over this long (none with reduced motion).
+pub const ZOOM_EASE: std::time::Duration = std::time::Duration::from_millis(80);
+/// How fast the view follows a drag held at the canvas edge, at its fastest (screen px a second).
+pub const EDGE_PAN_SPEED: f32 = 900.0;
+/// How far an arrow key moves the view with nothing selected, as a share of the canvas.
+pub const PAN_STEP: f32 = 0.1;
+
 /// Height of one column of the synthetic fixture layout and radius of the dev auto-pan circle (graph units).
 pub const LAYOUT_COLUMN_SPAN: f32 = 2176.0;
 /// The dots fade out between these zooms (invisible at the first, full strength at the second).
@@ -98,6 +105,9 @@ pub const FRAME_BORDER_OPACITY: f32 = 0.45;
 pub const MIN_TEXT_PX: f32 = 3.0;
 /// Frame titles never shrink below this on screen, so groups stay readable zoomed out (screen px).
 pub const FRAME_TITLE_MIN_PX: f32 = 11.0;
+/// The title on a node too far out to show more: its size on screen, and the narrowest card that still has one.
+pub const SILHOUETTE_TITLE_PX: f32 = 10.5;
+pub const SILHOUETTE_TITLE_MIN_WIDTH: f32 = 40.0;
 
 /// Margin around the content when fitting the view (screen px).
 pub const FIT_MARGIN: f32 = 48.0;

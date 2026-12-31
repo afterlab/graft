@@ -5,7 +5,7 @@
 //! user forget it. The center sits on top of the whole window.
 
 mod center;
-mod text;
+pub(crate) mod text;
 mod view;
 
 pub use center::ApprovalCenter;

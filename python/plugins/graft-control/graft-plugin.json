@@ -1334,7 +1334,7 @@
       "version": "1.0",
       "title": "Depth map (Depth Anything V2)",
       "category": "control/preprocessors",
-      "description": "Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. Needs the annotator in Hugging Face layout (config.json next to model.safetensors).",
+      "description": "Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. Takes the annotator in Hugging Face layout.",
       "inputs": [
         {
           "name": "image",
@@ -4116,6 +4116,6 @@
       "template": "parallax-from-depth"
     }
   ],
-  "manifest_hash": "8fdea79332597f13e0bbae4a56fef7d34718845acd51c36f15522fe20d6849a4",
-  "code_hash": "4f2b02334aef39bfe6f88b5478edff750131bf39c5a33d4941b67b28e2973458"
+  "manifest_hash": "0c8ac81ebda93285183fe254ad050f9e563e9f0cdf537b0fe8d21af6314c58ed",
+  "code_hash": "9d312c0cf62b897f7d32c59dba463bbc640b628119e9e24e7f321b142854009f"
 }

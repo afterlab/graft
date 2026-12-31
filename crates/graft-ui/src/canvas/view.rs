@@ -99,6 +99,8 @@ pub struct CanvasView {
     pub(super) widgets: WidgetCache,
     pub(super) actions: RowActions,
     pub(super) gesture: Gesture,
+    /// The zoom on its way, Space held, the view following a drag.
+    pub(super) travel: super::travel::Travel,
     pub(super) hover: Hover,
     pub(super) focus: FocusHandle,
     pub(super) pending_fit: bool,
@@ -150,6 +152,10 @@ pub struct CanvasView {
     pub(super) flows: super::workflows::Workflows,
     /// The open rename field of a node title, if any.
     pub(super) rename: Option<Rename>,
+    /// A frame or subgraph was just made: its name is asked for at once (Escape keeps the one it has).
+    pub(super) name_new: bool,
+    /// The larger prompt editor, when it is open.
+    pub(super) large_prompt: Option<super::prompt_panel::LargePrompt>,
     /// Sticky notes: the open text editor and the drag of one.
     pub(super) notes: super::notes::Notes,
     /// Nodes whose "Advanced" fold is open (view state, not saved in the document).
@@ -247,7 +253,7 @@ fn open(options: &CanvasOptions, engine: Option<&Arc<graft_core::LocalEngine>>) 
         extra.push(manifest);
         doc
     } else if let Some(path) = &options.graph {
-        match read_bounded(path, MAX_GRAPH_BYTES, "a graph").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display()))) {
+        match read_bounded(path, MAX_GRAPH_BYTES, "a workflow").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display()))) {
             Ok(doc) => doc,
             Err(e) => {
                 problems.push(e);
@@ -355,6 +361,7 @@ impl CanvasView {
             widgets: WidgetCache::default(),
             actions,
             gesture: Gesture::Idle,
+            travel: Default::default(),
             hover: Hover::default(),
             focus: cx.focus_handle(),
             pending_fit,
@@ -386,6 +393,8 @@ impl CanvasView {
             snap_bypass: false,
             flows: super::workflows::Workflows::single(),
             rename: None,
+            name_new: false,
+            large_prompt: None,
             notes: Default::default(),
             folds: HashSet::new(),
             issue_cache: (seen_key, issues),
@@ -457,8 +466,14 @@ impl CanvasView {
         self.shared.graph.borrow().is_empty()
     }
 
+    /// What a fitted view shows: the scope's content and its notes.
     pub(super) fn content_bounds(&self) -> Option<Bounds<f32>> {
-        geometry::content_bounds(&self.shared.graph.borrow())
+        let content = geometry::content_bounds(&self.shared.graph.borrow());
+        let notes = self.notes_of_scope().into_iter().map(|(_, n)| {
+            let [x, y, w, h] = n.rect;
+            Bounds { origin: point(x, y), size: size(w, h) }
+        });
+        content.into_iter().chain(notes).reduce(|a, b| a.union(&b))
     }
 
     // ----- pointer -----
@@ -480,7 +495,8 @@ impl CanvasView {
             return;
         }
         match e.delta {
-            ScrollDelta::Lines(d) => self.viewport.zoom_about(e.position, zoom::WHEEL_STEP.powf(d.y), canvas),
+            _ if self.wheel_pans(e, window, cx) => {}
+            ScrollDelta::Lines(d) => self.zoom_eased(e.position, zoom::WHEEL_STEP.powf(d.y), cx),
             ScrollDelta::Pixels(d) if e.modifiers.secondary(cx) => {
                 let lines = f32::from(d.y) / f32::from(window.line_height());
                 self.viewport.zoom_about(e.position, zoom::WHEEL_STEP.powf(lines), canvas);
@@ -567,6 +583,7 @@ impl CanvasView {
             let graph = self.shared.graph.clone();
             self.widgets.rebind(remap, &graph.borrow(), window, cx);
         }
+        self.sync_large_prompt(window, cx);
         let focused = self.widgets.focused_key(window, cx);
         if self.probed_focus.is_some_and(|before| before != focused) {
             self.end_coalescing();
@@ -653,6 +670,11 @@ impl Render for CanvasView {
             self.harness.started = Some(std::time::Instant::now());
         }
         self.watch_visibility(window, cx);
+        self.watch_space(window, cx);
+        if std::mem::take(&mut self.name_new) {
+            // After the menu that asked has given the keyboard back.
+            cx.defer_in(window, |this, window, cx| this.open_rename(window, cx));
+        }
         let root = div()
             .id("canvas-view")
             .key_context(ctx::CANVAS)
@@ -704,7 +726,12 @@ impl Render for CanvasView {
         #[cfg(feature = "dev")]
         let root = self.harness_actions(root, cx);
         let [back, cards, chrome] = self.layers.clone().map(|layer| layer.cached(StyleRefinement::default().absolute().size_full()));
-        self.node_actions(root, cx).child(back).child(self.live.clone()).child(cards).child(self.moving_on_cards(cx)).child(chrome)
+        let root = root.on_key_up(cx.listener(|this, e: &KeyUpEvent, window, cx| {
+            if e.keystroke.key == "space" {
+                this.release_space(window, cx);
+            }
+        }));
+        self.node_actions(root, cx).child(back).child(self.live.clone()).child(cards).child(self.moving_on_cards(cx)).child(chrome).children(self.space_sheet(cx))
     }
 }
 

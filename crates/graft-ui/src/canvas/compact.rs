@@ -107,7 +107,7 @@ fn header(window: &mut Window, cx: &mut App, node: &CanvasNode, title: bool, pen
         glyph(window, cx, crate::icons::Icon::Info, b.center(), tk::size(Size::Icon), muted, pen);
     }
     // The same split as the live card's header; both texts end in an ellipsis where they do not fit.
-    let fit = super::header::fit(window, node);
+    let fit = super::header::fit(window, node, pen.vp.zoom);
     let left = geo::title_left();
     let title_end = left + fit.title_width;
     let cat_end = node.width - geo::header_tail(node);

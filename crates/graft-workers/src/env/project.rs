@@ -113,16 +113,30 @@ fn forced_index() -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-/// Why [`choose_torch_index`] picked no CUDA build for `preferred`, for the setup's Details: no driver
-/// (and why: not found, failed, timed out), a driver too old for every CUDA build listed, a GPU too
-/// old or too new for every one, or `GRAFT_TORCH_INDEX`.
-pub(crate) fn no_cuda_reason(preferred: &[String], machine: &Machine) -> String {
+/// Why [`choose_torch_index`] picked no CUDA build for `preferred`, in a sentence, and for the setup's Details what
+/// looking for the driver said: no driver (not found, failed, timed out), a driver too old for every CUDA build
+/// listed, a GPU too old or too new for every one, or `GRAFT_TORCH_INDEX`.
+pub(crate) fn no_cuda_reason(preferred: &[String], machine: &Machine) -> (String, Option<String>) {
+    if let crate::host::Driver::Missing(why) = &machine.driver
+        && forced_index().is_none()
+    {
+        let plain = if why.contains("was not found") {
+            "No NVIDIA driver was found."
+        } else {
+            "The NVIDIA driver did not answer."
+        };
+        return (plain.into(), Some(why.clone()));
+    }
+    (no_cuda_build(preferred, machine), None)
+}
+
+fn no_cuda_build(preferred: &[String], machine: &Machine) -> String {
     if let Some(forced) = forced_index() {
-        return format!("GRAFT_TORCH_INDEX chooses the {forced} build");
+        return format!("The variable GRAFT_TORCH_INDEX chooses the {forced} build.");
     }
     let (version, major) = match &machine.driver {
         crate::host::Driver::Found { version, major } => (version, major),
-        crate::host::Driver::Missing(why) => return why.clone(),
+        crate::host::Driver::Missing(why) => return format!("{why}."),
     };
     let listed: Vec<(&str, u32)> = preferred
         .iter()
@@ -138,16 +152,16 @@ pub(crate) fn no_cuda_reason(preferred: &[String], machine: &Machine) -> String 
         listed.iter().map(|(_, min)| *min).min(),
         for_driver.is_empty(),
     ) {
-        (None, _) => format!("NVIDIA driver {version} found, but the plugins list no CUDA build"),
+        (None, _) => format!("NVIDIA driver {version} found, but the plugins list no CUDA build."),
         (Some(min), true) => format!(
-            "NVIDIA driver {version} is older than {min}, the oldest the plugins' CUDA builds of PyTorch support: update the driver, then run the setup again"
+            "NVIDIA driver {version} is older than {min}, the oldest the plugins' CUDA builds of PyTorch support: update the driver, then run the setup again."
         ),
         (Some(_), false) => {
             let cap = machine
                 .cap
                 .map_or(String::new(), |(a, b)| format!(" {a}.{b}"));
             format!(
-                "this GPU (compute capability{cap}) is not supported by the CUDA builds of PyTorch the plugins list for driver {version}"
+                "This GPU (compute capability{cap}) is not supported by the CUDA builds of PyTorch the plugins list for driver {version}."
             )
         }
     }
@@ -486,6 +500,25 @@ pub(crate) fn generate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What looking for the driver said is for Details; the setup screen gets a sentence.
+    #[test]
+    fn a_missing_driver_is_one_sentence() {
+        let machine = |why: &str| super::Machine {
+            driver: crate::host::Driver::Missing(why.into()),
+            cap: None,
+        };
+        let reason = |why| super::no_cuda_reason(&["cu126".into()], &machine(why));
+        let raw = "nvidia-smi was not found on PATH or in /usr/bin: no NVIDIA driver seems to be installed";
+        assert_eq!(
+            reason(raw),
+            ("No NVIDIA driver was found.".into(), Some(raw.into()))
+        );
+        assert_eq!(
+            reason("nvidia-smi gave no answer in 5 s").0,
+            "The NVIDIA driver did not answer."
+        );
+    }
 
     #[test]
     fn overrides_carry_the_direct_bounds_without_markers() {

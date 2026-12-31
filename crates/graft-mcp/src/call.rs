@@ -1,7 +1,7 @@
 //! Per-request context shared by every tool: the engine and who is asking. An MCP client asks through a request
 //! of its own; the assistant in the app calls the same tools in the process ([`crate::call_tool`]).
 
-use crate::reply::Reply;
+use crate::{assets::Access, reply::Reply};
 use graft_core::{
     ASSISTANT, DocId, EngineApi, GraphSource,
     graph::{CoalesceKey, GraphDoc, Origin},
@@ -31,6 +31,8 @@ pub struct Call<'a> {
     pub doc: Option<DocId>,
     /// The caller's turn: its edits are one undo step.
     pub turn: Option<CoalesceKey>,
+    /// What the caller may see of the user's assets, and what it did to them.
+    pub assets: &'a Access,
 }
 
 #[async_trait::async_trait]

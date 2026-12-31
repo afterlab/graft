@@ -108,97 +108,6 @@ pub fn words(id: &str) -> String {
         .join(" ")
 }
 
-/// Tags with a fixed spelling (model families and terms that title-casing gets wrong).
-const TAGS: &[(&str, &str)] = &[
-    ("qwen-image-2.1", "Qwen-Image 2.1"),
-    ("qwen-image", "Qwen-Image"),
-    ("sd15", "SD 1.5"),
-    ("sd-1.5", "SD 1.5"),
-    ("zimage", "Z-Image"),
-    ("z-image", "Z-Image"),
-    ("krea-2", "Krea 2"),
-    ("krea2", "Krea 2"),
-    ("flito", "Apple FLiTo"),
-    ("flux1", "FLUX.1"),
-    ("xy-grid", "XY Grid"),
-    ("xy grid", "XY Grid"),
-    ("flux2", "FLUX.2"),
-    ("flux3", "FLUX 3"),
-    ("img2img", "img2img"),
-    ("text-to-image", "Text to Image"),
-    ("hires-fix", "Hires Fix"),
-    ("apg", "APG"),
-    ("nag", "NAG"),
-    ("2k", "2K"),
-    ("ace_flash", "ACE Music V1 Flash"),
-    ("ace_step", "ACE-Step"),
-    ("birefnet", "BiRefNet"),
-    ("dype", "DyPE"),
-    ("h3_image", "H3 Image"),
-    ("humo", "HuMo"),
-    ("hunyuan3d", "Hunyuan3D"),
-    ("ic-lora", "IC-LoRA"),
-    ("ltx", "LTX"),
-    ("magref", "MAGREF"),
-    ("minimax_music3", "MiniMax Music 3"),
-    ("moss", "MOSS"),
-    ("moss_sfx", "MOSS-SoundEffect"),
-    ("obssplat", "ObsSplat"),
-    ("loxi-edit", "Loxi-Edit"),
-    ("overtone", "Overtone"),
-    ("pixal3d", "Pixal3D"),
-    ("direct3d-v3", "Direct3D-V3"),
-    ("dust", "Dust"),
-    ("qwen3_tts", "Qwen3-TTS"),
-    ("relayvsr", "RelayVSR"),
-    ("sam3", "SAM 3"),
-    ("sand3d", "Sand3D"),
-    ("tatami", "Comfy Tatami"),
-    ("pbr", "PBR"),
-    ("sharp", "Apple Sharp"),
-    ("seedvr2", "SeedVR2"),
-    ("trellis2", "TRELLIS.2"),
-    ("vace", "VACE"),
-    ("yue2", "YuE2"),
-];
-
-/// A template or graph tag as a chip shows it: a family or term from the table (`qwen-image-2.1` reads
-/// "Qwen-Image 2.1"), else the tag's words. A `.` inside a tag is part of a version and never splits it.
-pub fn tag(tag: &str) -> String {
-    let lower = tag.trim().to_ascii_lowercase();
-    if let Some((_, shown)) = TAGS.iter().find(|(id, _)| *id == lower) {
-        return (*shown).to_owned();
-    }
-    if let Some(shown) = term(&lower) {
-        return shown.to_owned();
-    }
-    lower
-        .split(['_', ' '])
-        .filter(|w| !w.is_empty())
-        .enumerate()
-        .map(|(i, w)| {
-            let part = |(k, p): (usize, &str)| {
-                if i + k > 0 && SMALL.contains(&p) {
-                    p.to_owned()
-                } else {
-                    word(p)
-                }
-            };
-            term(w).map_or_else(
-                || {
-                    w.split('-')
-                        .enumerate()
-                        .map(part)
-                        .collect::<Vec<_>>()
-                        .join("-")
-                },
-                str::to_owned,
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// A port as the UI names it: the manifest's own label when it gives one, else the title-cased id. A label
 /// written all in lowercase ("blur type") is cased like an id, so plugin ports read like core ports.
 pub fn port(id: &str, explicit: Option<&str>) -> String {
@@ -426,7 +335,7 @@ fn replace_words(text: &str, shown: impl Fn(&str) -> Option<String>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{concrete_type, missing_model, port, prose, tag, title, words};
+    use super::{concrete_type, missing_model, port, prose, title, words};
 
     #[test]
     fn a_missing_model_is_named_in_words_and_its_file_as_it_is() {
@@ -457,18 +366,9 @@ mod tests {
     }
 
     #[test]
-    fn terms_tags_and_descriptions_are_written_as_people_write_them() {
+    fn terms_and_descriptions_are_written_as_people_write_them() {
         assert_eq!(words("bpm"), "BPM");
         assert_eq!(words("prores_profile"), "ProRes Profile");
-        for (id, shown) in [
-            ("image to 3d", "Image to 3D"),
-            ("audio-to-video", "Audio-to-Video"),
-            ("seedvr2", "SeedVR2"),
-            ("api", "API"),
-            ("text-to-image", "Text to Image"),
-        ] {
-            assert_eq!(tag(id), shown);
-        }
         let ports = [("every_nth".to_owned(), None)];
         assert_eq!(
             prose("Takes `every_nth` frame of `file`.", &ports),

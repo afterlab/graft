@@ -140,7 +140,11 @@ mod socket_control;
 mod sockets;
 pub mod settings;
 #[cfg(test)]
+mod arranging_tests;
+#[cfg(test)]
 mod editing_tests;
+#[cfg(test)]
+mod finding_tests;
 #[cfg(test)]
 mod fitting_tests;
 #[cfg(test)]
@@ -152,6 +156,12 @@ pub mod values;
 mod untouched_tests;
 mod view;
 mod viewer_hooks;
+mod arranging;
+mod prompt_panel;
+mod suggest;
+mod travel;
+#[cfg(test)]
+mod travel_tests;
 pub mod viewport;
 mod wires;
 mod workflows;
@@ -227,6 +237,12 @@ fn empty_state() -> impl IntoElement {
                         .child("Double-click the canvas or press")
                         .child(key("Space"))
                         .child("to add a node"),
+                )
+                .child(
+                    div()
+                        .text_size(theme::scaled(12.0))
+                        .text_color(theme::color(ColorRole::Faint))
+                        .child("Hold Space and drag to move around; the wheel zooms, Shift and the wheel move sideways"),
                 ),
         )
 }

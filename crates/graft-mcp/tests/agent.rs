@@ -367,6 +367,9 @@ async fn the_node_type_is_called_type_everywhere() {
         ("check_plugins", json!({})),
         ("install_plugin", json!({"source": "file:///no/such/repo"})),
         ("sync_plugins", json!({})),
+        // Nobody is there to say yes; tests/assets.rs has the answers.
+        ("list_assets", json!({"query": "nothing"})),
+        ("edit_asset", json!({"do": "make", "name": "NoSuch"})),
         ("list_models", json!({})),
         ("list_variables", json!({})),
         ("list_outputs", json!({"mark": "unmarked", "limit": 5})),
@@ -376,6 +379,7 @@ async fn the_node_type_is_called_type_everywhere() {
             json!({"paths": ["/no/such.png"], "mark": "reject"}),
         ),
         ("list_declared_models", json!({})),
+        ("list_model_cards", json!({"section": "speech"})),
         ("download_models", json!({"plugin": "no.such"})),
         ("prepare_workflow", json!({})),
         ("prepare_workflow", json!({"start": true, "wait": true})),
@@ -554,6 +558,26 @@ async fn what_a_workflow_needs_is_said_before_anything_is_downloaded() {
         let (error, said) = agent.call("prepare_workflow", wrong).await;
         assert!(error && json!(said).to_string().contains("id"), "{said:?}");
     }
+}
+
+/// The library in the few words a choice needs: one section, first choices first, and each can be opened.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_model_library_can_be_asked_by_section() {
+    let mut agent = Agent::connect("cards").await;
+    let cards = agent
+        .ok("list_model_cards", json!({"section": "pictures"}))
+        .await;
+    let cards = cards.as_array().expect("a list");
+    assert!(cards.len() > 5, "{}", cards.len());
+    assert!(
+        cards
+            .iter()
+            .all(|c| c["section"] == "pictures" && c["summary"] != "")
+    );
+    let picks: Vec<bool> = cards.iter().map(|c| c["pick"] == true).collect();
+    assert!(picks[0] && picks.is_sorted_by_key(|p| !p));
+    let first = json!({"name": cards[0]["template"]});
+    agent.ok("open_template", first).await;
 }
 
 /// Every MCP client loads the tool list into its context.

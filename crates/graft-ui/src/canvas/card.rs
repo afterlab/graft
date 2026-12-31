@@ -224,7 +224,10 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
     if let Some(text) = input.port.adds() {
         return add_row(text.clone(), here, ctx.actions);
     }
-    let buttons = row_buttons(&input.port, here, input.changed, ctx.actions);
+    let mut buttons = row_buttons(&input.port, here, input.changed, ctx.actions);
+    if matches!(input.widget, Some(WidgetKind::Prompt)) {
+        buttons.push(row_button("row-large", here, Icon::Fit, "Open in a larger editor".into(), RowAct::LargePrompt(key), ctx.actions));
+    }
     if !rows::captioned(input) {
         let line = div()
             .h(rem_size(Size::NodeRow))
@@ -284,7 +287,7 @@ pub fn media_only(ix: u32, host: &Entity<crate::media::NodeMedia>) -> AnyElement
 pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window, cx: &mut App) -> AnyElement {
     let node = &ctx.graph.nodes[ix as usize];
     let (_, body_fill) = fills(node);
-    let fit = super::header::fit(window, node);
+    let fit = super::header::fit(window, node, ctx.actions.zoom.get());
     let shell = div()
         .id(ElementId::NamedInteger("node".into(), u64::from(ix)))
         .size_full()

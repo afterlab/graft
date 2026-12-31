@@ -12,13 +12,13 @@ use crate::{
 use graft_graph::{Diagnostic, GraphDoc, Input, Node, NodeMap, Scope, Severity, for_each_node_mut};
 use graft_registry::{DeclaredEntry, Fill, ModelEntry, ModelQuery, OpenSlot, Room, download};
 use graft_types::{
-    ModelCard, ModelKind, ModelRef, NodeId, NodeSpec, NodeTypeRef, PluginName, PortName,
+    InPortRef, ModelCard, ModelKind, ModelRef, NodeId, NodeSpec, NodeTypeRef, PluginName, PortName,
     SubgraphId, WorkerKind, card_model, fs_util::size_label,
 };
 use graft_workers::{EnvId, EnvState};
 use serde_json::json;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -236,7 +236,15 @@ impl LocalEngine {
             .me
             .upgrade()
             .ok_or_else(|| other("the engine is shutting down"))?;
-        let (wanted, change) = (graph.clone(), changes.clone());
+        let mut wanted = graph.clone();
+        if let GraphSource::Graph { graph } = src
+            && !changes.instead.is_empty()
+        {
+            // Not with the files that are here in its inputs: another size was asked for.
+            wanted = graph.clone();
+            graft_graph::migrate_document(&mut wanted, &*self.nodes);
+        }
+        let change = changes.clone();
         let (mut draft, filled) =
             tokio::task::spawn_blocking(move || me.models_of(&wanted, &change))
                 .await
@@ -341,6 +349,7 @@ impl LocalEngine {
         let mut given = Vec::new();
 
         let cards = self.nodes.get().model_cards();
+        let mut asked_for = self.asked_for(&asked, changes, &cards);
         for slot in self.models.fill_with_offers(&mut filled, &installed) {
             let OpenSlot {
                 scope,
@@ -350,6 +359,17 @@ impl LocalEngine {
             } = slot;
             let input = self.input_at(graph, &scope, &to.node, &to.port);
             let in_use = used(&scope, &to.node);
+            // The user chose another size than the one that is here.
+            let place = (scope.clone(), to.clone());
+            let asked = asked_for.remove(&place);
+            let chosen = asked.as_ref().map(|models| models[0].clone());
+            let fill = match (fill, asked) {
+                (Fill::Installed(_), Some(models)) => Fill::Declared {
+                    models,
+                    why: String::new(),
+                },
+                (fill, _) => fill,
+            };
             match fill {
                 Fill::Installed(m) => {
                     if unset.contains(&(scope, to.node, to.port)) {
@@ -371,7 +391,11 @@ impl LocalEngine {
                         &models,
                     );
                     // Installed already, though its own header did not say what it is.
-                    match models.iter().find_map(|d| self.models.installed(d)) {
+                    let here = match &chosen {
+                        Some(d) => self.models.installed(d),
+                        None => models.iter().find_map(|d| self.models.installed(d)),
+                    };
+                    match here {
                         Some(e) => plan.found.push(PrepareFound {
                             input,
                             name: e.name,
@@ -452,6 +476,33 @@ impl LocalEngine {
             graph: graph.id.clone(),
         };
         (draft, filled)
+    }
+
+    /// The open inputs a model of `changes.instead` goes into, with what could fill them, that model first.
+    fn asked_for(
+        &self,
+        graph: &GraphDoc,
+        changes: &Changes,
+        cards: &[(PluginName, ModelCard)],
+    ) -> HashMap<(Scope, InPortRef), Vec<DeclaredEntry>> {
+        let mut out = HashMap::new();
+        if changes.instead.is_empty() {
+            return out;
+        }
+        for slot in self.models.fill_with_offers(&mut graph.clone(), &[]) {
+            let Fill::Declared { mut models, .. } = slot.fill else {
+                continue;
+            };
+            self.add_sizes(cards, &mut models);
+            let wanted = models
+                .iter()
+                .position(|d| changes.instead.contains(&key(d)));
+            if let Some(at) = wanted {
+                models[..=at].rotate_right(1);
+                out.insert((slot.scope, slot.to), models);
+            }
+        }
+        out
     }
 
     /// The other sizes of the first model by its card, when the input's own pattern names only one of them.

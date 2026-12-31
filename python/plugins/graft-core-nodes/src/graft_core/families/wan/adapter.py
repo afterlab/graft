@@ -81,7 +81,7 @@ class WanAdapter:
                                   f"{clip.shape[1]}: set end_image on Wan image to video")
         ph, pw = h % 2, w % 2
         if ph or pw:
-            x = F.pad(x, (0, pw, 0, ph), mode="replicate")
+            x = F.pad(x, (0, pw, 0, ph, 0, 0), mode="replicate")
         t = torch.as_tensor(t, device=dev).float()
         if t.ndim == 2:  # per token (TI2V 5B): the sampler's token mask is over the unpadded grid
             if ph or pw:

@@ -1,6 +1,6 @@
 //! The words of an approval dialog: what is asked, who asks, what could go wrong.
 
-use graft_core::{ApprovalKind, ApprovalRequest};
+use graft_core::{ApprovalKind, ApprovalRequest, AssetAction};
 use graft_graph::Origin;
 
 pub struct ApprovalText {
@@ -127,6 +127,48 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
                 "Rename",
             )
         }
+        ApprovalKind::AssetChange {
+            action,
+            name,
+            files,
+            ..
+        } => {
+            lines.push(("Asset", format!("@{name}")));
+            if !files.is_empty() {
+                lines.push(("Files", files.join(", ")));
+            }
+            lines.extend(used_by(&req.details).map(|w| ("Used in", w)));
+            asset_change(*action)
+        }
+        ApprovalKind::AssetRead {
+            goes_to,
+            name,
+            files,
+            ..
+        } => {
+            let to = goes_to.clone().unwrap_or_else(|| "that program".into());
+            lines.push(("Goes to", to));
+            match name {
+                None => {
+                    lines.push(("What", LISTED.into()));
+                    (
+                        "Let a program read your asset list",
+                        "A yes lasts until the program disconnects or the chat is closed.",
+                        "Allow",
+                    )
+                }
+                Some(name) => {
+                    lines.push(("Asset", format!("@{name}")));
+                    lines.push(("Files", files.join(", ")));
+                    lines.extend(shown(&req.details).into_iter().map(|w| ("Sends", w)));
+                    (
+                        "Let a program look at an asset",
+                        "These pictures and texts leave this computer; the files themselves never do.",
+                        "Allow",
+                    )
+                }
+            }
+        }
     };
     // Of a download the lines above say all of it.
     if !matches!(req.kind, ApprovalKind::Download { .. }) {
@@ -139,6 +181,52 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
         approve_label,
         link,
     }
+}
+
+/// What a yes to the list lets a program read.
+pub const LISTED: &str = "Names, types, tags and short descriptions";
+
+/// Title, risk and button of a question about an asset.
+pub fn asset_change(action: AssetAction) -> (&'static str, &'static str, &'static str) {
+    match action {
+        AssetAction::Delete => (
+            "Delete an asset",
+            "It waits 30 days in Deleted, in Assets, and can be brought back from there.",
+            "Delete",
+        ),
+        AssetAction::RemoveFiles => (
+            "Remove files from an asset",
+            "The version before keeps them.",
+            "Remove",
+        ),
+        AssetAction::ReplaceFiles => (
+            "Replace files of an asset",
+            "The version before keeps the old ones.",
+            "Replace",
+        ),
+    }
+}
+
+/// The titles of the workflows that use the asset, in one line.
+pub fn used_by(details: &serde_json::Value) -> Option<String> {
+    let titles = details["used_by"].as_array().into_iter().flatten();
+    let titles: Vec<&str> = titles.filter_map(|t| t.as_str()).collect();
+    (!titles.is_empty()).then(|| titles.join(", "))
+}
+
+/// What would be sent of an asset, a line each: its pictures by label, each text in full.
+pub fn shown(details: &serde_json::Value) -> Vec<String> {
+    let files = details["files"].as_array().into_iter().flatten();
+    let files: Vec<&str> = files.filter_map(|f| f["label"].as_str()).collect();
+    let mut out = Vec::new();
+    if !files.is_empty() {
+        out.push(format!("Small pictures (512 pixels): {}", files.join(", ")));
+    }
+    for t in details["texts"].as_array().into_iter().flatten() {
+        let of = |k: &str| t[k].as_str().unwrap_or_default();
+        out.push(format!("{}: {}", of("label"), of("text")));
+    }
+    out
 }
 
 #[cfg(test)]

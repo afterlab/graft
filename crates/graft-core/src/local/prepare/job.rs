@@ -159,6 +159,8 @@ impl LocalEngine {
 
     /// Every preparation since the start, those that had not ended before it, and the last finished ones, oldest first.
     pub fn preparations(&self) -> Vec<Preparation> {
+        // Not between a change and its telling: what is read here has been told, and no older word follows it.
+        let _told = lock(&self.preparing.told);
         let all: Vec<Preparation> = (lock(&self.preparing.jobs).iter())
             .map(|j| j.kept.shown.clone())
             .collect();

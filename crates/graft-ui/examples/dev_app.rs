@@ -40,7 +40,7 @@
 //! - `--demo-script FILE`: with `--no-engine`, play a JSON script of run events over the open graph, to check
 //!   the media views that need a run without a worker: `{"steps": [...]}`, each step one of
 //!   `{"wait_ms": N}`, `{"running": "NODE"}` (with `"total": 0` for a node that
-//!   counts no steps), `{"done": "NODE"}`, `{"cached": "NODE"}`,
+//!   counts no steps), `{"progress": {"node", "step", "total", "activity"}}`, `{"done": "NODE"}`, `{"cached": "NODE"}`,
 //!   `{"stream": {"node", "port", "raw", "rate", "channels", "chunk_ms", "every_ms", "seconds"}}` (sends `raw`, a
 //!   file of little-endian f32 samples, as `node_audio` chunks) and `{"outputs": {"node", "records": [{"port",
 //!   "path", "mime"}]}}` (a `node_outputs` event), and `{"finish": {"node", "records": [...]}}` (the job ends with
@@ -330,6 +330,16 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
                         activity: "generating".into(),
                     },
                 ));
+            }
+            if let Some(p) = step.get("progress") {
+                send(RunEvent::NodeProgress {
+                    job: job.clone(),
+                    node: text(p, "node"),
+                    step: number(p, "step", 0.0) as u32,
+                    total: number(p, "total", 0.0) as u32,
+                    activity: text(p, "activity"),
+                    message: None,
+                });
             }
             if let Some(node) = step.get("done").and_then(Value::as_str) {
                 send(state(node.into(), NodeRunState::Done { ms: 1000 }));
@@ -728,6 +738,11 @@ fn main() {
                 ),
                 run_widget: arg_value("--run-widget").map(PathBuf::from),
                 library_controls: arg_value("--library-controls"),
+                library: arg_value("--library"),
+                library_card: parsed_arg("--library-card", "a name and GiB, such as RTX:16", |s| {
+                    let (name, gib) = s.rsplit_once(':')?;
+                    Some((name.to_owned(), gib.parse().ok()?))
+                }),
                 memory: parsed_arg("--demo-memory", "a percentage", |s| s.parse().ok()),
                 ..Default::default()
             },
