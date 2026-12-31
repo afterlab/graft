@@ -27,6 +27,8 @@ use graft_graph::GraphDoc;
 use std::sync::Arc;
 
 #[cfg(test)]
+mod batch_tests;
+#[cfg(test)]
 mod dock_tests;
 #[cfg(test)]
 mod focus_tests;
@@ -63,16 +65,18 @@ pub struct Shell {
     pub(crate) menu_bar: Entity<crate::menubar::MenuBar>,
     /// The floating Run widget in the canvas (Run > Run Count… puts the keyboard in its count field).
     run_widget: Option<Entity<crate::run_widget::RunWidget>>,
-    /// The jobs the Run button started (Cancel stops them).
+    /// The jobs this app queued: what the Run widget counts.
     pub(crate) jobs: Vec<graft_engine::JobId>,
     /// Run Until Cancelled, while it goes.
     pub(crate) until: Option<crate::batch::Until>,
-    /// Run requests sent and not answered yet, and a count Cancel Run bumps: a request answered after a
+    /// Run requests sent and not answered yet, and a count Cancel All Runs bumps: a request answered after a
     /// cancel has its jobs cancelled at once (a Stop pressed right after Run still stops it).
     pub(crate) pending_runs: usize,
     /// Told by Stop: the Run requests still waiting for the engine are given up.
     pub(crate) stop_requests: tokio::sync::watch::Sender<()>,
     pub(crate) run_epoch: u64,
+    /// Escape said how to stop the runs that go now.
+    pub(crate) escape_told: bool,
     /// The last Run the engine refused: one status-bar line (a click pans to the node).
     pub(crate) blocked: Option<crate::canvas::RunBlock>,
     /// The interface and recipe dialog, while open.
@@ -222,6 +226,7 @@ impl Shell {
             cx.observe_in(&bridge, window, |this, _, window, cx| {
                 this.open_bottom_on_activity(window, cx);
                 this.follow_until(cx);
+                this.follow_queue(cx);
                 this.restart_if_idle(window, cx);
                 cx.notify();
             }),
@@ -287,6 +292,7 @@ impl Shell {
             pending_runs: 0,
             stop_requests: tokio::sync::watch::channel(()).0,
             run_epoch: 0,
+            escape_told: false,
             blocked: None,
             interface: None,
             prefs: None,
@@ -713,10 +719,17 @@ impl Shell {
         cx.notify();
     }
 
+    /// The runs that still wait or go end with Graft; the history says so.
+    pub(crate) fn write_history(&mut self, cx: &mut Context<Self>) {
+        let queue = self.panels.queue().clone();
+        queue.update(cx, |q, cx| q.close(cx));
+    }
+
     pub(crate) fn quit(&mut self, cx: &mut Context<Self>) {
         crate::quitting(cx);
         self.write_layout(cx);
         self.write_tabs(cx);
+        self.write_history(cx);
         self.graph_do(cx, |c, _| c.give_up_unsaved());
         self.updates.update(cx, |u, _| u.on_quit());
         cx.quit();
@@ -998,6 +1011,31 @@ impl Render for Shell {
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &actions::CancelRun, _, cx| this.cancel_run(cx)))
+            .on_action(cx.listener(|this, _: &actions::CancelThisRun, _, cx| {
+                if let Some((job, _)) = this.this_run(cx) {
+                    this.cancel_jobs(&[job], cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &actions::CancelThisBatch, _, cx| {
+                if let Some((batch, _)) = this.this_batch(cx) {
+                    this.cancel_batch(batch, cx);
+                }
+            }))
+            .on_action(
+                cx.listener(|this, a: &actions::CancelJobs, _, cx| this.cancel_jobs(&a.jobs, cx)),
+            )
+            .on_action(
+                cx.listener(|this, a: &actions::CancelBatch, _, cx| this.cancel_batch(a.batch, cx)),
+            )
+            .on_action(cx.listener(|this, a: &actions::ShowRun, window, cx| {
+                this.show_panel(PanelKind::Queue, window, cx);
+                let (queue, job) = (this.panels.queue().clone(), a.job.clone());
+                queue.update(cx, |q, cx| q.show(job, cx));
+            }))
+            .on_action(cx.listener(|this, _: &actions::BringBackRuns, _, cx| this.bring_back(cx)))
+            .on_action(
+                cx.listener(|this, a: &actions::RunAgain, _, cx| this.run_again(&a.jobs, cx)),
+            )
             .on_action(cx.listener(|this, _: &actions::FreeVram, _, cx| this.free_vram(cx)))
             .on_action(
                 cx.listener(|this, _: &actions::UnloadAllModels, _, cx| this.unload_all_models(cx)),

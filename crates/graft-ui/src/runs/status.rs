@@ -5,7 +5,6 @@ use gpui_kit::*;
 use graft_tokens::{ColorRole, Radius, Size, Space};
 
 use super::board::Running;
-use crate::canvas::duration_text;
 use crate::chrome::status_text;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, px_radius, px_size, px_space};
@@ -44,30 +43,36 @@ pub fn running_text(r: &Running, title: &str) -> String {
     format!("{title} · {}", running_words(r.step, r.total, &r.activity))
 }
 
-/// The clickable segment: pulse dot, text, bar, ETA, and "+N queued" when more jobs wait.
+/// What the segment says.
+pub struct RunSegment {
+    pub text: String,
+    /// The bar; none for Run Until Cancelled, which has no end.
+    pub fraction: Option<f32>,
+    pub left: Option<String>,
+    /// The jobs behind this one, or behind its batch.
+    pub queued: usize,
+}
+
+/// The clickable segment: glyph, text, bar, the time left, and "+N queued" when more jobs wait.
 pub fn running_segment(
-    r: &Running,
-    title: &str,
-    waiting: usize,
+    now: RunSegment,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let frac = if r.total > 0 {
-        (r.step as f32 / r.total as f32).clamp(0.0, 1.0)
-    } else {
-        0.0
+    let bar = |fraction: f32| {
+        div()
+            .flex_none()
+            .w(px_size(Size::StatusProgressWidth))
+            .h(px_size(Size::StatusProgressHeight))
+            .rounded(px_radius(Radius::Small))
+            .bg(theme::color(ColorRole::ChromeLit))
+            .child(
+                div()
+                    .h_full()
+                    .w(relative(fraction.clamp(0.0, 1.0)))
+                    .rounded(px_radius(Radius::Small))
+                    .bg(theme::color(ColorRole::Foreground)),
+            )
     };
-    let bar = div()
-        .w(px_size(Size::StatusProgressWidth))
-        .h(px_size(Size::StatusProgressHeight))
-        .rounded(px_radius(Radius::Small))
-        .bg(theme::color(ColorRole::ChromeLit))
-        .child(
-            div()
-                .h_full()
-                .w(relative(frac))
-                .rounded(px_radius(Radius::Small))
-                .bg(theme::color(ColorRole::Foreground)),
-        );
     div()
         .id("status-running")
         .min_w_0()
@@ -78,14 +83,11 @@ pub fn running_segment(
         .cursor_pointer()
         .child(icon(Icon::Play, Size::IconSmall, ColorRole::Foreground))
         .child(
-            crate::chrome::status_text_shrink(running_text(r, title))
+            crate::chrome::status_text_shrink(now.text)
                 .text_color(theme::color(ColorRole::Foreground)),
         )
-        .child(bar)
-        .children(
-            r.eta_ms
-                .map(|ms| crate::chrome::status_value(format!("~{}", duration_text(ms)))),
-        )
-        .children((waiting > 0).then(|| status_text(format!("+{waiting} queued"))))
+        .children(now.fraction.map(bar))
+        .children(now.left.map(crate::chrome::status_value))
+        .children((now.queued > 0).then(|| status_text(format!("+{} queued", now.queued))))
         .on_click(on_click)
 }

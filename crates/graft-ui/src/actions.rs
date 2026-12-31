@@ -97,7 +97,13 @@ actions!(
         RunGraph,
         RunUntilCancelled,
         RunToSelected,
+        // Every run that waits or goes, whoever queued it.
         CancelRun,
+        // The run that goes now, and all runs of its batch.
+        CancelThisRun,
+        CancelThisBatch,
+        // What was cancelled last, queued again.
+        BringBackRuns,
         // Run menu: memory control. Window menu: the Plugins window and Reload Plugins.
         FreeVram,
         UnloadAllModels,
@@ -195,6 +201,34 @@ pub struct SetMinimapPlace {
 #[action(namespace = graft, no_json)]
 pub struct SetRunDock {
     pub dock: crate::canvas::RunDock,
+}
+
+/// Cancel these runs and no others (a card's Cancel, Remove in the Queue).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct CancelJobs {
+    pub jobs: Vec<graft_engine::JobId>,
+}
+
+/// Show this run in the Queue (a line of the Log that tells of it).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct ShowRun {
+    pub job: graft_engine::JobId,
+}
+
+/// Cancel all runs of this batch.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct CancelBatch {
+    pub batch: u64,
+}
+
+/// Run these failed runs of the history once more, with their inputs and seeds.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct RunAgain {
+    pub jobs: Vec<graft_engine::JobId>,
 }
 
 /// File > Open Recent > a workflow: opens it like File > Open (the tab it already has, if any).
@@ -313,7 +347,10 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-7", Some(ctx::SHELL), "Choose the model of the selected loader node", PickLoaderModel),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
     shortcut!("secondary-shift-enter", Some(ctx::SHELL), "Run to selected", RunToSelected),
-    shortcut!("secondary-.", Some(ctx::SHELL), "Cancel run", CancelRun),
+    shortcut!("secondary-.", Some(ctx::SHELL), "Cancel all runs", CancelRun),
+    shortcut!("", Some(ctx::SHELL), "Cancel the run that goes now", CancelThisRun),
+    shortcut!("", Some(ctx::SHELL), "Cancel the batch that goes now", CancelThisBatch),
+    shortcut!("", Some(ctx::SHELL), "Bring back the cancelled runs", BringBackRuns),
     shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM", FreeVram),
     shortcut!("secondary-alt-p", Some(ctx::SHELL), "Plugins", ShowPlugins),
     shortcut!("secondary-shift-r", Some(ctx::SHELL), "Reload plugins", ReloadPlugins),

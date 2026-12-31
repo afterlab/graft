@@ -215,6 +215,11 @@ pub enum Size {
     QueueNodeColumn,
     /// Duration column of the queue timeline.
     QueueTimeColumn,
+    /// The room a label of the timeline's ruler needs.
+    QueueRulerLabel,
+    /// One run in the list of a batch's runs, and the most that list takes of the details before it scrolls.
+    QueueRunCell,
+    QueueRunsMax,
     /// The widest the Assistant's messages and its box get; a wider panel centres them.
     ChatColumn,
     /// A line of work in the chat ("Added 3 nodes"): its whole row.
@@ -345,6 +350,9 @@ pub fn size(s: Size) -> f32 {
         QueueLinesMin => 96.0,
         QueueNodeColumn => 200.0,
         QueueTimeColumn => 100.0,
+        QueueRulerLabel => 72.0,
+        QueueRunCell => 64.0,
+        QueueRunsMax => 112.0,
         ChatColumn => 680.0,
         ChatLine => 24.0,
         ChatIcon => 14.0,

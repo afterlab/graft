@@ -5,19 +5,21 @@
 //! Mounts: `install` runs once at start-up and `menu_items` adds rows to the menu named by the
 //! section (`crate::mounts`).
 
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 
 use gpui_kit::*;
-use graft_core::LocalEngine;
+use graft_core::{KeptRun, LocalEngine};
 use graft_engine::{JobId, JobStatus, NodeRunState, OutputKind, OutputRecord};
 use serde::{Deserialize, Serialize};
 
 use crate::canvas::CanvasView;
 use crate::mounts::Section;
-use crate::runs::{BatchTag, JobRun, running_words};
+use crate::runs::{BatchState, BatchTag, Drained, JobRun, Tally, running_words};
 
 pub(crate) fn install(_cx: &mut App) {}
 
@@ -25,10 +27,16 @@ pub(crate) fn menu_items(_section: Section) -> Vec<MenuItem> {
     Vec::new()
 }
 
-/// Finished jobs kept in the history file; the oldest drop off.
-const KEEP_PAST: usize = 200;
-/// How much of an error's details the history keeps (its end, where a Python traceback names the error).
+/// Finished runs kept in the history file. Past it the oldest batch loses runs first, those that failed last.
+const KEEP_PAST: usize = 5000;
+/// The newest of them, kept with every node's timing. Older ones keep how they ended, their files and their seeds.
+const KEEP_NODES: usize = 200;
+/// How much of an error's details the history keeps (its end, where a Python traceback names the error), and how
+/// much of an older one's.
 const KEEP_DETAIL: usize = 4000;
+const KEEP_OLD_DETAIL: usize = 1000;
+/// The history file is written this long after a change at most, so that quick runs share one writing.
+pub(crate) const WRITE_AFTER: Duration = Duration::from_secs(1);
 
 /// One node of a job, for the timeline: what it did and when, in milliseconds from the job's start.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -52,10 +60,15 @@ pub(crate) struct PastBatch {
     pub total: Option<u32>,
 }
 
+/// The key of a batch in the history.
+pub(crate) fn batch_key(id: u64, session: u64) -> String {
+    format!("{session}-{id}")
+}
+
 impl PastBatch {
     pub(crate) fn new(tag: BatchTag, session: u64) -> Self {
         Self {
-            key: format!("{session}-{}", tag.id),
+            key: batch_key(tag.id, session),
             index: tag.index,
             total: tag.total,
         }
@@ -84,6 +97,9 @@ pub(crate) struct Past {
     pub nodes: Vec<PastNode>,
     #[serde(default)]
     pub batch: Option<PastBatch>,
+    /// What a failed run needs to run again, also after a restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<KeptRun>,
     /// The files it saved.
     pub outputs: Vec<PathBuf>,
     /// The files it only previewed: they go when Graft closes, so the history file does not name them.
@@ -145,8 +161,21 @@ impl Past {
             detail: error.and_then(|e| e.detail.as_deref()).map(tail),
             nodes: nodes.collect(),
             batch: run.batch.map(|tag| PastBatch::new(tag, session)),
+            again: None,
             outputs: files(OutputKind::Saved),
             previews: files(OutputKind::Preview),
+        }
+    }
+
+    /// Graft quits while it waits or runs.
+    pub(crate) fn end_as_cancelled(&mut self) {
+        "cancelled".clone_into(&mut self.status);
+        for node in &mut self.nodes {
+            node.state = match node.state.as_str() {
+                "done" | "cached" | "failed" | "cancelled" | "not run" => continue,
+                "queued" => "not run".to_owned(),
+                _ => "cancelled".to_owned(),
+            };
         }
     }
 
@@ -211,7 +240,11 @@ fn node_state(state: &NodeRunState) -> String {
 
 /// The last part of a long text, from a whole character on.
 fn tail(text: &str) -> String {
-    let mut from = text.len().saturating_sub(KEEP_DETAIL);
+    tail_of(text, KEEP_DETAIL)
+}
+
+fn tail_of(text: &str, keep: usize) -> String {
+    let mut from = text.len().saturating_sub(keep);
     while !text.is_char_boundary(from) {
         from += 1;
     }
@@ -253,68 +286,347 @@ pub(crate) fn day(at: u64, now: u64, zone: &TimeZone) -> String {
     }
 }
 
-/// The history file (`<data_dir>/ui/queue-history.json`), newest first.
+/// A batch as the history keeps it: how all its runs ended, also those that are not listed (any more, or because
+/// they were cancelled before they started).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Batch {
+    pub key: String,
+    /// None: Run Until Cancelled.
+    pub total: Option<u32>,
+    pub tally: Tally,
+    /// From its first start to its last end.
+    pub ms: Option<u64>,
+}
+
+impl Batch {
+    /// How many runs it has: as many as were asked for, or as have ended.
+    pub(crate) fn count(&self) -> usize {
+        self.total.unwrap_or(0).max(self.tally.done()) as usize
+    }
+
+    pub(crate) fn of(batch: &BatchState, session: u64) -> Self {
+        let took = |start: Instant| {
+            let end = batch.ended.unwrap_or_else(Instant::now);
+            end.saturating_duration_since(start).as_millis() as u64
+        };
+        Self {
+            key: batch_key(batch.id, session),
+            total: batch.total,
+            tally: batch.tally,
+            ms: batch.started.map(took),
+        }
+    }
+}
+
+/// What the queue came to while nobody looked: shown in the status bar until it is opened.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Summary {
+    /// The workflow, when all runs were of one.
+    pub title: Option<String>,
+    pub tally: Tally,
+    pub ms: u64,
+    /// The run a click opens: the first that failed, else the last.
+    pub show: Option<String>,
+}
+
+impl Summary {
+    /// Adds what the queue came to now to what was not looked at yet.
+    fn add(&mut self, done: &Drained) {
+        let first = self.tally.done() == 0;
+        if first || self.title != done.title {
+            self.title = done.title.clone().filter(|_| first);
+        }
+        if first || (self.tally.failed == 0 && done.show.is_some()) {
+            self.show = done.show.as_ref().map(|id| id.0.clone());
+        }
+        self.tally.ok += done.tally.ok;
+        self.tally.failed += done.tally.failed;
+        self.tally.cancelled += done.tally.cancelled;
+        self.ms += done.ms();
+    }
+}
+
+/// The history file (`<data_dir>/ui/run-history.json`), newest first. Releases before 0.1.5 kept another file
+/// (`queue-history.json`, a list of runs): it is read when there is no newer one, and left as it is.
+#[derive(Default, Deserialize)]
+struct Stored {
+    runs: Vec<Past>,
+    #[serde(default)]
+    batches: Vec<Batch>,
+    #[serde(default)]
+    summary: Option<Summary>,
+}
+
+/// The same, written from what the history holds.
+#[derive(Serialize)]
+struct Writing<'a> {
+    runs: Vec<&'a Past>,
+    batches: &'a [Batch],
+    summary: &'a Option<Summary>,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct History {
     path: Option<PathBuf>,
-    items: Vec<Past>,
+    items: Vec<Arc<Past>>,
+    batches: Vec<Batch>,
+    summary: Option<Summary>,
+    /// Counts the changes; and the one the file has, which also keeps two writings apart.
+    changes: u64,
+    written: Arc<Mutex<u64>>,
+}
+
+/// The history as it was at one moment, to write on another thread.
+pub(crate) struct Snapshot {
+    path: PathBuf,
+    items: Vec<Arc<Past>>,
+    batches: Vec<Batch>,
+    summary: Option<Summary>,
+    change: u64,
+    written: Arc<Mutex<u64>>,
+}
+
+impl Snapshot {
+    pub(crate) fn write(self) {
+        // One at a time, and never an older state over a newer one.
+        let mut written = self.written.lock().unwrap_or_else(|e| e.into_inner());
+        if self.change <= *written {
+            return;
+        }
+        let file = Writing {
+            runs: self.items.iter().map(|p| &**p).collect(),
+            batches: &self.batches,
+            summary: &self.summary,
+        };
+        let write = || -> std::io::Result<()> {
+            std::fs::create_dir_all(self.path.parent().unwrap_or(Path::new(".")))?;
+            graft_types::fs_util::write_atomic(&self.path, &serde_json::to_vec(&file)?)
+        };
+        match write() {
+            Ok(()) => *written = self.change,
+            Err(e) => tracing::warn!("the history of the runs was not written: {e}"),
+        }
+    }
 }
 
 impl History {
     /// Reads the file; a missing or unreadable one is an empty history.
     pub(crate) fn load(data_dir: Option<&Path>) -> Self {
-        let path = data_dir.map(|d| d.join("ui").join("queue-history.json"));
-        let items = path
-            .as_deref()
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
-        Self { path, items }
+        let dir = data_dir.map(|d| d.join("ui"));
+        let path = dir.as_ref().map(|d| d.join("run-history.json"));
+        let read = |path: &Path| std::fs::read(path).ok();
+        let stored: Stored = match path.as_deref().and_then(read) {
+            Some(text) => serde_json::from_slice(&text).unwrap_or_default(),
+            None => {
+                let old = dir.and_then(|d| read(&d.join("queue-history.json")));
+                let runs = old.and_then(|t| serde_json::from_slice(&t).ok());
+                Stored {
+                    runs: runs.unwrap_or_default(),
+                    ..Default::default()
+                }
+            }
+        };
+        Self {
+            path,
+            items: stored.runs.into_iter().map(Arc::new).collect(),
+            batches: stored.batches,
+            summary: stored.summary,
+            ..Default::default()
+        }
     }
 
-    pub(crate) fn items(&self) -> &[Past] {
+    /// Another number whenever something changed.
+    pub(crate) fn changes(&self) -> u64 {
+        self.changes
+    }
+
+    pub(crate) fn items(&self) -> &[Arc<Past>] {
         &self.items
+    }
+
+    /// The state to write, when something changed since the last writing.
+    pub(crate) fn unwritten(&self) -> Option<Snapshot> {
+        let written = *self.written.lock().unwrap_or_else(|e| e.into_inner());
+        (self.changes > written)
+            .then(|| Snapshot {
+                path: self.path.clone().unwrap_or_default(),
+                items: self.items.clone(),
+                batches: self.batches.clone(),
+                summary: self.summary.clone(),
+                change: self.changes,
+                written: self.written.clone(),
+            })
+            .filter(|s| !s.path.as_os_str().is_empty())
     }
 
     /// The runs of a batch get the batch the app gave them: a short run can end before the app's answer
     /// with the batch arrives.
     pub(crate) fn tag(&mut self, id: &JobId, batch: PastBatch) {
-        if let Some(past) = self.items.iter_mut().find(|p| p.id == id.0) {
-            past.batch = Some(batch);
+        let run = self.items.iter_mut().find(|p| p.id == id.0);
+        if let Some(run) = run.filter(|p| p.batch.as_ref() != Some(&batch)) {
+            Arc::make_mut(run).batch = Some(batch);
+            self.changes += 1;
         }
     }
 
-    /// Adds a finished job at the front (replacing an entry of the same job) and writes the file.
+    /// Adds a finished job at the front (replacing an entry of the same job).
     pub(crate) fn record(&mut self, past: Past) {
         self.items.retain(|p| p.id != past.id);
-        self.items.insert(0, past);
-        self.items.truncate(KEEP_PAST);
-        self.save();
+        self.items.insert(0, Arc::new(past));
+        if let Some(old) = self.items.get_mut(KEEP_NODES) {
+            compact(old);
+        }
+        while self.items.len() > KEEP_PAST {
+            self.drop_one();
+        }
+        self.changes += 1;
     }
 
-    /// Empties the history and writes the file.
+    /// The oldest run goes; of a batch the oldest that did not fail goes before the failed ones.
+    fn drop_one(&mut self) {
+        let Some(oldest) = self.items.last().cloned() else {
+            return;
+        };
+        let key = oldest.batch.as_ref().map(|b| b.key.as_str());
+        let same = |p: &Past| key.is_some() && p.batch.as_ref().map(|b| b.key.as_str()) == key;
+        let at = self.items.iter().rposition(|p| same(p) && !p.failed());
+        self.items.remove(at.unwrap_or(self.items.len() - 1));
+        if !self.items.iter().any(|p| same(p)) {
+            self.batches.retain(|b| Some(b.key.as_str()) != key);
+        }
+    }
+
+    /// How the runs of a batch ended so far.
+    pub(crate) fn put_batch(&mut self, batch: Batch) {
+        match self.batches.iter_mut().rev().find(|b| b.key == batch.key) {
+            Some(old) => *old = batch,
+            None => self.batches.push(batch),
+        }
+        self.changes += 1;
+    }
+
+    /// A batch with its totals. A batch of a release that kept none is counted from the runs that are left.
+    pub(crate) fn batch(&self, key: &str) -> Batch {
+        if let Some(batch) = self.batches.iter().rev().find(|b| b.key == key) {
+            return batch.clone();
+        }
+        let mut batch = Batch {
+            key: key.to_owned(),
+            ..Default::default()
+        };
+        let runs = self
+            .items
+            .iter()
+            .filter_map(|p| Some((p, p.batch.as_ref()?)));
+        for (past, of) in runs.filter(|(_, b)| b.key == key) {
+            batch.total = of.total;
+            batch.tally.add(match past.status.as_str() {
+                "failed" => JobStatus::Failed,
+                "cancelled" => JobStatus::Cancelled,
+                _ => JobStatus::Succeeded,
+            });
+            batch.ms = Some(batch.ms.unwrap_or(0) + past.ms.unwrap_or(0));
+        }
+        batch
+    }
+
+    /// The failed run `id` can run again.
+    pub(crate) fn set_again(&mut self, id: &JobId, again: KeptRun) {
+        if let Some(run) = self.items.iter_mut().find(|p| p.id == id.0) {
+            Arc::make_mut(run).again = Some(again);
+            self.changes += 1;
+        }
+    }
+
+    /// The names of the workflows its failed runs would run again.
+    pub(crate) fn kept_requests(&self) -> BTreeSet<String> {
+        let kept = self.items.iter().filter_map(|p| p.again.as_ref());
+        kept.map(|k| k.request.clone()).collect()
+    }
+
+    /// Takes runs out: they were queued again as the same runs of their batch.
+    pub(crate) fn remove(&mut self, ids: &[JobId]) {
+        let back: HashSet<&str> = ids.iter().map(|id| id.0.as_str()).collect();
+        self.items.retain(|p| !back.contains(p.id.as_str()));
+        if let Some(summary) = &mut self.summary {
+            let left = summary.tally.cancelled.saturating_sub(back.len() as u32);
+            summary.tally.cancelled = left;
+        }
+        self.changes += 1;
+    }
+
+    pub(crate) fn summary(&self) -> Option<&Summary> {
+        self.summary.as_ref()
+    }
+
+    /// The queue ran dry: what it came to stays until it is opened. One run alone is seen on the canvas.
+    pub(crate) fn summarize(&mut self, done: &Drained) {
+        if done.tally.done() > 1 {
+            self.summary.get_or_insert_default().add(done);
+            self.changes += 1;
+        }
+    }
+
+    pub(crate) fn summary_seen(&mut self) -> Option<Summary> {
+        let seen = self.summary.take();
+        self.changes += u64::from(seen.is_some());
+        seen
+    }
+
+    /// Empties the history.
     pub(crate) fn clear(&mut self) {
         self.items.clear();
-        self.save();
+        self.batches.clear();
+        self.summary = None;
+        self.changes += 1;
     }
 
     pub(crate) fn find(&self, id: &str) -> Option<&Past> {
-        self.items.iter().find(|p| p.id == id)
+        self.items.iter().find(|p| p.id == id).map(|p| &**p)
     }
+}
 
-    fn save(&self) {
-        let Some(path) = &self.path else { return };
-        let Ok(text) = serde_json::to_string(&self.items) else {
-            return;
-        };
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let tmp = path.with_extension("json.tmp");
-        if std::fs::write(&tmp, text).is_ok() {
-            let _ = std::fs::rename(&tmp, path);
-        }
+/// An older run keeps the node that failed, for its name, and the end of its error.
+fn compact(run: &mut Arc<Past>) {
+    let failed = run.failed_node.clone();
+    let long = (run.detail.as_ref()).is_some_and(|d| d.len() > KEEP_OLD_DETAIL);
+    if run.nodes.iter().any(|n| Some(&n.node) != failed.as_ref()) || long {
+        let run = Arc::make_mut(run);
+        run.nodes.retain(|n| Some(&n.node) == failed.as_ref());
+        run.detail = run.detail.as_deref().map(|d| tail_of(d, KEEP_OLD_DETAIL));
     }
+}
+
+/// "40 s", "12 min", "6 h 40 min": a time as people say it.
+pub(crate) fn span(ms: u64) -> String {
+    let minutes = (ms + 30_000) / 60_000;
+    match ms {
+        0..=59_499 => format!("{} s", ms.div_ceil(1000)),
+        _ if minutes < 60 => format!("{minutes} min"),
+        _ if minutes % 60 == 0 => format!("{} h", minutes / 60),
+        _ => format!("{} h {} min", minutes / 60, minutes % 60),
+    }
+}
+
+/// "1 run", "300 runs".
+pub(crate) fn runs_text(count: usize) -> String {
+    match count {
+        1 => "1 run".to_owned(),
+        n => format!("{n} runs"),
+    }
+}
+
+/// "100 done, 67 failed, 133 cancelled": the kinds there are, a kind of end without runs left out.
+pub(crate) fn tally_text(tally: Tally) -> String {
+    let parts = [
+        (tally.ok, "done"),
+        (tally.failed, "failed"),
+        (tally.cancelled, "cancelled"),
+    ];
+    let said = parts.iter().filter(|(n, _)| *n > 0);
+    said.map(|(n, what)| format!("{n} {what}"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The waiting jobs in the order the engine takes them.
@@ -326,13 +638,6 @@ pub(crate) fn waiting(engine: Option<&Arc<LocalEngine>>) -> Vec<JobId> {
 pub(crate) fn run_first(engine: Option<&Arc<LocalEngine>>, jobs: &[JobId]) {
     if let Some(e) = engine {
         e.runtime().run_first(jobs);
-    }
-}
-
-/// Takes a waiting job out of the queue (it ends as cancelled).
-pub(crate) fn remove_job(engine: Option<&Arc<LocalEngine>>, job: &JobId) {
-    if let Some(e) = engine {
-        e.runtime().cancel(job);
     }
 }
 
@@ -415,17 +720,115 @@ mod tests {
         assert!(kept.len() <= KEEP_DETAIL && kept.ends_with("ValueError: é"));
     }
 
+    fn dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("graft-queue-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
     #[test]
     fn history_round_trips_and_is_bounded() {
-        let dir = std::env::temp_dir().join(format!("graft-queue-{}", std::process::id()));
+        let dir = dir("bounded");
         let mut h = History::load(Some(&dir));
         for i in 0..KEEP_PAST + 5 {
             h.record(past(&i.to_string()));
         }
-        h.record(past("3"));
+        h.record(past("7"));
+        h.unwritten().expect("a change to write").write();
+        assert!(h.unwritten().is_none(), "nothing new");
         let again = History::load(Some(&dir));
         assert_eq!(again.items().len(), KEEP_PAST);
-        assert_eq!(again.items()[0].id, "3");
+        assert_eq!(again.items()[0].id, "7");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn of_batch(index: u32, key: &str, status: &str) -> Past {
+        Past {
+            status: status.into(),
+            nodes: vec![PastNode::default()],
+            batch: Some(PastBatch {
+                key: key.into(),
+                index,
+                total: Some(9999),
+            }),
+            ..past(&format!("{key}{index}"))
+        }
+    }
+
+    #[test]
+    fn a_large_batch_keeps_its_failures_and_its_totals() {
+        let mut h = History::default();
+        h.record(past("before"));
+        for i in 1..=9999 {
+            let bad = i % 40 == 0;
+            h.record(of_batch(i, "b", if bad { "failed" } else { "succeeded" }));
+        }
+        h.put_batch(Batch {
+            key: "b".into(),
+            total: Some(9999),
+            tally: Tally {
+                ok: 9750,
+                failed: 249,
+                cancelled: 0,
+            },
+            ms: Some(5),
+        });
+        assert_eq!(h.items().len(), KEEP_PAST);
+        assert_eq!(h.items().iter().filter(|p| p.failed()).count(), 249);
+        assert_eq!(h.items().last().unwrap().id, "b40", "the first failure");
+        assert_eq!(h.batch("b").tally.ok, 9750, "more than are listed");
+        // Only the newest runs keep their timelines.
+        let timed = h.items().iter().filter(|p| !p.nodes.is_empty()).count();
+        assert_eq!(timed, KEEP_NODES);
+        // Two batches of the night before are all there after a batch of 300.
+        for i in 1..=300 {
+            h.record(of_batch(i, "c", "succeeded"));
+        }
+        assert_eq!(h.items().iter().filter(|p| p.failed()).count(), 249);
+    }
+
+    #[test]
+    fn a_batch_of_an_earlier_release_is_counted_from_its_runs() {
+        let dir = dir("old");
+        std::fs::create_dir_all(dir.join("ui")).unwrap();
+        let runs = [
+            of_batch(1, "b", "failed"),
+            of_batch(2, "b", "cancelled"),
+            of_batch(3, "b", "succeeded"),
+        ];
+        let old = serde_json::to_string(&runs).unwrap();
+        std::fs::write(dir.join("ui/queue-history.json"), &old).unwrap();
+        let mut h = History::load(Some(&dir));
+        let tally = h.batch("b").tally;
+        assert_eq!((tally.ok, tally.failed, tally.cancelled), (1, 1, 1));
+        assert_eq!(tally_text(tally), "1 done, 1 failed, 1 cancelled");
+        h.clear();
+        h.unwritten().unwrap().write();
+        assert!(History::load(Some(&dir)).items().is_empty());
+        let kept = std::fs::read_to_string(dir.join("ui/queue-history.json")).unwrap();
+        assert_eq!(kept, old, "the earlier release still finds its own file");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_older_state_is_never_written_over_a_newer_one() {
+        let dir = dir("order");
+        let mut h = History::load(Some(&dir));
+        h.record(past("a"));
+        let first = h.unwritten().unwrap();
+        h.record(past("b"));
+        h.unwritten().unwrap().write();
+        first.write();
+        assert_eq!(History::load(Some(&dir)).items().len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn times_are_said_in_words() {
+        let said = [400, 40_000, 59_900, 720_000, 3_600_000, 24_000_000].map(span);
+        assert_eq!(
+            said,
+            ["1 s", "40 s", "1 min", "12 min", "1 h", "6 h 40 min"]
+        );
     }
 }

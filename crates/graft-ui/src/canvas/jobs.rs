@@ -29,6 +29,8 @@ pub(super) struct JobOwners {
     /// Jobs that ended with the workflow each ran, oldest first: what is remembered of them goes after the last
     /// [`KEEP_ENDED`].
     ended: VecDeque<(JobId, Option<u64>)>,
+    /// The workflow of every job of this session that ended, for runs that are made again.
+    was: HashMap<JobId, Option<u64>>,
 }
 
 /// Ended jobs whose node titles are still looked up (the Queue lists fewer).
@@ -42,6 +44,7 @@ impl JobOwners {
         let uid = self.owner.remove(job);
         self.started.remove(job);
         self.targets.remove(job);
+        self.was.insert(job.clone(), uid);
         self.ended.push_back((job.clone(), uid));
         if self.ended.len() > KEEP_ENDED
             && let Some((old, _)) = self.ended.pop_front()
@@ -203,11 +206,35 @@ impl CanvasView {
     pub fn run_accepted(&mut self, jobs: &[JobId]) {
         let uid = self.owners.claims.front().map_or_else(|| self.editor.uid(), |c| c.uid);
         for job in jobs {
+            // A quick job has ended before this answer: it needs no owner any more.
+            if self.owners.was.contains_key(job) {
+                continue;
+            }
             // A job whose first event came before this answer is owned already (and its claim spent).
             if self.owners.owner.insert(job.clone(), uid).is_none() {
                 self.spend_claim(uid, job);
             }
         }
+    }
+
+    /// The workflow tab a job runs in, or ran in at any time of this session.
+    pub fn tab_of_job(&self, job: &JobId) -> Option<u64> {
+        self.owners.owner(job).or_else(|| *self.owners.was.get(job)?)
+    }
+
+    /// Cancelled jobs were queued again as these: they show on the workflow they are of.
+    pub fn own_jobs(&mut self, jobs: Vec<(JobId, u64)>) {
+        let live = jobs.into_iter().filter(|(j, _)| !self.owners.was.contains_key(j));
+        self.owners.owner.extend(live);
+    }
+
+    /// `count` runs like `job` are about to be queued: they show on its workflow, when that is known.
+    pub fn claim_again(&mut self, job: &JobId, count: u32) -> bool {
+        let Some(uid) = self.tab_of_job(job) else { return false };
+        for _ in 0..count {
+            self.owners.claims.push_back(Claim { uid, targets: None });
+        }
+        true
     }
 
     /// The engine refused the Run of `count` jobs.
