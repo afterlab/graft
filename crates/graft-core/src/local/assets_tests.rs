@@ -146,3 +146,29 @@ fn open_and_saved_workflows_that_use_an_asset_are_named() {
     assert_eq!(shown, [("snow", 1, true), ("rain", 2, false)]);
     drop(h);
 }
+
+#[test]
+fn an_asset_points_to_an_installed_lora_by_what_it_is() {
+    let (h, engine) = home("lora");
+    let header = serde_json::json!({
+        "lora_unet_input_blocks_4_1_transformer_blocks_0_attn2_to_k.lora_down.weight":
+            {"dtype": "F32", "shape": [1, 2048], "data_offsets": [0, 8192]},
+        "lora_te2_text_model_encoder_layers_0_self_attn_k_proj.lora_down.weight":
+            {"dtype": "F32", "shape": [1, 1280], "data_offsets": [8192, 13312]},
+    })
+    .to_string();
+    let mut bytes = (header.len() as u64).to_le_bytes().to_vec();
+    bytes.extend(header.as_bytes());
+    bytes.extend([0; 13312]);
+    let dir = h.0.join("data").join("models").join("loras").join("mine");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("Mira.safetensors"), &bytes).unwrap();
+    engine.handle().block_on(engine.scan_models()).unwrap();
+    // A Character card has the file name only.
+    let lora = engine.asset_lora("mira.safetensors").unwrap();
+    assert_eq!((lora.family.as_str(), lora.strength), ("sdxl", 1.0));
+    let sha = graft_types::fs_util::sha256_file(&dir.join("Mira.safetensors"), None).unwrap();
+    assert_eq!(lora.sha256.as_str(), sha);
+    assert_eq!(engine.asset_lora(&lora.name), Some(lora));
+    assert_eq!(engine.asset_lora("nobody.safetensors"), None);
+}
