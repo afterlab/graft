@@ -12,7 +12,7 @@ use graft_types::{
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use super::card::plate;
+use super::card::play_plate;
 use super::shelf::Place;
 use super::tab::AssetsView;
 use super::thumbs::{self, Small};
@@ -612,7 +612,7 @@ impl AssetsView {
             let face = thumbs::face(small.as_ref(), f.kind, inner, corners, true, window, cx);
             face.relative()
                 .child(self.places.mark(key.clone(), corners))
-                .children(film.map(|film| self.page_play(&key, &f.label, film, cx)))
+                .children(film.map(|film| self.page_play(&key, &f.label, film)))
         };
         let bad = matches!(
             d.files.get(f.sha256.as_str()),
@@ -664,45 +664,23 @@ impl AssetsView {
             .child(quiet(facts.join(" · ")))
     }
 
-    fn page_play(
-        &self,
-        key: &SharedString,
-        label: &str,
-        path: PathBuf,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let side = theme::scaled(tk::assets::PLAY);
+    /// The sign on a film: a press plays it in its place, the next one ends it.
+    fn page_play(&self, key: &SharedString, label: &str, path: PathBuf) -> Stateful<Div> {
         let (stage, of) = (self.stage.clone(), key.clone());
-        let _ = cx;
-        div()
+        play_plate(Icon::PlayFilled)
             .id(SharedString::from(format!("asset-play-{label}")))
             .role(Role::Button)
             .aria_label(format!("Play {label}"))
             .tab_index(0)
-            .absolute()
-            .left(relative(0.5))
-            .top(relative(0.5))
-            .ml(-side / 2.0)
-            .mt(-side / 2.0)
-            .size(side)
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(theme::px_radius(tk::Radius::Full))
-            .border_1()
-            .border_color(transparent_black())
-            .bg(plate())
             .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Foreground)))
             .cursor_pointer()
-            .child(icon(
-                Icon::PlayFilled,
-                tk::Size::IconLarge,
-                tk::ColorRole::CanvasWhite,
-            ))
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
                 let scale = window.scale_factor();
-                stage.update(cx, |s, cx| s.play(of.clone(), &path, scale, cx));
+                stage.update(cx, |s, cx| match s.film_on() == Some(&of) {
+                    true => s.leave(&of, cx),
+                    false => s.play(of.clone(), &path, scale, cx),
+                });
             })
     }
 
@@ -1095,13 +1073,13 @@ impl AssetsView {
                 let to = (n != a.current).then_some(n);
                 table_row()
                     .child(named(format!("Version {n}"), quiet(line.join(" · "))))
-                    .child(
+                    .children(Some(words::added_bytes(a, n)).filter(|b| *b > 0).map(|b| {
                         div()
                             .flex_none()
                             .type_role(tk::TypeRole::Value)
                             .text_color(theme::color(tk::ColorRole::Muted))
-                            .child(size_label(words::added_bytes(a, n))),
-                    )
+                            .child(size_label(b))
+                    }))
                     .when(n != shown.n, |r| {
                         r.child(
                             button(

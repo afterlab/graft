@@ -298,7 +298,8 @@ impl Render for Picker {
         let me = cx.entity_id();
         let (seen, gap) = (self.width.clone(), theme::px_space(tk::Space::M));
         let ring = theme::scaled(tk::assets::RING);
-        let width = (self.width.get() - ring * 2.0).max(theme::scaled(tk::assets::CHOOSE_MIN));
+        let width = (self.width.get() - ring * 2.0 - theme::px_size(tk::Size::ScrollBarTrack))
+            .max(theme::scaled(tk::assets::CHOOSE_MIN));
         let (count, card) = columns(width, theme::scaled(tk::assets::CHOOSE_MIN), gap);
         if self.fresh || self.laid != count {
             let high = picture_high(card) + theme::scaled(tk::assets::CARD_WORDS);

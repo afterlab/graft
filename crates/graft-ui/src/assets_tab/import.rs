@@ -227,25 +227,17 @@ impl ImportDialog {
             state(&line.item),
         ];
         let name = match renames(&line.item) {
-            true => {
-                let at = div()
-                    .text_color(theme::color(tk::ColorRole::Foreground))
-                    .mr(-theme::px_space(tk::Space::Xs))
-                    .child("@");
-                Input::new(&line.name)
-                    .prefix(at)
-                    .aria_label(match &wrong {
-                        Some(e) => format!("Name of @{} here. {e}", a.name),
-                        None => format!("Name of @{} here", a.name),
-                    })
-                    .h(theme::scaled(tk::assets::FIELD))
-                    .rounded(theme::px_radius(tk::Radius::Medium))
-                    .disabled(self.busy || !on)
-                    .when(wrong.is_some(), |i| {
-                        i.border_color(theme::color(tk::ColorRole::Error))
-                    })
-                    .into_any_element()
-            }
+            true => super::dialog::tall(Input::new(&line.name))
+                .prefix(super::dialog::at_sign())
+                .aria_label(match &wrong {
+                    Some(e) => format!("Name of @{} here. {e}", a.name),
+                    None => format!("Name of @{} here", a.name),
+                })
+                .disabled(self.busy || !on)
+                .when(wrong.is_some(), |i| {
+                    i.border_color(theme::color(tk::ColorRole::Error))
+                })
+                .into_any_element(),
             false => div()
                 .truncate()
                 .type_role(tk::TypeRole::RowTitle)

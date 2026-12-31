@@ -24,6 +24,7 @@ struct Key {
     path: Arc<Path>,
     width: u32,
     height: u32,
+    part: Part,
 }
 
 struct Kept {
@@ -47,9 +48,29 @@ struct Pictures {
 
 impl Global for Pictures {}
 
-/// The picture of `path`, cut to fill `place`; none while it is read, and for a file that is none. Called while drawing.
+/// Which part of a tall picture a wide place shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Part {
+    #[default]
+    Middle,
+    /// Nearer to its top: people's own pictures of people, whose heads would be cut off.
+    Upper,
+}
+
+/// The middle of the picture of `path`, see [`part_of`].
 pub fn picture(
     path: &Path,
+    place: Size<Pixels>,
+    window: &Window,
+    cx: &mut App,
+) -> Option<Arc<RenderImage>> {
+    part_of(path, Part::Middle, place, window, cx)
+}
+
+/// The picture of `path`, cut to fill `place`; none while it is read, and for a file that is none. Called while drawing.
+pub fn part_of(
+    path: &Path,
+    part: Part,
     place: Size<Pixels>,
     window: &Window,
     cx: &mut App,
@@ -59,6 +80,7 @@ pub fn picture(
         path: path.into(),
         width: device(place.width),
         height: device(place.height),
+        part,
     };
     let view = window.current_view();
     let all = cx.default_global::<Pictures>();
@@ -91,10 +113,10 @@ fn read_on(cx: &mut App) {
         }
         let Some(key) = all.waiting.pop() else { return };
         all.reading.insert(key.clone());
-        let (path, size) = (key.path.clone(), (key.width, key.height));
+        let (path, size, part) = (key.path.clone(), (key.width, key.height), key.part);
         let read = cx
             .background_executor()
-            .spawn(async move { load(&path, size) });
+            .spawn(async move { load(&path, part, size) });
         cx.spawn(async move |cx| {
             let read = read.await;
             cx.update(|cx| {
@@ -158,10 +180,10 @@ pub fn held(cx: &mut App) -> (usize, usize) {
     (all.kept.len(), all.bytes)
 }
 
-fn load(path: &Path, (width, height): (u32, u32)) -> Option<(Arc<RenderImage>, usize)> {
+fn load(path: &Path, part: Part, (width, height): (u32, u32)) -> Option<(Arc<RenderImage>, usize)> {
     let reader = image::ImageReader::open(PathBuf::from(path)).ok()?;
     let whole = reader.with_guessed_format().ok()?.decode().ok()?;
-    let (x, y, w, h) = cut((whole.width(), whole.height()), (width, height));
+    let (x, y, w, h) = cut(part, (whole.width(), whole.height()), (width, height));
     let part = imageops::crop_imm(&whole, x, y, w, h).to_image();
     // Never larger than the file: the window draws it larger itself.
     let (width, height) = match w < width {
@@ -179,38 +201,56 @@ fn load(path: &Path, (width, height): (u32, u32)) -> Option<(Arc<RenderImage>, u
     Some((Arc::new(RenderImage::new(vec![Frame::new(small)])), bytes))
 }
 
-/// The middle of a picture that has the shape of its place: x, y, width and height.
-fn cut((w, h): (u32, u32), (pw, ph): (u32, u32)) -> (u32, u32, u32, u32) {
+/// The part of a picture that has the shape of its place: x, y, width and height.
+fn cut(part: Part, (w, h): (u32, u32), (pw, ph): (u32, u32)) -> (u32, u32, u32, u32) {
     let shape = f64::from(pw) / f64::from(ph.max(1));
     let (cw, ch) = match f64::from(w) / f64::from(h.max(1)) > shape {
         true => ((f64::from(h) * shape).round() as u32, h),
         false => (w, (f64::from(w) / shape).round() as u32),
     };
     let (cw, ch) = (cw.clamp(1, w), ch.clamp(1, h));
-    ((w - cw) / 2, (h - ch) / 2, cw, ch)
+    let top = match part {
+        Part::Middle => 2,
+        Part::Upper => 6,
+    };
+    ((w - cw) / 2, (h - ch) / top, cw, ch)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BUDGET, Kept, Key, Pictures, cut, load};
+    use super::{BUDGET, Kept, Key, Part, Pictures, cut, load};
     use std::path::Path;
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     #[test]
     fn a_picture_is_cut_to_its_place_and_never_made_larger() {
-        assert_eq!(cut((1280, 528), (640, 264)), (0, 0, 1280, 528));
-        assert_eq!(cut((1280, 528), (100, 100)), (376, 0, 528, 528));
-        assert_eq!(cut((100, 400), (100, 100)), (0, 150, 100, 100));
+        assert_eq!(
+            cut(Part::Middle, (1280, 528), (640, 264)),
+            (0, 0, 1280, 528)
+        );
+        assert_eq!(
+            cut(Part::Middle, (1280, 528), (100, 100)),
+            (376, 0, 528, 528)
+        );
+        assert_eq!(
+            cut(Part::Middle, (100, 400), (100, 100)),
+            (0, 150, 100, 100)
+        );
+        assert_eq!(cut(Part::Upper, (100, 400), (100, 100)), (0, 50, 100, 100));
+        assert_eq!(
+            cut(Part::Upper, (1280, 528), (100, 100)),
+            (376, 0, 528, 528)
+        );
         let cover = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples/library/covers/z-image-turbo.webp");
-        let (image, bytes) = load(&cover, (320, 132)).expect("a WebP");
+        let (image, bytes) = load(&cover, Part::Middle, (320, 132)).expect("a WebP");
         let size = image.size(0);
         assert_eq!((size.width.0, size.height.0), (320, 132));
         assert_eq!(bytes, 320 * 132 * 4);
-        let (image, _) = load(&cover, (5120, 2112)).expect("a WebP");
+        let (image, _) = load(&cover, Part::Middle, (5120, 2112)).expect("a WebP");
         assert_eq!(image.size(0).width.0, 1280);
-        assert!(load(Path::new("/nowhere/a.webp"), (1, 1)).is_none());
+        assert!(load(Path::new("/nowhere/a.webp"), Part::Middle, (1, 1)).is_none());
     }
 
     #[test]
@@ -223,6 +263,7 @@ mod tests {
                 path: Path::new("a").into(),
                 width: i,
                 height: 1,
+                part: Part::Middle,
             };
             let image = Arc::new(gpui_kit::RenderImage::new(Vec::new()));
             let used = now - Duration::from_secs(u64::from(10 - i));

@@ -7,6 +7,7 @@
 //!
 //! What was saved is said in the window with its way back ([`super::after`]); `then` gets it too.
 
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Enter, Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -192,6 +193,8 @@ pub struct AssetDialog {
     tried: bool,
     error: Option<Refusal>,
     busy: bool,
+    /// The type whose word stands in the empty field "Call it".
+    hinted: Option<AssetKind>,
     suggest: Suggest,
     choose_lora: Option<Entity<pick_list::PickList>>,
     /// Pasted pictures were written there; they go with the dialog.
@@ -308,6 +311,7 @@ impl AssetDialog {
             tried: false,
             error: None,
             busy: false,
+            hinted: None,
             suggest: Suggest::Off,
             choose_lora: None,
             pasted: Vec::new(),
@@ -583,6 +587,12 @@ impl AssetDialog {
         };
         set(&self.name, &self.draft.name, window, cx);
         set(&self.called, &self.draft.called, window, cx);
+        if self.hinted != self.draft.kind {
+            self.hinted = self.draft.kind;
+            let hint = called_by_default(self.hinted);
+            self.called
+                .update(cx, |c, cx| c.set_placeholder(hint, window, cx));
+        }
         for row in &self.draft.rows {
             let Some(fields) = self.fields.get(&row.key) else {
                 continue;
@@ -1043,6 +1053,21 @@ fn caption(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
+/// A field as high as the lists beside it.
+pub(super) fn tall(input: Input) -> Input {
+    let input = input.large().rounded(theme::px_radius(tk::Radius::Medium));
+    Styled::h(input, theme::scaled(tk::assets::FIELD))
+}
+
+/// The @ before a name in its field.
+pub(super) fn at_sign() -> Div {
+    div()
+        .text_color(theme::color(tk::ColorRole::Foreground))
+        // The room after what stands before a field does not grow with the scale.
+        .mr(-theme::px_space(tk::Space::S) / theme::ui_scale())
+        .child("@")
+}
+
 fn hint(text: impl Into<SharedString>) -> Div {
     small(text, tk::ColorRole::Muted)
 }
@@ -1086,17 +1111,13 @@ impl AssetDialog {
             Some(text) => format!("Name. {text}"),
             None => "Name".into(),
         };
-        let at = div()
-            .text_color(theme::color(tk::ColorRole::Foreground))
-            .mr(-theme::px_space(tk::Space::Xs))
-            .child("@");
         div()
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::Xs))
             .child(caption("Name"))
             .child(self.field(
-                Input::new(&self.name).prefix(at).aria_label(said),
+                Input::new(&self.name).prefix(at_sign()).aria_label(said),
                 wrong.is_some(),
                 cx,
             ))
@@ -1106,9 +1127,7 @@ impl AssetDialog {
     /// A field as this dialog has them, which takes files from the clipboard too.
     fn field(&self, input: Input, wrong: bool, cx: &mut Context<Self>) -> Input {
         let me = cx.entity().downgrade();
-        input
-            .h(theme::scaled(tk::assets::FIELD))
-            .rounded(theme::px_radius(tk::Radius::Medium))
+        tall(input)
             .disabled(self.busy)
             .when(wrong, |i| {
                 i.border_color(theme::color(tk::ColorRole::Error))
@@ -1126,13 +1145,10 @@ impl AssetDialog {
             .map(|k| pick_list::Item::new(words::kind(k)).on(k == now))
             .collect();
         let me = cx.entity().downgrade();
-        let pick = move |ix: usize, window: &mut Window, cx: &mut App| {
+        let pick = move |ix: usize, _: &mut Window, cx: &mut App| {
             me.update(cx, |this, cx| {
                 this.draft.kind = AssetKind::ALL.get(ix).copied();
                 this.draft.typed = true;
-                let hint = called_by_default(this.draft.kind);
-                this.called
-                    .update(cx, |c, cx| c.set_placeholder(hint, window, cx));
                 this.changed(cx);
             })
             .ok();
@@ -1336,7 +1352,7 @@ impl AssetDialog {
         };
         let mut label = Input::new(&label_field).aria_label(spoken);
         if parts {
-            label = label.prefix(div().mr(-theme::px_space(tk::Space::Xs)).child("@"));
+            label = label.prefix(at_sign());
         }
         let label = self.field(label, wrong.is_some(), cx);
         let looking = matches!(self.suggest, Suggest::Looking(About::Picture(k), _) if k == key);
@@ -1524,7 +1540,10 @@ impl AssetDialog {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(caption("Files, the most important first")),
+                    .child(caption(match self.draft.parts() {
+                        true => "Files",
+                        false => "Files, the most important first",
+                    })),
             )
             .child(add);
         let count = self.draft.rows.len();

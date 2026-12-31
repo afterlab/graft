@@ -31,6 +31,7 @@ use crate::{pick_list, popup};
 
 /// Letters typed one after the other within this time are one word.
 const TYPED: Duration = Duration::from_millis(1000);
+const SEARCH: &str = "Search names, tags, descriptions";
 
 /// What stands between the cards.
 #[derive(Clone, Debug, PartialEq)]
@@ -100,6 +101,8 @@ pub struct AssetsView {
     pub(super) grid: Grid<Line>,
     search: Entity<InputState>,
     query: String,
+    /// The hint in the search field is the short one.
+    short: bool,
     sort: AssetSort,
     pub(super) ticks: Ticks,
     typed: (String, Option<Instant>),
@@ -116,8 +119,7 @@ pub struct AssetsView {
 
 impl AssetsView {
     pub fn new(bridge: Entity<EngineBridge>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx
-            .new(|cx| InputState::new(window, cx).placeholder("Search names, tags, descriptions"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(SEARCH));
         let stage = cx.new(Stage::new);
         let me = cx.entity();
         let still = cx.new(|cx| Still {
@@ -159,6 +161,7 @@ impl AssetsView {
             grid: Grid::default(),
             search,
             query: String::new(),
+            short: false,
             sort: AssetSort::default(),
             ticks: Ticks::default(),
             typed: (String::new(), None),
@@ -391,10 +394,8 @@ impl AssetsView {
             return;
         }
         match key {
-            "space" => {
-                self.tick(id, m.shift, cx);
-                window.prevent_default();
-            }
+            // The card's press takes it when the key is let go.
+            "space" | "enter" => return,
             "delete" => {
                 if self.place == Place::Deleted {
                     return;
@@ -985,6 +986,20 @@ impl AssetsView {
         all
     }
 
+    /// What stands in the empty search field, as long as there is room for it.
+    fn hint(&mut self, alone: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.short == alone {
+            return;
+        }
+        self.short = alone;
+        let hint = if alone { "Search" } else { SEARCH };
+        let search = self.search.clone();
+        // Not while the page is drawn.
+        window.defer(cx, move |window, cx| {
+            search.update(cx, |s, cx| s.set_placeholder(hint, window, cx))
+        });
+    }
+
     /// The page: the list of places, and the place.
     fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.places.clear();
@@ -993,6 +1008,7 @@ impl AssetsView {
             width => width,
         };
         let alone = whole < theme::scaled(tk::assets::ONE_COLUMN);
+        self.hint(alone, window, cx);
         let margin = theme::scaled(match whole < theme::scaled(tk::library::ASIDE_FROM) {
             true => tk::library::MARGIN_NARROW,
             false => tk::library::MARGIN,
@@ -1405,10 +1421,13 @@ impl AssetsView {
 
     /// The library with nothing in it: what it is for, how a name is used, and the way to the first one.
     fn nothing_yet(&self, width: Pixels, alone: bool, cx: &mut Context<Self>) -> Div {
+        // Where there is little room the buttons come into view before the pictures are large.
+        let part = if alone { tk::assets::SAMPLE_ALONE } else { 1.0 };
         let sample = size(
-            theme::scaled(tk::assets::SAMPLE),
-            theme::scaled(tk::assets::SAMPLE_HIGH),
+            theme::scaled(tk::assets::SAMPLE * part),
+            theme::scaled(tk::assets::SAMPLE_HIGH * part),
         );
+        let above = if alone { tk::Space::M } else { tk::Space::Xxl };
         let radius = theme::px_radius(tk::Radius::Large);
         let samples = samples::pictures().iter().map(|picture| {
             img(picture.clone())
@@ -1439,7 +1458,7 @@ impl AssetsView {
             .flex_col()
             .items_center()
             .gap(theme::px_space(tk::Space::S))
-            .py(theme::px_space(tk::Space::Xxl))
+            .py(theme::px_space(above))
             .px(theme::px_space(tk::Space::L))
             .rounded(theme::px_radius(tk::Radius::XLarge))
             .border_1()
@@ -1520,9 +1539,13 @@ impl AssetsView {
         let named = |name: &str| Some(library.as_ref()?.asset_library().find(name)?.id);
         let rest = rest.to_owned();
         match verb {
-            "find" => self
-                .search
-                .update(cx, |s, cx| s.set_value(rest, window, cx)),
+            "find" => {
+                self.query.clone_from(&rest);
+                self.entered = true;
+                self.search
+                    .update(cx, |s, cx| s.set_value(rest, window, cx));
+                self.read_list(cx);
+            }
             "asset" => {
                 let (name, version) = rest.split_once(':').unwrap_or((&rest, ""));
                 if let Some(id) = named(name) {

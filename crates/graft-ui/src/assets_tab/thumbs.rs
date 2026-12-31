@@ -232,7 +232,7 @@ pub fn face(
         // On its way: an empty field, no icon that jumps away.
         None => field.bg(theme::color(tk::ColorRole::Field)),
         Some(Small::Picture(path)) => {
-            let shown = pictures::picture(path, place, window, cx);
+            let shown = pictures::part_of(path, pictures::Part::Upper, place, window, cx);
             field
                 .bg(theme::color(tk::ColorRole::Field))
                 .children(shown.map(|p| {

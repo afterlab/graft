@@ -768,6 +768,8 @@ pub mod assets {
     pub const EMPTY_TEXT: f32 = 560.0;
     pub const SAMPLE: f32 = 112.0;
     pub const SAMPLE_HIGH: f32 = 84.0;
+    /// The sample pictures by their usual size where the page is one column.
+    pub const SAMPLE_ALONE: f32 = 0.5;
     /// The small cards of the dialog that chooses an asset, and how high its list is.
     pub const CHOOSE_MIN: f32 = 150.0;
     /// How much of the window's height the grid of the picker takes at most.

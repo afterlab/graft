@@ -59,6 +59,10 @@ pub(super) fn picture(
     let face = thumbs::face(small, kind, place, corners, true, window, cx);
     let id: SharedString = a.id.as_str().to_owned().into();
     face.relative()
+        // In the tab the sign is a button.
+        .children(
+            (places.is_none() && kind == FileKind::Video).then(|| play_plate(Icon::PlayFilled)),
+        )
         .children(places.map(|places| places.mark(id.clone(), corners)))
         .children(match (places, small) {
             (Some(places), Some(Small::Wave(peaks))) => Some(
@@ -76,6 +80,26 @@ pub(super) fn picture(
             ),
             _ => None,
         })
+}
+
+/// The round play sign in the middle of a film or a sound.
+pub(super) fn play_plate(glyph: Icon) -> Div {
+    let side = theme::scaled(tk::assets::PLAY);
+    div()
+        .absolute()
+        .left(relative(0.5))
+        .top(relative(0.5))
+        .ml(-side / 2.0)
+        .mt(-side / 2.0)
+        .size(side)
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(theme::px_radius(tk::Radius::Full))
+        .border_1()
+        .border_color(transparent_black())
+        .bg(theme::color(tk::ColorRole::CanvasBlack).opacity(tk::library::SHADE))
+        .child(icon(glyph, tk::Size::IconLarge, tk::ColorRole::CanvasWhite))
 }
 
 /// The words under it.
@@ -324,12 +348,11 @@ impl AssetsView {
         let plays = self.stage.read(cx).plays(&id, cx);
         // A film says that it is one; a sound shows its button when one comes to it, or while it plays.
         let play = match (kind, path.clone()) {
-            (Some(FileKind::Video), path) => Some(
-                self.play_sign(a, &id, true, false, path, cx)
-                    .into_any_element(),
-            ),
+            (Some(FileKind::Video), path) => {
+                Some(self.play_sign(a, &id, true, false, path).into_any_element())
+            }
             (Some(FileKind::Sound), Some(path)) => {
-                let sign = self.play_sign(a, &id, lit || plays, plays, Some(path), cx);
+                let sign = self.play_sign(a, &id, lit || plays, plays, Some(path));
                 let sign = sign.when(!lit && !plays, |d| {
                     d.invisible().group_hover(group.clone(), |s| s.visible())
                 });
@@ -361,6 +384,12 @@ impl AssetsView {
             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                 let keys = e.modifiers();
                 this.grid.touch(&open.id.as_str().to_owned().into());
+                // Space on a card selects it; Enter and the mouse open it.
+                if let ClickEvent::Keyboard(k) = e
+                    && k.button == KeyboardButton::Space
+                {
+                    return this.tick(&open.id, window.modifiers().shift, cx);
+                }
                 if keys.shift || keys.secondary(cx) {
                     return this.tick(&open.id, keys.shift, cx);
                 }
@@ -420,9 +449,7 @@ impl AssetsView {
         tab: bool,
         plays: bool,
         path: Option<std::path::PathBuf>,
-        cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let side = theme::scaled(tk::assets::PLAY);
         let video = shown(a).is_some_and(|f| f.kind == FileKind::Video);
         let (stage, of) = (self.stage.clone(), id.clone());
         let glyph = if plays {
@@ -432,8 +459,7 @@ impl AssetsView {
         };
         let verb = if plays { "Pause" } else { "Play" };
         let cursor = self.grid.is_cursor(id);
-        let _ = cx;
-        div()
+        play_plate(glyph)
             .id(SharedString::from(format!("play-{id}")))
             .debug_selector({
                 let id = id.clone();
@@ -441,23 +467,9 @@ impl AssetsView {
             })
             .role(Role::Button)
             .aria_label(format!("{verb} @{}", a.name))
-            .absolute()
-            .left(relative(0.5))
-            .top(relative(0.5))
-            .ml(-side / 2.0)
-            .mt(-side / 2.0)
-            .size(side)
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(theme::px_radius(tk::Radius::Full))
-            .border_1()
-            .border_color(transparent_black())
-            .bg(theme::color(tk::ColorRole::CanvasBlack).opacity(tk::library::SHADE))
             .when(tab && cursor, |d| d.tab_index(0))
             .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Foreground)))
             .cursor_pointer()
-            .child(icon(glyph, tk::Size::IconLarge, tk::ColorRole::CanvasWhite))
             .when_some(path, |d, path| {
                 d.on_click(move |_, window, cx| {
                     cx.stop_propagation();
