@@ -1077,7 +1077,8 @@ fn files_in(plan: &Plan, v: &PlanInput) -> Vec<String> {
     };
     let n = &plan.nodes[*node];
     if let Some(PlanInput::Const(c)) = n.inputs.get(&PortName::new("file")) {
-        let path = format!("{c:?}");
+        // Printed, a path of Windows has two backslashes for each.
+        let path = format!("{c:?}").replace('\\', "/").replace("//", "/");
         let end = path.split(".png").next().filter(|_| path.contains(".png"));
         let end = end.map(|p| (p, ".png")).or_else(|| {
             let p = path.split(".wav").next().filter(|_| path.contains(".wav"));
@@ -1086,7 +1087,7 @@ fn files_in(plan: &Plan, v: &PlanInput) -> Vec<String> {
         let Some((head, ext)) = end else {
             return vec!["another".into()];
         };
-        let mut parts = head.rsplit(['/', '\\']);
+        let mut parts = head.rsplit('/');
         let (file, asset) = (parts.next().unwrap(), parts.next().unwrap());
         return vec![format!("{asset}/{file}{ext}")];
     }
