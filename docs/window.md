@@ -7,7 +7,7 @@ window, and a double click there maximizes it. The Preferences window has the sa
 The canvas is in the middle. Around it are three areas that stay closed until you need them.
 
 <p align="center">
-  <img src="images/canvas.jpg" alt="The whole window: Workflows on the left, the canvas with a finished workflow and the Run widget, Outputs on the right, the Queue below">
+  <img src="images/canvas.jpg" alt="The window: Workflows on the left, the canvas with a finished workflow, the Run widget and the minimap, Outputs on the right">
 </p>
 
 | Where | Tabs at first | Open or close |
@@ -40,8 +40,18 @@ each of those widths); Window > Reset Layout brings the first layout back.
   eighth a notch, as Ctrl+= and Ctrl+- do; Shift and the wheel move sideways, Ctrl+Shift and the wheel up and down, and the arrow keys move
   the view while nothing is selected. A node, a wire or a selection box held near an edge scrolls the canvas until you let go or press Esc.
 - F fits the whole graph, clear of the Run widget and the minimap. With nodes selected it zooms to them (the menus say Zoom to Selection),
-  and F again fits everything. A workflow too large to read in the window opens at its left end, where it starts. The minimap and the zoom
-  controls can sit in any corner (View menu).
+  and F again fits everything. A workflow too large to read in the window opens at its left end, where it starts. However far you drag, a
+  strip of the workflow stays in view.
+- **The minimap** is one card with the zoom controls. It shows the whole workflow: wires, frames, a stripe in the colour of what a node makes,
+  and what a run does: green is done, teal came from the cache, an outline waits, blue fills up while it runs, red with a cross failed. The
+  white frame is what you see; there is none when that is everything.
+  - Drag the frame, or press elsewhere to go there. Click a failed or running node to go to it, double-click any node to select it, double-click an empty
+    spot to see everything. The wheel zooms where the pointer is.
+  - The bar has the switches for the map (Ctrl+Alt+M) and Snap to Grid, Fit, and the zoom: minus, plus, and a menu on the percentage. Drag the bar
+    to put the card into another corner, and the card's inner corner to resize it (a double click there resets the size).
+  - By keyboard: Tab reaches the map and the buttons. On the map the arrows move the view, + and - zoom, Enter shows everything, Shift and the
+    arrows resize it, and Esc goes back to the canvas.
+  - In a canvas with little room only the bar stays; its first button opens the map over the canvas until you click elsewhere.
 - Zoomed far out, where a node has no room for its content, its block still carries its name.
 - While a workflow runs, the running node glows and dashes run along the wires that feed it, from the outputs its data comes from. When a
   node finishes, a pulse travels along its wires to the nodes that read the result; a node served from the cache sends none. Preferences >

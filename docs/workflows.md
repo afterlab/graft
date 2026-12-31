@@ -21,7 +21,7 @@ Other parts of a graph:
   detector finds exactly one face" (`examples/retry-single-face.graft`).
 - **Frames** group nodes visually; **reroutes** shape long wires. Frames are structure: a new, resized, fitted
   or grown frame lands on the canvas's dot grid, rounding outward, so frames around similar nodes line up. With
-  Snap to Grid on (the default; View menu, or the dots button beside the zoom percentage) nodes, frames and
+  Snap to Grid on (the default; View menu, or the magnet under the minimap) nodes, frames and
   reroutes also move by whole grid cells while you drag them (Alt held bypasses it). Graph > Align to Grid puts the
   selection, or everything when nothing is selected, back on the grid in one undoable step; opening a file never
   moves anything.

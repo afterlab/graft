@@ -52,7 +52,7 @@ impl PrefsWindow {
                         s.set_run_place(default.run_widget);
                     })
                 }),
-            self.canvas_switch("minimap", "Minimap", "A small picture of the whole workflow. It hides in an empty workflow.", |s| s.minimap, CanvasSettings::set_minimap_shown, cx).words("show hide overview map"),
+            self.canvas_switch("minimap", "Minimap", "The whole workflow in small, with what runs and what failed. In a canvas with little room it folds into its button.", |s| s.minimap, CanvasSettings::set_minimap_shown, cx).words("show hide overview map"),
             self.row("minimap-place", "Minimap position", "The corner for the minimap and the zoom controls. The corner the Run widget is in cannot be chosen.", cx)
                 .words("place corner move controls zoom")
                 .dropdown(RunDock::CORNERS.into_iter().map(|p| place(p, s.minimap_place, s.group_place_offered(p))).collect(), |this, i, cx| {
@@ -65,7 +65,7 @@ impl PrefsWindow {
                         s.set_group_place(default.minimap_place);
                     })
                 }),
-            self.canvas_switch("canvas-controls", "Zoom controls", "Snap to grid, fit to screen and the zoom level, beside the minimap.", |s| s.controls_shown, CanvasSettings::set_controls_shown, cx).words("show hide zoom fit bar"),
+            self.canvas_switch("canvas-controls", "Zoom controls", "Snap to Grid, Fit and the zoom, under the minimap.", |s| s.controls_shown, CanvasSettings::set_controls_shown, cx).words("show hide zoom fit bar"),
         ];
         let editing = [
             self.canvas_switch("prompt-complete", "Suggest while typing a prompt", "Embeddings, wildcards and LoRAs by name.", |s| s.prompt_complete, |s, on| s.prompt_complete = on, cx).words("autocomplete completion suggestions"),
