@@ -28,7 +28,7 @@ const COLOUR: &str = concat!("#", "ff3b30aa");
 const WINDOW: (f32, f32) = (2600.0, 2400.0);
 
 /// A folder of its own for one test, removed at the end.
-pub(super) struct Dir(PathBuf);
+pub(super) struct Dir(pub(super) PathBuf);
 
 impl Dir {
     pub(super) fn new(name: &str) -> Self {

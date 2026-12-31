@@ -176,6 +176,11 @@ pub struct CanvasView {
     pub(super) pressed_live: Option<u32>,
     /// The node the pointer rests on and since when (the hover card appears after a delay).
     pub(super) dwell: Option<super::hovercard::Dwell>,
+    /// The inputs folder of a test.
+    #[cfg(test)]
+    pub(super) inputs_for_test: Option<std::path::PathBuf>,
+    /// Drops whose files are still read and copied.
+    pub(super) incoming: usize,
     /// The hover card that was closed while the pointer rests on what it is about.
     pub(super) card_shut: Option<u64>,
     /// The hover card on screen has buttons.
@@ -394,6 +399,9 @@ impl CanvasView {
             #[cfg(feature = "dev")]
             harness,
             dwell: None,
+            #[cfg(test)]
+            inputs_for_test: None,
+            incoming: 0,
             card_shut: None,
             card_buttons: Default::default(),
             card_hot: Default::default(),
