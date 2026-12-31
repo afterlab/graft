@@ -5,9 +5,11 @@
 //! - [`call_tool`]: one tool by name, for a [`call::Caller`]: an MCP client's request, or the assistant in the app.
 //! - [`tools`]: the static tool definitions. [`statics`], [`jobs`], [`outputs`]: their bodies.
 //! - [`wait`]: waiting for jobs with progress notifications and client cancellation.
+//! - [`assets`]: the user's library, and what of it a caller may see.
 //! - [`recipes`]: dynamic recipe tools and the `tools/list_changed` watcher.
 
 mod args;
+pub mod assets;
 pub mod call;
 mod handler;
 pub mod jobs;
@@ -47,6 +49,8 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "job_status",
     "cancel_job",
     "get_outputs",
+    "list_assets",
+    "edit_asset",
     "close_document",
     "set_active_document",
     "export_workflow",
@@ -69,6 +73,8 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
 pub(crate) struct Shared {
     /// Fingerprint of the recipe tools last sent to the client.
     pub(crate) fingerprint: Arc<Mutex<u64>>,
+    /// What this client may see of the user's assets.
+    pub(crate) assets: assets::Access,
     watcher: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
@@ -98,6 +104,26 @@ pub async fn call_tool(
     name: &str,
     args: Option<serde_json::Map<String, serde_json::Value>>,
 ) -> Option<ToolResult> {
+    let answer = route(c, name, args).await?;
+    if !c.assets.leaves() {
+        return Some(answer);
+    }
+    let clean = |mut reply: reply::Reply| {
+        for block in &mut reply.content {
+            if let rmcp::model::ContentBlock::Text(t) = block {
+                t.text = assets::without_paths(&t.text);
+            }
+        }
+        reply
+    };
+    Some(answer.map(clean).map_err(clean))
+}
+
+async fn route(
+    c: &Call<'_>,
+    name: &str,
+    args: Option<serde_json::Map<String, serde_json::Value>>,
+) -> Option<ToolResult> {
     Some(match name {
         "search_nodes" => statics::search_nodes(c, args).await,
         "describe_node" => statics::describe_node(c, args).await,
@@ -115,6 +141,8 @@ pub async fn call_tool(
         "job_status" => jobs::job_status(c, args).await,
         "cancel_job" => jobs::cancel_job(c, args).await,
         "get_outputs" => outputs::get_outputs(c, args).await,
+        "list_assets" => assets::list_assets(c, args).await,
+        "edit_asset" => assets::edit_asset(c, args).await,
         "list_models" => statics::list_models(c, args).await,
         "list_variables" => statics::list_variables(c, args).await,
         "close_document" => statics::close_document(c, args).await,

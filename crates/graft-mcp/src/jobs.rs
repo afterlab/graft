@@ -68,6 +68,7 @@ pub(crate) async fn start(c: &Call<'_>, req: RunRequest) -> Result<Vec<JobId>, R
             jobs = &mut run => {
                 let jobs = jobs?;
                 if !given_up {
+                    c.assets.began(&jobs);
                     return Ok(jobs);
                 }
                 for job in jobs {

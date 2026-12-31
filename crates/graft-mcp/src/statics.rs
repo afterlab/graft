@@ -215,6 +215,9 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
     {
         graph.remove("layout");
     }
+    if c.assets.leaves() {
+        crate::assets::hide(&mut v["graph"]);
+    }
     Ok(Reply::json(&v))
 }
 

@@ -2,7 +2,8 @@
 
 use crate::{call::Call, reply::Reply, results::ApprovalNote};
 use graft_core::{
-    ApprovalDecision, EngineEvent, EventStream, JobId, JobSnapshot, JobStatus, NodeRunState,
+    ApprovalDecision, ApprovalKindTag, EngineEvent, EventStream, JobId, JobSnapshot, JobStatus,
+    NodeRunState,
 };
 use graft_engine::RunEvent;
 use std::{collections::HashMap, time::Duration};
@@ -293,8 +294,12 @@ async fn on_event(
             false
         }
         EngineEvent::ApprovalRequested { req } => {
-            // Another agent's question is not this call's.
-            if req.origin != call.origin() {
+            // Another agent's question is not this call's, and one about an asset is no run's.
+            let asset = matches!(
+                req.kind.tag(),
+                ApprovalKindTag::AssetChange | ApprovalKindTag::AssetRead
+            );
+            if asset || req.origin != call.origin() {
                 return false;
             }
             let message = if call.attached {

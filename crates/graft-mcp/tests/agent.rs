@@ -367,6 +367,9 @@ async fn the_node_type_is_called_type_everywhere() {
         ("check_plugins", json!({})),
         ("install_plugin", json!({"source": "file:///no/such/repo"})),
         ("sync_plugins", json!({})),
+        // Nobody is there to say yes; tests/assets.rs has the answers.
+        ("list_assets", json!({"query": "nothing"})),
+        ("edit_asset", json!({"do": "make", "name": "NoSuch"})),
         ("list_models", json!({})),
         ("list_variables", json!({})),
         ("list_declared_models", json!({})),

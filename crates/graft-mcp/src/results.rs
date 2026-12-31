@@ -438,6 +438,9 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("job_status", schema::<JobAnswer>()),
         ("cancel_job", schema::<Nothing>()),
         ("get_outputs", schema::<Outputs>()),
+        // Words, a line for each asset between marks.
+        ("list_assets", schema::<String>()),
+        ("edit_asset", schema::<String>()),
         ("close_document", schema::<Closed>()),
         ("set_active_document", schema::<Activated>()),
         ("export_workflow", schema::<graft_core::BundleReport>()),

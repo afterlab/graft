@@ -165,6 +165,7 @@ async fn a_cancelled_mcp_run_ends_at_the_setup_question() {
                 attached: true,
                 doc: None,
                 turn: None,
+                assets: &graft_mcp::assets::Access::default(),
             };
             let graph = serde_json::to_value(graph()).unwrap();
             let args = json!({"graph": graph}).as_object().cloned();
