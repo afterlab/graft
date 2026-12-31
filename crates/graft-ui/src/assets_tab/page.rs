@@ -122,13 +122,17 @@ impl AssetsView {
                 );
             }
             let have = engine.models().list(&Default::default());
-            let have: std::collections::HashSet<_> =
-                have.into_iter().filter_map(|e| e.sha256).collect();
             let missing: Vec<String> = asset
                 .versions
                 .iter()
                 .flat_map(|v| &v.loras)
-                .filter(|l| !have.contains(&l.sha256))
+                .filter(|l| {
+                    // A file whose content was not read yet counts by its name.
+                    !have.iter().any(|e| match &e.sha256 {
+                        Some(sha) => *sha == l.sha256,
+                        None => words::file_name(&e.name) == words::file_name(&l.name),
+                    })
+                })
                 .map(|l| l.sha256.to_string())
                 .collect();
             Ok::<_, graft_core::CoreError>(Some(PageData {
@@ -833,7 +837,7 @@ impl AssetsView {
 
     fn loras(&self, d: &PageData, v: &AssetVersion) -> Div {
         let rows = v.loras.iter().map(|l| {
-            let name = l.name.rsplit('/').next().unwrap_or(&l.name).to_owned();
+            let name = words::file_name(&l.name).to_owned();
             let mut line = format!(
                 "For {}, strength {}",
                 crate::models::arch_label(&l.family),
@@ -864,9 +868,10 @@ impl AssetsView {
                     )
                 })
                 .children(page.map(|page| {
+                    let host = page.split('/').nth(2).unwrap_or_default().to_owned();
                     link(
                         SharedString::from(format!("asset-lora-{name}")),
-                        "Its page",
+                        format!("Its page on {host}"),
                         move |_, cx| cx.open_url(&page),
                     )
                 }))

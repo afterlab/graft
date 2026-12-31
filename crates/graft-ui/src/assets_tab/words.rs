@@ -10,6 +10,11 @@ use std::collections::{BTreeMap, HashSet};
 
 use crate::icons::Icon;
 
+/// The last part of a name with folders.
+pub(super) fn file_name(name: &str) -> &str {
+    name.rsplit('/').next().unwrap_or(name)
+}
+
 /// "Character", on a card.
 pub fn kind(k: AssetKind) -> &'static str {
     match k {
