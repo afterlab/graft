@@ -350,6 +350,40 @@ fn fit_says_what_it_does(cx: &mut TestAppContext) {
     assert_eq!(fit(&mut stage), "Everything is in view");
 }
 
+/// What the map adds to a frame of a pan, and to one step of a run, in a workflow of 1,500 nodes.
+#[gpui_kit::test]
+#[ignore = "a measurement"]
+fn a_large_workflow_costs_little(cx: &mut TestAppContext) {
+    let nodes: serde_json::Map<_, _> = (0..1500).map(|i| (format!("n{i}"), json!({"type": "graft.std@1.0/String", "inputs": {}}))).collect();
+    let places: serde_json::Map<_, _> = (0..1500).map(|i| (format!("n{i}"), json!({"pos": [(i % 50) * 400, (i / 50) * 300]}))).collect();
+    let doc = serde_json::from_value(json!({"format": "graft.graph", "version": 1, "id": "t", "nodes": nodes, "layout": {"root": {"nodes": places}}})).unwrap();
+    let mut stage = Stage::open(doc, None, cx);
+    let mut time = |what: &str, on: bool, step: &dyn Fn(&mut Stage, usize)| {
+        stage.act(|v, _, cx| v.set_minimap_enabled(on, cx));
+        stage.look([3000.0, 3000.0], 0.7);
+        let mut took: Vec<f32> = (0..200)
+            .map(|n| {
+                let t = std::time::Instant::now();
+                step(&mut stage, n);
+                stage.cx.run_until_parked();
+                t.elapsed().as_secs_f32() * 1000.0
+            })
+            .collect();
+        took.sort_by(f32::total_cmp);
+        println!("{what}, map {on}: {:.2} ms, worst {:.2} ms", took[100], took[199]);
+    };
+    for on in [false, true, false, true] {
+        time("a pan", on, &|s, n| s.view.update(s.cx, |v, cx| {
+            v.pan(point(px(if n % 40 < 20 { 9.0 } else { -9.0 }), px(0.0)));
+            cx.notify();
+        }));
+        time("a step", on, &|s, n| {
+            let e = RunEvent::NodeState { job: JobId("j".into()), node: "n400".into(), state: NodeRunState::Running { step: n as u32, total: 100, activity: String::new() } };
+            s.view.update(s.cx, |v, cx| v.on_run_event(&e, None, cx));
+        });
+    }
+}
+
 #[gpui_kit::test]
 fn a_drag_of_the_canvas_never_loses_the_workflow(cx: &mut TestAppContext) {
     let mut stage = open(cx);

@@ -111,6 +111,9 @@ pub struct Made {
     pub looks: std::rc::Rc<Vec<Look>>,
 }
 
+/// Shapes in window pixels with their colours.
+type Shapes = Vec<(gpui_kit::Path, Rgba)>;
+
 /// The map of one scope.
 pub struct Plan {
     pub made: Made,
@@ -122,7 +125,7 @@ pub struct Plan {
     /// Running and failed nodes.
     top: Vec<u32>,
     /// The wires, and the blocks of a large workflow by their look, as shapes at the place the map was drawn last.
-    shapes: RefCell<Option<(Point<Pixels>, Vec<(gpui_kit::Path, Rgba)>)>>,
+    shapes: RefCell<Option<(Point<Pixels>, Shapes)>>,
 }
 
 fn least(b: Bounds<f32>) -> Bounds<f32> {
@@ -216,11 +219,11 @@ impl Plan {
         self.blocks.len() > mm::SINGLE_NODES
     }
 
-    fn shapes_at(&self, at: Point<Pixels>) -> Vec<(gpui_kit::Path, Rgba)> {
+    fn shapes_at(&self, at: Point<Pixels>) -> Shapes {
         let to = |p: Point<f32>| point(at.x + px(p.x), at.y + px(p.y));
         let mut out = Vec::new();
         if !self.wires.is_empty() {
-            let mut path = PathBuilder::stroke(px(1.0));
+            let mut path = PathBuilder::stroke(theme::px_size(tk::Size::Hairline));
             for [a, b, c, d] in &self.wires {
                 path.move_to(to(*a));
                 path.cubic_bezier_to(to(*d), to(*b), to(*c));
