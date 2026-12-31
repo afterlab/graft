@@ -27,10 +27,20 @@ impl LocalEngine {
     pub fn declared_models(&self) -> Vec<DeclaredModelInfo> {
         let dir = self.download_folder();
         let active = lock(&self.model_downloads).clone();
+        let mut card_of = HashMap::new();
+        for (plugin, card) in self.nodes.get().model_cards() {
+            let versions = card.versions.iter().flat_map(|v| &v.models);
+            for name in versions.chain(&card.extras) {
+                let (plugin, model) = graft_types::card_model(plugin.as_str(), name);
+                let key = (plugin.to_owned(), model.to_owned());
+                card_of.entry(key).or_insert_with(|| card.id.clone());
+            }
+        }
         self.models
             .declared()
             .into_iter()
             .map(|d| DeclaredModelInfo {
+                card: card_of.remove(&(d.plugin.to_string(), d.model.id.clone())),
                 plugin: d.plugin.to_string(),
                 installed: self.models.installed(&d).map(|e| e.name),
                 downloading: active.contains_key(&(d.plugin.to_string(), d.model.id.clone())),

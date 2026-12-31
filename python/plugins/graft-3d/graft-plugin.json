@@ -6273,7 +6273,9 @@
       "arch": "trellis2",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6298,7 +6300,9 @@
       "arch": "trellis2",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6323,7 +6327,9 @@
       "arch": "trellis2",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6348,7 +6354,9 @@
       "arch": "trellis2",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6373,7 +6381,9 @@
       "arch": "trellis2",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6398,7 +6408,9 @@
       "arch": "trellis2",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6423,7 +6435,9 @@
       "arch": "trellis2",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6448,7 +6462,9 @@
       "arch": "trellis2",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/microsoft/TRELLIS-image-large"
+        "url": "https://huggingface.co/microsoft/TRELLIS-image-large",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6486,7 +6502,10 @@
       "folder": true,
       "license": {
         "name": "DINOv3 License",
-        "url": "https://huggingface.co/camenduru/dinov3-vitl16-pretrain-lvd1689m/blob/main/LICENSE.md"
+        "url": "https://huggingface.co/camenduru/dinov3-vitl16-pretrain-lvd1689m/blob/main/LICENSE.md",
+        "note": "Free to use, also commercially, but not for military, weapons or nuclear uses",
+        "plain": "Free to use, also commercially, but not for military, weapons or nuclear uses",
+        "terms": "limits"
       }
     },
     {
@@ -6512,7 +6531,9 @@
       "license": {
         "name": "Tencent Hunyuan 3D 2.1 Community License",
         "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE",
-        "note": "Not licensed in the European Union, the United Kingdom and South Korea. A licence from Tencent is needed once your products pass 1 million monthly active users. You may not use the model or its output to improve any other AI model."
+        "note": "Not licensed in the European Union, the United Kingdom and South Korea. A licence from Tencent is needed once your products pass 1 million monthly active users. You may not use the model or its output to improve any other AI model.",
+        "plain": "Not for the EU, the UK or South Korea; a licence from Tencent above 1 million monthly users",
+        "terms": "limits"
       }
     },
     {
@@ -6537,7 +6558,9 @@
       "arch": "direct3d_v3",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/wushuang98/Direct3D-V3-1.1"
+        "url": "https://huggingface.co/wushuang98/Direct3D-V3-1.1",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6562,7 +6585,9 @@
       "arch": "direct3d_v3",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/wushuang98/Direct3D-V3-1.1"
+        "url": "https://huggingface.co/wushuang98/Direct3D-V3-1.1",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6587,7 +6612,9 @@
       "arch": "direct3d_v3",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/wushuang98/Direct3D-V3-1.1"
+        "url": "https://huggingface.co/wushuang98/Direct3D-V3-1.1",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6612,7 +6639,10 @@
       "arch": "dinov3",
       "license": {
         "name": "DINOv3 License",
-        "url": "https://ai.meta.com/resources/models-and-libraries/dinov3-license/"
+        "url": "https://ai.meta.com/resources/models-and-libraries/dinov3-license/",
+        "note": "Free to use, also commercially, but not for military, weapons or nuclear uses",
+        "plain": "Free to use, also commercially, but not for military, weapons or nuclear uses",
+        "terms": "limits"
       }
     },
     {
@@ -6638,7 +6668,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "the repository states no licence; made from MiniMax H3, whose licence applies: not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "the repository states no licence; made from MiniMax H3, whose licence applies: not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -6658,7 +6690,9 @@
       ],
       "license": {
         "name": "bsd-3-clause",
-        "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE"
+        "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6799,7 +6833,9 @@
       "license": {
         "name": "Apple Machine Learning Research Model License",
         "url": "https://huggingface.co/OzzyGT/flito_1step_diffusers/blob/8c8ad1a573a4ffe0ce035eaeb544d8cb9e66a09b/LICENSE",
-        "note": "research only, non-commercial use; the DINOv2 encoder is Apache-2.0, the occupancy decoder (from TRELLIS) MIT"
+        "note": "research only, non-commercial use; the DINOv2 encoder is Apache-2.0, the occupancy decoder (from TRELLIS) MIT",
+        "plain": "Research use only",
+        "terms": "non_commercial"
       }
     },
     {
@@ -6837,7 +6873,9 @@
       "folder": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/facebook/dinov2-giant"
+        "url": "https://huggingface.co/facebook/dinov2-giant",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6892,7 +6930,9 @@
       "license": {
         "name": "Tencent Hunyuan 3D 2.1 Community License",
         "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE",
-        "note": "Not licensed in the European Union, the United Kingdom and South Korea. A licence from Tencent is needed once your products pass 1 million monthly active users. You may not use the model or its output to improve any other AI model."
+        "note": "Not licensed in the European Union, the United Kingdom and South Korea. A licence from Tencent is needed once your products pass 1 million monthly active users. You may not use the model or its output to improve any other AI model.",
+        "plain": "Not for the EU, the UK or South Korea; a licence from Tencent above 1 million monthly users",
+        "terms": "limits"
       }
     },
     {
@@ -6912,7 +6952,9 @@
       ],
       "license": {
         "name": "bsd-3-clause",
-        "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE"
+        "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6937,7 +6979,9 @@
       "arch": "pixal3d",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/TencentARC/Pixal3D"
+        "url": "https://huggingface.co/TencentARC/Pixal3D",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6962,7 +7006,9 @@
       "arch": "pixal3d",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/TencentARC/Pixal3D"
+        "url": "https://huggingface.co/TencentARC/Pixal3D",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -6987,7 +7033,10 @@
       "arch": "dinov3",
       "license": {
         "name": "DINOv3 License (NAF: Apache-2.0)",
-        "url": "https://huggingface.co/Comfy-Org/Pixal3D"
+        "url": "https://huggingface.co/Comfy-Org/Pixal3D",
+        "note": "Free to use, also commercially, but not for military, weapons or nuclear uses",
+        "plain": "Free to use, also commercially, but not for military, weapons or nuclear uses",
+        "terms": "limits"
       }
     },
     {
@@ -7013,10 +7062,191 @@
       "license": {
         "name": "Apple Machine Learning Research Model License",
         "url": "https://huggingface.co/apple/Sharp/blob/main/LICENSE",
-        "note": "research only, non-commercial use"
+        "note": "Research use only",
+        "plain": "Research use only",
+        "terms": "non_commercial"
       }
     }
   ],
+  "cards": [
+    {
+      "id": "real-esrgan",
+      "title": "Real-ESRGAN",
+      "maker": "Xintao Wang",
+      "section": "upscale",
+      "summary": "Enlarges pictures 2 or 4 times, without a prompt",
+      "tags": [
+        "upscale",
+        "picture"
+      ],
+      "versions": [
+        {
+          "label": "4 times",
+          "models": [
+            "realesrgan-x4plus"
+          ]
+        },
+        {
+          "label": "2 times",
+          "models": [
+            "realesrgan-x2plus"
+          ],
+          "by_hand": true
+        }
+      ],
+      "template": "recipe-upscale"
+    },
+    {
+      "id": "trellis-2",
+      "title": "TRELLIS.2",
+      "maker": "Microsoft",
+      "section": "3d",
+      "summary": "A photo of an object becomes a textured 3D model",
+      "tags": [
+        "mesh",
+        "image to 3d"
+      ],
+      "versions": [
+        {
+          "label": "512",
+          "models": [
+            "trellis2-shape-flow-512",
+            "trellis2-tex-flow-512"
+          ]
+        },
+        {
+          "label": "1024",
+          "models": [
+            "trellis2-shape-flow-512",
+            "trellis2-shape-flow-1024",
+            "trellis2-tex-flow-1024"
+          ],
+          "by_hand": true
+        }
+      ],
+      "template": "trellis2-image-to-3d"
+    },
+    {
+      "id": "hunyuan3d",
+      "title": "Hunyuan3D 2.1",
+      "maker": "Tencent",
+      "section": "3d",
+      "summary": "A photo of an object becomes a painted 3D model",
+      "tags": [
+        "mesh",
+        "image to 3d",
+        "pbr"
+      ],
+      "versions": [
+        {
+          "label": "shape and paint",
+          "models": [
+            "hunyuan3d-2.1-shape",
+            "hunyuan3d-paintpbr-v2-1"
+          ]
+        }
+      ],
+      "template": "hunyuan3d-image-to-3d"
+    },
+    {
+      "id": "direct3d-v3",
+      "title": "Direct3D-V3",
+      "maker": "Nanjing University and DreamTech",
+      "section": "3d",
+      "summary": "Adds fine detail to a coarse 3D model",
+      "tags": [
+        "mesh",
+        "image to 3d"
+      ],
+      "versions": [
+        {
+          "label": "1024",
+          "models": [
+            "direct3d-v3-1.1-512",
+            "direct3d-v3-1.1-1024"
+          ]
+        },
+        {
+          "label": "1536",
+          "models": [
+            "direct3d-v3-1.1-512",
+            "direct3d-v3-1.1-1024",
+            "direct3d-v3-1.1-1536"
+          ],
+          "by_hand": true
+        }
+      ],
+      "template": "direct3d-v3-image-to-3d"
+    },
+    {
+      "id": "pixal3d",
+      "title": "Pixal3D",
+      "maker": "Tsinghua University and Tencent ARC",
+      "section": "3d",
+      "summary": "A 3D model that lines up with your photo",
+      "tags": [
+        "mesh",
+        "image to 3d"
+      ],
+      "versions": [
+        {
+          "label": "one picture",
+          "models": [
+            "pixal3d-bf16"
+          ]
+        },
+        {
+          "label": "several views",
+          "models": [
+            "pixal3d-multiview-bf16"
+          ],
+          "by_hand": true
+        }
+      ],
+      "template": "pixal3d-image-to-3d"
+    },
+    {
+      "id": "flito",
+      "title": "Apple FLiTo",
+      "maker": "Apple",
+      "section": "3d",
+      "summary": "A photo becomes a 3D object in one step",
+      "tags": [
+        "mesh",
+        "splat",
+        "image to 3d"
+      ],
+      "versions": [
+        {
+          "label": "1 step",
+          "models": [
+            "flito_1step_diffusers"
+          ]
+        }
+      ],
+      "template": "flito-image-to-mesh"
+    },
+    {
+      "id": "apple-sharp",
+      "title": "Apple Sharp",
+      "maker": "Apple",
+      "section": "3d",
+      "summary": "One photo becomes a scene you can look around in",
+      "tags": [
+        "splat",
+        "image to 3d"
+      ],
+      "versions": [
+        {
+          "label": "1 pass",
+          "models": [
+            "apple-sharp"
+          ]
+        }
+      ],
+      "template": "sharp-image-to-splat"
+    }
+  ],
   "manifest_hash": "d07682bc469b7bb308436a70f8730d22352e179dc962361a67512cc0d9a5c9c1",
-  "code_hash": "334c7968726fae493fa495e6cf67336c91b59f9469f49f3e994625a58e13e633"
+  "code_hash": "b941636442f030f75b7fafcf1a49a56dddf9f68c7186c0db52db84bc51e01ba9"
 }

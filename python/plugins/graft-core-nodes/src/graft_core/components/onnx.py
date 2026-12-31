@@ -6,12 +6,15 @@ next run builds the session again).
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 CPU, CUDA = "CPUExecutionProvider", "CUDAExecutionProvider"
+# How a graph names a file its tensors are in (TensorProto.external_data): the pair "location", <length><file name>.
+_LOCATION = re.compile(rb"\x0a\x08location\x12([\x01-\x7f])", re.DOTALL)
 WHOLE = "whole"  # the manager's policy for a session: placed at once, never streamed block by block
 
 
@@ -43,10 +46,20 @@ def graph_file(path: Path) -> Path:
 
 
 def nbytes(path: Path) -> int:
-    """The weights of a graph: its file, with the tensor files beside it when it lives in its own `*.onnx` folder."""
+    """The weights of a graph: its file, with the tensor files beside it, which are all files of a `*.onnx` folder of its own or else those
+    the graph names."""
     path = graph_file(path)
-    files = path.parent.iterdir() if path.parent.suffix.lower() == ".onnx" else [path]
+    files = set(path.parent.iterdir()) if path.parent.suffix.lower() == ".onnx" else {path, *_tensor_files(path)}
     return sum(f.stat().st_size for f in files if f.is_file())
+
+
+def _tensor_files(graph: Path) -> set[Path]:
+    """The files a graph keeps its tensors in. Such a graph is small: a large one holds them itself and is not read for this."""
+    if graph.stat().st_size > 64 << 20:
+        return set()
+    data = graph.read_bytes()
+    names = (data[m.end():m.end() + m.group(1)[0]] for m in _LOCATION.finditer(data))
+    return {graph.parent / name.decode("utf-8", "replace") for name in names}
 
 
 class OnnxModel:

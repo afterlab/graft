@@ -18,7 +18,7 @@ node; text is umT5-XXL (Load Wan text encoder, Text encode (Wan)), sampling the 
 | Speech encoder | `audio_encoders/` | wav2vec2-large English (single file, transformers names) |
 | Animate DiT | `diffusion_models/` | wan2.2_animate_14B (bf16, int8 ConvRot, other quantised formats as stored) |
 | Relight LoRA | `loras/` | wan2.2_animate_14B_relight_lora (Load LoRA) |
-| Detector, pose model | `annotators/` | the release's yolov10m.onnx and ViTPose-H whole-body (`end2end.onnx` with its tensor files in one folder) |
+| Detector, pose model | `annotators/` | the release's yolov10m.onnx and ViTPose-H whole-body (`end2end.onnx` with its tensor files in one folder), or ViTPose-H in the two files Graft downloads (`vitpose_h_wholebody_model.onnx` and its data file, side by side) |
 | SAM2 | `sams/` | sam2_hiera_large.pt of the release (read weights-only), or a transformers-named safetensors file |
 | Animate-2 DiT | `diffusion_models/` | wan_animate_2 (bf16) |
 | VAE, CLIP vision | `vae/`, `clip_vision/` | the Wan 2.1 VAE; CLIP ViT-H/14 for Animate and Animate-2 |

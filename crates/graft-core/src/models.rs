@@ -30,6 +30,9 @@ pub struct DeclaredModelInfo {
     pub downloading: bool,
     /// Sizes, what is left, free space, source and licence.
     pub plan: DownloadPlan,
+    /// The id of the library card it is a version or an extra of (added in 0.1.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

@@ -571,9 +571,10 @@
       ],
       "arch": "mel_band_roformer",
       "license": {
-        "name": "not stated by the source",
-        "url": "https://huggingface.co/Kijai/MelBandRoFormer_comfy",
-        "note": "ask its author before commercial use"
+        "name": "mit",
+        "url": "https://huggingface.co/KimberleyJSN/melbandroformer",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -594,10 +595,56 @@
       "arch": "demucs",
       "license": {
         "name": "mit",
-        "url": "https://github.com/facebookresearch/demucs"
+        "url": "https://github.com/facebookresearch/demucs",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     }
   ],
+  "cards": [
+    {
+      "id": "vocals-roformer",
+      "title": "Mel-Band RoFormer",
+      "maker": "KimberleyJSN",
+      "section": "music",
+      "summary": "Splits a song into vocals and instrumental",
+      "tags": [
+        "stems",
+        "vocals",
+        "karaoke"
+      ],
+      "versions": [
+        {
+          "label": "vocals",
+          "models": [
+            "mel-band-roformer-vocals"
+          ]
+        }
+      ],
+      "template": "stems-vocals"
+    },
+    {
+      "id": "demucs",
+      "title": "Demucs v4",
+      "maker": "Meta",
+      "section": "music",
+      "summary": "Splits a song into drums, bass, vocals and the rest",
+      "tags": [
+        "stems",
+        "drums",
+        "karaoke"
+      ],
+      "versions": [
+        {
+          "label": "htdemucs",
+          "models": [
+            "htdemucs"
+          ]
+        }
+      ],
+      "template": "stems-demucs-karaoke"
+    }
+  ],
   "manifest_hash": "5efebc4c951f6e8552e25f5d738f2f8cc108fee16c0a0aad30ca9f9a8f9daacd",
-  "code_hash": "1e7a8d6d69d4ecee95ed64246f3aad6e50ca9761ec27cc76aa48177aef6151a0"
+  "code_hash": "b7650a658be9c1b9f44b855ac181bf9e87e35791c17e5030f4222517cf811047"
 }

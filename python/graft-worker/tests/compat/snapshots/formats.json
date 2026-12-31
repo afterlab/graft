@@ -53,6 +53,13 @@
       }
     },
     "CachePolicy": {"values": ["memory", "disk", "none", "passthrough"]},
+    "CardVersion": {
+      "fields": {
+        "by_hand": {"type": "boolean"},
+        "label": {"type": "string", "required": true},
+        "models": {"type": "list<string>", "required": true}
+      }
+    },
     "ComfyAlias": {
       "fields": {
         "class_type": {"type": "string", "required": true},
@@ -420,9 +427,12 @@
       "fields": {
         "name": {"type": "string", "required": true},
         "note": {"type": "string"},
+        "plain": {"type": "string"},
+        "terms": {"type": "LicenseTerms | null"},
         "url": {"type": "string | null"}
       }
     },
+    "LicenseTerms": {"values": ["free", "non_commercial", "limits"]},
     "Migration": {
       "fields": {
         "from": {"type": "integer", "required": true, "min": 0, "max": 65535},
@@ -453,6 +463,20 @@
         "retype": {
           "to": {"type": "string", "required": true}
         }
+      }
+    },
+    "ModelCard": {
+      "fields": {
+        "extras": {"type": "list<string>"},
+        "id": {"type": "string", "required": true},
+        "maker": {"type": "string", "required": true},
+        "pick": {"type": "boolean"},
+        "section": {"type": "string", "required": true},
+        "summary": {"type": "string", "required": true},
+        "tags": {"type": "list<string>"},
+        "template": {"type": "string | null"},
+        "title": {"type": "string", "required": true},
+        "versions": {"type": "list<CardVersion>", "required": true}
       }
     },
     "ModelDownloadSource": {
@@ -604,6 +628,7 @@
     "PluginManifest": {
       "fields": {
         "archs": {"type": "list<ArchSpec>", "default": []},
+        "cards": {"type": "list<ModelCard>"},
         "category_labels": {"type": "map<string>"},
         "code_hash": {"type": "string", "default": ""},
         "environment": {"type": "EnvironmentSpec | null"},

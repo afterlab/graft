@@ -2378,7 +2378,9 @@
       "license": {
         "name": "ltx-2.x-community-license",
         "url": "https://huggingface.co/Lightricks/LTX-2.5",
-        "note": "a paid licence from 10 million USD yearly revenue"
+        "note": "A paid licence from 10 million USD yearly revenue",
+        "plain": "A paid licence from 10 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -2404,7 +2406,9 @@
       "license": {
         "name": "ltx-2.x-community-license",
         "url": "https://huggingface.co/Lightricks/LTX-2.5",
-        "note": "a paid licence from 10 million USD yearly revenue"
+        "note": "A paid licence from 10 million USD yearly revenue",
+        "plain": "A paid licence from 10 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -2430,7 +2434,9 @@
       "license": {
         "name": "ltx-2.x-community-license",
         "url": "https://huggingface.co/Lightricks/LTX-2.5",
-        "note": "a paid licence from 10 million USD yearly revenue"
+        "note": "A paid licence from 10 million USD yearly revenue",
+        "plain": "A paid licence from 10 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -2456,7 +2462,9 @@
       "license": {
         "name": "ltx-2.x-community-license",
         "url": "https://huggingface.co/Lightricks/LTX-2.5",
-        "note": "a paid licence from 10 million USD yearly revenue"
+        "note": "A paid licence from 10 million USD yearly revenue",
+        "plain": "A paid licence from 10 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -2482,7 +2490,9 @@
       "license": {
         "name": "ltx-2.x-community-license",
         "url": "https://huggingface.co/Lightricks/LTX-2.5",
-        "note": "a paid licence from 10 million USD yearly revenue"
+        "note": "A paid licence from 10 million USD yearly revenue",
+        "plain": "A paid licence from 10 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -2508,7 +2518,9 @@
       "license": {
         "name": "ltx-2.x-community-license",
         "url": "https://huggingface.co/Lightricks/LTX-2.5",
-        "note": "a paid licence from 10 million USD yearly revenue"
+        "note": "A paid licence from 10 million USD yearly revenue",
+        "plain": "A paid licence from 10 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -2534,7 +2546,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -2560,7 +2574,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -2585,7 +2601,9 @@
       "arch": "sana_video25",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -2679,10 +2697,83 @@
       "folder": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     }
   ],
+  "cards": [
+    {
+      "id": "ltx-2-5",
+      "title": "LTX-2.5",
+      "maker": "Lightricks",
+      "section": "video",
+      "summary": "Video with matching sound from text or a picture, in 8 steps",
+      "tags": [
+        "sound",
+        "text to video",
+        "image to video",
+        "few steps"
+      ],
+      "versions": [
+        {
+          "label": "Q8",
+          "models": [
+            "ltx-25-distilled-q8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "ltx-25-distilled-q4"
+          ]
+        },
+        {
+          "label": "Q3",
+          "models": [
+            "ltx-25-distilled-q3"
+          ]
+        }
+      ],
+      "template": "ltx-2.5-text-to-video",
+      "pick": true
+    },
+    {
+      "id": "sana-video-2-5",
+      "title": "SANA-Video 2.5",
+      "maker": "NVIDIA",
+      "section": "video",
+      "summary": "Video with speech and music from one prompt, 5 to 15 seconds",
+      "tags": [
+        "sound",
+        "speech",
+        "text to video"
+      ],
+      "versions": [
+        {
+          "label": "few-step int8",
+          "models": [
+            "sana-video-25-fewstep-int8"
+          ]
+        },
+        {
+          "label": "few-step bf16",
+          "models": [
+            "sana-video-25-fewstep"
+          ]
+        },
+        {
+          "label": "base bf16",
+          "models": [
+            "sana-video-25-base"
+          ],
+          "by_hand": true
+        }
+      ],
+      "template": "sana-video-2.5-text-to-video"
+    }
+  ],
   "manifest_hash": "0d7775c5b25562b66b94be8a4810a9cb2ca99ab07ecbc20c0e45d63b5368d0b7",
-  "code_hash": "47bd95ad618e1042fbed951f0e99ff764167d066403b821d542ad6650eac503e"
+  "code_hash": "bd582cf8b7409f7167f4590ecb2a1f0edeb8a15282b607eb218875bf89343f55"
 }

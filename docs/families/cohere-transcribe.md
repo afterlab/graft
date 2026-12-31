@@ -52,8 +52,8 @@ cues when the text may not match the audio.
 
 ## Templates and examples
 
-- Template `cohere-transcribe-subtitles`: Kokoro speaks two lines as sample speech, Cohere transcribes them with word timestamps, the cues are
-  saved as SRT next to the FLAC. Wire your own audio (Audio from file) into the Cohere node instead.
+- Template `cohere-transcribe-subtitles`: two lines of sample speech (`examples/input/speech-two-lines.flac`), transcribed with word timestamps;
+  the cues are saved as SRT. Pick your own audio instead.
 - Example `python/plugins/graft-tts/examples/cohere-align-lyrics.graft`: two lyric lines, spoken by Kokoro as stand-in audio, timed with
   Cohere align text and saved as SRT. Wire a song in for real lyrics.
 

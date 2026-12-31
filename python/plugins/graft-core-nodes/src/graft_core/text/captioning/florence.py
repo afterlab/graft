@@ -243,11 +243,13 @@ def parse(tok: Any, ids: list[int], task: str, size: tuple[int, int], loc_base: 
 
 
 def load(path: Path, dtype: torch.dtype) -> Florence:
-    """The captioner of `path` (a model.safetensors with config.json, tokenizer files and the rest of the release beside it)."""
+    """The captioner of `path`: a model.safetensors with config.json, tokenizer files and the rest of the release beside it, or in the folder
+    `<file name>-config` beside it, as Graft downloads them."""
     from safetensors.torch import load_file
     from transformers import AutoTokenizer
 
-    folder = path.parent
+    own = path.parent / f"{path.stem}-config"
+    folder = own if own.is_dir() else path.parent
     config = folder / "config.json"
     if not config.is_file():
         raise FileNotFoundError(f"{config.name} is missing beside {path.name}: Florence-2 needs its config and tokenizer files")
