@@ -168,7 +168,8 @@ impl CanvasView {
     /// Locked nodes stay where they are and are not deleted: say so.
     pub(super) fn refuse_locked(&mut self, locked: &[NodeId]) {
         let verb = if locked.len() == 1 { "is" } else { "are" };
-        let msg = format!("{} {verb} locked (unlock with Ctrl+L)", self.named(locked));
+        let keys = crate::actions::action_shortcut(&crate::actions::LockNodes).map_or_else(String::new, |k| format!(" (unlock with {k})"));
+        let msg = format!("{} {verb} locked{keys}", self.named(locked));
         self.notice(msg);
     }
 

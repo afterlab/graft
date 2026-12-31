@@ -151,6 +151,8 @@ pub mod values;
 mod untouched_tests;
 mod view;
 mod viewer_hooks;
+mod travel;
+mod travel_tests;
 pub mod viewport;
 mod wires;
 mod workflows;
@@ -226,6 +228,12 @@ fn empty_state() -> impl IntoElement {
                         .child("Double-click the canvas or press")
                         .child(key("Space"))
                         .child("to add a node"),
+                )
+                .child(
+                    div()
+                        .text_size(theme::scaled(12.0))
+                        .text_color(theme::color(ColorRole::Faint))
+                        .child("Hold Space and drag to move around; the wheel zooms, Shift and the wheel move sideways"),
                 ),
         )
 }

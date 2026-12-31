@@ -285,6 +285,13 @@ pub struct Shortcut {
     action: fn() -> Box<dyn Action>,
 }
 
+impl Shortcut {
+    /// Whether the row runs `action`.
+    pub fn runs(&self, action: &dyn Action) -> bool {
+        (self.action)().partial_eq(action)
+    }
+}
+
 macro_rules! shortcut {
     ($keys:literal, $ctx:expr, $label:literal, $action:expr) => {
         Shortcut { keys: $keys, context: $ctx, label: $label, action: || Box::new($action) }

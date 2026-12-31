@@ -34,6 +34,12 @@ fn wheel(at: Point<Pixels>, lines: f32, modifiers: Modifiers, cx: &mut VisualTes
     cx.simulate_event(ScrollEvent { position: at, delta: ScrollDelta::Lines(point(0.0, lines)), modifiers, touch_phase: TouchPhase::Moved, source: Default::default() });
 }
 
+/// The frames after a wheel notch, once its zoom has eased in.
+fn eased(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) {
+    cx.executor().advance_clock(std::time::Duration::from_millis(200));
+    frames(canvas, cx);
+}
+
 fn names(n: usize) -> Vec<String> {
     (0..n).map(|i| format!("choice {i}")).collect()
 }
@@ -219,7 +225,7 @@ fn the_wheel_scrolls_the_text_being_edited(cx: &mut TestAppContext) {
     let field = control(&canvas, at, cx).center();
     let before = view(&canvas, cx);
     wheel(field, -3.0, Modifiers::default(), cx);
-    frames(&canvas, cx);
+    eased(&canvas, cx);
     assert_ne!(view(&canvas, cx), before, "nobody edits the text: the canvas zooms");
     look(&canvas, 1.0, cx);
     let (field, before) = (control(&canvas, at, cx).center(), view(&canvas, cx));
@@ -237,7 +243,7 @@ fn the_wheel_scrolls_the_text_being_edited(cx: &mut TestAppContext) {
     }
     let ctrl = secondary(cx);
     wheel(field, 1.0, ctrl, cx);
-    frames(&canvas, cx);
+    eased(&canvas, cx);
     assert!(view(&canvas, cx).zoom > before.zoom);
 }
 

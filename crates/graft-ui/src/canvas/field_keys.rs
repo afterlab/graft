@@ -87,6 +87,10 @@ impl CanvasView {
         if m.control || m.alt || m.platform || m.function || !matches!(key, "escape" | "tab" | "enter" | "space") || rich::completing(cx) {
             return;
         }
+        if key == "space" && !m.shift && self.hold_space(window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let at = self.field_at(window, cx);
         let done = match (key, at) {
             // The open field of a number closes by itself.

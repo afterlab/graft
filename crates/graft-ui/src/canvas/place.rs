@@ -4,7 +4,7 @@
 //! of those controls too; a saved view is kept when it shows all of the content.
 
 use gpui_kit::*;
-use graft_tokens::{self as tk, Size, Space};
+use graft_tokens::{self as tk, Size, Space, zoom};
 use graft_types::NodeSpec;
 
 use super::geometry;
@@ -16,6 +16,20 @@ use crate::theme::{px_size, px_space};
 
 /// How many rings of candidate spots around the wanted one a free spot is looked for in.
 const RINGS: i32 = 40;
+
+/// The view of `content` at the smallest zoom that still reads, from its left edge: the middle of its height, or
+/// from the top when it is taller than `area`.
+fn left_end(content: Bounds<f32>, area: Bounds<Pixels>, canvas: Bounds<Pixels>) -> Viewport {
+    let z = zoom::LOD_COMPACT;
+    let margin = tk::canvas::FIT_MARGIN;
+    let x = content.left() + (f32::from(canvas.center().x - area.left()) - margin) / z;
+    let tall = content.size.height * z > f32::from(area.size.height) - 2.0 * margin;
+    let y = match tall {
+        true => content.top() + (f32::from(canvas.center().y - area.top()) - margin) / z,
+        false => content.center().y + f32::from(canvas.center().y - area.center().y) / z,
+    };
+    Viewport { center: point(x, y), zoom: z }
+}
 
 /// The size a node of `spec` is drawn at before it exists: the card width, its rows and fields.
 pub fn estimate(spec: &NodeSpec) -> gpui_kit::Size<f32> {
@@ -53,25 +67,42 @@ impl CanvasView {
         self.group_overlay(canvas).unwrap_or_else(|| Bounds::new(canvas.bottom_right(), size(Pixels::ZERO, Pixels::ZERO)))
     }
 
-    /// The viewport that shows `content` whole and clear of the minimap group: the canvas beside it or above (below)
-    /// it, whichever shows it larger.
-    fn fit_clear(&self, content: Bounds<f32>, canvas: Bounds<Pixels>) -> Viewport {
+    /// The canvas without the breadcrumb's strip and the Run widget's edge: where content may be shown.
+    fn open_area(&self, canvas: Bounds<Pixels>) -> Bounds<Pixels> {
         // Inside a group the breadcrumb sits at the top left: the content starts below it.
         let top = if self.crumbs().is_empty() { Pixels::ZERO } else { px_size(Size::Control) + px_space(Space::Xxs) * 2.0 + px_space(Space::S) };
-        let origin = point(canvas.left(), canvas.top() + top);
-        let whole = Bounds::from_corners(origin, canvas.bottom_right());
+        let (mut origin, mut end) = (point(canvas.left(), canvas.top() + top), canvas.bottom_right());
+        let slot = self.run_widget.as_ref().filter(|_| self.settings.run_widget_shown);
+        if let (Some(slot), Some((r, _))) = (slot, self.run_widget_rect(self.run_dock())) {
+            let (h, v) = self.run_dock().anchor();
+            let (gap, deck) = (px_space(Space::S), slot.extent.deck.get());
+            match (h, v) {
+                (_, 1) => end.y = end.y.min(r.top() - deck - gap),
+                (_, -1) => origin.y = origin.y.max(r.bottom() + deck + gap),
+                (-1, _) => origin.x = origin.x.max(r.right() + gap),
+                _ => end.x = end.x.min(r.left() - gap),
+            }
+        }
+        Bounds::from_corners(origin, end)
+    }
+
+    /// The viewport that shows `content` whole and clear of the Run widget and the minimap group: the canvas beside
+    /// the group or above (below) it, whichever shows it larger.
+    fn fit_clear(&self, content: Bounds<f32>, canvas: Bounds<Pixels>) -> Viewport {
+        let whole = self.open_area(canvas);
+        let (origin, end) = (whole.origin, whole.bottom_right());
         let areas = match self.group_overlay(canvas) {
             None => vec![whole],
             Some(o) => {
                 let beside = if o.center().x > canvas.center().x {
-                    Bounds::from_corners(origin, point(o.left(), canvas.bottom()))
+                    Bounds::from_corners(origin, point(o.left().min(end.x), end.y))
                 } else {
-                    Bounds::from_corners(point(o.right(), origin.y), canvas.bottom_right())
+                    Bounds::from_corners(point(o.right().max(origin.x), origin.y), end)
                 };
                 let above = if o.center().y > canvas.center().y {
-                    Bounds::from_corners(origin, point(canvas.right(), o.top()))
+                    Bounds::from_corners(origin, point(end.x, o.top().min(end.y)))
                 } else {
-                    Bounds::from_corners(point(canvas.left(), o.bottom().max(origin.y)), canvas.bottom_right())
+                    Bounds::from_corners(point(origin.x, o.bottom().max(origin.y)), end)
                 };
                 vec![beside, above]
             }
@@ -90,15 +121,23 @@ impl CanvasView {
             .unwrap_or_else(|| in_area(whole))
     }
 
-    /// Fit the selected nodes, or the whole graph when none is selected.
+    /// Whether Fit would zoom to the selection, as the menus name it.
+    pub fn fits_selection(&self) -> bool {
+        !self.sel.nodes.is_empty()
+    }
+
+    /// Fit the selected nodes, or the whole graph when none is selected or the selection is what it shows.
     pub(super) fn fit(&mut self, cx: &mut Context<Self>) {
         let selected = {
             let graph = self.shared.graph.borrow();
             self.sel.nodes.iter().filter_map(|i| graph.nodes.get(*i as usize)).map(geometry::node_bounds).reduce(|a, b| a.union(&b))
         };
-        if let (Some(content), Some(b)) = (selected.or_else(|| self.content_bounds()), self.shared.bounds.get()) {
+        let Some(b) = self.shared.bounds.get() else { return };
+        let selected = selected.filter(|_| self.travel.selection_fit != Some(self.viewport));
+        if let Some(content) = selected.or_else(|| self.content_bounds()) {
             self.viewport = self.fit_clear(content, b);
             self.auto_fit = (selected.is_none()).then_some(self.viewport);
+            self.travel.selection_fit = selected.map(|_| self.viewport);
             cx.notify();
         }
     }
@@ -133,6 +172,10 @@ impl CanvasView {
             return;
         }
         self.viewport = self.fit_clear(content, canvas);
+        // A workflow too large to read does not open as blank blocks: it shows its left end, where it starts.
+        if self.viewport.zoom < zoom::LOD_COMPACT {
+            self.viewport = left_end(content, self.open_area(canvas), canvas);
+        }
     }
 
     /// The nearest spot to `want` (a top-left corner, graph units) where a rectangle of `size` covers no

@@ -99,6 +99,8 @@ pub struct CanvasView {
     pub(super) widgets: WidgetCache,
     pub(super) actions: RowActions,
     pub(super) gesture: Gesture,
+    /// The zoom on its way, Space held, the view following a drag.
+    pub(super) travel: super::travel::Travel,
     pub(super) hover: Hover,
     pub(super) focus: FocusHandle,
     pub(super) pending_fit: bool,
@@ -355,6 +357,7 @@ impl CanvasView {
             widgets: WidgetCache::default(),
             actions,
             gesture: Gesture::Idle,
+            travel: Default::default(),
             hover: Hover::default(),
             focus: cx.focus_handle(),
             pending_fit,
@@ -480,7 +483,8 @@ impl CanvasView {
             return;
         }
         match e.delta {
-            ScrollDelta::Lines(d) => self.viewport.zoom_about(e.position, zoom::WHEEL_STEP.powf(d.y), canvas),
+            _ if self.wheel_pans(e, window, cx) => {}
+            ScrollDelta::Lines(d) => self.zoom_eased(e.position, zoom::WHEEL_STEP.powf(d.y), cx),
             ScrollDelta::Pixels(d) if e.modifiers.secondary(cx) => {
                 let lines = f32::from(d.y) / f32::from(window.line_height());
                 self.viewport.zoom_about(e.position, zoom::WHEEL_STEP.powf(lines), canvas);
@@ -653,6 +657,7 @@ impl Render for CanvasView {
             self.harness.started = Some(std::time::Instant::now());
         }
         self.watch_visibility(window, cx);
+        self.watch_space(window, cx);
         let root = div()
             .id("canvas-view")
             .key_context(ctx::CANVAS)
@@ -704,7 +709,12 @@ impl Render for CanvasView {
         #[cfg(feature = "dev")]
         let root = self.harness_actions(root, cx);
         let [back, cards, chrome] = self.layers.clone().map(|layer| layer.cached(StyleRefinement::default().absolute().size_full()));
-        self.node_actions(root, cx).child(back).child(self.live.clone()).child(cards).child(self.moving_on_cards(cx)).child(chrome)
+        let root = root.on_key_up(cx.listener(|this, e: &KeyUpEvent, window, cx| {
+            if e.keystroke.key == "space" {
+                this.release_space(window, cx);
+            }
+        }));
+        self.node_actions(root, cx).child(back).child(self.live.clone()).child(cards).child(self.moving_on_cards(cx)).child(chrome).children(self.space_sheet(cx))
     }
 }
 

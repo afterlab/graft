@@ -34,7 +34,12 @@ each of those widths); Window > Reset Layout brings the first layout back.
 - A wire dropped on an empty spot offers the nodes that fit it.
 - A model wired into a Sampler gives it the steps, CFG, sampler and scheduler that fit that model (Z-Image Turbo 9 steps at CFG 1, SDXL 28 at CFG 6),
   in the same undo step; a value you typed stays. Right-click the Sampler and choose Use the Model's Settings to have them over your own values too.
-- F fits the view to the graph. The minimap and the zoom controls can sit in any corner (View menu).
+- **Moving around:** drag with the middle button, or hold **Space** and drag (a tap of Space still opens Add Node). The wheel zooms, about an
+  eighth a notch, as Ctrl+= and Ctrl+- do; Shift and the wheel move sideways, Ctrl+Shift and the wheel up and down, and the arrow keys move
+  the view while nothing is selected. A node, a wire or a selection box held near an edge scrolls the canvas until you let go or press Esc.
+- F fits the whole graph, clear of the Run widget and the minimap. With nodes selected it zooms to them (the menus say Zoom to Selection),
+  and F again fits everything. A workflow too large to read in the window opens at its left end, where it starts. The minimap and the zoom
+  controls can sit in any corner (View menu).
 - While a workflow runs, the running node glows and dashes run along the wires that feed it, from the outputs its data comes from. When a
   node finishes, a pulse travels along its wires to the nodes that read the result; a node served from the cache sends none. Preferences >
   Canvas > Living wires turns this off. With `GRAFT_REDUCED_MOTION=1` set, nothing moves: the wires in use only show dashes that stand still.

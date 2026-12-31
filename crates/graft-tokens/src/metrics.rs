@@ -152,6 +152,8 @@ pub enum Size {
     FocusRing,
     DragThreshold,
     SnapRadius,
+    /// How near the edge of the canvas a drag pulls the view along (screen px).
+    EdgePanZone,
     MinimapWidth,
     MinimapHeight,
     /// Controls inside a node row (slider, number, select trigger, seed, text).
@@ -327,6 +329,7 @@ pub fn size(s: Size) -> f32 {
         FocusRing => 1.5,
         DragThreshold => 4.0,
         SnapRadius => 24.0,
+        EdgePanZone => 32.0,
         MinimapWidth => 200.0,
         MinimapHeight => 140.0,
         NodeControl => 22.0,
@@ -538,7 +541,10 @@ pub mod zoom {
     /// At or above: painted labels and values, no widget entities.
     pub const LOD_COMPACT: f32 = 0.3;
     /// Below `LOD_COMPACT`: silhouettes (header bar + body) and straight wires.
-    pub const WHEEL_STEP: f32 = 1.1;
+    /// The zoom of one line of the wheel; a notch is three lines, about 12 %.
+    pub const WHEEL_STEP: f32 = 1.04;
+    /// A notch of the wheel, and a step of the zoom keys.
+    pub const NOTCH: f32 = WHEEL_STEP * WHEEL_STEP * WHEEL_STEP;
 }
 
 /// Window-width breakpoints (logical px).

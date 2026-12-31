@@ -37,6 +37,8 @@ pub(crate) struct RunState {
     pub batch: usize,
     /// Cancelled runs that Bring Back would queue again.
     pub cancelled: usize,
+    /// Something is selected on the canvas: View > Zoom to Fit says it zooms to that.
+    pub selection: bool,
 }
 
 impl Default for RunState {
@@ -47,6 +49,7 @@ impl Default for RunState {
             all: 0,
             batch: 0,
             cancelled: 0,
+            selection: false,
         }
     }
 }
@@ -180,7 +183,14 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Zoom In", ZoomIn),
                 item("Zoom Out", ZoomOut),
                 item("Zoom to 100%", ZoomReset),
-                item("Zoom to Fit", FitView),
+                item(
+                    if run.selection {
+                        "Zoom to Selection"
+                    } else {
+                        "Zoom to Fit"
+                    },
+                    FitView,
+                ),
                 sep(),
                 item("Snap to Grid", ToggleSnap),
                 item("Show Grid", ToggleGrid),

@@ -37,8 +37,8 @@ fn quiet(id: &'static str) -> Stateful<Div> {
 impl CanvasView {
     /// One zoom step in or out about the canvas centre (two wheel steps).
     pub(super) fn zoom_step(&mut self, zoom_in: bool, cx: &mut Context<Self>) {
-        let step = zoom::WHEEL_STEP * zoom::WHEEL_STEP;
-        self.zoom_by(if zoom_in { step } else { 1.0 / step }, cx);
+        let Some(bounds) = self.shared.bounds.get() else { return };
+        self.zoom_eased(bounds.center(), if zoom_in { zoom::NOTCH } else { 1.0 / zoom::NOTCH }, cx);
     }
 
     pub(super) fn zoom_reset(&mut self, cx: &mut Context<Self>) {
