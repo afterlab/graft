@@ -28,6 +28,8 @@ pub(super) struct JobOwners {
     targets: HashMap<JobId, Vec<String>>,
     /// The last title each job's node had, for a node deleted since (or a workflow briefly away).
     titles: std::cell::RefCell<HashMap<(JobId, String), SharedString>>,
+    /// The engine starts no job while the disk is short of room.
+    paused: bool,
     /// Jobs that ended with the workflow each ran, oldest first: what is remembered of them goes after the last
     /// [`KEEP_ENDED`].
     ended: VecDeque<(JobId, Option<u64>)>,
@@ -76,7 +78,7 @@ impl JobOwners {
         if jobs.any(|j| self.started.contains(j)) {
             return Some(TabActivity::Running);
         }
-        waiting.then_some(TabActivity::Queued)
+        waiting.then_some(if self.paused { TabActivity::Paused } else { TabActivity::Queued })
     }
 
     /// Remembers `title` for the node at `path` of `job` when there is one, else gives the last one known.
@@ -423,6 +425,11 @@ impl CanvasView {
                 if issue_keys(&self.issue_cache.1) != before {
                     self.refresh(cx);
                 }
+                cx.notify();
+            }
+            EngineEvent::Storage { state, .. } if self.owners.paused != state.paused.is_some() => {
+                self.owners.paused = state.paused.is_some();
+                cx.emit(super::events::CanvasEvent::WorkflowsChanged);
                 cx.notify();
             }
             EngineEvent::FoldersChanged => self.refresh(cx),
