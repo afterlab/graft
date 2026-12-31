@@ -504,6 +504,8 @@ async fn a_denied_question_is_an_answer_for_the_model() {
         unreachable!()
     };
     assert_eq!(app.assistant.at_work().unwrap().doc(), app.doc);
+    // The user thinks about it.
+    tokio::time::sleep(Duration::from_millis(700)).await;
     talk.answer(&q.id, false, false);
     let s = ended(&talk).await;
     assert_eq!(
@@ -515,6 +517,11 @@ async fn a_denied_question_is_an_answer_for_the_model() {
         run.state == ToolState::Failed && run.result.contains("not now"),
         "{}",
         run.result
+    );
+    assert!(
+        run.seconds < 0.7,
+        "{} s: the wait is not the run's",
+        run.seconds
     );
 }
 

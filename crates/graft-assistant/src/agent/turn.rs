@@ -559,7 +559,8 @@ impl Run<'_> {
                 }
             }
         };
-        self.waited = waited;
+        // A "no" ends the tool before its event is read here.
+        self.waited = waited + asked.map_or(Duration::ZERO, |a: Instant| a.elapsed());
         let Some(answer) = answer else {
             return (ToolState::Stopped, not_done("the user stopped it"));
         };
