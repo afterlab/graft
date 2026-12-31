@@ -475,9 +475,8 @@ impl Run<'_> {
                     0.0,
                 ),
                 None => {
-                    let began = Instant::now();
-                    let (state, answer) = self.call(&name, &args).await;
-                    (state, answer, began.elapsed().as_secs_f64())
+                    let (state, answer, took) = self.call(&name, &args).await;
+                    (state, answer, took.as_secs_f64())
                 }
             };
             if state == ToolState::Failed {
@@ -512,7 +511,9 @@ impl Run<'_> {
         }
     }
 
-    pub(super) async fn call(&mut self, name: &str, args: &Value) -> (ToolState, Answer) {
+    /// Calls a tool. The time is that of the work: it starts again when a question was answered, for the person may
+    /// have taken minutes to.
+    pub(super) async fn call(&mut self, name: &str, args: &Value) -> (ToolState, Answer, Duration) {
         self.calls += 1;
         self.talk.set_state(State::Tool);
         let shared = &self.talk.shared;
@@ -533,6 +534,7 @@ impl Run<'_> {
         let work = tools.call(name, args);
         tokio::pin!(work);
         let mut shown = started.jobs().len();
+        let (mut began, mut asking) = (Instant::now(), false);
         let answer = loop {
             tokio::select! {
                 // An answer that is there counts, also when Stop came at the same moment.
@@ -540,13 +542,26 @@ impl Run<'_> {
                 answer = &mut work => break Some(answer),
                 () = self.stop.wait() => break self.end_tool(&started, &mut work).await,
                 Ok(event) = events.recv() => {
+                    match &event {
+                        EngineEvent::ApprovalRequested { req } if is_ours(&req.origin) => asking = true,
+                        EngineEvent::ApprovalResolved { .. } if std::mem::take(&mut asking) => {
+                            began = Instant::now();
+                        }
+                        _ => {}
+                    }
                     self.question(event);
                     shown = self.show_runs(&started, shown);
                 }
             }
         };
+        // Still asking: the answer to the question ended the call.
+        let took = if asking {
+            Duration::ZERO
+        } else {
+            began.elapsed()
+        };
         let Some(answer) = answer else {
-            return (ToolState::Stopped, not_done("the user stopped it"));
+            return (ToolState::Stopped, not_done("the user stopped it"), took);
         };
         self.took(&answer, &doc);
         let state = match answer.failed {
@@ -554,7 +569,7 @@ impl Run<'_> {
             true => ToolState::Failed,
             false => ToolState::Done,
         };
-        (state, answer)
+        (state, answer, took)
     }
 
     /// A run that a tool started is named on its line at once, not when the tool is done: its card shows it while it goes.

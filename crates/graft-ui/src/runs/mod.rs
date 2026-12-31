@@ -9,6 +9,7 @@ mod queue;
 mod stages;
 mod status;
 
-pub use board::{BatchTag, JobRun, RunBoard};
+pub use board::{BatchState, BatchTag, Drained, JobRun, Progress, RunBoard, Tally};
 pub use queue::QueuePanel;
-pub use status::{packs_missing, running_segment, running_words};
+pub(crate) use queue::bring_back;
+pub use status::{RunSegment, packs_missing, running_segment, running_text, running_words};

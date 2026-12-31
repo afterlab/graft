@@ -128,6 +128,7 @@ fn cache_key(path: &str, n: u32) -> CacheKey {
 fn plan(nodes: Vec<PlanNode>) -> Plan {
     let empty = json!({"format": "graft.graph", "version": 1, "id": "t", "nodes": {}});
     Plan {
+        seeds_given: false,
         graph_id: "t".into(),
         nodes,
         regions: Vec::new(),

@@ -246,7 +246,7 @@ async fn execute(
             outputs: consts,
         };
         match job.rt.ledger.record(entry) {
-            Ok(()) => job.log("info", path, format!("effects ledger: recorded {key}")),
+            Ok(()) => job.log("debug", path, format!("effects ledger: recorded {key}")),
             Err(e) => job.log(
                 "error",
                 path,

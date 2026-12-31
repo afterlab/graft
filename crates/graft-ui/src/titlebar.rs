@@ -49,17 +49,19 @@ impl Shell {
     /// reported on yet counts, and so does a Run whose jobs the engine has not named yet).
     pub(crate) fn live_jobs(&self, cx: &App) -> usize {
         let board = self.bridge.read(cx).board();
-        self.pending_runs
-            + self
-                .jobs
-                .iter()
-                .filter(|j| board.job(j).is_none_or(|r| r.live()))
-                .count()
+        self.pending_runs + self.jobs.iter().filter(|j| !board.has_ended(j)).count()
     }
 
     /// What the Run menu and the Run widget show now.
     pub(crate) fn run_state(&self, cx: &App) -> crate::menus::RunState {
+        let bridge = self.bridge.read(cx);
+        let batch = self
+            .this_batch(cx)
+            .map_or(0, |(_, p)| p.running + p.waiting);
         crate::menus::RunState {
+            all: bridge.board().live().max(self.live_jobs(cx)),
+            batch,
+            cancelled: bridge.cancelled(),
             live: self.live_jobs(cx),
             count: self.run_count(cx),
             until: self.until.is_some(),
@@ -93,6 +95,9 @@ impl Shell {
         match () {
             _ if is(&NoAction) => (false, None),
             _ if is(&actions::CancelRun) => (self.stoppable(cx), None),
+            _ if is(&actions::CancelThisRun) => (self.this_run(cx).is_some(), None),
+            _ if is(&actions::CancelThisBatch) => (self.this_batch(cx).is_some(), None),
+            _ if is(&actions::BringBackRuns) => (self.bridge.read(cx).cancelled() > 0, None),
             _ if is(&actions::RunUntilCancelled) => {
                 (engine && self.until.is_none(), Some(self.until.is_some()))
             }

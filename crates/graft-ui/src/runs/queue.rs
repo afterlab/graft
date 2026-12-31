@@ -12,10 +12,11 @@ use std::sync::Arc;
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent};
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::*;
+use graft_core::KeptRun;
 use graft_engine::{JobId, JobStatus, RunEvent};
 use graft_tokens::{ColorRole, Radius, Size, Space, TypeRole};
 
-use super::board::{BatchTag, JobRun};
+use super::board::{BatchTag, Drained, JobRun, Progress, Tally};
 use super::stages::{self, Line};
 use super::status::running_text;
 use crate::actions::{self, ctx};
@@ -24,7 +25,7 @@ use crate::canvas::{CanvasView, duration_text};
 use crate::chrome::icon_button;
 use crate::icons::{Icon, icon};
 use crate::panels::PanelKind;
-use crate::queue::{self as jobs_queue, History, Past, PastBatch};
+use crate::queue::{self as jobs_queue, Batch, History, Past, PastBatch, Summary, span};
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 use crate::viewer::OutputsPanel;
 use crate::widgets::{message, progress_bar, text_button};
@@ -42,19 +43,27 @@ pub struct QueuePanel {
     pub(super) selected: Option<JobId>,
     /// In a narrow panel the details cover the list.
     pub(super) reading: bool,
-    failed_only: bool,
+    pub(super) failed_only: bool,
+    /// "Remove all history?" is asked in the place of the filter.
+    clearing: bool,
     /// Finished jobs, also of earlier sessions.
     pub(super) history: History,
     /// When this panel was made: tells the batches of two sessions apart in the history.
     pub(super) session: u64,
-    /// What the list shows, from the last draw.
+    /// The history changed and is about to be written.
+    write_due: bool,
+    /// What the list shows, from the last draw. The running jobs: of a batch, its runs in one entry, the lowest first.
     pub(super) running: Vec<JobId>,
+    going: Vec<Vec<JobId>>,
     waiting: Vec<Vec<JobId>>,
     lines: Vec<Line>,
+    /// The lines of the history, and what they were made for: its changes, the filter and the time.
+    past: (Option<(u64, bool, u64)>, Vec<Line>),
     scroll: UniformListScrollHandle,
     split: Entity<ResizableState>,
     /// The panel's width, from the last paint.
     width: Rc<Cell<Pixels>>,
+    pub(super) details_width: Rc<Cell<Pixels>>,
     /// Small pictures of result files; none while one is read and for a file without one.
     thumbs: HashMap<PathBuf, Option<Arc<RenderImage>>>,
     /// Previews of the listed jobs that made room for newer ones.
@@ -76,9 +85,16 @@ impl QueuePanel {
         let events = cx.subscribe(&bridge, |this, bridge, event: &BridgeEvent, cx| {
             this.keep_finished(&bridge, event, cx)
         });
-        let data_dir = bridge.read(cx).engine().map(|e| e.config.data_dir.clone());
+        let engine = bridge.read(cx).engine().cloned();
+        let data_dir = engine.as_ref().map(|e| e.config.data_dir.clone());
+        let history = History::load(data_dir.as_deref());
+        if let Some(engine) = engine {
+            let in_use = history.kept_requests();
+            let clean = async move { engine.forget_kept_runs(&in_use) };
+            cx.background_executor().spawn(clean).detach();
+        }
         Self {
-            history: History::load(data_dir.as_deref()),
+            history,
             _events: events,
             focus: cx.focus_handle(),
             bridge,
@@ -87,20 +103,25 @@ impl QueuePanel {
             selected: None,
             reading: false,
             failed_only: false,
+            clearing: false,
+            write_due: false,
             session: jobs_queue::now(),
             running: Vec::new(),
+            going: Vec::new(),
             waiting: Vec::new(),
             lines: Vec::new(),
+            past: (None, Vec::new()),
             scroll: UniformListScrollHandle::new(),
             split: cx.new(|_| ResizableState::default()),
             width: Rc::new(Cell::new(Pixels::ZERO)),
+            details_width: Rc::new(Cell::new(px_size(Size::QueueWide))),
             thumbs: HashMap::new(),
             gone: HashSet::new(),
             _watch: watch,
         }
     }
 
-    /// Writes a job that just finished into the history file.
+    /// Puts a job that just finished into the history.
     fn keep_finished(
         &mut self,
         bridge: &Entity<EngineBridge>,
@@ -127,20 +148,174 @@ impl QueuePanel {
             return;
         };
         let board = bridge.read(cx).board();
-        let Some(run) = board.job(job) else { return };
-        // A job taken out of the queue never ran: it only leaves the list.
-        if run.status == JobStatus::Cancelled && run.started.is_none() {
+        let Some(run) = board.job(job).filter(|_| !board.returned(job)) else {
             return;
-        }
-        let past = Past::of(run, outputs, self.session, |path| {
-            self.title_of(job, path, cx).to_string()
+        };
+        // A job taken out of the queue never ran: it leaves the list, and its batch says how many did.
+        let ran = run.status != JobStatus::Cancelled || run.started.is_some();
+        let past = ran.then(|| {
+            Past::of(run, outputs, self.session, |path| {
+                self.title_of(job, path, cx).to_string()
+            })
         });
+        let failed = run.status == JobStatus::Failed;
+        if let Some(past) = past {
+            self.history.record(past);
+        }
+        self.batches_changed(cx);
+        if failed {
+            self.keep_for_again(job.clone(), cx);
+        }
+        self.write_soon(cx);
+        cx.notify();
+    }
+
+    /// The batches the board knows go into the history: the tag of a run that ended before the app's answer with
+    /// it arrived, and the totals.
+    pub(crate) fn batches_changed(&mut self, cx: &mut Context<Self>) {
+        let board = self.bridge.read(cx).board();
+        let mut seen = HashSet::new();
         for run in board.jobs().filter(|j| !j.live()) {
-            if let Some(tag) = run.batch {
+            let Some(tag) = run.batch else { continue };
+            if !board.returned(&run.id) {
                 self.history.tag(&run.id, PastBatch::new(tag, self.session));
             }
+            if seen.insert(tag.id)
+                && let Some(batch) = board.batch(tag.id)
+            {
+                self.history.put_batch(Batch::of(batch, self.session));
+            }
         }
-        self.history.record(past);
+        self.write_soon(cx);
+    }
+
+    /// Keeps what a failed run needs to run again, now and after a restart.
+    fn keep_for_again(&self, job: JobId, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let id = job.clone();
+            let keep = cx
+                .background_executor()
+                .spawn(async move { engine.keep_run(&id) });
+            match keep.await {
+                Ok(Some(again)) => {
+                    this.update(cx, |panel, cx| {
+                        panel.history.set_again(&job, again);
+                        panel.write_soon(cx);
+                        cx.notify();
+                    })
+                    .ok();
+                }
+                Ok(None) => {}
+                Err(e) => tracing::warn!("a failed run cannot be kept to run again: {e}"),
+            }
+        })
+        .detach();
+    }
+
+    /// Writes the history a moment from now, on another thread.
+    fn write_soon(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.write_due, true) {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(jobs_queue::WRITE_AFTER)
+                .await;
+            let state = this.update(cx, |panel, _| {
+                panel.write_due = false;
+                panel.history.unwritten()
+            });
+            if let Ok(Some(state)) = state {
+                let write = async move { state.write() };
+                cx.background_executor().spawn(write).await;
+            }
+        })
+        .detach();
+    }
+
+    /// Graft quits: the runs that wait or go end now, as cancelled, and the history is written before the window goes.
+    pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
+        let board = self.bridge.read(cx).board();
+        let mut dropped: Vec<(Past, bool)> = Vec::new();
+        let mut batches: Vec<Batch> = Vec::new();
+        for run in board.live_jobs() {
+            let mut past = Past::of(run, &[], self.session, |path| {
+                self.title_of(&run.id, path, cx).to_string()
+            });
+            past.end_as_cancelled();
+            let state = run.batch.and_then(|tag| board.batch(tag.id));
+            if let Some(state) = state {
+                let key = jobs_queue::batch_key(state.id, self.session);
+                let at = match batches.iter().position(|b| b.key == key) {
+                    Some(at) => at,
+                    None => {
+                        batches.push(Batch::of(state, self.session));
+                        batches.len() - 1
+                    }
+                };
+                batches[at].tally.cancelled += 1;
+            }
+            dropped.push((past, run.started.is_some()));
+        }
+        for batch in batches {
+            self.history.put_batch(batch);
+        }
+        for (past, started) in dropped {
+            // A run that never started is one of its batch's count; the batch needs one run to be listed.
+            let key = past.batch.as_ref().map(|b| &b.key);
+            let listed = |p: &Arc<Past>| p.batch.as_ref().map(|b| &b.key) == key;
+            if started || key.is_none() || !self.history.items().iter().any(listed) {
+                self.history.record(past);
+            }
+        }
+        if let Some(state) = self.history.unwritten() {
+            state.write();
+        }
+    }
+
+    /// The queue ran dry: what it came to is said until somebody opens it.
+    pub(crate) fn summarize(&mut self, done: &Drained, cx: &mut Context<Self>) {
+        self.history.summarize(done);
+        self.write_soon(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn summary(&self) -> Option<&Summary> {
+        self.history.summary()
+    }
+
+    /// The summary in the status bar was clicked: the run it is about shows, a failed one first.
+    pub(crate) fn open_summary(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.history.summary_seen().and_then(|s| s.show) {
+            self.select(JobId(id), cx);
+        }
+        self.write_soon(cx);
+        cx.notify();
+    }
+
+    /// Selects a run, from elsewhere in the app.
+    pub(crate) fn show(&mut self, job: JobId, cx: &mut Context<Self>) {
+        self.select(job, cx);
+    }
+
+    /// What these failed runs need to run again, those that kept it, with the workflow's name.
+    pub(crate) fn kept(&self, jobs: &[JobId]) -> (String, Vec<KeptRun>) {
+        let runs: Vec<&Past> = jobs
+            .iter()
+            .filter_map(|j| self.history.find(&j.0))
+            .collect();
+        let title = runs.first().map(|p| p.title.clone());
+        let kept = runs.iter().filter_map(|p| p.again.clone());
+        (title.unwrap_or_default(), kept.collect())
+    }
+
+    /// Cancelled runs were queued again: they are not of the past any more.
+    pub(crate) fn came_back(&mut self, jobs: &[JobId], cx: &mut Context<Self>) {
+        self.history.remove(jobs);
+        self.batches_changed(cx);
         cx.notify();
     }
 
@@ -219,27 +394,33 @@ impl QueuePanel {
         let runs = |j: &&JobRun| j.status == JobStatus::Running;
         // The engine reads the workflow of a job before its turn and does not list it meanwhile: with nothing
         // else running it starts now, else it is the next.
-        let idle = bridge.engine().is_some() && !board.jobs().any(|j| runs(&j));
-        let mut live: Vec<&JobRun> = board.jobs().filter(|j| j.live()).collect();
-        live.reverse();
-        let (now, later): (Vec<&JobRun>, Vec<&JobRun>) = live
-            .into_iter()
-            .partition(|j| runs(j) || (idle && !queued.contains(&j.id)));
+        let idle = bridge.engine().is_some() && !board.live_jobs().any(|j| runs(&j));
+        let places: HashSet<&JobId> = queued.iter().collect();
+        let (now, later): (Vec<&JobRun>, Vec<&JobRun>) = board
+            .live_jobs()
+            .partition(|j| runs(j) || (idle && !places.contains(&j.id)));
         self.running = now.iter().map(|j| j.id.clone()).collect();
+        self.going = stages::running_groups(&now);
+        let running: HashSet<&JobId> = self.running.iter().collect();
         let unlisted = later
             .iter()
             .map(|j| &j.id)
-            .filter(|id| !queued.contains(id));
-        let listed = queued.iter().filter(|id| !self.running.contains(id));
+            .filter(|id| !places.contains(id));
+        let listed = queued.iter().filter(|id| !running.contains(id));
         let order: Vec<JobId> = unlisted.chain(listed).cloned().collect();
         self.waiting = stages::waiting_groups(&order, |id| Some(board.job(id)?.batch?.id));
         let (now, zone) = (jobs_queue::now(), jiff::tz::TimeZone::system());
-        self.lines = stages::lines(
-            self.waiting.len(),
-            self.history.items(),
-            self.failed_only,
-            |at| jobs_queue::day(at, now, &zone),
-        );
+        let day = |at| jobs_queue::day(at, now, &zone);
+        // The panel is drawn many times between two finished runs, and thousands of them take a while to sort. The
+        // quarter of an hour is for "Today", which ends at midnight.
+        let key = (self.history.changes(), self.failed_only, now / 900);
+        if self.past.0 != Some(key) {
+            let past = stages::lines(0, 0, self.history.items(), self.failed_only, day);
+            self.past = (Some(key), past);
+        }
+        let nothing: &[Past] = &[];
+        self.lines = stages::lines(self.waiting.len(), bridge.cancelled(), nothing, false, day);
+        self.lines.extend_from_slice(&self.past.1);
     }
 
     /// The job the details are about.
@@ -257,6 +438,16 @@ impl QueuePanel {
     }
 
     pub(super) fn select(&mut self, id: JobId, cx: &mut Context<Self>) {
+        // Opening the run the summary is about, or one of its batch, is looking at it.
+        let batch = |id: &str| self.history.find(id).and_then(|p| p.batch.as_ref());
+        let said = self.history.summary().and_then(|s| s.show.as_deref());
+        let looked = said.is_some_and(|s| {
+            s == id.0 || batch(s).is_some_and(|b| batch(&id.0).is_some_and(|o| o.key == b.key))
+        });
+        if looked {
+            self.history.summary_seen();
+            self.write_soon(cx);
+        }
         self.selected = Some(id);
         self.reading = true;
         cx.notify();
@@ -287,7 +478,7 @@ impl QueuePanel {
 
     /// Up and Down: the row before or after the selected one.
     fn step(&mut self, down: bool, cx: &mut Context<Self>) {
-        let running = self.running.iter().map(|id| (vec![id.clone()], None));
+        let running = self.going.iter().map(|jobs| (jobs.clone(), None));
         let listed = self.lines.iter().enumerate();
         let listed = listed.map(|(i, line)| (self.jobs_of(line), Some(i)));
         let stops: Vec<(Vec<JobId>, Option<usize>)> = running
@@ -351,19 +542,56 @@ pub(super) fn muted(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
-/// "portrait: 3 of 10", or "portrait: run 3" for Run Until Cancelled.
-pub(super) fn batch_title(title: &str, batch: Option<&PastBatch>) -> String {
-    match batch {
-        Some(b) => {
-            let tag = BatchTag {
-                id: 0,
-                index: b.index,
-                total: b.total,
-            };
-            format!("{title}: {}", tag.progress())
-        }
-        None => title.to_owned(),
+/// "3 of 10", or "run 3" for Run Until Cancelled: beside the workflow's name, and never cut off.
+pub(super) fn place(batch: &PastBatch) -> String {
+    let tag = BatchTag {
+        id: 0,
+        index: batch.index,
+        total: batch.total,
+    };
+    tag.progress()
+}
+
+/// How the runs of a batch ended, as marks with numbers; a kind without runs is left out.
+pub(super) fn tally_marks(tally: Tally) -> Div {
+    let of = |count: u32, status: &str| {
+        let (glyph, ink) = mark(status);
+        (count > 0).then(|| {
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px_space(Space::Xxs))
+                .child(icon(glyph, Size::IconSmall, ink))
+                .child(muted(count.to_string()).text_color(theme::color(ink)))
+        })
+    };
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px_space(Space::S))
+        .children(of(tally.ok, "succeeded"))
+        .children(of(tally.failed, "failed"))
+        .children(of(tally.cancelled, "cancelled"))
+}
+
+/// The words of a batch that goes: "123 of 300 done", "2 failed", the time so far and a rough time left.
+pub(crate) fn progress_words(now: &Progress) -> Vec<String> {
+    let done = now.tally.ok;
+    let mut words = vec![match now.total {
+        Some(total) => format!("{done} of {total} done"),
+        None => format!("{done} done"),
+    }];
+    if now.tally.failed > 0 {
+        words.push(format!("{} failed", now.tally.failed));
     }
+    if now.tally.cancelled > 0 {
+        words.push(format!("{} cancelled", now.tally.cancelled));
+    }
+    words.extend(now.elapsed_ms.map(|ms| format!("{} so far", span(ms))));
+    words.extend(now.left_ms.map(|ms| format!("~{} left", span(ms))));
+    words
 }
 
 /// A result file as a small square: its picture, else `glyph`.
@@ -383,80 +611,107 @@ pub(super) fn picture(image: Option<Arc<RenderImage>>, glyph: Icon, ink: ColorRo
 }
 
 impl QueuePanel {
-    /// A running job: what runs, the node with its step, the time left, the progress and Cancel.
-    fn running_card(&self, id: &JobId, cx: &Context<Self>) -> Stateful<Div> {
+    /// The running jobs of one entry: a job alone, or the runs of a batch that go now under the batch's own line.
+    fn running_card(&self, jobs: &[JobId], cx: &Context<Self>) -> Option<Stateful<Div>> {
+        let id = jobs.first()?;
         let board = self.bridge.read(cx).board();
         let job = board.job(id);
         let title = job
             .map(|j| j.title.as_str())
             .filter(|t| !t.is_empty())
-            .unwrap_or("Workflow");
-        let batch = job.and_then(|j| j.batch);
-        let title = match batch {
-            Some(tag) => format!("{title}: {}", tag.progress()),
-            None => title.to_owned(),
-        };
+            .unwrap_or("Workflow")
+            .to_owned();
+        let tag = job.and_then(|j| j.batch);
+        let batch = tag.and_then(|tag| Some((tag, board.progress(tag.id)?)));
         let now = job.and_then(JobRun::running);
         let text = match &now {
             Some(r) => running_text(r, &self.title_of(id, &r.node, cx)),
             None => "Starting".to_owned(),
         };
-        let done = now
-            .as_ref()
-            .filter(|r| r.total > 0)
-            .map_or(0.0, |r| r.step as f32 / r.total as f32);
+        let text = match (tag, jobs.len()) {
+            (None, _) => text,
+            (Some(tag), 1) => format!("Run {} · {text}", tag.index),
+            (Some(tag), n) => format!("{n} runs at once · run {} · {text}", tag.index),
+        };
+        let step = now.as_ref().filter(|r| r.total > 0);
+        let step = step.map_or(0.0, |r| r.step as f32 / r.total as f32);
+        let done = match &batch {
+            Some((_, p)) if p.total.is_some() => p.fraction(),
+            _ => step,
+        };
         let left = now.and_then(|r| r.eta_ms);
         let ran = job.and_then(JobRun::elapsed_ms).map(duration_text);
-        let selected = self.current().as_ref() == Some(id);
+        let selected = self.current().is_some_and(|id| jobs.contains(&id));
         let fill = if selected {
             theme::hsla(graft_tokens::selection_wash())
         } else {
             theme::color(ColorRole::SurfaceRaised)
         };
+        let button = |id: String, label: &'static str, action: Box<dyn Action>| {
+            text_button(id, label, false, true).on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                window.dispatch_action(action.boxed_clone(), cx)
+            })
+        };
+        let stopping = job.is_some_and(|j| j.stopping);
+        let one = (jobs.len() == 1 && !stopping).then(|| {
+            let label = if batch.is_some() {
+                "Cancel Run"
+            } else {
+                "Cancel"
+            };
+            let action = actions::CancelJobs {
+                jobs: vec![id.clone()],
+            };
+            button(format!("cancel-{}", id.0), label, Box::new(action))
+        });
+        let all = batch.as_ref().filter(|(_, p)| !p.stopping).map(|(tag, _)| {
+            let action = actions::CancelBatch { batch: tag.id };
+            let id = format!("cancel-batch-{}", tag.id);
+            button(id, "Cancel Batch", Box::new(action))
+        });
+        let line = || div().flex().items_center().gap(px_space(Space::S));
+        let small = |text: String| rows::name(text).text_color(theme::color(ColorRole::Muted));
+        let progress = batch.as_ref().map(|(_, p)| progress_words(p).join(" · "));
         let open = id.clone();
-        div()
-            .id(SharedString::from(format!("running-{}", id.0)))
-            .role(Role::ListItem)
-            .w_full()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .gap(px_space(Space::Xs))
-            .px(rows::inset())
-            .py(px_space(Space::S))
-            .border_l_2()
-            .border_color(theme::color(ColorRole::Accent))
-            .bg(fill)
-            .cursor_pointer()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px_space(Space::S))
-                    .child(icon(Icon::Play, Size::Icon, ColorRole::AccentHover))
-                    .child(rows::name(title).type_role(TypeRole::Title))
-                    .child(
-                        text_button(format!("cancel-{}", id.0), "Cancel", false, true).on_click(
-                            |_, window, cx| {
-                                cx.stop_propagation();
-                                window.dispatch_action(Box::new(actions::CancelRun), cx)
-                            },
-                        ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px_space(Space::S))
-                    .child(rows::name(text).text_color(theme::color(ColorRole::Muted)))
-                    .children(match left {
-                        Some(ms) => Some(muted(format!("~{} left", duration_text(ms)))),
-                        None => ran.map(muted),
-                    }),
-            )
-            .child(progress_bar(done, ColorRole::AccentHover))
-            .on_click(cx.listener(move |this, _, _, cx| this.select(open.clone(), cx)))
+        Some(
+            div()
+                .id(SharedString::from(format!("running-{}", id.0)))
+                .role(Role::ListItem)
+                .w_full()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .gap(px_space(Space::Xs))
+                .px(rows::inset())
+                .py(px_space(Space::S))
+                .border_l_2()
+                .border_color(theme::color(ColorRole::Accent))
+                .bg(fill)
+                .cursor_pointer()
+                .child(
+                    // In a narrow panel the buttons go under the name.
+                    line()
+                        .flex_wrap()
+                        .child(
+                            line()
+                                .flex_1()
+                                .min_w(px_size(Size::NodeMinWidth))
+                                .child(icon(Icon::Play, Size::Icon, ColorRole::AccentHover))
+                                .child(rows::name(title).type_role(TypeRole::Title)),
+                        )
+                        .children(stopping.then(|| muted("Stopping…")))
+                        .children(one)
+                        .children(all),
+                )
+                .children(progress.map(small))
+                .child(line().child(small(text)).children(match left {
+                    Some(ms) => Some(muted(format!("~{} left", duration_text(ms)))),
+                    None => ran.map(muted),
+                }))
+                .child(progress_bar(done, ColorRole::AccentHover))
+                .on_click(cx.listener(move |this, _, _, cx| this.select(open.clone(), cx))),
+        )
     }
 
     /// One line of the list; all are as tall as each other, so a long history draws only what shows.
@@ -485,6 +740,7 @@ impl QueuePanel {
                 let row = row(format!("waiting-{}", jobs[0].0));
                 self.waiting_row(row, at, &jobs, cx).into_any_element()
             }
+            Line::Cancelled(count) => self.cancelled_row(count).into_any_element(),
             Line::History => self.history_heading(cx).into_any_element(),
             Line::Day(day) => rows::heading(day)
                 .h(px_size(Size::ListRow))
@@ -515,11 +771,12 @@ impl QueuePanel {
             .map(|j| j.title.as_str())
             .filter(|t| !t.is_empty())
             .unwrap_or("Workflow");
-        let title = match (job.and_then(|j| j.batch), jobs.len()) {
-            (Some(tag), 1) => format!("{title}: {}", tag.progress()),
-            (_, 1) => title.to_owned(),
-            (_, runs) => format!("{title}: {runs} runs"),
+        let runs = match (job.and_then(|j| j.batch), jobs.len()) {
+            (Some(tag), 1) => Some(tag.progress()),
+            (_, 1) => None,
+            (_, runs) => Some(jobs_queue::runs_text(runs)),
         };
+        let title = title.to_owned();
         let shift = |button: Stateful<Div>, to: usize| {
             button.on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
@@ -530,11 +787,11 @@ impl QueuePanel {
             }))
         };
         let arrow = |glyph: Icon, label: &'static str| {
-            icon_button((label, at), glyph, false, true)
+            by_keyboard(icon_button((label, at), glyph, false, true))
                 .aria_label(label)
                 .tooltip(move |window, cx| popup::tooltip(label, window, cx))
         };
-        let gone = jobs.to_vec();
+        let (gone, count) = (jobs.to_vec(), jobs.len());
         row.child(
             div()
                 .flex_none()
@@ -550,6 +807,7 @@ impl QueuePanel {
                 .child(format!("{}", at + 1)),
         )
         .child(rows::name(title))
+        .children(runs.map(muted))
         .children((at > 1).then(|| {
             let next = text_button(("Run next", at), "Run next", false, true);
             shift(next, 0)
@@ -559,22 +817,52 @@ impl QueuePanel {
             (at + 1 < self.waiting.len()).then(|| shift(arrow(Icon::CaretDown, "Down"), at + 1)),
         )
         .child(
-            icon_button(("Remove", at), Icon::Close, false, true)
+            by_keyboard(icon_button(("Remove", at), Icon::Close, false, true))
                 .aria_label("Remove")
-                .tooltip(|window, cx| popup::tooltip("Remove from the queue", window, cx))
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .tooltip(move |window, cx| {
+                    let text = match count {
+                        1 => "Remove from the queue".to_owned(),
+                        n => format!("Remove these {n} runs from the queue"),
+                    };
+                    popup::tooltip(text, window, cx)
+                })
+                .on_click(cx.listener(move |_, _, window, cx| {
                     cx.stop_propagation();
-                    let engine = this.bridge.read(cx).engine().cloned();
-                    for id in &gone {
-                        jobs_queue::remove_job(engine.as_ref(), id);
-                    }
+                    let jobs = gone.clone();
+                    window.dispatch_action(Box::new(actions::CancelJobs { jobs }), cx);
                     cx.notify();
                 })),
         )
     }
 
-    /// "History" with its filter and Clear.
+    /// Cancelled runs that can come back.
+    fn cancelled_row(&self, count: usize) -> Div {
+        rows::heading(format!("{} cancelled", jobs_queue::runs_text(count)))
+            .h(px_size(Size::ListRow))
+            .type_role(TypeRole::Ui)
+            .justify_between()
+            .child(bring_back("queue-bring-back", count))
+    }
+
+    /// "History" with its filter and Clear, or the question Clear asks.
     fn history_heading(&self, cx: &Context<Self>) -> Div {
+        if self.clearing {
+            let answer = |id: &'static str, label: &'static str, remove: bool| {
+                text_button(id, label, false, true).on_click(cx.listener(move |this, _, _, cx| {
+                    this.clearing = false;
+                    if remove {
+                        this.history.clear();
+                        this.write_soon(cx);
+                    }
+                    cx.notify();
+                }))
+            };
+            return stage_heading("Remove all history?")
+                .gap(px_space(Space::Xxs))
+                .child(div().flex_1())
+                .child(answer("history-remove", "Remove", true))
+                .child(answer("history-keep", "Keep", false));
+        }
         let filter = |label: &'static str, failed: bool| {
             text_button(label, label, self.failed_only == failed, true).on_click(cx.listener(
                 move |this, _, _, cx| {
@@ -589,16 +877,17 @@ impl QueuePanel {
             .child(filter("All", false))
             .child(filter("Failed", true))
             .child(
-                text_button("Clear", "Clear", false, true).on_click(cx.listener(
+                text_button("Clear", "Clear…", false, true).on_click(cx.listener(
                     |this, _, _, cx| {
-                        this.history.clear();
+                        this.clearing = true;
                         cx.notify();
                     },
                 )),
             )
     }
 
-    /// A finished job or batch: its picture, how it ended, how long it took and the time of day.
+    /// A finished job or batch: its picture, how it ended, how long it took and the time of day. A batch says how
+    /// all its runs ended, whatever the filter shows.
     fn past_row(
         &mut self,
         row: Stateful<Div>,
@@ -606,36 +895,41 @@ impl QueuePanel {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let items = self.history.items();
-        let of: Vec<&Past> = runs.iter().filter_map(|&i| items.get(i)).collect();
+        let of: Vec<Arc<Past>> = runs.iter().filter_map(|&i| items.get(i).cloned()).collect();
         let Some(newest) = of.first() else { return row };
-        let failed = of.iter().filter(|p| p.failed()).count();
-        let status = match failed {
-            0 => newest.status.clone(),
-            _ => "failed".to_owned(),
-        };
-        // The furthest run that ended: a batch stopped at run 2 of 10 keeps saying "2 of 10".
-        let furthest = of.iter().filter_map(|p| p.batch.as_ref());
-        let title = batch_title(&newest.title, furthest.max_by_key(|b| b.index));
-        let outcome = match status.as_str() {
-            "failed" if of.len() > 1 => format!("{failed} failed"),
-            "failed" => "Failed".to_owned(),
-            "cancelled" => "Cancelled".to_owned(),
-            _ => duration_text(of.iter().filter_map(|p| p.ms).sum()),
-        };
+        let batch = newest.batch.as_ref().map(|b| self.history.batch(&b.key));
         let time = jobs_queue::clock(newest.finished);
         let file = of.iter().find_map(|p| p.files().next()).cloned();
         let image = file.and_then(|file| self.thumb(&file, cx));
-        let (glyph, ink) = mark(&status);
-        let words = if status == "failed" {
-            ink
-        } else {
-            ColorRole::Muted
+        let row = row
+            .child(picture(image, Icon::List, ColorRole::Faint).size(px_size(Size::StatusButton)))
+            .child(rows::name(newest.title.clone()));
+        let row = match batch {
+            Some(batch) => {
+                let words = batch_words(&batch);
+                let clean = batch.tally.failed + batch.tally.cancelled == 0;
+                row.tooltip(move |window, cx| popup::tooltip(words.clone(), window, cx))
+                    .child(muted(jobs_queue::runs_text(batch.count())))
+                    .child(tally_marks(batch.tally))
+                    .children(batch.ms.filter(|_| clean).map(|ms| muted(span(ms))))
+            }
+            None => {
+                let outcome = match newest.status.as_str() {
+                    "failed" => "Failed".to_owned(),
+                    "cancelled" => "Cancelled".to_owned(),
+                    _ => duration_text(newest.ms.unwrap_or(0)),
+                };
+                let (glyph, ink) = mark(&newest.status);
+                let words = if newest.failed() {
+                    ink
+                } else {
+                    ColorRole::Muted
+                };
+                row.child(icon(glyph, Size::IconSmall, ink))
+                    .child(muted(outcome).text_color(theme::color(words)))
+            }
         };
-        row.child(picture(image, Icon::List, ColorRole::Faint).size(px_size(Size::StatusButton)))
-            .child(rows::name(title))
-            .child(icon(glyph, Size::IconSmall, ink))
-            .child(muted(outcome).text_color(theme::color(words)))
-            .child(muted(time).text_color(theme::color(ColorRole::Faint)))
+        row.child(muted(time).text_color(theme::color(ColorRole::Faint)))
     }
 
     /// The running jobs over the list of the others. In a low panel the whole column scrolls.
@@ -651,8 +945,8 @@ impl QueuePanel {
         }
         if !self.running.is_empty() {
             list = list.child(stage_heading("Running"));
-            for id in &self.running {
-                list = list.child(self.running_card(id, cx));
+            for jobs in &self.going {
+                list = list.children(self.running_card(jobs, cx));
             }
         }
         let lines = uniform_list(
@@ -693,6 +987,35 @@ fn paused_note(why: &str) -> Div {
         .child(div().flex_1().min_w_0().child(why.to_owned()))
 }
 
+/// "300 runs: 100 done, 67 failed, 133 cancelled, in 1 h 12 min".
+pub(super) fn batch_words(batch: &Batch) -> String {
+    let runs = jobs_queue::runs_text(batch.count());
+    let ended = jobs_queue::tally_text(batch.tally);
+    let took = batch.ms.map(|ms| format!(", in {}", span(ms)));
+    format!("{runs}: {ended}{}", took.unwrap_or_default())
+}
+
+/// Tab reaches an icon button too.
+pub(super) fn by_keyboard(button: Stateful<Div>) -> Stateful<Div> {
+    button
+        .tab_index(0)
+        .border_1()
+        .border_color(gpui_kit::transparent_black())
+        .focus_visible(|s| s.border_color(theme::color(ColorRole::Accent)))
+}
+
+/// "Bring Back 379 Runs": queues what was cancelled last once more.
+pub(crate) fn bring_back(id: &'static str, count: usize) -> Stateful<Div> {
+    let label = match count {
+        1 => "Bring Back 1 Run".to_owned(),
+        n => format!("Bring Back {n} Runs"),
+    };
+    text_button(id, label, false, true).on_click(|_, window, cx| {
+        cx.stop_propagation();
+        window.dispatch_action(Box::new(actions::BringBackRuns), cx)
+    })
+}
+
 /// The heading of a stage: brighter than the days under it.
 fn stage_heading(text: impl Into<SharedString>) -> Div {
     rows::heading(text)
@@ -719,9 +1042,11 @@ impl Render for QueuePanel {
             .id(PanelKind::Queue.name())
             .relative()
             .key_context(ctx::QUEUE)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
                     _ if event.keystroke.modifiers.modified() => return,
+                    // Enter on one of the panel's buttons presses that button.
+                    "enter" if !this.focus.is_focused(window) => return,
                     "up" => this.step(false, cx),
                     "down" => this.step(true, cx),
                     "enter" => this.enter(cx),

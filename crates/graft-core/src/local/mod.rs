@@ -1,9 +1,10 @@
 //! In-process engine: owns documents, registries, the runtime and the tokio runtime.
 //!
 //! One module per concern, all adding to [`LocalEngine`]: `docs` (documents and sessions),
-//! `recovery` (autosave), `recipes`, `run` (jobs), `approve` (approval queue and policy), `api` (the
+//! `recovery` (autosave), `recipes`, `run` (jobs), `again` (runs made again), `approve` (approval queue and policy), `api` (the
 //! `EngineApi` implementation, a thin layer over the others).
 
+mod again;
 mod api;
 mod approve;
 mod bundle;
@@ -29,6 +30,7 @@ mod setup;
 mod step;
 mod storage;
 
+pub use again::KeptRun;
 pub use docs::Renamer;
 pub use folders::FolderProblems;
 pub(crate) use install::{link_dir, remove_link};
@@ -41,7 +43,7 @@ use crate::{
 };
 use docs::DocTable;
 use graft_compile::JsonSeedState;
-use graft_engine::{OutputKind, RunEvent, Runtime, RuntimeConfig, limits};
+use graft_engine::{JobStatus, OutputKind, RunEvent, Runtime, RuntimeConfig, limits};
 use graft_graph::Session;
 use graft_protocol::WorkerDirs;
 use graft_registry::{ModelRegistry, NodeRegistry, SharedRegistry};
@@ -75,6 +77,8 @@ pub struct LocalEngine {
     pub(crate) remembered: RememberedStore,
     pub(crate) pending: Mutex<HashMap<String, Pending>>,
     pub(crate) consents: Arc<Mutex<HashMap<JobId, RunConsent>>>,
+    /// What the jobs that did not succeed were made of, to make them again.
+    runs: again::Runs,
     pub(crate) recipes: Arc<recipes::RecipeBook>,
     pub(crate) credentials: CredentialStore,
     /// Content hashes of input files, cached by (size, mtime).
@@ -193,6 +197,7 @@ impl LocalEngine {
             remembered: RememberedStore::new(&config.data_dir),
             recipes: Arc::new(recipes::RecipeBook::new(config.recipes_folder())),
             consents: Arc::default(),
+            runs: Arc::default(),
             plugin_ops: tokio::sync::Mutex::new(()),
             pending: Mutex::default(),
             docs: Mutex::default(),
@@ -350,15 +355,25 @@ impl LocalEngine {
     /// besides the outputs folder are remembered for the Outputs panel.
     fn spawn_event_forwarder(&self) {
         let (me, ui_dir) = (self.me.clone(), self.config.ui_folder());
-        let (mut rx, hub, consents) = (
+        let (mut rx, hub, consents, runs) = (
             self.runtime.subscribe(),
             self.hub.clone(),
             self.consents.clone(),
+            self.runs.clone(),
         );
         self.handle.spawn(async move {
             while let Some(event) = rx.recv().await {
-                if let RunEvent::JobFinished { job, outputs, .. } = &event {
+                if let RunEvent::JobFinished {
+                    job,
+                    outputs,
+                    status,
+                    ..
+                } = &event
+                {
                     lock(&consents).remove(job);
+                    if *status == JobStatus::Succeeded {
+                        lock(&runs).remove(job);
+                    }
                     let usual = me.upgrade().map(|e| e.outputs_folder());
                     let saved = outputs.iter().filter(|o| o.kind == OutputKind::Saved);
                     // Checkpoints a merge node wrote are in the model pickers before the run is seen to end.

@@ -26,6 +26,35 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Files that nodes only pass on to each other are deleted when their run ends, not when Graft closes.
 - The disk cache makes room before it writes a result, and leaves no half-written files behind on a full disk or after a crash.
 - The log of a long session stays under 10 MB, and a full disk no longer leaves an empty Queue history file behind.
+### Added
+
+- **A batch is one thing in the Queue:** its card and its row say how many runs are done, failed and cancelled, the time so far and
+  about how long is left; the status bar does too. Its details go to the previous and the next failed run and can show only those.
+- **Run failed runs again:** Run Again on a failed run and Run N Failed Again on a batch queue them with the workflow, inputs and
+  seeds they had, also after a restart.
+- **Bring Back:** cancelled runs can be queued again, with their seeds and in their batch, as long as Graft is open.
+- **What happened overnight:** when a queue of several runs has ended, the status bar keeps "288 done, 12 failed" and the time it took
+  until you open it, and one notification says how many failed.
+- A line of the Log opens whole with a click, with Copy Line and, for a failed run, Show the Run.
+- Text buttons can be reached with Tab and pressed with Enter or Space.
+
+### Changed
+
+- **Cancel says what it stops:** Cancel Run stops one run, Cancel Batch its batch, and Stop, Ctrl+. and Run > Cancel All Runs everything.
+  Before, Cancel in the Queue stopped everything too. **Esc no longer stops runs.**
+- Quitting or closing the window while runs wait or go asks first and says how many end; the history lists them as cancelled.
+- The history keeps 5000 runs instead of 200, keeps failed runs longest and is written in the background. Clear asks first.
+- A failed job shows its error above the runs of its batch, and a long batch scrolls in its own place.
+
+### Fixed
+
+- The options of the Run menu (sound, notification, keep awake, Run on Change) were back to their defaults after every restart.
+- Run Until Cancelled chimed and notified after every run instead of once at its end.
+- A cancelled run looked like a successful one in the Queue, and a batch stopped near its end was shown as cancelled as a whole.
+- A batch that ended with a good run hid that others had failed.
+- A click into the number of runs selects it, so typing replaces it. Renaming a chat selects its name.
+- The Assistant's run card shows the start of a text instead of an empty tile, and its time leaves out how long a question waited.
+- Copy on a block of code in a chat no longer covers its first line.
 
 ## [0.1.4] - 2026-12-26
 

@@ -52,6 +52,19 @@ async fn a_long_session_keeps_the_last_jobs_only() {
         .count();
     assert_eq!(with_manifest, KEEP_MANIFESTS);
     assert!(rt.manifest(&job(count - 1)).is_some());
+    // Jobs cancelled before they ran push no manifest out.
+    for n in 0..KEEP_MANIFESTS + 5 {
+        let state = Arc::new(JobState::new(JobId(format!("k{n}")), String::new(), 0));
+        rt.inner.retire(&state);
+    }
+    assert!(rt.manifest(&job(count - 1)).is_some());
+    drop(rt);
+    let rt = runtime(&dir, 0);
+    for n in 0..count {
+        let state = Arc::new(JobState::new(job(n), String::new(), 0));
+        crate::lock(&rt.inner.jobs).insert(state.id.clone(), state.clone());
+        rt.inner.retire(&state);
+    }
     assert!(rt.snapshot(&job(count - KEEP_JOBS)).is_some());
     assert!(rt.snapshot(&job(count - KEEP_JOBS - 1)).is_none());
     drop(rt);

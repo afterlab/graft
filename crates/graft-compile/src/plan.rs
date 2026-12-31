@@ -33,6 +33,8 @@ pub struct Plan {
     pub resolved: GraphDoc,
     /// Resolved seeds by node path (`path:port` when a node has several seed inputs).
     pub seeds: BTreeMap<NodePath, u64>,
+    /// The seeds are those of an earlier run (`JsonSeedState::of_run`): increments do not move on with them.
+    pub seeds_given: bool,
     /// Warnings and infos only (errors fail the compile).
     pub diagnostics: Diagnostics,
     /// Root nodes the compiler evaluated (constant folding) whose values the plan reads: they never

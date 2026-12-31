@@ -1,11 +1,15 @@
-//! The details of the selected job: a failure first, then the result pictures, then the timeline with a ruler
-//! and one bar per node. The same for a running job, a finished one and one of an earlier session.
+//! The details of the selected job: how its batch is doing, a failure first, then the result pictures, the runs of
+//! the batch, and the timeline with a ruler and one bar per node. The same for a running job, a finished one and one of an earlier session.
 
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use graft_engine::JobId;
+use graft_engine::{JobId, JobStatus};
 use graft_tokens::{ColorRole, Radius, Size, Space, TypeRole};
 
-use super::queue::{QueuePanel, batch_title, mark, muted, picture};
+use super::board::JobRun;
+use super::queue::{
+    QueuePanel, batch_words, by_keyboard, mark, muted, picture, place, progress_words,
+};
 use super::stages::{tick_text, ticks};
 use crate::actions;
 use crate::canvas::duration_text;
@@ -13,7 +17,7 @@ use crate::chrome::icon_button;
 use crate::icons::{Icon, icon};
 use crate::queue::{self as jobs_queue, Past, PastNode};
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
-use crate::widgets::{icon_text_button, text_button};
+use crate::widgets::{icon_text_button, progress_bar, text_button};
 use crate::{popup, rows};
 
 /// Result pictures shown before "and 12 more".
@@ -56,6 +60,34 @@ fn bar_ink(node: &PastNode, slowest: bool) -> ColorRole {
     }
 }
 
+/// One run in the list of a batch's runs.
+struct RunCell {
+    index: u32,
+    id: JobId,
+    status: &'static str,
+}
+
+/// Its number with the mark of its state; one that ended well has the number alone.
+fn run_cell(run: &RunCell, current: bool, cx: &Context<QueuePanel>) -> Stateful<Div> {
+    let id = run.id.clone();
+    let (glyph, ink) = mark(run.status);
+    let words = match run.status {
+        "succeeded" => "done",
+        "queued" => "waiting",
+        status => status,
+    };
+    let quiet = matches!(run.status, "succeeded" | "queued");
+    let button = SharedString::from(format!("run-{}", run.id.0));
+    text_button(button, run.index.to_string(), current, true)
+        .w(px_size(Size::QueueRunCell))
+        .aria_label(format!("Run {}, {words}", run.index))
+        .when(run.status == "queued", |b| {
+            b.text_color(theme::color(ColorRole::Faint))
+        })
+        .children((!quiet).then(|| icon(glyph, Size::IconSmall, ink)))
+        .on_click(cx.listener(move |this, _, _, cx| this.select(id.clone(), cx)))
+}
+
 impl QueuePanel {
     /// The selected job: as the history keeps it, or as it is now when it has not ended.
     pub(super) fn shown(&self, cx: &App) -> Option<Past> {
@@ -87,21 +119,37 @@ impl QueuePanel {
             .flex_col()
             .gap(px_space(Space::M))
             .pb(px_space(Space::M))
-            .children(self.batch_runs(&past, cx))
             .children(past.failed().then(|| self.failure(&past, cx)))
             .children(self.pictures(&past, cx))
-            .children(timeline(&past, cx));
-        pane.child(self.details_header(&past, cx)).child(body)
+            .children(self.batch_runs(&past, cx))
+            .children(timeline(&past, self.ruler_labels(), cx));
+        let width = self.details_width.clone();
+        let measure = canvas(move |b, _, _| width.set(b.size.width), |_, _, _, _| {});
+        pane.relative()
+            .child(measure.absolute().inset_0())
+            .child(self.details_header(&past, cx))
+            .children(self.batch_bar(&past, cx))
+            .child(body)
+    }
+
+    /// How many labels fit on the timeline's ruler.
+    fn ruler_labels(&self) -> u64 {
+        let width = self.details_width.get() - rows::inset() * 2.0 - px_space(Space::S) * 2.0;
+        let names = (width * 0.35).min(px_size(Size::QueueNodeColumn));
+        let track = width - names - px_size(Size::QueueTimeColumn);
+        (track / px_size(Size::QueueRulerLabel)).max(0.0) as u64
     }
 
     /// The job's name and how it went, with Open Workflow (or Cancel while it runs).
     fn details_header(&self, past: &Past, cx: &Context<Self>) -> Div {
         let id = JobId(past.id.clone());
         let ended = !matches!(past.status.as_str(), "running" | "queued");
+        let stopping = (self.bridge.read(cx).board().job(&id)).is_some_and(|j| j.stopping);
         let mut facts = vec![match past.status.as_str() {
             "succeeded" => "Done".to_owned(),
             "failed" => "Failed".to_owned(),
             "cancelled" => "Cancelled".to_owned(),
+            "running" if stopping => "Stopping…".to_owned(),
             "running" => "Running".to_owned(),
             _ => "Waiting".to_owned(),
         }];
@@ -116,7 +164,7 @@ impl QueuePanel {
         let opens =
             ended && (!past.outputs.is_empty() || self.bridge.read(cx).board().job(&id).is_some());
         let back = self.narrow().then(|| {
-            icon_button("queue-back", Icon::Back, false, true)
+            by_keyboard(icon_button("queue-back", Icon::Back, false, true))
                 .aria_label("Back to the list")
                 .tooltip(|window, cx| popup::tooltip("Back to the list", window, cx))
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -124,18 +172,25 @@ impl QueuePanel {
                     cx.notify();
                 }))
         });
-        let act =
-            if past.status == "running" {
-                let cancel = text_button("details-cancel", "Cancel", false, true);
-                Some(cancel.on_click(|_, window, cx| {
-                    window.dispatch_action(Box::new(actions::CancelRun), cx)
-                }))
+        let act = if past.status == "running" && stopping {
+            None
+        } else if past.status == "running" {
+            let label = if past.batch.is_some() {
+                "Cancel Run"
             } else {
-                opens.then(|| {
-                    icon_text_button("details-open", Icon::OpenExternal, "Open Workflow", true)
-                        .on_click(cx.listener(move |this, _, _, cx| this.open_workflow(&id, cx)))
-                })
+                "Cancel"
             };
+            let cancel = text_button("details-cancel", label, false, true);
+            Some(cancel.on_click(move |_, window, cx| {
+                let jobs = vec![id.clone()];
+                window.dispatch_action(Box::new(actions::CancelJobs { jobs }), cx)
+            }))
+        } else {
+            opens.then(|| {
+                icon_text_button("details-open", Icon::OpenExternal, "Open Workflow", true)
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_workflow(&id, cx)))
+            })
+        };
         div()
             .w_full()
             .flex_none()
@@ -151,9 +206,17 @@ impl QueuePanel {
                     .min_w_0()
                     .child(
                         div()
-                            .truncate()
-                            .type_role(TypeRole::Title)
-                            .child(batch_title(&past.title, past.batch.as_ref())),
+                            .flex()
+                            .items_center()
+                            .gap(px_space(Space::S))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .type_role(TypeRole::Title)
+                                    .child(past.title.clone()),
+                            )
+                            .children(past.batch.as_ref().map(|b| muted(place(b)))),
                     )
                     .child(
                         div()
@@ -167,44 +230,195 @@ impl QueuePanel {
             .children(act)
     }
 
-    /// The runs of the job's batch that started, by number: a click shows that run.
-    fn batch_runs(&self, past: &Past, cx: &Context<Self>) -> Option<Div> {
+    /// The batch the run belongs to as one thing: how far it is or how it ended, the way from one failed run to the
+    /// next, and what can be done with all of it.
+    fn batch_bar(&self, past: &Past, cx: &Context<Self>) -> Option<Div> {
         let key = &past.batch.as_ref()?.key;
-        let of_batch = |p: &&Past| p.batch.as_ref().is_some_and(|b| b.key == *key);
-        let mut runs: Vec<&Past> = self.history.items().iter().filter(of_batch).collect();
-        // The run that goes now is not in the history yet.
-        if !runs.iter().any(|p| p.id == past.id) {
-            runs.push(past);
-        }
-        if runs.len() < 2 {
+        let batch = self.history.batch(key);
+        let board = self.bridge.read(cx).board();
+        let of_batch = |j: &&JobRun| {
+            let tag = j.batch.as_ref();
+            tag.is_some_and(|t| jobs_queue::batch_key(t.id, self.session) == *key)
+        };
+        let live = board.live_jobs().find(of_batch).and_then(|j| j.batch);
+        let live = live.and_then(|tag| Some((tag.id, board.progress(tag.id)?)));
+        if live.is_none() && batch.count() < 2 {
             return None;
         }
-        runs.sort_by_key(|p| p.batch.as_ref().map(|b| b.index));
-        let buttons = runs.into_iter().map(|run| {
-            let id = JobId(run.id.clone());
-            let number = run.batch.as_ref().map_or(0, |b| b.index);
-            let button = text_button(
-                SharedString::from(format!("run-{}", run.id)),
-                number.to_string(),
-                run.id == past.id,
-                true,
-            );
-            let failed = icon(Icon::ErrorCircle, Size::IconSmall, ColorRole::Error);
-            button
-                .children(run.failed().then_some(failed))
-                .on_click(cx.listener(move |this, _, _, cx| this.select(id.clone(), cx)))
+        let words = match &live {
+            Some((_, now)) => progress_words(now).join(" · "),
+            None => batch_words(&batch),
+        };
+        let bar = live.as_ref().filter(|(_, now)| now.total.is_some());
+        let bar = bar.map(|(_, now)| progress_bar(now.fraction(), ColorRole::AccentHover));
+
+        let mut failed: Vec<(u32, JobId, bool)> = (self.history.items().iter())
+            .filter(|p| p.failed())
+            .filter_map(|p| Some((p, p.batch.as_ref()?)))
+            .filter(|(_, b)| b.key == *key)
+            .map(|(p, b)| (b.index, JobId(p.id.clone()), p.again.is_some()))
+            .collect();
+        failed.sort_by_key(|f| f.0);
+        let here = past.batch.as_ref().map_or(0, |b| b.index);
+        let before = failed
+            .iter()
+            .rev()
+            .find(|f| f.0 < here)
+            .map(|f| f.1.clone());
+        let after = failed.iter().find(|f| f.0 > here).map(|f| f.1.clone());
+        let go = |id: &'static str, label: &'static str, to: Option<JobId>| {
+            let button = text_button(id, label, false, to.is_some());
+            match to {
+                Some(to) => {
+                    button.on_click(cx.listener(move |this, _, _, cx| this.select(to.clone(), cx)))
+                }
+                None => button,
+            }
+        };
+        let steps = (!failed.is_empty()).then(|| {
+            [
+                go("failed-before", "Previous Failed", before),
+                go("failed-after", "Next Failed", after),
+            ]
+        });
+        let again: Vec<JobId> = failed.into_iter().filter(|f| f.2).map(|f| f.1).collect();
+        let again = (!again.is_empty()).then(|| {
+            let label = match again.len() {
+                1 => "Run the Failed One Again".to_owned(),
+                n => format!("Run {n} Failed Again"),
+            };
+            text_button("failed-again", label, false, true)
+                .tooltip(|window, cx| {
+                    let text = "The same workflow, inputs and seeds, as a new batch";
+                    popup::tooltip(text, window, cx)
+                })
+                .on_click(move |_, window, cx| {
+                    let jobs = again.clone();
+                    window.dispatch_action(Box::new(actions::RunAgain { jobs }), cx)
+                })
+        });
+        let cancel = live.as_ref().filter(|(_, p)| !p.stopping).map(|(id, _)| {
+            let batch = *id;
+            text_button("details-cancel-batch", "Cancel Batch", false, true).on_click(
+                move |_, window, cx| {
+                    window.dispatch_action(Box::new(actions::CancelBatch { batch }), cx)
+                },
+            )
+        });
+        let buttons = steps.is_some() || again.is_some() || cancel.is_some();
+        let buttons = buttons.then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px_space(Space::Xs))
+                .children(steps.into_iter().flatten())
+                .children(again)
+                .children(cancel)
         });
         Some(
             div()
                 .w_full()
                 .flex_none()
                 .flex()
-                .flex_wrap()
-                .items_center()
+                .flex_col()
+                .gap(px_space(Space::Xs))
                 .px(rows::inset())
-                .child(rows::note("Runs").pr(px_space(Space::S)))
+                .pb(px_space(Space::S))
+                .child(div().w_full().child(words))
+                .children(bar)
                 .children(buttons),
         )
+    }
+
+    /// The runs of the job's batch by number, also those that wait: a click shows one. Only the lines on screen are
+    /// drawn, and a long batch scrolls in its own place.
+    fn batch_runs(&self, past: &Past, cx: &Context<Self>) -> Option<Div> {
+        let key = past.batch.as_ref()?.key.clone();
+        let mut runs = self.runs_of(&key, cx);
+        if runs.len() < 2 {
+            return None;
+        }
+        let only = self.failed_only;
+        runs.retain(|r| !only || r.status == "failed");
+        let width = self.details_width.get() - rows::inset() * 2.0;
+        let across = ((width / px_size(Size::QueueRunCell)) as usize).max(1);
+        let lines = runs.len().div_ceil(across);
+        let current = past.id.clone();
+        let list = uniform_list(
+            "batch-runs",
+            lines,
+            cx.processor(move |_, range: std::ops::Range<usize>, _, cx| {
+                let line = |at: usize| {
+                    let cells = runs.iter().skip(at * across).take(across);
+                    div()
+                        .h(rows::height())
+                        .flex()
+                        .items_center()
+                        .children(cells.map(|run| run_cell(run, run.id.0 == current, cx)))
+                };
+                range.map(line).collect::<Vec<_>>()
+            }),
+        );
+        let filter = |id: &'static str, label: &'static str, failed: bool| {
+            text_button(id, label, only == failed, true).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.failed_only = failed;
+                    cx.notify();
+                },
+            ))
+        };
+        let tall = (rows::height() * lines as f32).min(px_size(Size::QueueRunsMax));
+        Some(
+            div()
+                .w_full()
+                .flex_none()
+                .px(rows::inset())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px_space(Space::Xxs))
+                        .child(rows::note("Runs").pr(px_space(Space::S)))
+                        .child(filter("runs-all", "All", false))
+                        .child(filter("runs-failed", "Failed", true)),
+                )
+                .child(match lines {
+                    0 => div().child(rows::note("No run failed.")),
+                    _ => div().h(tall).child(list.size_full()),
+                }),
+        )
+    }
+
+    /// The runs of a batch that are listed: those of the history, and those that wait or go now.
+    fn runs_of(&self, key: &str, cx: &App) -> Vec<RunCell> {
+        let past = self.history.items().iter().filter_map(|p| {
+            let batch = p.batch.as_ref().filter(|b| b.key == key)?;
+            let status = match p.status.as_str() {
+                "failed" => "failed",
+                "cancelled" => "cancelled",
+                _ => "succeeded",
+            };
+            Some(RunCell {
+                index: batch.index,
+                id: JobId(p.id.clone()),
+                status,
+            })
+        });
+        let live = self.bridge.read(cx).board().live_jobs().filter_map(|j| {
+            let tag = j.batch?;
+            let of = jobs_queue::batch_key(tag.id, self.session) == key;
+            of.then(|| RunCell {
+                index: tag.index,
+                id: j.id.clone(),
+                status: match j.status {
+                    JobStatus::Running => "running",
+                    _ => "queued",
+                },
+            })
+        });
+        let mut runs: Vec<RunCell> = past.chain(live).collect();
+        runs.sort_by_key(|r| r.index);
+        runs
     }
 
     /// What went wrong: the node, the message, the way to the node and the full text to copy.
@@ -244,11 +458,24 @@ impl QueuePanel {
                 },
             )
         });
+        let again = past.again.is_some().then(|| {
+            let id = JobId(past.id.clone());
+            text_button("error-again", "Run Again", false, true)
+                .tooltip(|window, cx| {
+                    let text = "This run once more, with its inputs and seeds";
+                    popup::tooltip(text, window, cx)
+                })
+                .on_click(move |_, window, cx| {
+                    let jobs = vec![id.clone()];
+                    window.dispatch_action(Box::new(actions::RunAgain { jobs }), cx)
+                })
+        });
         let copy =
             icon_text_button("error-copy", Icon::Copy, "Copy", true).on_click(move |_, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
             });
         div()
+            .debug_selector(|| "run-failure".into())
             .flex_none()
             .mx(rows::inset())
             .p(px_space(Space::S))
@@ -273,6 +500,7 @@ impl QueuePanel {
                     .flex_wrap()
                     .gap(px_space(Space::Xs))
                     .children(place)
+                    .children(again)
                     .children(add)
                     .children(ask)
                     .child(copy),
@@ -337,13 +565,13 @@ impl QueuePanel {
 }
 
 /// One bar per node on a common ruler, the slowest marked; a click goes to the node on the canvas.
-fn timeline(past: &Past, cx: &Context<QueuePanel>) -> Option<Div> {
+fn timeline(past: &Past, labels: u64, cx: &Context<QueuePanel>) -> Option<Div> {
     let list = div().flex_none().w_full().flex().flex_col();
     if past.nodes.is_empty() {
         let text = match past.status.as_str() {
             "queued" => "It starts when the jobs before it are done.",
             "running" => "Starting.",
-            "succeeded" => "This run kept no timings.",
+            "succeeded" => "The times of its nodes are not kept for older runs.",
             _ => return None,
         };
         return Some(list.px(rows::inset()).child(rows::note(text)));
@@ -351,7 +579,7 @@ fn timeline(past: &Past, cx: &Context<QueuePanel>) -> Option<Div> {
     let ends = past.nodes.iter().filter_map(|n| Some(n.start? + n.ms?));
     let total = ends.chain(past.ms).max().unwrap_or(0).max(1);
     let at = move |ms: u64| relative(ms as f32 / total as f32);
-    let marks = ticks(total);
+    let marks = ticks(total, labels);
     let lines = |labels: bool| {
         let line = move |&ms: &u64| {
             div()

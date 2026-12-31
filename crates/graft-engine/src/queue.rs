@@ -155,7 +155,9 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
             }
         }
         // Committed now, so the next job compiled (possibly before this one starts) sees them.
-        if let Some(seeds) = crate::lock(&inner.seeds).clone() {
+        if !plan.seeds_given
+            && let Some(seeds) = crate::lock(&inner.seeds).clone()
+        {
             seeds.commit(&plan.graph_id, &plan.seeds);
         }
         // The job takes its place here, so the dispatcher goes on to the jobs behind it: a Rust-only job

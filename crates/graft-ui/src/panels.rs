@@ -344,6 +344,10 @@ impl PanelSet {
         &self.workspace
     }
 
+    pub fn queue(&self) -> &Entity<QueuePanel> {
+        &self.queue
+    }
+
     pub fn outputs(&self) -> &Entity<OutputsPanel> {
         &self.outputs
     }

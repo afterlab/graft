@@ -504,6 +504,9 @@ async fn a_denied_question_is_an_answer_for_the_model() {
         unreachable!()
     };
     assert_eq!(app.assistant.at_work().unwrap().doc(), app.doc);
+    // The time of a step is that of its work, not of the person who read the question.
+    let asked = Duration::from_millis(1500);
+    tokio::time::sleep(asked).await;
     talk.answer(&q.id, false, false);
     let s = ended(&talk).await;
     assert_eq!(
@@ -511,6 +514,7 @@ async fn a_denied_question_is_an_answer_for_the_model() {
         (Some(End::Answered), "Then not.".into())
     );
     let run = tools(&s)[1];
+    assert!(run.seconds < asked.as_secs_f64(), "{}", run.seconds);
     assert!(
         run.state == ToolState::Failed && run.result.contains("not now"),
         "{}",

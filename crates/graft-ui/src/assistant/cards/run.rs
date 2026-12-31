@@ -77,11 +77,14 @@ pub(in crate::assistant) fn run(
         .into_iter()
         .partition(|(_, name, mime)| Kind::of(mime, name) == Kind::Picture);
     let pictures: Vec<PathBuf> = pictures.into_iter().map(|(path, ..)| path).collect();
-    // The run made something, and its files have not been listed yet.
-    let coming = run.state == ToolState::Done
-        && pictures.is_empty()
-        && others.is_empty()
-        && panel.job_of(run, cx).is_some_and(|j| j.outputs > 0);
+    // The run saved something, and its files have not been listed yet. A preview is never listed: of a text its first
+    // lines stand here.
+    let job = panel
+        .job_of(run, cx)
+        .filter(|_| run.state == ToolState::Done);
+    let nothing = pictures.is_empty() && others.is_empty();
+    let coming = nothing && job.as_ref().is_some_and(|j| j.saved > 0);
+    let text = job.filter(|_| nothing && !coming).and_then(|j| j.text);
     let live = running.then(|| live(panel, run, cx));
     div()
         .w_full()
@@ -95,6 +98,7 @@ pub(in crate::assistant) fn run(
             let empty = Skeleton::new().size(side);
             card.child(empty.rounded(theme::px_radius(tk::Radius::Medium)))
         })
+        .children(text.filter(|t| !t.trim().is_empty()).map(text_result))
         .when(!pictures.is_empty(), |card| {
             card.child(transcript::picture_row(&pictures, &row.key.turn))
         })
@@ -211,6 +215,18 @@ fn live(panel: &AssistantPanel, run: &ToolUse, cx: &mut Cx) -> Option<Div> {
                     .text_color(theme::color(tk::ColorRole::Muted))
                     .child(now.times.join(" · ")),
             ),
+    )
+}
+
+/// The start of a text the run made.
+fn text_result(text: String) -> Div {
+    transcript::card().child(
+        div()
+            .w_full()
+            .max_h(theme::px_size(tk::Size::ChatPicture))
+            .overflow_hidden()
+            .text_color(theme::color(tk::ColorRole::Muted))
+            .child(text),
     )
 }
 

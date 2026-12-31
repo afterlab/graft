@@ -50,6 +50,11 @@ pub struct RunWidget {
     drag: Option<Press>,
     /// The drag that just ended ate the click its release would make.
     eaten: bool,
+    /// The press that goes on brought the keyboard to the count: its release selects the number.
+    entering: bool,
+    /// Something was typed that is not applied yet: a panel that takes the keyboard draws the window before the field
+    /// hears that it lost it.
+    typed: bool,
     /// Counts the presses of minus and plus; a held press repeats until the count moves on.
     hold: u64,
     _watch: Vec<Subscription>,
@@ -83,6 +88,11 @@ impl RunWidget {
             let keep = match e {
                 InputEvent::PressEnter { .. } => Some(true),
                 InputEvent::Blur => Some(false),
+                InputEvent::Change => {
+                    me.update(cx, |this, cx| this.typed = this.typing(window, cx))
+                        .ok();
+                    None
+                }
                 _ => None,
             };
             if let Some(refocus) = keep {
@@ -117,6 +127,8 @@ impl RunWidget {
             input,
             drag: None,
             eaten: false,
+            entering: false,
+            typed: false,
             hold: 0,
             _watch: watch,
         }
@@ -149,6 +161,7 @@ impl RunWidget {
     /// Applies what is typed (an unreadable text goes back to the count), and gives the keyboard back to the canvas
     /// when asked to.
     fn commit(&mut self, refocus: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.typed = false;
         let typed = self.input.read(cx).value();
         let was = self.count(cx);
         let now = parse_count(&typed).unwrap_or(was);
@@ -334,8 +347,12 @@ impl Render for RunWidget {
         let engine = self.bridge.read(cx).engine().is_some();
         let count = state.count;
         // The field shows the count unless somebody is typing in it.
-        if !self.typing(window, cx) && self.input.read(cx).value().as_ref() != count.to_string() {
-            self.show(count, window, cx);
+        if !self.typing(window, cx) {
+            if self.typed {
+                cx.defer_in(window, |this, window, cx| this.commit(false, window, cx));
+            } else if self.input.read(cx).value().as_ref() != count.to_string() {
+                self.show(count, window, cx);
+            }
         }
         // While its runs go, the main button is Stop: it cancels the running job, the rest of the batch and
         // Run Until Cancelled (Queue Another Run is in the more menu).
@@ -343,9 +360,9 @@ impl Render for RunWidget {
         let tip = match (engine, running, state.until) {
             (false, _, _) => "No engine is attached".to_owned(),
             (true, true, true) => {
-                format!("Stop (Esc, Ctrl+.): running until cancelled, run {until_runs}")
+                format!("Stop (Ctrl+.): running until cancelled, run {until_runs}")
             }
-            (true, true, false) => format!("Stop (Esc, Ctrl+.): {} queued or running", state.live),
+            (true, true, false) => format!("Stop all (Ctrl+.): {} queued or running", state.all),
             (true, false, _) if count == 1 => "Run (Ctrl+Enter)".to_owned(),
             (true, false, _) => format!("Run ×{count} (Ctrl+Enter)"),
         };
@@ -460,7 +477,19 @@ impl Render for RunWidget {
                 ))
                 .build(window, cx)
             })
-            // A press in the field types; it never starts a drag of the widget.
+            .debug_selector(|| "run-count".into())
+            // The first press selects the number, so typing replaces it; a press in a field that has the keyboard
+            // places the cursor.
+            .capture_any_mouse_down(cx.listener(|this, e: &MouseDownEvent, window, cx| {
+                this.entering = e.button == MouseButton::Left && !this.typing(window, cx);
+            }))
+            .capture_any_mouse_up(cx.listener(|this, _: &MouseUpEvent, window, cx| {
+                if std::mem::take(&mut this.entering) {
+                    // After the field has had the release too.
+                    cx.defer_in(window, |this, window, cx| this.focus_count(window, cx));
+                }
+            }))
+            // It never starts a drag of the widget.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_scroll(cx.listener(|this, e: &ScrollEvent, window, cx| {
                 let dy = match e.delta {
