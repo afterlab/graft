@@ -3,7 +3,7 @@
 use gpui_kit::*;
 use std::time::Duration;
 
-use crate::actions::RunGraph;
+use crate::actions::RunOnce;
 use crate::canvas::CanvasView;
 use crate::notify::settings;
 
@@ -17,7 +17,8 @@ const QUIET: Duration = Duration::from_millis(1200);
 
 pub(super) fn install(cx: &mut App) {
     cx.on_action(|_: &ToggleRunOnChange, _| {
-        settings::update(|o| o.run_on_change = !o.run_on_change)
+        // A failure to save is in the log; the option holds until Graft quits.
+        let _ = settings::update(|o| o.run_on_change = !o.run_on_change);
     });
     // Every canvas follows its own edits.
     cx.observe_new(|view: &mut CanvasView, _, cx: &mut Context<CanvasView>| {
@@ -54,7 +55,7 @@ fn schedule(stamp: (u64, u64), cx: &mut Context<CanvasView>) {
             cx.update(|cx| {
                 if let Some(window) = cx.active_window() {
                     let _ = window.update(cx, |_, window, cx| {
-                        window.dispatch_action(Box::new(RunGraph), cx)
+                        window.dispatch_action(Box::new(RunOnce), cx)
                     });
                 }
             });

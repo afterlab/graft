@@ -22,6 +22,13 @@ view follows the row you are on.
 them evenly, each as one undo step. New frames and subgraphs ask for their name at once.
 - **A larger prompt editor** (the button on a prompt, Ctrl+E or Graph menu): the positive and negative prompts side by side in a wide
 panel, with the same highlighting, completion and token count.
+- **One list for every download:** the Models panel, the list of a node, "Needed by this workflow", the Assistant's models and agents all
+  start and show the same downloads. A button turns into its progress, with Pause, Resume, Retry and Cancel, and time left. Downloads go on after
+  a restart from where they were ([Models](docs/models.md#downloads)).
+- **Download all** gets everything the open workflow needs in one go, and the button says how much that is.
+- A repository with several files lists them, also when a workflow names it.
+- MCP: `list_downloads` shows every download; `prepare_workflow` with its id pauses, resumes or cancels it.
+- The Models panel and the model pickers work with the keyboard: arrow keys, Home, End, Enter, Space and Tab.
 - **Living wires:** while a workflow runs, dashes run along the wires that feed the running node, in each wire's own colour, and the outputs
   they come from light up. A node that finishes sends one pulse along its wires to the nodes that read its result; a cached node sends none.
   It works through reroutes, Set and Get, bypassed and collapsed nodes and subgraphs. Preferences > Canvas > Living wires turns it off, and
@@ -30,8 +37,15 @@ panel, with the same highlighting, completion and token count.
   about how long is left; the status bar does too. Its details go to the previous and the next failed run and can show only those.
 - **Run failed runs again:** Run Again on a failed run and Run N Failed Again on a batch queue them with the workflow, inputs and
   seeds they had, also after a restart.
-- **Bring Back:** cancelled runs can be queued again, with their seeds and in their batch, as long as Graft is open. They go on in the same
-  count.
+- **Stopped runs are kept:** "All 256 left" in the Run widget stops a batch and keeps the runs it had not done. **Resume 256** goes on with
+  them, in the same count and with the same settings and seeds, also after Graft was closed, crashed or lost power. Nothing starts by itself
+  then. Quit says how many runs are kept. **Bring Back** does the same for runs stopped in the Queue.
+- **Pause and Resume:** Pause lets the run that goes end and starts no other until you press Resume: in the Run widget, the Run menu and the Queue.
+  Agents can ask for the state of the queue and pause it (`queue` in MCP), and never end a pause you made. A command or an agent that waits
+  for a run is told that the queue is paused.
+- **Undo for added runs:** for a few seconds after a press of Add, Undo takes those runs back.
+- **Known before a run:** the Run widget says that a model, a plugin or a wire is missing, that all runs would be the same (with a button that
+  gives each its own seed), that the disk has room for fewer runs, and about how long they will take, once three runs have shown it.
 - **What happened overnight:** when a queue of several runs has ended, the status bar keeps "288 done, 12 failed" and the time it took
   until you open it, and one notification says how many failed.
 - **Double click opens a result in its own app:** on a thumbnail or the large view in Outputs, on the result a node shows and on a result in the
@@ -42,7 +56,16 @@ panel, with the same highlighting, completion and token count.
 - **"New output":** a run that finishes no longer takes away what you are doing in Outputs. While you zoom, compare, paint a mask, read the
   settings, play something or look at an older output, a button offers the new one.
 - **Deleted outputs go to the system's trash** with the files saved beside them, with Undo in the message (Ctrl+Z).
-- **Mask painter:** undo and redo, and a mask that is not saved stays with its picture when you select another one.
+- **Full view:** Space on a picture (or F11, a button, or the menu) shows an output over the whole window, with the zoom, the comparisons, the mask
+  painter and all thumbnails in a row below.
+- **Keep and reject:** K keeps an output, X rejects it, and the next one comes, so a night's results are gone through with the keyboard alone.
+  Nothing is deleted until you move the rejected ones to the trash, in one step and after a question. Outputs filters by mark and shows how many
+  are left. Marks stay after a restart, and agents read and set them with `list_outputs` and `mark_outputs` (MCP and the Assistant).
+- **Several outputs at once:** Shift+click, Ctrl+click, Shift with the arrow keys and Ctrl+A choose them; mark, delete, copy or move them to a folder,
+  or copy their paths. Ctrl+Z takes back the last mark, deletion or move.
+- Outputs can group the thumbnails by day or by run, and shows a sound as its waveform.
+- **Copy Image** (Ctrl+C), **Copy File Path** (Ctrl+Shift+C), **Save a Copy…** and **Move to Folder…** in the menu of an output.
+- **Mask painter:** undo and redo, a slider for the brush, and a mask that is not saved stays with its picture when you select another one.
 - Outputs shows the time, the models and the prompt of the selected result, and has more keys: up and down by a row, Home, End, Page Up and
   Page Down, Space to play, Enter and Esc for the question whether to delete, Esc out of a comparison. Tab reaches the thumbnails and the
   buttons under the view.
@@ -54,8 +77,7 @@ panel, with the same highlighting, completion and token count.
   cache; when that is not enough the queue pauses, says so in the Run widget, the status bar, the Queue, `graft run` and MCP, and goes on by
   itself once there is room, instead of failing run after run.
 - `graft storage status` shows what previews and the disk cache take and their limits; `graft storage clear previews` or `cache` empties them.
-  The limits are `[storage] temp_gb`, `[storage] keep_free_gb` and `[cache] disk_gb` in the config file
-  ([Troubleshooting](docs/troubleshooting.md#common-problems)).
+  The limits are in Preferences > Storage ([Troubleshooting](docs/troubleshooting.md#common-problems)).
 - Templates "Describe a picture", "Cut out a picture", "Depth map" and "Camera move over a still picture".
 - Graft now offers the pose model of Wan 2.2 Animate (ViTPose-H whole-body), Florence-2 large and the WD EVA02 tagger, 249 files in all.
 - **Model cards:** Graft's packs describe their downloads as 84 models with a maker, a line on what each is good for, its versions, what else it
@@ -66,7 +88,6 @@ panel, with the same highlighting, completion and token count.
 - A line of the Log opens whole with a click, with Copy Line and, for a failed run, Show the Run.
 - Text buttons can be reached with Tab and pressed with Enter or Space.
 - `tools/frame_times.py` starts Graft and prints the window's frame times every second, to look into stutter.
-
 - **Nodes by keyboard:** Enter goes into the selected node, Tab and Shift+Tab stay in it and reach its texts, numbers, switches, lists and models,
   and Esc comes back to the canvas. Alt+Left and Alt+Right follow the wires to the next node.
 - **Download on the node:** a model that is not installed is named in the warning colour, its node has a mark in the header, and the field has a
@@ -74,6 +95,21 @@ panel, with the same highlighting, completion and token count.
 
 ### Changed
 
+- Graft asks before a download only when there is something to know: a licence with limits or one it does not know, a model that needs your own
+  access, or a disk that is too full. Cancel asks before it deletes what has arrived.
+- **In the Assistant's model list only the Download button starts a download**, not a click or Enter on the row.
+- Escape in the Models panel clears the search first.
+- **Preferences has one rule: a Save button means you are in a dialog, everywhere else it is already saved.** Switches, choices and shortcuts
+  are saved when you change them, and the row says so. Folders, addresses, keys and variables have a dialog with Save and Cancel; the form
+  under the list of variables is gone. Closing a dialog with something typed in it asks first.
+- **Preferences is sorted anew:** clear groups in plain words on every page, a search over all settings that says how many each page has,
+  Reset on a changed setting, and Reset Page… for all of them. It works in a small window, at 200 % and with the keyboard alone.
+- **Preferences > Storage:** what previews and kept results take, their limits, Clear…, and how much free space Graft leaves. A queue that
+  waits for disk space has a button to it.
+- **One kind of dialog:** unsaved work, plugins, Python setup, approvals, About, help and the editors of fields look and work alike: Escape and
+  Enter, Tab stays inside, the keyboard goes back to where it was, and what goes for good is never the answer Enter gives.
+- The Queue shows a workflow of a thousand nodes as fast as a small one, and the window is drawn again only when something it shows changed.
+- The Assistant's lines and its list of models no longer cut the names of model files.
 - **One list everywhere:** choices on nodes and in Preferences, prompt completions, the node search, the model and LoRA pickers and long menus share the
   same behaviour: they stay inside the window, open up or down where there is room, scroll with the wheel and a visible bar, take the arrow
   keys, Page Up, Page Down, Home and End, and filter as you type.
@@ -84,18 +120,20 @@ panel, with the same highlighting, completion and token count.
 - The description of a node opens from its info icon. Only a node with a problem or something to report opens its card by itself; the card
   never lies over its own node, lets clicks through and closes on any key, press, pan or zoom.
 - The length of a prompt in tokens stands beside the input's name, and a prompt that is longer than its field ends in a fade and three dots.
-
 - **Run stays Run:** while runs go, Run in the Run widget reads Add, in the same place, and queues that many more. Stop is no longer under it
   but in a second part that opens above the row and says what goes on: which run, the time left, the node and its step, and how many failed.
 - **Stop and Cancel say what they stop:** Stop in the Run widget and Ctrl+. are for the workflow on screen and ask first when more runs are to
-  come: this run, or all that are left. It says "Stopping" until the runs have ended. In the Queue, Cancel Run stops one run and Cancel Batch
-  its batch. Run > Cancel All Runs stops everything; before, every one of these did. **Esc no longer stops runs.**
+  come: this run, or all that are left. It says "Stopping" until the runs have ended. In the Queue, Stop Run stops one run and Stop Batch
+  its batch. Run > Stop All Runs stops everything; before, every one of these did. **Esc no longer stops runs.**
 - **Number of runs:** plus doubles it and minus halves it. A click on the number selects it, so typing replaces it, and opens a list of numbers
   with Until stopped. A number over 9999 is refused instead of cut down.
 - What keeps a workflow from running, and how many runs failed, stay in sight in the Run widget with a button that shows them. Changing the
   number of runs no longer hides the reason.
 - The Queue and the Log no longer open by themselves at a run, which moved the Run widget away from the pointer.
-- Quitting or closing the window while runs wait or go asks first and says how many end; the history lists them as cancelled.
+- Quitting or closing the window while runs wait or go asks first and says how many are kept and how many end.
+- **The runs of a batch go one after the other.** Those without a Python node all started at once.
+- **Run Until Stopped** (was Run Until Cancelled) ends by itself after a run when nothing in the workflow varies, and says so. Pick, Run on Change
+  and the Assistant start one run, whatever the number in the Run widget is.
 - The history keeps 5000 runs instead of 200, keeps failed runs longest and is written in the background. Clear asks first.
 - A failed job shows its error above the runs of its batch, and a long batch scrolls in its own place.
 - **The canvas is smooth while a workflow runs.** The glow of the running node, a progress bar without a step count and the mark of an agent's
@@ -122,6 +160,11 @@ panel, with the same highlighting, completion and token count.
 
 ### Fixed
 
+- Two places that asked for the same file downloaded it twice; now they share one download.
+- A model file that was cut short or has the wrong content is no longer listed as installed.
+- A button that looked disabled could still be pressed in some places.
+- Starting a download moved the list away under the pointer. A row stayed on "started" after its download had failed.
+- Add Loader in the Models panel says whether the loader was added, and why not.
 - **Long lists scroll:** a list longer than the window ran past its edge and could not be scrolled.
 - A click into a prompt puts the cursor where you clicked, and the text no longer jumps.
 - The wheel over a prompt you edit scrolls the prompt instead of zooming the canvas.
@@ -129,6 +172,8 @@ panel, with the same highlighting, completion and token count.
 - Esc leaves a text field on a node.
 - Duplicating hundreds of nodes takes a third of the time.
 - Pictures dropped on the canvas are read and copied in the background, and go to the workflow they were dropped on.
+- **A large result no longer makes the window hitch:** Outputs shows its thumbnail at once and then a copy as fine as the view, handed over in
+  small tiles, and reads the full size only when you zoom in, which also takes far less memory.
 - **A long batch no longer fills the disk with previews:** temporary files take at most 5 GB per session. The oldest runs' previews go first;
   what an open workflow shows, a viewer has open or a run still reads stays. The Queue, Outputs and MCP say "preview no longer kept" for one
   that went, and a cached result whose file went is computed again.
@@ -148,6 +193,11 @@ panel, with the same highlighting, completion and token count.
 - Files that nodes only pass on to each other are deleted when their run ends, not when Graft closes.
 - The disk cache makes room before it writes a result, and leaves no half-written files behind on a full disk or after a crash.
 - The log of a long session stays under 10 MB, and a full disk no longer leaves an empty Queue history file behind.
+- **Artwork of the model library:** a picture for each of the 84 model cards, one film called The Storm Thieves, bundled with the app
+  (`examples/library`, 15 MB): 16 shots made with the model of their card, with two more pictures each, three loops, four sounds and the
+  workflow that made the shot; the other cards have drawings by FLUX.2 klein. All of it is AI-generated; model, prompt, seed and licence of
+  every file are in `index.json`.
+- **ObsSplat upscale video** saved a white clip: Save video and Preview video now take clips whose frames are kept as bytes.
 
 ## [0.1.4] - 2026-12-26
 

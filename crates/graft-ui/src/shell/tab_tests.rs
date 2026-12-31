@@ -242,7 +242,7 @@ fn a_template_previews_and_the_second_click_keeps_that_tab(cx: &mut TestAppConte
     t.canvas.update(t.cx, |c, cx| {
         let mut settings = c.canvas_settings();
         settings.preview_tabs = false;
-        c.set_canvas_settings(settings, cx);
+        c.set_canvas_settings(settings, cx).unwrap();
     });
     t.cx.dispatch_action(click("three", true));
     t.cx.run_until_parked();
@@ -300,7 +300,7 @@ fn run_until_cancelled_ends_with_its_tab(cx: &mut TestAppContext) {
     t.close(CloseTabs::This, "a");
     assert!(t.shell.read_with(t.cx, |s, _| s.until.is_none()));
     let said = t.canvas.read_with(t.cx, |c, _| c.notice_for_test());
-    assert!(said.is_some_and(|s| s.contains("Run Until Cancelled ends")));
+    assert!(said.is_some_and(|s| s.contains("Run Until Stopped ends")));
 }
 
 #[gpui_kit::test]

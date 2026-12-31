@@ -113,7 +113,7 @@ pub(in crate::assistant) fn progress(panel: &AssistantPanel, id: &str, cx: &mut 
                     Offer::Retry => act("prepare-retry", "Retry", true, PrepareAction::Resume),
                     Offer::Cancel => act("prepare-cancel", "Cancel", false, PrepareAction::Cancel),
                     Offer::Run => button("prepare-run", "Run", true).on_click(|_, window, cx| {
-                        window.dispatch_action(Box::new(crate::actions::RunGraph), cx)
+                        window.dispatch_action(Box::new(crate::actions::RunOnce), cx)
                     }),
                 }))
                 .children(helper(&help, &me)),

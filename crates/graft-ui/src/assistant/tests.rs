@@ -128,6 +128,10 @@ impl<'a> Window<'a> {
         window.panel.clone().update_in(window.cx, |p, _, cx| {
             p.hub.update(cx, |h, _| h.without_python_parts())
         });
+        // A machine without Python opens the setup dialog at start, which keeps the keyboard (CI is one).
+        let setup = window.shell.read_with(window.cx, |s, _| s.setup.clone());
+        setup.update(window.cx, |s, cx| s.close(cx));
+        window.cx.run_until_parked();
         window.keys("ctrl-i");
         assert!(window.in_box(), "Ctrl+I puts the cursor into the box");
         std::fs::remove_file(network).expect("online again");

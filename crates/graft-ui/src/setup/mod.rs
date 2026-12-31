@@ -62,8 +62,7 @@ pub struct SetupScreen {
     pub(crate) started: Option<Instant>,
     pub(crate) finished: Option<std::time::Duration>,
     pub(crate) last_line: Option<String>,
-    pub(crate) focus: FocusHandle,
-    pub(crate) was_open: bool,
+    pub(crate) held: crate::dialog::While,
     /// Opened by the app (first run, a run that needs Python), not by the user: closes itself after a success.
     pub(crate) auto_opened: bool,
     /// The Details section is expanded.
@@ -116,8 +115,7 @@ impl SetupScreen {
             started: None,
             finished: None,
             last_line: None,
-            focus: cx.focus_handle(),
-            was_open: false,
+            held: Default::default(),
             auto_opened: open,
             details: false,
             env_lines: Vec::new(),

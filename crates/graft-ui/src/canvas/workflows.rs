@@ -55,7 +55,7 @@ pub enum TabActivity {
     Idle,
     /// A run waits in the queue.
     Queued,
-    /// It waits because the disk is short of room.
+    /// It waits because the queue is paused: by somebody, or while the disk is short of room.
     Paused,
     Running,
     /// A run failed and the workflow was not looked at since.

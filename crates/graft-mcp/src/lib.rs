@@ -46,7 +46,10 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "run",
     "job_status",
     "cancel_job",
+    "queue",
     "get_outputs",
+    "list_outputs",
+    "mark_outputs",
     "close_document",
     "set_active_document",
     "export_workflow",
@@ -63,6 +66,7 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "list_declared_models",
     "download_models",
     "prepare_workflow",
+    "list_downloads",
 ];
 
 #[derive(Default)]
@@ -114,7 +118,10 @@ pub async fn call_tool(
         "run" => jobs::run(c, args).await,
         "job_status" => jobs::job_status(c, args).await,
         "cancel_job" => jobs::cancel_job(c, args).await,
+        "queue" => jobs::queue(c, args).await,
         "get_outputs" => outputs::get_outputs(c, args).await,
+        "list_outputs" => outputs::list_outputs(c, args).await,
+        "mark_outputs" => outputs::mark_outputs(c, args).await,
         "list_models" => statics::list_models(c, args).await,
         "list_variables" => statics::list_variables(c, args).await,
         "close_document" => statics::close_document(c, args).await,
@@ -125,6 +132,7 @@ pub async fn call_tool(
         "list_declared_models" => models::list_declared_models(c, args).await,
         "download_models" => models::download_models(c, args).await,
         "prepare_workflow" => prepare::prepare_workflow(c, args).await,
+        "list_downloads" => prepare::list_downloads(c, args).await,
         "plugin_versions" => plugins::plugin_versions(c, args).await,
         "plugin_capabilities" => plugins::plugin_capabilities(c, args).await,
         "plugin_gc" => plugins::plugin_gc(c, args).await,

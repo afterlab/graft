@@ -8,7 +8,7 @@ use super::{
     guess_folder, is_weights, safe_name,
 };
 use graft_registry::download::{DownloadError, ErrorKind};
-use graft_types::LicenseInfo;
+use graft_types::{LicenseInfo, LicenseTerms};
 use serde_json::Value;
 
 pub(super) fn is_hf_host(host: &str) -> bool {
@@ -69,6 +69,30 @@ fn encode(part: &str) -> String {
 
 fn encode_path(path: &str) -> String {
     path.split('/').map(encode).collect::<Vec<_>>().join("/")
+}
+
+/// What a licence of the hub's own list allows, where its id says it; the rest a person has to read.
+fn terms_of(id: &str) -> Option<LicenseTerms> {
+    let id = id.to_ascii_lowercase();
+    let free = [
+        "apache-2.0",
+        "mit",
+        "bsd",
+        "bsd-2-clause",
+        "bsd-3-clause",
+        "cc0-1.0",
+        "cc-by-4.0",
+        "isc",
+        "unlicense",
+        "zlib",
+    ];
+    if free.contains(&id.as_str()) {
+        Some(LicenseTerms::Free)
+    } else if id.contains("-nc") || id.contains("non-commercial") {
+        Some(LicenseTerms::NonCommercial)
+    } else {
+        None
+    }
 }
 
 pub(super) fn resolve(
@@ -188,9 +212,16 @@ pub(super) fn resolve(
                 )
             }
         });
+        let terms = terms_of(name);
         LicenseInfo {
             name: name.to_owned(),
             url,
+            plain: match terms {
+                Some(LicenseTerms::Free) => "Free to use, also commercially".into(),
+                Some(LicenseTerms::NonCommercial) => "Not for commercial use".into(),
+                _ => String::new(),
+            },
+            terms,
             ..Default::default()
         }
     });
@@ -221,4 +252,23 @@ pub(super) fn resolve(
         }],
     };
     Ok(Resolution::Ready { model })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_licence_is_free_only_when_its_id_says_so() {
+        let of = |id| terms_of(id);
+        assert_eq!(of("apache-2.0"), Some(LicenseTerms::Free));
+        assert_eq!(of("cc-by-nc-4.0"), Some(LicenseTerms::NonCommercial));
+        assert_eq!(
+            of("flux-1-dev-non-commercial-license"),
+            Some(LicenseTerms::NonCommercial)
+        );
+        for asked in ["other", "openrail++", "gemma", "llama3.1"] {
+            assert_eq!(of(asked), None, "{asked}");
+        }
+    }
 }

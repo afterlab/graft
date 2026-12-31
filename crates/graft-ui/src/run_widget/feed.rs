@@ -3,7 +3,7 @@
 
 use gpui_kit::*;
 use graft_core::EngineEvent;
-use graft_engine::{JobId, RunEvent};
+use graft_engine::{JobId, PauseReason, QueuePause, RunEvent};
 use graft_graph::{GraphDoc, Revision};
 use graft_tokens::canvas::run_pill as pill;
 use std::collections::HashMap;
@@ -12,11 +12,11 @@ use std::time::{Duration, Instant};
 
 use super::RunWidget;
 use super::count;
-use super::state::{Live, Phase, RunState, Share, clock, left, took};
+use super::state::{Live, Nothing, Phase, RunState, Share, clock, left, took};
 use super::tally::{Session, Tally};
 use crate::bridge::{BridgeEvent, EngineBridge};
-use crate::canvas::{BlockAction, CanvasView};
-use crate::runs::{Progress, RunBoard};
+use crate::canvas::{BlockAction, CanvasView, RunBlock};
+use crate::runs::{Part, Progress, RunBoard};
 use crate::shell::Shell;
 use crate::theme;
 
@@ -34,14 +34,28 @@ pub(crate) struct RunFeed {
     /// The node named last, for the moment between two nodes, and how far the run that goes has come.
     node: Option<(JobId, SharedString)>,
     far: Option<(JobId, f32)>,
-    /// Each workflow as it was when its runs ended: the message goes with the next edit.
-    ended: HashMap<u64, Arc<GraphDoc>>,
+    /// Each workflow as it was when its runs ended, and its number of runs: the message goes when either is changed.
+    ended: HashMap<u64, (Arc<GraphDoc>, u32)>,
     /// The refused Run last seen, and the workflow it was about.
     block: Option<((u64, Revision), Arc<GraphDoc>)>,
     last: Option<u32>,
+    /// What the engine says of each workflow before it is run, and the look that is on its way.
+    checks: HashMap<u64, Check>,
+    checking: Option<(u64, Arc<GraphDoc>, Task<()>)>,
     #[cfg(test)]
     pub told: usize,
     _watch: Vec<Subscription>,
+}
+
+/// How long nothing is edited before the workflow is checked.
+const QUIET: Duration = Duration::from_millis(300);
+
+/// Whether a workflow can run, and whether its runs would differ (`LocalEngine::check_run`).
+struct Check {
+    work: Arc<GraphDoc>,
+    block: Option<RunBlock>,
+    varies: Option<bool>,
+    room: Option<u64>,
 }
 
 /// The same work: the counter, the view and other layout do not count as an edit. `was` becomes `now` then, so
@@ -89,6 +103,9 @@ impl RunFeed {
             }),
             // The count, the tab on screen, a refused Run and Run Until Cancelled are the shell's.
             cx.observe(shell, |this, _, cx| this.touch(cx)),
+            // An edit is looked at, and held runs come and go.
+            cx.observe(&canvas, |this, _, cx| this.touch(cx)),
+            cx.observe(&bridge, |this, _, cx| this.touch(cx)),
         ];
         let mut feed = Self {
             shell: shell.downgrade(),
@@ -104,6 +121,8 @@ impl RunFeed {
             ended: HashMap::new(),
             block: None,
             last: None,
+            checks: HashMap::new(),
+            checking: None,
             #[cfg(test)]
             told: 0,
             _watch: watch,
@@ -139,6 +158,8 @@ impl RunFeed {
             }
             // What was missing may be there now: Run asks the engine again.
             EngineEvent::ModelsChanged | EngineEvent::PluginsChanged => {
+                self.checks.clear();
+                self.checking = None;
                 if let Some(shell) = self.shell.upgrade() {
                     shell.update(cx, |s, cx| {
                         if s.blocked.take().is_some() {
@@ -203,12 +224,33 @@ impl RunFeed {
         let _ = told;
     }
 
-    /// Stop was pressed: the workflow on screen and its jobs to cancel.
-    pub fn stop(&mut self, all: bool, cx: &mut Context<Self>) -> (u64, Vec<JobId>) {
-        let uid = self.canvas.read(cx).active_uid();
+    pub fn uid(&self, cx: &App) -> u64 {
+        self.canvas.read(cx).active_uid()
+    }
+
+    /// Stop was pressed: the workflow on screen, its jobs to cancel, and whether they are kept for Resume. One run that
+    /// goes, and Run until stopped, just end.
+    pub fn stop(&mut self, all: bool, cx: &mut Context<Self>) -> (u64, Vec<JobId>, bool) {
+        let uid = self.uid(cx);
         let jobs = self.tally.left(uid, all);
         self.stopping(uid, &jobs, cx);
-        (uid, jobs)
+        let until = self.tally.session(uid).is_some_and(|s| s.until);
+        (uid, jobs, all && !until)
+    }
+
+    /// The runs added a moment ago, to take back.
+    pub fn take_added(&mut self, cx: &App) -> Vec<JobId> {
+        self.tally.take_added(self.uid(cx))
+    }
+
+    /// The failed runs the message on screen is about.
+    pub fn failed(&self, cx: &App) -> Vec<JobId> {
+        let (Some(shell), Some(session)) = (self.shell.upgrade(), self.tally.session(self.uid(cx)))
+        else {
+            return Vec::new();
+        };
+        let queue = shell.read(cx).panels.queue().read(cx);
+        queue.failed_among(&session.parts)
     }
 
     fn stopping(&mut self, uid: u64, jobs: &[JobId], cx: &App) {
@@ -258,9 +300,10 @@ impl RunFeed {
         let phase = self.phase(&shell, cx);
         let moves = match &phase {
             Phase::Live(live) => live.so_far.is_some(),
-            Phase::Stopping { .. } => true,
+            Phase::Stopping { .. } | Phase::Paused { added: Some(_), .. } => true,
             _ => false,
         };
+        self.look(&phase, cx);
         if !moves {
             self.ticking = None;
         } else if self.ticking.is_none() {
@@ -313,6 +356,14 @@ impl RunFeed {
             };
             return self.going(uid, &session, now, shell, cx);
         }
+        if let Some((home, runs)) = shell.read(cx).returning
+            && home.is_none_or(|home| home == uid)
+        {
+            return Phase::Waiting {
+                runs,
+                setup: shell.read(cx).setup.read(cx).status().is_some(),
+            };
+        }
         let on_their_way = self.canvas.read(cx).runs_on_their_way(uid);
         let engine = self.bridge.read(cx).engine().cloned();
         if on_their_way > 0 && engine.is_some_and(|e| e.has_waiting_runs()) {
@@ -321,25 +372,228 @@ impl RunFeed {
                 setup: shell.read(cx).setup.read(cx).status().is_some(),
             };
         }
-        if let Some(blocked) = self.blocked(shell, uid, &work, cx) {
+        if let Some(blocked) = self.refused(shell, uid, &work, cx) {
             return blocked;
         }
-        let Some(session) = self.tally.session(uid).filter(|s| !s.closed) else {
-            return Phase::Ready;
-        };
-        let runs = self.bridge.read(cx).board().together(&session.parts);
-        let ended = ended_phase(session, &runs);
-        // Failures stay until they were looked at; the rest goes with the next edit.
-        let was = self.ended.entry(uid).or_insert_with(|| work.clone());
-        if !same_work(was, &work) && !matches!(ended, Phase::Failed { .. }) {
-            self.close(cx);
-            return Phase::Ready;
+        if let Some(runs) = self.bridge.read(cx).letting_go(uid) {
+            return Phase::LetGo { runs };
+        }
+        if let Some(held) = self.held(shell, uid, cx) {
+            return held;
+        }
+        let paused = self.bridge.read(cx).queue_pause().cloned();
+        let ended = self.ended(uid, &work, cx);
+        if let Some(failed @ Phase::Failed { .. }) = ended {
+            return failed;
+        }
+        if let Some(pause) = paused {
+            return paused_phase(&pause, 1, 0, None, Share::Unknown);
+        }
+        if let Some(blocked) = self.unable(uid, &work, cx) {
+            return blocked;
         }
         ended
+            .or_else(|| self.before(uid, &work, shell, cx))
+            .unwrap_or(Phase::Ready)
+    }
+
+    /// The runs of this workflow that wait for Resume.
+    fn held(&self, shell: &Entity<Shell>, uid: u64, cx: &App) -> Option<Phase> {
+        let held = self.bridge.read(cx).held(shell.read(cx).of_tab(uid, cx));
+        let first = held.first()?;
+        let left = held.len() as u32;
+        // Of all runs of their batches; one of no batch is one.
+        let mut batches: Vec<(u64, u32)> = Vec::new();
+        let mut total = 0;
+        for run in &held {
+            match run.batch.and_then(|b| Some((b.id, b.total?))) {
+                Some(batch) if batches.contains(&batch) => {}
+                Some(batch) => {
+                    total += batch.1;
+                    batches.push(batch);
+                }
+                None => total += 1,
+            }
+        }
+        let at = first.batch.map_or(1, |b| b.index);
+        let parts: Vec<Part> = batches.iter().map(|b| Part::Batch(b.0)).collect();
+        let runs = self.bridge.read(cx).board().together(&parts);
+        let total = total.max(at);
+        Some(Phase::Stopped {
+            at,
+            left,
+            held: true,
+            failed: runs.tally.failed,
+            share: Share::of((at - 1) as f32 / total as f32, pill::LENGTH),
+        })
+    }
+
+    /// How the last runs ended, until that was read, or the workflow or its number of runs is changed: then what is
+    /// known of the next runs has its place.
+    fn ended(&mut self, uid: u64, work: &Arc<GraphDoc>, cx: &mut Context<Self>) -> Option<Phase> {
+        let varies = self.varies(uid, cx);
+        let session = self.tally.session(uid).filter(|s| !s.closed)?;
+        let runs = self.bridge.read(cx).board().together(&session.parts);
+        let canvas = self.canvas.read(cx);
+        let (seed, count) = (canvas.can_vary(), canvas.run_count());
+        let ended = ended_phase(session, &runs, seed, varies);
+        // Failures stay until they were looked at.
+        let was = self.ended.entry(uid);
+        let (was, asked) = was.or_insert_with(|| (work.clone(), count));
+        if !(same_work(was, work) && *asked == count) && !matches!(ended, Phase::Failed { .. }) {
+            self.close(cx);
+            return None;
+        }
+        Some(ended)
+    }
+
+    /// Asks the engine about the workflow on screen a moment after it was edited, while none of its runs goes.
+    fn look(&mut self, phase: &Phase, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            return;
+        };
+        let canvas = self.canvas.read(cx);
+        let (uid, work) = (canvas.active_uid(), canvas.work());
+        // Run until stopped has to know whether it goes on for nothing.
+        let until = self.tally.session(uid).is_some_and(|s| s.until);
+        let goes = matches!(phase, Phase::Live(_) | Phase::Stopping { .. });
+        if goes && !(until && !self.checks.contains_key(&uid)) {
+            return;
+        }
+        if let Some(check) = self.checks.get_mut(&uid)
+            && same_work(&mut check.work, &work)
+        {
+            return;
+        }
+        if let Some((of, was, _)) = &mut self.checking
+            && *of == uid
+            && same_work(was, &work)
+        {
+            return;
+        }
+        // An empty workflow is no error; Run says what it needs.
+        if !canvas.runs_anything() {
+            self.checking = None;
+            self.checks.remove(&uid);
+            return;
+        }
+        let asked = work.clone();
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(QUIET).await;
+            let Ok(source) = this.read_with(cx, |this, cx| {
+                let canvas = this.canvas.read(cx);
+                (canvas.active_uid() == uid).then(|| canvas.validate_source())
+            }) else {
+                return;
+            };
+            let answer = match source {
+                Some(source) => {
+                    let ask = async move { engine.check_run(&source).await };
+                    crate::rt::spawn(ask).recv().await.ok()
+                }
+                None => None,
+            };
+            this.update(cx, |this, cx| {
+                this.checking = None;
+                let canvas = this.canvas.read(cx);
+                // The tab changed, or the engine could not tell: the next look asks anew.
+                if let Some(Ok(check)) = answer
+                    && canvas.active_uid() == uid
+                {
+                    let block = canvas.block_of(&check.diagnostics).map(|b| b.0);
+                    let known = Check {
+                        work: asked,
+                        block,
+                        varies: check.varies,
+                        room: check.room,
+                    };
+                    this.checks.retain(|uid, _| canvas.tab_of(*uid).is_some());
+                    this.checks.insert(uid, known);
+                }
+                this.touch(cx);
+            })
+            .ok();
+        });
+        self.checking = Some((uid, work, task));
+    }
+
+    fn check(&mut self, uid: u64, work: &Arc<GraphDoc>) -> Option<&Check> {
+        let check = self.checks.get_mut(&uid)?;
+        same_work(&mut check.work, work).then_some(&*check)
+    }
+
+    /// The workflow cannot run, as the engine said without being asked to run it.
+    fn unable(&mut self, uid: u64, work: &Arc<GraphDoc>, cx: &App) -> Option<Phase> {
+        let block = self.check(uid, work)?.block.clone()?;
+        Some(self.block_phase(&block, cx))
+    }
+
+    /// What keeps the workflow on screen from running.
+    pub fn blocker(&mut self, cx: &App) -> Option<RunBlock> {
+        let canvas = self.canvas.read(cx);
+        let (uid, work) = (canvas.active_uid(), canvas.work());
+        self.check(uid, &work)?.block.clone()
+    }
+
+    /// Whether another run of this workflow makes something new, as far as the engine can tell.
+    pub fn varies(&mut self, uid: u64, cx: &App) -> Option<bool> {
+        let canvas = self.canvas.read(cx);
+        let work = canvas.work();
+        let here = canvas.active_uid() == uid;
+        here.then(|| self.check(uid, &work)?.varies)?
+    }
+
+    /// Run until stopped ended after a run because the next would make nothing new.
+    pub fn repeated(&mut self, uid: u64) {
+        if let Some(session) = self.tally.session_mut(uid) {
+            session.repeats = true;
+        }
+    }
+
+    /// What is known about several runs before they are asked for.
+    fn before(
+        &mut self,
+        uid: u64,
+        work: &Arc<GraphDoc>,
+        shell: &Entity<Shell>,
+        cx: &App,
+    ) -> Option<Phase> {
+        let canvas = self.canvas.clone();
+        let runs = canvas.read(cx).run_count();
+        if runs < 2 {
+            return None;
+        }
+        let (varies, room) = {
+            let check = self.check(uid, work)?;
+            (check.varies, check.room)
+        };
+        if varies == Some(false) {
+            let seed = canvas.read(cx).can_vary();
+            return Some(Phase::Same { runs, seed });
+        }
+        let usual = canvas.read(cx).work_id(uid);
+        let usual = usual.and_then(|w| shell.read(cx).panels.queue().read(cx).usual(w));
+        let about = usual.map(|(ms, _)| {
+            let all = Duration::from_millis(ms.saturating_mul(runs.into()));
+            SharedString::from(super::state::about(all))
+        });
+        let fit = usual.zip(room).and_then(|((_, bytes), room)| {
+            let fit = room.checked_div(bytes)?;
+            (fit < runs.into()).then_some(rough(fit as u32))
+        });
+        if varies.is_none() && about.is_none() && fit.is_none() {
+            return None;
+        }
+        Some(Phase::Before {
+            runs,
+            seeds: varies == Some(true),
+            about,
+            room: fit,
+        })
     }
 
     /// The last Run was refused and nothing was edited since. How many runs were asked for is no edit.
-    fn blocked(
+    fn refused(
         &mut self,
         shell: &Entity<Shell>,
         uid: u64,
@@ -356,6 +610,11 @@ impl RunFeed {
             }
             new => *new = Some((block.stamp, work.clone())),
         }
+        let block = block.clone();
+        Some(self.block_phase(&block, cx))
+    }
+
+    fn block_phase(&self, block: &RunBlock, cx: &App) -> Phase {
         let more = match block.details.len() {
             0 | 1 => String::new(),
             n => format!(" and {} more", n - 1),
@@ -382,10 +641,17 @@ impl RunFeed {
             (true, Some(_)) => format!("{what}{more}"),
             _ => format!("{node}{more}"),
         };
-        Some(Phase::Blocked {
+        // Of the workflow as a whole there is no node to go to: "Nothing to run", and under it what to do.
+        let whole = block.path.is_empty() && block.action.is_none();
+        let (title, place) = match whole && !node.is_empty() {
+            true => (node.to_owned(), format!("{what}{more}")),
+            false => (title, place),
+        };
+        Phase::Blocked {
             title: title.into(),
             place: place.trim_start().to_owned().into(),
-        })
+            show: !whole,
+        }
     }
 
     fn going(
@@ -448,14 +714,13 @@ impl RunFeed {
                 share,
             };
         }
-        // The queue starts nothing while the disk is short of room.
+        let added = (session.added.as_ref())
+            .filter(|a| now.saturating_duration_since(a.since) < pill::CHOICE)
+            .map(|a| a.size);
+        // The queue starts nothing now.
         if let Some(pause) = bridge.queue_pause().filter(|_| session.going() == 0) {
-            return Phase::Paused {
-                at,
-                left: total.map_or(1, |t| t.saturating_sub(done).max(1)),
-                disk: Some(graft_types::fs_util::size_label(pause.free).into()),
-                share,
-            };
+            let left = total.map_or(1, |t| t.saturating_sub(done).max(1));
+            return paused_phase(pause, at, left, added, share);
         }
         let long = total != Some(1);
         Phase::Live(Live {
@@ -477,9 +742,9 @@ impl RunFeed {
             }),
             left: runs.left_ms.map(|ms| left(ms).into()),
             share,
-            added: (session.added)
-                .filter(|(_, at)| now.saturating_duration_since(*at) < pill::CHOICE)
-                .map(|(n, _)| n),
+            added,
+            pausing: bridge.queue_pause().is_some(),
+            others: board.live().saturating_sub(session.size()) as u32,
             behind: session.going() == 0 && done == 0 && board.running().is_some(),
             last: session.until && !until,
         })
@@ -493,7 +758,30 @@ fn number(board: &RunBoard, session: &Session, runs: &Progress) -> u32 {
         .unwrap_or(runs.tally.done() + 1)
 }
 
-fn ended_phase(session: &Session, runs: &Progress) -> Phase {
+/// So many runs, said no finer than an estimate is good for.
+fn rough(runs: u32) -> u32 {
+    match runs {
+        0..20 => runs,
+        20..200 => runs / 10 * 10,
+        _ => runs / 50 * 50,
+    }
+}
+
+fn paused_phase(pause: &QueuePause, at: u32, left: u32, added: Option<u32>, share: Share) -> Phase {
+    let disk = pause.reason == PauseReason::DiskSpace;
+    Phase::Paused {
+        at,
+        left,
+        added,
+        agent: pause.reason == PauseReason::Agent,
+        disk: disk.then(|| graft_types::fs_util::size_label(pause.free).into()),
+        share,
+    }
+}
+
+/// `seed`: the workflow has a seed that could vary; `varies`: whether another run of it would make something new.
+fn ended_phase(session: &Session, runs: &Progress, seed: bool, varies: Option<bool>) -> Phase {
+    let known = runs.worked == 0 || (runs.computed == 0 && varies == Some(false));
     let tally = runs.tally;
     if tally.failed > 0 {
         let why = session.error.as_deref().and_then(|e| e.lines().next());
@@ -511,11 +799,17 @@ fn ended_phase(session: &Session, runs: &Progress) -> Phase {
             at: tally.done().saturating_sub(left) + 1,
             left,
             held: false,
+            failed: 0,
             share: Share::of(tally.ok as f32 / total as f32, pill::LENGTH),
         };
     }
     Phase::Finished {
         runs: tally.ok,
         took: took(Duration::from_millis(runs.elapsed_ms.unwrap_or(0))).into(),
+        nothing: match (session.repeats, known) {
+            (true, _) => Some(Nothing::Repeats { seed }),
+            (false, true) => Some(Nothing::Known { seed }),
+            _ => None,
+        },
     }
 }

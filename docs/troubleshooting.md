@@ -2,8 +2,8 @@
 
 ## Where things are
 
-Edit > Preferences… > General shows the folders this copy of Graft uses (workflows, outputs, data, wildcards), each with
-Open Folder. The model folders are on the Models page, and Open Logs is under Python and Media.
+Edit > Preferences… > General shows the folders this copy of Graft uses (workflows, outputs, wildcards, its own data), each with
+Open. The model folders are on the Models page, and Open Logs is under Python and Media.
 
 | What | Linux | Windows |
 |---|---|---|
@@ -110,7 +110,8 @@ oldest go once they take more than 5 GB. The disk cache (`cache` in the data fol
 sessions. When less than 10 GB is free on the disk, whatever filled it, Graft deletes old previews first, then the oldest
 results of the cache. If that is not enough the queue pauses: the run on the way finishes, the others wait and go on by themselves once
 there is room. What the open workflows show and your saved outputs are never deleted. `graft storage status` shows the sizes,
-`graft storage clear previews` and `graft storage clear cache` empty them now. The limits are in the config file:
+`graft storage clear previews` and `graft storage clear cache` empty them now.
+Preferences > Storage shows the same sizes, sets the limits and has Clear. The limits in the config file:
 
 ```toml
 [storage]

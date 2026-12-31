@@ -181,24 +181,29 @@ impl PanelSet {
         .detach();
         let models = cx.new(|cx| ModelsPanel::new(bridge.clone(), cx));
         let (note_bridge, note_graph) = (bridge.clone(), graph.clone());
-        cx.subscribe(&models, move |_, event: &ModelsEvent, cx| match event {
-            ModelsEvent::AddLoader(request) => Self::add_loader(
-                &note_bridge,
-                &note_graph,
-                request,
-                None,
-                "the Add loader button",
-                cx,
-            ),
-            ModelsEvent::Download { plugin, model } => {
-                note_bridge.update(cx, |b, cx| b.download_model_clicked(plugin, model, cx))
-            }
-            ModelsEvent::Picked(_)
-            | ModelsEvent::Info(_)
-            | ModelsEvent::Unload(..)
-            | ModelsEvent::Closed => {}
-        })
+        cx.subscribe(
+            &models,
+            move |models, event: &ModelsEvent, cx| match event {
+                ModelsEvent::AddLoader(request) => {
+                    let via = "the Add loader button";
+                    let said = Self::add_loader(&note_bridge, &note_graph, request, None, via, cx);
+                    models.update(cx, |m, cx| m.say(said, cx));
+                }
+                ModelsEvent::Picked(_)
+                | ModelsEvent::Info(_)
+                | ModelsEvent::Unload(..)
+                | ModelsEvent::Closed => {}
+            },
+        )
         .detach();
+        // Why a download did not begin, wherever it was asked for.
+        if let Some(get) = crate::models::downloads::get_view() {
+            let canvas = graph.clone();
+            cx.subscribe(&get, move |_, said: &crate::models::downloads::Said, cx| {
+                canvas.update(cx, |c, cx| c.tell(said.0.clone(), cx))
+            })
+            .detach();
+        }
         let assistant =
             cx.new(|cx| AssistantPanel::new(bridge.clone(), graph.clone(), outputs.clone(), cx));
         let log = cx.new(|cx| LogPanel::new(bridge.clone(), cx));
@@ -223,7 +228,8 @@ impl PanelSet {
             list.update(cx, |panel, cx| panel.set_current(path.clone(), cx));
             shipped.update(cx, |panel, cx| panel.set_current(path, title, cx));
             let (doc, _) = graph.read(cx).current_workflow();
-            crate::models::downloads::workflow_shown(doc, cx);
+            let id = graph.read(cx).current_doc();
+            crate::models::downloads::workflow_shown(doc, id, cx);
         };
         follow(&graph, cx);
         cx.subscribe(&graph, move |graph, event: &CanvasEvent, cx| {
@@ -255,8 +261,13 @@ impl PanelSet {
         at: Option<Point<Pixels>>,
         via: &str,
         cx: &mut App,
-    ) {
+    ) -> String {
         let result = graph.update(cx, |canvas, cx| canvas.add_loader(request, at, cx));
+        let name = request.model.name.rsplit('/').next().unwrap_or_default();
+        let said = match &result {
+            Ok(_) => format!("Added {name} to the workflow."),
+            Err(e) => format!("{name} was not added: {e}"),
+        };
         let (severity, text) = match result {
             Ok(id) => (
                 Severity::Info,
@@ -275,6 +286,7 @@ impl PanelSet {
         };
         tracing::info!("{text}");
         bridge.update(cx, |b, cx| b.note(severity, "models", text, cx));
+        said
     }
 
     /// The model kind and architectures of the selected loader node, for opening its picker.

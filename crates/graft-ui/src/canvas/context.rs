@@ -511,7 +511,7 @@ impl CanvasView {
         self.end_coalescing();
         self.transact(crate::pick::set(self.editor.scope().clone(), &id, n), cx);
         if n > 0 {
-            window.dispatch_action(Box::new(crate::actions::RunGraph), cx);
+            window.dispatch_action(Box::new(crate::actions::RunOnce), cx);
         }
     }
 

@@ -232,6 +232,38 @@ impl RunWidget {
         }
     }
 
+    /// What the deck says, its second line, its words and its time, for a test.
+    #[cfg(test)]
+    pub(crate) fn said(&self) -> String {
+        let Some(deck) = &self.deck else {
+            return String::new();
+        };
+        let line = deck.line.iter().map(|p| match p {
+            state::Piece::Plain(t) | state::Piece::Failed(t) | state::Piece::Bright(t) => t,
+            state::Piece::Link(_, t) => t,
+        });
+        let words = deck.words.iter().map(|w| &w.label);
+        let all = std::iter::once(&deck.title).chain(line).chain(words);
+        let all: Vec<&str> = (all.chain(&deck.time)).map(|t| t.as_ref()).collect();
+        all.join(" | ")
+    }
+
+    /// Whether another run of the workflow in this tab makes something new; none when that is not known.
+    pub(crate) fn varies(&mut self, uid: u64, cx: &mut Context<Self>) -> Option<bool> {
+        let feed = self.feed.clone()?;
+        feed.update(cx, |f, cx| f.varies(uid, cx))
+    }
+
+    /// Run until stopped ended because of that.
+    pub(crate) fn repeated(&mut self, uid: u64, cx: &mut Context<Self>) {
+        if let Some(feed) = &self.feed {
+            feed.update(cx, |f, cx| {
+                f.repeated(uid);
+                f.tell_now(cx);
+            });
+        }
+    }
+
     /// What the canvas needs to know to place it.
     pub fn extent(&self) -> Rc<RunExtent> {
         self.extent.clone()
@@ -255,8 +287,7 @@ impl RunWidget {
 
     /// The state, or what was chosen in the widget, is different: the deck follows.
     fn changed(&mut self, cx: &mut Context<Self>) {
-        let can = |act| self.actions.can(act);
-        self.deck = state::deck(&self.state.phase, self.asking, self.so_far, &can);
+        self.deck = state::deck(&self.state.phase, self.asking, self.so_far);
         let height = self.deck.as_ref().map_or(0.0, Deck::height);
         if height != self.opening.to {
             self.opening = Opening {
@@ -539,7 +570,9 @@ impl RunWidget {
 
     fn act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         self.hush();
-        self.actions.clone().act(act, window, cx);
+        // Not while this widget is being updated: what the shell does with it may come back to the widget.
+        let actions = self.actions.clone();
+        window.defer(cx, move |window, cx| actions.act(act, window, cx));
     }
 
     /// Stop, by the button or by its shortcut: one run stops at once, more than one asks which. False when the

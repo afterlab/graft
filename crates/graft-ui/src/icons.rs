@@ -38,6 +38,7 @@ icons! {
     Undo => "arrow-counter-clockwise",
     OpenExternal => "arrow-square-out",
     CaretDown => "caret-down",
+    CaretLeft => "caret-left",
     CaretRight => "caret-right",
     CaretUp => "caret-up",
     Check => "check",
@@ -82,6 +83,10 @@ icons! {
     Shuffle => "shuffle",
     SortUp => "sort-ascending",
     Fit => "corners-out",
+    Shrink => "corners-in",
+    Redo => "arrow-clockwise",
+    Erase => "backspace",
+    Swap => "swap",
     Grid => "dots-nine",
     Star => "star",
     Frame => "browser",
@@ -91,6 +96,8 @@ icons! {
     Send => "arrow-up",
     ToNewest => "arrow-down",
     Download => "download-simple",
+    Globe => "globe",
+    Keyboard => "keyboard",
 }
 
 impl Icon {

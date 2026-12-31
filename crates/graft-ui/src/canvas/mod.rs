@@ -39,6 +39,7 @@ mod agent;
 mod align;
 pub(crate) mod assist;
 mod blocked;
+mod work;
 mod activity_edge;
 mod activity_paint;
 mod card;

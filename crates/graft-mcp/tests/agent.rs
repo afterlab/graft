@@ -369,11 +369,18 @@ async fn the_node_type_is_called_type_everywhere() {
         ("sync_plugins", json!({})),
         ("list_models", json!({})),
         ("list_variables", json!({})),
+        ("list_outputs", json!({"mark": "unmarked", "limit": 5})),
+        ("mark_outputs", json!({"paths": [], "mark": "keep"})),
+        (
+            "mark_outputs",
+            json!({"paths": ["/no/such.png"], "mark": "reject"}),
+        ),
         ("list_declared_models", json!({})),
         ("download_models", json!({"plugin": "no.such"})),
         ("prepare_workflow", json!({})),
         ("prepare_workflow", json!({"start": true, "wait": true})),
         ("prepare_workflow", json!({"id": "no.such"})),
+        ("list_downloads", json!({})),
         ("prepare_workflow", json!({"skip": ["no.such"]})),
         ("set_active_document", json!({})),
     ];
@@ -430,6 +437,10 @@ async fn the_node_type_is_called_type_everywhere() {
         }
         called.push(tool.to_owned());
     }
+    let (error, blocks) = agent.call("queue", json!({})).await;
+    declared("queue", error, &blocks);
+    assert_eq!(blocks[0], json!({"running": 0, "waiting": 0}));
+    called.push("queue".into());
     agent.ok("close_document", json!({})).await;
     called.push("close_document".into());
     let (error, blocks) = agent
