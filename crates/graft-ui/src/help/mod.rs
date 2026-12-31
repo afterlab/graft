@@ -8,6 +8,7 @@
 //! Mounts: `install` runs once at start-up (register actions and key handlers there) and
 //! `menu_items` adds rows to the menu named by the section (`crate::mounts`).
 
+mod news;
 mod pack;
 #[cfg(test)]
 mod pack_tests;
@@ -22,12 +23,14 @@ pub(crate) use tour::{Ground, begin, first_workflow, mark};
 use crate::dialog::{Dialog, While, Width};
 use crate::{layout_store, mounts::Section};
 
-actions!(graft, [ShowTour, ShowNodeHelp, PublishSubgraph]);
+actions!(graft, [ShowTour, ShowNodeHelp, ShowNews, PublishSubgraph]);
 
 /// The open node help page (title and Markdown text), if any.
 #[derive(Default)]
 struct NodeHelp {
     page: Option<(String, String)>,
+    /// Where all of it can be read, in the browser.
+    more: Option<String>,
     held: While,
 }
 
@@ -82,10 +85,19 @@ pub(crate) fn show_page(title: &str, page: &Page, cx: &mut App) -> Result<(), St
         Page::File(path) => crate::editor::read_bounded(path, MAX_PAGE_BYTES, "a help page")?,
         Page::Embedded(text) => (*text).to_owned(),
     };
-    let text = without_heading(&text, title).to_owned();
-    cx.default_global::<NodeHelp>().page = Some((title.to_owned(), text));
-    cx.refresh_windows();
+    open_page(
+        title.to_owned(),
+        without_heading(&text, title).to_owned(),
+        None,
+        cx,
+    );
     Ok(())
+}
+
+fn open_page(title: String, text: String, more: Option<String>, cx: &mut App) {
+    let help = cx.default_global::<NodeHelp>();
+    (help.page, help.more) = (Some((title, text)), more);
+    cx.refresh_windows();
 }
 
 /// A page starts with the node's title as its heading; the dialog shows the title itself.
@@ -137,6 +149,8 @@ pub(crate) fn publish_subgraph(
 
 pub(crate) fn install(cx: &mut App) {
     tour::install(cx);
+    news::install(cx);
+    cx.on_action(|_: &ShowNews, cx| news::show(cx));
 }
 
 pub(crate) fn menu_items(section: Section) -> Vec<MenuItem> {
@@ -144,6 +158,7 @@ pub(crate) fn menu_items(section: Section) -> Vec<MenuItem> {
         Section::Help => vec![
             MenuItem::action("Node Help", ShowNodeHelp),
             MenuItem::action("Take the Tour", ShowTour),
+            MenuItem::action("What's New", ShowNews),
         ],
         Section::Graph => vec![MenuItem::action(
             "Publish Subgraph to My Nodes",
@@ -162,12 +177,17 @@ pub(crate) fn overlay(ground: Ground, window: &mut Window, cx: &mut App) -> Opti
     cx.default_global::<NodeHelp>().held = held;
     let held = open?;
     if let Some((title, text)) = page {
-        return Some(
-            Dialog::new("node-help", title, &held)
-                .width(Width::Medium)
-                .child(crate::canvas::markdown(&text, px(14.0)))
-                .cancel("Close", |_, _, cx| close(cx)),
-        );
+        let page = Dialog::new("node-help", title, &held)
+            .width(Width::Medium)
+            .child(crate::canvas::markdown(&text, px(14.0)))
+            .cancel("Close", |_, _, cx| close(cx));
+        let more = cx.global::<NodeHelp>().more.clone();
+        return Some(match more {
+            Some(address) => {
+                page.other("all", "All Changes", move |_, _, cx| cx.open_url(&address))
+            }
+            None => page,
+        });
     }
     Some(tour::dialog(step?, &ground, &held, cx))
 }
