@@ -1,8 +1,12 @@
-//! Runs made again: what the app cancelled comes back into its batch, and failed runs run once more with their
-//! seeds and inputs, also in a later session. A failed run is kept as its request (one small file per request in
+//! Runs made again: what the person stopped comes back into its batch, also in a later session (`journal`), and failed
+//! runs run once more with their seeds and inputs. A failed run is kept as its request (one small file per request in
 //! `<data>/ui/runs-again`, shared by all runs of a batch) and its own seeds.
 
-use super::{LocalEngine, run::CompileInput};
+use super::{
+    LocalEngine,
+    journal::{HeldRun, NewRun, RunPlace, Seeds},
+    run::CompileInput,
+};
 use crate::{
     CoreError, Result, RunConsent, RunTargets,
     util::{io_err, lock, other},
@@ -14,7 +18,7 @@ use graft_types::PortName;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
     time::Duration,
 };
@@ -31,6 +35,8 @@ pub(super) struct Request {
     /// The open document it runs, and the temporary files it reads (`StorageLimits`).
     pub doc: Option<String>,
     pub files: Vec<PathBuf>,
+    /// Which workflow it is of, for another session.
+    pub place: RunPlace,
     /// The name of its file, once a run of it was kept.
     kept: OnceLock<String>,
 }
@@ -51,8 +57,16 @@ impl Request {
             cache,
             doc: None,
             files: Vec::new(),
+            place: RunPlace::default(),
             kept: OnceLock::new(),
         }
+    }
+
+    /// Its file: the name, from the content, and the text.
+    fn file(&self) -> Result<(String, Vec<u8>)> {
+        let text = serde_json::to_vec(&KeptRequest::of(self))
+            .map_err(|e| other(format!("the workflow of the run: {e}")))?;
+        Ok((blake3::hash(&text).to_hex()[..32].to_owned(), text))
     }
 }
 
@@ -114,6 +128,12 @@ impl KeptRequest {
     }
 }
 
+/// The seeds a run was given, by node path.
+pub(super) fn plain_seeds(seeds: &JsonSeedState) -> Seeds {
+    let given = seeds.given().iter();
+    given.map(|(path, seed)| (path.0.clone(), *seed)).collect()
+}
+
 fn seed_state(seeds: &BTreeMap<String, u64>) -> Option<Arc<JsonSeedState>> {
     let seeds: BTreeMap<_, _> = (seeds.iter())
         .map(|(path, seed)| (NodePath(path.clone()), *seed))
@@ -128,20 +148,143 @@ impl LocalEngine {
 
     /// Cancels these jobs together: no job of the list starts because the one before it was cancelled first.
     pub fn cancel_runs(&self, jobs: &[JobId]) {
+        // At once, so that Graft closing the next moment does not bring them back.
+        self.journal.let_go(jobs);
         self.runtime.cancel_all(jobs);
     }
 
-    /// Queues cancelled jobs once more, in the order given: each has its place in its batch, and one that had
-    /// its seeds already gets the same. Gives the old and the new id of every job that came back.
-    pub fn bring_back(&self, jobs: &[JobId]) -> Vec<(JobId, JobId)> {
-        let mut back = Vec::new();
-        for old in jobs {
-            let Some(run) = lock(&self.runs).remove(old) else {
+    /// Writes down that these runs are about to be queued, those of the person (`journal`). A run that cannot be written
+    /// down runs all the same.
+    pub(super) fn keep_open(&self, runs: &[(JobId, Queued)]) {
+        if self.journal.dir().is_none() {
+            return;
+        }
+        let mut names: HashMap<*const Request, String> = HashMap::new();
+        let (mut files, mut open) = (Vec::new(), Vec::new());
+        for (job, run) in runs
+            .iter()
+            .filter(|(_, r)| r.request.consent.origin == Origin::Ui)
+        {
+            let of = Arc::as_ptr(&run.request);
+            if !names.contains_key(&of) {
+                match run.request.file() {
+                    Ok((name, text)) => {
+                        names.insert(of, name.clone());
+                        files.push((name, text));
+                    }
+                    Err(e) => {
+                        tracing::warn!("a run is not kept for the next start: {e}");
+                        continue;
+                    }
+                }
+            }
+            open.push(NewRun {
+                job: job.clone(),
+                request: names[&of].clone(),
+                place: run.request.place.clone(),
+                batch: run.batch.clone(),
+                seeds: run.seeds.as_deref().map(plain_seeds).unwrap_or_default(),
+            });
+        }
+        if let Err(e) = self.journal.queued(&open, &files) {
+            tracing::warn!("runs are not kept for the next start: {e}");
+        }
+        self.sync_open();
+    }
+
+    /// What was written last about the open runs outlives a power cut, a moment from now.
+    fn sync_open(&self) {
+        if let Some(file) = self.journal.file() {
+            self.handle.spawn_blocking(move || file.sync_data());
+        }
+    }
+
+    /// Stops these jobs and holds their runs until they are resumed (`bring_back`) or given up, also when Graft is closed
+    /// or crashes meanwhile.
+    pub fn hold_runs(&self, jobs: &[JobId]) {
+        self.journal.hold(jobs);
+        self.runtime.cancel_all(jobs);
+        self.sync_open();
+    }
+
+    /// The runs that wait for Resume, in their order. After a start: all that had not ended when Graft did.
+    pub fn held_runs(&self) -> Vec<HeldRun> {
+        self.journal.all_held()
+    }
+
+    /// The run of this job has not ended, and the next start has it.
+    pub fn is_kept_open(&self, job: &JobId) -> bool {
+        self.journal.is_open(job)
+    }
+
+    /// Gives held runs up.
+    pub fn let_go(&self, jobs: &[JobId]) {
+        self.journal.let_go(jobs);
+        let mut runs = lock(&self.runs);
+        jobs.iter().for_each(|j| drop(runs.remove(j)));
+    }
+
+    /// Makes held runs of an earlier session ready for `bring_back`: reads their workflow, checks that it can run now and
+    /// asks what a run asks. Queues nothing, and leaves them held when it fails. `doc`: the open document they are of.
+    pub async fn prepare_back(&self, jobs: &[JobId], doc: Option<&crate::DocId>) -> Result<()> {
+        let consent = RunConsent {
+            origin: Origin::Ui,
+            grants: Vec::new(),
+        };
+        let mut requests: HashMap<String, Arc<Request>> = HashMap::new();
+        for job in jobs {
+            if lock(&self.runs).contains_key(job) {
+                continue;
+            }
+            let (Some(open), Some(dir)) = (self.journal.held(job), self.journal.dir()) else {
                 continue;
             };
-            let new = JobId::fresh();
-            self.enqueue_run(new.clone(), run);
-            back.push((old.clone(), new));
+            let seeds = seed_state(&open.seeds);
+            let request = match requests.get(&open.request) {
+                Some(request) => request.clone(),
+                None => {
+                    let mut request = self.kept_request(dir, &open.request, consent.clone())?;
+                    request.doc = doc.map(|d| d.0.clone());
+                    request.place = open.place.clone();
+                    let plan = self
+                        .compile_blocking(request.input.clone(), seeds.clone())
+                        .await?;
+                    self.approve_plan(&plan, &consent).await?;
+                    let request = Arc::new(request);
+                    requests.insert(open.request.clone(), request.clone());
+                    request
+                }
+            };
+            let run = Queued {
+                request,
+                batch: open.batch,
+                seeds,
+            };
+            lock(&self.runs).entry(job.clone()).or_insert(run);
+        }
+        Ok(())
+    }
+
+    /// Queues stopped jobs once more, in the order given: each has its place in its batch, and one that had
+    /// its seeds already gets the same. Gives the old and the new id of every job that came back; each comes back once.
+    pub fn bring_back(&self, jobs: &[JobId]) -> Vec<(JobId, JobId)> {
+        let taken: Vec<(JobId, JobId, Queued)> = {
+            let mut runs = lock(&self.runs);
+            let take = |old: &JobId| Some((old.clone(), JobId::fresh(), runs.remove(old)?));
+            jobs.iter().filter_map(take).collect()
+        };
+        let back: Vec<(JobId, JobId)> = (taken.iter())
+            .map(|(old, new, _)| (old.clone(), new.clone()))
+            .collect();
+        // One that was cancelled for good comes back as a new run.
+        let new: Vec<(JobId, Queued)> = (taken.iter())
+            .filter(|(old, _, _)| !self.journal.is_open(old))
+            .map(|(_, new, run)| (new.clone(), run.clone()))
+            .collect();
+        self.journal.back(&back);
+        self.keep_open(&new);
+        for (_, new, run) in taken {
+            self.enqueue_run(new, run);
         }
         back
     }
@@ -154,9 +297,7 @@ impl LocalEngine {
         let request = match run.request.kept.get() {
             Some(name) => name.clone(),
             None => {
-                let text = serde_json::to_vec(&KeptRequest::of(&run.request))
-                    .map_err(|e| other(format!("the workflow of the run: {e}")))?;
-                let name = blake3::hash(&text).to_hex()[..32].to_owned();
+                let (name, text) = run.request.file()?;
                 let (dir, file) = (self.kept_dir(), format!("{name}.json"));
                 std::fs::create_dir_all(&dir).map_err(|e| io_err(dir.display(), e))?;
                 graft_types::fs_util::write_atomic(&dir.join(&file), &text)
@@ -164,10 +305,9 @@ impl LocalEngine {
                 run.request.kept.get_or_init(|| name).clone()
             }
         };
-        let seeds = run.seeds.iter().flat_map(|s| s.given());
         Ok(Some(KeptRun {
             request,
-            seeds: seeds.map(|(path, seed)| (path.0.clone(), *seed)).collect(),
+            seeds: run.seeds.as_deref().map(plain_seeds).unwrap_or_default(),
         }))
     }
 
@@ -185,7 +325,11 @@ impl LocalEngine {
             let request = match requests.get(&run.request) {
                 Some(request) => request.clone(),
                 None => {
-                    let request = Arc::new(self.kept_request(&run.request, consent.clone())?);
+                    let request = Arc::new(self.kept_request(
+                        &self.kept_dir(),
+                        &run.request,
+                        consent.clone(),
+                    )?);
                     let plan = self
                         .compile_blocking(request.input.clone(), seeds.clone())
                         .await?;
@@ -199,12 +343,12 @@ impl LocalEngine {
         Ok(self.enqueue_batch(queue))
     }
 
-    fn kept_request(&self, name: &str, consent: RunConsent) -> Result<Request> {
+    fn kept_request(&self, dir: &Path, name: &str, consent: RunConsent) -> Result<Request> {
         // The name comes from a file: only one this module gave out names a file here.
         if name.is_empty() || !name.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(other("the history names no kept workflow"));
         }
-        let path = self.kept_dir().join(format!("{name}.json"));
+        let path = dir.join(format!("{name}.json"));
         let text = std::fs::read(&path).map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => CoreError::Other {
                 message: "the workflow of this run is not kept any more".into(),
@@ -223,6 +367,8 @@ impl LocalEngine {
         let files = self.files_of(&input);
         let mut request = Request::new(Arc::new(input), consent, kept.title, 0, kept.cache);
         request.files = files;
+        request.place.graph.clone_from(&request.input.graph.id);
+        request.place.title.clone_from(&request.title);
         Ok(request)
     }
 

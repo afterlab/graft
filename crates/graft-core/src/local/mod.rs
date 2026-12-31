@@ -1,7 +1,7 @@
 //! In-process engine: owns documents, registries, the runtime and the tokio runtime.
 //!
 //! One module per concern, all adding to [`LocalEngine`]: `docs` (documents and sessions),
-//! `recovery` (autosave), `recipes`, `run` (jobs), `again` (runs made again), `approve` (approval queue and policy), `api` (the
+//! `recovery` (autosave), `recipes`, `run` (jobs), `again` (runs made again), `journal` (runs that have not ended), `approve` (approval queue and policy), `api` (the
 //! `EngineApi` implementation, a thin layer over the others).
 
 mod again;
@@ -15,6 +15,7 @@ mod gitgc;
 mod gitplug;
 mod iface;
 mod install;
+mod journal;
 #[cfg(windows)]
 mod junction;
 mod plugins;
@@ -34,6 +35,7 @@ pub use again::KeptRun;
 pub use docs::Renamer;
 pub use folders::FolderProblems;
 pub(crate) use install::{link_dir, remove_link};
+pub use journal::{HeldRun, RunPlace};
 pub use portable::{FileTarget, file_name};
 
 use crate::{
@@ -79,6 +81,8 @@ pub struct LocalEngine {
     pub(crate) consents: Arc<Mutex<HashMap<JobId, RunConsent>>>,
     /// What the jobs that did not succeed were made of, to make them again.
     runs: again::Runs,
+    /// The person's runs that have not ended, also for the next session.
+    journal: Arc<journal::Journal>,
     pub(crate) recipes: Arc<recipes::RecipeBook>,
     pub(crate) credentials: CredentialStore,
     /// Content hashes of input files, cached by (size, mtime).
@@ -198,6 +202,10 @@ impl LocalEngine {
             recipes: Arc::new(recipes::RecipeBook::new(config.recipes_folder())),
             consents: Arc::default(),
             runs: Arc::default(),
+            journal: Arc::new(match headless {
+                true => journal::Journal::none(),
+                false => journal::Journal::open(config.ui_folder().join("open-runs")),
+            }),
             plugin_ops: tokio::sync::Mutex::new(()),
             pending: Mutex::default(),
             docs: Mutex::default(),
@@ -330,6 +338,15 @@ impl LocalEngine {
     /// Writes a last recovery pass, stops the workers and the watchers. Documents with unsaved
     /// changes keep their recovery files, so the next start can offer them.
     pub async fn shutdown(&self) {
+        // The events of jobs that ended a moment ago may still be on their way.
+        for job in self.journal.open_jobs() {
+            let status = self.runtime.snapshot(&job).map(|s| s.status);
+            if let Some(status @ (JobStatus::Succeeded | JobStatus::Failed)) = status {
+                self.journal
+                    .ended(&job, true, status == JobStatus::Succeeded);
+            }
+        }
+        self.journal.close();
         self.write_recovery();
         self.stop_preparations().await;
         lock(&self.watchers).clear();
@@ -355,11 +372,12 @@ impl LocalEngine {
     /// besides the outputs folder are remembered for the Outputs panel.
     fn spawn_event_forwarder(&self) {
         let (me, ui_dir) = (self.me.clone(), self.config.ui_folder());
-        let (mut rx, hub, consents, runs) = (
+        let (mut rx, hub, consents, runs, journal) = (
             self.runtime.subscribe(),
             self.hub.clone(),
             self.consents.clone(),
             self.runs.clone(),
+            self.journal.clone(),
         );
         self.handle.spawn(async move {
             while let Some(event) = rx.recv().await {
@@ -370,6 +388,9 @@ impl LocalEngine {
                     ..
                 } = &event
                 {
+                    // Before anything else, so that a crash now does not offer a run again that has ended.
+                    let well = *status == JobStatus::Succeeded;
+                    journal.ended(job, *status != JobStatus::Cancelled, well);
                     lock(&consents).remove(job);
                     if *status == JobStatus::Succeeded {
                         lock(&runs).remove(job);

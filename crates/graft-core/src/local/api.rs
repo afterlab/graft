@@ -94,7 +94,7 @@ impl EngineApi for LocalEngine {
         self.runtime
             .snapshot(&job)
             .ok_or_else(|| CoreError::UnknownJob { job: job.clone() })?;
-        self.runtime.cancel(&job);
+        self.cancel_runs(&[job]);
         Ok(())
     }
 

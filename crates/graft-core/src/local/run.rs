@@ -4,7 +4,8 @@
 
 use super::{
     LocalEngine,
-    again::{Queued, Request},
+    again::{Queued, Request, plain_seeds},
+    journal::RunPlace,
 };
 use crate::{
     ApprovalKind, ApprovalRequest, CoreError, GraphSource, Result, RunConsent, RunRequest,
@@ -308,8 +309,13 @@ impl LocalEngine {
             _ => None,
         };
         let files = self.files_of(&input);
+        let place = RunPlace {
+            title: title.clone(),
+            path: doc_path,
+            graph: input.graph.id.clone(),
+        };
         let mut request = Request::new(input, consent, title, req.priority, req.cache);
-        (request.doc, request.files) = (doc, files);
+        (request.doc, request.files, request.place) = (doc, files, place);
         let request = Arc::new(request);
         let runs = (0..req.count).map(|_| (request.clone(), None));
         Ok(self.enqueue_batch(runs.collect()))
@@ -321,23 +327,31 @@ impl LocalEngine {
         runs: Vec<(Arc<Request>, Option<Arc<JsonSeedState>>)>,
     ) -> Vec<JobId> {
         let total = runs.len() as u32;
-        let mut ids: Vec<JobId> = Vec::new();
-        for (request, seeds) in runs {
-            let job = JobId::fresh();
-            let batch = (total > 1).then(|| graft_engine::JobBatch {
-                first: ids.first().cloned().unwrap_or_else(|| job.clone()),
-                index: ids.len() as u32 + 1,
+        let first = JobId::fresh();
+        let batch = |index| {
+            (total > 1).then(|| graft_engine::JobBatch {
+                first: first.clone(),
+                index,
                 total,
-            });
-            self.enqueue_run(
-                job.clone(),
-                Queued {
-                    request,
-                    batch,
-                    seeds,
-                },
-            );
-            ids.push(job);
+            })
+        };
+        let runs = runs.into_iter().zip(1..).map(|((request, seeds), index)| {
+            let job = match index {
+                1 => first.clone(),
+                _ => JobId::fresh(),
+            };
+            let run = Queued {
+                request,
+                batch: batch(index),
+                seeds,
+            };
+            (job, run)
+        });
+        let runs: Vec<(JobId, Queued)> = runs.collect();
+        self.keep_open(&runs);
+        let ids = runs.iter().map(|(job, _)| job.clone()).collect();
+        for (job, run) in runs {
+            self.enqueue_run(job, run);
         }
         ids
     }
@@ -358,7 +372,9 @@ impl LocalEngine {
                     && !plan.seeds.is_empty()
                     && let Some(run) = crate::util::lock(&engine.runs).get_mut(&id)
                 {
-                    run.seeds = Some(Arc::new(JsonSeedState::of_run(plan.seeds.clone())));
+                    let seeds = Arc::new(JsonSeedState::of_run(plan.seeds.clone()));
+                    engine.journal.seeds(&id, plain_seeds(&seeds));
+                    run.seeds = Some(seeds);
                 }
                 plan
             }
