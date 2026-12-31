@@ -16,6 +16,9 @@
 //!
 //! 5. **A program of another vendor in the assistant's chat** (`AgentTool`, `AgentAccount`): only the user's own answer in
 //!    the app counts. No setting, no grant; a tool is asked every time, the notice about the account once.
+//! 6. **Assets** (`AssetChange`, `AssetRead`): deleting an asset, and removing or replacing its files, asks like any other
+//!    agent request. Reading asks only for programs whose answers leave Graft: an MCP client follows "Agent actions", a
+//!    program in the assistant's chat only the user's own answer. A yes to reading lasts for the chat and is never kept.
 //!
 //! Origins are what the client says it is; they are policy for well-behaved clients, not a security
 //! boundary (any process of the user can run `graft` itself).
@@ -83,6 +86,51 @@ pub enum ApprovalKind {
         from: String,
         to: String,
     },
+    /// An agent deletes an asset of the user's library, or removes or replaces files of one (`edit_asset`). The request's
+    /// `details` have what a card draws: `asset` (its id), `files` (label, kind, sha256) and `used_by` (titles).
+    AssetChange {
+        action: AssetAction,
+        /// The asset's name, and its id, for it may be called something else later.
+        name: String,
+        asset: String,
+        /// The labels of the files that go; empty when all of it does.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
+    },
+    /// A program that is not the model on this PC wants to read of the user's assets. `details` have `asset`, `files` and
+    /// `texts` (label, text): exactly what a yes sends.
+    AssetRead {
+        /// `Claude Agent`, or the name of an MCP client.
+        agent: String,
+        /// Where it goes (`Anthropic`); none when Graft does not know.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        goes_to: Option<String>,
+        /// The one asset whose pictures and texts it wants; none: the list of all (names, types, tags, short descriptions).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        /// The labels of what it would get of that asset.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
+    },
+}
+
+/// What an agent does to an asset that is asked about first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AssetAction {
+    Delete,
+    RemoveFiles,
+    ReplaceFiles,
+}
+
+impl AssetAction {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Delete => "delete",
+            Self::RemoveFiles => "remove_files",
+            Self::ReplaceFiles => "replace_files",
+        }
+    }
 }
 
 /// The kind of an approval without its subject: the CLI flag value and half of the remembered key.
@@ -108,6 +156,8 @@ pub enum ApprovalKindTag {
     AgentTool,
     AgentAccount,
     RenameFile,
+    AssetChange,
+    AssetRead,
 }
 
 impl ApprovalKindTag {
@@ -126,6 +176,8 @@ impl ApprovalKindTag {
             Self::AgentTool => "agent_tool",
             Self::AgentAccount => "agent_account",
             Self::RenameFile => "rename_file",
+            Self::AssetChange => "asset_change",
+            Self::AssetRead => "asset_read",
         }
     }
 }
@@ -160,13 +212,15 @@ impl ApprovalKind {
             Self::AgentTool { .. } => ApprovalKindTag::AgentTool,
             Self::AgentAccount { .. } => ApprovalKindTag::AgentAccount,
             Self::RenameFile { .. } => ApprovalKindTag::RenameFile,
+            Self::AssetChange { .. } => ApprovalKindTag::AssetChange,
+            Self::AssetRead { .. } => ApprovalKindTag::AssetRead,
         }
     }
 
     /// Whether a yes is kept for next time, when the user was shown "remember" and answered `asked`.
     pub(crate) fn keeps(&self, asked: bool) -> bool {
         match self.tag() {
-            ApprovalKindTag::AgentTool => false,
+            ApprovalKindTag::AgentTool | ApprovalKindTag::AssetRead => false,
             ApprovalKindTag::AgentAccount => true,
             _ => asked,
         }
@@ -183,6 +237,15 @@ impl ApprovalKind {
             Self::AgentTool { agent, detail, .. } => format!("{agent}:{detail}"),
             Self::AgentAccount { agent, .. } => agent.clone(),
             Self::RenameFile { from, to } => format!("{from}:{to}"),
+            Self::AssetChange {
+                action,
+                asset,
+                files,
+                ..
+            } => format!("{}:{asset}:{}", action.as_str(), files.join(",")),
+            Self::AssetRead { agent, name, .. } => {
+                format!("{agent}:{}", name.as_deref().unwrap_or("*"))
+            }
         }
     }
 }

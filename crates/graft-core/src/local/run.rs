@@ -17,8 +17,9 @@ use graft_compile::{
 };
 use graft_engine::{JobId, JobSpec};
 use graft_graph::{
-    AssetReport, Diagnostic, Diagnostics, GraphDoc, Migrated, Scope, Severity, current_input,
-    migrate_document, raise_given,
+    AssetReport, Diagnostic, Diagnostics, GraphDoc, Migrated, Scope, Severity,
+    assets::{NODE_NAME, is_asset_node},
+    current_input, migrate_document, raise_given,
 };
 use graft_std::{BankSource, StdFolder};
 use graft_types::{InPortRef, PortName};
@@ -272,7 +273,14 @@ impl LocalEngine {
             &self.models.list(&graft_registry::ModelQuery::default()),
         );
         // A name in a value given for this run means what it does in the library now.
-        let values = inputs.values().chain(set.iter().map(|(_, value)| value));
+        // The field of an Asset node holds the name alone.
+        let chosen: Vec<serde_json::Value> = (set.iter())
+            .filter(|(port, _)| port.port.as_str() == NODE_NAME)
+            .filter(|(port, _)| (graph.nodes.get(&port.node)).is_some_and(|n| is_asset_node(&n.ty)))
+            .filter_map(|(_, value)| value.as_str())
+            .map(|name| format!("@{}", name.trim().trim_start_matches('@')).into())
+            .collect();
+        let values = (inputs.values().chain(&chosen)).chain(set.iter().map(|(_, value)| value));
         self.with_binder(|names, find| graph.bind_for_run(values, names, find));
         Ok(CompileInput {
             graph,

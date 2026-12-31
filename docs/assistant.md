@@ -56,6 +56,20 @@ one, and a double click or the button opens it in your system's app. The × remo
 the last tile, the arrows move, Enter shows it large, Delete removes it, Escape goes back to the box. When a picture's file is gone, the box
 says so before you send.
 
+## Your assets
+
+The Assistant knows the pictures, voices and texts you keep under a name. Write the name in a message or in a prompt: "put @mira on the
+beach". Or let it work for you: "which of my characters has a green coat?", "save the last picture as harbour", "the attached file is
+the voice of @mira", "call her Mira Holm". Making, renaming and describing happen at once, and Undo of the message takes them back, unless you
+changed the asset since. Before it deletes an asset, or removes or replaces a file of one, it asks. A model that cannot see pictures reads their descriptions instead,
+and says so when there are none.
+
+After an edit it knows what each name became: which picture or voice the model gets, or why it does not get one. A word such as "@mirra" that is no
+asset stays text, and it is told which asset is called almost so.
+
+With Claude Agent or Codex more questions come, because then something leaves this PC
+([what goes to them](outside-agents.md#what-of-your-assets-goes-to-it)).
+
 ## Chats
 
 Each workflow has its own chats. The clock button in the panel's header shows the list: this workflow's chats first, then the others, by

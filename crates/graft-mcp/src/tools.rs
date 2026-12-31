@@ -154,6 +154,23 @@ fn shorten(defs: &mut Map<String, Value>) {
             p.remove("widget");
         }
     }
+    // What these say is for who writes Graft or a plugin.
+    for at in [
+        "/InterfacePort",
+        "/InterfaceInput",
+        "/InterfacePort/properties/aliases",
+        "/InterfaceInput/properties/aliases",
+        "/InterfaceOutput/properties/aliases",
+        "/Constraints/properties/arch_choices",
+        "/Constraints/properties/plugin_choices",
+        "/Constraints/properties/choice_aliases",
+    ] {
+        let name = at[1..].split('/').next().unwrap_or_default();
+        let rest = &at[1 + name.len()..];
+        if let Some(Value::Object(o)) = defs.get_mut(name).and_then(|d| d.pointer_mut(rest)) {
+            o.remove("description");
+        }
+    }
     defs.values_mut().for_each(drop_nulls);
     let mut used = BTreeSet::new();
     let mut next = vec!["EditOp".to_owned()];
@@ -216,6 +233,10 @@ fn set_selection_schema() -> Value {
 /// The static tools, in the order of `STATIC_TOOLS`.
 pub fn static_tools() -> Vec<Tool> {
     let graph_arg = json!({"type": "object", "description": "A whole graph document (graft.graph JSON), instead of an open document."});
+    let [
+        (list, list_words, list_schema),
+        (edit, edit_words, edit_schema),
+    ] = crate::assets::definitions(true);
     vec![
         tool(
             "search_nodes",
@@ -362,6 +383,8 @@ pub fn static_tools() -> Vec<Tool> {
             ),
             true,
         ),
+        tool(list, &list_words, list_schema, true),
+        tool(edit, &edit_words, edit_schema, false),
         tool(
             "list_outputs",
             "Saved files of every run, newest first, with their keep or reject mark, and the counts.",
@@ -394,7 +417,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "export_workflow",
-            "Write a document and every input file it names as a portable bundle: a .zip file or a new folder (path). Refused, naming the files, when an input file is missing. Returns the bundle path and the files stored.",
+            "Write a document and every input file it names as a portable bundle: a .zip file or a new folder (path). The files of assets stay out (the user can export with them). Refused, naming the files, when an input file is missing. Returns the bundle path and the files stored.",
             object(
                 json!({"doc": {"type": "string", "description": DOC}, "path": {"type": "string", "description": "A .zip file to write, or a folder that does not exist yet."}, "vendor_plugins": {"type": "boolean", "default": false, "description": "Also carry the source of every git plugin the workflow uses, so it opens and installs offline."}}),
                 &["path"],
@@ -451,7 +474,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "install_plugin",
-            "Install a plugin from git at a version (latest, v1 / v1.2 = newest matching tag, a tag, a branch or a commit); it is resolved to an exact commit first. The user is always asked in the app (repository, version, commit); a headless engine refuses and the answer names the command the user can run. replace: switch an installed plugin of the same name to this version.",
+            "Install a plugin from git at a version (latest, v1 / v1.2 = newest matching tag, a tag, a branch or a commit), resolved to an exact commit first. The user is always asked in the app; a headless engine refuses and names the command the user can run. replace: switch an installed plugin of the same name to this version.",
             object(
                 json!({"source": {"type": "string"}, "version": {"type": "string"}, "replace": {"type": "boolean", "default": false}}),
                 &["source"],
@@ -469,7 +492,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "list_models",
-            "The model files and model folders the registry knows: name, kind, arch, prediction, dtype, adapter, size, sha256 (once hashed; a folder's is the content hash over its files), folder. As a node input: {\"value\": {\"name\": name, \"kind\": kind}} for a ModelFile<kind> port, with \"folder\": true for a ModelDir<kind> port.",
+            "The model files and model folders the registry knows: name, kind, arch, prediction, dtype, adapter, size, sha256 (once hashed), folder. As a node input: {\"value\": {\"name\": name, \"kind\": kind}} for a ModelFile<kind> port, with \"folder\": true for a ModelDir<kind> port.",
             object(
                 json!({"kind": {"type": "string"}, "arch": {"type": "string"}, "query": {"type": "string"}, "folder": {"type": "boolean", "description": "true: only model folders; false: only files."}}),
                 &[],
@@ -508,7 +531,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "prepare_workflow",
-            "Everything a workflow needs before it can run, in one go: the missing models of all inputs (subgraphs and unset inputs too), Graft's Python parts, missing packs. Alone it changes nothing and answers plan: each download with size, source, licence (and what it leaves out), why that file fits this PC and the others that would do; what no plugin has a source for (unknown); other problems; free disk space (blocked says why nothing can be downloaded now). With start the user is asked once for the whole list; then it downloads in the background, fills the inputs in and checks the workflow: the answer is preparation, with its id. Call again with id for its state.",
+            "Everything a workflow needs before it can run, in one go: the missing models of all inputs, Graft's Python parts, missing packs. Alone it changes nothing and answers plan: each download with size, source, licence, why that file fits this PC and the others that would do; what no plugin has a source for (unknown); other problems; free disk space (blocked says why nothing can be downloaded now). With start the user is asked once for the whole list; then it downloads in the background, fills the inputs in and checks the workflow: the answer is preparation, with its id. Call again with id for its state.",
             object(
                 json!({
                     "doc": {"type": "string", "description": DOC},

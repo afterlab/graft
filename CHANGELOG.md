@@ -23,6 +23,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Assets, the library:** characters, places, objects, styles, pictures, videos, sounds and texts in one place under `<data>/assets`, with versions, labels,
   tags, search, Undo, 30 days in Deleted, links to large files, small pictures, and export and import as `.assets.zip` or from a Character card. For now
   through `engine.assets()` only; the tab and the tools for agents build on it ([contract](docs/contracts/core-api.md#11-assets-provisional)).
+- **Assets for the Assistant and other agents:** it finds an asset by name, type, tag or description, looks at it, uses it as @name, and makes new ones
+  of a result or an attachment ("save the last picture as harbour"). Undo of the message takes that back too, and deleting or replacing asks first.
+  Two tools do it, `list_assets` and `edit_asset`, for the local model, for Claude Agent and Codex in the chat and for MCP clients. A program that is
+  not on this PC gets names of what the workflow uses; your list, and pictures and texts of an asset, only after a question that says what goes where; and
+  never a file, a path or a file name ([what goes](docs/outside-agents.md#what-of-your-assets-goes-to-it), [MCP](docs/mcp.md#your-assets)).
+  After an edit it is told what each @name became.
+- `graft assets` lists, shows, adds, edits, deletes, exports and imports assets from the command line. `graft validate` says what each name becomes, and
+  `graft graph export --assets include|leave-out` says whether the files of assets go along.
 - **@name in a prompt:** write "@mira walks in the rain" and the model gets Mira's files: with MiniMax H3 (Ref2VA) the pictures, videos and voice as numbered
   references, with Qwen-Image-Edit the pictures. `@mira.face` is one file. A model that reads words only gets the description, a text asset puts its text in with every model, and a
   LoRA of the asset is loaded with its words when it fits the model. Nothing is left out without a message that says what and why, and the results are the

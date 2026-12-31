@@ -47,6 +47,7 @@ impl Home {
             attached: true,
             doc: None,
             turn: None,
+            assets: &graft_mcp::assets::Access::default(),
         };
         let reply = call_tool(&call, tool, args.as_object().cloned());
         let reply = tokio::time::timeout(Duration::from_secs(20), reply);

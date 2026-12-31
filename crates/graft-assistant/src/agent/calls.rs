@@ -2,21 +2,25 @@
 //! ones ([`graft_mcp::call_tool`]); their refusals reach the model word for word.
 
 use super::{OPS, TOOLS, stop::Stop};
+use crate::chats::AssetTouch;
 use crate::context::prepare;
 use crate::context::{
     graph::{self, LARGE, Types, Which},
     problem,
 };
 use graft_core::{
-    ASSISTANT, ASSISTANT_FOLDERS, ApprovalDecision, DocId, EngineApi, JobId, LocalEngine,
-    Preparation, PreparePlan,
+    ASSISTANT, ASSISTANT_FOLDERS, ApprovalDecision, DocId, EngineApi, JobId, JobSnapshot,
+    LocalEngine, OutputRecord, Preparation, PreparePlan,
     graph::{CoalesceKey, Diagnostic, GraphDoc, Severity},
-    types::fs_util::size_label,
+    types::{AssetUndo, fs_util::size_label},
 };
-use graft_mcp::call::{Call, Caller};
+use graft_mcp::{
+    assets::{self, Access, Things},
+    call::{Call, Caller},
+};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fmt::Write,
     path::PathBuf,
     sync::{Arc, Mutex, PoisonError},
@@ -28,6 +32,8 @@ const FILES: usize = 30;
 const DOWNLOADS: usize = 15;
 /// Pictures of a run a model that sees is shown.
 const SHOWN: usize = 2;
+/// Said with an asset the Assistant made or changed, as a version keeps it.
+const MADE_BY: &str = "the Assistant, from this chat";
 /// Characters of an error's details.
 const DETAIL: usize = 600;
 
@@ -87,6 +93,10 @@ pub(super) struct Answer {
     /// The document a template was opened as: the chat goes there.
     pub moved: Option<DocId>,
     pub edited: bool,
+    /// The assets it made or changed.
+    pub assets: Vec<AssetTouch>,
+    /// How those changes are taken back.
+    pub undo: Vec<AssetUndo>,
 }
 
 impl Answer {
@@ -113,6 +123,10 @@ pub(super) struct Tools<'a> {
     pub doc: DocId,
     pub turn: CoalesceKey,
     pub sees: bool,
+    /// What this model or program may see of the user's assets.
+    pub access: &'a Access,
+    /// The files attached in this chat, in order.
+    pub attached: &'a [PathBuf],
 }
 
 #[async_trait::async_trait]
@@ -146,24 +160,66 @@ impl Tools<'_> {
             "open_template" => self.template(args).await,
             "list_outputs" => self.outputs(args).await,
             "mark_outputs" => self.mark(args).await,
+            "list_assets" => self.list_assets(args).await,
+            "edit_asset" => self.edit_asset(args).await,
             // Whatever the model is talked into: nothing but these.
             _ => Err(format!(
                 "there is no tool {name:?}; the tools are {}",
                 TOOLS.join(", ")
             )),
         };
-        done.unwrap_or_else(Answer::failed)
+        let mut answer = done.unwrap_or_else(Answer::failed);
+        if self.access.leaves() {
+            answer.text = assets::without_places(self.api, self.access, &answer.text).await;
+        }
+        answer
     }
 
-    /// The tool's answer as text, and whether it is a refusal.
-    async fn raw(&self, name: &str, args: Value) -> (bool, Vec<String>) {
-        let call = Call {
+    fn context(&self) -> Call<'_> {
+        Call {
             engine: self.api,
             caller: &self.stop,
             attached: true,
             doc: Some(self.doc.clone()),
             turn: Some(self.turn.clone()),
+            assets: self.access,
+        }
+    }
+
+    async fn list_assets(&self, args: &Value) -> Result<Answer, String> {
+        let given = args.as_object().cloned();
+        let found = assets::list(&self.context(), given, self.sees).await?;
+        Ok(Answer {
+            pictures: found.pictures,
+            ..Answer::ok(found.text)
+        })
+    }
+
+    async fn edit_asset(&self, args: &Value) -> Result<Answer, String> {
+        let things = Things {
+            results: self.results(),
+            attachments: self.attached.to_vec(),
+            paths: false,
         };
+        let given = args.as_object().cloned();
+        let done = assets::edit(&self.context(), given, &things, MADE_BY).await?;
+        Ok(Answer {
+            assets: vec![AssetTouch {
+                id: done.asset,
+                name: done.name,
+            }],
+            undo: done.undo,
+            ..Answer::ok(done.text)
+        })
+    }
+
+    fn results(&self) -> Vec<assets::Thing> {
+        results(self.engine, &self.doc)
+    }
+
+    /// The tool's answer as text, and whether it is a refusal.
+    async fn raw(&self, name: &str, args: Value) -> (bool, Vec<String>) {
+        let call = self.context();
         let Some(reply) = graft_mcp::call_tool(&call, name, args.as_object().cloned()).await else {
             return (true, vec![format!("there is no tool {name:?}")]);
         };
@@ -250,7 +306,11 @@ impl Tools<'_> {
             true => Which::All,
             false => Which::Near(&ids),
         };
-        let lines = graph::lines(&doc, &self.types(), &which);
+        let mut lines = graph::lines(&doc, &self.types(), &which);
+        let open = self.engine.with_session(&self.doc, |s| s.snapshot());
+        if let Some(used) = open.and_then(|g| assets::used_line(&g.assets)) {
+            let _ = writeln!(lines, "assets it uses: {used}");
+        }
         Ok(match lines.is_empty() {
             true if ids.is_empty() => Answer::ok("The workflow is empty."),
             true => Answer::failed("None of these nodes is in the workflow."),
@@ -264,12 +324,14 @@ impl Tools<'_> {
     }
 
     async fn validate(&self) -> Result<Answer, String> {
-        let all = self.problems().await?;
-        let lines: Vec<String> = all.iter().map(line_of).collect();
-        Ok(Answer::ok(match lines.is_empty() {
-            true => "No problems.".to_owned(),
-            false => lines.join("\n"),
-        }))
+        let v = self.json("validate_graph", json!({})).await?;
+        let all = diagnostics(&v["diagnostics"]);
+        let mut lines: Vec<String> = all.iter().map(line_of).collect();
+        if lines.is_empty() {
+            lines.push("No problems.".to_owned());
+        }
+        lines.extend(strings(&v["assets"]));
+        Ok(Answer::ok(lines.join("\n")))
     }
 
     /// The edit, and the problems it made: those that were there before are not its fault.
@@ -303,9 +365,20 @@ impl Tools<'_> {
                 let _ = write!(out, "\nThe id of {asked} is {}.", str(given));
             }
         }
+        for line in strings(&done["assets"]) {
+            let _ = write!(out, "\n{line}.");
+        }
         // What a later version of the tool adds is passed on as it is.
         if let Some(fields) = done.as_object_mut() {
-            for known in ["doc", "revision", "id_map", "changes", "diagnostics"] {
+            let known = [
+                "doc",
+                "revision",
+                "id_map",
+                "changes",
+                "diagnostics",
+                "assets",
+            ];
+            for known in known {
                 fields.remove(known);
             }
             fields.retain(|_, v| !v.is_null());
@@ -565,6 +638,7 @@ impl Tools<'_> {
             jobs: jobs.clone(),
             ..Answer::default()
         };
+        let mut ended = Vec::new();
         for job in &jobs {
             // A failed run is an answer, flagged as a refusal.
             let (_, blocks) = self
@@ -578,13 +652,28 @@ impl Tools<'_> {
                     ..answer
                 });
             };
-            self.ran(&v, &mut answer);
+            ended.push(v);
+        }
+        let results = self.results();
+        for v in &ended {
+            let outputs: Vec<OutputRecord> =
+                serde_json::from_value(v["outputs"].clone()).unwrap_or_default();
+            let kept = graft_mcp::shown::withheld(&self.context(), &outputs).await;
+            self.ran(v, &results, &kept, &mut answer);
         }
         answer.text = answer.text.trim_end().to_owned();
         Ok(answer)
     }
 
-    fn ran(&self, job: &Value, answer: &mut Answer) {
+    /// `results`: for the numbers edit_asset takes them by.
+    /// `kept`: results that are an asset as it is and that the user does not show.
+    fn ran(
+        &self,
+        job: &Value,
+        results: &[assets::Thing],
+        kept: &BTreeMap<usize, String>,
+        answer: &mut Answer,
+    ) {
         let out = &mut answer.text;
         match str(&job["status"]) {
             "succeeded" => out.push_str("The run is done.\n"),
@@ -607,9 +696,20 @@ impl Tools<'_> {
                 }
             }
         }
-        for o in job["outputs"].as_array().into_iter().flatten() {
+        for (i, o) in (job["outputs"].as_array().into_iter().flatten()).enumerate() {
+            if let Some(why) = kept.get(&i) {
+                let _ = writeln!(
+                    out,
+                    "{} made something that is not shown: {why}",
+                    str(&o["node"])
+                );
+                continue;
+            }
             let path = PathBuf::from(str(&o["path"]));
             out.push_str(&made(o, &path));
+            if let Some(n) = results.iter().position(|r| r.path == path) {
+                let _ = write!(out, " (output:{})", n + 1);
+            }
             out.push('\n');
             let picture = str(&o["mime"]).starts_with("image/");
             if self.sees && picture && answer.pictures.len() < SHOWN {
@@ -731,6 +831,28 @@ fn only(args: &Value, names: &[&str]) -> Value {
         Some(((*n).to_owned(), v.clone()))
     });
     Value::Object(given.collect())
+}
+
+/// What the runs of this workflow made, the newest first; when it has none, what any made.
+pub(super) fn results(engine: &LocalEngine, doc: &DocId) -> Vec<assets::Thing> {
+    let title = engine
+        .with_session(doc, |s| {
+            let (title, path) = (&s.snapshot().meta.title, s.path());
+            [
+                title.clone(),
+                graft_core::types::docfile::run_title(title, path.map(|p| p.as_path())),
+            ]
+        })
+        .unwrap_or_default();
+    let ours = |j: &JobSnapshot| title.contains(&j.graph_title);
+    let mut jobs = engine.runtime().jobs();
+    jobs.retain(|j| !j.outputs.is_empty());
+    // Job ids sort by time.
+    jobs.sort_by(|a, b| b.job.cmp(&a.job));
+    if jobs.iter().any(ours) {
+        jobs.retain(ours);
+    }
+    assets::results(jobs.into_iter().map(|j| j.outputs))
 }
 
 #[cfg(test)]

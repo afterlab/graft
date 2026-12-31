@@ -8,7 +8,7 @@ use super::{
     turn::{GRACE, Run, with_turn},
 };
 use crate::{
-    chats::{End, Failure, Help, Part, ToolState, ToolUse},
+    chats::{Chat, End, Entry, Failure, Help, Part, ToolState, ToolUse},
     context,
     models::Choice,
     outside::{
@@ -342,9 +342,11 @@ async fn tool(run: &mut Run<'_>, ask: Ask) {
         pictures,
         jobs,
         preparation,
+        assets,
         // `call` has seen to these.
         moved: _,
         edited: _,
+        undo: _,
     } = answer;
     let _ = ask.answer.send(Told {
         text: text.clone(),
@@ -356,6 +358,7 @@ async fn tool(run: &mut Run<'_>, ask: Ask) {
             (u.state, u.result) = (state, text);
             (u.pictures, u.jobs) = (pictures, jobs);
             u.preparation = preparation;
+            u.assets = assets;
             u.seconds = took.as_secs_f64();
         }
     });
@@ -477,7 +480,7 @@ fn message(run: &Run<'_>, new: bool, goes_on: bool) -> Message {
         .unwrap_or_default();
     let mut text = String::new();
     if new {
-        let mut list = context::messages(&t.chat, None, 0, EARLIER).list;
+        let mut list = context::messages(&without_assets(&t.chat), None, 0, EARLIER).list;
         // The rules are given in another way, and the new message stands below.
         list.remove(0);
         if !goes_on {
@@ -496,9 +499,28 @@ fn message(run: &Run<'_>, new: bool, goes_on: bool) -> Message {
     }
     let _ = write!(text, "{}\n\n{}", draft.said(), run.now);
     Message {
-        text: text.trim().to_owned(),
+        // The last look at all that is said to it: no path into the library of assets.
+        text: graft_mcp::assets::without_paths(text.trim()),
         pictures: draft.pictures,
     }
+}
+
+/// The chat without what tools said of assets, their pictures and what they were asked: the model on this PC may read all
+/// of it, and what one program was allowed to see is not another's.
+fn without_assets(chat: &Chat) -> Chat {
+    let mut chat = chat.clone();
+    for entry in &mut chat.entries {
+        let Entry::Turn(turn) = entry else { continue };
+        for part in &mut turn.parts {
+            if let Part::Tool(u) = part
+                && matches!(u.name.as_str(), "list_assets" | "edit_asset")
+            {
+                (u.arguments, u.pictures) = (json!({}), Vec::new());
+                "(not passed on; call it again if you need it)".clone_into(&mut u.result);
+            }
+        }
+    }
+    chat
 }
 
 /// The conversation so far, as text.
