@@ -54,8 +54,13 @@ const NO_CONNECTION: &[&str] = &[
     "could not connect",
     "error sending request",
     "tcp connect error",
+    // The same from Windows.
+    "actively refused",
+    "unreachable network",
+    "unreachable host",
+    "forcibly closed",
 ];
-const TOO_SLOW: &[&str] = &["timed out", "timeout"];
+const TOO_SLOW: &[&str] = &["timed out", "timeout", "did not properly respond"];
 const NOT_THERE: &[&str] = &[
     "repository not found",
     "does not exist",
@@ -171,6 +176,10 @@ mod tests {
         for raw in [
             "Network error: Http error: io: failed to lookup address information: Name or service not known",
             "git ls-remote: fatal: unable to access 'https://github.com/a/b/': Could not resolve host: github.com",
+            "Network error: Http error: io: No such host is known. (os error 11001)",
+            "Network error: Http error: io: No connection could be made because the target machine actively refused it. (os error 10061)",
+            "io: A socket operation was attempted to an unreachable network. (os error 10051)",
+            "io: An existing connection was forcibly closed by the remote host. (os error 10054)",
         ] {
             assert_eq!(
                 said(raw),
