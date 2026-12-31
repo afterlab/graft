@@ -54,7 +54,7 @@ pub struct QueuePanel {
     write_due: bool,
     /// What the list shows, from the last draw. The running jobs: of a batch, its runs in one entry, the lowest first.
     pub(super) running: Vec<JobId>,
-    going: Vec<Vec<JobId>>,
+    pub(super) going: Vec<Vec<JobId>>,
     waiting: Vec<Vec<JobId>>,
     lines: Vec<Line>,
     /// The lines of the history, and what they were made for: its changes, the filter and the time.

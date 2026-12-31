@@ -7,6 +7,7 @@ const TERMS: &[(&str, &str)] = &[
     ("vae", "VAE"),
     ("cfg", "CFG"),
     ("lora", "LoRA"),
+    ("chinese", "Chinese"),
     ("loras", "LoRAs"),
     ("lycoris", "LyCORIS"),
     ("loha", "LoHa"),
@@ -101,6 +102,12 @@ pub fn sentence(id: &str) -> String {
         .map(small)
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Tags as one phrase: "Few steps, Chinese, LoRA".
+pub fn tags(ids: &[String]) -> String {
+    let all: Vec<String> = ids.iter().map(|id| sentence(id)).collect();
+    capitalise(&all.join(", "))
 }
 
 /// A name made of words: `_`, spaces and `.` separate (`image.2` is "Image 2"); a hyphenated name that is a
@@ -348,7 +355,7 @@ fn replace_words(text: &str, shown: impl Fn(&str) -> Option<String>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{concrete_type, missing_model, port, prose, title, words};
+    use super::{concrete_type, missing_model, port, prose, tags, title, words};
 
     #[test]
     fn a_missing_model_is_named_in_words_and_its_file_as_it_is() {
@@ -376,6 +383,12 @@ mod tests {
         ] {
             assert_eq!(missing_model(text), shown);
         }
+    }
+
+    #[test]
+    fn tags_are_one_phrase() {
+        let ids = ["few steps", "chinese", "lora"].map(str::to_owned);
+        assert_eq!(tags(&ids), "Few steps, Chinese, LoRA");
     }
 
     #[test]

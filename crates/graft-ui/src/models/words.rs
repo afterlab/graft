@@ -2,11 +2,21 @@
 //! Every place takes its words from here.
 
 use graft_core::{
-    Preparation, PrepareAction, PrepareFile, PrepareFileState, PrepareHelp, PrepareState,
+    Fit, Preparation, PrepareAction, PrepareFile, PrepareFileState, PrepareHelp, PrepareState,
 };
 use graft_tokens as tk;
 use graft_types::{LicenseInfo, LicenseTerms, fs_util::size_label};
 use jiff::tz::TimeZone;
+
+/// How a model gets on with this PC: the library, the panel and Start all say it like this.
+pub(crate) fn fit(fit: Fit) -> &'static str {
+    match fit {
+        Fit::Fits => "Fits your card",
+        Fit::Slower => "Slower on your card",
+        Fit::Processor => "Slow without a graphics card",
+        Fit::NoCard => "Needs a graphics card",
+    }
+}
 
 /// What is not here yet: "28 GB to download".
 pub(crate) fn to_download(bytes: u64) -> String {

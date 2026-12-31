@@ -395,7 +395,7 @@ fn run_section(run: Option<&NodeRun>) -> Div {
 
 /// What a memory node reported: Free VRAM's freed and remaining VRAM, Unload model's unloaded models.
 fn info_section(info: &serde_json::Value) -> Option<Div> {
-    let gib = |v: Option<u64>| v.map(|b| format!("{:.1} GB", b as f64 / 1e9));
+    let gib = |v: Option<u64>| v.map(crate::memory::gib);
     let bytes = |key: &str| info.get(key).and_then(serde_json::Value::as_u64);
     let section = div().flex().flex_col().gap(px_space(Space::Xxs)).pt(px_space(Space::Xs));
     match info.get("kind")?.as_str()? {
@@ -406,7 +406,7 @@ fn info_section(info: &serde_json::Value) -> Option<Div> {
                 _ => "offload to RAM",
             };
             let moved: Vec<&str> = info.get("moved").and_then(serde_json::Value::as_array).map(|a| a.iter().filter_map(serde_json::Value::as_str).collect()).unwrap_or_default();
-            let free = match (gib(bytes("vram_free_bytes")), gib(bytes("vram_total_bytes"))) {
+            let free = match (gib(bytes("vram_free_bytes")), bytes("vram_total_bytes").map(crate::memory::card_label)) {
                 (Some(f), Some(t)) => format!("{f} of {t}"),
                 (Some(f), None) => f,
                 _ => "unknown".to_owned(),

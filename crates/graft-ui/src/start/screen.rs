@@ -110,6 +110,8 @@ pub struct StartScreen {
     width: Pixels,
     /// Its downloads as they were drawn last, to hear only of theirs.
     downloads: Vec<(String, PrepareState, u64)>,
+    /// Python was still to be set up when the page looked last.
+    python_open: bool,
     subscriptions: Vec<Subscription>,
 }
 
@@ -139,6 +141,7 @@ impl StartScreen {
             open: false,
             width: Pixels::ZERO,
             downloads: Vec::new(),
+            python_open: false,
             subscriptions,
         }
     }
@@ -167,6 +170,7 @@ impl StartScreen {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             return;
         };
+        self.python_open = engine.needs_env_setup();
         let known = !self.library.art.is_empty();
         let read = async move {
             let cards = engine.list_model_cards().await.unwrap_or_else(|e| {
@@ -204,6 +208,11 @@ impl StartScreen {
         if !self.open {
             return;
         }
+        // A setup or a small update that ended by itself: its size is no longer to come.
+        let python_open = self.python_left(cx);
+        if python_open != self.python_open {
+            self.load(cx);
+        }
         let all = self.bridge.read(cx).downloads().iter();
         let now: Vec<_> = all.map(|p| (p.id.clone(), p.state, p.done_bytes)).collect();
         if now == self.downloads {
@@ -216,6 +225,10 @@ impl StartScreen {
         }
         self.downloads = now;
         cx.notify();
+    }
+
+    fn python_left(&self, cx: &App) -> bool {
+        self.bridge.read(cx).engine().is_some_and(|e| e.needs_env_setup())
     }
 
     fn models(&self, cx: &App) -> Vec<graft_registry::ModelEntry> {

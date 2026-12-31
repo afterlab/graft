@@ -251,8 +251,52 @@ pub fn size_label(bytes: u64) -> String {
     }
 }
 
+/// Graphics memory and RAM as they are sold and as every system counts them, a GB being 2^30 bytes: `812 MB`, `6.1 GB`.
+/// Files and disks are in decimal units ([`size_label`]).
+pub fn memory_label(bytes: u64) -> String {
+    match bytes {
+        0 => "0 MB".to_owned(),
+        // 1023.6 MB would round to "1024 MB".
+        _ if bytes < (1 << 30) - (1 << 19) => {
+            format!("{:.0} MB", bytes as f64 / f64::from(1 << 20))
+        }
+        _ => format!("{:.1} GB", gigabytes(bytes)),
+    }
+}
+
+/// The memory of a graphics card as it stands on its box: "24 GB", where the driver tells a little less.
+pub fn card_label(total: u64) -> String {
+    format!("{:.0} GB", gigabytes(total).round())
+}
+
+fn gigabytes(memory: u64) -> f64 {
+    memory as f64 / f64::from(1 << 30)
+}
+
 #[cfg(test)]
 mod tests {
+    /// What the driver says of the usual cards, in MiB.
+    #[test]
+    fn a_card_has_the_memory_it_is_sold_with() {
+        let sold = [
+            (6144, 6),
+            (8188, 8),
+            (10240, 10),
+            (12282, 12),
+            (16311, 16),
+            (16376, 16),
+            (24564, 24),
+            (32607, 32),
+        ];
+        for (mib, gb) in sold {
+            assert_eq!(super::card_label(mib << 20), format!("{gb} GB"));
+        }
+        assert_eq!(super::memory_label(3 << 29), "1.5 GB");
+        assert_eq!(super::memory_label(300 << 20), "300 MB");
+        assert_eq!(super::memory_label((1 << 30) - 1), "1.0 GB");
+        assert_eq!(super::memory_label(0), "0 MB");
+    }
+
     #[test]
     fn a_date_is_the_utc_day() {
         let at = |s| std::time::UNIX_EPOCH + std::time::Duration::from_secs(s);

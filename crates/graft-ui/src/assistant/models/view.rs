@@ -244,17 +244,27 @@ fn picker(panel: &AssistantPanel, window: &Window, cx: &mut Cx) -> AnyElement {
                 .child(Input::new(&search).small()),
         )
         .child(
+            // Its rows are its own (they download, pause and ask); it scrolls like every other list.
             div()
-                .id("assistant-picker-list")
+                .relative()
                 .flex_1()
                 .min_h_0()
-                .max_h(most)
-                .overflow_y_scroll()
-                .track_scroll(&scroll)
                 .flex()
                 .flex_col()
-                .pb(theme::px_space(tk::Space::Xs))
-                .children(body),
+                .child(
+                    div()
+                        .id("assistant-picker-list")
+                        .flex_1()
+                        .min_h_0()
+                        .max_h(most)
+                        .overflow_y_scroll()
+                        .track_scroll(&scroll)
+                        .flex()
+                        .flex_col()
+                        .pb(theme::px_space(tk::Space::Xs))
+                        .children(body),
+                )
+                .child(crate::pick_list::scrollbar(&scroll)),
         )
         .children(said.map(|text| {
             div()

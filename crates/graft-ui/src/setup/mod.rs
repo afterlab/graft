@@ -63,6 +63,24 @@ fn goes_quietly(plan: &SetupPlan, update: bool) -> bool {
         && plan.download_bytes <= QUIET_BYTES
 }
 
+/// What the status bar says while something is left to set up: a person who has Python is not asked to set it up.
+fn left_to_do(update: bool, offline: bool) -> &'static str {
+    match (update, offline) {
+        (false, _) => "Set up Python",
+        (true, false) => "Update Python parts",
+        (true, true) => "Python parts need an update, Graft is offline",
+    }
+}
+
+/// What the status bar says after a failure: what went by itself was not a setup.
+fn failed_words(quiet: bool, title: &str) -> String {
+    if quiet {
+        format!("Python parts not updated: {title}")
+    } else {
+        format!("Python setup failed: {title}")
+    }
+}
+
 pub struct SetupScreen {
     pub(crate) ffmpeg: FfmpegState,
     pub(crate) bridge: Entity<EngineBridge>,
@@ -91,6 +109,8 @@ pub struct SetupScreen {
     starting: bool,
     /// It goes by itself: the status bar says it, and nothing opens, also when it fails.
     quiet: bool,
+    /// What the status bar says while the plan has work.
+    left: &'static str,
     /// Refreshes elapsed time and progress text once a second while the setup runs.
     ticker: Option<Task<()>>,
     _tasks: Vec<Task<()>>,
@@ -144,6 +164,7 @@ impl SetupScreen {
             comes_with_download: false,
             starting: true,
             quiet: false,
+            left: left_to_do(false, false),
             ticker: None,
             _tasks: tasks,
             _subscription: subscription,
@@ -174,12 +195,12 @@ impl SetupScreen {
                 };
                 Some((format!("{what} {:.0}%", self.fraction() * 100.0), false))
             }
-            Stage::Failed(f) => Some((format!("Python setup failed: {}", f.title), true)),
+            Stage::Failed(f) => Some((failed_words(self.quiet, &f.title), true)),
             Stage::Done if self.ready_note_until.is_some_and(|t| Instant::now() < t) => {
                 Some(("Python ready".into(), false))
             }
             Stage::Ready | Stage::Planning if !self.open && self.needs_setup_hint() => {
-                Some(("Set up Python".into(), true))
+                Some((self.left.into(), true))
             }
             _ => None,
         }
@@ -229,6 +250,7 @@ impl SetupScreen {
         cx.notify();
         let extra = self.on_demand_asked(&engine);
         let update = engine.setup_is_update();
+        self.left = left_to_do(engine.only_updates_left(), engine.works_offline());
         cx.spawn(async move |this, cx| {
             let plan = engine.env_setup_plan_with(extra).await;
             this.update(cx, |s, cx| {
@@ -355,7 +377,7 @@ impl SetupScreen {
                             b.note(
                                 Severity::Error,
                                 "setup",
-                                format!("Python setup failed: {}", f.headline()),
+                                failed_words(s.quiet, &f.headline()),
                                 cx,
                             )
                         });
@@ -717,7 +739,9 @@ pub(crate) fn menu_items(_section: crate::mounts::Section) -> Vec<MenuItem> {
 
 #[cfg(test)]
 mod tests {
-    use super::{QUIET_BYTES, SetupPlan, StepState, StepView, goes_quietly, share};
+    use super::{
+        QUIET_BYTES, SetupPlan, StepState, StepView, failed_words, goes_quietly, left_to_do, share,
+    };
     use graft_core::{PlanStep, StepKey};
 
     /// After an update 58 kB of new parts put a question over the window at the start.
@@ -753,6 +777,19 @@ mod tests {
         };
         assert!(!goes_quietly(&full, true), "no room");
         assert!(!goes_quietly(&SetupPlan::default(), true), "nothing to do");
+    }
+
+    /// "Python setup failed: Setup failed" stood there after 58 kB of new parts could not be fetched.
+    #[test]
+    fn a_failed_or_offline_update_is_not_called_a_setup() {
+        assert_eq!(
+            failed_words(true, "No internet connection"),
+            "Python parts not updated: No internet connection"
+        );
+        assert!(failed_words(false, "Not enough disk space").starts_with("Python setup failed"));
+        assert_eq!(left_to_do(false, true), "Set up Python");
+        assert_eq!(left_to_do(true, false), "Update Python parts");
+        assert!(left_to_do(true, true).contains("offline"));
     }
 
     /// The small packages are there first: that is not the whole setup while PyTorch has not reported its size.

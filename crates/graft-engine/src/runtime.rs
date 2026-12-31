@@ -17,7 +17,7 @@ use graft_graph::Transaction;
 use graft_protocol::{CancelReason, TaskId};
 use graft_registry::{ModelRegistry, NodeRegistry, SharedRegistry};
 use graft_std::RustNode;
-use graft_types::{PluginManifest, PluginName, fs_util::size_label};
+use graft_types::{PluginManifest, PluginName, fs_util::memory_label};
 use graft_workers::fanout::Fanout;
 use graft_workers::{EnvId, WorkerError, WorkerHandle, WorkerLifecycle, WorkerPool};
 use std::{
@@ -339,9 +339,9 @@ impl Inner {
                 "cache",
                 format!(
                     "the system has {} of memory left: dropped the {} oldest cached result(s) ({})",
-                    size_label(free),
+                    memory_label(free),
                     gone.entries,
-                    size_label(gone.ram)
+                    memory_label(gone.ram)
                 ),
             );
         }

@@ -7,7 +7,7 @@ use graft_core::{FreeMode, Tier};
 use graft_engine::{ClearReport, MemoryState, ResidentModel, UnloadReport};
 use graft_tokens as tk;
 
-use super::{gib, size_text};
+use super::{card_label, gib, size_text};
 use crate::bridge::Severity;
 use crate::rt;
 use crate::shell::Shell;
@@ -157,7 +157,7 @@ impl Shell {
                     Ok(report) => {
                         let after = report
                             .after
-                            .map(|a| format!("; {} free of {}", gib(a.free()), gib(a.total)))
+                            .map(|a| format!("; {} free of {}", gib(a.free()), card_label(a.total)))
                             .unwrap_or_default();
                         // Labels are model file names with their folder; the message names the files only.
                         let moved: Vec<&str> = report
@@ -279,7 +279,7 @@ mod tests {
             label: "m".into(),
             arch: None,
             tier,
-            bytes: gb * 1_000_000_000,
+            bytes: gb << 30,
             in_use: false,
             residency: Residency::Auto,
         }
@@ -290,7 +290,7 @@ mod tests {
             models,
             results: ResultsUse {
                 entries,
-                ram_bytes: mb * 1_000_000,
+                ram_bytes: mb << 20,
                 ..Default::default()
             },
             ..Default::default()
@@ -305,7 +305,7 @@ mod tests {
                 model(Tier::Cpu, 2),
                 model(Tier::Mmap, 9),
             ],
-            after: after(vec![model(Tier::Gpu, 1)], 120, 5300),
+            after: after(vec![model(Tier::Gpu, 1)], 120, 5427),
         };
         assert_eq!(
             unloaded_text(&r),
@@ -323,7 +323,7 @@ mod tests {
     fn clear_says_what_went_and_what_stays() {
         let mut r = ClearReport {
             entries: 1,
-            ram_bytes: 47_000_000,
+            ram_bytes: 47 << 20,
             vram_bytes: 0,
             after: after(Vec::new(), 0, 0),
         };
