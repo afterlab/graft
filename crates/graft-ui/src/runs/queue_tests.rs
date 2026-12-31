@@ -274,6 +274,10 @@ fn a_pause_is_said_above_the_waiting_jobs_and_goes(cx: &mut TestAppContext) {
     s.queue("a");
     s.storage(true, Vec::new());
     assert!(s.cx.debug_bounds("queue-paused").is_some());
+    assert!(
+        s.cx.debug_bounds("paused-storage").is_some(),
+        "the way to the setting is beside the reason"
+    );
     s.storage(false, Vec::new());
     assert!(s.cx.debug_bounds("queue-paused").is_none());
 }
