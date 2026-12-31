@@ -264,6 +264,13 @@ pub struct OpenGraph {
     pub graph: std::sync::Arc<graft_graph::GraphDoc>,
 }
 
+/// The workflow a download was for, its files filled in: its tab when it is open, else a new one.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct OpenPrepared {
+    pub id: String,
+}
+
 /// A new workflow from a template of the Templates panel (nothing is on disk yet): in the preview tab, or in a
 /// tab of its own, which is the preview tab when that shows this template already.
 #[derive(Clone, Debug, PartialEq, Action)]

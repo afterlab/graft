@@ -745,7 +745,7 @@ impl Shell {
 
     /// The start screen chose a graph (a template, a recent file or a blank one): it opens as a
     /// new workflow tab.
-    fn open_graph(
+    pub(crate) fn open_graph(
         &mut self,
         graph: Arc<GraphDoc>,
         source: Option<std::path::PathBuf>,
@@ -1018,6 +1018,9 @@ impl Render for Shell {
             .on_action(cx.listener(|this, a: &actions::OpenGraph, w, cx| {
                 this.focus_canvas(w, cx);
                 this.open_graph(a.graph.clone(), None, cx)
+            }))
+            .on_action(cx.listener(|this, a: &actions::OpenPrepared, w, cx| {
+                this.open_prepared(&a.id, w, cx)
             }))
             .on_action(cx.listener(|this, _: &actions::SaveDocument, _, cx| {
                 this.graph_do(cx, |c, cx| c.save_workflow(cx))

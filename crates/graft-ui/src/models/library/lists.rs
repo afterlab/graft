@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use super::catalog::Entry;
 use super::page::sign;
-use super::{LibraryView, Place, try_it};
+use super::{LibraryView, Place};
 use crate::icons::Icon;
 use crate::models::controls::{self, Open, link, small, table};
 use crate::models::downloads::sorted;
@@ -47,14 +47,11 @@ impl LibraryView {
         let rows = over.iter().map(|p| {
             let (shown, maker, _) = self.known(p);
             let id = p.id.clone();
-            let opens = p.state == PrepareState::Done && !p.is_download() && p.doc.is_none();
+            let opens = p.state == PrepareState::Done && !p.is_download();
             let open: Option<Open> = opens.then(|| -> Open {
                 Rc::new(move |window, cx| {
-                    if let Some(graph) = try_it::workflow(&id, cx) {
-                        let graph = Arc::new(graph);
-                        let open = crate::actions::OpenGraph { graph };
-                        window.dispatch_action(Box::new(open), cx);
-                    }
+                    let open = crate::actions::OpenPrepared { id: id.clone() };
+                    window.dispatch_action(Box::new(open), cx);
                 })
             });
             controls::finished_row(&shown, maker.as_deref(), open)
@@ -64,7 +61,6 @@ impl LibraryView {
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::M))
-            .children(controls::pause_all(&all).map(|b| div().flex().child(b)))
             .children(cards)
             .when(!rows.is_empty(), |d| {
                 d.child(controls::finished_heading().pt(theme::px_space(tk::Space::M)))

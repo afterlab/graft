@@ -142,7 +142,7 @@ impl CanvasView {
     }
 
     /// The document of the workflow with this number.
-    pub(super) fn doc_of(&self, uid: u64) -> Option<Arc<GraphDoc>> {
+    pub(crate) fn doc_of(&self, uid: u64) -> Option<Arc<GraphDoc>> {
         self.editor_of(uid).map(Editor::doc)
     }
 

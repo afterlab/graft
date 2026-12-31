@@ -365,6 +365,10 @@ impl LibraryView {
         let keys = &e.keystroke;
         match keys.key.as_str() {
             "f" if keys.modifiers.secondary(cx) => {
+                // A page without the field: to where it is.
+                if self.is_page() || self.place == Place::Downloads {
+                    self.go(Place::Discover, window, cx);
+                }
                 self.search.update(cx, |s, cx| s.focus(window, cx));
             }
             "escape" if self.place == Place::Search => self.clear_search(window, cx),
@@ -435,7 +439,11 @@ impl LibraryView {
             }
             Place::Search => match catalog::is_link(&self.query) {
                 true => "A link".into(),
-                false => format!("{} for “{}”", count(all.search(&self.query).len()), self.query),
+                false => match all.search(&self.query).len() {
+                    // The page says so.
+                    0 => String::new(),
+                    n => format!("{} for “{}”", count(n), self.query),
+                },
             },
             Place::Fitting { kind, archs } => {
                 let kind = crate::display::words(kind).to_lowercase();
@@ -534,7 +542,14 @@ impl LibraryView {
                     .when(stacked, |d| d.w_full())
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
-                    .child(field)
+                    .child(match self.place {
+                        // What there is to do here; the search is for the pages with models.
+                        Place::Downloads => {
+                            let all = self.bridge.read(cx).downloads();
+                            div().children(super::controls::pause_all(all))
+                        }
+                        _ => field,
+                    })
                     .children(fits)
                     .children(free),
             )

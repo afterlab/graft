@@ -10,7 +10,7 @@ use graft_graph::{GraphDoc, Origin};
 use std::{collections::BTreeSet, sync::Arc};
 
 use super::catalog::{Entry, Opens};
-use crate::actions::OpenGraph;
+use crate::actions::OpenPrepared;
 use crate::bridge::Severity;
 use crate::models::downloads;
 use crate::shell::Shell;
@@ -169,12 +169,33 @@ pub(crate) fn asked(id: &str, cx: &mut App) {
     cx.default_global::<Asked>().0.insert(id.to_owned());
 }
 
-/// The workflow of a finished preparation, for its Open button; none for models alone.
-pub(crate) fn workflow(id: &str, cx: &App) -> Option<GraphDoc> {
+/// The workflow of a finished preparation, its files filled in; none for models alone.
+fn workflow(id: &str, cx: &App) -> Option<GraphDoc> {
     downloads::engine(cx)?.prepared_workflow(id)
 }
 
 impl Shell {
+    /// The workflow of a finished preparation: its tab when it is open still, else a new one.
+    pub(crate) fn open_prepared(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let mut all = self.bridge.read(cx).downloads().iter();
+        let Some(of) = all.find(|p| p.id == id).map(|p| p.graph.clone()) else {
+            return;
+        };
+        let canvas = self.panels.graph().read(cx);
+        let mut tabs = self.all_tabs(cx).into_iter();
+        let open = tabs.find(|t| {
+            let doc = canvas.doc_of(t.uid);
+            doc.is_some_and(|d| d.id.to_string() == of)
+        });
+        if let Some(tab) = open {
+            return self.show_workflow(tab.uid, window, cx);
+        }
+        if let Some(graph) = workflow(id, cx) {
+            self.focus_canvas(window, cx);
+            self.open_graph(Arc::new(graph), None, cx);
+        }
+    }
+
     /// The files of something tried are here: its workflow opens. Somebody who went on with another one is told
     /// instead, and opens it when they like.
     pub(crate) fn open_tried(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -189,14 +210,10 @@ impl Shell {
             .collect();
         for (id, title, state) in over {
             cx.default_global::<Asked>().0.remove(&id);
-            let graph = match state {
-                PrepareState::Done => workflow(&id, cx),
-                _ => None,
-            };
-            let Some(graph) = graph else { continue };
-            let open = OpenGraph {
-                graph: Arc::new(graph),
-            };
+            if state != PrepareState::Done || workflow(&id, cx).is_none() {
+                continue;
+            }
+            let open = OpenPrepared { id };
             match self.pages.shown().is_some() {
                 // After this update, which the action would come back to.
                 true => window.defer(cx, move |window, cx| {

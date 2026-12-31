@@ -392,12 +392,17 @@ impl Catalog {
         let makes = match of.info.section.as_str() {
             "video" => "makes the clip",
             "music" | "speech" => "makes the sound",
+            "3d" => "makes the shape",
             _ => "makes the picture",
         };
         let does = match (own, kind.as_deref()) {
             (true, _) => "the model".to_owned(),
             (_, Some("text_encoder" | "llm")) => "reads your prompt".to_owned(),
-            (_, Some("clip_vision")) => "looks at your picture".to_owned(),
+            (_, Some("clip_vision" | "image_encoder")) => "looks at your picture".to_owned(),
+            (_, Some("audio_encoder")) => "listens to your sound".to_owned(),
+            (_, Some("g2p_model")) => "finds how words are spoken".to_owned(),
+            (_, Some("latent_upscaler" | "upscale")) => "makes it larger".to_owned(),
+            (_, Some("lora")) => "a LoRA, a small addition to the model".to_owned(),
             (_, Some("vae")) => makes.to_owned(),
             (_, Some(kind)) => crate::display::words(kind).to_lowercase(),
             (_, None) => String::new(),

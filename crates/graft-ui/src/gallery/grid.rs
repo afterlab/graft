@@ -63,6 +63,7 @@ impl<H: Clone + PartialEq> Grid<H> {
         }
         if anew {
             self.list.reset_with_uniform_height(rows.len(), height);
+            self.cursor = None;
         } else if rows != self.rows {
             let (old, new) = (self.rows.len(), rows.len());
             let head = (self.rows.iter().zip(&rows))
@@ -224,6 +225,17 @@ mod tests {
             px(300.0),
         );
         assert!(grid.is_cursor(&"g".into()));
+        grid.touch(&"g".into());
+        grid.set(
+            vec![Row::Cards(vec!["x".into(), "g".into()])],
+            true,
+            px(300.0),
+        );
+        assert_eq!(
+            grid.cursor().map(|c| &**c),
+            Some("x"),
+            "another page starts at its first card"
+        );
         grid.set(vec![Row::Cards(vec!["x".into()])], false, px(300.0));
         assert!(grid.is_cursor(&"x".into()));
         assert_eq!(grid.list.item_count(), 1);
