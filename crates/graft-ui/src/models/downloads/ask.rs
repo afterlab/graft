@@ -258,7 +258,8 @@ impl Concern {
         }
         let limits =
             |d: &&&graft_core::PrepareDownload| d.license.as_ref().is_some_and(words::has_limits);
-        (!needy.is_empty() || chosen.iter().any(|d| limits(&d))).then_some(Self::Licence)
+        let notices = plan.python.iter().any(|p| !p.notices.is_empty());
+        (!needy.is_empty() || notices || chosen.iter().any(|d| limits(&d))).then_some(Self::Licence)
     }
 }
 
@@ -297,6 +298,8 @@ impl Question {
 /// Every licence that keeps something back, once, with its page.
 fn licences(plan: &PreparePlan) -> Vec<(String, Option<String>)> {
     let mut out: Vec<(String, Option<String>)> = Vec::new();
+    let several = plan.downloads.iter().filter(|d| d.chosen).count() > 1;
+    let mut seen = Vec::new();
     for d in plan.downloads.iter().filter(|d| d.chosen) {
         let Some(l) = d.license.as_ref().filter(|l| words::has_limits(l)) else {
             continue;
@@ -306,9 +309,15 @@ fn licences(plan: &PreparePlan) -> Vec<(String, Option<String>)> {
             None => format!("{}. {}", l.name, l.sentence()),
             Some(_) => l.sentence().to_owned(),
         };
-        if !out.iter().any(|(other, _)| *other == said) {
+        if !seen.contains(&said) {
             let page = l.url.clone().or_else(|| d.page.clone());
-            out.push((said, page));
+            // Among several files it says whose it is.
+            let line = match several {
+                true => format!("{}: {said}", d.title),
+                false => format!("Licence: {said}"),
+            };
+            out.push((line, page));
+            seen.push(said);
         }
     }
     out
@@ -317,7 +326,8 @@ fn licences(plan: &PreparePlan) -> Vec<(String, Option<String>)> {
 /// "8.1 GB into /models. 120 GB are free there."
 fn where_to(plan: &PreparePlan) -> String {
     let folder = plan.folder.display();
-    let size = size_label(plan.download_bytes);
+    let files = plan.downloads.iter().filter(|d| d.chosen);
+    let size = size_label(files.map(|d| d.left_bytes).sum());
     match plan.free_bytes {
         Some(free) => format!("{size} into {folder}. {} are free there.", size_label(free)),
         None => format!("{size} into {folder}."),
@@ -338,17 +348,27 @@ impl Render for Question {
             .width(Width::Medium)
             .cancel("Cancel", |_, window, cx| dialog::close(window, cx));
         let chosen: Vec<_> = self.plan.downloads.iter().filter(|d| d.chosen).collect();
-        let rows = table(chosen.iter().map(|d| {
+        let row = |title: String, from: String, bytes: u64| {
             table_row()
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
-                        .child(div().child(d.title.clone()))
-                        .child(small(d.source.clone(), tk::ColorRole::Muted)),
+                        .child(div().child(title))
+                        .child(small(from, tk::ColorRole::Muted)),
                 )
-                .child(small(size_label(d.left_bytes), tk::ColorRole::Muted))
-        }));
+                .child(small(size_label(bytes), tk::ColorRole::Muted))
+        };
+        let files = chosen
+            .iter()
+            .map(|d| row(d.title.clone(), d.source.clone(), d.left_bytes));
+        let python = self.plan.python.as_ref().map(|p| {
+            let what = "Graft's Python parts".to_owned();
+            row(what, "Its nodes run with them".to_owned(), p.bytes)
+        });
+        let rows = table(files.chain(python));
+        // What an environment brings along, with its licence.
+        let python = self.plan.python.iter().flat_map(|p| p.notices.clone());
         let licences = licences(&self.plan).into_iter().enumerate();
         let licences = licences.map(|(ix, (said, page))| {
             div()
@@ -356,7 +376,7 @@ impl Render for Question {
                 .flex_wrap()
                 .items_center()
                 .gap_x(crate::theme::px_space(tk::Space::S))
-                .child(format!("Licence: {said}."))
+                .child(format!("{said}."))
                 .children(page.map(|url| {
                     link(
                         ("download-licence", ix),
@@ -415,6 +435,7 @@ impl Render for Question {
                     .child(rows)
                     .children(licences)
                     .children(needy.map(|d| token_note(&d.title)))
+                    .children(python.map(|text| small(text, tk::ColorRole::Muted)))
                     .text(where_to(&self.plan))
                     .main(
                         format!("Download ({})", size_label(self.plan.download_bytes)),

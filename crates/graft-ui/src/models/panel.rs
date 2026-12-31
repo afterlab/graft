@@ -246,15 +246,20 @@ impl ModelsPanel {
         let mut panel = Self::with_mode(bridge, mode, cx);
         panel.kind = Some(kind);
         panel.refilter();
-        // The keyboard starts on the file that is set.
-        let set = |ix: &usize| match &panel.mode {
-            Mode::Picker { current, .. } => {
-                current.as_deref() == Some(panel.rows[*ix].entry.name.as_str())
-            }
-            Mode::Browser => false,
-        };
-        panel.cursor = Some(panel.visible.iter().position(set).unwrap_or(0));
+        panel.keep_ring(None);
         panel
+    }
+
+    /// The keyboard of a picker stays on `name`, else it is on the file that is set, else on the first.
+    fn keep_ring(&mut self, name: Option<String>) {
+        let Mode::Picker { current, .. } = &self.mode else {
+            return;
+        };
+        let at = |name: &Option<String>| {
+            let is = |ix: &usize| Some(&self.rows[*ix].entry.name) == name.as_ref();
+            self.visible.iter().position(is)
+        };
+        self.cursor = Some(at(&name).or_else(|| at(current)).unwrap_or(0));
     }
 
     pub(super) fn is_picker(&self) -> bool {
@@ -326,6 +331,8 @@ impl ModelsPanel {
                 None => self.kinds.push((row.kind.clone(), 1)),
             }
         }
+        let ringed = self.cursor.and_then(|c| self.visible.get(c));
+        let ringed = ringed.map(|ix| self.rows[*ix].entry.name.clone());
         self.rows = rows;
         self.declared = declared;
         // A kind with nothing installed shows everything, except in a picker: its input would only
@@ -339,6 +346,7 @@ impl ModelsPanel {
             self.kind = None;
         }
         self.refilter();
+        self.keep_ring(ringed);
         self.sync_info(cx);
         self.ensure_polling(cx);
         cx.notify();
@@ -835,6 +843,49 @@ mod tests {
     }
 
     const END: [&str; 2] = ["v Available to download", "Body(Available)"];
+
+    /// Arrows move the ring while the search keeps the keyboard, Return takes the file, a new look at the disk keeps the place.
+    #[gpui_kit::test]
+    fn a_picker_works_with_the_keyboard(cx: &mut TestAppContext) {
+        let (bridge, _) = panel(cx);
+        let files = || {
+            ["a", "b", "c", "d"]
+                .map(|n| row("vae", &format!("{n}.safetensors")))
+                .to_vec()
+        };
+        let index = std::env::temp_dir().join(format!("graft-keys-{}.json", std::process::id()));
+        let models = ModelRegistry::open(Vec::new(), index).expect("open");
+        let (picker, cx) = cx.add_window_view(|_, cx| {
+            let set = Some("b.safetensors".to_owned());
+            let mut p = ModelsPanel::picker(bridge, "vae", Vec::new(), set, false, cx);
+            p.registry = Some(Arc::new(models));
+            p.apply((files(), Vec::new()), cx);
+            p
+        });
+        let taken = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = taken.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&picker, move |_, event: &ModelsEvent, _| {
+                if let ModelsEvent::Picked(entry) = event {
+                    seen.borrow_mut().push(entry.name.clone());
+                }
+            })
+            .detach();
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter down");
+        picker.update(cx, |p, cx| {
+            let mut more = files();
+            more.insert(0, row("vae", "0.safetensors"));
+            p.apply((more, Vec::new()), cx);
+        });
+        cx.simulate_keystrokes("enter down down down enter");
+        cx.simulate_input("a.s");
+        cx.simulate_keystrokes("enter");
+        let taken = taken.borrow().clone();
+        let names: Vec<&str> = taken.iter().map(|n| &n[..1]).collect();
+        assert_eq!(names, ["b", "c", "d", "a"]);
+    }
 
     /// Issue #150: a text encoder input lists the files of its family, and nothing else when there is none.
     #[gpui_kit::test]

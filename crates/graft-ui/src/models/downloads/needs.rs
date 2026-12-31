@@ -203,7 +203,7 @@ impl Needs {
             return Some(div().w_full().child(controls::download_row(p, None)));
         }
         let plan = self.plan.as_ref().filter(|p| p.has_work())?;
-        let (req, title) = (self.request()?, plan.title.clone());
+        let (req, title) = (self.request()?, format!("the files of “{}”", plan.title));
         let chosen = plan.downloads.iter().filter(|d| d.chosen).count();
         let label = match chosen + usize::from(plan.python.is_some()) {
             1 => format!("Download ({})", size_label(plan.download_bytes)),
