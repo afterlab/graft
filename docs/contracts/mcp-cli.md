@@ -75,6 +75,8 @@ not protocol errors.
 | `job_status` | `{job_id, wait?: bool, timeout_s?}` | per-node states, progress, errors, outputs |
 | `cancel_job` | `{job_id}` | `{}` |
 | `get_outputs` | `{job_id, thumbnails?: bool, max_side?: int}` | one JSON block `{job_id, max_side, outputs}` (path, mime, size, manifest per output), then PNG image blocks (≤ `max_side`, default 512); the full-size file is at `path` (large media by path only) |
+| `list_assets` | `{query?, kind?, tag?, name?, look?: bool}` | words, not JSON: `<assets>`, one line per asset (at most 20), `</assets>`, then `14 more: use other words.` With `name` (`mira`, `@mira.face`) that one, with a line per file; `look`: its pictures as image blocks (at most 4, 512 px), what is said in sounds and the texts. Provisional |
+| `edit_asset` | `{do: make\|add_files\|remove_files\|rename\|set\|delete\|undo, name, to?, files?: [{from, label}], kind?, called?, description?, tags?}` | one sentence and the number that takes the change back: `Made @harbour (1 picture). Undo: a_1`. `from`: `output:1` (the newest result of this session's runs, saved files before previews), `node:port` or an absolute path. `undo` with that number in `name` takes back that change and what this session did to the same asset after it. Provisional |
 | `close_document` | `{doc?}` | `{closed}`; not saved (call `save_graph` first); the newest remaining document becomes active |
 | `set_active_document` | `{doc?}` | `{active}`: the document the user is looking at and the default target of every tool |
 | `export_workflow` | `{doc?, path, vendor_plugins?: bool}` | the bundle report: `{path, files[{path, sha256, bytes}], bytes, plugins?}` (`files`: `workflow.graft` first, then every input file; `bytes` their total); `path` is a `.zip` or a new folder; refused (naming the files) when an input file is missing. The document records its plugins (`requires.plugins`); `vendor_plugins` also carries the source of every git plugin it pins (`plugins/<host>/<path>@<commit>/`), listed in `plugins` |
@@ -142,6 +144,17 @@ not protocol errors.
   licence) needs no second approval.
 
   So a graph with a pickle detector runs headless with no `--approve` at all.
+- **Assets.** What a caller sees is decided by its `Access` (`crates/graft-mcp/src/assets.rs`): the model on this PC (`Reader::Here`, everything,
+  nothing asked), a program in the assistant's chat (`Program`) or an MCP client (`Client`). For the last two: name, type, labels and version of the
+  assets the open workflow uses, and name, type, labels and description of one the user named in a message, need no question; the list
+  (name, type, tags, 200 characters of the description) is the approval `asset_read` without a name, once per connection or chat; pictures, transcripts and
+  texts are `asset_read` with a name, whose `details` hold all that a yes sends (`{asset, files: [{label, kind, sha256}], texts: [{label, text}]}`), asked again
+  when there is something new in it. Never sent: original files, sound, video, paths, file names, sizes and lengths, earlier versions, the workflows that use an asset.
+  A name nobody told the caller is answered only after the question about the list, also when there is none. In `get_graph` the `assets` table
+  has version, type and labels only, and a path into the library is replaced in every answer. `edit_asset` that deletes, removes or replaces asks
+  `asset_change {action: delete|remove_files|replace_files, name, asset, files?}` with `details {asset, files, used_by}`. An MCP client's questions follow "Agent actions";
+  in the chat the user alone answers `asset_read`. It is never remembered. Refusals begin with `denied: `.
+  The user's words stand between `<assets>` marks as JSON strings on one line, with `<` and `>` replaced.
 - Agents get no live remote-API calls through Graft (no such nodes exist).
 - **`graft mcp --chat`** (hidden) is started by the program that answers in the assistant's chat ([outside-agents.md](../outside-agents.md)), never by hand: it
   passes stdin and stdout on to the app's socket in `GRAFT_CHAT`, with the session's key in `GRAFT_CHAT_KEY`. The app serves the assistant's tools there.
@@ -175,6 +188,13 @@ graft models cancel <plugin> <model>                 stop a download in the runn
 graft models token set | clear | status              the Hugging Face token for gated models (OS keychain only; set reads stdin)
 graft env status [--json] | plan [--json] | sync [<plugin>] [-v]      status: id, state, Python version, interpreter, plugins; sync <plugin>: plans and builds that one only
 graft env gc [-y]                                delete environments no plugin uses (lists them with their size, asks; the one of a plugin that is turned off stays)
+graft assets list [<words>…] [--kind K] [--tag T] [--json]
+graft assets show <name> [--json]                its files and where they are, and the workflows that use it
+graft assets add <file>… --name N [--label L]… [--kind K] [--called W] [--description W] [--tag T]… [--link]
+graft assets edit <name> [--rename N] [--kind K] [--called W] [--description W] [--tag T]… [--add FILE [--label L]]… [--remove LABEL]… [--link] [-y]
+graft assets delete <name> [-y]                  asks; it waits 30 days in Deleted
+graft assets export <name>… -o <file> [--all-versions] | import <file>     .assets.zip, or a Character card
+                                                 a no to a question of these is exit 3, a name that is not there exit 1
 graft storage status [--json]                    previews and disk cache with their limits, the free space, whether the queue is paused
 graft storage clear previews|cache [-y]          delete the temporary files nothing uses, or empty the disk cache (asks; saved outputs stay)
 graft graph migrate <in> [-o|--output <out>] | graph from-png <png> -o|--output <out>   from-png refuses an existing <out>

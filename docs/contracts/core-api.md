@@ -640,6 +640,9 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
 - **Approvals.** Two kinds are for the user alone: `agent_tool {agent, wants, detail}` (a program of another vendor in the assistant's
   chat wants to use a tool of its own) is asked every time, `agent_account {agent, notice}` (where the messages go) once, and every yes to it is
   remembered. No `[approvals]` row, no grant and, for the first, no remembered answer decides them; a headless engine denies them.
+  `asset_read {agent, goes_to?, name?, files?}` (a program whose answers leave Graft wants to read of the assets) is never remembered; in the assistant's chat the user
+  alone answers it, for an MCP client the `agent_actions` row counts too. `asset_change {action, name, asset, files?}` is asked before an agent deletes
+  an asset or removes or replaces its files ([mcp-cli.md](mcp-cli.md), Assets).
   `rename_file {from, to}` is asked before an agent's `tidy_workflow` renames a saved workflow's file. All others in this
   order: remembered (`<data>/approvals.json`, read on every check, written only by
   `resolve_approval` with "remember") → the `[approvals]` row that decides the request set to `allow` (an
@@ -679,7 +682,7 @@ user's own library. A workflow holds it by identity, version and content (`Asset
 | `free_name(name)` | the name, or `name_2`, `name_3`, … |
 | `add(NewAsset)`, `edit(id, rev, AssetEdit)` | one Save: whatever it changes, it makes at most one version, and only when files, labels, order, "called", description, transcripts or LoRAs differ. `rev` is the revision the user saw; a newer one is `AssetError::Outdated` and nothing is written |
 | `tag(ids, add, remove)`, `duplicate(id)`, `delete(ids)`, `restore(ids)`, `remove_versions(id, rev, versions)` | deleted assets wait 30 days; the current version is never removed |
-| `undo(Vec<AssetUndo>)` | every change answers with its `undo`. It is taken back as long as the asset is still as the change left it (else `Outdated`); it is a new revision, and no version is lost or changes its number |
+| `undo(Vec<AssetUndo>)` | every change answers with its `undo`. It is taken back as long as the asset is still as the change left it (else `Outdated`); it is a new revision, and no version is lost or changes its number. Several changes of one asset in one call go back in one step, when nothing else changed it between them |
 | `files(id, version?) -> Vec<AssetFileState>` | where each file is: `ready`, `gone`, or `changed` (a linked file with other content). `find_file(id, sha256, path)` points to a file that was moved |
 | `thumb(id, sha256) -> AssetThumb` | a picture of at most 512 px, the 256 values of a waveform, or the first lines |
 | `used(ids)`, `used_by(id) -> Vec<AssetUse>` | the last use; open and saved workflows that use it, with the version |

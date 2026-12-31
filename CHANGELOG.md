@@ -10,6 +10,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Assets, the library:** characters, places, objects, styles, pictures, videos, sounds and texts in one place under `<data>/assets`, with versions, labels,
   tags, search, Undo, 30 days in Deleted, links to large files, small pictures, and export and import as `.assets.zip` or from a Character card. For now
   through `engine.assets()` only; the tab, @names in prompts and the tools for agents build on it ([contract](docs/contracts/core-api.md#11-assets-provisional)).
+- **Assets for the Assistant and other agents:** it finds an asset by name, type, tag or description, looks at it, uses it as @name, and makes new ones
+  of a result or an attachment ("save the last picture as harbour"). Undo of the message takes that back too, and deleting or replacing asks first.
+  Two tools do it, `list_assets` and `edit_asset`, for the local model, for Claude Agent and Codex in the chat and for MCP clients. A program that is
+  not on this PC gets names of what the workflow uses; your list, and pictures and texts of an asset, only after a question that says what goes where; and
+  never a file, a path or a file name ([what goes](docs/outside-agents.md#what-of-your-assets-goes-to-it), [MCP](docs/mcp.md#your-assets)).
+- `graft assets` lists, shows, adds, edits, deletes, exports and imports assets from the command line.
 - **Living wires:** while a workflow runs, dashes run along the wires that feed the running node, in each wire's own colour, and the outputs
   they come from light up. A node that finishes sends one pulse along its wires to the nodes that read its result; a cached node sends none.
   It works through reroutes, Set and Get, bypassed and collapsed nodes and subgraphs. Preferences > Canvas > Living wires turns it off, and

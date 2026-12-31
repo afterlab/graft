@@ -25,6 +25,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft env plan` | The Python setup screen lists what it downloads (Python, PyTorch, plugin packages) with sizes and the disk check before Set up. |
 | `graft env sync` | Window > Python Setup… (Ctrl+Shift+P), Preferences > Python and Media > Run Setup… and Rebuild…; a Run that needs Python opens the setup screen. |
 | `graft env gc` | Preferences > Python and Media > Old environments > Remove…. |
+| `graft assets list`, `show`, `add`, `edit`, `delete`, `export`, `import` | The Assets tab. |
 | `graft storage status`, `clear` | None for the sizes, limits and clearing: they are in the config file and this command ([Troubleshooting](troubleshooting.md#common-problems)). A pause for disk space shows in the status bar and the Queue. |
 | `graft graph migrate` | Opening a workflow upgrades its node versions and layout; File > Save writes the current format. |
 | `graft graph export` | File > Export Workflow… (Ctrl+Shift+E) and File > Export Workflow with Plugin Sources…. |
@@ -60,6 +61,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `job_status` | The Queue panel (Window > Queue) and the status bar's running segment; node badges on the canvas. |
 | `cancel_job` | Cancel in the Queue panel or Run > Cancel This Run for one job, Cancel Batch for a batch; the Run widget's Stop (Ctrl+.) for the workflow on screen, Run > Cancel All Runs for all. |
 | `get_outputs` | The Outputs panel (Window > Outputs) and the image in Save and Preview nodes. |
+| `list_assets`, `edit_asset` | The Assets tab. |
 | `close_document` | The tab's close button, File > Close Workflow (Ctrl+W); several at once with File > Close Several or a tab's menu. |
 | `set_active_document` | Clicking a tab, Ctrl+Tab (last used first), Ctrl+PageDown and Ctrl+PageUp, Alt+1 to Alt+9. |
 | `export_workflow` | File > Export Workflow… and Export Workflow with Plugin Sources…. |
