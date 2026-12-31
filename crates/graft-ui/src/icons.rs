@@ -67,6 +67,7 @@ icons! {
     Plus => "plus",
     Sliders => "sliders-horizontal",
     Stack => "stack",
+    Library => "book-open",
     Terminal => "terminal-window",
     Trash => "trash-simple",
     Tree => "tree-structure",
