@@ -10,7 +10,8 @@ pub(crate) const NOW: u64 = 1_790_000_000_000;
 fn file(name: &str, kind: &str, days: Option<u64>) -> InstalledFile {
     let leaf = name.rsplit('/').next().unwrap_or(name);
     InstalledFile {
-        path: Path::new("/models").join(name),
+        // One separator on every system: the ids of the lines hold the path as text.
+        path: format!("/models/{name}").into(),
         name: name.to_owned(),
         title: leaf.trim_end_matches(".safetensors").to_owned(),
         kind: kind.to_owned(),
