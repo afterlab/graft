@@ -75,6 +75,8 @@ struct About {
     page: Option<String>,
     gated: bool,
     host: Host,
+    /// Asked for by a link, not declared by a pack.
+    link: bool,
 }
 
 /// How one file ended.
@@ -696,6 +698,7 @@ impl LocalEngine {
             page,
             gated,
             host,
+            link: matches!(units[0], Unit::Link(_)),
         };
         let here = |u: &Unit| match u {
             Unit::Declared(d) => self.models.installed(d).is_some(),
@@ -800,6 +803,7 @@ impl LocalEngine {
             page,
             gated,
             host,
+            link,
         } = about;
         match e.kind {
             ErrorKind::Offline => {
@@ -827,6 +831,9 @@ impl LocalEngine {
                 }
             }
             ErrorKind::Unauthorized => needs_token(title, page.as_deref()),
+            ErrorKind::NotFound if *link => retry(format!(
+                "{source} does not have the file (404): it is gone, or the link is wrong."
+            )),
             ErrorKind::NotFound => retry(format!("{source} does not have the file any more.")),
             ErrorKind::Checksum => retry(format!(
                 "The file from {source} is not the one that was asked for, so it was not kept."
