@@ -29,6 +29,8 @@ pub mod ctx {
     pub const ASSISTANT: &str = "Assistant";
     /// The start screen: a modal-ish full-content view.
     pub const START: &str = "Start";
+    /// An open dialog: the shortcuts of the window rest while it has the keyboard.
+    pub const DIALOG: &str = "GraftDialog";
     /// The add-node palette: arrows and Enter belong to its list.
     pub const PALETTE: &str = "Palette";
 }
@@ -455,7 +457,10 @@ pub fn bindings(cx: &App) -> Vec<KeyBinding> {
             if keys.is_empty() {
                 return None;
             }
-            let context = s.context.map(|c| Rc::new(KeyBindingContextPredicate::parse(c).expect("valid context")));
+            // Behind an open dialog nothing runs, closes or opens; Escape is the dialog's Cancel.
+            let rests = s.context == Some(ctx::SHELL) && !(s.action)().partial_eq(&CloseOverlay);
+            let context = s.context.map(|c| if rests { format!("{c} && !{}", ctx::DIALOG) } else { c.to_owned() });
+            let context = context.map(|c| Rc::new(KeyBindingContextPredicate::parse(&c).expect("valid context")));
             // A keymap file's keys that gpui rejects fall back to the default.
             KeyBinding::load(&keys, (s.action)(), context.clone(), false, None, cx).or_else(|e| if s.keys.is_empty() { Err(e) } else { KeyBinding::load(s.keys, (s.action)(), context, false, None, cx) }).ok()
         })
