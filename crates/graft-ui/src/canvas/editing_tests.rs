@@ -504,3 +504,55 @@ fn a_missing_model_offers_its_download(cx: &mut TestAppContext) {
     frames(&canvas, cx);
     assert_eq!(*events.borrow(), ["weights"]);
 }
+
+/// A shipped workflow of some twenty nodes, copied in rows until there are `nodes`.
+fn large(nodes: usize) -> graft_graph::GraphDoc {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins/graft-control/examples/sdxl-canny-depth-hires-face.graft");
+    let part: Json = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let (mut all, mut places) = (json!({}), json!({}));
+    let each = part["nodes"].as_object().unwrap();
+    let columns = (nodes as f64 / each.len() as f64).sqrt().round() as usize;
+    for i in 0..nodes {
+        let (round, (id, node)) = (i / each.len(), each.iter().nth(i % each.len()).unwrap());
+        let mut node = node.clone();
+        for input in node["inputs"].as_object_mut().into_iter().flat_map(|i| i.values_mut()) {
+            if let Some(from) = input.get("from").and_then(Json::as_str) {
+                input["from"] = json!(format!("r{round}_{from}"));
+            }
+        }
+        all[format!("r{round}_{id}")] = node;
+        let at = &part["layout"]["root"]["nodes"][id]["pos"];
+        places[format!("r{round}_{id}")] = json!({"pos": [at[0].as_f64().unwrap() + (round % columns) as f64 * 4300.0, at[1].as_f64().unwrap() + (round / columns) as f64 * 1700.0]});
+    }
+    // The last copy may be cut short: no wire comes from a node that is not there.
+    let known: std::collections::HashSet<String> = all.as_object().unwrap().keys().cloned().collect();
+    for node in all.as_object_mut().unwrap().values_mut() {
+        if let Some(inputs) = node["inputs"].as_object_mut() {
+            inputs.retain(|_, i| i.get("from").and_then(Json::as_str).is_none_or(|f| known.contains(f.split(['.', ':', '/']).next().unwrap())));
+        }
+    }
+    serde_json::from_value(json!({"format": "graft.graph", "version": 1, "id": "0190a000-0000-7000-8000-000000000001", "meta": {"title": "Large"}, "nodes": all, "layout": {"root": {"nodes": places}}})).unwrap()
+}
+
+/// How long Duplicate, Undo and Redo of 300 nodes take, the next frame included. A measurement, so not part of the usual
+/// run: `cargo test -p graft-ui --lib -- --ignored --nocapture quick`.
+#[gpui_kit::test]
+#[ignore = "a measurement"]
+fn a_large_workflow_edits_quickly(cx: &mut TestAppContext) {
+    let count = std::env::var("GRAFT_TEST_NODES").ok().and_then(|n| n.parse().ok()).unwrap_or(300);
+    let mut stage = super::stage::Stage::open(large(count), Some(super::parts_tests::catalog()), cx);
+    stage.act(|v, _, cx| v.fit(cx));
+    stage.act(|v, _, cx| v.select_all(cx));
+    let mut best = [f64::MAX; 3];
+    for _ in 0..7 {
+        for (i, act) in [|v: &mut CanvasView, cx: &mut gpui_kit::Context<CanvasView>| v.duplicate(cx), |v: &mut CanvasView, cx: &mut gpui_kit::Context<CanvasView>| v.undo(cx), |v: &mut CanvasView, cx: &mut gpui_kit::Context<CanvasView>| v.redo(cx)].into_iter().enumerate() {
+            let start = std::time::Instant::now();
+            stage.act(|v, _, cx| act(v, cx));
+            best[i] = best[i].min(start.elapsed().as_secs_f64() * 1000.0);
+        }
+        stage.undo();
+        stage.act(|v, _, cx| v.select_all(cx));
+    }
+    eprintln!("{count} nodes: duplicate {:.1} ms, undo {:.1} ms, redo {:.1} ms", best[0], best[1], best[2]);
+    assert!(count > 300 || best.iter().all(|ms| *ms < 100.0), "{best:?}");
+}

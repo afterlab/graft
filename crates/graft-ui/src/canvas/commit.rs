@@ -181,14 +181,15 @@ impl CanvasView {
         let graph = self.shared.graph.borrow();
         let scope = self.editor.scope();
         let mut v = SelView::default();
+        let mut wires: Option<HashMap<InPortRef, u32>> = None;
         for item in &self.editor.selection().items {
             match item {
                 Item::Node(s, id) if s == scope => v.nodes.extend(graph.find(id.as_str())),
                 Item::Reroute(s, id) if s == scope => v.reroutes.extend(graph.find_reroute(id.as_str())),
                 Item::Frame(s, id) if s == scope => v.frames.extend(graph.find_frame(id.as_str())),
                 Item::Link(s, to) if s == scope => {
-                    let w = graph.wires.iter().position(|w| in_ref(&graph, w.to.0, w.to.1) == *to);
-                    v.links.extend(w.map(|w| w as u32));
+                    let wires = wires.get_or_insert_with(|| graph.wires.iter().enumerate().map(|(i, w)| (in_ref(&graph, w.to.0, w.to.1), i as u32)).collect());
+                    v.links.extend(wires.get(to));
                 }
                 _ => {}
             }
@@ -298,8 +299,10 @@ impl CanvasView {
         // Nodes that were not there before (added, pasted, duplicated, restored) go on top.
         if same_scope {
             let doc = self.editor.doc();
-            let added: Vec<SharedString> = doc.scope_nodes(self.editor.scope()).into_iter().flat_map(|n| n.keys()).map(|id| SharedString::from(id.to_string())).filter(|id| !old.iter().any(|(o, _)| o == id)).collect();
-            self.raised.retain(|id| !added.contains(id));
+            let before: HashSet<&str> = old.iter().map(|(id, _)| id.as_ref()).collect();
+            let added: Vec<SharedString> = doc.scope_nodes(self.editor.scope()).into_iter().flat_map(|n| n.keys()).map(|id| SharedString::from(id.to_string())).filter(|id| !before.contains(id.as_ref() as &str)).collect();
+            let fresh: HashSet<&SharedString> = added.iter().collect();
+            self.raised.retain(|id| !fresh.contains(id));
             self.raised.extend(added);
             let excess = self.raised.len().saturating_sub(RAISED_MAX);
             self.raised.drain(..excess);
