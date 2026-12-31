@@ -37,15 +37,15 @@
 //! - `--library-controls SCENE`: the shared controls of the model library in every state (`models::demo`): downloads, cards,
 //!   panel (the Models panel, with an engine), question-licence, question-token, question-space.
 //! - `--demo-memory PERCENT`: with `--no-engine`, how full the status bar shows VRAM and RAM.
-//! - `--demo-script FILE`: with `--no-engine`, play a JSON script of run events over the open graph, to check
+//! - `--demo-script FILE`: play a JSON script of run events over the open graph, to check
 //!   the media views that need a run without a worker: `{"steps": [...]}`, each step one of
 //!   `{"wait_ms": N}`, `{"running": "NODE"}` (with `"total": 0` for a node that
-//!   counts no steps; `"step"` says how far it is), `{"done": "NODE"}`, `{"cached": "NODE"}`, `{"queued": "NODE"}`,
+//!   counts no steps; `"step"` says how far it is), `{"done": "NODE", "ms": N}`, `{"cached": "NODE"}`, `{"queued": "NODE"}`,
 //!   `{"failed": "NODE", "message": "…"}` (the job ends with it),
 //!   `{"stream": {"node", "port", "raw", "rate", "channels", "chunk_ms", "every_ms", "seconds"}}` (sends `raw`, a
 //!   file of little-endian f32 samples, as `node_audio` chunks) and `{"outputs": {"node", "records": [{"port",
 //!   "path", "mime"}]}}` (a `node_outputs` event), and `{"finish": {"node", "records": [...]}}` (the job ends with
-//!   these saved files, and the steps after it belong to a new job). The last job stays open at the end.
+//!   these saved files, and the steps after it belong to a new job). A job that no step ends stays open.
 //! - `--run`: queue the open graph once the window is up (an evidence run; Ctrl+Enter does the same).
 //! - `--plugins-window`: open Window > Plugins at launch; `--plugins-source SRC` types a git source into
 //!   its "Add from git" field and lists its versions (the evidence compositor has no clipboard).
@@ -313,7 +313,7 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
                 .collect::<Vec<_>>()
         };
         begin(&job);
-        for step in &steps {
+        for (at, step) in steps.iter().enumerate() {
             let state = |node: String, state: NodeRunState| RunEvent::NodeState {
                 job: job.clone(),
                 node,
@@ -333,7 +333,8 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
                 ));
             }
             if let Some(node) = step.get("done").and_then(Value::as_str) {
-                send(state(node.into(), NodeRunState::Done { ms: 1000 }));
+                let ms = step.get("ms").and_then(Value::as_u64).unwrap_or(1000);
+                send(state(node.into(), NodeRunState::Done { ms }));
             }
             if let Some(node) = step.get("cached").and_then(Value::as_str) {
                 send(state(node.into(), NodeRunState::Cached));
@@ -401,8 +402,10 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
                     outputs: records(&job, o, OutputKind::Saved),
                     error: None,
                 });
-                job = JobId::fresh();
-                begin(&job);
+                if at + 1 < steps.len() {
+                    job = JobId::fresh();
+                    begin(&job);
+                }
             }
         }
         eprintln!("demo script: all steps sent");
@@ -709,11 +712,7 @@ fn main() {
     let events = (no_engine && has_flag("--demo-events"))
         .then(demo_feed)
         .or_else(|| (no_engine && has_flag("--demo-run")).then(demo_run_feed))
-        .or_else(|| {
-            arg_value("--demo-script")
-                .filter(|_| no_engine)
-                .map(|p| demo_script_feed(PathBuf::from(p)))
-        });
+        .or_else(|| arg_value("--demo-script").map(|p| demo_script_feed(PathBuf::from(p))));
     let events = events.or_else(|| {
         arg_value("--demo-load")
             .filter(|_| no_engine)
