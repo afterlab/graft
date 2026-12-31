@@ -366,10 +366,9 @@ impl Shell {
                 if let Some((plugin, model)) = download {
                     v.push(
                         link("run-blocked-download", "Download…")
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.bridge
-                                    .update(cx, |b, cx| b.download_model(&plugin, &model, cx))
-                            }))
+                            .on_click(move |_, window, cx| {
+                                crate::models::downloads::declared(&plugin, &model, window, cx)
+                            })
                             .into_any_element(),
                     );
                 }

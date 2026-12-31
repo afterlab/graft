@@ -45,6 +45,8 @@ pub struct AtLaunch {
     pub preferences: Option<prefs::Page>,
     /// The Run widget shows the made-up state this file names (`run_widget::demo`).
     pub run_widget: Option<PathBuf>,
+    /// The library's shared controls in every state (`models::demo`): the scene.
+    pub library_controls: Option<String>,
     /// What the status bar reads as used of 24 GiB of VRAM and 64 GiB of RAM, in percent (without an engine).
     pub memory: Option<u64>,
 }
@@ -75,6 +77,9 @@ impl AtLaunch {
     ) {
         if let (Some(file), Some(widget)) = (self.run_widget.take(), shell.run_widget.clone()) {
             widget.update(cx, |w, cx| w.follow_scenes(file, window, cx));
+        }
+        if let Some(scene) = self.library_controls.take() {
+            crate::models::demo::show(&scene, shell, window, cx);
         }
         if let Some(source) = self.plugins_window.take() {
             shell.preset_plugins(source, window, cx);

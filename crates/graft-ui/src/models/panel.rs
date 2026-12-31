@@ -31,8 +31,6 @@ pub enum ModelsEvent {
     AddLoader(Arc<LoaderRequest>),
     /// Picker mode: the user chose this file for the loader input.
     Picked(graft_registry::ModelEntry),
-    /// "Download" on a model a plugin declares (plugin name, model id).
-    Download { plugin: String, model: String },
     /// Picker mode: "Model Info" on a file shows it in the Models panel.
     Info(PathBuf),
     /// "Unload" on a loaded model (worker environment, key, name).
@@ -147,6 +145,8 @@ pub struct ModelsPanel {
     pub(super) scanning: bool,
     pub(super) notice: Option<String>,
     pub(super) scroll: UniformListScrollHandle,
+    /// Where the keyboard is: a line of the panel's list, a visible row of the picker.
+    pub(super) cursor: Option<usize>,
     subscriptions: Vec<Subscription>,
 }
 
@@ -213,6 +213,7 @@ impl ModelsPanel {
             scanning: false,
             notice: None,
             scroll: UniformListScrollHandle::new(),
+            cursor: None,
             subscriptions,
         };
         // The first read is synchronous so a picker opens with its list filled.
@@ -245,15 +246,15 @@ impl ModelsPanel {
         let mut panel = Self::with_mode(bridge, mode, cx);
         panel.kind = Some(kind);
         panel.refilter();
+        // The keyboard starts on the file that is set.
+        let set = |ix: &usize| match &panel.mode {
+            Mode::Picker { current, .. } => {
+                current.as_deref() == Some(panel.rows[*ix].entry.name.as_str())
+            }
+            Mode::Browser => false,
+        };
+        panel.cursor = Some(panel.visible.iter().position(set).unwrap_or(0));
         panel
-    }
-
-    /// Escape: from a model's details or the Storage page back to the list, else out of the panel.
-    pub(super) fn escape(&mut self, cx: &mut Context<Self>) {
-        match self.page {
-            Page::List => cx.emit(ModelsEvent::Closed),
-            _ => self.show_page(Page::List, cx),
-        }
     }
 
     pub(super) fn is_picker(&self) -> bool {
@@ -283,12 +284,8 @@ impl ModelsPanel {
             window,
             |this, state, event: &InputEvent, _, cx| {
                 if matches!(event, InputEvent::Change) {
-                    this.query = state.read(cx).value().to_string().to_lowercase();
-                    this.refilter();
-                    if let Some(get) = super::downloads::get_view().filter(|_| !this.is_picker()) {
-                        get.update(cx, |g, cx| g.set_query(&this.query, cx));
-                    }
-                    cx.notify();
+                    let query = state.read(cx).value().to_string();
+                    this.searched(&query, cx);
                 }
             },
         ));
@@ -532,7 +529,10 @@ impl ModelsPanel {
         // A group that comes in above keeps the lines on screen in place, but a list at its top stays there.
         let top = self.list.logical_scroll_top();
         self.list.splice(head..old - tail, new - head - tail);
-        if top.item_ix == 0 && top.offset_in_item <= px(0.) {
+        // Downloads come because a button in the list was pressed: what is under the pointer stays there.
+        let started = |lines: &[Line]| lines.contains(&Line::Body(Group::Downloads));
+        let pressed = started(&lines) && !started(&self.lines);
+        if top.item_ix == 0 && top.offset_in_item <= px(0.) && !pressed {
             self.list.scroll_to(ListOffset::default());
         }
         self.lines = lines;
@@ -624,8 +624,12 @@ impl ModelsPanel {
     }
 
     pub(super) fn add_loader(&mut self, request: Arc<LoaderRequest>, cx: &mut Context<Self>) {
-        self.notice = Some(format!("Asked the graph to add: {}", request.model.name));
         cx.emit(ModelsEvent::AddLoader(request));
+    }
+
+    /// What came of it: the loader is in the workflow, or why not.
+    pub fn say(&mut self, text: String, cx: &mut Context<Self>) {
+        self.notice = Some(text);
         cx.notify();
     }
 
@@ -974,8 +978,7 @@ mod tests {
                 p.selected_row().map(|r| r.leaf.as_str()),
                 Some("two.safetensors")
             );
-            p.escape(cx);
-            assert_eq!(p.page, Page::List);
+            p.show_page(Page::List, cx);
             p.ask_trash(PathBuf::from("/models/loras/two.safetensors"), cx);
             assert_eq!(p.page, Page::Details, "the question is in the details");
             p.gone("Moved two.safetensors to the trash.".into(), cx);

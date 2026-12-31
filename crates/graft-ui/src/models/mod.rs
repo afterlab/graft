@@ -17,13 +17,17 @@ mod render;
 mod view;
 
 pub use loader::{LoaderRequest, ModelDrag, input_of_loader};
+pub(crate) mod controls;
 mod declared;
+#[cfg(any(test, feature = "dev"))]
+pub(crate) mod demo;
 mod dialog;
 pub(crate) mod downloads;
 mod empty;
+mod keys;
+pub(crate) mod words;
 
 pub use dialog::picker_popover;
-pub use downloads::DownloadBoard;
 #[cfg(test)]
 pub(crate) use downloads::need;
 pub(crate) use downloads::{Status, status};

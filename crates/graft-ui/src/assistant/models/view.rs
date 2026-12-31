@@ -452,6 +452,7 @@ fn row(
                 .child(button("pick-pause", Icon::Pause, "Pause").on_click(act(Hub::pause)))
                 .child(button("pick-cancel", Icon::Close, "Cancel").on_click(act(Hub::cancel)));
         }
+        (Dl::Stopping, _) => {}
         (Dl::Waiting, _) => {
             actions = actions
                 .child(button("pick-cancel", Icon::Close, "Cancel").on_click(act(Hub::cancel)));
@@ -514,6 +515,7 @@ fn row(
             Some((words::progress(*done, *total, *rate), tk::ColorRole::Muted))
         }
         Dl::Starting => Some(("Starting".to_owned(), tk::ColorRole::Muted)),
+        Dl::Stopping => Some(("Stopping".to_owned(), tk::ColorRole::Muted)),
         Dl::Waiting => Some((
             "Waits for the download before it".to_owned(),
             tk::ColorRole::Muted,
@@ -619,7 +621,8 @@ fn row(
         body = body.child(removal(hub, state, item, ix, cx));
     }
     let runs = item.runs();
-    let clickable = runs && !asking && matches!(dl, Dl::Idle);
+    // One that is not here is downloaded with its button, never by a press beside it.
+    let clickable = runs && !asking && !away && matches!(dl, Dl::Idle);
     let mut spoken = vec![item.title.clone()];
     spoken.extend(fit);
     if item.current {

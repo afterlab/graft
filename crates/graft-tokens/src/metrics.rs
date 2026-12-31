@@ -619,6 +619,19 @@ pub mod dialog {
     pub const LARGE: f32 = 760.0;
 }
 
+/// The model library: its cards, its lists and the downloads.
+pub mod library {
+    /// The tile with a maker's initials: in a list, on a card, on a download, on the model's page.
+    pub const TILE_LIST: f32 = 28.0;
+    pub const TILE_CARD: f32 = 32.0;
+    pub const TILE_DOWNLOAD: f32 = 40.0;
+    pub const TILE_PAGE: f32 = 56.0;
+    /// How much of its colour fills a tile.
+    pub const TILE_FILL: f32 = 0.16;
+    /// The column of sizes in a table of files.
+    pub const SIZE_COLUMN: f32 = 72.0;
+}
+
 /// The Preferences window.
 pub mod prefs {
     pub const WIDTH: f32 = 1000.0;

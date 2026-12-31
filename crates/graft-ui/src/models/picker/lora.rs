@@ -16,7 +16,7 @@ use crate::theme::{self, StyledExt};
 use crate::widgets::{chip, text_button};
 
 /// Cards per line in the grid (the picker popover has a fixed width).
-const GRID_COLUMNS: usize = 3;
+pub(crate) const GRID_COLUMNS: usize = 3;
 /// Trigger words shown on a list row (all of them are in the tooltip).
 const ROW_WORDS: usize = 4;
 
@@ -102,8 +102,10 @@ fn list_row(panel: &ModelsPanel, ix: usize, cx: &mut Context<ModelsPanel>) -> St
         .clone()
         .filter(|b| !row.badges.iter().any(|x| x.text.eq_ignore_ascii_case(b)));
     let entry = row.entry.clone();
-    div()
-        .id(("lora-row", ix))
+    crate::rows::ringed(div().id(("lora-row", ix)), panel.cursor == Some(ix))
+        .role(Role::ListBoxOption)
+        .aria_label(SharedString::from(row.leaf.clone()))
+        .aria_selected(selected(panel, row))
         .w_full()
         .h(theme::px_size(tk::Size::ImageThumbnail))
         .px(theme::px_space(tk::Space::S))
@@ -177,8 +179,10 @@ fn grid_line(panel: &ModelsPanel, line: usize, cx: &mut Context<ModelsPanel>) ->
             .iter()
             .find(|b| b.ink == tk::ColorRole::Accent)
             .cloned();
-        div()
-            .id(("lora-card", ix))
+        crate::rows::ringed(div().id(("lora-card", ix)), panel.cursor == Some(ix))
+            .role(Role::ListBoxOption)
+            .aria_label(SharedString::from(row.leaf.clone()))
+            .aria_selected(selected(panel, row))
             .flex_1()
             .min_w_0()
             .p(theme::px_space(tk::Space::Xxs))
@@ -213,6 +217,11 @@ fn grid_line(panel: &ModelsPanel, line: usize, cx: &mut Context<ModelsPanel>) ->
         .flex()
         .gap(theme::px_space(tk::Space::Xxs))
         .children(cards)
+}
+
+/// The rows stand beside each other, [`GRID_COLUMNS`] in a line.
+pub(crate) fn in_grid(panel: &ModelsPanel, cx: &App) -> bool {
+    is_lora_picker(panel) && grid(cx)
 }
 
 /// The view switch over the list.

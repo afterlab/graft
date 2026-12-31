@@ -183,6 +183,7 @@ impl PrefsWindow {
         let store = self.keychain(cx);
         self.busy = true;
         cx.notify();
+        let stored = text.is_some();
         let change = async move {
             match text {
                 Some(text) => store.set(secret.account, &text),
@@ -193,7 +194,12 @@ impl PrefsWindow {
             this.busy = false;
             this.said.remove(secret.row);
             match done {
-                Ok(()) => this.fill(secret.field, String::new()),
+                Ok(()) => {
+                    this.fill(secret.field, String::new());
+                    if stored && secret.account == HF_TOKEN_ACCOUNT {
+                        crate::models::downloads::token_stored(cx);
+                    }
+                }
                 Err(e) => {
                     this.log_keychain(secret, "cannot change the keychain", &e.to_string(), cx);
                     this.say(secret.row, "It could not be changed in the keychain.", tk::ColorRole::Error, cx);

@@ -51,7 +51,7 @@ pub fn text_button(id: impl Into<ElementId>, label: impl Into<SharedString>, act
             })
             .active(|s| s.bg(theme::hsla(tk::surface(1, tk::State::Normal))))
     } else {
-        button.border_1().border_color(gpui_kit::transparent_black())
+        crate::widgets::disabled(button.border_1().border_color(gpui_kit::transparent_black()))
     }
 }
 

@@ -1,34 +1,25 @@
 //! Get models, the end of the Models panel's list: install by Hugging Face repo or link, Civitai version or link, or any
-//! HTTPS link. A lookup asks the source first (name, size, source, licence, gated); clicking
-//! Download is the consent. Files go through Graft's downloader (`graft_core::download`) into Graft's
-//! model folder, then the registry is rescanned.
+//! HTTPS link. A lookup asks the source first (name, size, source, licence, gated); Download then goes the way of
+//! every other one ([`super::ask`]).
 
 use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use graft_core::download as installer;
 use graft_core::sources::{
     self, Auth, CIVITAI_KEY_ACCOUNT, Host, NetworkSettings, Resolution, ResolvedModel, SourceInput,
 };
-use graft_core::{CredentialStore, EngineEvent, HF_TOKEN_ACCOUNT, LocalEngine};
-use graft_registry::download::{DownloadProgress, DownloadState};
-use graft_tokens as tk;
-use graft_types::Sha256;
-use graft_types::fs_util::size_label;
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+use graft_core::{
+    CredentialStore, DownloadRequest, DownloadWhat, EngineEvent, HF_TOKEN_ACCOUNT, LocalEngine,
 };
+use graft_tokens as tk;
+use graft_types::fs_util::size_label;
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-use super::{Actions, DownloadItem, item_row};
 use crate::bridge::{BridgeEvent, EngineBridge};
+use crate::models::controls::{self, small, token_note};
 use crate::theme::{self, StyledExt};
-use crate::widgets::text_button;
+use crate::widgets::{ButtonKind, text_button};
 
 thread_local! {
     static VIEW: RefCell<Option<Entity<GetModels>>> = const { RefCell::new(None) };
@@ -85,9 +76,6 @@ const FOLDERS: [(&str, &str); 9] = [
     ("embeddings", "Embedding"),
 ];
 
-/// Row ids of this card's downloads sit above the bridge board's.
-const ROW_BASE: usize = 10_000;
-
 pub(super) const NO_ENGINE: &str =
     "Installing models needs Graft's own engine; this window is attached to another one.";
 
@@ -100,20 +88,6 @@ enum Lookup {
     Failed(String),
 }
 
-enum Msg {
-    Progress(DownloadProgress),
-    Done(Result<usize, String>),
-}
-
-struct Install {
-    model: ResolvedModel,
-    item: DownloadItem,
-    /// Pause: the download stops and keeps what came.
-    cancel: Arc<AtomicBool>,
-    /// Cancel: after it stopped, what came is thrown away and the row goes.
-    discard: Arc<AtomicBool>,
-}
-
 #[derive(Default)]
 pub(crate) struct GetModels {
     /// What the panel's search field holds, in lower case.
@@ -122,7 +96,6 @@ pub(crate) struct GetModels {
     subscriptions: Vec<Subscription>,
     folder: usize,
     lookup: Lookup,
-    installs: Vec<Install>,
     /// What changing the download folder said.
     target_said: Option<(String, tk::ColorRole)>,
 }
@@ -153,6 +126,117 @@ pub(super) async fn read_auth(store: &CredentialStore, hf: bool, civitai: bool) 
             None
         },
     }
+}
+
+/// Asks the source of a link what is there.
+pub(super) async fn resolve(
+    engine: Arc<LocalEngine>,
+    input: SourceInput,
+) -> Result<Resolution, String> {
+    let (hf, civitai) = match &input {
+        SourceInput::HuggingFace { .. } => (true, false),
+        SourceInput::CivitaiVersion { .. }
+        | SourceInput::CivitaiModel { .. }
+        | SourceInput::CivitaiHash { .. } => (false, true),
+        SourceInput::Url { .. } => (false, false),
+    };
+    let auth = read_auth(engine.credentials(), hf, civitai).await;
+    let net = NetworkSettings::load();
+    let asked = tokio::task::spawn_blocking(move || sources::resolve(&input, &net, &auth)).await;
+    match asked {
+        Ok(answer) => answer.map_err(|e| e.message),
+        Err(e) => Err(format!("the lookup failed: {e}")),
+    }
+}
+
+/// The files of a repository to choose from.
+pub(super) fn choices(
+    id: &'static str,
+    repo: &str,
+    choices: &[sources::Choice],
+    choose: Rc<dyn Fn(SourceInput, &mut App)>,
+) -> Div {
+    let rows = choices.iter().enumerate().map(|(ix, c)| {
+        let (input, choose) = (c.input.clone(), choose.clone());
+        div()
+            .flex()
+            .items_center()
+            .gap(theme::px_space(tk::Space::S))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .type_role(tk::TypeRole::Value)
+                    .child(c.path.clone()),
+            )
+            .child(small(size_label(c.size), tk::ColorRole::Muted).flex_none())
+            .child(
+                text_button((id, ix), "Choose", false, true)
+                    .aria_label(SharedString::from(format!("Choose {}", c.path)))
+                    .on_click(move |_, _, cx| choose(input.clone(), cx)),
+            )
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme::px_space(tk::Space::Xxs))
+        .child(small(
+            format!("{repo} has several weight files; choose one:"),
+            tk::ColorRole::Muted,
+        ))
+        .children(rows)
+}
+
+/// What a looked-up model is: size, source, licence with its page, what a gated one asks for.
+pub(super) fn about(m: &ResolvedModel) -> Div {
+    let size = match m.total_bytes() {
+        0 => "Size unknown".into(),
+        bytes => size_label(bytes),
+    };
+    let licence = m.license.as_ref().map(|l| match l.note.as_str() {
+        "" => format!("Licence: {}", l.name),
+        note => format!("Licence: {} ({note})", l.name),
+    });
+    let hashed = m.files.iter().all(|f| f.sha256.is_some());
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme::px_space(tk::Space::Xxs))
+        .child(small(
+            format!("{size} from {}", m.source),
+            tk::ColorRole::Muted,
+        ))
+        .children(licence.map(|l| small(l, tk::ColorRole::Muted)))
+        .when(m.gated && m.host == Host::HuggingFace, |d| {
+            d.child(token_note(&m.title))
+        })
+        .when(!hashed, |d| {
+            d.child(small(
+                "The source publishes no checksum, so Graft can only see that the file is whole.",
+                tk::ColorRole::Muted,
+            ))
+        })
+}
+
+/// Download with its size, or how far it is.
+pub(super) fn download_link(id: (&'static str, usize), m: &ResolvedModel, cx: &App) -> AnyElement {
+    let label = match m.total_bytes() {
+        0 => "Download".to_owned(),
+        bytes => format!("Download ({})", size_label(bytes)),
+    };
+    let live = super::live(m.host.label(), &m.key, cx);
+    let m = m.clone();
+    controls::download_button(
+        id,
+        label,
+        ButtonKind::Primary,
+        live.as_ref(),
+        move |window, cx| {
+            let what = DownloadWhat::Link(m.clone());
+            super::download(DownloadRequest::new(m.title.clone(), what), window, cx)
+        },
+    )
 }
 
 /// Where models are downloaded, with Change… (under the title of the list of needed models, else of Get
@@ -201,6 +285,11 @@ fn target_row(
     )
 }
 
+/// A sentence for whoever shows notices: why something did not go on.
+pub(crate) struct Said(pub String);
+
+impl EventEmitter<Said> for GetModels {}
+
 impl GetModels {
     /// Change…: the chosen folder is the download folder from now on.
     pub(crate) fn change_target(&mut self, cx: &mut Context<Self>) {
@@ -229,21 +318,6 @@ impl GetModels {
         .detach();
     }
 
-    /// The downloads started here that are on their way.
-    pub(super) fn items(&self) -> impl Iterator<Item = &DownloadItem> {
-        self.installs.iter().map(|i| &i.item)
-    }
-
-    /// Their rows in the panel.
-    pub(super) fn rows(&self, cx: &mut Context<Self>) -> Vec<Div> {
-        (0..self.installs.len())
-            .map(|ix| {
-                let actions = self.actions(ix, cx);
-                item_row(ROW_BASE + ix, &self.installs[ix].item, actions)
-            })
-            .collect()
-    }
-
     pub(in crate::models) fn set_query(&mut self, query: &str, cx: &mut Context<Self>) {
         if self.query != query {
             self.query = query.to_owned();
@@ -254,6 +328,10 @@ impl GetModels {
     fn lookup_text(&mut self, cx: &mut Context<Self>) {
         let Some(input) = &self.input else { return };
         let text = input.read(cx).value().to_string();
+        if text.trim().is_empty() {
+            self.lookup = Lookup::Idle;
+            return cx.notify();
+        }
         match sources::parse(&text) {
             Ok(parsed) => self.lookup(parsed, cx),
             Err(e) => {
@@ -271,246 +349,13 @@ impl GetModels {
         };
         self.lookup = Lookup::Busy;
         cx.notify();
-        let store = engine.credentials().clone();
-        let (hf, civitai) = match &input {
-            SourceInput::HuggingFace { .. } => (true, false),
-            SourceInput::CivitaiVersion { .. }
-            | SourceInput::CivitaiModel { .. }
-            | SourceInput::CivitaiHash { .. } => (false, true),
-            SourceInput::Url { .. } => (false, false),
-        };
-        crate::rt::call(
-            cx,
-            async move {
-                let auth = read_auth(&store, hf, civitai).await;
-                let net = NetworkSettings::load();
-                match tokio::task::spawn_blocking(move || sources::resolve(&input, &net, &auth))
-                    .await
-                {
-                    Ok(Ok(r)) => Ok(r),
-                    Ok(Err(e)) => Err(e.message),
-                    Err(e) => Err(format!("the lookup failed: {e}")),
-                }
-            },
-            |this, answer, cx| {
-                this.lookup = match answer {
-                    Ok(r) => Lookup::Found(r),
-                    Err(e) => Lookup::Failed(e),
-                };
-                cx.notify();
-            },
-        );
-    }
-
-    pub(crate) fn start(&mut self, model: ResolvedModel, cx: &mut Context<Self>) {
-        if self
-            .installs
-            .iter()
-            .any(|i| i.model.key == model.key && !i.item.finished && !i.item.failed)
-        {
-            return;
-        }
-        let Some(engine) = engine(cx) else {
-            self.lookup = Lookup::Failed(NO_ENGINE.into());
-            cx.notify();
-            return;
-        };
-        let cancel = Arc::new(AtomicBool::new(false));
-        let discard = Arc::new(AtomicBool::new(false));
-        let item = DownloadItem {
-            plugin: model.host.label().to_owned(),
-            model: model.key.clone(),
-            title: model.title.clone(),
-            progress: None,
-            message: Some("Starting".into()),
-            failed: false,
-            finished: false,
-            waiting: false,
-        };
-        let install = Install {
-            model: model.clone(),
-            item,
-            cancel: cancel.clone(),
-            discard: discard.clone(),
-        };
-        match self.installs.iter().position(|i| i.model.key == model.key) {
-            Some(ix) => self.installs[ix] = install,
-            None => self.installs.push(install),
-        }
-        tracing::info!(
-            "model install: {} from {} (the user clicked Download)",
-            model.title,
-            model.source
-        );
-        cx.notify();
-        let key = model.key.clone();
-        let (tx, rx) = async_channel::unbounded::<Msg>();
-        let store = engine.credentials().clone();
-        let _ = crate::rt::spawn(async move {
-            let auth = read_auth(
-                &store,
-                model.gated && model.host == Host::HuggingFace,
-                model.host == Host::Civitai,
-            )
-            .await;
-            let net = NetworkSettings::load();
-            let dir = engine.download_folder();
-            let progress = tx.clone();
-            let (files, kept_in) = (model.files.clone(), dir.clone());
-            let done = tokio::task::spawn_blocking(move || {
-                installer::install(&model, &dir, &auth, &net, &cancel, &move |p| {
-                    let _ = progress.try_send(Msg::Progress(p));
-                })
-            })
-            .await;
-            // Cancel (not Pause): what came goes too, once the download has let go of it.
-            if discard.load(Ordering::Relaxed) {
-                for f in &files {
-                    if let Err(e) = installer::discard(f, &kept_in) {
-                        tracing::warn!("the part of {} was not removed: {e}", f.name);
-                    }
-                }
-            }
-            let result = match done {
-                Ok(Ok(files)) => {
-                    if let Err(e) = engine.scan_models().await {
-                        tracing::warn!(
-                            "model scan after the install: {e}; the model shows after the next scan"
-                        );
-                    }
-                    let models = engine.models();
-                    for f in &files {
-                        models.record_verified(&f.path, Sha256::new(&f.sha256));
-                    }
-                    Ok(files.len())
-                }
-                Ok(Err(e)) => Err(e.message),
-                Err(e) => Err(format!("the download task failed: {e}")),
+        crate::rt::call(cx, resolve(engine, input), |this, answer, cx| {
+            this.lookup = match answer {
+                Ok(r) => Lookup::Found(r),
+                Err(e) => Lookup::Failed(e),
             };
-            let _ = tx.send(Msg::Done(result)).await;
-        });
-        cx.spawn(async move |this, cx| {
-            while let Ok(msg) = rx.recv().await {
-                let end = matches!(msg, Msg::Done(_));
-                if this.update(cx, |v, cx| v.receive(&key, msg, cx)).is_err() || end {
-                    break;
-                }
-            }
-        })
-        .detach();
-    }
-
-    /// A download in a state for a picture: nothing runs behind it (development builds).
-    #[cfg(feature = "dev")]
-    pub(crate) fn demo(
-        &mut self,
-        model: ResolvedModel,
-        item: DownloadItem,
-        cx: &mut Context<Self>,
-    ) {
-        let install = Install {
-            model,
-            item,
-            cancel: Arc::new(AtomicBool::new(false)),
-            discard: Arc::new(AtomicBool::new(false)),
-        };
-        self.installs.push(install);
-        cx.notify();
-    }
-
-    /// The state of one download started here, by its key (`assistant:<id>` for the Assistant's models).
-    pub(crate) fn item_of(&self, key: &str) -> Option<DownloadItem> {
-        let found = self.installs.iter().find(|i| i.model.key == key);
-        found.map(|i| i.item.clone())
-    }
-
-    /// The keys of the downloads started here that are on their way.
-    pub(crate) fn running_keys(&self) -> Vec<String> {
-        let on = |i: &&Install| !(i.item.failed || i.item.finished);
-        self.installs
-            .iter()
-            .filter(on)
-            .map(|i| i.model.key.clone())
-            .collect()
-    }
-
-    /// Pause (what came is kept, Resume goes on from there) or, with `discard`, Cancel (what came is thrown away).
-    pub(crate) fn stop(&mut self, key: &str, discard: bool, cx: &mut Context<Self>) {
-        let Some(i) = self.installs.iter().find(|i| i.model.key == key) else {
-            return;
-        };
-        i.discard.store(discard, Ordering::Relaxed);
-        i.cancel.store(true, Ordering::Relaxed);
-        let done = i.item.failed || i.item.finished;
-        if discard && done {
-            // Nothing runs that could throw it away: the row goes, the files are the caller's to remove.
-            self.installs.retain(|i| i.model.key != key);
-        }
-        cx.notify();
-    }
-
-    fn receive(&mut self, key: &str, msg: Msg, cx: &mut Context<Self>) {
-        let Some(inst) = self.installs.iter_mut().find(|i| i.model.key == key) else {
-            return;
-        };
-        if matches!(msg, Msg::Done(Err(_))) && inst.discard.load(Ordering::Relaxed) {
-            self.installs.retain(|i| i.model.key != key);
             cx.notify();
-            return;
-        }
-        let item = &mut inst.item;
-        match msg {
-            Msg::Progress(p) => {
-                if p.message.is_some() {
-                    item.message = p.message.clone();
-                } else if item.message.as_deref() == Some("Starting") {
-                    item.message = None;
-                }
-                item.progress = Some(p);
-            }
-            Msg::Done(Ok(_)) => {
-                item.finished = true;
-                item.failed = false;
-                item.message = Some("Installed; the model picker lists it now".into());
-                if let Some(p) = &mut item.progress {
-                    p.state = DownloadState::Done;
-                    p.done_bytes = p.total_bytes;
-                }
-            }
-            Msg::Done(Err(e)) => {
-                item.failed = true;
-                item.message = Some(e);
-            }
-        }
-        cx.notify();
-    }
-
-    fn actions(&self, ix: usize, cx: &mut Context<Self>) -> Actions {
-        let weak = cx.entity().downgrade();
-        let act = |f: fn(&mut Self, usize, &mut Context<Self>)| -> super::Act {
-            let weak = weak.clone();
-            Rc::new(move |_, cx| {
-                weak.update(cx, |this, cx| f(this, ix, cx)).ok();
-            })
-        };
-        Actions {
-            retry: act(|this, ix, cx| {
-                if let Some(m) = this.installs.get(ix).map(|i| i.model.clone()) {
-                    this.start(m, cx);
-                }
-            }),
-            cancel: act(|this, ix, _| {
-                if let Some(i) = this.installs.get(ix) {
-                    i.cancel.store(true, Ordering::Relaxed);
-                }
-            }),
-            dismiss: act(|this, ix, cx| {
-                if ix < this.installs.len() {
-                    this.installs.remove(ix);
-                }
-                cx.notify();
-            }),
-        }
+        });
     }
 
     fn ensure_input(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
@@ -534,53 +379,19 @@ impl GetModels {
     }
 
     fn render_found(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let small = |s: String, ink: tk::ColorRole| {
-            div()
-                .type_role(tk::TypeRole::UiSmall)
-                .text_color(theme::color(ink))
-                .child(s)
-        };
         match &self.lookup {
             Lookup::Idle => None,
-            Lookup::Busy => Some(small("Looking it up…".into(), tk::ColorRole::Muted)),
+            Lookup::Busy => Some(small("Looking it up…", tk::ColorRole::Muted)),
             Lookup::Failed(e) => Some(small(e.clone(), tk::ColorRole::Error)),
             Lookup::Found(Resolution::Choose { repo, choices }) => {
-                let mut list = div()
-                    .flex()
-                    .flex_col()
-                    .gap(theme::px_space(tk::Space::Xxs))
-                    .child(small(
-                        format!("{repo} has several weight files; choose one:"),
-                        tk::ColorRole::Muted,
-                    ));
-                for (ix, c) in choices.iter().enumerate() {
-                    let input = c.input.clone();
-                    list = list.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(theme::px_space(tk::Space::S))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .overflow_hidden()
-                                    .text_ellipsis()
-                                    .whitespace_nowrap()
-                                    .type_role(tk::TypeRole::Value)
-                                    .child(c.path.clone()),
-                            )
-                            .child(small(size_label(c.size), tk::ColorRole::Faint))
-                            .child(
-                                text_button(("source-choose", ix), "Choose", false, true).on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        this.lookup(input.clone(), cx)
-                                    }),
-                                ),
-                            ),
-                    );
-                }
-                Some(list)
+                let me = cx.entity();
+                let choose = move |input, cx: &mut App| me.update(cx, |v, cx| v.lookup(input, cx));
+                Some(self::choices(
+                    "source-choose",
+                    repo,
+                    choices,
+                    Rc::new(choose),
+                ))
             }
             Lookup::Found(Resolution::Ready { model }) => {
                 let mut m = model.clone();
@@ -591,37 +402,15 @@ impl GetModels {
                     }
                 }
                 let dir = engine(cx).map(|e| e.download_folder()).unwrap_or_default();
-                let target = m
-                    .files
-                    .iter()
+                let target: Vec<String> = (m.files.iter())
                     .map(|f| dir.join(f.relative()).display().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let size = if m.total_bytes() > 0 {
-                    size_label(m.total_bytes())
-                } else {
-                    "size unknown".into()
-                };
-                let licence = m.license.as_ref().map(|l| {
-                    if l.note.is_empty() {
-                        format!("Licence: {}", l.name)
-                    } else {
-                        format!("Licence: {} ({})", l.name, l.note)
-                    }
-                });
-                let link = m
-                    .license
-                    .as_ref()
-                    .and_then(|l| l.url.clone())
-                    .or_else(|| m.page.clone());
+                    .collect();
                 let page = m.page.clone();
-                let hashed = m.files.iter().all(|f| f.sha256.is_some());
-                let start = m.clone();
                 Some(
                     div()
                         .flex()
                         .flex_col()
-                        .gap(theme::px_space(tk::Space::Xxs))
+                        .gap(theme::px_space(tk::Space::Xs))
                         .p(theme::px_space(tk::Space::S))
                         .rounded(theme::px_radius(tk::Radius::Small))
                         .bg(theme::color(tk::ColorRole::Field))
@@ -630,38 +419,23 @@ impl GetModels {
                                 .type_role(tk::TypeRole::UiSmallStrong)
                                 .child(m.title.clone()),
                         )
-                        .child(small(format!("{size} from {}", m.source), tk::ColorRole::Muted))
-                        .child(small(format!("Downloads to {target}"), tk::ColorRole::Faint))
-                        .children(licence.map(|l| small(l, tk::ColorRole::Muted)))
-                        .when(m.gated, |d| {
-                            d.child(small(
-                                "Gated: accept its terms on its page first; your Hugging Face token (Preferences > Models) is used for huggingface.co only.".into(),
-                                tk::ColorRole::Warn,
+                        .child(about(&m))
+                        .child(small(
+                            format!("Downloads to {}", target.join(", ")),
+                            tk::ColorRole::Muted,
+                        ))
+                        .children(page.map(|url| {
+                            div().flex().child(controls::link(
+                                "source-page",
+                                "Open the page",
+                                move |_, cx| cx.open_url(&url),
                             ))
-                        })
-                        .when(!hashed, |d| {
-                            d.child(small(
-                                "The source publishes no hash: Graft computes it while the file arrives.".into(),
-                                tk::ColorRole::Faint,
-                            ))
-                        })
-                        .child(
-                            div()
-                                .flex()
-                                .justify_end()
-                                .gap(theme::px_space(tk::Space::S))
-                                .children(link.map(|url| {
-                                    text_button("source-terms", "Terms", false, true)
-                                        .on_click(move |_, _, cx| cx.open_url(&url))
-                                }))
-                                .children(page.filter(|_| m.license.is_some()).map(|url| {
-                                    text_button("source-page", "Page", false, true)
-                                        .on_click(move |_, _, cx| cx.open_url(&url))
-                                }))
-                                .child(text_button("source-download", "Download", true, true).on_click(
-                                    cx.listener(move |this, _, _, cx| this.start(start.clone(), cx)),
-                                )),
-                        ),
+                        }))
+                        .child(div().flex().justify_end().child(download_link(
+                            ("source-download", 0),
+                            &m,
+                            cx,
+                        ))),
                 )
             }
         }

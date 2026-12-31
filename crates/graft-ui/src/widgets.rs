@@ -86,6 +86,26 @@ pub enum ButtonKind {
     Danger,
 }
 
+/// Makes a button that looks disabled be disabled: no press reaches what its caller put on it, by the pointer or by a
+/// screen reader, which also says why nothing happens.
+pub fn disabled(button: Stateful<Div>) -> Stateful<Div> {
+    button
+        .aria_description("Not available now")
+        .capture_any_mouse_down(|_, _, cx| cx.stop_propagation())
+}
+
+/// An icon beside the words of a [`button`].
+pub fn with_icon(
+    button: Stateful<Div>,
+    glyph: crate::icons::Icon,
+    ink: tk::ColorRole,
+) -> Stateful<Div> {
+    button
+        .flex_row_reverse()
+        .gap(theme::px_space(tk::Space::Xs))
+        .child(crate::icons::icon(glyph, tk::Size::IconSmall, ink))
+}
+
 /// A button with a frame: the buttons of dialogs and settings. Tab reaches it, Enter and Space press it.
 pub fn button(
     id: impl Into<ElementId>,
@@ -122,6 +142,7 @@ pub fn button(
         .type_role(tk::TypeRole::Ui)
         .whitespace_nowrap()
         .child(label)
+        .when(!enabled, disabled)
         .when(enabled, |b| {
             b.tab_index(0)
                 .cursor_pointer()
