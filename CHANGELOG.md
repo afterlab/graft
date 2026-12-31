@@ -229,6 +229,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The Models panel offers the sizes that fit your graphics card from the start. Its rows and its button could name different files until the workflow was
+  changed.
+- A selection box held at the edge of the canvas no longer moves the workflow out of view.
 - The Ideogram 4.6 edit, outpaint and upscale templates could not be run: the size latent of "Fit Ideogram 4.6 reference" had no family, so every node
   after it was refused.
 

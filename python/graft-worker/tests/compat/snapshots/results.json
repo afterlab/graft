@@ -1269,7 +1269,8 @@
           "input": {"type": "string", "required": true},
           "output": {"type": "string", "required": true},
           "set": {"type": "object"},
-          "set_several": {"type": "object"}
+          "set_several": {"type": "object"},
+          "take": {"type": "list<string>"}
         }
       },
       "ReferenceSpec": {
@@ -1292,7 +1293,12 @@
           "words": {"type": "{other?: string, picture?: string, sound?: string, text?: string, video?: string}"},
           "subject": {"type": "string | null"},
           "pairs": {"type": "boolean"},
-          "instead": {"type": "string | null"}
+          "instead": {"type": "string | null"},
+          "also": {"type": "list<string>"},
+          "more": {"type": "string | null"},
+          "batch": {"type": "boolean"},
+          "said": {"type": "string | null"},
+          "said_needed": {"type": "boolean"}
         }
       },
       "ReloadReport": {
@@ -2309,7 +2315,7 @@
         }
       },
       "FileKind": {"values": ["picture", "video", "sound", "text", "other"]},
-      "Fit": {"values": ["fits", "slower", "no_card"]},
+      "Fit": {"values": ["fits", "slower", "no_card", "processor"]},
       "Fitting": {
         "fields": {
           "scope": {"type": "string", "required": true},
@@ -3215,7 +3221,8 @@
           "input": {"type": "string", "required": true},
           "output": {"type": "string", "required": true},
           "set": {"type": "object"},
-          "set_several": {"type": "object"}
+          "set_several": {"type": "object"},
+          "take": {"type": "list<string>"}
         }
       },
       "ReferenceSpec": {
@@ -3238,7 +3245,12 @@
           "words": {"type": "{other?: string, picture?: string, sound?: string, text?: string, video?: string}"},
           "subject": {"type": "string | null"},
           "pairs": {"type": "boolean"},
-          "instead": {"type": "string | null"}
+          "instead": {"type": "string | null"},
+          "also": {"type": "list<string>"},
+          "more": {"type": "string | null"},
+          "batch": {"type": "boolean"},
+          "said": {"type": "string | null"},
+          "said_needed": {"type": "boolean"}
         }
       },
       "ReloadReport": {

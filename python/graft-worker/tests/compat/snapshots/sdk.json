@@ -310,7 +310,10 @@
         "category_labels": "dict[str, str] | None = None",
         "keywords": "list[str] | None = None",
         "was": "list[str] | None = None",
-        "require_any": "list[list[str]] | None = None"
+        "require_any": "list[list[str]] | None = None",
+        "references": "dict[str, Any] | None = None",
+        "text_through": "dict[str, str] | None = None",
+        "names_in": "list[str] | None = None"
       },
       "returns": "Callable[[Callable[..., dict[str, Any]]], Callable[..., dict[str, Any]]]"
     },

@@ -739,20 +739,26 @@
         "node": {"type": "string", "required": true},
         "output": {"type": "string", "required": true},
         "set": {"type": "object"},
-        "set_several": {"type": "object"}
+        "set_several": {"type": "object"},
+        "take": {"type": "list<string>"}
       }
     },
     "ReferenceSpec": {
       "fields": {
         "all": {"type": "integer | null", "min": 0},
+        "also": {"type": "list<string>"},
         "asset": {"type": "string | null"},
+        "batch": {"type": "boolean"},
         "input": {"type": "string | null"},
         "instead": {"type": "string | null"},
         "latent": {"type": "string | null"},
+        "more": {"type": "string | null"},
         "most": {"type": "{other?: integer, picture?: integer, sound?: integer, text?: integer, video?: integer}"},
         "node": {"type": "string | null"},
         "pairs": {"type": "boolean"},
         "picture": {"type": "list<string>"},
+        "said": {"type": "string | null"},
+        "said_needed": {"type": "boolean"},
         "shape": {"type": "ReferenceShape", "required": true},
         "size": {"type": "ReferenceSize | null"},
         "sound": {"type": "list<string>"},
