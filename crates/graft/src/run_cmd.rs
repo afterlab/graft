@@ -432,10 +432,11 @@ fn copy_if_attached(
     Ok(target)
 }
 
-/// "memory: VRAM 8.70 of 25.27 GB used, RAM ..., resident: name (gpu, 6.81 GB, keep loaded), ..." (decimal units, as
-/// the app and downloads show sizes)
+/// "memory: VRAM 8.70 of 25.27 GB used, RAM ..., resident: name (gpu, 6.81 GB, keep loaded), ..." (a GB of memory is
+/// 2^30 bytes, as the status bar has it)
 fn memory_line(m: &graft_core::MemoryState) -> String {
-    let gb = |b: u64| b as f64 / 1e9;
+    let size = graft_types::fs_util::memory_label;
+    let gb = |b: u64| b as f64 / f64::from(1 << 30);
     let mem = |u: &Option<graft_core::MemUse>| {
         u.map_or_else(
             || "n/a".to_owned(),
@@ -450,7 +451,7 @@ fn memory_line(m: &graft_core::MemoryState) -> String {
                 "{} ({}, {}{}{})",
                 r.label,
                 format!("{:?}", r.tier).to_lowercase(),
-                graft_types::fs_util::size_label(r.bytes),
+                size(r.bytes),
                 if r.in_use { ", in use" } else { "" },
                 match r.residency {
                     graft_core::Residency::Auto => "",
@@ -460,7 +461,6 @@ fn memory_line(m: &graft_core::MemoryState) -> String {
             )
         })
         .collect();
-    let size = graft_types::fs_util::size_label;
     let results = m.results;
     let on_card = if results.vram_bytes > 0 {
         format!(", {} of VRAM", size(results.vram_bytes))
@@ -640,18 +640,18 @@ mod tests {
     fn the_memory_line_shows_the_results_next_to_the_models() {
         let mut m = graft_core::MemoryState {
             ram: Some(graft_core::MemUse {
-                used: 20_000_000_000,
-                total: 64_000_000_000,
+                used: 20 << 30,
+                total: 64 << 30,
             }),
             ..Default::default()
         };
         m.results.entries = 7;
-        m.results.ram_bytes = 444_000_000;
-        m.results.ram_limit = 8_100_000_000;
+        m.results.ram_bytes = 444 << 20;
+        m.results.ram_limit = 8 << 30;
         let line = memory_line(&m);
         assert!(line.contains("RAM 20.00 of 64.00 GB used"), "{line}");
-        assert!(line.contains("7 cached results: 444"), "{line}");
-        assert!(line.contains("(at most 8.1"), "{line}");
+        assert!(line.contains("7 cached results: 444 MB"), "{line}");
+        assert!(line.contains("(at most 8.0 GB)"), "{line}");
         assert!(!line.contains("of VRAM"), "{line}");
         m.results.vram_bytes = 1_000_000_000;
         assert!(memory_line(&m).contains("of VRAM"));
