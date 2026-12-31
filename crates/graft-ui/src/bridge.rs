@@ -366,6 +366,7 @@ impl EngineBridge {
 
     pub(crate) fn restore_batch(&mut self, tag: BatchTag, title: &str, tally: Tally, ran_ms: u64) {
         self.board.restore(tag, title, tally, ran_ms);
+        self.runs_changed += 1;
     }
 
     /// The held runs `of` a workflow, in their order.
@@ -462,6 +463,11 @@ impl EngineBridge {
     /// How many runs Bring Back would queue again: those the last press cancelled.
     pub fn cancelled(&self) -> usize {
         self.cancelled.last().map_or(0, Vec::len)
+    }
+
+    /// They wait for Resume, as in the Run widget: runs that were stopped, not single ones that were cancelled.
+    pub(crate) fn cancelled_held(&self) -> bool {
+        (self.cancelled.last()).is_some_and(|press| press.iter().all(|r| r.held))
     }
 
     /// The engine was told to stop these jobs; each ends when its node lets go.

@@ -815,6 +815,15 @@ fn weights_and_schedules_hold_the_name() {
         got.text("n_pos"),
         "[the person from Picture 1:the object from Picture 2:0.5]"
     );
+    // The files hold for the whole run, and the report says so.
+    let whole = |text: &str| -> Vec<bool> {
+        let got = run(&l, qwen(text, json!({})));
+        let names = got.report.prompts[0].names.iter();
+        names.map(|n| n.whole_run).collect()
+    };
+    assert_eq!(whole("[@tom:@kettle:0.5]"), [true, true]);
+    assert_eq!(whole("(a [@tom|(b:1.1)]:1.2) @kettle"), [true, false]);
+    assert_eq!(whole(r"[(@tom:1.2)] \[@kettle:x]"), [false, false]);
 }
 
 #[test]

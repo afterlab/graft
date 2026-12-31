@@ -849,7 +849,7 @@ impl QueuePanel {
                 let row = row(format!("waiting-{}", jobs[0].0));
                 self.waiting_row(row, at, &jobs, cx).into_any_element()
             }
-            Line::Cancelled(count) => self.cancelled_row(count).into_any_element(),
+            Line::Cancelled(count) => self.cancelled_row(count, cx).into_any_element(),
             Line::History => self.history_heading(cx).into_any_element(),
             Line::Day(day) => rows::heading(day)
                 .h(px_size(Size::ListRow))
@@ -945,12 +945,12 @@ impl QueuePanel {
     }
 
     /// Stopped runs that can come back.
-    fn cancelled_row(&self, count: usize) -> Div {
+    fn cancelled_row(&self, count: usize, cx: &App) -> Div {
         rows::heading(format!("{} stopped", jobs_queue::runs_text(count)))
             .h(px_size(Size::ListRow))
             .type_role(TypeRole::Ui)
             .justify_between()
-            .child(bring_back("queue-bring-back", count))
+            .child(bring_back("queue-bring-back", self.bridge.read(cx)))
     }
 
     /// "History" with its filter and Clear, or the question Clear asks.
@@ -1082,6 +1082,17 @@ impl QueuePanel {
     }
 }
 
+/// Why nothing starts, said to the person at the window; the engine's own sentence is for agents and the command line too.
+pub(crate) fn pause_words(pause: &graft_engine::QueuePause) -> String {
+    use graft_engine::PauseReason::{Agent, DiskSpace, User};
+    let who = match pause.reason {
+        User => "You paused the queue.",
+        Agent => "An agent paused the queue.",
+        DiskSpace => return pause.message.clone(),
+    };
+    format!("{who} No new run starts until you press Resume.")
+}
+
 /// Why nothing starts, above the list.
 fn paused_note(pause: &graft_engine::QueuePause) -> Div {
     let short = pause.reason == graft_engine::PauseReason::DiskSpace;
@@ -1119,7 +1130,7 @@ fn paused_note(pause: &graft_engine::QueuePause) -> Div {
                 .flex_col()
                 .items_start()
                 .gap(px_space(Space::S))
-                .child(pause.message.clone())
+                .child(pause_words(pause))
                 .child(way_on),
         )
 }
@@ -1141,12 +1152,21 @@ pub(super) fn by_keyboard(button: Stateful<Div>) -> Stateful<Div> {
         .focus_visible(|s| s.border_color(theme::color(ColorRole::Accent)))
 }
 
-/// "Bring Back 379 Runs": queues what was cancelled last once more.
-pub(crate) fn bring_back(id: &'static str, count: usize) -> Stateful<Div> {
-    let label = match count {
-        1 => "Bring Back 1 Run".to_owned(),
-        n => format!("Bring Back {n} Runs"),
-    };
+/// "Bring Back 379 Runs", or "Resume 8 Runs" of those the Run widget offers to resume: one name for one thing.
+pub(crate) fn back_words(count: usize, held: bool) -> String {
+    let what = if held { "Resume" } else { "Bring Back" };
+    match count {
+        0 => format!("{what} Stopped Runs"),
+        n => format!(
+            "{what} {}",
+            crate::display::title(&jobs_queue::runs_text(n))
+        ),
+    }
+}
+
+/// Queues what was stopped or cancelled last once more.
+pub(crate) fn bring_back(id: &'static str, bridge: &EngineBridge) -> Stateful<Div> {
+    let label = back_words(bridge.cancelled(), bridge.cancelled_held());
     text_button(id, label, false, true).on_click(|_, window, cx| {
         cx.stop_propagation();
         window.dispatch_action(Box::new(actions::BringBackRuns), cx)

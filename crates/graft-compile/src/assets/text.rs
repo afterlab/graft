@@ -356,6 +356,38 @@ fn in_group(before: &str) -> bool {
     depth > 0
 }
 
+/// Whether `at` is inside a schedule, `[a:b:0.5]` or `[a|b]`. A bracket without a colon or a bar of its own is a weight.
+pub(crate) fn in_schedule(text: &str, at: usize) -> bool {
+    // The square brackets that are open: where, inside how many round ones, and whether it is a schedule.
+    let (mut open, mut round, mut escaped) = (Vec::new(), 0usize, false);
+    for (i, c) in text.char_indices() {
+        if std::mem::take(&mut escaped) {
+            continue;
+        }
+        match c {
+            '\\' => escaped = true,
+            '(' => round += 1,
+            ')' => round = round.saturating_sub(1),
+            '[' => open.push((i, round, false)),
+            ':' | '|' => {
+                if let Some(last) = open.last_mut().filter(|o| o.1 == round) {
+                    last.2 = true;
+                }
+            }
+            ']' => {
+                if let Some((from, before, schedule)) = open.pop() {
+                    round = before;
+                    if schedule && (from..i).contains(&at) {
+                        return true;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 /// Words with the signs of weights and schedules made plain. Outside a weight or schedule only what would make one counts.
 fn quiet(words: &str, group: bool) -> String {
     let schedule = words.contains('[') && words.contains([':', '|']);

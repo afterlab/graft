@@ -56,7 +56,7 @@ each of those widths); Window > Reset Layout brings the first layout back.
 - Files dropped on the canvas are copied in the background, so a pile of large pictures does not hold up the window.
 - Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph.
 - Sound has its own views inside nodes: a waveform that plays while a run is still making it, the stems of a separation node with
-  solo, mute and gain on each (Apply adds the mix as nodes), a lyrics editor and a music caption form, and an ABC score you edit as text
+  solo, mute and gain on each (Add the Mix as Nodes writes them into the workflow), a lyrics editor and a music caption form, and an ABC score you edit as text
   with a live re-render ([Stem separation](families/stems.md), [ACE Music V1 Flash](families/ace-flash.md), [YuE2](families/yue2.md)).
 
 ## Run widget
@@ -222,7 +222,7 @@ A failed job shows its error and the node first.
 A batch is one row and one card: how many of its runs are done, failed and cancelled, the time so far and about how long is left.
 Its details go to the previous and the next failed run, show only the failed ones, and run all failed ones again with their
 inputs and seeds, also after a restart. **Stop Run** stops one run and the batch goes on, **Stop Batch** stops that batch.
-Stopped runs come back with **Bring Back**. A batch whose rest waits for Resume reads "Stopped at 3 of 12".
+Stopped runs come back with **Resume**, cancelled ones with **Bring Back**. A batch whose rest waits for Resume reads "Stopped at 3 of 12".
 [More about batches](workflows.md#the-queue).
 
 **Log** has the messages of the engine and the nodes. Click a line to read all of it, copy it, or show the run it is about.

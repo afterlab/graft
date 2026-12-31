@@ -138,7 +138,7 @@ impl StillViewer {
             }
             _ => note(
                 height,
-                format!("No still viewer for {}", item.source.mime),
+                "No preview for this kind of file".to_owned(),
                 tk::ColorRole::Muted,
             ),
         }

@@ -331,7 +331,12 @@ fn runs_of_a_closed_workflow_come_back(cx: &mut TestAppContext) {
         })
     });
     s.wait("nothing is said of them", |s, cx| said(s, cx).is_empty());
-    assert_eq!(s.act(|s, _, cx| s.bridge.read(cx).cancelled()), 3);
+    // The Queue and the status bar name it as the Run widget does.
+    let offered = |s: &mut Shell, _: &mut gpui_kit::Window, cx: &mut gpui_kit::Context<Shell>| {
+        let bridge = s.bridge.read(cx);
+        crate::runs::back_words(bridge.cancelled(), bridge.cancelled_held())
+    };
+    assert_eq!(s.act(offered), "Resume 3 Runs");
     s.act(|s, _, cx| {
         trust(s, cx);
         s.bring_back(cx)

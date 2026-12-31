@@ -664,6 +664,16 @@ impl One<'_, '_> {
         let first = &self.holders[0];
         let shown_port = port.unwrap_or_else(|| first.port.clone());
         let mut names: Vec<AssetInPrompt> = Vec::new();
+        let scheduled = |k: usize| {
+            self.holders.iter().zip(&mentions).any(|(holder, all)| {
+                let here = |(m, a, _): &(NameUse, usize, Option<usize>)| {
+                    *a == k
+                        && !(m.quoted || m.escaped)
+                        && text::in_schedule(&holder.text, m.range.start)
+                };
+                all.iter().any(here)
+            })
+        };
         for (k, f) in found.iter().enumerate() {
             let mut asset = f.named();
             for (i, file) in asset.files.iter_mut().enumerate() {
@@ -699,6 +709,7 @@ impl One<'_, '_> {
                 asset,
                 sent: as_what,
                 one_of: !one_of.is_empty(),
+                whole_run: !words[k].files.is_empty() && scheduled(k),
                 notes: mine
                     .map(|s| s.problem.note(s.severity == Severity::Error))
                     .collect(),
@@ -709,6 +720,7 @@ impl One<'_, '_> {
                 asset: f.named(),
                 sent: AssetSent::Nothing,
                 one_of: true,
+                whole_run: false,
                 notes: f.missing.iter().map(|p| p.note(false)).collect(),
             });
         }

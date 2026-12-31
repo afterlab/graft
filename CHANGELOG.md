@@ -10,8 +10,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Assets, the library:** characters, places, objects, styles, pictures, videos, sounds and texts in one place under `<data>/assets`, with versions, labels,
   tags, search, Undo, 30 days in Deleted, links to large files, small pictures, and export and import as `.assets.zip` or from a Character card. For now
   through `engine.assets()` only; the tab and the tools for agents build on it ([contract](docs/contracts/core-api.md#11-assets-provisional)).
-- **@name in a prompt:** write "@mira walks in the rain" and the model gets Mira's files: with MiniMax H3 (Ref2VA) her pictures, videos and voice as numbered
-  references, with Qwen-Image-Edit her pictures. `@mira.face` is one file. A model that reads words only gets her description, a text asset puts its text in with every model, and a
+- **@name in a prompt:** write "@mira walks in the rain" and the model gets Mira's files: with MiniMax H3 (Ref2VA) the pictures, videos and voice as numbered
+  references, with Qwen-Image-Edit the pictures. `@mira.face` is one file. A model that reads words only gets the description, a text asset puts its text in with every model, and a
   LoRA of the asset is loaded with its words when it fits the model. Nothing is left out without a message that says what and why, and the results are the
   same, cache included, as of a workflow wired by hand. It works through wildcards, templates, weights, schedules and Prompt LoRAs.
 - **Asset node** (`Utilities > Assets`): the files of an asset as picture, video, sound, text or file, or the whole asset for the new node "MiniMax H3 references
@@ -20,17 +20,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
   Exporting a workflow with assets asks whether their files go along. The run manifest lists the assets a run used and the texts as the model got them.
 - Plugins say how a node takes reference files with `g.node(references=g.refs.slots(...))`, `text_through` and `names_in` (provisional,
   [contract](docs/contracts/plugin-manifest.md#32-references-provisional)).
-- **One list for every download:** the Models panel, the list of a node, "Needed by this workflow", the Assistant's models and agents all
-  start and show the same downloads. A button turns into its progress, with Pause, Resume, Retry and Cancel, and time left. Downloads go on after
-  a restart from where they were ([Models](docs/models.md#downloads)).
-- **Download all** gets everything the open workflow needs in one go, and the button says how much that is.
-- A repository with several files lists them, also when a workflow names it.
-- MCP: `list_downloads` shows every download; `prepare_workflow` with its id pauses, resumes or cancels it.
-- The Models panel and the model pickers work with the keyboard: arrow keys, Home, End, Enter, Space and Tab.
-- **Living wires:** while a workflow runs, dashes run along the wires that feed the running node, in each wire's own colour, and the outputs
-  they come from light up. A node that finishes sends one pulse along its wires to the nodes that read its result; a cached node sends none.
-  It works through reroutes, Set and Get, bypassed and collapsed nodes and subgraphs. Preferences > Canvas > Living wires turns it off, and
-  reduced motion shows the wires in use without any movement.
 - **A batch is one thing in the Queue:** its card and its row say how many runs are done, failed and cancelled, the time so far and
   about how long is left; the status bar does too. Its details go to the previous and the next failed run and can show only those.
 - **Run failed runs again:** Run Again on a failed run and Run N Failed Again on a batch queue them with the workflow, inputs and
@@ -46,14 +35,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   gives each its own seed), that the disk has room for fewer runs, and about how long they will take, once three runs have shown it.
 - **What happened overnight:** when a queue of several runs has ended, the status bar keeps "288 done, 12 failed" and the time it took
   until you open it, and one notification says how many failed.
-- **Double click opens a result in its own app:** on a thumbnail or the large view in Outputs, on the result a node shows and on a result in the
-  Queue, for every kind of file (a material opens its folder). O does the same. When no app opens the file, or it is gone, Graft says so.
-  A preview opened this way stays until Graft closes.
-- **Outputs lists everything:** the thumbnails and their search now cover every file of your outputs folders instead of the newest 400. Only
-  the rows on screen are drawn, and thumbnails are kept in the cache folder, so a list of thousands opens and scrolls at once.
-- **"New output":** a run that finishes no longer takes away what you are doing in Outputs. While you zoom, compare, paint a mask, read the
-  settings, play something or look at an older output, a button offers the new one.
-- **Deleted outputs go to the system's trash** with the files saved beside them, with Undo in the message (Ctrl+Z).
+- **Disk space is looked after:** Graft leaves 10 GB of the disk free. Below that it deletes old previews, then the oldest results of the disk
+  cache; when that is not enough the queue pauses, says so in the Run widget, the status bar, the Queue, `graft run` and MCP, and goes on by
+  itself once there is room, instead of failing run after run.
+- `graft storage status` shows what previews and the disk cache take and their limits; `graft storage clear previews` or `cache` empties them.
+  The limits are in Preferences > Storage ([Troubleshooting](docs/troubleshooting.md#common-problems)).
 - **Full view:** Space on a picture (or F11, a button, or the menu) shows an output over the whole window, with the zoom, the comparisons, the mask
   painter and all thumbnails in a row below.
 - **Keep and reject:** K keeps an output, X rejects it, and the next one comes, so a night's results are gone through with the keyboard alone.
@@ -63,36 +49,69 @@ and versions follow [Semantic Versioning](https://semver.org/).
   or copy their paths. Ctrl+Z takes back the last mark, deletion or move.
 - Outputs can group the thumbnails by day or by run, and shows a sound as its waveform.
 - **Copy Image** (Ctrl+C), **Copy File Path** (Ctrl+Shift+C), **Save a Copy…** and **Move to Folder…** in the menu of an output.
+- **Outputs lists everything:** the thumbnails and their search now cover every file of your outputs folders instead of the newest 400. Only
+  the rows on screen are drawn, and thumbnails are kept in the cache folder, so a list of thousands opens and scrolls at once.
+- **"New output":** a run that finishes no longer takes away what you are doing in Outputs. While you zoom, compare, paint a mask, read the
+  settings, play something or look at an older output, a button offers the new one.
+- **Double click opens a result in its own app:** on a thumbnail or the large view in Outputs, on the result a node shows and on a result in the
+  Queue, for every kind of file (a material opens its folder). O does the same. When no app opens the file, or it is gone, Graft says so.
+  A preview opened this way stays until Graft closes.
+- **Deleted outputs go to the system's trash** with the files saved beside them, with Undo in the message (Ctrl+Z).
 - **Mask painter:** undo and redo, a slider for the brush, and a mask that is not saved stays with its picture when you select another one.
 - Outputs shows the time, the models and the prompt of the selected result, and has more keys: up and down by a row, Home, End, Page Up and
   Page Down, Space to play, Enter and Esc for the question whether to delete, Esc out of a comparison. Tab reaches the thumbnails and the
   buttons under the view.
 - Dragging a clip, sound, text, SVG drawing, splat or material from Outputs onto the canvas adds the node that loads it.
-- **Assistant, attachments:** text and code files beside pictures; paste files copied in a file manager, drop files anywhere on the panel, drag
-  results from Outputs or a node with a result from the canvas. Tiles show name and size, a click shows one large, and all of it works with
-  the keyboard. What the Assistant cannot read (video, sound, 3D, PDF) is refused with what to attach instead.
-- **Disk space is looked after:** Graft leaves 10 GB of the disk free. Below that it deletes old previews, then the oldest results of the disk
-  cache; when that is not enough the queue pauses, says so in the Run widget, the status bar, the Queue, `graft run` and MCP, and goes on by
-  itself once there is room, instead of failing run after run.
-- `graft storage status` shows what previews and the disk cache take and their limits; `graft storage clear previews` or `cache` empties them.
-  The limits are in Preferences > Storage ([Troubleshooting](docs/troubleshooting.md#common-problems)).
-- Templates "Describe a picture", "Cut out a picture", "Depth map" and "Camera move over a still picture".
-- Graft now offers the pose model of Wan 2.2 Animate (ViTPose-H whole-body), Florence-2 large and the WD EVA02 tagger, 249 files in all.
+- **One list for every download:** the Models panel, the list of a node, "Needed by this workflow", the Assistant's models and agents all
+  start and show the same downloads. A button turns into its progress, with Pause, Resume, Retry and Cancel, and time left. Downloads go on after
+  a restart from where they were ([Models](docs/models.md#downloads)).
+- **Download all** gets everything the open workflow needs in one go, and the button says how much that is.
+- A repository with several files lists them, also when a workflow names it.
+- **Download on the node:** a model that is not installed is named in the warning colour, its node has a mark in the header, and the field has a
+  Download button when Graft knows the file.
+- MCP: `list_downloads` shows every download; `prepare_workflow` with its id pauses, resumes or cancels it.
+- The Models panel and the model pickers work with the keyboard: arrow keys, Home, End, Enter, Space and Tab.
 - **Model cards:** Graft's packs describe their downloads as 84 models with a maker, a line on what each is good for, its versions, what else it
   needs and what its licence allows in one plain sentence. The engine gives them in one call (`list_model_cards`) with what fits your graphics
   card, what is installed and how much there is left to download, for the new model library. Plugins add their own with `g.declare_card` or
   `[[tool.graft.cards]]` ([Plugins](docs/plugins.md#cards-for-the-model-library)). Manifests with cards still load in an older Graft, and
   plugins without cards keep their models listed. The model lists of the command line and MCP name the card a model belongs to.
+- **Artwork of the model library:** pictures, loops and sounds for each of the 84 model cards, bundled with the app (`examples/library`, 15 MB). All of
+  it is AI-generated, 16 of them with the model of their card and the workflow that made them; the others are drawings. The model, prompt, seed
+  and licence of every file are in `index.json`.
+- **Living wires:** while a workflow runs, dashes run along the wires that feed the running node, in each wire's own colour, and the outputs
+  they come from light up. A node that finishes sends one pulse along its wires to the nodes that read its result; a cached node sends none.
+  It works through reroutes, Set and Get, bypassed and collapsed nodes and subgraphs. Preferences > Canvas > Living wires turns it off, and
+  reduced motion shows the wires in use without any movement.
+- **Nodes by keyboard:** Enter goes into the selected node, Tab and Shift+Tab stay in it and reach its texts, numbers, switches, lists and models,
+  and Esc comes back to the canvas. Alt+Left and Alt+Right follow the wires to the next node.
+- **Assistant, attachments:** text and code files beside pictures; paste files copied in a file manager, drop files anywhere on the panel, drag
+  results from Outputs or a node with a result from the canvas. Tiles show name and size, a click shows one large, and all of it works with
+  the keyboard. What the Assistant cannot read (video, sound, 3D, PDF) is refused with what to attach instead.
+- Templates "Describe a picture", "Cut out a picture", "Depth map" and "Camera move over a still picture".
+- Graft now offers the pose model of Wan 2.2 Animate (ViTPose-H whole-body), Florence-2 large and the WD EVA02 tagger, 249 files in all.
 - A line of the Log opens whole with a click, with Copy Line and, for a failed run, Show the Run.
 - Text buttons can be reached with Tab and pressed with Enter or Space.
 - `tools/frame_times.py` starts Graft and prints the window's frame times every second, to look into stutter.
-- **Nodes by keyboard:** Enter goes into the selected node, Tab and Shift+Tab stay in it and reach its texts, numbers, switches, lists and models,
-  and Esc comes back to the canvas. Alt+Left and Alt+Right follow the wires to the next node.
-- **Download on the node:** a model that is not installed is named in the warning colour, its node has a mark in the header, and the field has a
-  Download button when Graft knows the file.
 
 ### Changed
 
+- **Run stays Run:** while runs go, Run in the Run widget reads Add, in the same place, and queues that many more. Stop is no longer under it
+  but in a second part that opens above the row and says what goes on: which run, the time left, the node and its step, and how many failed.
+- **Stop and Cancel say what they stop:** Stop in the Run widget and Ctrl+. are for the workflow on screen and ask first when more runs are to
+  come: this run, or all that are left. It says "Stopping" until the runs have ended. In the Queue, Stop Run stops one run and Stop Batch
+  its batch. Run > Stop All Runs stops everything; before, every one of these did. **Esc no longer stops runs.**
+- **Number of runs:** plus doubles it and minus halves it. A click on the number selects it, so typing replaces it, and opens a list of numbers
+  with Until stopped. A number over 9999 is refused instead of cut down.
+- What keeps a workflow from running, and how many runs failed, stay in sight in the Run widget with a button that shows them. Changing the
+  number of runs no longer hides the reason.
+- The Queue and the Log no longer open by themselves at a run, which moved the Run widget away from the pointer.
+- Quitting or closing the window while runs wait or go asks first and says how many are kept and how many end.
+- **The runs of a batch go one after the other.** Those without a Python node all started at once.
+- **Run Until Stopped** (was Run Until Cancelled) ends by itself after a run when nothing in the workflow varies, and says so. Pick, Run on Change
+  and the Assistant start one run, whatever the number in the Run widget is.
+- The history keeps 5000 runs instead of 200, keeps failed runs longest and is written in the background. Clear asks first.
+- A failed job shows its error above the runs of its batch, and a long batch scrolls in its own place.
 - Graft asks before a download only when there is something to know: a licence with limits or one it does not know, a model that needs your own
   access, or a disk that is too full. Cancel asks before it deletes what has arrived.
 - **In the Assistant's model list only the Download button starts a download**, not a click or Enter on the row.
@@ -100,6 +119,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Preferences has one rule: a Save button means you are in a dialog, everywhere else it is already saved.** Switches, choices and shortcuts
   are saved when you change them, and the row says so. Folders, addresses, keys and variables have a dialog with Save and Cancel; the form
   under the list of variables is gone. Closing a dialog with something typed in it asks first.
+- The notes, trigger words and defaults you give a model are saved while you type, without a Save button. **Save Mask** in Outputs is called
+  Create Mask File, and **Apply** under separated stems Add the Mix as Nodes: they make something new.
 - **Preferences is sorted anew:** clear groups in plain words on every page, a search over all settings that says how many each page has,
   Reset on a changed setting, and Reset Page… for all of them. It works in a small window, at 200 % and with the keyboard alone.
 - **Preferences > Storage:** what previews and kept results take, their limits, Clear…, and how much free space Graft leaves. A queue that
@@ -118,22 +139,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The description of a node opens from its info icon. Only a node with a problem or something to report opens its card by itself; the card
   never lies over its own node, lets clicks through and closes on any key, press, pan or zoom.
 - The length of a prompt in tokens stands beside the input's name, and a prompt that is longer than its field ends in a fade and three dots.
-- **Run stays Run:** while runs go, Run in the Run widget reads Add, in the same place, and queues that many more. Stop is no longer under it
-  but in a second part that opens above the row and says what goes on: which run, the time left, the node and its step, and how many failed.
-- **Stop and Cancel say what they stop:** Stop in the Run widget and Ctrl+. are for the workflow on screen and ask first when more runs are to
-  come: this run, or all that are left. It says "Stopping" until the runs have ended. In the Queue, Stop Run stops one run and Stop Batch
-  its batch. Run > Stop All Runs stops everything; before, every one of these did. **Esc no longer stops runs.**
-- **Number of runs:** plus doubles it and minus halves it. A click on the number selects it, so typing replaces it, and opens a list of numbers
-  with Until stopped. A number over 9999 is refused instead of cut down.
-- What keeps a workflow from running, and how many runs failed, stay in sight in the Run widget with a button that shows them. Changing the
-  number of runs no longer hides the reason.
-- The Queue and the Log no longer open by themselves at a run, which moved the Run widget away from the pointer.
-- Quitting or closing the window while runs wait or go asks first and says how many are kept and how many end.
-- **The runs of a batch go one after the other.** Those without a Python node all started at once.
-- **Run Until Stopped** (was Run Until Cancelled) ends by itself after a run when nothing in the workflow varies, and says so. Pick, Run on Change
-  and the Assistant start one run, whatever the number in the Run widget is.
-- The history keeps 5000 runs instead of 200, keeps failed runs longest and is written in the background. Clear asks first.
-- A failed job shows its error above the runs of its batch, and a long batch scrolls in its own place.
 - **The canvas is smooth while a workflow runs.** The glow of the running node, a progress bar without a step count and the mark of an agent's
   edit move at the display's own rate instead of 26 to 28 times a second, also in a window that does not have the focus, and only the moving
   parts are redrawn: the cards, the wires at rest, the minimap and the panels stand still. With nothing moving in view no frame is drawn.
@@ -191,11 +196,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Files that nodes only pass on to each other are deleted when their run ends, not when Graft closes.
 - The disk cache makes room before it writes a result, and leaves no half-written files behind on a full disk or after a crash.
 - The log of a long session stays under 10 MB, and a full disk no longer leaves an empty Queue history file behind.
-- **Artwork of the model library:** a picture for each of the 84 model cards, one film called The Storm Thieves, bundled with the app
-  (`examples/library`, 15 MB): 16 shots made with the model of their card, with two more pictures each, three loops, four sounds and the
-  workflow that made the shot; the other cards have drawings by FLUX.2 klein. All of it is AI-generated; model, prompt, seed and licence of
-  every file are in `index.json`.
 - **ObsSplat upscale video** saved a white clip: Save video and Preview video now take clips whose frames are kept as bytes.
+- The status bar no longer blinks between two nodes or two runs.
 
 ## [0.1.4] - 2026-12-26
 
