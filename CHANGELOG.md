@@ -16,17 +16,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
   with the keyboard.
 - **Memory limits in Preferences > Performance:** how models use the graphics card, and how much RAM models, results and other programs get.
 - File > Import… opens workflows made in ComfyUI and pictures that carry one.
-- **One list for every download:** the Models panel, the list of a node, "Needed by this workflow", the Assistant's models and agents all
-  start and show the same downloads. A button turns into its progress, with Pause, Resume, Retry and Cancel, and time left. Downloads go on after
-  a restart from where they were ([Models](docs/models.md#downloads)).
-- **Download all** gets everything the open workflow needs in one go, and the button says how much that is.
-- A repository with several files lists them, also when a workflow names it.
-- MCP: `list_downloads` shows every download; `prepare_workflow` with its id pauses, resumes or cancels it.
-- The Models panel and the model pickers work with the keyboard: arrow keys, Home, End, Enter, Space and Tab.
-- **Living wires:** while a workflow runs, dashes run along the wires that feed the running node, in each wire's own colour, and the outputs
-  they come from light up. A node that finishes sends one pulse along its wires to the nodes that read its result; a cached node sends none.
-  It works through reroutes, Set and Get, bypassed and collapsed nodes and subgraphs. Preferences > Canvas > Living wires turns it off, and
-  reduced motion shows the wires in use without any movement.
 - **A batch is one thing in the Queue:** its card and its row say how many runs are done, failed and cancelled, the time so far and
   about how long is left; the status bar does too. Its details go to the previous and the next failed run and can show only those.
 - **Run failed runs again:** Run Again on a failed run and Run N Failed Again on a batch queue them with the workflow, inputs and
