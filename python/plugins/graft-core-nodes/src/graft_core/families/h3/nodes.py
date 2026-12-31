@@ -357,7 +357,7 @@ def minimax_h3_asset_reference(ctx: g.Context, *, asset: Any, references: Any = 
                        "clips the picture can take over the first frames."),
     ],
     references=g.refs.list_of("MiniMaxH3Reference", "references", most={"picture": 9, "video": 3, "sound": 3}, all=12, sound_needs_picture=True,
-                              words={"picture": "<Picture {n}>", "video": "<Video {n}>", "sound": "<Audio {n}>"}, subject="<Subject {n}>"),
+                              words={"picture": "<Picture {n}>", "video": "<Video {n}>", "sound": "<Audio {n}>"}),
     outputs=[Out("conditioning", "Conditioning<h3>")],
     device="gpu",
     models=["clip", "vae", "audio_vae"],

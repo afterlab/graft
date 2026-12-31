@@ -453,9 +453,6 @@ pub struct ReferenceSpec {
     /// is described instead.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub words: BTreeMap<crate::asset::FileKind, String>,
-    /// What the prompt calls an asset with several files (`<Subject {n}>`), after a sentence that says which they are.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subject: Option<String>,
     /// The encoder of the negative prompt, of the same type and without references of its own, gets the same ones.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pairs: bool,

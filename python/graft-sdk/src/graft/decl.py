@@ -306,8 +306,7 @@ class refs:
     """How a node takes reference files (`NodeSpec.references`), so that a name of an asset in its prompt ("@mira") brings its
     files along. PROVISIONAL: the next 0.1.x may change it. `words` say what the prompt calls a file of each kind ("picture",
     "video", "sound"): `"<Picture {n}>"`, or `{nth}` for first, second; a kind without words is described instead. `most` is the
-    most files of a kind, `all` of all together. `subject` (`"<Subject {n}>"`) names an asset with several files, after a
-    sentence that says which they are."""
+    most files of a kind, `all` of all together."""
 
     @staticmethod
     def _of(shape: str, **fields: Any) -> dict[str, Any]:
@@ -315,7 +314,7 @@ class refs:
 
     @staticmethod
     def slots(*, picture: list[str] = (), video: list[str] = (), sound: list[str] = (), words: dict[str, str] | None = None,  # type: ignore[assignment]
-              most: dict[str, int] | None = None, all: int | None = None, subject: str | None = None, pairs: bool = False,
+              most: dict[str, int] | None = None, all: int | None = None, pairs: bool = False,
               sound_needs_picture: bool = False, more: str | None = None, batch: bool = False, latent: str | None = None,
               size: dict[str, Any] | None = None) -> dict[str, Any]:
         """Free sockets of the node, in the order it numbers them (a list input takes any number). It may be a node that the
@@ -323,14 +322,14 @@ class refs:
         the pictures past the sockets. `batch`: the one picture socket takes all pictures as a batch. `latent`: the picture
         socket takes the picture encoded (VAE encode is added). `size` (`refs.sized`): a node that sizes a picture first."""
         return refs._of("slots", picture=list(picture), video=list(video), sound=list(sound), words=words, most=most, all=all,
-                        subject=subject, pairs=pairs, sound_needs_picture=sound_needs_picture, more=more, batch=batch,
+                        pairs=pairs, sound_needs_picture=sound_needs_picture, more=more, batch=batch,
                         latent=latent, size=size)
 
     @staticmethod
     def list_of(node: str, input: str, *, words: dict[str, str] | None = None, most: dict[str, int] | None = None, all: int | None = None,
-                subject: str | None = None, sound_needs_picture: bool = False) -> dict[str, Any]:
+                sound_needs_picture: bool = False) -> dict[str, Any]:
         """One socket, `input`, that a chain of small nodes ends in: `node`, declared with `refs.link`."""
-        return refs._of("list", node=node, input=input, words=words, most=most, all=all, subject=subject,
+        return refs._of("list", node=node, input=input, words=words, most=most, all=all,
                         sound_needs_picture=sound_needs_picture)
 
     @staticmethod

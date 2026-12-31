@@ -1882,13 +1882,6 @@
           "description": "A sound needs a picture or a video beside it.",
           "type": "boolean"
         },
-        "subject": {
-          "description": "What the prompt calls an asset with several files (`<Subject {n}>`), after a sentence that says which they are.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "target": {
           "description": "`after`: the small node wants the latent the sampler starts from, here.",
           "type": [

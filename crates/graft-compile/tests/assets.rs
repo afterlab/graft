@@ -456,7 +456,8 @@ fn words(text: &str, change: Value) -> Value {
 
 // --- the plan is the one of the graph wired by hand ----------------------------------------------------------------
 
-const MIRA: &str = "<Subject 1> is the woman shown in <Picture 1> (face), <Picture 2> (body) and <Picture 3> (side view), with the voice of <Audio 1>.\n";
+const MIRA: &str =
+    "the woman from <Picture 1>, <Picture 2> and <Picture 3> with the voice of <Audio 1>";
 
 fn mira_by_hand(l: &Library, text: &str) -> Value {
     h3(
@@ -483,7 +484,7 @@ fn a_character_in_h3_is_the_graph_wired_by_hand() {
         &l,
         h3("@mira walks in the rain. @mira.face looks up.", json!({})),
     );
-    let sent = format!("{MIRA}<Subject 1> walks in the rain. <Picture 1> looks up.");
+    let sent = format!("{MIRA} walks in the rain. <Picture 1> looks up.");
     assert_eq!(named.text("n_pos"), sent);
     assert_eq!(
         named.files(),

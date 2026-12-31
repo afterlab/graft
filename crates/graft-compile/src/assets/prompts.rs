@@ -512,16 +512,6 @@ impl One<'_, '_> {
             }
             words.push(w);
         }
-        if let Some(subject) = place.as_ref().and_then(|p| p.decl.subject.as_ref()) {
-            let several = words
-                .iter_mut()
-                .zip(&asked)
-                .filter(|(w, a)| a.whole && w.files.len() > 1);
-            for (n, (w, _)) in several.enumerate() {
-                w.subject = Some(text::numbered(subject, n + 1));
-            }
-        }
-
         // LoRAs, then what is left with nothing.
         let mut loras = Vec::new();
         for (k, f) in found.iter().enumerate() {
@@ -598,16 +588,7 @@ impl One<'_, '_> {
                 .as_ref()
                 .filter(|v| (v.at, &v.port) == (holder.at, &holder.port));
             let cut = cut.map(|v| v.start);
-            let mut new = text::render(&holder.text, mentions, &words, &mut seen, cut);
-            let here: BTreeSet<usize> = mentions
-                .iter()
-                .filter(|(m, _, f)| !m.quoted && !m.escaped && f.is_none())
-                .map(|(_, k, _)| *k)
-                .collect();
-            let sentences: Vec<String> = here.iter().filter_map(|k| words[*k].sentence()).collect();
-            if !sentences.is_empty() {
-                new = format!("{}\n{new}", sentences.join(" "));
-            }
+            let new = text::render(&holder.text, mentions, &words, &mut seen, cut);
             // Each text on its own is complete.
             seen.fill(false);
             let at = (holder.at, holder.port.clone());

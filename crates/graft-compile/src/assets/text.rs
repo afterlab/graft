@@ -146,8 +146,6 @@ pub(crate) struct Words {
     pub spoken: String,
     /// The words for each file that is sent, and its kind and label.
     pub files: Vec<(usize, FileKind, String, String)>,
-    /// `<Subject 1>`.
-    pub subject: Option<String>,
     /// The content, for an asset of texts; and of single text files.
     pub text: Option<String>,
     pub texts: BTreeMap<usize, String>,
@@ -231,9 +229,7 @@ impl Words {
         if let Some(text) = &self.text {
             return text.clone();
         }
-        let words = if let Some(subject) = &self.subject {
-            subject.clone()
-        } else if self.numbered() {
+        let words = if self.numbered() {
             if first || self.shared || self.called.is_empty() {
                 self.with_files()
             } else {
@@ -269,43 +265,6 @@ impl Words {
             .iter()
             .find(|(f, _, _, w)| *f == file && !w.is_empty());
         sent.map_or_else(|| self.described(false), |(_, _, _, w)| w.clone())
-    }
-
-    /// "<Subject 1> is the woman shown in <Picture 1> (face) and <Picture 2> (side), with the voice of <Audio 1>."
-    pub fn sentence(&self) -> Option<String> {
-        let subject = self.subject.as_ref()?;
-        let of = |sound: bool| -> Vec<String> {
-            let mine: Vec<_> = self
-                .files
-                .iter()
-                .filter(|(_, k, ..)| (*k == FileKind::Sound) == sound)
-                .collect();
-            let several = mine.len() > 1;
-            let one = |(_, _, label, w): &&(usize, FileKind, String, String)| {
-                if several {
-                    format!("{w} ({})", label.replace('_', " "))
-                } else {
-                    w.clone()
-                }
-            };
-            mine.iter().map(one).collect()
-        };
-        let (seen, heard) = (of(false), of(true));
-        let voice = if self.person { "voice" } else { "sound" };
-        let what = if self.called.is_empty() {
-            String::new()
-        } else {
-            format!("{} ", self.called)
-        };
-        let heard = (!heard.is_empty()).then(|| format!("the {voice} of {}", listed(&heard)));
-        Some(match (seen.is_empty(), heard) {
-            (false, None) => format!("{subject} is {what}shown in {}.", listed(&seen)),
-            (false, Some(heard)) => format!(
-                "{subject} is {what}shown in {}, with {heard}.",
-                listed(&seen)
-            ),
-            (true, heard) => format!("{subject} is {what}with {}.", heard.unwrap_or_default()),
-        })
     }
 }
 
