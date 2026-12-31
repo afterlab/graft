@@ -204,6 +204,38 @@ fn a_licence_with_limits_is_the_only_question(cx: &mut TestAppContext) {
     });
 }
 
+/// H3: the list does not move away under the pointer; a download that begins elsewhere shows at the top.
+#[gpui_kit::test]
+fn the_list_stays_under_the_pointer(cx: &mut TestAppContext) {
+    for over in [true, false] {
+        let b = bench(if over { "stays" } else { "shows" }, cx);
+        b.cx.run_until_parked();
+        let at = if over {
+            point(px(60.), px(60.))
+        } else {
+            point(px(-5.), px(-5.))
+        };
+        b.cx.simulate_mouse_move(at, None, Modifiers::none());
+        let (p, _) = demo::downloads(0).swap_remove(0);
+        b.engine.show_preparation(p);
+        let start = Instant::now();
+        while b.bridge.read_with(b.cx, |x, _| x.downloads().is_empty()) {
+            assert!(start.elapsed() < Duration::from_secs(20), "no event");
+            b.cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        b.cx.run_until_parked();
+        let top = b.panel.read_with(b.cx, |p, _| {
+            assert!(
+                p.lines
+                    .contains(&Line::Body(crate::models::panel::Group::Downloads))
+            );
+            p.list.logical_scroll_top().item_ix
+        });
+        assert_eq!(top > 0, over);
+    }
+}
+
 /// Cancel throws half a file away, so it asks; with nothing here it does not.
 #[gpui_kit::test]
 fn cancel_asks_only_when_something_has_come(cx: &mut TestAppContext) {

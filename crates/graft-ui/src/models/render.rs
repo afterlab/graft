@@ -500,6 +500,7 @@ impl Render for ModelsPanel {
             .id("models-panel")
             .key_context(ctx::MODELS)
             .map(|root| Self::with_keys(root, cx))
+            .on_hover(cx.listener(|this, over: &bool, _, _| this.hovered = *over))
             .children(body)
             .children(notice)
     }

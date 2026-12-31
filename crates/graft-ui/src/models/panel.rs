@@ -145,6 +145,8 @@ pub struct ModelsPanel {
     pub(super) scanning: bool,
     pub(super) notice: Option<String>,
     pub(super) scroll: UniformListScrollHandle,
+    /// The pointer is over the panel.
+    pub(super) hovered: bool,
     /// Where the keyboard is: a line of the panel's list, a visible row of the picker.
     pub(super) cursor: Option<usize>,
     subscriptions: Vec<Subscription>,
@@ -213,6 +215,7 @@ impl ModelsPanel {
             scanning: false,
             notice: None,
             scroll: UniformListScrollHandle::new(),
+            hovered: false,
             cursor: None,
             subscriptions,
         };
@@ -537,9 +540,9 @@ impl ModelsPanel {
         // A group that comes in above keeps the lines on screen in place, but a list at its top stays there.
         let top = self.list.logical_scroll_top();
         self.list.splice(head..old - tail, new - head - tail);
-        // Downloads come because a button in the list was pressed: what is under the pointer stays there.
+        // Downloads that come because a button in the list was pressed: what is under the pointer stays there.
         let started = |lines: &[Line]| lines.contains(&Line::Body(Group::Downloads));
-        let pressed = started(&lines) && !started(&self.lines);
+        let pressed = self.hovered && started(&lines) && !started(&self.lines);
         if top.item_ix == 0 && top.offset_in_item <= px(0.) && !pressed {
             self.list.scroll_to(ListOffset::default());
         }
