@@ -179,7 +179,7 @@ fn header_tag(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, 
     pill(window, cx, &v.tag, ink(v.phase), Seat::Header, node, r, vp);
 }
 
-/// Where a pill sits: in the header where the title leaves room, else on the card's top edge.
+/// Where a pill sits: in the header where the title leaves room, else above the card's edge.
 #[derive(Clone, Copy, PartialEq)]
 enum Seat {
     Header,
@@ -204,7 +204,7 @@ pub(super) fn tag_fits(window: &mut Window, node: &CanvasNode, label: &SharedStr
 }
 
 /// A dot and a word in a pill, at the header's right end. It never lies on the title: with too little room beside it, it
-/// moves up onto the card's edge.
+/// moves up over the card's edge.
 #[allow(clippy::too_many_arguments)]
 fn pill(window: &mut Window, cx: &mut App, label: &SharedString, colour: Hsla, seat: Seat, node: &CanvasNode, r: Bounds<Pixels>, vp: &Viewport) {
     let dot = px((act::TAG_DOT * vp.zoom).max(5.0));

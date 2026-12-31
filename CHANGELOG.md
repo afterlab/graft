@@ -212,6 +212,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   Kokoro to speak a sample.
 - **The minimap and the zoom controls are one card** that matches the Run widget, with switches for the map and Snap to Grid, Fit, and minus and plus
   beside the percentage. The map always is the whole workflow and stands still while the view moves; its frame is dragged from where you take it.
+- **Memory reads as it is sold:** a 16 GB card says 16 GB in the status bar, in Preferences and in every message, where it said 17.2. RAM is counted the
+  same way; files and disks stay in decimal units.
 - Fit says whether it goes to the selection or shows everything, and leaves room for the status over Run.
 - Where the canvas has little room the minimap folds to its bar and opens over the canvas when you ask for it. It and the Run widget never cover each other.
 
@@ -263,6 +265,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Comparing the settings of two outputs names nodes by their title, with the id only where two have the same one.
 - **Linux, after an update:** the runtime of the old AppImage (a small process holding the replaced file) stayed as long as the new
   version ran. From an update made by 0.1.5 on it ends with the old version.
+- The state of a node ("Starting Python", "1.4 s", a step count) no longer lies on a long title: it moves up above the card.
+- With the Run widget on the left or right edge, the status that opens beside it covered nodes that a fitted view showed.
 - The minimap was cut off at a large interface size with the Queue open.
 - The names in menus were cut to nothing at 200 % interface size.
 - The canvas could be dragged so far that the workflow was lost.
