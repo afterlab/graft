@@ -100,8 +100,9 @@ pub fn rank(spec: &NodeSpec, query: &str) -> Option<u32> {
         0
     };
     let begins = names().any(|n| n.starts_with(&typed));
-    // A word in the name says more than the same word among the keywords or in the description.
-    let named = words.iter().all(|w| title.contains(w.as_str()));
+    // One word found in the name says more than the same word among the keywords or in the description. Several words
+    // are a phrase, which the names a node had before and its keywords answer above ("load model").
+    let named = words.len() == 1 && title.contains(phrase.as_str());
     Some(score + bonus + if begins { 25 } else { 0 } + if named { 120 } else { 0 })
 }
 
