@@ -54,6 +54,11 @@ impl JobOwners {
         self.owner.get(job).copied()
     }
 
+    /// Runs of workflow `uid` the engine has not named yet.
+    pub fn claimed(&self, uid: u64) -> u32 {
+        self.claims.iter().filter(|c| c.uid == uid).count() as u32
+    }
+
     /// The workflow a job runs, or ran when it ended a while ago.
     pub fn ran_in(&self, job: &JobId) -> Option<u64> {
         self.owner(job).or_else(|| self.ended.iter().find(|(j, _)| j == job)?.1)

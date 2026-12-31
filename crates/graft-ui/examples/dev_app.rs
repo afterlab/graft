@@ -28,6 +28,8 @@
 //! - `--assistant-card "NAME:MIB"` (or `none`): the real Assistant (no recorded answers) on a PC with that card, as the
 //!   driver would tell; `--assistant-demo SCENE` puts downloads and the Python setup into a state for a picture
 //!   (python-needed, python-ready, running, running-model, paused, failed, python-failed, no-room, picker).
+//! - `--run-widget FILE`: the Run widget shows the made-up state FILE names, with an optional place ("batch top_left");
+//!   the file is read again and again, so one window makes every picture.
 //! - `--demo-memory PERCENT`: with `--no-engine`, how full the status bar shows VRAM and RAM.
 //! - `--demo-script FILE`: with `--no-engine`, play a JSON script of run events over the open graph, to check
 //!   the media views that need a run without a worker: `{"steps": [...]}`, each step one of
@@ -619,6 +621,7 @@ fn main() {
                     "a Preferences page, such as agents",
                     graft_ui::prefs::Page::parse,
                 ),
+                run_widget: arg_value("--run-widget").map(PathBuf::from),
                 memory: parsed_arg("--demo-memory", "a percentage", |s| s.parse().ok()),
                 ..Default::default()
             },

@@ -41,8 +41,8 @@ impl Until {
         }
     }
 
-    pub(crate) fn runs(&self) -> u32 {
-        self.runs
+    pub(crate) fn uid(&self) -> u64 {
+        self.uid
     }
 }
 
