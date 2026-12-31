@@ -750,6 +750,28 @@ mod tests {
         );
     }
 
+    /// The card of a run in the chat waits for the saved files only: a preview is never listed in Outputs.
+    #[test]
+    fn a_job_that_made_only_a_preview_has_its_text_and_no_saved_file() {
+        let mut board = RunBoard::default();
+        let job = queue(&mut board, 1).remove(0);
+        let preview: graft_engine::OutputRecord = serde_json::from_value(serde_json::json!({
+            "job": job.0, "node": "n", "port": "file", "index": 0, "path": "a.txt", "mime": "text/plain", "bytes": 4,
+            "kind": "preview", "manifest": "", "text": "ok 3"}))
+        .unwrap();
+        board.apply(&RunEvent::JobFinished {
+            job: job.clone(),
+            status: JobStatus::Succeeded,
+            outputs: vec![preview],
+            error: None,
+        });
+        let run = board.job(&job).unwrap();
+        assert_eq!(
+            (run.outputs, run.saved, run.text.as_deref()),
+            (1, 0, Some("ok 3"))
+        );
+    }
+
     fn queue(board: &mut RunBoard, count: u32) -> Vec<JobId> {
         let jobs: Vec<JobId> = (1..=count).map(|n| JobId(format!("b{n}"))).collect();
         for (job, index) in jobs.iter().zip(1..) {
