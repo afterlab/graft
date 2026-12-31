@@ -120,6 +120,8 @@ pub struct CanvasView {
     pub(super) pending_rebind: Option<Rebind>,
     /// The last pointer position (window px): paste and the palette go there.
     pub(super) pointer: Point<Pixels>,
+    /// The input under a dragged asset or result.
+    pub(super) drag_over: Option<super::asset_drop::Over>,
     pub(super) palette: Option<Palette>,
     pub(super) context: Option<ContextMenu>,
     /// The tabs that came back with unsaved work at the start, until the line about them is closed.
@@ -378,6 +380,7 @@ impl CanvasView {
             seen,
             pending_rebind: None,
             pointer: Point::default(),
+            drag_over: None,
             palette: None,
             context: None,
             recovered: Vec::new(),
@@ -681,9 +684,14 @@ impl Render for CanvasView {
                 cx.stop_propagation();
             }))
             .on_drop(cx.listener(|this, drag: &crate::assets_tab::AssetDrag, window, cx| {
-                this.drop_asset(&drag.0.id, window.mouse_position(), cx);
+                this.drop_asset(&drag.0.id, window.mouse_position(), window, cx);
                 cx.stop_propagation();
             }))
+            .on_drag_move(cx.listener(|this, e: &DragMoveEvent<crate::assets_tab::AssetDrag>, _, cx| {
+                let name = e.drag(cx).0.name.clone();
+                this.drag_asset(&name, e.event.position, cx)
+            }))
+            .on_drag_move(cx.listener(|this, e: &DragMoveEvent<ExternalPaths>, _, cx| this.drag_files(e.event.position, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomIn, _, cx| this.zoom_step(true, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomOut, _, cx| this.zoom_step(false, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomReset, _, cx| this.zoom_reset(cx)))
@@ -729,7 +737,7 @@ impl Render for CanvasView {
                 this.release_space(window, cx);
             }
         }));
-        self.node_actions(root, cx).child(back).child(self.live.clone()).child(cards).child(self.moving_on_cards(cx)).child(over).child(chrome).children(self.space_sheet(cx))
+        self.node_actions(root, cx).child(back).child(self.live.clone()).child(cards).child(self.moving_on_cards(cx)).child(over).child(chrome).children(self.space_sheet(cx)).children(self.drag_mark(cx))
     }
 }
 

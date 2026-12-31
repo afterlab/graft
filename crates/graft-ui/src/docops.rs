@@ -13,12 +13,14 @@ use crate::rt;
 use crate::shell::Shell;
 use crate::viewer::png_meta::read_png_meta;
 
-/// A dev preset for the export target (the headless compositor has no file dialog).
-static EXPORT_TARGET: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+thread_local! {
+    /// A preset for the export target: neither a test nor the headless compositor has a file dialog.
+    static EXPORT_TARGET: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
 
-#[cfg(feature = "dev")]
+#[cfg(any(test, feature = "dev"))]
 pub(crate) fn preset_export_target(path: PathBuf) {
-    EXPORT_TARGET.set(path).ok();
+    EXPORT_TARGET.set(Some(path));
 }
 
 fn extension(path: &Path) -> String {
@@ -189,6 +191,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let at = window.mouse_position();
+        // On an input they are for it, whatever a picture carries.
+        let graph = self.panels.graph().clone();
+        if graph.update(cx, |canvas, cx| canvas.drop_on_input(paths, at, window, cx)) {
+            return;
+        }
         let mut rest = Vec::new();
         for path in paths {
             let ext = extension(path);
@@ -204,7 +212,6 @@ impl Shell {
             }
         }
         // The canvas takes what it handles (images become nodes); the outputs panel gets the rest.
-        let at = window.mouse_position();
         let rest = self
             .panels
             .graph()
@@ -216,20 +223,52 @@ impl Shell {
     }
 
     /// File > Export Workflow: the document and every input file it names, as a .zip.
-    pub(crate) fn export_workflow(&mut self, cx: &mut Context<Self>) {
-        self.export_workflow_with(false, cx);
+    pub(crate) fn export_workflow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.export_workflow_with(false, window, cx);
     }
 
     /// File > Export Workflow (with plugin sources when `vendor`: the bundle then opens and installs
     /// its git plugins without a network).
-    pub(crate) fn export_workflow_with(&mut self, vendor: bool, cx: &mut Context<Self>) {
-        let preset = EXPORT_TARGET.get().cloned();
+    /// One that uses assets asks first which of them go along.
+    pub(crate) fn export_workflow_with(
+        &mut self,
+        vendor: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let canvas = self.panels.graph().read(cx);
+        let mut graph = (*canvas.active_graph()).clone();
+        graph.drop_unused_assets();
+        let folder = canvas.workflow_folder();
+        if graph.assets.is_empty() || self.bridge.read(cx).engine().is_none() {
+            return self.export_with(vendor, Vec::new(), cx);
+        }
+        let me = cx.weak_entity();
+        window.defer(cx, move |window, cx| {
+            let folder = folder.as_deref();
+            crate::assets_tab::share::ask(&graph.assets, folder, window, cx, move |out, _, cx| {
+                me.update(cx, |this, cx| this.export_with(vendor, out, cx))
+                    .ok();
+            });
+        });
+    }
+
+    /// `leave`: the assets that stay out.
+    fn export_with(&mut self, vendor: bool, leave: Vec<String>, cx: &mut Context<Self>) {
+        let preset = EXPORT_TARGET.with_borrow(Clone::clone);
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             self.tell("Exporting a workflow needs the engine.", cx);
             return;
         };
         let mut graph = (*self.panels.graph().read(cx).active_graph()).clone();
         crate::models::downloads::stamp_models(&engine, &mut graph);
+        // The document that is written has no folder: files the workflow brought along are named in full.
+        if let Some(folder) = self.panels.graph().read(cx).workflow_folder() {
+            let files = graph.assets.values_mut().flat_map(|b| &mut b.files);
+            for path in files.filter_map(|f| f.path.as_mut()) {
+                *path = folder.join(&*path).to_string_lossy().into_owned();
+            }
+        }
         let name = format!("{}.zip", self.panels.graph().read(cx).workflow_title());
         let dir = self.panels.graph().read(cx).workflow_dir();
         let chosen = preset
@@ -252,7 +291,8 @@ impl Shell {
                         target.clone(),
                         graft_core::ExportOptions {
                             vendor_plugins: vendor,
-                            ..Default::default()
+                            assets: Some(true),
+                            leave_assets: leave,
                         },
                     )
                     .await;

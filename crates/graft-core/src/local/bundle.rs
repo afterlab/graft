@@ -71,9 +71,7 @@ impl LocalEngine {
             ));
         }
         rewrite_in_place(&mut graph, &changes);
-        for (rel, src, sha256) in
-            self.pack_assets(&mut graph.assets, opts.assets, dir.as_deref())?
-        {
+        for (rel, src, sha256) in self.pack_assets(&mut graph.assets, opts, dir.as_deref())? {
             if !files.iter().any(|(r, _)| *r == rel) {
                 let bytes = std::fs::metadata(&src).map_or(0, |m| m.len());
                 report.push(BundleFile {
@@ -127,7 +125,7 @@ impl LocalEngine {
     fn pack_assets(
         &self,
         table: &mut graft_graph::assets::AssetTable,
-        include: Option<bool>,
+        opts: &crate::ExportOptions,
         dir: Option<&Path>,
     ) -> Result<Vec<(String, PathBuf, Sha256)>> {
         let mut files = Vec::new();
@@ -136,7 +134,7 @@ impl LocalEngine {
         }
         let names: Vec<String> = table.keys().map(|n| format!("@{n}")).collect();
         let names = names.join(", ");
-        let Some(include) = include else {
+        let Some(include) = opts.assets else {
             return Err(other(format!(
                 "this workflow uses assets ({names}). Say whether their files go along: include them, or leave them out, and \
                  then only names and fingerprints travel"
@@ -144,7 +142,7 @@ impl LocalEngine {
         };
         for (name, binding) in table.iter_mut() {
             let asset = self.asset_library().get(&binding.id);
-            if !include {
+            if !include || opts.leave_assets.contains(name) {
                 for f in &mut binding.files {
                     f.path = None;
                     f.extra.remove("said");

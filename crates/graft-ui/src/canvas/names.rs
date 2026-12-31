@@ -408,7 +408,7 @@ fn says(n: &AssetInPrompt, p: &PromptAssets) -> (String, Sign, Vec<Way>) {
         (line, sign) = (format!("Version {} of {v} · {there}", a.version), Sign::Earlier);
     }
     if lora && n.sent == AssetSent::Files {
-        line.push_str(" · LoRA");
+        line.push_str(" ✓ · LoRA ✓");
     }
     if n.whole_run {
         line.push_str(" · for the whole run");

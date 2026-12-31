@@ -159,31 +159,14 @@ impl CanvasView {
     }
 
     /// An Asset node for `asset` left of the node at `target`, wired into its input, in one undo step.
-    pub(super) fn wire_asset(&mut self, target: &super::events::InputTarget, asset: &Asset, cx: &mut Context<Self>) {
+    pub(super) fn wire_asset(&mut self, target: &super::events::InputTarget, asset: &Asset, output: &str, cx: &mut Context<Self>) {
         let at = {
             let graph = self.shared.graph.borrow();
             let node = graph.find(&target.node).map(|ix| graph.nodes[ix as usize].pos);
             node.map(|p| point(p.x - graft_tokens::size(graft_tokens::Size::NodeCardWidth) - graft_tokens::size(graft_tokens::Size::NodeColumnGap), p.y))
         };
         let to = InPortRef { node: NodeId::new(target.node.as_ref()), port: PortName::new(target.port.as_ref()) };
-        if let Err(e) = self.add_asset(asset, at, Some((to, "asset")), cx) {
-            crate::assets_tab::after::failed(format!("The asset was not added: {e}"), cx);
-        }
-    }
-
-    /// A card of the Assets tab was dropped at a window position.
-    pub(super) fn drop_asset(
-        &mut self,
-        id: &AssetId,
-        at: Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        let asset = self.engine.as_ref().and_then(|e| e.asset_library().get(id));
-        let added = match &asset {
-            Some(asset) => self.use_asset(asset, Some(at), cx).map(|_| ()),
-            None => Err("it is not in the library any more".to_owned()),
-        };
-        if let Err(e) = added {
+        if let Err(e) = self.add_asset(asset, at, Some((to, output)), cx) {
             crate::assets_tab::after::failed(format!("The asset was not added: {e}"), cx);
         }
     }

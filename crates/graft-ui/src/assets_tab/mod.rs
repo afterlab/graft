@@ -26,6 +26,7 @@ pub mod import;
 mod page;
 pub mod picker;
 mod samples;
+pub mod share;
 mod shelf;
 mod tab;
 pub mod thumbs;

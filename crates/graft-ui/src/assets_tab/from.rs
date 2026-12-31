@@ -65,6 +65,16 @@ fn held(files: Vec<PathBuf>, cx: &mut App) -> Option<Vec<PathBuf>> {
 
 /// "Save as Asset…": the dialog with these files, the first one's prompt on offer and a free name.
 pub fn save(files: Vec<PathBuf>, window: &mut Window, cx: &mut App) {
+    save_then(files, window, cx, |_, _| {});
+}
+
+/// The same; `then` gets the new asset.
+pub fn save_then(
+    files: Vec<PathBuf>,
+    window: &mut Window,
+    cx: &mut App,
+    then: impl Fn(AssetId, &mut App) + 'static,
+) {
     let Some(files) = held(files, cx) else {
         return;
     };
@@ -106,8 +116,11 @@ pub fn save(files: Vec<PathBuf>, window: &mut Window, cx: &mut App) {
         name,
         made_by: None,
     };
-    dialog::add(start, window, cx, |changes, _, cx| {
-        after::added(changes, cx)
+    dialog::add(start, window, cx, move |changes, _, cx| {
+        after::added(changes, cx);
+        if let Some(new) = changes.first() {
+            then(new.asset.id.clone(), cx);
+        }
     });
 }
 
@@ -222,7 +235,7 @@ fn takes(extensions: &[String], path: &Path) -> bool {
         })
 }
 
-type Chosen = Rc<dyn Fn(PathBuf, &mut Window, &mut App)>;
+pub(crate) type Chosen = Rc<dyn Fn(PathBuf, &mut Window, &mut App)>;
 
 /// "From Assets…" of a file field: an asset with such a file, then that file's path, as a file dialog would give it.
 /// An asset with several asks which one.
@@ -243,7 +256,8 @@ pub fn choose_file(
     });
 }
 
-fn take(
+/// The file of asset `id` that a field takes; one with several asks which.
+pub(crate) fn take(
     id: AssetId,
     holds: Option<FileKind>,
     extensions: &[String],

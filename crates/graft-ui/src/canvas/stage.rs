@@ -226,6 +226,15 @@ impl CanvasView {
         self.give_asset(&target, asset, cx);
     }
 
+    /// Takes the nodes away that load a file.
+    pub(crate) fn drop_loaders_for_test(&mut self, cx: &mut Context<Self>) {
+        let doc = self.editor.doc();
+        let loads = |n: &graft_graph::Node| n.inputs.contains_key(&graft_types::PortName::new("file")) && n.ty.to_string().contains("/Load") && !n.ty.to_string().contains("Encoder");
+        let gone = doc.nodes.iter().filter(|(_, n)| loads(n)).map(|(id, _)| id.clone());
+        let ops = vec![graft_graph::EditOp::RemoveNodes { scope: graft_graph::Scope::Root, ids: gone.collect(), reconnect: false }];
+        self.transact(graft_graph::Transaction { ops, ..Default::default() }, cx);
+    }
+
     /// Looks at the names again, as after a change of the library.
     pub(crate) fn ask_again(&mut self, cx: &mut Context<Self>) {
         self.named = Default::default();

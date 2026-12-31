@@ -141,7 +141,7 @@ pub fn fuzzy(query: &str, text: &str) -> Option<i32> {
 }
 
 /// Whether an output declared as `expr` can feed a port of the concrete type `dst`.
-fn produces(expr: &TypeExpr, dst: &Type) -> bool {
+pub(super) fn produces(expr: &TypeExpr, dst: &Type) -> bool {
     match expr {
         TypeExpr::Concrete(t) => connectable(t, &TypeExpr::Concrete(dst.clone()), &Bindings::default()).is_allowed(),
         TypeExpr::ArchVar { ctor, bound, .. } => {
@@ -170,7 +170,7 @@ fn accepts(spec: &NodeSpec, src: &Type) -> Option<(u8, PortName)> {
         .min_by_key(|(rank, _)| *rank)
 }
 
-fn producing(spec: &NodeSpec, dst: &Type) -> Option<PortName> {
+pub(super) fn producing(spec: &NodeSpec, dst: &Type) -> Option<PortName> {
     spec.fresh_outputs().find(|o| produces(&o.ty, dst)).map(|o| o.name.clone())
 }
 

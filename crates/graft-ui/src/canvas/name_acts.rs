@@ -58,7 +58,8 @@ impl CanvasView {
         self.ask_names(cx);
     }
 
-    pub(super) fn workflow_folder(&self) -> Option<std::path::PathBuf> {
+    /// Where the workflow on screen is, once it has a file.
+    pub(crate) fn workflow_folder(&self) -> Option<std::path::PathBuf> {
         Some(self.editor.path()?.parent()?.to_owned())
     }
 
@@ -269,7 +270,7 @@ impl CanvasView {
         let Some(key) = self.key_of(target) else { return };
         let row = self.input_row(key);
         if !row.is_some_and(|r| r.bare) {
-            return self.wire_asset(target, &asset, cx);
+            return self.wire_asset(target, &asset, "asset", cx);
         }
         let doc = self.editor.doc();
         let scope = self.editor.scope().clone();
@@ -334,7 +335,7 @@ impl CanvasView {
         }
     }
 
-    fn name_step(&mut self, label: String, ops: Vec<EditOp>, cx: &mut Context<Self>) {
+    pub(super) fn name_step(&mut self, label: String, ops: Vec<EditOp>, cx: &mut Context<Self>) {
         if ops.is_empty() {
             return;
         }

@@ -6,7 +6,7 @@
 //! outputs panel.
 
 use gpui_kit::*;
-use graft_graph::{EditOp, Input, Transaction};
+use graft_graph::{EditOp, Input, SpecSource as _, Transaction};
 use graft_tokens as tk;
 use graft_types::{NodeTypeRef, PortName};
 use std::path::{Path, PathBuf};
@@ -64,7 +64,27 @@ impl CanvasView {
         cx: &mut Context<Self>,
     ) {
         let files = paths.into_iter().map(Incoming::Image).collect();
-        self.take_in(files, at, cx);
+        self.take_in(files, self.graph_point(at), None, cx);
+    }
+
+    /// The node that loads `file`, left of the node of input `key` and wired into it. False when no node loads it or
+    /// its output does not fit.
+    pub(super) fn wire_file(&mut self, file: &Path, key: super::controls::Key, cx: &mut Context<Self>) -> bool {
+        let picture = import::is_image_path(file);
+        let Some(node) = loader_of(file).or(picture.then_some("LoadImage")) else { return false };
+        let to = {
+            let graph = self.shared.graph.borrow();
+            let Some((card, row)) = graph.nodes.get(key.0 as usize).and_then(|n| Some((n, n.inputs.get(key.1 as usize)?))) else { return false };
+            let versions = self.editor.catalog().versions(&graft_types::PluginName::new("graft.core"), node);
+            let output = versions.last().zip(row.port.ty.as_ref()).and_then(|(spec, ty)| super::palette::producing(spec, ty));
+            let Some(output) = output else { return false };
+            let port = graft_types::InPortRef { node: graft_types::NodeId::new(card.id.as_ref()), port: PortName::new(row.port.name.as_ref()) };
+            let beside = tk::size(tk::Size::NodeCardWidth) + tk::size(tk::Size::NodeColumnGap);
+            (port, output, point(card.pos.x - beside, card.pos.y))
+        };
+        // Settings in the picture do not matter here: it is dropped to be used.
+        self.take_in(vec![Incoming::Load(file.to_path_buf(), node)], to.2, Some((to.0, to.1)), cx);
+        true
     }
 
     /// File > Import Workflow from PNG with a PNG that has no Graft graph (seam in docops): its
@@ -190,14 +210,13 @@ impl CanvasView {
     }
 
     fn add_loaders(&mut self, files: Vec<(PathBuf, &'static str)>, at: Point<Pixels>, cx: &mut Context<Self>) {
-        self.take_in(files.into_iter().map(|(path, node)| Incoming::Load(path, node)).collect(), at, cx);
+        self.take_in(files.into_iter().map(|(path, node)| Incoming::Load(path, node)).collect(), self.graph_point(at), None, cx);
     }
 
     /// Reads and copies files in the background, however large they are and however slow their disk is, and adds their
     /// nodes, stacked from `at`, to the workflow they were dropped on.
-    fn take_in(&mut self, files: Vec<Incoming>, at: Point<Pixels>, cx: &mut Context<Self>) {
+    fn take_in(&mut self, files: Vec<Incoming>, origin: Point<f32>, wire: Wire, cx: &mut Context<Self>) {
         let (dir, count) = (self.inputs_dir(), files.len());
-        let origin = self.graph_point(at);
         let to = (self.editor.uid(), self.editor.scope().clone());
         let work = cx.background_executor().spawn(async move { files.into_iter().map(|f| read_in(f, &dir)).collect::<Vec<_>>() });
         self.incoming += 1;
@@ -217,7 +236,7 @@ impl CanvasView {
             let read = work.await;
             this.update(cx, |v, cx| {
                 v.incoming -= 1;
-                v.place_loaders(read, origin, to, cx);
+                v.place_loaders(read, origin, to, wire, cx);
                 cx.notify();
             })
             .ok();
@@ -226,7 +245,7 @@ impl CanvasView {
     }
 
     /// The nodes of files that were read, in one undo step; pictures with settings open as workflows of their own.
-    fn place_loaders(&mut self, read: Vec<Read>, origin: Point<f32>, to: (u64, graft_graph::Scope), cx: &mut Context<Self>) {
+    fn place_loaders(&mut self, read: Vec<Read>, origin: Point<f32>, to: (u64, graft_graph::Scope), wire: Wire, cx: &mut Context<Self>) {
         let mut ops = Vec::new();
         let (mut failed, mut added, mut opened) = (Vec::new(), Vec::new(), Vec::new());
         for file in read {
@@ -260,15 +279,20 @@ impl CanvasView {
                 },
             );
             let step = 40.0 * added.len() as f32;
+            let doc = self.doc_of(to.0);
+            let id = wire.as_ref().and(doc).map(|doc| doc.fresh_node_id(&to.1));
             ops.push(EditOp::AddNode {
                 scope: to.1.clone(),
-                id: None,
+                id: id.clone(),
                 ty,
                 inputs,
                 pos: Some([origin.x + step, origin.y + step]),
                 title: None,
                 props: Default::default(),
             });
+            if let Some(((input, port), node)) = wire.clone().zip(id) {
+                ops.push(EditOp::Connect { scope: to.1.clone(), from: graft_types::OutPortRef { node, port }, to: input });
+            }
             added.push(title);
         }
         if let Some(first) = added.first() {
@@ -302,6 +326,9 @@ impl CanvasView {
         }
     }
 }
+
+/// The input a new loader is wired into, and its output for it.
+type Wire = Option<(graft_types::InPortRef, PortName)>;
 
 /// A file on its way to the canvas.
 enum Incoming {

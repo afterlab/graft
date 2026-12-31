@@ -53,7 +53,7 @@ fn open(lib: &mut Lib) -> bool {
     lib.cx.debug_bounds("pick-list").is_some()
 }
 
-fn write(lib: &mut Lib, text: &str) {
+pub(super) fn write(lib: &mut Lib, text: &str) {
     for c in text.chars() {
         lib.cx.simulate_input(&c.to_string());
         lib.cx.run_until_parked();
@@ -209,7 +209,11 @@ pub(super) fn people(lib: &mut Lib) {
 
 /// The chips once the engine has said what a run sends.
 #[track_caller]
-fn chips(canvas: &Entity<CanvasView>, lib: &mut Lib, is: impl Fn(&Names) -> bool) -> Rc<Names> {
+pub(super) fn chips(
+    canvas: &Entity<CanvasView>,
+    lib: &mut Lib,
+    is: impl Fn(&Names) -> bool,
+) -> Rc<Names> {
     let began = std::time::Instant::now();
     lib.wait("the chips", |s| {
         let named = canvas.read_with(s.cx, |c, _| c.chips_of("n_pos", "text"));
