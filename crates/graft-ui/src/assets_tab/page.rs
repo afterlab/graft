@@ -16,7 +16,7 @@ use super::card::play_plate;
 use super::shelf::Place;
 use super::tab::AssetsView;
 use super::thumbs::{self, Small};
-use super::{after, dialog, tag_chip, words};
+use super::{after, dialog, read_out, tag_chip, words};
 use crate::chrome::icon_button;
 use crate::dialog::{Ask, confirm};
 use crate::file_dialog::{Purpose, open_files};
@@ -56,21 +56,45 @@ fn part(title: &'static str, body: impl IntoElement) -> Div {
 }
 
 /// A name with a quiet line under it, taking the room that is left.
-fn named(name: impl Into<SharedString>, about: impl IntoElement) -> Div {
+/// `id` is its own on the page; `said` is what a screen reader reads after the name.
+fn named(
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    said: impl std::fmt::Display,
+    about: impl IntoElement,
+) -> Stateful<Div> {
+    let name = name.into();
     div()
+        .id(id)
+        .role(Role::Paragraph)
+        .aria_label(format!("{name}. {said}"))
         .flex_1()
         .min_w_0()
         .child(
             div()
                 .truncate()
                 .type_role(tk::TypeRole::RowTitle)
-                .child(name.into()),
+                .child(name),
         )
         .child(about)
 }
 
+/// The same with a quiet line below the name.
+fn lines(
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    line: impl Into<SharedString>,
+) -> Stateful<Div> {
+    let line = line.into();
+    named(id, name, line.clone(), quiet(line))
+}
+
 fn quiet(text: impl Into<SharedString>) -> Div {
     small(text, tk::ColorRole::Muted)
+}
+
+fn file_id(f: &AssetFile) -> SharedString {
+    format!("asset-about-{}", f.label).into()
 }
 
 /// How wide a picture is beside others of the same height.
@@ -397,12 +421,13 @@ impl AssetsView {
                     .type_role(tk::TypeRole::PageTitle)
                     .child(name.clone()),
             )
-            .child(
+            .child(read_out(
+                "asset-about",
                 div()
                     .pt(theme::px_space(tk::Space::Xs))
-                    .text_color(theme::color(tk::ColorRole::Muted))
-                    .child(about),
-            );
+                    .text_color(theme::color(tk::ColorRole::Muted)),
+                about,
+            ));
         let old = v.n != a.current;
         let banner = (old || d.deleted).then(|| self.banner(d, v, cx));
         let seen: Vec<&AssetFile> = (v.files.iter())
@@ -639,7 +664,7 @@ impl AssetsView {
     }
 
     /// "face 1024 × 1024", under a file.
-    fn under(&self, f: &AssetFile) -> Div {
+    fn under(&self, f: &AssetFile) -> Stateful<Div> {
         let mut facts: Vec<String> = words::measure(f).into_iter().collect();
         if f.link.is_some() {
             facts.push("stays where it is".into());
@@ -649,7 +674,11 @@ impl AssetsView {
             .as_ref()
             .filter(|s| !s.is_empty() && f.kind == FileKind::Video);
         facts.extend(said.map(|s| format!("Says: “{s}”")));
+        let facts = facts.join(" · ");
         div()
+            .id(file_id(f))
+            .role(Role::Paragraph)
+            .aria_label(format!("{}. {facts}", f.label))
             .flex()
             .flex_wrap()
             .items_center()
@@ -659,7 +688,7 @@ impl AssetsView {
                     .type_role(tk::TypeRole::RowTitle)
                     .child(f.label.clone()),
             )
-            .child(quiet(facts.join(" · ")))
+            .child(quiet(facts))
     }
 
     /// The sign on a film: a press plays it in its place, the next one ends it.
@@ -703,7 +732,7 @@ impl AssetsView {
                         tk::Size::Icon,
                         tk::ColorRole::Error,
                     ))
-                    .child(named(f.label.clone(), quiet(why)))
+                    .child(lines(file_id(f), f.label.clone(), why))
                     .child(fix),
             );
         }
@@ -736,6 +765,9 @@ impl AssetsView {
                 ))
                 .child(
                     div()
+                        .id(file_id(f))
+                        .role(Role::Paragraph)
+                        .aria_label(format!("{}. {said}", f.label))
                         .flex()
                         .flex_wrap()
                         .gap(theme::px_space(tk::Space::Xs))
@@ -755,7 +787,10 @@ impl AssetsView {
                     _ => None,
                 });
                 let (text, count) = text.unwrap_or_default();
-                let opens = div().id(SharedString::from(format!("asset-file-{}", f.label)));
+                let opens = div()
+                    .id(SharedString::from(format!("asset-file-{}", f.label)))
+                    .role(Role::Paragraph)
+                    .aria_label(format!("{}. {text}", f.label));
                 card.child(
                     crate::opener::opens(opens, path)
                         .max_h(theme::scaled(tk::assets::PAGE_TEXT))
@@ -785,7 +820,7 @@ impl AssetsView {
                     .items_center()
                     .gap(theme::px_space(tk::Space::M))
                     .child(icon(Icon::File, tk::Size::Icon, tk::ColorRole::Muted))
-                    .child(named(f.label.clone(), quiet(words::facts(f, true)))),
+                    .child(lines(file_id(f), f.label.clone(), words::facts(f, true))),
             ),
         }
     }
@@ -802,7 +837,7 @@ impl AssetsView {
         };
         let line = words::one_file(&a.name, &v.files)
             .unwrap_or_else(|| format!("@{} in any prompt sends the file", a.name));
-        table([table_row().child(named(title, quiet(line)))])
+        table([table_row().child(lines("asset-called", title, line))])
     }
 
     fn description(&self, d: &PageData, v: &AssetVersion, cx: &mut Context<Self>) -> Div {
@@ -815,9 +850,11 @@ impl AssetsView {
                 .flex_wrap()
                 .items_center()
                 .gap(theme::px_space(tk::Space::Xs))
-                .child(quiet(format!(
-                    "There is none. Models that read words only get nothing at @{name}."
-                )))
+                .child(read_out(
+                    "asset-no-words",
+                    quiet(""),
+                    format!("There is none. Models that read words only get nothing at @{name}."),
+                ))
                 .when(!d.deleted, |r| {
                     r.child(link("asset-describe", "Write one", move |window, cx| {
                         dialog::edit(id.clone(), window, cx, |_, _, _| {})
@@ -825,18 +862,20 @@ impl AssetsView {
                 });
         }
         div()
-            .child(
-                div()
-                    .type_role(tk::TypeRole::Read)
-                    .child(v.description.clone()),
-            )
-            .child(quiet(format!(
-                "Models that read words only get this at @{name}."
-            )))
+            .child(read_out(
+                "asset-words",
+                div().type_role(tk::TypeRole::Read),
+                v.description.clone(),
+            ))
+            .child(read_out(
+                "asset-words-for",
+                quiet(""),
+                format!("Models that read words only get this at @{name}."),
+            ))
     }
 
     fn loras(&self, d: &PageData, v: &AssetVersion) -> Div {
-        let rows = v.loras.iter().map(|l| {
+        let rows = v.loras.iter().enumerate().map(|(ix, l)| {
             let name = words::file_name(&l.name).to_owned();
             let mut line = format!(
                 "For {}, strength {}",
@@ -851,8 +890,12 @@ impl AssetsView {
                 .source
                 .clone()
                 .filter(|s| missing && s.starts_with("https://"));
+            let said = match missing {
+                true => format!("{line}. Not in the Model library"),
+                false => line.clone(),
+            };
             table_row()
-                .child(named(name.clone(), quiet(line)))
+                .child(named(("asset-lora", ix), name.clone(), said, quiet(line)))
                 .when(missing, |r| {
                     r.child(
                         div()
@@ -881,7 +924,9 @@ impl AssetsView {
             .flex_col()
             .gap(theme::px_space(tk::Space::Xs))
             .child(table(rows))
-            .child(quiet(
+            .child(read_out(
+                "asset-loras-stay",
+                quiet(""),
                 "The files stay in the Model library and are never exported.",
             ))
     }
@@ -1005,7 +1050,11 @@ impl AssetsView {
 
     fn used_by(&self, d: &PageData, cx: &mut Context<Self>) -> Div {
         if d.uses.is_empty() {
-            return quiet("No workflow uses it yet.");
+            return div().child(read_out(
+                "asset-unused",
+                quiet(""),
+                "No workflow uses it yet.",
+            ));
         }
         let current = d.asset.current;
         let _ = cx;
@@ -1025,7 +1074,15 @@ impl AssetsView {
                 false => quiet(version),
             };
             let of = u.clone();
-            table_row().child(named(u.title.clone(), line)).child(
+            let mut said = format!("version {}", u.version);
+            if open(u) {
+                said.insert_str(0, "open, ");
+            }
+            if old {
+                said.push_str(&format!(", {current} is the newest"));
+            }
+            let about = named(("asset-user", ix), u.title.clone(), said, line);
+            table_row().child(about).child(
                 button(("asset-used", ix), "Open", ButtonKind::Secondary, true)
                     .aria_label(format!("Open {}", u.title))
                     .on_click(move |_, window, cx| show_workflow(&of, window, cx)),
@@ -1045,7 +1102,7 @@ impl AssetsView {
                     .flex_wrap()
                     .items_center()
                     .gap(theme::px_space(tk::Space::Xs))
-                    .child(quiet(who))
+                    .child(read_out("asset-behind", quiet(""), who))
                     .child(link(
                         "asset-update",
                         if one { "Update it" } else { "Update them" },
@@ -1071,7 +1128,11 @@ impl AssetsView {
                 let (id, n) = (id.clone(), v.n);
                 let to = (n != a.current).then_some(n);
                 table_row()
-                    .child(named(format!("Version {n}"), quiet(line.join(" · "))))
+                    .child(lines(
+                        ("asset-version-row", ix),
+                        format!("Version {n}"),
+                        line.join(" · "),
+                    ))
                     .children(Some(words::added_bytes(a, n)).filter(|b| *b > 0).map(|b| {
                         div()
                             .flex_none()
@@ -1102,7 +1163,11 @@ impl AssetsView {
             .flex_col()
             .gap(theme::px_space(tk::Space::Xs))
             .child(table(rows))
-            .child(quiet("A workflow keeps the version it was made with."))
+            .child(read_out(
+                "asset-keeps",
+                quiet(""),
+                "A workflow keeps the version it was made with.",
+            ))
     }
 }
 

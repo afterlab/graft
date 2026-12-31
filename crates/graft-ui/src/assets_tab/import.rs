@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::card::tick_box;
-use super::{after, files, words};
+use super::{after, files, read_out, words};
 use crate::dialog::{self, Dialog, Held, Width};
 use crate::file_dialog::{Purpose, open_files};
 use crate::icons::icon;
@@ -75,10 +75,12 @@ pub struct ImportDialog {
 }
 
 /// What an import does with an asset, for its line.
-fn state(item: &ImportItem) -> String {
+fn state(item: &ImportItem, taken: &[(graft_types::AssetId, String)]) -> String {
+    let here = taken.iter().any(|(id, _)| *id == item.asset.id);
     match item.state {
         ImportState::New => "new".to_owned(),
         ImportState::NameTaken => format!("@{} is taken here", item.asset.name),
+        ImportState::NewVersions if !here => format!("brings back your deleted @{}", item.name),
         ImportState::NewVersions => format!("adds versions to your @{}", item.name),
         ImportState::Same => "you have it already".to_owned(),
     }
@@ -198,7 +200,11 @@ impl ImportDialog {
             .id(("import-take", ix))
             .debug_selector(move || format!("import-take-{ix}"))
             .role(Role::CheckBox)
-            .aria_label(format!("Import @{}, {}", a.name, state(&line.item)))
+            .aria_label(format!(
+                "Import @{}, {}",
+                a.name,
+                state(&line.item, &self.taken)
+            ))
             .aria_toggled(if on { Toggled::True } else { Toggled::False })
             .size(theme::px_size(tk::Size::Control))
             .flex_none()
@@ -224,7 +230,7 @@ impl ImportDialog {
             words::kind(a.kind).to_owned(),
             words::files(a.files.len()),
             size_label(words::bytes(&a.files)),
-            state(&line.item),
+            state(&line.item, &self.taken),
         ];
         let name = match renames(&line.item) {
             true => super::dialog::tall(Input::new(&line.name))
@@ -313,14 +319,22 @@ impl Render for ImportDialog {
         Dialog::new("import", "Import assets", &self.held)
             .width(Width::Large)
             .busy(self.busy)
-            .child(div().child(format!(
-                "{} holds {}.",
-                name.unwrap_or_default(),
-                words::assets(self.lines.len())
-            )))
+            .child(read_out(
+                "import-holds",
+                div(),
+                format!(
+                    "{} holds {}.",
+                    name.unwrap_or_default(),
+                    words::assets(self.lines.len())
+                ),
+            ))
             .child(table(rows))
             .children(error)
-            .aside(small(foot, tk::ColorRole::Muted))
+            .aside(read_out(
+                "import-foot",
+                small("", tk::ColorRole::Muted),
+                foot,
+            ))
             .cancel("Cancel", |_, window, cx| dialog::close(window, cx))
             .main(
                 main,

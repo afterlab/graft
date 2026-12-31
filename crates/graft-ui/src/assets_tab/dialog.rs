@@ -23,7 +23,7 @@ use std::sync::Arc;
 
 use super::draft::{self, At, Draft, Found};
 use super::thumbs::{self, Small};
-use super::{after, files, words};
+use super::{after, files, read_out, words};
 use crate::dialog::{self, Dialog, Held, Width};
 use crate::file_dialog::{Purpose, open_files};
 use crate::icons::{Icon, icon};
@@ -2101,7 +2101,7 @@ impl Render for AssetDialog {
             .children(description)
             .children(loras)
             .children(error)
-            .aside(hint(self.foot()))
+            .aside(read_out("asset-foot", hint(""), self.foot()))
             .cancel("Cancel", |_, window, cx| dialog::close(window, cx))
             .main(
                 save,

@@ -82,6 +82,19 @@ pub fn use_in_workflow(id: graft_types::AssetId, window: &mut Window, cx: &mut A
     }
 }
 
+/// A text that a screen reader finds too: what is only drawn, it does not know of.
+pub(super) fn read_out(
+    id: impl Into<ElementId>,
+    of: Div,
+    text: impl Into<SharedString>,
+) -> Stateful<Div> {
+    let text = text.into();
+    of.id(id)
+        .role(Role::Paragraph)
+        .aria_label(text.clone())
+        .child(text)
+}
+
 /// Runs `then` with the answer of a call, on the window's thread.
 pub(super) fn when<T: Send + 'static>(
     answer: async_channel::Receiver<T>,

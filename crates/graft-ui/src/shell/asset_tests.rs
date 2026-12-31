@@ -5,7 +5,7 @@ use gpui_kit::component::Root;
 use gpui_kit::{
     AppContext as _, Entity, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext, px, size,
 };
-use graft_core::{Config, EngineApi as _, LocalEngine};
+use graft_core::{AssetsExt as _, Config, EngineApi as _, LocalEngine};
 use graft_types::{
     Asset, AssetCounts, AssetEdit, AssetId, AssetKind, AssetList, AssetSummary, FileInput, NewAsset,
 };
@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use super::Shell;
 use super::layout_tests::Dir;
 use crate::actions;
-use crate::assets_tab::{AssetsView, Place, dialog, picker};
+use crate::assets_tab::{AssetsView, Place, dialog, import, picker};
 use crate::bridge::EngineBridge;
 use crate::canvas::CanvasOptions;
 use crate::layout_store::LayoutStore;
@@ -340,6 +340,19 @@ fn a_reader_is_told_what_a_card_is(cx: &mut TestAppContext) {
     ] {
         assert!(has(line), "{line} is not in {all:#?}");
     }
+    // Its page says in words what it shows.
+    lib.keys("enter");
+    lib.until("its page", |v| v.data.is_some());
+    for line in [
+        "Heading @mira",
+        "Text · 1 file, 13 B · version 1",
+        "mira. words of mira",
+        "Write @mira. @mira in any prompt sends the file",
+        "No workflow uses it yet.",
+    ] {
+        assert!(lib.hears(line), "{line} is not said");
+    }
+    lib.keys("escape");
     // The dialog has its title, and an error is said with its field.
     let id = lib.named("mira").id;
     lib.cx
@@ -379,6 +392,25 @@ fn four_files_are_one_asset(cx: &mut TestAppContext) {
         .update(|window, cx| dialog::top(window, cx))
         .expect("the dialog");
     view.read_with(lib.cx, |d, _| assert_eq!(d.draft.name, "pavel"));
+    // Without a mouse: from the row the keyboard is in, Alt+Down moves the file, and Alt+Up brings it back.
+    let order = |lib: &mut Lib| {
+        view.read_with(lib.cx, |d, _| {
+            let labels = d.draft.rows.iter().map(|r| r.label.clone());
+            labels.collect::<Vec<_>>()
+        })
+    };
+    let was = order(&mut lib);
+    let mut steps = 0;
+    while order(&mut lib) == was && steps < 12 {
+        lib.keys("tab alt-down");
+        steps += 1;
+    }
+    assert_eq!(order(&mut lib), ["body", "face", "side", "voice"]);
+    lib.keys("alt-up");
+    assert_eq!(order(&mut lib), was);
+    for _ in 0..steps {
+        lib.keys("shift-tab");
+    }
     // Its name was there from the start: Enter in the field saves.
     lib.keys("enter");
     let actions = lib.until_said("Saved. Write @pavel in any prompt.");
@@ -395,6 +427,47 @@ fn four_files_are_one_asset(cx: &mut TestAppContext) {
     lib.until("it is in the list", |v| v.names().len() == 2);
     lib.press("Undo");
     lib.until("it is gone", |v| v.names() == ["tom"]);
+}
+
+/// A tag for several at once, taken back at once; what a file holds comes in under another name beside what is here.
+#[gpui_kit::test]
+fn tags_and_a_file_of_assets(cx: &mut TestAppContext) {
+    let dir = Dir::new("asset-tags");
+    let mut lib = Lib::start(&dir, &["tom", "mira"], cx);
+    lib.cx.simulate_accessibility_activation();
+    lib.on_the_first();
+    lib.keys("ctrl-a menu");
+    lib.menu("Add Tag…");
+    lib.cx.simulate_input("rain film, lead");
+    lib.keys("enter");
+    lib.until_said("Tagged");
+    let tags = |lib: &Lib, name: &str| lib.named(name).tags;
+    assert_eq!(tags(&lib, "tom"), ["rain film", "lead"]);
+    assert_eq!(tags(&lib, "mira"), ["rain film", "lead"]);
+    lib.press("Undo");
+    lib.wait("no tags", |s| {
+        tags(s, "tom").is_empty() && tags(s, "mira").is_empty()
+    });
+
+    let (file, ids) = (
+        lib.dir.join("two.assets.zip"),
+        ["tom", "mira"].map(|n| lib.named(n).id),
+    );
+    let (assets, here) = (lib.engine.assets(), lib.engine.handle());
+    let export = assets.export(ids.to_vec(), file.clone(), false);
+    here.block_on(export).expect("a file");
+    let gone = assets.delete(vec![lib.named("mira").id]);
+    here.block_on(gone).expect("deleted");
+    lib.cx.update(|window, cx| import::open(file, window, cx));
+    lib.wait("what is in it", |s| {
+        s.hears("two.assets.zip holds 2 assets.")
+    });
+    assert!(lib.hears("Import @tom, you have it already"));
+    assert!(lib.hears("Import @mira, brings back your deleted @mira"));
+    assert!(lib.hears("Button Import 1 asset"));
+    lib.keys("enter");
+    lib.until_said("Imported");
+    assert!(lib.there("tom") && lib.there("mira"));
 }
 
 /// A card held over the tab of a workflow brings it on screen; dropped there it is a node.

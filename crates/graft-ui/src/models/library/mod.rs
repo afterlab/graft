@@ -689,9 +689,13 @@ impl LibraryView {
                         self.grid.touch(&id);
                         let handle = self.grid.handle(&id, cx);
                         // Back on the card one came from, unless the keyboard is somewhere else.
-                        if self.focus.is_focused(window) {
-                            window.focus(&handle, cx);
-                        }
+                        // Not in the middle of a frame: a screen reader would hear of two places with the keyboard.
+                        let from = self.focus.clone();
+                        window.defer(cx, move |window, cx| {
+                            if from.is_focused(window) {
+                                window.focus(&handle, cx);
+                            }
+                        });
                     }
                 }
                 self.look(window, cx);

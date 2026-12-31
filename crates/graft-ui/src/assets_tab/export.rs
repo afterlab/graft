@@ -8,7 +8,7 @@ use graft_types::fs_util::size_label;
 use graft_types::{Asset, AssetId};
 use std::sync::Arc;
 
-use super::{files, words};
+use super::{files, read_out, words};
 use crate::dialog::{self, Dialog, Held, Width};
 use crate::file_dialog::{Purpose, save_file};
 use crate::models::controls::small;
@@ -201,7 +201,11 @@ impl Render for ExportDialog {
         dialog
             .children(versions)
             .children(error)
-            .aside(small(size, tk::ColorRole::Muted))
+            .aside(read_out(
+                "export-size",
+                small("", tk::ColorRole::Muted),
+                size,
+            ))
             .cancel("Cancel", |_, window, cx| dialog::close(window, cx))
             .main(
                 if busy { "Exporting…" } else { "Export…" },
