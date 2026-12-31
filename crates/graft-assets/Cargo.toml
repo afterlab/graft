@@ -1,0 +1,27 @@
+[package]
+name = "graft-assets"
+description = "The user's library of assets: item files, copies, versions, undo, search, thumbnails, export and import."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+graft-types.workspace = true
+# The folder watcher and the free space of a disk.
+graft-registry.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+# What a picture is and how large (imagesize), and its small copy (image).
+imagesize.workspace = true
+image = { workspace = true, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
+# The length and the waveform of a sound: the decoders the player has (graft-ui).
+symphonia = { version = "0.5", default-features = false, features = ["wav", "flac", "mp3", "ogg", "vorbis", "pcm"] }
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

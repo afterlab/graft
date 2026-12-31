@@ -122,7 +122,7 @@ impl Shell {
             CanvasEvent::WorkflowOpened { graph, title } => {
                 self.check_workflow_plugins(graph.clone(), title.clone(), cx)
             }
-            CanvasEvent::DocumentArrived if self.start_open => {
+            CanvasEvent::DocumentArrived if self.canvas_covered() => {
                 self.set_start(false, cx);
                 self.focus_canvas(window, cx);
             }

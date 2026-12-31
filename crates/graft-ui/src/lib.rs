@@ -39,6 +39,7 @@ mod folders;
 mod follow;
 mod frame;
 mod frames;
+mod gallery;
 #[allow(dead_code)]
 mod help;
 #[allow(dead_code)]

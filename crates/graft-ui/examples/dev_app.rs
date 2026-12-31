@@ -738,6 +738,11 @@ fn main() {
                 ),
                 run_widget: arg_value("--run-widget").map(PathBuf::from),
                 library_controls: arg_value("--library-controls"),
+                library: arg_value("--library"),
+                library_card: parsed_arg("--library-card", "a name and GiB, such as RTX:16", |s| {
+                    let (name, gib) = s.rsplit_once(':')?;
+                    Some((name.to_owned(), gib.parse().ok()?))
+                }),
                 memory: parsed_arg("--demo-memory", "a percentage", |s| s.parse().ok()),
                 ..Default::default()
             },

@@ -116,7 +116,7 @@ impl Shell {
     /// are several. With nothing of this workflow to stop, or with the widget hidden, everything stops.
     pub(crate) fn press_stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let widget = (self.run_widget.clone())
-            .filter(|_| self.panels.graph().read(cx).run_widget_shown() && !self.start_open);
+            .filter(|_| self.panels.graph().read(cx).run_widget_shown() && !self.canvas_covered());
         let Some(widget) = widget else {
             self.cancel_run(cx);
             return;

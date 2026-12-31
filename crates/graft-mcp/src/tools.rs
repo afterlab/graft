@@ -90,6 +90,7 @@ const APP_OPS: &[&str] = &[
     "set_requires",
     "set_run_count",
     "set_viewport",
+    "unbind_asset",
 ];
 
 const DOC: &str = "Document id. Default: the user's active document.";
@@ -124,7 +125,8 @@ fn edit_graph_schema() -> Value {
 }
 
 /// Cuts the edit schema down to what an agent writes: the app's own ops, the widget of an interface
-/// input (it follows from the type) and null defaults go, then every definition nothing names any more.
+/// input (it follows from the type), the content of the assets that names stand for (the engine fills it in) and null
+/// defaults go, then every definition nothing names any more.
 fn shorten(defs: &mut Map<String, Value>) {
     if let Some(ops) = defs
         .get_mut("EditOp")
@@ -135,6 +137,13 @@ fn shorten(defs: &mut Map<String, Value>) {
             let name = op.pointer("/properties/op/const").and_then(Value::as_str);
             !name.is_some_and(|n| APP_OPS.contains(&n))
         });
+        for op in ops {
+            if op.pointer("/properties/op/const") == Some(&json!("bind_asset"))
+                && let Some(p) = op.get_mut("properties").and_then(Value::as_object_mut)
+            {
+                p.remove("asset");
+            }
+        }
     }
     for port in ["InterfaceInput", "InterfacePort"] {
         if let Some(p) = defs
@@ -475,15 +484,24 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "list_declared_models",
-            "Models the installed plugins declare for download: plugin, model id, title, kind, arch, folder, size, what is left to download, source, licence, gated, and whether it is installed. download_models gets one; prepare_workflow all a workflow needs.",
+            "Every model file plugins declare: id, title, kind, arch, size, what is left to download, source, licence, gated, installed. download_models gets one.",
             object(json!({}), &[]),
             true,
         ),
         tool(
-            "download_models",
-            "Download a model a plugin declares (or, without model, every missing one of the plugin) into Graft's model folder, resumable and hash-checked. The user is always asked first (size, source, licence); headless without a remembered approval the call is denied. Sends progress notifications; returns each model's outcome.",
+            "list_model_cards",
+            "The model library, to choose a model: use, version for this PC, fit, size, licence. Try one: open_template, then prepare_workflow.",
             object(
-                json!({"plugin": {"type": "string"}, "model": {"type": "string", "description": "A declared model id (list_declared_models)."}}),
+                json!({"section": {"type": "string", "description": "pictures, video, music, speech, language, upscale, control, 3d"}}),
+                &[],
+            ),
+            true,
+        ),
+        tool(
+            "download_models",
+            "Download a model a plugin declares (without model: every missing one of the plugin), resumable and hash-checked. The user is always asked first; headless without a remembered approval it is denied. Returns each model's outcome.",
+            object(
+                json!({"plugin": {"type": "string"}, "model": {"type": "string", "description": "An id of list_declared_models."}}),
                 &["plugin"],
             ),
             false,

@@ -16,6 +16,23 @@ and versions follow [Semantic Versioning](https://semver.org/).
   with the keyboard.
 - **Memory limits in Preferences > Performance:** how models use the graphics card, and how much RAM models, results and other programs get.
 - File > Import… opens workflows made in ComfyUI and pictures that carry one.
+- **The Model library:** Window > Model Library opens a tab with every model Graft can run, by what you want to make, with a picture, film or sound
+  made by each. A model's page shows its versions with the right one for your card chosen, what is downloaded, the licence in plain words and what works well with
+  it. **Try it** downloads what is missing and opens the workflow of the picture, ready to run ([Models](docs/models.md#the-model-library)).
+- MCP: `list_model_cards` lists the library, with the version and the download size for your PC.
+- **Assets, the library:** characters, places, objects, styles, pictures, videos, sounds and texts in one place under `<data>/assets`, with versions, labels,
+  tags, search, Undo, 30 days in Deleted, links to large files, small pictures, and export and import as `.assets.zip` or from a Character card. For now
+  through `engine.assets()` only; the tab and the tools for agents build on it ([contract](docs/contracts/core-api.md#11-assets-provisional)).
+- **@name in a prompt:** write "@mira walks in the rain" and the model gets Mira's files: with MiniMax H3 (Ref2VA) the pictures, videos and voice as numbered
+  references, with Qwen-Image-Edit the pictures. `@mira.face` is one file. A model that reads words only gets the description, a text asset puts its text in with every model, and a
+  LoRA of the asset is loaded with its words when it fits the model. Nothing is left out without a message that says what and why, and the results are the
+  same, cache included, as of a workflow wired by hand. It works through wildcards, templates, weights, schedules and Prompt LoRAs.
+- **Asset node** (`Utilities > Assets`): the files of an asset as picture, video, sound, text or file, or the whole asset for the new node "MiniMax H3 references
+  of an asset".
+- A workflow keeps the version of an asset it was made with, in the new table `assets`; only names in it are assets, so an "@word" in an older workflow stays the text it was.
+  Exporting a workflow with assets asks whether their files go along. The run manifest lists the assets a run used and the texts as the model got them.
+- Plugins say how a node takes reference files with `g.node(references=g.refs.slots(...))`, `text_through` and `names_in` (provisional,
+  [contract](docs/contracts/plugin-manifest.md#32-references-provisional)).
 - **A batch is one thing in the Queue:** its card and its row say how many runs are done, failed and cancelled, the time so far and
   about how long is left; the status bar does too. Its details go to the previous and the next failed run and can show only those.
 - **Run failed runs again:** Run Again on a failed run and Run N Failed Again on a batch queue them with the workflow, inputs and

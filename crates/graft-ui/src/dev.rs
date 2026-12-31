@@ -47,6 +47,10 @@ pub struct AtLaunch {
     pub run_widget: Option<PathBuf>,
     /// The library's shared controls in every state (`models::demo`): the scene.
     pub library_controls: Option<String>,
+    /// Open the Model library at this place: `discover`, a section, `card:<id>`, `installed`, `downloads`, `find:<words>`.
+    pub library: Option<String>,
+    /// The library as on a machine with this graphics card: its name and its memory in GiB.
+    pub library_card: Option<(String, u64)>,
     /// What the status bar reads as used of 24 GiB of VRAM and 64 GiB of RAM, in percent (without an engine).
     pub memory: Option<u64>,
 }
@@ -80,6 +84,12 @@ impl AtLaunch {
         }
         if let Some(scene) = self.library_controls.take() {
             crate::models::demo::show(&scene, shell, window, cx);
+        }
+        if let Some((name, gib)) = self.library_card.take() {
+            crate::models::library::catalog::pretend_card(name, gib << 30);
+        }
+        if let Some(place) = self.library.take() {
+            shell.preset_library(&place, window, cx);
         }
         if let Some(source) = self.plugins_window.take() {
             shell.preset_plugins(source, window, cx);

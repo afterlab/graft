@@ -22,7 +22,7 @@ use crate::bridge::EngineBridge;
 use crate::editor::{MAX_GRAPH_BYTES, read_bounded};
 use crate::follow::Follow;
 use crate::icons::{Icon, icon};
-use crate::pages::BigPage;
+use crate::pages::PageKind;
 use crate::theme::{self, StyledExt};
 use crate::widgets::{ButtonKind, button, with_icon};
 
@@ -428,8 +428,10 @@ impl StartScreen {
                 .child(div().flex_none().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(n.to_string()))
                 .on_click(cx.listener(move |this, _, window, cx| this.go(View::One(s), window, cx)))
         });
-        let pages: Vec<_> = BigPage::there()
-            .map(|(page, action)| {
+        let pages: Vec<_> = PageKind::ALL
+            .into_iter()
+            .map(|page| {
+                let action = page.action();
                 self.nav_row(format!("start-page {}", page.title()).into(), page.icon(), page.title(), false)
                     .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
             })
@@ -495,7 +497,8 @@ impl StartScreen {
         for (s, _) in self.sections() {
             row = row.child(chip(s.title(), View::One(s), cx));
         }
-        for (page, action) in BigPage::there() {
+        for page in PageKind::ALL {
+            let action = page.action();
             let open = link_text("start-page", page.title(), tk::ColorRole::AccentHover);
             row = row.child(open.on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx)));
         }

@@ -22,10 +22,11 @@ use super::controls::{self, Live};
 use crate::bridge::EngineBridge;
 use crate::theme;
 
-#[cfg(any(test, feature = "dev"))]
+pub(crate) use ask::say;
+#[cfg(feature = "dev")]
 pub(crate) use ask::show_question;
 pub(crate) use ask::{clear, control_all, declared, download, prepare, press, token_stored};
-pub(crate) use get::{Said, view as get_view};
+pub(crate) use get::{GetModels, Said, engine, view as get_view};
 #[cfg(test)]
 pub(crate) use needs::preset as need;
 pub(in crate::models) use needs::{count as needed, view as needs_view};

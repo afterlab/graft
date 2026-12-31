@@ -55,7 +55,7 @@ pub(super) fn bridge() -> Option<Entity<EngineBridge>> {
     BRIDGE.with(|b| b.borrow().clone())
 }
 
-pub(super) fn engine(cx: &App) -> Option<Arc<LocalEngine>> {
+pub(crate) fn engine(cx: &App) -> Option<Arc<LocalEngine>> {
     BRIDGE.with(|b| {
         b.borrow()
             .as_ref()
@@ -90,6 +90,8 @@ enum Lookup {
 
 #[derive(Default)]
 pub(crate) struct GetModels {
+    /// It shows what a link given to it leads to, and no field of its own.
+    bare: bool,
     /// What the panel's search field holds, in lower case.
     query: String,
     input: Option<Entity<InputState>>,
@@ -291,6 +293,25 @@ pub(crate) struct Said(pub String);
 impl EventEmitter<Said> for GetModels {}
 
 impl GetModels {
+    /// For a place that has a field already.
+    pub(crate) fn for_link() -> Self {
+        Self {
+            bare: true,
+            ..Self::default()
+        }
+    }
+
+    /// Asks the source of a link what is there.
+    pub(crate) fn look_up(&mut self, text: &str, cx: &mut Context<Self>) {
+        match sources::parse(text) {
+            Ok(parsed) => self.lookup(parsed, cx),
+            Err(e) => {
+                self.lookup = Lookup::Failed(e);
+                cx.notify();
+            }
+        }
+    }
+
     /// Change…: the chosen folder is the download folder from now on.
     pub(crate) fn change_target(&mut self, cx: &mut Context<Self>) {
         let Some(engine) = engine(cx) else { return };
@@ -332,13 +353,7 @@ impl GetModels {
             self.lookup = Lookup::Idle;
             return cx.notify();
         }
-        match sources::parse(&text) {
-            Ok(parsed) => self.lookup(parsed, cx),
-            Err(e) => {
-                self.lookup = Lookup::Failed(e);
-                cx.notify();
-            }
-        }
+        self.look_up(&text, cx);
     }
 
     fn lookup(&mut self, input: SourceInput, cx: &mut Context<Self>) {
@@ -459,7 +474,6 @@ impl Render for GetModels {
         if !self.query.trim().is_empty() {
             return body;
         }
-        let input = self.ensure_input(window, cx);
         // Where a looked-up file goes is asked once there is one.
         let kinds = matches!(self.lookup, Lookup::Found(Resolution::Ready { .. })).then(|| {
             let kinds = FOLDERS.iter().enumerate().map(|(ix, (_, label))| {
@@ -483,6 +497,16 @@ impl Render for GetModels {
                 )
                 .children(kinds)
         });
+        let found = div()
+            .flex()
+            .flex_col()
+            .gap(theme::px_space(tk::Space::S))
+            .children(kinds)
+            .children(self.render_found(cx));
+        if self.bare {
+            return found;
+        }
+        let input = self.ensure_input(window, cx);
         let look = !matches!(self.lookup, Lookup::Busy);
         body.child(
             div()
@@ -501,8 +525,7 @@ impl Render for GetModels {
                                 .on_click(cx.listener(|this, _, _, cx| this.lookup_text(cx))),
                         ),
                 )
-                .children(kinds)
-                .children(self.render_found(cx)),
+                .child(found),
         )
     }
 }

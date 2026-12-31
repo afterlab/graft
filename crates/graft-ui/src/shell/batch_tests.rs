@@ -330,8 +330,8 @@ fn the_status_bar_does_not_blink_between_nodes_and_runs(cx: &mut TestAppContext)
         trust(s, cx);
         s.run_graph(cx);
     });
-    // The server answers only now: 30 quick runs could all be over before the first look.
-    s.wait("a run is named", |s, cx| s.run_shown(cx).is_some());
+    // Named in the bar as it was drawn. The server answers only now: 30 quick runs could all be over before it.
+    s.wait("a run is named", |s, _| s.status_seen.1.run.is_some());
     s.answer.store(200, Ordering::SeqCst);
     let blinks = std::cell::Cell::new(0);
     s.wait("all are done", |s, cx| {

@@ -39,6 +39,8 @@ mod focus_tests;
 mod held_tests;
 #[cfg(test)]
 mod layout_tests;
+#[cfg(test)]
+mod page_tests;
 mod picker;
 pub(crate) mod publish;
 #[cfg(test)]
@@ -114,6 +116,8 @@ pub struct Shell {
     pub(crate) updates: Entity<crate::updates::Updates>,
     start: Entity<StartScreen>,
     pub(crate) start_open: bool,
+    /// The pages open as tabs beside the workflows, one of them perhaps on screen.
+    pub(crate) pages: crate::pages::Pages,
     /// A notice told while the start screen covers the canvas, shown over it (with its sequence number).
     pub(crate) start_notice: (u64, Option<SharedString>),
     /// The About box, while open.
@@ -123,7 +127,7 @@ pub struct Shell {
     /// The memory card (hover state, the last memory action).
     pub(crate) memory: crate::memory::MemoryUi,
     /// The loader picker popover: its panel and the window position it opens at.
-    picker: Option<(Entity<ModelsPanel>, Point<Pixels>)>,
+    pub(crate) picker: Option<(Entity<ModelsPanel>, Point<Pixels>)>,
     /// The bottom panel has not been open yet: it opens at the first log error (the log lines seen
     /// so far).
     pub(crate) bottom_waiting: Option<usize>,
@@ -259,6 +263,7 @@ impl Shell {
                 this.open_bottom_on_activity(window, cx);
                 this.follow_until(cx);
                 this.follow_queue(cx);
+                this.open_tried(window, cx);
                 this.restart_if_idle(window, cx);
                 this.redraw_if_said(cx);
             }),
@@ -337,6 +342,7 @@ impl Shell {
             updates,
             start,
             start_open: false,
+            pages: Default::default(),
             start_notice: (0, None),
             about_open: false,
             unsaved: None,
@@ -652,8 +658,8 @@ impl Shell {
         if !PanelKind::Assistant.enabled() {
             return;
         }
-        // The start screen covers the canvas the chat is about.
-        if self.start_open {
+        // The start screen or a page covers the canvas the chat is about.
+        if self.canvas_covered() {
             self.set_start(false, cx);
         }
         self.show_panel(PanelKind::Assistant, window, cx);
@@ -666,12 +672,12 @@ impl Shell {
             .update(cx, |panel, cx| panel.put(&ask, window, cx));
     }
 
-    /// Whether the start screen covers the whole canvas.
-    pub(crate) fn start_covers(&self) -> bool {
-        self.start_open
+    /// Whether the start screen or a page covers the whole canvas.
+    pub(crate) fn canvas_covered(&self) -> bool {
+        self.start_open || self.pages.shown().is_some()
     }
 
-    /// What covers the canvas: the start screen, with its notices over it.
+    /// What covers the canvas besides a page: the start screen, and the notices over either.
     pub(crate) fn over_canvas(&self) -> Vec<AnyElement> {
         self.start_open
             .then(|| self.start.clone().into_any_element())
@@ -680,7 +686,6 @@ impl Shell {
             .collect()
     }
 
-    /// Focus returns to the canvas (after a dialog or menu), where the editing actions are handled.
     /// Something else of the window is asked for: the full view of an output makes way.
     pub(crate) fn leave_full_view(&self, cx: &mut Context<Self>) {
         self.panels.outputs().update(cx, |o, cx| {
@@ -688,9 +693,12 @@ impl Shell {
         });
     }
 
+    /// Focus returns to the canvas (after a dialog or menu), where the editing actions are handled, or to the page that
+    /// is on screen instead.
     pub(crate) fn focus_canvas(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.leave_full_view(cx);
-        let focus = self.panels.graph().read(cx).focus_handle(cx);
+        let page = self.pages.shown().map(|p| p.focus.clone());
+        let focus = page.unwrap_or_else(|| self.panels.graph().read(cx).focus_handle(cx));
         window.focus(&focus, cx);
     }
 
@@ -782,6 +790,7 @@ impl Shell {
 
     pub fn set_start(&mut self, open: bool, cx: &mut Context<Self>) {
         self.start_open = open;
+        self.pages.leave();
         if open {
             self.leave_full_view(cx);
         }
@@ -801,7 +810,7 @@ impl Shell {
 
     /// The start screen chose a graph (a template, a recent file or a blank one): it opens as a
     /// new workflow tab.
-    fn open_graph(
+    pub(crate) fn open_graph(
         &mut self,
         graph: Arc<GraphDoc>,
         source: Option<std::path::PathBuf>,
@@ -988,6 +997,7 @@ impl Render for Shell {
                 }),
             )
             .on_action(cx.listener(|this, _: &actions::ShowGraph, w, cx| {
+                this.pages.leave();
                 this.show_panel(PanelKind::Graph, w, cx)
             }))
             .on_action(cx.listener(|this, _: &actions::ShowWorkflows, w, cx| {
@@ -1016,6 +1026,12 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|this, _: &actions::ShowModels, w, cx| {
                 this.show_panel(PanelKind::Models, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowModelLibrary, w, cx| {
+                this.show_library(None, w, cx)
+            }))
+            .on_action(cx.listener(|this, a: &actions::OpenModelLibrary, w, cx| {
+                this.show_library(Some(a.place.clone()), w, cx)
             }))
             .on_action(
                 cx.listener(|this, _: &actions::ShowAssistant, w, cx| this.show_assistant(w, cx)),
@@ -1069,6 +1085,9 @@ impl Render for Shell {
             .on_action(cx.listener(|this, a: &actions::OpenGraph, w, cx| {
                 this.focus_canvas(w, cx);
                 this.open_graph(a.graph.clone(), None, cx)
+            }))
+            .on_action(cx.listener(|this, a: &actions::OpenPrepared, w, cx| {
+                this.open_prepared(&a.id, w, cx)
             }))
             .on_action(cx.listener(|this, _: &actions::SaveDocument, _, cx| {
                 this.graph_do(cx, |c, cx| c.save_workflow(cx))

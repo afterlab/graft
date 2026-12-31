@@ -48,6 +48,10 @@ pub struct GraphDoc {
     /// first, then in the configured wildcard folders. Part of cache keys through the expanded text.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub banks: BTreeMap<String, Bank>,
+    /// The assets "@name" means in this workflow's texts and Asset nodes, by identity, version and content. Any other
+    /// "@word" is text.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub assets: BTreeMap<String, AssetBinding>,
     /// Ignored by validation, compile and cache keys.
     #[serde(default, skip_serializing_if = "is_default")]
     pub layout: Layout,
@@ -528,6 +532,7 @@ impl GraphDoc {
             subgraphs: BTreeMap::new(),
             interface: Interface::default(),
             banks: BTreeMap::new(),
+            assets: BTreeMap::new(),
             layout: Layout::default(),
             extra: BTreeMap::new(),
         }

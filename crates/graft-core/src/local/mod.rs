@@ -7,6 +7,7 @@
 mod again;
 mod api;
 mod approve;
+mod assets;
 mod bundle;
 mod check;
 mod docs;
@@ -90,6 +91,8 @@ pub struct LocalEngine {
     journal: Arc<journal::Journal>,
     pub(crate) recipes: Arc<recipes::RecipeBook>,
     pub(crate) credentials: CredentialStore,
+    /// The user's library of assets.
+    pub(crate) assets: assets::AssetsPart,
     /// Content hashes of input files, cached by (size, mtime).
     pub(crate) file_hashes: graft_compile::InputDir,
     /// Model files on their way, whoever asked for them.
@@ -200,6 +203,10 @@ impl LocalEngine {
         runtime.set_seed_state(seeds.clone());
 
         let hub = Arc::new(EventHub::default());
+        let assets = assets::AssetsPart::new(&config, models.clone());
+        let library = assets.library.clone();
+        let file_hashes = graft_compile::InputDir::new(std::path::PathBuf::new())
+            .with_known(Arc::new(move |path| library.known_hash(path)));
         let engine = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             resolver: Arc::new(RegistryModels(models.clone())),
@@ -216,9 +223,10 @@ impl LocalEngine {
             pending: Mutex::default(),
             docs: Mutex::default(),
             credentials: CredentialStore::default(),
+            assets,
             transfers: Default::default(),
             preparing: Default::default(),
-            file_hashes: graft_compile::InputDir::new(std::path::PathBuf::new()),
+            file_hashes,
             watchers: Mutex::default(),
             model_watch: Mutex::default(),
             folders: Mutex::new(folders),
@@ -243,6 +251,7 @@ impl LocalEngine {
         engine.spawn_replanned();
         engine.spawn_autosave();
         engine.start_watchers();
+        engine.start_assets();
         if headless {
             // A command reads the index right away: bring it up to date with the model folders and the
             // plugins' rules first (cheap when nothing changed), so no `graft models scan` is needed.

@@ -485,6 +485,50 @@ async fn a_row_can_be_left_out_and_another_size_taken() {
     engine.shutdown().await;
 }
 
+/// "Try it" of another size on the library's page, with one size here already: the chosen one comes and goes in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_size_is_taken_though_another_one_is_here() {
+    let mut home = Home::new("another-size");
+    two_files(&mut home);
+    home.model("net-q4", "diffusion_model", "net", 90, json!({}));
+    let engine = home.engine().await;
+    let take = |model: &str| PrepareRequest {
+        source: GraphSource::Graph {
+            graph: graph(json!({})).with_new_id(),
+        },
+        origin: Origin::Ui,
+        skip: Vec::new(),
+        instead: vec![("test.pack".to_owned(), model.to_owned())],
+        then_run: false,
+        turn: None,
+        approvals: Vec::new(),
+        asked: true,
+        card: Some("test.pack/net".into()),
+    };
+    let file = |id: &str| {
+        let graph = engine.prepared_workflow(id).expect("its workflow");
+        let node = graph.nodes.iter().find(|(id, _)| id.as_str() == "n_load");
+        let node = node.expect("the loader").1;
+        let file = node.inputs.iter().find(|(port, _)| port.as_str() == "file");
+        let value = serde_json::to_value(file.expect("its input").1).expect("json");
+        let found = value.pointer("/value/name").or(value.pointer("/name"));
+        found.and_then(Value::as_str).unwrap_or_default().to_owned()
+    };
+    for (size, new) in [("net-q4", 2), ("net", 1), ("net-q4", 0)] {
+        let p = engine.prepare(take(size)).await.expect("it begins");
+        let p = over(&engine, &p.id).await;
+        assert_eq!(
+            (p.state, p.files.len()),
+            (PrepareState::Done, new),
+            "{size}"
+        );
+        assert!(home.installed(size));
+        let file = file(&p.id);
+        assert!(file.ends_with(&format!("{size}.safetensors")), "{file}");
+    }
+    engine.shutdown().await;
+}
+
 /// A node that is turned off needs its file only once it is turned on.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_file_of_a_muted_node_is_offered_unticked() {

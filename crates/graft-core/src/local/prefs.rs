@@ -27,6 +27,7 @@ impl LocalEngine {
     /// `GRAFT_FFMPEG` / `GRAFT_FFPROBE` (a running worker keeps what it started with).
     pub fn set_media(&self, media: &MediaSection) {
         let env = media.worker_env(|var| std::env::var_os(var));
+        Self::set_asset_tools(self.asset_library(), media);
         tracing::info!(
             "media programs for new workers: {}",
             if env.is_empty() {

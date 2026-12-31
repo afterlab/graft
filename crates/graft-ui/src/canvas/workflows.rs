@@ -142,7 +142,7 @@ impl CanvasView {
     }
 
     /// The document of the workflow with this number.
-    pub(super) fn doc_of(&self, uid: u64) -> Option<Arc<GraphDoc>> {
+    pub(crate) fn doc_of(&self, uid: u64) -> Option<Arc<GraphDoc>> {
         self.editor_of(uid).map(Editor::doc)
     }
 
@@ -458,15 +458,6 @@ impl CanvasView {
             a
         };
         self.changed(cx);
-    }
-
-    /// The next or previous tab in the row, around its ends.
-    pub fn step_workflow(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let n = self.flows.parked.len();
-        if n > 1 {
-            let i = if forward { (self.flows.active + 1) % n } else { (self.flows.active + n - 1) % n };
-            self.activate_workflow(i, cx);
-        }
     }
 
     /// The document in a graph file, or why it cannot be read.

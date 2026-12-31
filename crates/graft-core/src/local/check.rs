@@ -107,7 +107,7 @@ impl LocalEngine {
         let input = Arc::new(self.compile_input(self.source_graph(source)?, &parts)?);
         let me = self.me.upgrade().ok_or_else(super::run::engine_gone)?;
         let check = move || {
-            let mut one = match me.compile_plan(&input, &me.seeds, 0) {
+            let mut one = match me.compile_plan(&input, &me.seeds, 0).0 {
                 Ok(plan) => plan,
                 Err(diagnostics) => {
                     return RunCheck {
@@ -117,7 +117,7 @@ impl LocalEngine {
                     };
                 }
             };
-            let next = me.compile_plan(&input, &me.seeds, 1).ok();
+            let next = me.compile_plan(&input, &me.seeds, 1).0.ok();
             RunCheck {
                 varies: next.and_then(|two| varies(&one, &two)),
                 diagnostics: std::mem::take(&mut one.diagnostics),

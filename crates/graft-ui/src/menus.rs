@@ -328,9 +328,9 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 .iter()
                 .position(|i| matches!(i, MenuItem::Action { name, .. } if name == "Plugins…"));
             let at = under.map_or(window.len(), |ix| ix - 1);
-            let pages = crate::pages::BigPage::there().map(|(page, action)| MenuItem::Action {
-                name: page.title().into(),
-                action,
+            let pages = crate::pages::PageKind::ALL.map(|page| MenuItem::Action {
+                name: page.menu_title().into(),
+                action: page.action(),
                 os_action: None,
                 checked: false,
                 disabled: false,
