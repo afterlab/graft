@@ -64,8 +64,8 @@ pub(crate) enum Hint {
     Count,
     Plus,
     Menu,
-    /// A button of the deck, counted from its end.
-    Deck(usize, &'static str),
+    /// A button of the deck.
+    Deck(&'static str),
 }
 
 impl Hint {
@@ -79,8 +79,8 @@ impl Hint {
             )
             .into(),
             Hint::Menu => "More ways to run".into(),
-            Hint::Deck(_, "Stop") => crate::frame::hint("Stop", &crate::actions::CancelRun).into(),
-            Hint::Deck(_, text) => text.into(),
+            Hint::Deck("Stop") => crate::frame::hint("Stop", &crate::actions::CancelRun).into(),
+            Hint::Deck(text) => text.into(),
         }
     }
 }
@@ -116,6 +116,8 @@ pub struct RunWidget {
     asked: u64,
     /// The time so far is shown in place of the time left.
     so_far: bool,
+    /// The button without a word under the pointer, and its hint once the pointer rested there.
+    pointed: Option<Hint>,
     hint: Option<Hint>,
     hints: u64,
     drag: Option<Press>,
@@ -195,6 +197,7 @@ impl RunWidget {
             asking: false,
             asked: 0,
             so_far: false,
+            pointed: None,
             hint: None,
             hints: 0,
             drag: None,
@@ -618,11 +621,18 @@ impl RunWidget {
 
     /// The pointer came to a button without a word, or left it.
     fn hover(&mut self, hint: Hint, over: bool, cx: &mut Context<Self>) {
+        // The next button hears of the pointer before the last one loses it: only its own hint goes with it.
+        if !over && self.pointed != Some(hint) {
+            return;
+        }
+        if self.hint.is_some() {
+            cx.notify();
+        }
         self.hush();
-        cx.notify();
         if !over {
             return;
         }
+        self.pointed = Some(hint);
         let turn = self.hints;
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(pill::HINT_DELAY).await;
@@ -639,7 +649,7 @@ impl RunWidget {
 
     fn hush(&mut self) {
         self.hints += 1;
-        self.hint = None;
+        (self.pointed, self.hint) = (None, None);
     }
 
     /// A button of the widget: pressed by the mouse without taking the keyboard from where it is, reached with Tab

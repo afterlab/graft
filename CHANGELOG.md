@@ -5,6 +5,18 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Run widget:** Run stays Run. While runs go it reads Add, in the same place, and queues that many more; Stop is no longer under it but
+  in a second part that opens above the row and says what goes on: which run, the time left, the node and its step, and how many failed.
+- **Run widget:** plus doubles the number of runs and minus halves it. A click on the number selects it and opens a list of numbers with Until
+  stopped. A number over 9999 is refused instead of cut down.
+- **Run widget:** Stop asks first when more runs are to come: this run, or all that are left. It says "Stopping" until the runs have ended,
+  and stops only the runs of the workflow on screen.
+- **Run widget:** what keeps a workflow from running, and how many runs failed, stay in sight with a button that shows them. Changing the number
+  of runs no longer hides the reason.
+- The Queue and the Log no longer open by themselves at a run, which moved the Run widget away from the pointer.
+
 ## [0.1.4] - 2026-12-26
 
 ### Added

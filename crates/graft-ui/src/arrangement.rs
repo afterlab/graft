@@ -429,7 +429,7 @@ pub fn fit(area: &mut DockArea, window: &mut Window, cx: &mut Context<DockArea>)
 
 impl crate::shell::Shell {
     /// The region of the Log opens on it at the first error, when the bottom panel has not been open yet. A run opens
-    /// nothing: the Run widget says how it goes, and must not move while the pointer is on it.
+    /// nothing, not even when it fails: the Run widget says how it goes, and must not move away from the pointer.
     pub(crate) fn open_bottom_on_activity(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(seen) = self.bottom_waiting else {
             return;
@@ -442,7 +442,9 @@ impl crate::shell::Shell {
                 .is_some_and(|l| l.severity == crate::bridge::Severity::Error)
         });
         self.bottom_waiting = Some(len);
-        if !error {
+        let runs = bridge.board().jobs().next().is_some();
+        // What a run did wrong the widget says, with a button that shows it.
+        if !error || runs {
             return;
         }
         self.bottom_waiting = None;

@@ -216,7 +216,6 @@ impl RunWidget {
                         .id("run-widget-count-cover")
                         .absolute()
                         .inset_0()
-                        .occlude()
                         .cursor_text()
                         .when(self.endless, |d| {
                             d.rounded(theme::px_radius(Radius::Small))
@@ -421,45 +420,33 @@ impl RunWidget {
                 .child(label)
                 .into_any_element();
         }
-        let base = base.w(strip).justify_center();
+        // Over the button's middle; the ones at the end of the card end with it, so that no hint leaves the canvas.
+        let ends = matches!(hint, Hint::Menu | Hint::Deck(..));
         if frame.vertical {
-            let from = frame.size.width + scaled(pill::BESIDE) + along - strip / 2.0;
             let below = deck + scaled(2.0 * pill::HAIRLINE) + gap;
-            let base = base.top(below);
-            // On the right edge the deck's own left end is what is known.
-            let beside = frame.size.width + scaled(pill::BESIDE) + frame.deck_length;
-            return match frame.rightwards {
-                true => base.left(from),
-                false => base.left(frame.size.width - beside + along - strip / 2.0),
-            }
-            .child(label)
-            .into_any_element();
+            // The deck's end away from the column, or its end at the column.
+            let end = match frame.rightwards {
+                true => -(scaled(pill::BESIDE) + frame.deck_length),
+                false => frame.size.width + scaled(pill::BESIDE),
+            };
+            return base.top(below).right(end).child(label).into_any_element();
         }
         let beyond = frame.size.height + deck + gap;
-        base.left(along - strip / 2.0)
-            .map(|d| {
-                if frame.up {
-                    d.bottom(beyond)
-                } else {
-                    d.top(beyond)
-                }
-            })
-            .child(label)
-            .into_any_element()
+        base.map(|d| match ends {
+            true => d.right(Pixels::ZERO),
+            false => d.w(strip).justify_center().left(along - strip / 2.0),
+        })
+        .map(|d| match frame.up {
+            true => d.bottom(beyond),
+            false => d.top(beyond),
+        })
+        .child(label)
+        .into_any_element()
     }
 
     /// Where a button's middle is: along the row or the column, or along the deck.
     pub(super) fn middle_of(&self, hint: Hint, frame: &Frame) -> Pixels {
         let line = pill::HAIRLINE;
-        if let Hint::Deck(from_end, _) = hint {
-            let step = (pill::GLYPH_BUTTON + pill::GAP) * from_end as f32;
-            let end = line + tk::space(Space::S) + pill::GLYPH_BUTTON / 2.0 + step;
-            let length = match frame.vertical {
-                true => frame.deck_length,
-                false => frame.size.width,
-            };
-            return length - scaled(end);
-        }
         let start = line + pill::PAD;
         if frame.vertical {
             let plus = start + pill::RUN_TALL + pill::APART_TALL + 2.0 * pill::GAP;

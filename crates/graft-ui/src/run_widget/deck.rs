@@ -66,7 +66,7 @@ impl RunWidget {
             ),
             _ => None,
         };
-        let words = self.deck_words(deck, cx);
+        let words = self.deck_words(deck, frame.short, cx);
         let to = self.opening.to;
         // The words keep their distance to the edge that moves; the Run row covers nothing and stands still.
         let inner = div()
@@ -142,7 +142,7 @@ impl RunWidget {
             )
     }
 
-    fn deck_words(&self, deck: &Deck, cx: &mut Context<Self>) -> Div {
+    fn deck_words(&self, deck: &Deck, short: bool, cx: &mut Context<Self>) -> Div {
         let mark = deck.mark.map(|mark| {
             let (sign, role) = match mark {
                 Mark::Done => (Icon::Check, ColorRole::Ok),
@@ -163,7 +163,8 @@ impl RunWidget {
                 false => d.type_role(TypeRole::Ui).font_weight(FontWeight::SEMIBOLD),
             })
             .child(deck.title.clone());
-        let time = deck.time.clone().map(|time| {
+        // The short card has room for the title or the time, and with two buttons that say it all for neither.
+        let time = deck.time.clone().filter(|_| !short).map(|time| {
             div()
                 .id("run-widget-time")
                 .debug_selector(|| "run-widget-time".to_owned())
@@ -202,9 +203,8 @@ impl RunWidget {
         let words: Vec<_> = (deck.words.iter())
             .map(|w| self.word_button(w, &focus(), cx))
             .collect();
-        let last = deck.glyphs.len().saturating_sub(1);
-        let glyphs: Vec<_> = (deck.glyphs.iter().enumerate())
-            .map(|(i, g)| self.glyph_button(*g, last - i, &focus(), cx))
+        let glyphs: Vec<_> = (deck.glyphs.iter())
+            .map(|g| self.glyph_button(*g, &focus(), cx))
             .collect();
         // A button stands a little off the words; the cross of a choice does not.
         let apart = !matches!(deck.glyphs.first(), None | Some(Glyph::Close(_)));
@@ -230,7 +230,7 @@ impl RunWidget {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(first)
+                    .when(!(short && self.asking), |d| d.child(first))
                     .when(!deck.line.is_empty(), |d| {
                         d.child(self.second_line(deck, cx))
                     }),
@@ -380,11 +380,9 @@ impl RunWidget {
             }))
     }
 
-    /// `from_end`: its place in the deck, for the hint.
     fn glyph_button(
         &self,
         which: Glyph,
-        from_end: usize,
         focus: &FocusHandle,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -401,7 +399,7 @@ impl RunWidget {
             }
             Glyph::Close(Some(_)) => ("run-widget-close", "Close", Icon::Close),
         };
-        self.quiet_button(id, name, focus, Hint::Deck(from_end, name), cx)
+        self.quiet_button(id, name, focus, Hint::Deck(name), cx)
             .size(scaled(pill::GLYPH_BUTTON))
             .child(glyph(
                 sign,

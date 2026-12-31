@@ -180,9 +180,9 @@ Preferences > Keyboard Shortcuts changes them and gives keys to the other tab co
 
 The Run widget floats in the canvas (bottom centre at first; drag it to any edge or corner the minimap does not hold,
 or pick a place in View > Run Widget Position; View > Run Widget hides it). Left to right it holds the Run button
-(Stop while its runs go), minus, the Run count, plus, and a three-dots button for the Run menu. The Run count is a
-number field, 1 to 9999: type one and press Enter, press minus or plus (hold to repeat), scroll over it or use the Up
-and Down keys (Run > Run Count… puts the keyboard in it). Run and Ctrl+Enter queue
+(Add while its runs go), minus, the Run count, plus, and a three-dots button for the Run menu. The Run count is a
+number field, 1 to 9999: click it and type or pick one from its list, press plus for twice as many or minus for half (hold to
+repeat), scroll over it or use the Up and Down keys (Run > Run Count… puts the keyboard in it). Run and Ctrl+Enter queue
 that many runs at once, each with its own seeds by the same rule as `--count`. Each workflow keeps its own
 count, saved in the file with the view (`layout.root.run_count`). Run > Run Until Cancelled (also in the
 widget's menu) queues one run, then the next whenever the last one finishes, for an overnight batch; it
@@ -190,10 +190,10 @@ stops at Stop or when a run fails. The Queue shows a batch as one row ("portrait
 command line or an agent's `count` too), the status bar reads "Run 3 of 10", and every run saves its own outputs, each
 with its manifest and seed, in Outputs.
 
-While runs go, the play button becomes Stop (a red square). Stop, Run > Cancel Run (Ctrl+.), Cancel in the
-Queue, and Esc on the canvas (when nothing else there takes Esc) all do the same: they stop the running job
-mid-node (between sampler steps, upscale tiles or VAE decode tiles, within about a second), drop the rest of the batch and end
-Run Until Cancelled. A node that does not stop within 5 seconds has its worker stopped and restarted. Queue
+While runs go, the part of the widget beyond its row has Stop, also Run > Cancel Run (Ctrl+.). It stops the only run at once; with
+more to come it asks whether to stop this run and go on with the next, or all that are left ([the Run widget](window.md#run-widget)).
+Cancel in the Queue, and Esc on the canvas (when nothing else there takes Esc), stop the running job, drop the rest of the batch
+and end Run Until Cancelled. A job stops mid-node (between sampler steps, upscale tiles or VAE decode tiles, within about a second). A node that does not stop within 5 seconds has its worker stopped and restarted. Queue
 Another Run (and Queue N More Runs) is in the widget's menu.
 
 ## The Queue

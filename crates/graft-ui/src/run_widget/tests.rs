@@ -15,7 +15,7 @@ use graft_engine::{JobBatch, JobId, JobStatus, NodeRunState, RunEvent};
 
 use super::demo::SCENES;
 use super::state::{Act, Glyph, Phase};
-use super::{RunWidget, pill};
+use super::{Hint, RunWidget, pill};
 use crate::bridge::EngineBridge;
 use crate::canvas::{CanvasOptions, RunBlock, RunDock};
 use crate::layout_store::LayoutStore;
@@ -223,6 +223,32 @@ fn the_deck_grows_away_from_the_edge(cx: &mut TestAppContext) {
     }
 }
 
+/// The deck opens in one short movement, and nothing but its height changes.
+#[gpui_kit::test]
+fn the_deck_opens_without_moving_the_row(cx: &mut TestAppContext) {
+    let mut b = bench("opens", cx);
+    b.cx.update(|_, cx| cx.set_reduce_motion(false));
+    b.scene("ready");
+    let run = b.bounds("run-widget-run");
+    b.scene("batch");
+    let mut heights = Vec::new();
+    for _ in 0..12 {
+        b.wait(Duration::from_millis(16));
+        // The next frame, which the test's window does not ask for by itself.
+        b.widget.update(b.cx, |_, cx| cx.notify());
+        b.cx.update(|window, cx| window.draw(cx).clear(cx));
+        heights.push(b.bounds("run-widget-deck").unwrap().size.height);
+        assert_eq!(b.bounds("run-widget-run"), run);
+    }
+    assert!(heights.is_sorted(), "{heights:?}");
+    let full = crate::theme::scaled(pill::DECK + pill::BAR);
+    assert!(
+        heights[0] > Pixels::ZERO && heights[0] < full,
+        "{heights:?}"
+    );
+    assert_eq!(heights.last(), Some(&full));
+}
+
 #[gpui_kit::test]
 fn a_double_click_on_run_is_one_press(cx: &mut TestAppContext) {
     let mut b = bench("double", cx);
@@ -326,6 +352,25 @@ fn typing_replaces_the_number_and_too_many_is_refused(cx: &mut TestAppContext) {
     b.cx.simulate_keystrokes("escape");
     b.cx.run_until_parked();
     assert_eq!(field(&mut b), ("380".to_owned(), false));
+}
+
+/// Going from button to button shows the hint of the one the pointer rests on.
+#[gpui_kit::test]
+fn each_button_without_a_word_says_what_it_does(cx: &mut TestAppContext) {
+    let mut b = bench("hints", cx);
+    for (button, hint) in [
+        ("run-widget-minus", Some(Hint::Minus)),
+        ("run-widget-plus", Some(Hint::Plus)),
+        ("run-widget-count", Some(Hint::Count)),
+        ("run-widget-menu", Some(Hint::Menu)),
+        ("run-widget-run", None),
+    ] {
+        let at = b.bounds(button).unwrap().center();
+        b.cx.simulate_mouse_move(at, None, Modifiers::none());
+        assert_eq!(b.widget.read_with(b.cx, |w, _| w.hint), None, "{button}");
+        b.wait(pill::HINT_DELAY);
+        assert_eq!(b.widget.read_with(b.cx, |w, _| w.hint), hint, "{button}");
+    }
 }
 
 #[gpui_kit::test]

@@ -239,7 +239,7 @@ impl RunWidget {
                 self.too_many = true;
             }
             "endless" => self.endless = true,
-            "hint-stop" => self.hint = Some(Hint::Deck(0, "Stop")),
+            "hint-stop" => self.hint = Some(Hint::Deck("Stop")),
             "hint-plus" => self.hint = Some(Hint::Plus),
             "hint-menu" => self.hint = Some(Hint::Menu),
             _ => {}
