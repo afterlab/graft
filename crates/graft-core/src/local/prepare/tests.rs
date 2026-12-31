@@ -578,10 +578,8 @@ async fn changes_are_told_in_the_order_they_were_made() {
     });
     let mut last = 0;
     while let Ok(e) = events.try_recv() {
-        // The last word of the preparation itself can come after its state is seen: it has no speed.
-        if let EngineEvent::Preparation { preparation } = e
-            && preparation.bytes_per_sec > 0
-        {
+        // Nothing from before: whoever has read a state has already been told it.
+        if let EngineEvent::Preparation { preparation } = e {
             assert!(
                 preparation.bytes_per_sec > last,
                 "{last} then {}",
