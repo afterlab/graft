@@ -535,7 +535,14 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
         let inputs = node.inputs.iter().map(|(k, v)| (k, filled(v)));
         if let Some(parts) = Parts::new(&node.ty, p, inputs, names_of(node)) {
             if let Some((port, what)) = parts.missing(&node.spec.title) {
-                at(diags, "input.required", what, &port);
+                let named = !cx.doc.assets.is_empty()
+                    && (node.spec.references.as_ref())
+                        .is_some_and(|r| crate::assets::fills(r, &p.name));
+                if named {
+                    t.held.push((i, port, what));
+                } else {
+                    at(diags, "input.required", what, &port);
+                }
             }
         } else if !node.inputs.get(&p.name).is_some_and(filled) {
             let what = format!("{} needs a value or a link", p.name);

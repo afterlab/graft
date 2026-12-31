@@ -102,6 +102,7 @@ def _fit_mask(mask: g.MaskValue, width: int, height: int) -> torch.Tensor:
 
 @g.node(
     id="ScailAnimate",
+    references=g.refs.slots(picture=["reference_image"]),
     version="1.1",
     title="SCAIL-2 animate",
     category="conditioning/video",

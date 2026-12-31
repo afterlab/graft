@@ -4790,6 +4790,24 @@
         "kontext reference",
         "ReferenceLatent"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "latent"
+        ],
+        "words": {
+          "picture": "image {n}"
+        },
+        "most": {
+          "picture": 1
+        },
+        "latent": "latent",
+        "size": {
+          "node": "FluxKontextImageScale",
+          "input": "image",
+          "output": "image"
+        }
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/guidance": "Guidance"
@@ -12593,6 +12611,12 @@
         "swap character",
         "video edit"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference"
+        ]
+      },
       "category_labels": {
         "video": "Video",
         "video/loxi-edit": "Loxi-Edit"
@@ -13036,7 +13060,7 @@
       "version": "1.0",
       "title": "MiniMax H3 reference (Ref2VA)",
       "category": "conditioning/video",
-      "description": "Add one reference to a MiniMax H3 Ref2VA list: a picture (subject, style or scene; a batch adds one reference per picture), a video (motion and camera, with its own sound unless video sound is off) or an audio clip (voice or music; never alone). The order is the meaning: references are labelled Picture 1, Video 1, Audio 1 (numbered per kind, a video's sound labelled just before it) in the order they are added, and the prompt refers to them by those names. At most 9 pictures, 3 videos, 3 audio clips and 12 references in all; videos and sound are cut to the generated clip's length.",
+      "description": "Add one reference to a MiniMax H3 Ref2VA list: a picture (subject, style or scene; a batch adds one reference per picture), a video (motion and camera, with its own sound unless video sound is off) or an audio clip (voice or music; never alone). The order is the meaning: references are labelled <Picture 1>, <Video 1>, <Audio 1> (numbered per kind, a video's sound labelled just before it) in the order they are added, and the prompt refers to them by those names. At most 9 pictures, 3 videos, 3 audio clips and 12 references in all; videos and sound are cut to the generated clip's length.",
       "inputs": [
         {
           "name": "references",
@@ -14413,7 +14437,7 @@
       "version": "1.0",
       "title": "Reference latent",
       "category": "conditioning/guidance",
-      "description": "Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. FLUX.2, FLUX 3, Krea 2, Qwen-Image Edit, MOSS-Image and MiniMax H3-Image read them. FLUX.1 Kontext has its own node, FLUX.1 Kontext reference.",
+      "description": "Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. FLUX.2, FLUX 3, Krea 2, Qwen-Image Edit, MOSS-Image and MiniMax H3-Image read them. FLUX.1 Kontext has its own node, FLUX.1 Kontext reference. The prompt calls them image 1, image 2 ... in this order (FLUX 3: the first image, the second image).",
       "inputs": [
         {
           "name": "conditioning",
@@ -15654,6 +15678,12 @@
         "scail-2",
         "WanSCAILToVideo"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -16230,6 +16260,19 @@
         "sensenova",
         "sensenova u1.6"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "image",
+          "image_2",
+          "image_3",
+          "image_4"
+        ],
+        "words": {
+          "picture": "<image>"
+        },
+        "more": "more_images"
+      },
       "category_labels": {
         "image": "Image",
         "image/sensenova": "SenseNova U1.6"
@@ -17748,6 +17791,19 @@
         "prompt",
         "qwen3-vl"
       ],
+      "references": {
+        "shape": "after",
+        "node": "ReferenceLatent",
+        "latent": "latent",
+        "size": {
+          "node": "FitIdeogram46Reference",
+          "input": "image",
+          "output": "image"
+        },
+        "words": {
+          "picture": "image {n}"
+        }
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -17825,6 +17881,10 @@
         "prompt",
         "qwen3-vl"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeKrea2Edit"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -17930,6 +17990,26 @@
         "qwen3-vl",
         "reference edit"
       ],
+      "references": {
+        "shape": "after",
+        "node": "Krea2EditReference",
+        "picture": [
+          "image"
+        ],
+        "vae": "vae",
+        "target": "target",
+        "words": {
+          "picture": "image {n}"
+        },
+        "most": {
+          "picture": 2
+        },
+        "also": [
+          "image",
+          "image_2"
+        ],
+        "pairs": true
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18066,6 +18146,10 @@
         "prompt",
         "qwen3-vl"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeMiniMaxH3ImageEdit"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18176,6 +18260,18 @@
         "reference",
         "TextEncodeQwenImageEditPlus"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "image_1",
+          "image_2",
+          "image_3",
+          "image_4"
+        ],
+        "words": {
+          "picture": "Picture {n}"
+        }
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18277,7 +18373,7 @@
       "version": "1.1",
       "title": "Text encode with references (MiniMax H3 Ref2VA)",
       "category": "conditioning/text-encode",
-      "description": "Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The latent sets the canvas and length (references never do). Frame guides (role keyframe, at frame 0 and/or -1) pin the clip's first and last frame besides: each is put on the canvas (cover-cropped), encoded by the video VAE and held at its frame, as MiniMax H3 guides are; the prompt does not see them.",
+      "description": "Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, all held as anchors of the whole run. Refer to the references as <Picture 1>, <Video 1>, <Audio 1> in the prompt. The latent sets the canvas and length (references never do). Frame guides (role keyframe, at frame 0 and/or -1) pin the clip's first and last frame besides: each is put on the canvas (cover-cropped), encoded by the video VAE and held at its frame, as MiniMax H3 guides are; the prompt does not see them.",
       "inputs": [
         {
           "name": "clip",
@@ -18476,6 +18572,26 @@
         "negative prompt",
         "qwen3.5 prompt"
       ],
+      "references": {
+        "shape": "after",
+        "node": "ReferenceLatent",
+        "latent": "latent",
+        "size": {
+          "node": "ImageScale",
+          "input": "image",
+          "output": "image",
+          "set": {
+            "mode": "megapixels",
+            "megapixels": 1.0,
+            "divisible_by": 16,
+            "round": "down"
+          }
+        },
+        "words": {
+          "picture": "image {n}"
+        },
+        "pairs": true
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18552,6 +18668,10 @@
         "qwen image",
         "qwen2.5-vl"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeQwenImageEdit"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18628,6 +18748,10 @@
         "qwen image 2.1",
         "qwen3-vl"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeQwenImage21Edit"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18843,6 +18967,21 @@
         "TextEncodeQwenImageEditPlus",
         "ti2i"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "image_1",
+          "image_2",
+          "image_3",
+          "image_4",
+          "image_5",
+          "image_6"
+        ],
+        "words": {
+          "picture": "the {nth} image"
+        },
+        "pairs": true
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -21383,6 +21522,12 @@
         "motion transfer",
         "wan"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -21833,6 +21978,12 @@
         "wan",
         "WanAnimateToVideo"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -22161,6 +22312,12 @@
         "WanCameraImageToVideo",
         "WanFunControlToVideo"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -22360,6 +22517,15 @@
         "text image audio",
         "wan"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "references"
+        ],
+        "sound": [
+          "audio"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -22971,6 +23137,16 @@
         "WanInfiniteTalkToVideo",
         "wav2vec2"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ],
+        "sound": [
+          "audio",
+          "audio_2"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -23132,6 +23308,12 @@
         "subject to video",
         "wan"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "references"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -23401,6 +23583,15 @@
         "WanSoundImageToVideoExtend",
         "wav2vec2"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ],
+        "sound": [
+          "audio"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -23582,6 +23773,30 @@
         "wan vace",
         "WanVaceToVideo"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ],
+        "most": {
+          "picture": 4
+        },
+        "batch": true,
+        "size": {
+          "node": "ImageScale",
+          "input": "image",
+          "output": "image",
+          "set": {
+            "mode": "to_size",
+            "pad": true,
+            "pad_color": "#ffffff"
+          },
+          "take": [
+            "width",
+            "height"
+          ]
+        }
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -33182,6 +33397,6 @@
       "template": "dust-text-to-3d"
     }
   ],
-  "manifest_hash": "4b6965c261136d7f3f3625842e4c25a95112da5cb5cc031351eaefc3e3f6ee62",
-  "code_hash": "6536ec0ba18ab3252d353f58994f3f4a569bd2b24f3d8da2771e458787eca437"
+  "manifest_hash": "6007125234933a59d6acfdad515c34d94623a6049d9e66faddb76659f2b7f8ef",
+  "code_hash": "2de5ce8b7a1dfb5f80e27cf0ea24a70ce7691d13b5bb2147d26730aadffda255"
 }

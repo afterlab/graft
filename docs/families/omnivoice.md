@@ -60,6 +60,10 @@ Runs offline.
 - Example `python/plugins/graft-tts/examples/omnivoice-languages.graft`: one sentence in English, Chinese, Standard Arabic and Hindi, in a voice designed from
   `female, young adult`.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: a name at the very start of the text chooses the voice (the sound goes to `reference`, its transcript to `reference_text`); the sound needs a transcript.
+
 ## Limits
 
 - One text per call. Not ported: text normalisation of numbers (`normalize_text`; write numbers as words), automatic transcription of the clip, exact

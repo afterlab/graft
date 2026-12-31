@@ -23,6 +23,10 @@ model folder, kind `tts`) and `spacy_en` (the text front end, kind `g2p_model`).
 - `[word](/phonemes/)` sets a pronunciation by hand. `seed` fixes the noise of the vocoder's voiced sources.
 - The network runs in fp32 and takes about 330 MB on disk.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: Kokoro has no voice clip, so the name is spoken as a word.
+
 ## Limits
 
 - English only (American and British voices). The other 26 voices of the release need an espeak, Japanese or Chinese front

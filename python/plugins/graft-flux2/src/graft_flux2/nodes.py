@@ -82,6 +82,8 @@ def load_flux2_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
 
 @g.node(
     id="TextEncodeFlux2",
+    references=g.refs.after("graft.core/ReferenceLatent", latent="latent", words={"picture": "image {n}"},
+                            size=g.refs.sized("graft.core/ImageScale", set={"mode": "megapixels", "megapixels": 1.0, "divisible_by": 16, "round": "down"})),
     version="1.0",
     title="Text encode (FLUX.2)",
     category="conditioning/text-encode",

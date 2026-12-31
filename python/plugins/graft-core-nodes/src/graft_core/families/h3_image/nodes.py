@@ -82,6 +82,7 @@ def load_minimax_h3_image(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype:
 
 @g.node(
     id="TextEncodeMiniMaxH3Image",
+    references=g.refs.words_only("TextEncodeMiniMaxH3ImageEdit"),
     version="1.0",
     title="Text encode (MiniMax H3-Image)",
     category="conditioning/text-encode",
@@ -105,6 +106,7 @@ def text_encode_minimax_h3_image(ctx: g.Context, *, clip: g.ModelHandle, text: s
 
 @g.node(
     id="TextEncodeMiniMaxH3ImageEdit",
+    references=g.refs.slots(picture=["image_1", "image_2", "image_3", "image_4"], words={"picture": "Picture {n}"}),
     version="1.2",
     title="Text encode with pictures (MiniMax H3-Image edit)",
     category="conditioning/text-encode",

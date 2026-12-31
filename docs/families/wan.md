@@ -64,6 +64,10 @@ first).
   parameters, not modules, and the A14B experts have no image branch. The LoRA log line counts them under "not
   applied"; every other adapter must match or the LoRA is refused with a report.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: the Wan reference models take an asset's pictures (each page says how many), Fun Control one picture. The prompt says what the asset is called and describes it at the first mention, because these models have no names for pictures.
+
 ## Limits
 
 - Wan VACE, Fun, S2V and Animate files are refused by Load Wan with a pointer to their own nodes.

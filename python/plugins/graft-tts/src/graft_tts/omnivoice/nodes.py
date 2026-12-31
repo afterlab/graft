@@ -25,6 +25,7 @@ def _device(ctx: g.Context) -> torch.device:
 
 @g.node(
     id="OmniVoiceSpeak",
+    references=g.refs.spoken(sound="reference", said="reference_text", said_needed=True),
     version="1.0",
     title="OmniVoice speak",
     category="audio/speech",
@@ -54,7 +55,6 @@ def _device(ctx: g.Context) -> torch.device:
         In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed(), advanced=True),
         g.residency_input(),
     ],
-    references=g.refs.spoken(),
     outputs=[Out("audio", "Audio")],
     device="gpu", models=["model"],
     cache="memory",

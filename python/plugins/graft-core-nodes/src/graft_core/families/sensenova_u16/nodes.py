@@ -238,6 +238,7 @@ def sensenova_text_to_image(ctx: g.Context, *, model: g.ModelHandle, prompt: str
 
 @g.node(
     id="SenseNovaEdit",
+    references=g.refs.slots(picture=["image", "image_2", "image_3", "image_4"], more="more_images", words={"picture": "<image>"}),
     version="1.0",
     title="SenseNova edit",
     category=CATEGORY,

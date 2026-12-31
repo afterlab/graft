@@ -138,6 +138,7 @@ def i2v_mask(latents: int, h: int, w: int, keep: int, pixels: torch.Tensor | Non
 
 @g.node(
     id="WanAnimateToVideo",
+    references=g.refs.slots(picture=["reference_image"]),
     version="1.1",
     title="Wan Animate to video",
     category="conditioning/video",
@@ -466,6 +467,7 @@ def load_wan_animate2(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str
 
 @g.node(
     id="WanAnimate2ToVideo",
+    references=g.refs.slots(picture=["reference_image"]),
     version="1.1",
     title="Wan Animate-2 to video",
     category="conditioning/video",

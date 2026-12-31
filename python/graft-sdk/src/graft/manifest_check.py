@@ -76,9 +76,13 @@ def _unlisted_models(node: dict[str, Any], handles: set[str]) -> list[str]:
 def _reference_problems(node: dict[str, Any], ins: set[str], outs: set[str]) -> list[str]:
     """Sockets and texts that `references`, `text_through` and `names_in` name and the node does not have."""
     refs = node.get("references", {})
-    sockets = [refs.get("input"), refs.get("asset"), refs.get("video_sound")] if refs.get("shape") in ("slots", "list", "link") else []
-    if refs.get("shape") in ("slots", "link"):
+    shape = refs.get("shape")
+    sockets = [refs.get("input"), refs.get("asset"), refs.get("video_sound")] if shape in ("slots", "list", "link") else []
+    if shape in ("slots", "link", "spoken"):
         sockets += [name for kind in ("picture", "video", "sound") for name in refs.get(kind, [])]
+    sockets += [refs.get("more"), refs.get("said"), *refs.get("also", [])]
+    if shape == "slots":
+        sockets += refs.get("size", {}).get("take", [])
     out = [f"references names {name!r}, which is not an input" for name in sockets if name and name not in ins]
     out += [f"names_in names {name!r}, which is not an input" for name in node.get("names_in", []) if name not in ins]
     for text, output in node.get("text_through", {}).items():
