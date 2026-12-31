@@ -259,7 +259,7 @@ pub struct BatchState {
     /// None: Run Until Cancelled.
     pub total: Option<u32>,
     pub tally: Tally,
-    /// When its first run started and its last one ended.
+    /// When its first run started and its last one ended, without the time between a stop and Bring Back.
     pub started: Option<Instant>,
     pub ended: Option<Instant>,
     /// How long the runs that ended by themselves took together.
@@ -281,6 +281,14 @@ impl BatchState {
             ran_ms: 0,
             worked: 0,
             computed: 0,
+        }
+    }
+
+    /// Its runs had all ended, and some go again: the time between is none of its own.
+    fn go_on(&mut self, now: Instant) {
+        if let (Some(started), Some(ended)) = (&mut self.started, &mut self.ended) {
+            *started += now.saturating_duration_since(*ended);
+            *ended = now;
         }
     }
 
@@ -592,8 +600,14 @@ impl RunBoard {
         } else {
             self.drained.tally.cancelled = self.drained.tally.cancelled.saturating_sub(1);
             if let Some(tag) = batch {
-                let tally = &mut self.batch_mut(tag).tally;
-                tally.cancelled = tally.cancelled.saturating_sub(1);
+                let over = !self
+                    .live_jobs()
+                    .any(|j| j.batch.is_some_and(|b| b.id == tag.id));
+                let batch = self.batch_mut(tag);
+                batch.tally.cancelled = batch.tally.cancelled.saturating_sub(1);
+                if over {
+                    batch.go_on(Instant::now());
+                }
             }
         }
     }
@@ -1010,6 +1024,24 @@ mod tests {
         }
         end(&mut board, &jobs[0], JobStatus::Cancelled);
         assert_eq!(board.batch(tag.id).unwrap().tally, Tally::default());
+    }
+
+    #[test]
+    fn the_time_between_a_stop_and_bring_back_is_not_counted() {
+        let tag = BatchTag {
+            id: 1,
+            index: 1,
+            total: Some(3),
+        };
+        let mut batch = BatchState::new(tag);
+        let began = Instant::now();
+        let second = std::time::Duration::from_secs(1);
+        (batch.started, batch.ended) = (Some(began), Some(began + second * 22));
+        batch.go_on(began + second * 3600);
+        // All of its runs come back in one press.
+        batch.go_on(began + second * 3600);
+        let took = batch.ended.unwrap() - batch.started.unwrap();
+        assert_eq!(took, second * 22);
     }
 
     #[test]

@@ -89,6 +89,9 @@
     "id": {"type": "string"},
     "action": {"type": "\"pause\" | \"resume\" | \"cancel\""}
   },
+  "queue": {
+    "action": {"type": "\"status\" | \"pause\" | \"resume\"", "default": "status"}
+  },
   "reload_plugins": {
     "plugins": {"type": "list<string>"},
     "regenerate": {"type": "boolean", "default": true}

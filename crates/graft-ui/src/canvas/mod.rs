@@ -77,8 +77,11 @@ mod index;
 mod jobs;
 mod interface;
 mod labels;
+mod layers;
 mod live;
+mod living;
 mod loader;
+mod motion;
 pub mod locate;
 mod media_slots;
 mod menu_tree;
@@ -97,6 +100,8 @@ mod panes;
 mod borders;
 #[cfg(test)]
 mod borders_tests;
+#[cfg(test)]
+mod living_tests;
 #[cfg(test)]
 mod number_tests;
 #[cfg(test)]
@@ -151,6 +156,7 @@ mod zoom_controls;
 
 pub use blocked::{BlockAction, RunBlock};
 pub use runinfo::duration_text;
+pub(crate) use runinfo::render_rgb;
 pub(crate) use notes::markdown;
 pub(crate) use panes::notice_toast;
 pub(crate) use runpaths::resolve as resolve_run_path;
@@ -166,6 +172,8 @@ pub use workflows::{TabActivity, WorkflowInfo};
 pub use view::{CanvasOptions, CanvasView};
 #[cfg(feature = "dev")]
 pub use harness::Harness;
+#[cfg(feature = "dev")]
+pub use fixture::NODES as FIXTURE_NODES;
 
 use gpui_kit::*;
 use graft_tokens::{self as tk, ColorRole, Space};

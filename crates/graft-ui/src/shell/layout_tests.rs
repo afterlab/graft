@@ -397,10 +397,17 @@ fn the_status_bar_says_that_the_queue_waits_for_disk_space(cx: &mut TestAppConte
         batch: None,
     };
     let item = send(EngineEvent::Run { run: queued }).expect("a job waits");
+    let tab = |cx: &gpui_kit::VisualTestContext| {
+        shell.read_with(cx, |s, cx| {
+            s.panels.graph().read(cx).workflows()[0].activity
+        })
+    };
+    assert_eq!(tab(cx), crate::canvas::TabActivity::Paused);
     cx.simulate_click(item.center(), gpui_kit::Modifiers::none());
     cx.run_until_parked();
     assert_eq!(shown(&shell, Bottom, cx), Some(PanelKind::Queue));
     events.try_send(storage(false)).expect("the bridge listens");
     cx.run_until_parked();
     assert!(cx.debug_bounds("status-paused").is_none());
+    assert_eq!(tab(cx), crate::canvas::TabActivity::Queued);
 }

@@ -301,7 +301,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "run",
-            "Queue a run of a document (doc), a workflow file (path) or an inline graph. Returns the job ids; with wait=true it waits and returns the final status (progress notifications are sent when you pass a progress token; cancelling the request cancels the job). Risky actions (environment builds, side-effect nodes) need approval: see the server instructions; model files load without one, pickle formats included.",
+            "Queue a run of a document (doc), a workflow file (path) or an inline graph. Returns the job ids; wait=true waits and returns the final status (with progress notifications for a progress token; cancelling the request cancels the job). Risky actions (environment builds, side-effect nodes) need approval: see the server instructions; model files load without one, pickle formats included.",
             object(
                 json!({
                     "doc": {"type": "string", "description": DOC},
@@ -309,7 +309,7 @@ pub fn static_tools() -> Vec<Tool> {
                     "graph": graph_arg,
                     "inputs": {"type": "object", "description": "Interface input values by name, e.g. {\"prompt\": \"a red fox\"}. A size input takes any \"WxH\" (\"1920x1080\"), not only its presets; the picture comes out at exactly that size."},
                     "targets": {"description": "Node ids to compute, or \"interface\" for the interface outputs. Default: every output node.", "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "string", "enum": ["interface", "all_outputs"]}]},
-                    "count": {"type": "integer", "minimum": 1, "maximum": graft_core::MAX_RUN_COUNT, "default": 1, "description": "Queue N runs: random seeds change every run, increment seeds advance by one, fixed seeds stay."},
+                    "count": {"type": "integer", "minimum": 1, "maximum": graft_core::MAX_RUN_COUNT, "default": 1, "description": "Runs: random seeds change, increment seeds advance by one, fixed seeds stay."},
                     "wait": {"type": "boolean", "default": false},
                 }),
                 &[],
@@ -333,7 +333,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "queue",
-            "The queue: how many runs go and wait, and why none starts (paused). pause: no further run starts; only when the user asks. resume: not a pause the user made; they end it in the app.",
+            "How many runs go and wait, and why none starts. pause: only when the user asks. resume: not a pause the user made.",
             object(
                 json!({"action": {"type": "string", "enum": ["status", "pause", "resume"], "default": "status"}}),
                 &[],

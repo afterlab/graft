@@ -96,8 +96,6 @@ impl RunDock {
 pub struct RunExtent {
     /// How far the deck reaches beyond the Run row.
     pub deck: Cell<Pixels>,
-    /// Its bar sweeps: it moves with every picture of the canvas.
-    pub sweeps: Cell<bool>,
 }
 
 /// The Run widget as the canvas holds it.
@@ -291,13 +289,8 @@ impl CanvasView {
             return None;
         }
         let slot = self.run_widget.as_ref()?;
-        // The canvas draws often; the widget only when it has something new, or with the canvas while its bar sweeps.
-        let view = match slot.extent.sweeps.get() {
-            true => slot.view.clone().into_any_element(),
-            false => (slot.view.clone())
-                .cached(StyleRefinement::default().size_full())
-                .into_any_element(),
-        };
+        // The canvas draws often; the widget only when it has something new.
+        let view = (slot.view.clone()).cached(StyleRefinement::default().size_full());
         let canvas = self.canvas_bounds()?;
         let (rect, _) = self.run_widget_rect(self.run_dock())?;
         let at = rect.origin - canvas.origin;

@@ -15,7 +15,7 @@ pub(super) struct Stop {
     /// The number of the run that went.
     pub at: u32,
     pub since: Instant,
-    jobs: HashSet<JobId>,
+    pub jobs: HashSet<JobId>,
 }
 
 /// Runs added while others go: for a moment, and as long as none of them starts, they can be taken back.

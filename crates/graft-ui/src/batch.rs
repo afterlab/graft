@@ -95,6 +95,7 @@ impl Shell {
         if !self.can_run(cx) || self.publish_gate(crate::shell::publish::Resume::Run(count), cx) {
             return;
         }
+        self.came_back(cx);
         let ticket = self.panels.graph().update(cx, |c, _| c.begin_run(count));
         // The engine makes one batch of a request of several runs, and says so with each job.
         self.submit(ticket, count, None, RunTargets::AllOutputs, cx);
@@ -117,6 +118,7 @@ impl Shell {
             );
             return;
         }
+        self.came_back(cx);
         let ticket = self
             .panels
             .graph()
@@ -132,6 +134,7 @@ impl Shell {
         {
             return;
         }
+        self.came_back(cx);
         let uid = self.panels.graph().read(cx).active_uid();
         self.until = Some(Until {
             uid,
@@ -140,6 +143,12 @@ impl Shell {
             job: None,
         });
         self.queue_next_until(cx);
+    }
+
+    /// Somebody at the window starts runs: what the queue came to before was seen, and the next count is of the new
+    /// ones, as in the Run widget. (Runs that are brought back go on in their count.)
+    fn came_back(&mut self, cx: &mut Context<Self>) {
+        self.panels.queue().update(cx, |q, cx| q.summary_seen(cx));
     }
 
     fn can_run(&mut self, cx: &mut Context<Self>) -> bool {
@@ -509,7 +518,7 @@ impl Shell {
         }
         let jobs: Vec<JobId> = runs.iter().map(|r| r.job.clone()).collect();
         if !engine.must_prepare(&jobs) {
-            return self.came_back(runs, cx);
+            return self.runs_back(runs, cx);
         }
         let canvas = self.panels.graph().read(cx);
         let doc = self
@@ -530,7 +539,7 @@ impl Shell {
                 this.pending_runs = this.pending_runs.saturating_sub(1);
                 this.returning = None;
                 match done {
-                    Some(Ok(())) => return this.came_back(runs, cx),
+                    Some(Ok(())) => return this.runs_back(runs, cx),
                     Some(Err(e)) => this.tell(format!("The runs stay as they are: {e}"), cx),
                     None => {}
                 }
@@ -548,7 +557,7 @@ impl Shell {
         tab.or_else(|| canvas.tab_at(&run.place))
     }
 
-    fn came_back(&mut self, runs: Vec<CancelledRun>, cx: &mut Context<Self>) {
+    fn runs_back(&mut self, runs: Vec<CancelledRun>, cx: &mut Context<Self>) {
         let asked = runs.len();
         let home: HashMap<JobId, u64> = (runs.iter())
             // One whose workflow is not open shows on none: no tab has this number.
@@ -598,6 +607,7 @@ impl Shell {
         }
         let count = runs.len() as u32;
         let graph = self.panels.graph().clone();
+        self.came_back(cx);
         let claimed = graph.update(cx, |c, _| c.claim_again(&jobs[0], count));
         let asked = Asked {
             title,
