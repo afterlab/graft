@@ -11,6 +11,7 @@ pub mod limits;
 pub mod manifest;
 pub mod memory;
 mod outputs;
+mod pause;
 pub mod png_meta;
 mod queue;
 pub mod runtime;

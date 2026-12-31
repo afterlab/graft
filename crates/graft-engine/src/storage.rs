@@ -92,16 +92,24 @@ pub struct QueuePause {
     pub reason: PauseReason,
     /// A sentence for the user.
     pub message: String,
-    /// The folder whose disk is short of space, what is free there and what must be.
+    /// For `disk_space`: the folder whose disk is short of it, what is free there and what must be (else empty and 0).
+    #[serde(default)]
     pub folder: PathBuf,
+    #[serde(default)]
     pub free: u64,
+    #[serde(default)]
     pub needed: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PauseReason {
+    /// Too little room: the queue goes on by itself when there is enough again.
     DiskSpace,
+    /// The person paused it: it goes on when they resume it.
+    User,
+    /// An agent paused it.
+    Agent,
 }
 
 /// What a Clear did.
@@ -268,6 +276,11 @@ impl Storage {
 
     pub fn paused(&self) -> Option<QueuePause> {
         crate::lock(&self.paused).clone()
+    }
+
+    #[cfg(test)]
+    pub fn set_free(&self, free: impl Fn(&Path) -> Option<u64> + Send + Sync + 'static) {
+        *crate::lock(&self.free) = Arc::new(free);
     }
 
     fn free(&self, dir: &Path) -> Option<u64> {
@@ -602,7 +615,7 @@ impl Inner {
         self.storage_changed(removed);
     }
 
-    fn storage_changed(&self, removed: Vec<PathBuf>) {
+    pub(crate) fn storage_changed(&self, removed: Vec<PathBuf>) {
         let state = self.storage_state();
         let _ = self.storage.changes.send(StorageChange { state, removed });
     }
@@ -626,7 +639,7 @@ impl Inner {
             },
             keep_free: limits.keep_free,
             free: s.free(&s.root),
-            paused: s.paused(),
+            paused: self.pause(),
         }
     }
 
@@ -742,7 +755,7 @@ impl Inner {
         });
         let go = now.is_none();
         *crate::lock(&s.paused) = now.clone();
-        self.turns.hold(!go);
+        self.hold_turns();
         if before.is_some() != now.is_some() {
             match &now {
                 Some(p) => self.log("warning", "queue", p.message.clone()),
@@ -816,11 +829,6 @@ impl Runtime {
     /// The storage picture after every job, Clear, change of the limits, pause and resume.
     pub fn subscribe_storage(&self) -> broadcast::Receiver<StorageChange> {
         self.inner.storage.changes.subscribe()
-    }
-
-    /// Why the queue starts no job now.
-    pub fn queue_pause(&self) -> Option<QueuePause> {
-        self.inner.storage.paused()
     }
 
     pub fn storage_limits(&self) -> StorageLimits {
@@ -901,4 +909,4 @@ pub(crate) fn mark_removed(outputs: &mut [OutputRecord]) {
 
 #[cfg(test)]
 #[path = "storage_tests.rs"]
-mod tests;
+pub(crate) mod tests;

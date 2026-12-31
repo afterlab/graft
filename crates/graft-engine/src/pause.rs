@@ -1,0 +1,84 @@
+//! The pause of the queue. There is one, for whatever reason: the person (or an agent) paused it, or the disk is short of
+//! room (`Inner::make_room`). The run that goes ends as usual, waiting jobs keep their places, and no other starts. A
+//! pause for room ends by itself; one that somebody made lasts until somebody resumes the queue.
+
+use crate::{
+    runtime::{Inner, Runtime},
+    storage::{PauseReason, QueuePause, off_thread},
+};
+
+impl Inner {
+    /// The pause somebody made.
+    pub(crate) fn paused_by(&self) -> Option<QueuePause> {
+        crate::lock(&self.asked_pause).clone()
+    }
+
+    /// Why the queue starts no job. What somebody asked for comes first: it stays when there is room again.
+    pub(crate) fn pause(&self) -> Option<QueuePause> {
+        self.paused_by().or_else(|| self.storage.paused())
+    }
+
+    /// The turns follow the pause.
+    pub(crate) fn hold_turns(&self) {
+        // One at a time, so that the last word is the newest.
+        let asked = crate::lock(&self.asked_pause);
+        self.turns
+            .hold(asked.is_some() || self.storage.paused().is_some());
+    }
+
+    fn set_pause(&self, pause: Option<QueuePause>) {
+        *crate::lock(&self.asked_pause) = pause;
+        self.hold_turns();
+        self.storage.resumed.notify_waiters();
+        self.storage_changed(Vec::new());
+    }
+}
+
+impl Runtime {
+    /// Pauses the queue after the runs that go now. `agent`: an agent asks, not the person; it changes nothing about a
+    /// pause the person made.
+    pub fn pause_queue(&self, agent: bool) -> QueuePause {
+        if let Some(pause) = self.inner.paused_by()
+            && (agent || pause.reason == PauseReason::User)
+        {
+            return pause;
+        }
+        let (reason, who) = match agent {
+            true => (PauseReason::Agent, "Paused by an agent"),
+            false => (PauseReason::User, "Paused by the user"),
+        };
+        let pause = QueuePause {
+            reason,
+            message: format!(
+                "{who}. No run starts until the queue is resumed: Resume in the Run widget of the Graft app."
+            ),
+            folder: Default::default(),
+            free: 0,
+            needed: 0,
+        };
+        self.inner
+            .log("info", "queue", "The queue is paused".into());
+        self.inner.set_pause(Some(pause.clone()));
+        pause
+    }
+
+    /// Ends the pause somebody made and looks at the disk again; gives the reason when the queue still waits.
+    pub async fn resume_queue(&self) -> Option<QueuePause> {
+        if self.inner.paused_by().is_some() {
+            self.inner.log("info", "queue", "The queue goes on".into());
+            self.inner.set_pause(None);
+        }
+        let outputs = self.inner.outputs_dir();
+        off_thread(&self.inner, move |i| i.make_room(Some(&outputs))).await;
+        self.queue_pause()
+    }
+
+    /// Why the queue starts no job now.
+    pub fn queue_pause(&self) -> Option<QueuePause> {
+        self.inner.pause()
+    }
+}
+
+#[cfg(test)]
+#[path = "pause_tests.rs"]
+mod tests;
