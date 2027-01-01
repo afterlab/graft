@@ -6,6 +6,7 @@
 use gpui_kit::*;
 use image::{Frame, RgbaImage, imageops};
 use graft_core::OutputMark;
+use graft_engine::records::{self, Records};
 use graft_engine::{OutputRecord, RunManifest};
 use graft_tokens as tk;
 use std::{
@@ -29,7 +30,7 @@ pub type ItemId = u64;
 pub enum ManifestState {
     /// Not read yet: the output is only listed.
     Unread,
-    /// No sidecar and nothing embedded (a preview, a file from elsewhere).
+    /// Nobody knows what made it: a file from elsewhere, or one that was changed since.
     Missing,
     Loaded(Arc<RunManifest>),
     /// A manifest exists but cannot be read; the reason is shown instead of the diff.
@@ -76,6 +77,8 @@ pub struct OutputItem {
     pub preview: Option<String>,
     pub job: Option<String>,
     pub manifest: ManifestState,
+    /// Files that go to the trash with it lie beside it (its details file, a poster, maps).
+    pub company: bool,
     /// The graph that reproduces this output: `graft.graph` from the PNG, else the manifest's.
     pub graph: Option<Arc<str>>,
     pub thumb: Thumb,
@@ -110,6 +113,7 @@ impl OutputItem {
         self.see(&details.facts);
         self.problem = self.problem.take().or(details.problem);
         (self.preview, self.manifest, self.graph) = (details.preview, details.manifest, details.graph);
+        self.company = details.company;
     }
 
     /// Fills in the size and length the record did not say.
@@ -137,6 +141,7 @@ impl OutputItem {
 /// What a file says of itself: read when it is selected.
 pub struct Details {
     pub facts: Facts,
+    pub company: bool,
     pub preview: Option<String>,
     pub manifest: ManifestState,
     pub graph: Option<Arc<str>>,
@@ -189,9 +194,7 @@ pub fn mime_for(path: &Path) -> &'static str {
 }
 
 pub fn sidecar_of(path: &Path) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(SIDECAR_SUFFIX);
-    PathBuf::from(name)
+    graft_engine::manifest::sidecar_path(path)
 }
 
 /// The preview Save Mesh writes beside a mesh, and Save splat beside a splat: `cup.glb.png`, `scan.ply.png`.
@@ -274,20 +277,15 @@ pub fn decode_rgba(path: &Path) -> Result<RgbaImage, String> {
     reader.decode().map_err(|e| e.to_string()).map(|img| img.into_rgba8())
 }
 
-fn read_manifest(path: &Path, embedded: Option<&str>) -> ManifestState {
-    let sidecar = sidecar_of(path);
-    let text = match fs::read_to_string(&sidecar) {
-        Ok(text) => Some((text, "sidecar")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => embedded.map(|t| (t.to_owned(), "embedded")),
-        Err(e) => return ManifestState::Invalid(format!("sidecar manifest: {e}")),
-    };
-    match text {
-        None => ManifestState::Missing,
-        Some((text, origin)) => match serde_json::from_str::<RunManifest>(&text) {
+fn read_manifest(records: Option<&Records>, path: &Path, embedded: Option<String>) -> ManifestState {
+    match records::details_or(records, path, || embedded) {
+        Ok(None) => ManifestState::Missing,
+        Ok(Some(found)) => match serde_json::from_str::<RunManifest>(&found.text) {
             Ok(m) if m.format == "graft.manifest" => ManifestState::Loaded(Arc::new(m)),
-            Ok(_) => ManifestState::Invalid(format!("{origin} manifest has another format tag")),
-            Err(e) => ManifestState::Invalid(format!("{origin} manifest: {e}")),
+            Ok(_) => ManifestState::Invalid(format!("{} has another format", found.from.place())),
+            Err(e) => ManifestState::Invalid(format!("{}: {e}", found.from.place())),
         },
+        Err(e) => ManifestState::Invalid(format!("the details file beside it: {e}")),
     }
 }
 
@@ -347,6 +345,7 @@ pub fn list_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
         preview: None,
         job: record.map(|r| r.job.0.clone()),
         manifest: ManifestState::Unread,
+        company: false,
         graph: None,
         thumb: Thumb::Unseen,
         seen: 0,
@@ -358,7 +357,7 @@ pub fn list_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
 }
 
 /// Reads what the file of kind `mime` says of itself: manifest, graph, first lines and a PNG's size. Off the UI thread.
-pub fn read_details(path: &Path, mime: &str) -> Details {
+pub fn read_details(records: Option<&Records>, path: &Path, mime: &str) -> Details {
     let kind = MediaKind::for_mime(mime);
     let (mut meta, mut facts, mut problem) = (PngMeta::default(), Facts::default(), None);
     if mime == "image/png" {
@@ -374,12 +373,13 @@ pub fn read_details(path: &Path, mime: &str) -> Details {
     {
         (facts.width, facts.height) = (Some(size.0), Some(size.1));
     }
-    let manifest = read_manifest(path, meta.manifest.as_deref());
+    let manifest = read_manifest(records, path, meta.manifest.take());
     let graph = meta.graph.map(Arc::from).or_else(|| match &manifest {
         ManifestState::Loaded(m) => serde_json::to_string(&m.graph).ok().map(Arc::from),
         _ => None,
     });
-    Details { facts, preview: kind.readable().then(|| super::route::text_preview(path)).flatten(), manifest, graph, problem }
+    let company = super::trash::together(records, path).len() > 1;
+    Details { facts, company, preview: kind.readable().then(|| super::route::text_preview(path)).flatten(), manifest, graph, problem }
 }
 
 /// Makes the thumbnail of the file of kind `mime`, or takes it from the store on disk. Off the UI thread.
@@ -486,7 +486,7 @@ pub fn thumb_of(path: PathBuf) -> Option<Arc<RenderImage>> {
 #[cfg(test)]
 pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> OutputItem {
     let mut item = list_item(id, path, record);
-    item.learn(read_details(&item.path, &item.mime));
+    item.learn(read_details(None, &item.path, &item.mime));
     let small = read_thumb(&item.path, &item.mime);
     item.thumb = small.picture.map_or(Thumb::Absent, Thumb::Ready);
     item.see(&small.facts);
@@ -494,10 +494,15 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
     item
 }
 
+/// Whether Graft saved the file at `path`.
+pub(super) fn is_output(records: Option<&Records>, path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|about| about.is_file() && records::is_output(records, path, &about))
+}
+
 /// The output files in `dir` (not below it, but for a material's folder), newest first: every image, clip, sound and
-/// mesh, and any other file that has a sidecar manifest. Sidecars themselves, a mesh's poster and textures, and mask
+/// mesh, and any other file Graft saved. Details files, a mesh's poster and textures, and mask
 /// folders are skipped.
-pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
+pub fn scan_dirs(records: Option<&Records>, dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
     let mut found: Vec<(std::time::SystemTime, PathBuf)> = dirs
         .iter()
         .filter_map(|(dir, ours)| Some((fs::read_dir(dir).ok()?, *ours)))
@@ -525,7 +530,7 @@ pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
                     | MediaKind::Splat
                     | MediaKind::Material
             );
-            !name.ends_with(SIDECAR_SUFFIX) && ((media && !ours && !belongs_to_mesh(p)) || sidecar_of(p).exists())
+            !name.ends_with(SIDECAR_SUFFIX) && ((media && !ours && !belongs_to_mesh(p)) || is_output(records, p))
         })
         .filter_map(|(p, _)| Some((fs::metadata(&p).ok()?.modified().ok()?, p)))
         .collect();
@@ -601,7 +606,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("mark.svg"), r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="20" height="20" fill="#f00"/></svg>"##).unwrap();
         fs::write(dir.join("broken.svg"), "<p>").unwrap();
-        assert_eq!(scan_dirs(&[(dir.clone(), false)]).len(), 2);
+        assert_eq!(scan_dirs(None, &[(dir.clone(), false)]).len(), 2);
         let item = load_item(1, dir.join("mark.svg"), None);
         assert_eq!(Group::of(item.media()), Group::Images);
         assert_eq!((item.width, item.height), (Some(40), Some(20)));
@@ -646,7 +651,7 @@ mod tests {
     fn a_material_folder_is_listed_once() {
         let dir = std::env::temp_dir().join(format!("graft-outputs-material-{}", std::process::id()));
         let json = crate::media::material::load::tests::material(&dir.join("brick_00001"), "opengl", &[("normal", [128, 128, 255])]);
-        assert_eq!(scan_dirs(&[(dir.clone(), false)]), [json.clone()]);
+        assert_eq!(scan_dirs(None, &[(dir.clone(), false)]), [json.clone()]);
         let item = load_item(1, json.clone(), None);
         assert_eq!(item.name, "brick_00001/material.json");
         assert_eq!(Group::of(item.media()), Group::Images);
@@ -668,7 +673,7 @@ mod tests {
         for name in ["cup.glb.png", "cup.obj.png", "cup_base_color.png", "mine_base_color.png", "cup.png"] {
             image::RgbImage::new(8, 8).save(dir.join(name)).unwrap();
         }
-        let mut names: Vec<_> = scan_dirs(&[(dir.clone(), false)])
+        let mut names: Vec<_> = scan_dirs(None, &[(dir.clone(), false)])
             .iter()
             .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
@@ -690,7 +695,7 @@ mod tests {
         fs::write(dir.join("scan.ply"), include_bytes!("../media/splat/fixtures/scene.ply")).unwrap();
         fs::write(dir.join("bunny.ply"), "ply\nformat binary_little_endian 1.0\nelement vertex 0\nproperty float x\nend_header\n").unwrap();
         image::RgbImage::new(8, 8).save(dir.join("scan.ply.png")).unwrap();
-        let names: Vec<_> = scan_dirs(&[(dir.clone(), false)]).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let names: Vec<_> = scan_dirs(None, &[(dir.clone(), false)]).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
         assert_eq!(names, ["scan.ply"]);
         let item = load_item(1, dir.join("scan.ply"), None);
         assert_eq!((item.mime.as_str(), Group::of(item.media())), (crate::media::splat::MIME, Group::Mesh));
@@ -728,7 +733,7 @@ mod tests {
             fs::write(dir.join(format!("out_{i:05}.png")), b"x").unwrap();
         }
         let began = std::time::Instant::now();
-        let items: Vec<_> = scan_dirs(&[(dir.clone(), false)]).into_iter().map(|p| super::list_item(1, p, None)).collect();
+        let items: Vec<_> = scan_dirs(None, &[(dir.clone(), false)]).into_iter().map(|p| super::list_item(1, p, None)).collect();
         assert_eq!(items.len(), 5000);
         assert!(items.iter().all(|i| !i.is_read() && i.problem.is_none()), "nothing was decoded");
         assert!(began.elapsed().as_secs() < 10, "{:?}", began.elapsed());

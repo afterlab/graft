@@ -10,6 +10,7 @@ mod agents;
 pub(crate) mod appearance;
 mod approvals;
 mod canvas;
+mod details;
 mod frame;
 mod general;
 mod index;
@@ -161,6 +162,8 @@ pub struct PrefsWindow {
     overrides: HashMap<&'static str, String>,
     /// What the last change of a row said, shown in the row.
     said: HashMap<SharedString, (String, tk::ColorRole)>,
+    /// The old details files that are being tidied up.
+    tidying: Option<details::Tidying>,
     /// The rows that say "Saved" now, each with the number of its change.
     fresh: HashMap<SharedString, u64>,
     changes: u64,
@@ -253,6 +256,7 @@ impl PrefsWindow {
             overrides: store::overrides(&layers),
             user_file: layers.user_file,
             said: HashMap::new(),
+            tidying: None,
             fresh: HashMap::new(),
             changes: 0,
             secrets: HashMap::new(),

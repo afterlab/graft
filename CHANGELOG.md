@@ -13,6 +13,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **A list of messages for after the answer.** Ctrl+Enter keeps a message until the answer is done. What waits stands over the box and can be sent now, edited, moved
   and removed.
 - A message can answer a question in the chat, and a run or a download goes on while the assistant reads what you wrote.
+- **Tidy up old details files:** Preferences > General says how many older versions left beside your outputs and how large they are, and moves
+  them to the trash once Graft has taken in what they say.
+- `graft storage details-files [on|off]`, and `[outputs] details_file` in the config file.
 
 ### Changed
 
@@ -22,6 +25,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
   runs, replacing an answer that changed the workflow and removing a socket in use asked in a corner of their own panel, under the picture or in the row. They now ask over the window with
   the rest dimmed, as everything else does, and name what they are about: an output with its picture, several with their number and the first few
   ([Questions](docs/window.md#questions-before-something-happens)).
+- **Your outputs folder holds only outputs.** Graft no longer writes a `.graft-manifest.json` beside every file it saves, also after an
+  update. It keeps the workflow and settings of each output itself, so Outputs shows, compares and opens them as before, for every kind of
+  file, also after you rename, move or restore it. To have the files again, turn on Preferences > General > **Save a details file beside
+  each output** ([What made an output](docs/workflows.md#what-made-an-output)).
 - A click beside a question cancels it. A button is red only when something goes for good; what the trash or Undo brings back is not.
 - Stop waits for your answer as long as you like. Its question used to close after 6 seconds.
 - Asking whether to delete an output no longer selects it.
@@ -33,6 +40,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Enter that is still held down when a question opens no longer answers it.
 - A message with Undo no longer lies over a question, and Quit no longer asks behind one.
 - A question closes when what it is about is gone.
+- A clip, sound or text shows its settings in Outputs as soon as its run is done. It said that they were missing until Graft was started again.
+- When another program replaced an output, Outputs no longer shows the settings of the file before.
 - **Python setup works with older NVIDIA drivers and cards.** With a driver from before 580, or a GTX 900, GTX 10 or TITAN V card with any driver,
   it ended with "requirements are unsatisfiable". These computers now get PyTorch for CUDA 12.6, in the same version as everybody else, and RTX 50
   cards with a driver from 570 to 579 get the one for CUDA 12.8 ([which drivers and cards work](docs/getting-started.md#which-drivers-and-cards-work)).

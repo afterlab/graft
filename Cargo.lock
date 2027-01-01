@@ -3874,6 +3874,7 @@ version = "0.1.5"
 dependencies = [
  "anyhow",
  "blake3",
+ "flate2",
  "futures",
  "graft-compile",
  "graft-graph",

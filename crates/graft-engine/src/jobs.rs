@@ -105,7 +105,9 @@ pub struct OutputRecord {
     pub height: Option<u32>,
     pub duration_ms: Option<u64>,
     pub kind: OutputKind,
-    /// Sidecar `<file>.graft-manifest.json`.
+    /// A [`RunManifest`](crate::RunManifest) as JSON, there once the job has ended: `<data>/output-records/open/<job>.json`,
+    /// or `<file>.graft-manifest.json` beside a preview and, with `[outputs] details_file` on, beside a saved output. The
+    /// newest ones stay there; [`records::present`](crate::records::present) brings one back.
     pub manifest: PathBuf,
     /// The file metadata its producer gave (`FileValue.meta`: mime, width, height, fps, frames,
     /// duration_ms, sample_rate, channels, has_audio, codec, role, poster; control-media.md §5.1);

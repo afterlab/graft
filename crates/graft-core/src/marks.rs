@@ -4,6 +4,7 @@
 
 use crate::{CoreError, EngineEvent, LocalEngine, OutputQuery, OutputsPage, Result, save_folders};
 use crate::{ListedOutput, OutputMark, util::lock, util::other};
+use graft_engine::records::{self, Records};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -13,8 +14,6 @@ use std::{
 };
 
 const FILE: &str = "output-marks.json";
-/// What sits next to a saved output.
-const SIDECAR: &str = ".graft-manifest.json";
 /// Marks kept; past it those of files that are gone are forgotten.
 const KEEP: usize = 20_000;
 
@@ -107,27 +106,24 @@ impl OutputMarks {
     }
 }
 
-/// The files Graft saved in `dirs` (those with a manifest beside them), newest first.
-fn saved(dirs: &[PathBuf]) -> Vec<(SystemTime, u64, PathBuf)> {
-    let manifest = |path: &Path| {
-        let mut name = path.as_os_str().to_owned();
-        name.push(SIDECAR);
-        PathBuf::from(name).is_file()
-    };
+/// What may be an output in `dir`: its files, and the `material.json` of the folder Save material writes.
+pub(crate) fn candidates(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    let all = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    all.map(|e| match e.file_type().is_ok_and(|t| t.is_dir()) {
+        true => e.path().join("material.json"),
+        false => e.path(),
+    })
+}
+
+/// The files Graft saved in `dirs`, newest first.
+fn saved(records: &Records, dirs: &[PathBuf]) -> Vec<(SystemTime, u64, PathBuf)> {
     let mut found: Vec<_> = dirs
         .iter()
-        .filter_map(|dir| std::fs::read_dir(dir).ok())
-        .flatten()
-        .flatten()
-        // Save material writes a folder; its `material.json` is the output.
-        .map(|e| match e.file_type().is_ok_and(|t| t.is_dir()) {
-            true => e.path().join("material.json"),
-            false => e.path(),
-        })
-        .filter(|path| manifest(path))
+        .flat_map(|dir| candidates(dir))
         .filter_map(|path| {
-            let about = std::fs::metadata(&path).ok()?;
-            Some((about.modified().ok()?, about.len(), path))
+            let about = std::fs::metadata(&path).ok().filter(|m| m.is_file())?;
+            let ours = records::is_output(Some(records), &path, &about);
+            ours.then_some((about.modified().ok()?, about.len(), path))
         })
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.2.cmp(&b.2)));
@@ -166,9 +162,10 @@ impl LocalEngine {
 
     pub(crate) async fn page_of_outputs(&self, q: OutputQuery) -> Result<OutputsPage> {
         let (dirs, marks) = (self.output_dirs(), self.marks.clone());
+        let records = self.records().clone();
         let list = move || {
             let mut page = OutputsPage::default();
-            for (at, bytes, path) in saved(&dirs) {
+            for (at, bytes, path) in saved(&records, &dirs) {
                 let mark = marks.get(&path, Some(at));
                 match mark {
                     Some(OutputMark::Keep) => page.kept += 1,
@@ -201,9 +198,12 @@ impl LocalEngine {
         mark: Option<OutputMark>,
     ) -> Result<()> {
         let (me, dirs) = (self.me.clone(), self.output_dirs());
+        let records = self.records().clone();
         let work = move || {
-            let known: std::collections::HashSet<PathBuf> =
-                saved(&dirs).into_iter().map(|(_, _, p)| p).collect();
+            let known: std::collections::HashSet<PathBuf> = saved(&records, &dirs)
+                .into_iter()
+                .map(|(_, _, p)| p)
+                .collect();
             if let Some(path) = paths.iter().find(|p| !known.contains(*p)) {
                 return Err(CoreError::Other {
                     message: format!(
@@ -228,6 +228,8 @@ mod tests {
     use super::*;
     use crate::{Config, EngineApi, MarkFilter};
     use std::{fs, time::Duration};
+
+    const SIDECAR: &str = ".graft-manifest.json";
 
     struct Home(PathBuf);
 

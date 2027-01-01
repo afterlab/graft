@@ -113,6 +113,8 @@ async fn new_calls(e: &IpcEngine) -> Vec<(&'static str, Option<String>)> {
             why(e.find_models(ModelFind::default()).await),
         ),
         ("import_model", why(e.import_model(import).await)),
+        ("details_files", why(e.details_files(None).await)),
+        ("details_files", why(e.details_files(Some(true)).await)),
     ]
 }
 

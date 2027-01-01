@@ -10,6 +10,7 @@ pub mod assets;
 pub mod bundle;
 pub mod cards;
 pub mod config;
+pub mod config_file;
 pub mod credentials;
 pub mod download;
 pub mod events;
@@ -68,6 +69,7 @@ pub use publish_trust::PublishTrust;
 pub use remembered::subject_hash;
 pub use variables::{VariableError, VariableInfo, VariableName, Variables};
 
+pub use graft_engine::records;
 pub use graft_engine::{
     CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, MemUse, MemoryState, NO_LONGER_KEPT,
     NodeRunState, OutputKind, OutputRecord, PauseReason, QueueFault, QueuePause, ResidentModel,

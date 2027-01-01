@@ -532,6 +532,9 @@ impl EngineApi for StubEngine {
     async fn clear_storage(&self, _: StoragePart) -> Result<StorageCleared> {
         Ok(StorageCleared::default())
     }
+    async fn details_files(&self, set: Option<bool>) -> Result<bool> {
+        Ok(set.unwrap_or_default())
+    }
     async fn queue(&self, _: QueueAction, _: Origin) -> Result<QueueStatus> {
         Ok(QueueStatus::default())
     }

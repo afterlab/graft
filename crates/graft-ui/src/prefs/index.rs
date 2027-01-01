@@ -8,6 +8,8 @@ use super::Page;
 pub(crate) const SETTINGS: &[(Page, &str, &str)] = &[
     (Page::General, "Workflows folder", "save location path directory documents"),
     (Page::General, "Outputs folder", "save location path directory"),
+    (Page::General, "Save a details file beside each output", "manifest json sidecar metadata settings"),
+    (Page::General, "Tidy up old details files", "manifest json sidecar clean remove trash"),
     (Page::General, "Wildcards", "prompt banks path directory folder"),
     (Page::General, "Graft's own data", "cache logs location path directory folder"),
     (Page::General, "Play a sound", "notification chime audio alert finished queue done"),

@@ -112,8 +112,9 @@ impl OutputsPanel {
             Change::Moved { sent, items } => {
                 snack::hide(cx);
                 self.release_files(cx);
+                let records = self.records(cx);
                 cx.spawn(async move |this, cx| {
-                    let back = cx.background_executor().spawn(async move { transfer::take_back(&sent) }).await;
+                    let back = cx.background_executor().spawn(async move { transfer::take_back(records.as_deref(), &sent) }).await;
                     this.update(cx, |panel, cx| {
                         for s in &back.sent {
                             if let Some(old) = panel.forget(&s.to, cx) {
@@ -266,7 +267,7 @@ impl OutputsPanel {
             [] => return None,
             [one] => {
                 // What Graft wrote beside it (its settings, a mesh's poster, a material's maps) goes too.
-                let with = if one.manifest().is_some() { " with the files saved with it" } else { "" };
+                let with = if one.company { " with the files saved with it" } else { "" };
                 let ask = Ask::new(format!("Delete {}?", one.name), "Delete").text(format!("It goes to the trash{with}. {}", back(true)));
                 match self.a.zip(self.b) {
                     Some((a, b)) if one.id == a || one.id == b => {
@@ -280,7 +281,10 @@ impl OutputsPanel {
             many => {
                 let n = many.len();
                 let ask = Ask::new(format!("Delete {n} outputs?"), format!("Delete {n}"));
-                let ask = ask.text(format!("They go to the trash with the files saved with them. {}", back(false)));
+                // Of one that nobody looked at yet it is not known.
+                let alone = many.iter().all(|i| i.is_read() && !i.company);
+                let with = if alone { "" } else { " with the files saved with them" };
+                let ask = ask.text(format!("They go to the trash{with}. {}", back(false)));
                 let kept = many.iter().filter(|i| i.mark == Some(OutputMark::Keep)).count();
                 let shown: HashSet<ItemId> = self.visible().map(|(_, i)| i.id).collect();
                 let hidden = there.iter().filter(|id| !shown.contains(id)).count();
@@ -350,8 +354,9 @@ impl OutputsPanel {
         if ids.iter().any(|id| self.a == Some(*id) || self.b == Some(*id)) {
             self.release_files(cx);
         }
+        let records = self.records(cx);
         cx.spawn(async move |this, cx| {
-            let thrown = cx.background_executor().spawn(async move { trash::discard_all(&paths) }).await;
+            let thrown = cx.background_executor().spawn(async move { trash::discard_all(records.as_deref(), &paths) }).await;
             this.update(cx, |panel, cx| panel.deleted(thrown, cx)).ok();
         })
         .detach();
@@ -429,9 +434,10 @@ impl OutputsPanel {
         let doing = if moves { "Moving" } else { "Copying" };
         self.working = Some(format!("{doing} {}\u{2026}", outputs(paths.len())));
         cx.notify();
+        let records = self.records(cx);
         cx.spawn(async move |this, cx| {
             let to = dir.clone();
-            let outcome = cx.background_executor().spawn(async move { transfer::send(&paths, &to, moves) }).await;
+            let outcome = cx.background_executor().spawn(async move { transfer::send(records.as_deref(), &paths, &to, moves) }).await;
             this.update(cx, |panel, cx| panel.sent(outcome, dir, moves, cx)).ok();
         })
         .detach();

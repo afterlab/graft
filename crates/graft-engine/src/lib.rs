@@ -16,6 +16,7 @@ mod outputs;
 mod pause;
 pub mod png_meta;
 mod queue;
+pub mod records;
 pub mod runtime;
 mod sched;
 mod session;
@@ -31,6 +32,7 @@ pub use manifest::*;
 pub use memory::{
     ClearReport, FreeReport, MemUse, MemoryState, ResidentModel, ResultsUse, UnloadReport,
 };
+pub use records::{Details, DetailsFrom, Records};
 pub use runtime::*;
 pub use sched::RunOrder;
 pub use step::{StepEvent, StepRequest, StepRun, StepStop, StepWriter};

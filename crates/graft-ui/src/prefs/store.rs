@@ -4,6 +4,7 @@
 //! next start.
 
 use graft_core::config::Layers;
+pub use graft_core::config_file::{set, update};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -12,29 +13,6 @@ use toml_edit::{DocumentMut, Item};
 
 pub fn user_file() -> Option<PathBuf> {
     Layers::discover(&std::env::current_dir().unwrap_or_default()).user_file
-}
-
-/// Reads the file (missing: empty), applies `change`, writes it back (temp file, then rename).
-pub fn update(file: &Path, change: impl FnOnce(&mut DocumentMut)) -> Result<(), String> {
-    let mut doc: DocumentMut = match std::fs::read_to_string(file) {
-        Ok(text) => text.parse().map_err(|e| format!("{}: {e}", file.display()))?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => DocumentMut::new(),
-        Err(e) => return Err(format!("{}: {e}", file.display())),
-    };
-    change(&mut doc);
-    graft_types::fs_util::write_atomic(file, doc.to_string().as_bytes()).map_err(|e| format!("{}: {e}", file.display()))
-}
-
-
-/// Sets `[table] key`, creating the table when missing (a value of that name that is not a table is
-/// replaced).
-pub fn set(doc: &mut DocumentMut, table: &str, key: &str, item: Item) {
-    if !doc.get(table).is_some_and(Item::is_table_like) {
-        doc[table] = toml_edit::table();
-    }
-    if let Some(t) = doc[table].as_table_like_mut() {
-        t.insert(key, item);
-    }
 }
 
 /// Sets `[table] key` to a path, or removes the key for `None`; a table left empty is dropped.
@@ -72,9 +50,10 @@ pub fn item(value: &toml::Value) -> Option<Item> {
 }
 
 /// The settings something else can replace: the id of the row, the variable, the key in the config.
-const REPLACEABLE: [(&str, Option<&str>, &[&str]); 23] = [
+const REPLACEABLE: [(&str, Option<&str>, &[&str]); 24] = [
     ("data-folder", Some("GRAFT_DATA_DIR"), &["data_dir"]),
     ("outputs-folder", Some("GRAFT_OUTPUT_DIR"), &["outputs_dir"]),
+    ("details-file", None, &["outputs", "details_file"]),
     ("model-folders", Some("GRAFT_MODEL_DIRS"), &["models", "roots"]),
     ("download-folder", None, &["models", "download_dir"]),
     ("attention", None, &["workers", "attention"]),

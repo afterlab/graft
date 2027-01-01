@@ -144,6 +144,13 @@ impl EngineApi for LocalEngine {
         Ok(self.clear_storage_part(part).await)
     }
 
+    async fn details_files(&self, set: Option<bool>) -> Result<bool> {
+        if let Some(on) = set {
+            self.set_details_file(on);
+        }
+        Ok(self.details_file())
+    }
+
     async fn queue(&self, action: QueueAction, origin: Origin) -> Result<QueueStatus> {
         let agent = matches!(origin, Origin::Mcp { .. });
         match action {

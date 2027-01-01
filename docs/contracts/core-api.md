@@ -626,8 +626,22 @@ refresh` or `off` writes again). When the job ends, every fresh PNG output
 gets the finished manifest (outputs, timings, cache counts) and the graph as its `graft.manifest` /
 `graft.graph` chunks (pixels unchanged), replacing the provisional manifest `SaveImage` wrote while the
 job ran; a file cannot carry its own hash, so that embedded copy lists fresh PNG outputs with an empty
-`sha256`. Then the sidecars are written with every output hash (taken after embedding). A cached output keeps
-its earlier file and sidecar. `png_meta::{read_text_chunks, graph_from_png, manifest_from_png}` read
+`sha256`. Then the manifest with every output hash (taken after embedding) goes into the records, and beside each fresh output when
+`[outputs] details_file` is on (`<file>.graft-manifest.json`; previews have it in the session folder always). A cached output keeps
+its earlier file and manifest.
+
+**Records** (`graft_engine::records`, `Runtime::records`): `<data>/output-records/runs/<job>.json.gz` holds the manifest of a run
+once; `files.jsonl` says which file came from which run, with size, time and sha256, one line per change, and is rewritten when most
+of it is history; `open/<job>.json` are the newest manifests as plain JSON (at most 200 and 64 MB), which `OutputRecord.manifest`
+names (`records::present` writes one again that had to go). `records::details(records, file)` is the one reader: the manifest
+beside the file, else the record, else the PNG. The record holds for the file, not its name: one with the size and time of its entry is
+taken as it is, any other is compared by sha256 (so call it off the UI thread), which finds files moved or renamed outside Graft and
+refuses one another program put in the place. `Records::sent` takes the record along when Graft moves or copies a file. A clean-up a
+minute after the start and every 12 hours forgets files that are gone for 30 days and the runs none of whose files is left; a file whose
+disk is not connected is not gone. `LocalEngine::{old_details, tidy_details}` take manifests beside outputs in and hand them to the
+trash, for Preferences; `details_files` (`EngineApi`, IPC minor 3) reads and sets the switch.
+
+ `png_meta::{read_text_chunks, graph_from_png, manifest_from_png}` read
 them back.
 
 ## 10. The in-process facade (`LocalEngine`)
@@ -648,6 +662,7 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   `folder_problems()` says why. Extra keys: `[workers] ram_budget_mb / vram_budget_mb` (RAM: 60 % of the machine's when not set, 0 = no cap),
   `[cache] disk_gb / memory_entries / memory_mb / memory_vram_mb / memory_keep_free_mb` (not set: the defaults of §8),
   `[storage] temp_gb` (5) `/ keep_free_gb` (10) (10^9 bytes, as `disk_gb`; fractions allowed; §8 Storage),
+  `[outputs] details_file` (default `false`; graph-format.md §5),
   `[recovery] interval_secs`, `[media] ffmpeg / ffprobe` (optional paths: the app reads them, workers get
   them as `GRAFT_FFMPEG` / `GRAFT_FFPROBE`, falling back to the host's own variables), `[approvals]
   install_plugin / download / sync_environment / agent_actions` (`"ask"`, the default, or `"allow"`; the rows of

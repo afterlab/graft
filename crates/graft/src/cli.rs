@@ -194,6 +194,10 @@ pub enum StorageCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Whether runs save a details file (`<file>.graft-manifest.json`: the workflow and the settings that made it) beside
+    /// each output; `on` or `off` changes it from the next run on (`[outputs] details_file` in the config file). Off,
+    /// Graft still knows what made each output.
+    DetailsFiles { set: Option<OnOff> },
     /// Delete the temporary files nothing uses (old previews of the running Graft), or empty the disk cache, after
     /// asking. Saved outputs are never touched.
     Clear {
@@ -202,6 +206,12 @@ pub enum StorageCmd {
         #[arg(long, short)]
         yes: bool,
     },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum OnOff {
+    On,
+    Off,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]

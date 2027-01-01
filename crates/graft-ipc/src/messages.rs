@@ -11,10 +11,9 @@ pub(crate) const ASSETS_SINCE: u16 = 2;
 /// The minor since which `storage`, `clear_storage`, `queue`, `list_outputs`, `mark_outputs` and the events `storage` and
 /// `outputs_marked` exist: an older side cannot read them.
 pub(crate) const STORAGE_SINCE: u16 = 2;
-
 /// The minor since which a run can hold requests and files, and `check`, `read_graph`, `describe_subgraph`, `changes_since`,
-/// `preview_edit`, `edit_changes`, `undo_edit`, `find_models`, `import_model` and its question exist: an older side cannot
-/// read them, or would run what it was asked to hold.
+/// `preview_edit`, `edit_changes`, `undo_edit`, `find_models`, `import_model` and its question, and `details_files` exist: an
+/// older side cannot read them, or would run what it was asked to hold.
 pub(crate) const PARTS_SINCE: u16 = 3;
 
 /// Largest frame either side accepts after the handshake.
@@ -145,6 +144,9 @@ pub(crate) enum ApiCall {
     Storage,
     ClearStorage {
         part: StoragePart,
+    },
+    DetailsFiles {
+        set: Option<bool>,
     },
     Queue {
         action: QueueAction,
@@ -318,6 +320,7 @@ impl ApiCall {
             Self::MarkOutputs { .. } => "mark_outputs",
             Self::Storage => "storage",
             Self::ClearStorage { .. } => "clear_storage",
+            Self::DetailsFiles { .. } => "details_files",
             Self::Queue { .. } => "queue",
             Self::ListModels { .. } => "list_models",
             Self::ListRecipes => "list_recipes",
@@ -386,7 +389,8 @@ impl ApiCall {
             | Self::EditChanges { .. }
             | Self::UndoEdit { .. }
             | Self::FindModels { .. }
-            | Self::ImportModel { .. } => PARTS_SINCE,
+            | Self::ImportModel { .. }
+            | Self::DetailsFiles { .. } => PARTS_SINCE,
             _ => 0,
         }
     }
@@ -430,6 +434,7 @@ pub(crate) async fn call_engine(
         ApiCall::MarkOutputs { paths, mark } => value(engine.mark_outputs(paths, mark).await?),
         ApiCall::Storage => value(engine.storage().await?),
         ApiCall::ClearStorage { part } => value(engine.clear_storage(part).await?),
+        ApiCall::DetailsFiles { set } => value(engine.details_files(set).await?),
         ApiCall::Queue { action, origin } => value(engine.queue(action, origin).await?),
         ApiCall::ListModels { q } => value(engine.list_models(q).await?),
         ApiCall::ListRecipes => value(engine.list_recipes().await?),

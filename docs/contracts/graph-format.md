@@ -230,10 +230,26 @@ mapped implicitly without a `Map` node.
 
 ## 5. Output manifests and PNG embedding
 
-Every output gets a sidecar `<file>.graft-manifest.json` (`RunManifest` in `crates/graft-engine`):
+Every run that saves something has a manifest (`RunManifest` in `crates/graft-engine`):
 resolved graph (interface overrides applied, every seed fixed), seeds by node path, model references
 (name + hash, never absolute paths), plugin versions with manifest and code hashes, worker environment
-(Python, torch, device model, lock hash), output file hashes, timings and cache hit counts. `SaveImage`
+(Python, torch, device model, lock hash), output file hashes, timings and cache hit counts.
+
+Where it is written (since 0.1.6; before, always beside each output):
+
+- In Graft's data folder, always: `<data>/output-records/`, once per run, compressed, for all outputs of the run and with the
+  size, time and sha256 of each file ([core-api.md §9](core-api.md)).
+- Beside each saved output as `<file>.graft-manifest.json`, as plain JSON, only when the user turned it on: `[outputs]
+  details_file = true` in the config file, Preferences > General > Save a details file beside each output, or `graft storage
+  details-files on`. It is off unless they did, also after an update. The change holds from the next run on. A preview has it beside it
+  in the session folder either way.
+- In the PNG itself, always (below).
+
+Who wants to know what made a file reads the manifest beside it, then Graft's record of the file, then what the PNG holds
+(`graft_engine::records::details` does this). `OutputRecord.manifest` names a plain JSON file that is there once the run has ended.
+A manifest beside a file that was written again since, with other content, is not about that file.
+
+`SaveImage`
 writes two compressed iTXt chunks into PNGs: `graft.manifest` and `graft.graph`; when the job ends the
 engine replaces them with the finished manifest (outputs, timings; core-api.md §9). Dropping a PNG on the
 app (or `DocSource::Png`, or `graft graph from-png`) opens the embedded graph as a new document that

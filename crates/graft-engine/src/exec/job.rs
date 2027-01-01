@@ -154,6 +154,8 @@ pub(crate) struct JobCtx {
     pub doc: Option<String>,
     /// What it must not do.
     pub holding: crate::Holding,
+    /// Write the manifest beside each output too (`[outputs] details_file` when it started).
+    pub beside: bool,
     pub graph_json: String,
     /// The names of assets the workflow uses, and where one that was written during the run is told already.
     pub names: graft_types::asset_names::KnownNames,

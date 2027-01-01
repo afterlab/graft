@@ -180,6 +180,9 @@ impl EngineApi for SwitchEngine {
     ) -> Result<graft_core::StorageCleared> {
         self.engine().clear_storage(part).await
     }
+    async fn details_files(&self, set: Option<bool>) -> Result<bool> {
+        self.engine().details_files(set).await
+    }
     async fn queue(
         &self,
         action: graft_core::QueueAction,

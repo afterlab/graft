@@ -322,6 +322,32 @@ graft validate ~/restored.graft
 
 `graft run` and `graft validate` also take the PNG itself.
 
+Who gets such a PNG gets the workflow and its settings with it. To give away a picture without them, use Copy in Outputs, which copies
+the picture alone.
+
+## What made an output
+
+Graft remembers the workflow, prompt, seeds and models of every output, whatever its kind: Outputs shows them, compares two outputs by
+them and opens the workflow again. It keeps them in its own data folder (`output-records`), so your outputs folder holds only
+outputs. A run takes a few kB there. The details follow an output that you move or copy in Graft, or rename, move or copy in your file
+manager, and come back with it from the trash. When another program changes the file, they are no longer shown. They go 30 days after
+the file is gone; those of files on a disk that is not connected stay.
+
+To have them beside each output as well, turn on **Save a details file beside each output** in Preferences > General. Each saved
+file then gets a `<file>.graft-manifest.json`. That is useful to share a clip, sound or 3D model together with its workflow, and for other
+programs that read it. It holds from the next run on. The same in the config file, or with `graft storage details-files on`:
+
+```toml
+[outputs]
+details_file = true   # off unless you turn it on
+```
+
+Like the record and the PNG, a details file names models by name and hash, never by where they are on your disk.
+
+Graft up to 0.1.5 wrote these files always. They keep working where they are. **Tidy Up…** in Preferences > General says how many there are and how
+large they are, takes each one into Graft's own records, checks that it reads back the same, and moves the file to the trash. It
+leaves files that are not Graft's, and those whose output is gone or was changed.
+
 ## Sharing a workflow
 
 A workflow records the plugins its nodes come from (`requires.plugins`: source, version and commit for git

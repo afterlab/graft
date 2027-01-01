@@ -180,7 +180,7 @@ pub fn graph_from_png(path: &std::path::Path) -> std::io::Result<Option<String>>
 }
 
 /// `<file>.graft-manifest.json` next to an output.
-pub(crate) fn sidecar_path(file: &std::path::Path) -> std::path::PathBuf {
+pub fn sidecar_path(file: &std::path::Path) -> std::path::PathBuf {
     let mut name = file.as_os_str().to_owned();
     name.push(".graft-manifest.json");
     std::path::PathBuf::from(name)

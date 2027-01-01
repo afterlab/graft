@@ -10,7 +10,7 @@ use std::sync::Arc;
 use super::general::Folder;
 use super::memory::Memory;
 use super::storage::Limit;
-use super::{Open, Page, PrefsWindow};
+use super::{Open, Page, PrefsWindow, details};
 use crate::bridge::EngineBridge;
 use crate::canvas::CanvasOptions;
 use crate::dialog;
@@ -559,4 +559,70 @@ fn every_setting_is_in_the_index(cx: &mut TestAppContext) {
     let missing: Vec<_> = rows.iter().filter(|(p, t)| !listed(*p, t)).collect();
     let gone: Vec<_> = super::SETTINGS.iter().filter(|(p, t, _)| !rows.iter().any(|(page, title)| (page, title.as_str()) == (p, *t))).collect();
     assert!(missing.is_empty() && gone.is_empty(), "not listed: {missing:#?}\nlisted but not there: {gone:#?}");
+}
+
+/// Off until it is asked for; on at once for the next run, kept in the config file, and back with Reset.
+#[gpui_kit::test]
+fn a_details_file_beside_each_output_is_a_switch(cx: &mut TestAppContext) {
+    let dir = Dir::new("details");
+    let mut t = whole(&dir.0, cx);
+    let engine = t.engine.clone().unwrap();
+    t.show(Page::General);
+    assert!(!engine.details_file());
+    let press = |t: &mut Test, control: &str| {
+        let row = t.view.update(t.cx, |p, cx| p.general_page(cx).into_iter().flat_map(|s| s.rows).find(|r| r.id == details::SWITCH).unwrap());
+        assert_eq!(row.resets().is_some(), control == "reset");
+        match control {
+            "reset" => t.view.update_in(t.cx, |p, window, cx| row.resets().unwrap()(p, window, cx)),
+            _ => t.view.update(t.cx, |p, cx| p.set_details_file(true, cx)),
+        }
+        t.draw();
+    };
+    press(&mut t, "switch");
+    assert!(engine.details_file() && t.says_saved(details::SWITCH));
+    assert!(t.config().contains("[outputs]") && t.config().contains("details_file = true"), "{}", t.config());
+    press(&mut t, "reset");
+    assert!(!engine.details_file() && t.config().contains("details_file = false"));
+}
+
+/// Nothing goes without a yes; then the files go, the outputs stay, and the row says what was done.
+#[gpui_kit::test]
+fn old_details_files_are_tidied_up_after_a_question(cx: &mut TestAppContext) {
+    let dir = Dir::new("tidy");
+    let mut t = whole(&dir.0, cx);
+    let engine = t.engine.clone().unwrap();
+    t.show(Page::General);
+    let look = |t: &mut Test| {
+        t.view.update_in(t.cx, |p, window, cx| p.look_for_details(window, cx));
+        t.draw();
+    };
+    let said = |t: &mut Test| t.view.read_with(t.cx, |p, _| p.said.get(details::TIDY).map(|(text, _)| text.clone()).unwrap_or_default());
+    look(&mut t);
+    t.until("an answer", |p| p.tidying.is_none());
+    assert!(!t.asks() && said(&mut t).contains("none"), "{}", said(&mut t));
+
+    let film = engine.outputs_folder().join("film.mp4");
+    std::fs::create_dir_all(engine.outputs_folder()).unwrap();
+    std::fs::write(&film, "film").unwrap();
+    let sha = graft_types::fs_util::sha256_file(&film, None).unwrap();
+    let text = format!(
+        r#"{{"format": "graft.manifest", "version": 1, "job": "j1", "created": "", "app": {{"version": "", "os": ""}}, "graph": {{}}, "seeds": {{}},
+        "models": [], "plugins": [], "workers": [], "outputs": [{{"node": "n", "port": "p", "index": 0, "file": "film.mp4", "sha256": "{sha}"}}],
+        "timings": {{"total_ms": 1, "nodes": {{}}}}, "cache": {{"hits": 0, "misses": 0}}}}"#
+    );
+    let beside = graft_engine::manifest::sidecar_path(&film);
+    std::fs::write(&beside, &text).unwrap();
+    look(&mut t);
+    t.until("the question", |p| p.tidying.is_none());
+    assert!(t.asks());
+    t.key("escape");
+    assert!(!t.asks() && beside.exists(), "no is no");
+    look(&mut t);
+    t.until("the question", |p| p.tidying.is_none());
+    t.click("ask-main");
+    t.until("the end", |p| p.tidying.is_none() && p.said.contains_key(details::TIDY));
+    assert!(said(&mut t).starts_with("Moved 1 details file"), "{}", said(&mut t));
+    assert!(film.is_file() && !beside.exists());
+    let kept = graft_engine::records::details(Some(engine.records()), &film).unwrap().unwrap();
+    assert_eq!(kept.text, text);
 }

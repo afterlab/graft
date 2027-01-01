@@ -5,7 +5,7 @@ use crate::manifest::{PNG_KEY_GRAPH, PNG_KEY_MANIFEST};
 use std::{
     collections::BTreeMap,
     fs::File,
-    io::{self, BufReader},
+    io::{self, BufReader, Read},
     path::Path,
 };
 
@@ -60,6 +60,38 @@ pub fn graph_from_png(path: &Path) -> io::Result<Option<String>> {
 pub fn manifest_from_png(path: &Path) -> io::Result<Option<String>> {
     let mut chunks = read_text_chunks(path)?;
     Ok(chunks.remove(PNG_KEY_MANIFEST))
+}
+
+/// Whether a run's manifest is in the PNG: only the chunks before the pixels are looked at, where [`embed`] puts it.
+pub(crate) fn carries_manifest(path: &Path) -> bool {
+    let png = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("png"));
+    png && manifest_before_pixels(path).unwrap_or(false)
+}
+
+fn manifest_before_pixels(path: &Path) -> io::Result<bool> {
+    let mut file = BufReader::new(File::open(path)?);
+    let mut start = [0u8; 8];
+    file.read_exact(&mut start)?;
+    if start != *SIGNATURE {
+        return Ok(false);
+    }
+    loop {
+        let mut head = [0u8; 8];
+        file.read_exact(&mut head)?;
+        let length = u32::from_be_bytes([head[0], head[1], head[2], head[3]]);
+        let kind = &head[4..];
+        if kind == b"IDAT" || kind == b"IEND" {
+            return Ok(false);
+        }
+        let mut name = vec![0u8; (length as usize).min(PNG_KEY_MANIFEST.len() + 1)];
+        file.read_exact(&mut name)?;
+        if text_keyword(kind, &name) == Some(PNG_KEY_MANIFEST.as_bytes()) {
+            return Ok(true);
+        }
+        file.seek_relative(i64::from(length) - name.len() as i64 + 4)?;
+    }
 }
 
 /// Width and height from the PNG header.

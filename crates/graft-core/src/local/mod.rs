@@ -10,6 +10,7 @@ mod approve;
 mod assets;
 mod bundle;
 mod check;
+mod details;
 mod docs;
 mod downloads;
 mod fetch;
@@ -39,6 +40,7 @@ mod storage;
 
 pub use again::KeptRun;
 pub use check::RunCheck;
+pub use details::{OldDetails, TidiedDetails};
 pub use docs::Renamer;
 pub use folders::FolderProblems;
 pub(crate) use install::{link_dir, remove_link};
@@ -191,6 +193,7 @@ impl LocalEngine {
         ));
         rc.disk_cache_bytes = config.cache.disk_gb.saturating_mul(1_000_000_000);
         rc.temp_bytes = config.storage.temp_bytes();
+        rc.details_file = config.outputs.details_file;
         rc.keep_free_bytes = config.storage.keep_free_bytes();
         // A command on a small disk makes room like the app, and stops only when the disk is as good as full.
         rc.pause_below = headless.then_some(1_000_000_000);
@@ -261,6 +264,7 @@ impl LocalEngine {
         engine.spawn_failed_plugins();
         engine.spawn_replanned();
         engine.spawn_autosave();
+        engine.spawn_record_clean_up();
         engine.start_watchers();
         engine.start_assets();
         if headless {

@@ -702,8 +702,28 @@ pub(crate) fn run_first(engine: Option<&Arc<LocalEngine>>, jobs: &[JobId]) {
     }
 }
 
+/// The graph a job ran: what Graft kept of the run; of one of an older version, the details file beside an output.
+fn graph_kept(
+    records: Option<&graft_engine::Records>,
+    job: &JobId,
+    outputs: &[PathBuf],
+) -> Option<String> {
+    let graph = |text: String| {
+        let mut all: serde_json::Value = serde_json::from_str(&text).ok()?;
+        (all.get("job")?.as_str()? == job.0).then(|| all["graph"].take().to_string())
+    };
+    let beside = || {
+        let mut files = outputs
+            .iter()
+            .map(|p| graft_engine::manifest::sidecar_path(p));
+        files.find_map(|p| std::fs::read_to_string(p).ok().and_then(graph))
+    };
+    let kept = records.and_then(|r| r.of_run(&job.0));
+    kept.and_then(graph).or_else(beside)
+}
+
 /// Opens the workflow a job ran as a new tab: the resolved graph of this session's run, else the
-/// graph embedded in one of the PNGs it saved, else a graph file it saved. False when there is none.
+/// graph embedded in one of the PNGs it saved, else what Graft kept of its outputs, else a graph file it saved. False when there is none.
 pub(crate) fn recall(
     canvas: &Entity<CanvasView>,
     engine: Option<&Arc<LocalEngine>>,
@@ -719,9 +739,12 @@ pub(crate) fn recall(
             .iter()
             .find_map(|p| graft_engine::png_meta::graph_from_png(p).ok().flatten())
     };
+    let records = engine.map(|e| e.records().as_ref());
+    let from_record = || graph_kept(records, job, outputs);
     let doc = from_manifest
         .into_iter()
         .chain(from_png())
+        .chain(std::iter::once_with(from_record).flatten())
         .find_map(|text| graft_graph::GraphDoc::load(&text).ok());
     if let Some(doc) = doc {
         canvas.update(cx, |c, cx| c.open_workflow(doc, None, cx));
@@ -741,6 +764,25 @@ mod tests {
     use super::*;
     // gpui_kit::* brings gpui's own `test` attribute through `super::*`, which recurses; ask for the std one.
     use core::prelude::v1::test;
+
+    /// A clip's workflow opens again from Graft's record, or from the details file an older version left; never from that of
+    /// another run.
+    #[test]
+    fn a_runs_workflow_comes_from_the_record_or_the_details_file() {
+        let t = crate::viewer::made_up::Made::new("recall");
+        let run = JobId("j1".into());
+        let outputs = [t.film.clone()];
+        let graph = |r| graph_kept(Some(r), &run, &outputs);
+        assert_eq!(graph(&t.records), None);
+        t.beside();
+        assert!(graph(&t.records).unwrap().contains("a red kettle"));
+        assert_eq!(
+            graph_kept(Some(&t.records), &JobId("j2".into()), &outputs),
+            None
+        );
+        t.only_kept();
+        assert!(graph(&t.records).unwrap().contains("a red kettle"));
+    }
 
     /// Test 12: a time is said from the third run that computed something, and only from runs of the same workflow.
     #[test]

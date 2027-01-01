@@ -197,7 +197,10 @@ fn a_held_node_says_so_and_why_also_to_a_screen_reader(cx: &mut TestAppContext) 
         assert!(!past.computed, "its time is no estimate for a whole run");
         let parts = [crate::runs::Part::One(job("a"))];
         let runs = p.bridge.read(cx).board().together(&parts);
-        assert!(runs.worked == 1 && runs.computed == 1, "the Run widget does not say that nothing is new");
+        assert!(
+            runs.worked == 1 && runs.computed == 1,
+            "the Run widget does not say that nothing is new"
+        );
         // The history file keeps it.
         let kept = serde_json::to_string(&past).unwrap();
         let back: crate::queue::Past = serde_json::from_str(&kept).unwrap();
@@ -206,7 +209,10 @@ fn a_held_node_says_so_and_why_also_to_a_screen_reader(cx: &mut TestAppContext) 
     s.draw();
     let tree = s.cx.update(|window, _| window.debug_a11y_tree_json());
     let tree = tree.expect("a tree");
-    assert!(tree.contains("n_send: held. It sends data to another computer"), "{tree}");
+    assert!(
+        tree.contains("n_send: held. It sends data to another computer"),
+        "{tree}"
+    );
 }
 
 #[gpui_kit::test]
