@@ -79,7 +79,7 @@ async fn run_held(rt: &Runtime, n: u32, spec: NodeSpec, hold: Hold) -> Vec<Outpu
         files: Vec::new(),
         holding,
         by: None,
-        values: Default::default(),
+        values: [("save:n".to_owned(), serde_json::json!(n))].into(),
         shown: Default::default(),
     });
     let end = rt.wait(&job).await.unwrap();
@@ -136,6 +136,7 @@ async fn only_the_outputs_lie_in_the_outputs_folder_until_more_is_asked_for() {
         off[2].job.0,
         "a PNG carries it as before"
     );
+    assert_eq!(manifest_of(&inside).values["save:n"], 1, "and the values");
 
     // The same again comes from the cache: its record is the first run's, and it says so.
     let again = run(&rt, 1).await;

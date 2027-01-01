@@ -232,6 +232,9 @@ impl Engine {
             doc: None,
             files: Vec::new(),
             holding,
+            by: None,
+            values: Default::default(),
+            shown: Default::default(),
         });
         self.rt.wait(&id).await.unwrap()
     }
