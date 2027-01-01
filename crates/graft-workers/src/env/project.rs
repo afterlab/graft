@@ -42,6 +42,10 @@ const LAST_RELEASE: [(&str, &str, &str); 6] = [
     ("cu118", "2.7.1", "0.22.1"),
 ];
 
+/// The last release of a package from PyPI that was built for CUDA 12; the next ones need the libraries of CUDA 13, which a
+/// PyTorch for CUDA 12 does not bring. onnxruntime-gpu would then run everything on the CPU.
+const LAST_FOR_CUDA_12: [(&str, &str); 1] = [("onnxruntime-gpu", "1.26.0")];
+
 /// The version of `package` (torch, torchvision) to install from the wheel set `set` where a lock has `locked`: the
 /// same release, or the last one of the set when it ended before that.
 pub(crate) fn release_in(set: &str, package: &str, locked: &str) -> String {
@@ -103,16 +107,21 @@ pub(crate) fn pick_torch_index(
 /// What the wheel-set choice looks at on this machine.
 pub(crate) struct Machine {
     pub driver: crate::host::Driver,
-    pub cap: Option<(u32, u32)>,
+    /// The card with the lowest compute capability: every build has to run on it.
+    pub card: Option<(String, (u32, u32))>,
 }
 
 impl Machine {
     pub(crate) async fn probe() -> Self {
-        let (driver, cap) = tokio::join!(
+        let (driver, card) = tokio::join!(
             crate::host::driver_async(),
-            crate::host::compute_cap_async()
+            crate::host::oldest_card_async()
         );
-        Self { driver, cap }
+        Self { driver, card }
+    }
+
+    fn cap(&self) -> Option<(u32, u32)> {
+        self.card.as_ref().map(|(_, cap)| *cap)
     }
 
     fn driver_major(&self) -> Option<u32> {
@@ -132,7 +141,7 @@ pub(crate) fn choose_torch_index(preferred: &[String], machine: &Machine) -> Opt
     if let Some(forced) = forced_index() {
         return Some(forced);
     }
-    pick_torch_index(preferred, machine.driver_major(), machine.cap)
+    pick_torch_index(preferred, machine.driver_major(), machine.cap())
 }
 
 fn forced_index() -> Option<String> {
@@ -185,32 +194,60 @@ fn no_cuda_build(preferred: &[String], machine: &Machine) -> String {
             "NVIDIA driver {version} is older than {min}, the oldest the plugins' CUDA builds of PyTorch support: update the driver, then run the setup again."
         ),
         (Some(_), false) => {
-            let cap = machine
-                .cap
-                .map_or(String::new(), |(a, b)| format!(" {a}.{b}"));
-            format!(
-                "This GPU (compute capability{cap}) is not supported by the CUDA builds of PyTorch the plugins list for driver {version}."
-            )
+            let card = machine.card.as_ref().map_or("This card", |(name, _)| name);
+            let newer = listed
+                .iter()
+                .filter(|(set, min)| major < min && arch_supports(set, machine.cap()));
+            match newer.map(|(_, min)| *min).min() {
+                Some(min) => format!(
+                    "{card} needs NVIDIA driver {min} or newer, and {version} is installed: update the driver, then run the setup again."
+                ),
+                None => {
+                    format!("{card} does not run with the CUDA builds of PyTorch that there are.")
+                }
+            }
         }
     }
 }
 
-/// A line for the setup's Details when the GPU, not the driver, decided the build: a Pascal or Volta
-/// card gets the CUDA 12.6 build because newer ones dropped it.
-pub(crate) fn arch_note(
+/// The PyTorch build this computer gets, and why, in one line: its driver or its card decided. Where a newer driver gives
+/// the card a newer build, that too. `None` for the CPU build, which has its own words ([`no_cuda_reason`]).
+pub(crate) fn build_line(
     preferred: &[String],
     chosen: Option<&str>,
     machine: &Machine,
 ) -> Option<String> {
-    let (chosen, cap) = (chosen?, machine.cap?);
-    let by_driver = pick_torch_index(preferred, machine.driver_major(), None)?;
-    (by_driver != chosen && cuda_number(chosen).is_some()).then(|| {
-        format!(
-            "this GPU (compute capability {}.{}) needs the {} build of PyTorch: newer CUDA builds no longer include it",
-            cap.0,
-            cap.1,
-            crate::env::torch_set_label(chosen)
-        )
+    let chosen = chosen.filter(|set| cuda_number(set).is_some())?;
+    let label = super::torch_set_label;
+    let build = format!("PyTorch build: {}", label(chosen));
+    if forced_index().is_some() {
+        return Some(format!("{build}, as the variable GRAFT_TORCH_INDEX says."));
+    }
+    let crate::host::Driver::Found { version, .. } = &machine.driver else {
+        return None;
+    };
+    let any_driver = pick_torch_index(preferred, Some(u32::MAX), machine.cap())?;
+    if any_driver != chosen {
+        let needs = CUDA_DRIVERS.iter().find(|(set, _)| *set == any_driver);
+        // Only for a card that is known to run the newer one.
+        let advice = needs.filter(|_| machine.card.is_some()).map(|(_, min)| {
+            format!(
+                " With driver {min} or newer it gets the newer {} build: update the driver, then run the setup again.",
+                label(&any_driver)
+            )
+        });
+        let card = machine.card.as_ref().map_or("Your card", |(name, _)| name);
+        return Some(format!(
+            "{build}. {card} runs it with your driver {version}.{}",
+            advice.unwrap_or_default()
+        ));
+    }
+    let any_card = pick_torch_index(preferred, Some(u32::MAX), None)?;
+    Some(match &machine.card {
+        Some((card, _)) if any_card != chosen => {
+            format!("{build}. {card} needs this one: newer builds no longer run on it.")
+        }
+        _ => format!("{build}. Your driver {version} supports it."),
     })
 }
 
@@ -540,6 +577,16 @@ pub(crate) fn generate(
             };
             releases.push((pin.name.clone(), version, pin.marker.clone()));
         }
+        if cuda_number(set).is_some_and(|n| n / 10 == 12) {
+            for (name, last) in LAST_FOR_CUDA_12 {
+                let newer = |p: &&mut Pin| {
+                    p.name == name && !ranges::admits(&format!("<={last}"), &p.version)
+                };
+                for pin in b.pins.iter_mut().filter(newer) {
+                    pin.version = last.to_string();
+                }
+            }
+        }
         wanted = Some(wishes(&b.pins, &env.python_version));
         b.pins
             .retain(|p| locks == Locks::Required && apart.contains(&p.name));
@@ -619,7 +666,7 @@ mod tests {
     fn a_missing_driver_is_one_sentence() {
         let machine = |why: &str| super::Machine {
             driver: crate::host::Driver::Missing(why.into()),
-            cap: None,
+            card: None,
         };
         let reason = |why| super::no_cuda_reason(&["cu126".into()], &machine(why));
         let raw = "nvidia-smi was not found on PATH or in /usr/bin: no NVIDIA driver seems to be installed";
@@ -672,17 +719,69 @@ mod tests {
 
 #[cfg(test)]
 mod torch_choice_tests {
-    use super::pick_torch_index;
+    use super::{Machine, build_line, no_cuda_build, pick_torch_index};
+    use crate::host::Driver;
+
+    /// As the built-in packs list them: CUDA 12.6 has the PyTorch release of the locks, CUDA 12.8 ends before it.
+    const SETS: [&str; 4] = ["cu130", "cu126", "cu128", "cpu"];
 
     fn pick(driver: Option<u32>, cap: Option<(u32, u32)>) -> String {
-        let list = ["cu130", "cu128", "cu126", "cpu"].map(String::from);
-        pick_torch_index(&list, driver, cap).unwrap_or_default()
+        pick_torch_index(&SETS.map(String::from), driver, cap).unwrap_or_default()
+    }
+
+    #[test]
+    fn the_setup_says_which_build_and_why() {
+        let list = SETS.map(String::from);
+        let machine = |driver: &str, card: Option<(&str, (u32, u32))>| Machine {
+            driver: Driver::Found {
+                major: driver.split('.').next().unwrap().parse().unwrap(),
+                version: driver.into(),
+            },
+            card: card.map(|(name, cap)| (name.to_string(), cap)),
+        };
+        let line = |driver: &str, card| {
+            let m = machine(driver, card);
+            let chosen = pick_torch_index(&list, m.driver_major(), m.cap());
+            build_line(&list, chosen.as_deref(), &m).unwrap_or_else(|| no_cuda_build(&list, &m))
+        };
+        let (old, mid, new) = (
+            ("GTX 1080", (6, 1)),
+            ("RTX 3070", (8, 6)),
+            ("RTX 5070", (12, 0)),
+        );
+        assert_eq!(
+            line("581.57", Some(mid)),
+            "PyTorch build: CUDA 13.0. Your driver 581.57 supports it."
+        );
+        assert_eq!(
+            line("566.36", Some(mid)),
+            "PyTorch build: CUDA 12.6. RTX 3070 runs it with your driver 566.36. With driver 580 or newer it gets the newer CUDA 13.0 build: update the driver, then run the setup again."
+        );
+        // No advice where a driver changes nothing, or nobody knows.
+        for driver in ["566.36", "581.57"] {
+            assert_eq!(
+                line(driver, Some(old)),
+                "PyTorch build: CUDA 12.6. GTX 1080 needs this one: newer builds no longer run on it."
+            );
+        }
+        assert_eq!(
+            line("566.36", None),
+            "PyTorch build: CUDA 12.6. Your card runs it with your driver 566.36."
+        );
+        assert!(
+            line("572.16", Some(new)).starts_with("PyTorch build: CUDA 12.8. RTX 5070 runs it")
+        );
+        assert_eq!(
+            line("566.36", Some(new)),
+            "RTX 5070 needs NVIDIA driver 570 or newer, and 566.36 is installed: update the driver, then run the setup again."
+        );
     }
 
     #[test]
     fn the_wheel_set_follows_driver_and_gpu_architecture() {
         assert_eq!(pick(Some(581), Some((8, 9))), "cu130");
-        assert_eq!(pick(Some(575), Some((8, 9))), "cu128");
+        assert_eq!(pick(Some(575), Some((8, 9))), "cu126");
+        assert_eq!(pick(Some(575), Some((12, 0))), "cu128");
         assert_eq!(pick(Some(565), Some((8, 6))), "cu126");
         assert_eq!(pick(Some(581), Some((7, 5))), "cu130");
         // Pascal and Volta: only the CUDA 12.6 build still has their kernels.

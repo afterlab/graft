@@ -14,8 +14,8 @@
     "torch": {
       "indexes": [
         "cu130",
-        "cu128",
         "cu126",
+        "cu128",
         "cpu"
       ]
     }
@@ -33398,5 +33398,5 @@
     }
   ],
   "manifest_hash": "6007125234933a59d6acfdad515c34d94623a6049d9e66faddb76659f2b7f8ef",
-  "code_hash": "2de5ce8b7a1dfb5f80e27cf0ea24a70ce7691d13b5bb2147d26730aadffda255"
+  "code_hash": "64b1169b03330c623ffc95f6715255f34fb6ae3538980a412be69b7a5fdd27cd"
 }

@@ -56,6 +56,14 @@ impl std::error::Error for SetupFailure {}
 impl SetupFailure {
     /// The cause in one line, for the dialog, the step row and the log: see [`reason`].
     pub fn reason(&self) -> String {
+        // uv explains it in many steps, of which no single one says what happened.
+        if self
+            .detail
+            .to_ascii_lowercase()
+            .contains("no solution found")
+        {
+            return NO_VERSIONS.into();
+        }
         reason(&self.detail)
     }
 
@@ -69,6 +77,7 @@ impl SetupFailure {
 }
 
 const REASON_CHARS: usize = 300;
+const NO_VERSIONS: &str = "There is no set of versions that suits all plugins and the PyTorch build of this computer. Nothing is wrong with the computer.";
 
 /// The cause of a failure in one line, read from its detail (a uv output tail or an I/O error):
 /// the root cause uv reported (its last `Caused by:` line, else its first error line, else the
@@ -296,7 +305,7 @@ pub fn failure(
             "A firewall or proxy may be inspecting HTTPS. Ask for its certificate, or set UV_NATIVE_TLS=1 so the system certificates are used, then retry.".to_string(),
         ),
         FailureKind::Checksum => ("A download was corrupted".to_string(), "The file did not match its expected checksum and was deleted. Retry downloads it again.".to_string()),
-        FailureKind::Conflict => ("Plugin dependencies conflict".to_string(), "Two plugins need versions of a package that cannot be installed together. Update or remove one of them.".to_string()),
+        FailureKind::Conflict => ("The Python packages do not fit together".to_string(), "Look for an update of Graft and of the plugins you added, or remove the plugin that the lines below name, then retry. If it stays, report it with these lines.".to_string()),
         FailureKind::Other => ("Setup failed".to_string(), "See the details below. A retry runs the failed step again.".to_string()),
     };
     SetupFailure {
@@ -355,6 +364,15 @@ error: Failed to fetch: `https://example.invalid/simple/torch/`
             "io: permission denied (os error 13)"
         );
         assert_eq!(reason(""), "");
+        let none = failure(
+            FailureKind::Conflict,
+            "uv lock failed (exit code: 1):\nerror: No solution found when resolving dependencies\nAnd because your project depends on torch>=2.9, we can conclude that your project's requirements are unsatisfiable.",
+            std::path::Path::new("."),
+        );
+        assert_eq!(
+            none.headline(),
+            format!("The Python packages do not fit together: {NO_VERSIONS}")
+        );
         let f = failure(
             FailureKind::Other,
             "uv sync --frozen failed (exit status: 1):\nerror: something broke",

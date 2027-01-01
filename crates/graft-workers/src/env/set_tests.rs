@@ -359,9 +359,17 @@ fn check(what: &str, env: &EnvInfo, set: &str, locks: Locks, lock: &Path) -> Vec
             ));
         }
     }
+    let for_cuda_12 = set.starts_with("cu12");
     let expected = |o: &String| {
-        o.starts_with("torch") || (locks == Locks::Preferred && o.starts_with("setuptools"))
+        o.starts_with("torch")
+            || (locks == Locks::Preferred && o.starts_with("setuptools"))
+            || (for_cuda_12 && o.starts_with("onnxruntime-gpu"))
     };
+    // From 1.27 on it needs the libraries of CUDA 13, which this PyTorch does not bring.
+    let onnx = pins.iter().find(|p| p.name == "onnxruntime-gpu");
+    if for_cuda_12 && onnx.is_some_and(|p| !super::ranges::admits("<1.27", &p.version)) {
+        wrong.push(format!("{what}: an onnxruntime-gpu for CUDA 13"));
+    }
     wrong.extend(
         others
             .iter()

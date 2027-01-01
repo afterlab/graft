@@ -33,7 +33,7 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_stems.nodes", "graft_stems.cards"]
 # The nodes use the core pack's audio operations (resampling, mixing).
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu126", "cu128", "cpu"] }
 archs = [
     { id = "bs_roformer", title = "BS-RoFormer" },
     { id = "mel_band_roformer", title = "Mel-Band RoFormer" },

@@ -18,6 +18,10 @@ fn turn() -> std::sync::MutexGuard<'static, ()> {
 fn compute_capability_and_sysmem_fallback_tables() {
     assert_eq!(parse_compute_cap("6.1\n8.9\n"), Some((6, 1)));
     assert_eq!(parse_compute_cap("[N/A]\n"), None);
+    let two = "NVIDIA GeForce RTX 4090, 8.9\nNVIDIA GeForce GTX 1080, 6.1\n";
+    assert_eq!(parse_oldest_card(two), Some(("GTX 1080".into(), (6, 1))));
+    let one = "NVIDIA RTX A2000, [N/A]\n";
+    assert_eq!(parse_oldest_card(one), None);
     assert!(sysmem_fallback_warning("581.57", true).is_some());
     assert!(sysmem_fallback_warning("536.40", true).is_some());
     assert!(sysmem_fallback_warning("536.23", true).is_none());

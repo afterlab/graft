@@ -222,16 +222,29 @@ pub fn parse_compute_cap(text: &str) -> Option<(u32, u32)> {
         .min()
 }
 
-/// The lowest compute capability of this machine's GPUs, or `None` when `nvidia-smi` cannot say
-/// (no driver, or a driver older than 510 that has no `compute_cap` field).
-pub fn compute_cap() -> Option<(u32, u32)> {
-    let args = ["--query-gpu=compute_cap", "--format=csv,noheader"];
-    parse_compute_cap(&run_from(&smi_candidates(), &args, SMI_TIMEOUT).ok()?)
+/// The name of the card with the lowest compute capability in `--query-gpu=name,compute_cap` output, as people say it
+/// (`GTX 1080`), and that capability.
+pub fn parse_oldest_card(text: &str) -> Option<(String, (u32, u32))> {
+    let cards = text.lines().filter_map(|l| {
+        let (name, cap) = l.rsplit_once(',')?;
+        let name = name.trim();
+        let name = name.strip_prefix("NVIDIA ").unwrap_or(name);
+        let name = name.strip_prefix("GeForce ").unwrap_or(name);
+        Some((name.to_owned(), parse_compute_cap(cap)?))
+    });
+    cards.min_by_key(|(_, cap)| *cap)
 }
 
-/// [`compute_cap`] off the async runtime's threads.
-pub async fn compute_cap_async() -> Option<(u32, u32)> {
-    tokio::task::spawn_blocking(compute_cap)
+/// The card that decides which PyTorch build runs here, or `None` when `nvidia-smi` cannot say
+/// (no driver, or a driver older than 510 that has no `compute_cap` field).
+pub fn oldest_card() -> Option<(String, (u32, u32))> {
+    let args = ["--query-gpu=name,compute_cap", "--format=csv,noheader"];
+    parse_oldest_card(&run_from(&smi_candidates(), &args, SMI_TIMEOUT).ok()?)
+}
+
+/// [`oldest_card`] off the async runtime's threads.
+pub async fn oldest_card_async() -> Option<(String, (u32, u32))> {
+    tokio::task::spawn_blocking(oldest_card)
         .await
         .ok()
         .flatten()
