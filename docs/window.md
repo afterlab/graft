@@ -313,7 +313,7 @@ of a run. Right-click one (or press the Menu key or Shift+F10), or use the viewe
 Graft takes a copy, also of a preview that is only temporary, so deleting or clearing the output later does not touch the asset. Undo takes
 the save or the addition back.
 
-**From Assets…** stands beside every file field and in a node's menu. It shows what the field takes (pictures, videos, sounds, texts or any
+**From Assets…** stands beside every file field and in a node's menu, with **Open Assets** to go to the tab. It shows what the field takes (pictures, videos, sounds, texts or any
 file). The field takes the file as it is now; an Asset node follows later versions.
 
 **In the chat**, **@** names assets, nodes and results. While a program that is not on this PC answers, a tile over the box says what of each

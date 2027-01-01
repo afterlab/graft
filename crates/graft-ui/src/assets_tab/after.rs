@@ -36,7 +36,9 @@ fn undo(changes: &[AssetChange], cx: &mut App) -> Option<Action> {
         return None;
     }
     cx.default_global::<Last>().0 = back.clone();
-    Some(Action::new("Undo", move |_, cx| take_back(back.clone(), cx)))
+    Some(Action::new("Undo", move |_, cx| {
+        take_back(back.clone(), cx)
+    }))
 }
 
 /// Ctrl+Z in the tab, also when the message has gone; false when there is nothing to take back.

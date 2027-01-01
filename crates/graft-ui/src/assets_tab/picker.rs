@@ -422,5 +422,9 @@ impl Render for Picker {
             .child(field)
             .child(body)
             .cancel("Cancel", |_, window, cx| dialog::close(window, cx))
+            .other("open", "Open Assets", |_, window, cx| {
+                dialog::close(window, cx);
+                window.dispatch_action(Box::new(crate::actions::ShowAssets), cx);
+            })
     }
 }

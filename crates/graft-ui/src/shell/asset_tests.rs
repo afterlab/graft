@@ -230,9 +230,11 @@ fn every_action_has_a_key(cx: &mut TestAppContext) {
     let dir = Dir::new("asset-keys");
     let mut lib = Lib::start(&dir, &["tom", "mira", "harbour", "lamp"], cx);
     // The tab has come up and has the keyboard: an arrow goes to the cards.
-    lib.view.update_in(lib.cx, |v, window, cx| window.focus(&v.focus, cx));
+    lib.view
+        .update_in(lib.cx, |v, window, cx| window.focus(&v.focus, cx));
     lib.keys("down");
-    lib.view.update_in(lib.cx, |v, window, cx| assert!(v.on_a_card(window, cx)));
+    lib.view
+        .update_in(lib.cx, |v, window, cx| assert!(v.on_a_card(window, cx)));
     let first = lib.at();
     lib.keys("right");
     let second = lib.at();
@@ -321,9 +323,12 @@ fn undo_and_paste_have_their_keys(cx: &mut TestAppContext) {
 
     let png = include_bytes!("../../../../assets/icon.png").to_vec();
     let image = gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, png);
-    lib.cx.write_to_clipboard(gpui_kit::ClipboardItem::new_image(&image));
+    lib.cx
+        .write_to_clipboard(gpui_kit::ClipboardItem::new_image(&image));
     lib.keys("ctrl-v");
-    lib.wait("the picture in the dialog", |s| s.cx.debug_bounds("asset-row-0").is_some());
+    lib.wait("the picture in the dialog", |s| {
+        s.cx.debug_bounds("asset-row-0").is_some()
+    });
 }
 
 /// The question names the workflows; an open one takes the newer version in one undo step.
@@ -658,6 +663,34 @@ fn the_picker_gives_the_first_that_was_found(cx: &mut TestAppContext) {
     lib.keys("enter");
     lib.wait("the answer", |_| got.borrow().is_some());
     assert_eq!(*got.borrow(), Some(lib.named("mira").id));
+
+    // And from there to the tab, where one is made.
+    let shown = |cx: &mut VisualTestContext, shell: &Entity<Shell>| {
+        shell.read_with(cx, |s, _| s.pages.shown().is_some())
+    };
+    let away = lib
+        .cx
+        .debug_bounds("assets-button")
+        .expect("the button")
+        .center();
+    lib.cx.simulate_click(away, Default::default());
+    lib.cx.run_until_parked();
+    assert!(!shown(lib.cx, &lib.shell));
+    lib.cx
+        .update(|window, cx| picker::choose("Choose a text", None, window, cx, |_, _, _| {}));
+    lib.cx.run_until_parked();
+    let button = lib
+        .cx
+        .debug_bounds("pick-asset-open")
+        .expect("Open Assets")
+        .center();
+    lib.cx.simulate_click(button, Default::default());
+    lib.cx.run_until_parked();
+    assert!(shown(lib.cx, &lib.shell));
+    assert!(
+        !lib.cx
+            .update(|window, cx| crate::dialog::is_open(window, cx))
+    );
 }
 
 /// A file that stays where it is and was moved away: the page says so and finds it again.
