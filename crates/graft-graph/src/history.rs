@@ -7,6 +7,9 @@ pub(crate) const HISTORY_LIMIT: usize = 500;
 
 #[derive(Clone, Debug)]
 pub struct HistoryEntry {
+    /// `e_...`: names the edit while the document is open, also when it was undone and made again. Edits that became one
+    /// step have one id.
+    pub id: String,
     /// What redo replays, with every generated id filled in.
     pub tx: Transaction,
     /// What undo replays.
@@ -42,8 +45,9 @@ pub struct History {
 impl History {
     /// Records a fresh edit. An entry whose key equals the open one merges into the top entry
     /// instead (one slider drag = one undo step). So does one with the key of the turn the top entry is of,
-    /// and what Graft itself edits after a turn (models that arrived, input files collected on a save).
-    pub fn record(&mut self, entry: HistoryEntry) {
+    /// and what Graft itself edits after a turn (models that arrived, input files collected on a save). True when it only
+    /// gave the newest step another value.
+    pub fn record(&mut self, entry: HistoryEntry) -> bool {
         self.redo.clear();
         let key = entry.key.clone();
         if let Some(top) = self.undo.last_mut() {
@@ -51,15 +55,18 @@ impl History {
             let turn = top.key.as_ref().is_some_and(CoalesceKey::is_turn);
             let own = key.is_none() && entry.origin == Origin::System;
             if open || (turn && (key == top.key || own)) {
-                top.merge(entry);
-                return;
+                return top.merge(entry);
             }
         }
         self.open_coalesce = key;
-        self.undo.push(entry);
-        if self.undo.len() > HISTORY_LIMIT {
-            self.undo.remove(0);
-        }
+        self.push_undo(entry);
+        false
+    }
+
+    /// An id no entry has.
+    pub(crate) fn fresh_id(&self) -> String {
+        let all = || self.undo.iter().chain(&self.redo);
+        crate::doc::fresh_id("e_", crate::doc::random_u32, |id| all().any(|e| e.id == id))
     }
 
     pub(crate) fn push_redo(&mut self, entry: HistoryEntry) {
@@ -103,17 +110,18 @@ impl HistoryEntry {
     /// Folds a later edit with the same coalesce key into this entry. A repeated setter on the same
     /// target (`set_input` on one port, a node's colour, lock, title or layout, one frame) only replaces
     /// the value, because the first inverse already restores the state before both; anything else
-    /// appends, and the inverse undoes both.
-    fn merge(&mut self, next: HistoryEntry) {
+    /// appends, and the inverse undoes both. True when it only replaced.
+    fn merge(&mut self, next: HistoryEntry) -> bool {
         if let ([op], Some(last)) = (next.tx.ops.as_slice(), self.tx.ops.last_mut())
             && absorb(last, op)
         {
-            return;
+            return true;
         }
         self.tx.ops.extend(next.tx.ops);
         let mut inverse = next.inverse.ops;
         inverse.append(&mut self.inverse.ops);
         self.inverse.ops = inverse;
+        false
     }
 }
 
