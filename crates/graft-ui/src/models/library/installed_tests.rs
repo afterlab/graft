@@ -179,6 +179,10 @@ fn sizes_times_and_folders_read_short() {
             size_label(453_000_000_000)
         )
     );
+    let mut one = some();
+    one.models.truncate(1);
+    one.files.clear();
+    assert!(short_summary(&one).starts_with("1 model, "));
     let zone = jiff::tz::TimeZone::UTC;
     assert_eq!(used(NOW, NOW, &zone), "Today");
     assert_eq!(used(NOW - DAY_MS, NOW, &zone), "Yesterday");
