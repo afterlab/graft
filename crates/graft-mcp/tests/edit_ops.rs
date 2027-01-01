@@ -4,6 +4,7 @@ mod common;
 
 use common::Agent;
 use serde_json::{Map, Value, json};
+use std::collections::BTreeSet;
 
 async fn document(agent: &mut Agent) {
     agent.ok("open_graph", json!({"new_title": "fox"})).await;
@@ -66,18 +67,18 @@ async fn the_short_list_of_ops_says_what_is_taken() {
             .iter()
             .find(|f| f["properties"]["op"]["const"] == **name)
         {
-            let has: Vec<&String> = f["properties"]
+            let has: BTreeSet<&String> = f["properties"]
                 .as_object()
                 .unwrap()
                 .keys()
                 .filter(|k| *k != "op")
                 .collect();
-            assert_eq!(has, fields.keys().collect::<Vec<_>>(), "{name}");
-            let must: Vec<&str> = names(&f["required"])
+            assert_eq!(has, fields.keys().collect(), "{name}");
+            let must: BTreeSet<&str> = names(&f["required"])
                 .into_iter()
                 .filter(|n| *n != "op")
                 .collect();
-            assert_eq!(must, *needed, "{name}");
+            assert_eq!(must, needed.iter().map(String::as_str).collect(), "{name}");
             continue;
         }
         assert!(
