@@ -352,10 +352,11 @@ jobs:
         if: success() || failure()
         run: cargo xtask check-packs
 
-      # As a part of a test, and for the whole workspace, as the tests are built (release.yml): only so the dependencies in the cache fit.
+      # With the example that the freeze check below runs, and for the whole workspace: the dependencies then have the features of the tests
+      # (release.yml), whose cache this job reads.
       - name: Build graft
         if: success() || failure()
-        run: cargo test --locked --workspace --no-run --test chat_tools
+        run: cargo build --locked --workspace --bin graft --example surface
 
       # The node catalog the binary reads from the packs' manifests: docs/nodes.md lists it, every node has a help page.
       - name: docs/nodes.md and node help pages
