@@ -237,12 +237,12 @@ impl JobCtx {
         self.set_node(path, NodeRunState::Skipped);
     }
 
-    /// The first node this run held inside the region shown as `region`.
-    pub fn held_in(&self, region: &str) -> Option<String> {
+    /// The first node this run held that is one of these or inside of one.
+    pub fn held_in(&self, nodes: &[String]) -> Option<String> {
         let snap = crate::lock(&self.state.snap);
         let inside = |node: &str| {
-            let rest = node.strip_prefix(region);
-            rest.is_some_and(|rest| rest.starts_with(['/', '[']))
+            let mut rests = nodes.iter().filter_map(|n| node.strip_prefix(n.as_str()));
+            rests.any(|rest| rest.is_empty() || rest.starts_with(['/', '[']))
         };
         let held = snap.held.iter().find(|h| inside(&h.node));
         held.map(|h| h.node.clone())
@@ -263,9 +263,15 @@ impl JobCtx {
                 links.for_each(|j| behind[j] = true);
             }
         }
-        let waits = |i: &usize| !behind[*i] && state(*i) == Some(&NodeRunState::Queued);
-        let waiting = (0..behind.len()).filter(waits);
-        waiting.map(|i| body.nodes[i].path.0.clone()).collect()
+        // A lifted region is not among the states until it ran; its members wait from the start.
+        let open = (0..behind.len())
+            .filter(|i| !behind[*i] && matches!(state(*i), None | Some(NodeRunState::Queued)));
+        let names = open.flat_map(|i| {
+            crate::holding::shown(&body.nodes[i], |r| Some(&body.regions.get(r)?.body.nodes))
+        });
+        names
+            .filter(|name| snap.nodes.get(name) == Some(&NodeRunState::Queued))
+            .collect()
     }
 
     /// Waits for the worker slot when the job started without it: every result it needs was cached, and one has gone since.

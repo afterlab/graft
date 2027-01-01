@@ -79,6 +79,11 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
                 Fail::Error {
                     node: Some(origin), ..
                 } if *origin != path => job.set_node(&path, NodeRunState::Skipped),
+                Fail::Held { node } => {
+                    let why = crate::holding::needs(node);
+                    let names = inst.names(n);
+                    names.iter().for_each(|name| job.not_run(name, why.clone()));
+                }
                 _ => job.fail(&path, &f),
             }
             Err(f)

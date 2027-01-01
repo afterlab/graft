@@ -1,9 +1,9 @@
 //! Runs that hold requests or files ([`Hold`]): which nodes do not run, and why. The decision falls before a node
 //! starts and before its cached result is looked up. The same function tells what a run would hold ([`path`]).
 
-use graft_compile::{ExecTarget, Plan, PlanInput, PlanNode, Region, RegionKind};
+use graft_compile::{Body, ExecTarget, Plan, PlanInput, PlanNode, Region, RegionKind};
 use graft_graph::{HeldFor, HeldNode, Hold, NotRun, RunPath};
-use graft_types::{NodeTypeRef, PluginName, Writes};
+use graft_types::{ConstValue, NodeTypeRef, PluginName, PortName, Writes};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(test)]
@@ -89,7 +89,7 @@ pub fn path(plan: &Plan, holding: &Holding) -> RunPath {
 /// [`path`] of nodes that may not be a whole plan.
 pub fn path_of(nodes: &[PlanNode], regions: &[Region], holding: &Holding) -> RunPath {
     let mut out = RunPath::default();
-    walk(nodes, regions, holding, &mut out);
+    walk(nodes, regions, holding, &Missing::new(), &mut out);
     holding.targets_first(&mut out.held);
     out
 }
@@ -105,27 +105,88 @@ fn link(pi: &PlanInput) -> Option<(usize, &str)> {
 /// How the path of a region ends that the compiler made around nodes that run item by item.
 const LIFTED: &str = "[map]";
 
-/// What a node is called in an answer: a lifted region is no node of the workflow, its members are.
-fn shown(n: &PlanNode, regions: &[Region]) -> Vec<String> {
+/// What a node is called in an answer: a lifted region is no node of the workflow, its members are. `body`: the nodes of
+/// a region.
+pub(crate) fn shown<'a>(
+    n: &PlanNode,
+    body: impl FnOnce(usize) -> Option<&'a [PlanNode]>,
+) -> Vec<String> {
     match &n.exec {
         ExecTarget::Region(r) if n.path.0.ends_with(LIFTED) => {
-            let members = regions.get(*r).map(|r| r.body.nodes.iter());
-            let members = members.into_iter().flatten();
-            members.map(|m| m.path.0.clone()).collect()
+            let members = body(*r).unwrap_or_default();
+            members.iter().map(|m| m.path.0.clone()).collect()
         }
         _ => vec![n.path.0.clone()],
     }
 }
 
-/// Goes through one body. Gives the outputs of it that do not come, each with the held node it needs.
+/// The values that do not come, by name, each with the held node it needs.
+type Missing = BTreeMap<String, String>;
+
+/// Goes through a region's body, `given` its parameters that do not come. Gives the outputs that do not.
+fn walk_body(b: &Body, holding: &Holding, given: &Missing, out: &mut RunPath) -> Missing {
+    let inner = walk(&b.nodes, &b.regions, holding, given, out);
+    let made = b.outputs.iter().filter_map(|o| {
+        let of = &inner[o.node];
+        let held = of.get("").or_else(|| of.get(o.port.as_str()))?;
+        Some((o.name.as_ref()?.to_string(), held.clone()))
+    });
+    let handed = b.given.iter().filter_map(|(name, pi)| match pi {
+        PlanInput::RegionParam(p) => Some((name.to_string(), given.get(p.as_str())?.clone())),
+        _ => None,
+    });
+    made.chain(handed).collect()
+}
+
+/// The rounds of a Loop after the first: a value that one of them does not get is missing in the next too. `missing`
+/// grows by what they do not give, and `out` by the nodes that run in the first rounds only.
+fn later_rounds(
+    b: &Body,
+    rounds: i64,
+    holding: &Holding,
+    missing: &mut Missing,
+    out: &mut RunPath,
+) {
+    for _ in 1..rounds {
+        let mut round = RunPath::default();
+        let states = missing.iter().filter(|(k, _)| k.starts_with("state_"));
+        let given: Missing = states.map(|(k, v)| (k.clone(), v.clone())).collect();
+        let now = walk_body(b, holding, &given, &mut round);
+        for n in round.not_run {
+            if !out.not_run.iter().any(|had| had.node == n.node) {
+                let why = format!("{}, after the first rounds", n.why);
+                out.not_run.push(NotRun { why, ..n });
+            }
+        }
+        let before = missing.len();
+        for (name, held) in now {
+            missing.entry(name).or_insert(held);
+        }
+        if missing.len() == before {
+            return;
+        }
+    }
+}
+
+/// How often a Loop goes round; a number that comes over a link is not known.
+fn rounds(n: &PlanNode) -> i64 {
+    match n.inputs.get(&PortName::new("count")) {
+        Some(PlanInput::Const(ConstValue::Int(count))) => *count,
+        Some(PlanInput::Link { .. } | PlanInput::RegionParam(_)) => i64::MAX,
+        _ => 1,
+    }
+}
+
+/// Goes through one body. Gives for each node the outputs that do not come.
 fn walk(
     nodes: &[PlanNode],
     regions: &[Region],
     holding: &Holding,
+    given: &Missing,
     out: &mut RunPath,
-) -> Vec<BTreeMap<String, String>> {
+) -> Vec<Missing> {
     // What each node lacks: all its outputs (""), or single ones of a region.
-    let mut lacks: Vec<BTreeMap<String, String>> = Vec::with_capacity(nodes.len());
+    let mut lacks: Vec<Missing> = Vec::with_capacity(nodes.len());
     for n in nodes {
         let path = &n.path.0;
         let mut missing = BTreeMap::new();
@@ -134,15 +195,20 @@ fn walk(
             .inputs
             .values()
             .filter(|pi| !matches!(pi, PlanInput::Lazy(_)));
-        let needed = eager.filter_map(link).find_map(|(i, port)| {
-            let of: &BTreeMap<String, String> = lacks.get(i)?;
-            of.get("").or_else(|| of.get(port)).cloned()
+        let needed = eager.filter_map(|pi| match pi {
+            PlanInput::RegionParam(p) => given.get(p.as_str()),
+            pi => {
+                let (i, port) = link(pi)?;
+                let of: &Missing = lacks.get(i)?;
+                of.get("").or_else(|| of.get(port))
+            }
         });
+        let needed = needed.cloned().next();
         if let Some((held, what)) = holding.of(n) {
             out.held.push(holding.entry(path, held, what));
             missing.insert(String::new(), path.clone());
         } else if let Some(held) = needed {
-            for node in shown(n, regions) {
+            for node in shown(n, |r| Some(&regions.get(r)?.body.nodes)) {
                 out.not_run.push(NotRun {
                     node,
                     why: needs(&held),
@@ -156,20 +222,15 @@ fn walk(
             if let ExecTarget::Region(r) = &n.exec
                 && let Some(r) = regions.get(*r)
             {
-                let mut bodies = vec![&r.body];
-                if let RegionKind::If { otherwise, .. } = &r.kind {
-                    bodies.push(otherwise);
-                }
-                for b in bodies {
-                    let inner = walk(&b.nodes, &b.regions, holding, out);
-                    for o in &b.outputs {
-                        let of = &inner[o.node];
-                        if let (Some(name), Some(held)) =
-                            (&o.name, of.get("").or_else(|| of.get(o.port.as_str())))
-                        {
-                            missing.insert(name.to_string(), held.clone());
-                        }
+                missing = walk_body(&r.body, holding, &Missing::new(), out);
+                match &r.kind {
+                    RegionKind::If { otherwise, .. } => {
+                        missing.extend(walk_body(otherwise, holding, &Missing::new(), out));
                     }
+                    RegionKind::Loop => {
+                        later_rounds(&r.body, rounds(n), holding, &mut missing, out);
+                    }
+                    _ => {}
                 }
             }
         }

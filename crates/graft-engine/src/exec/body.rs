@@ -276,6 +276,13 @@ impl Instance {
         }
     }
 
+    /// What an answer calls a node of this instance: itself, or the members of a lifted region.
+    pub fn names(&self, n: &PlanNode) -> Vec<String> {
+        let body = &self.body;
+        let names = crate::holding::shown(n, |r| Some(&body.regions.get(r)?.body.nodes));
+        names.iter().map(|name| self.display(name)).collect()
+    }
+
     /// The run-time cache key of a node of this instance.
     pub fn key_of(&self, n: &PlanNode) -> Option<CacheKey> {
         match self.region {
@@ -325,7 +332,10 @@ impl Instance {
                         let from = self.display(&producer.path.0);
                         match producer.exec {
                             // A region output fed by a skipped side effect.
-                            graft_compile::ExecTarget::Region(_) => match self.job.held_in(&from) {
+                            graft_compile::ExecTarget::Region(_) => match self
+                                .job
+                                .held_in(&self.names(producer))
+                            {
                                 Some(node) => Fail::Held { node },
                                 None => Fail::Skipped,
                             },
@@ -357,7 +367,7 @@ impl Instance {
                     self.params.get(name).cloned().ok_or_else(|| {
                         // The round before it held what gives this value.
                         let region = self.to.rsplit_once('[').map_or("", |(region, _)| region);
-                        match self.job.held_in(region) {
+                        match self.job.held_in(&[region.to_owned()]) {
                             Some(node) => Fail::Held { node },
                             None => Fail::Error {
                                 node: None,

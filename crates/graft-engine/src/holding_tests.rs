@@ -615,7 +615,7 @@ async fn a_region_gives_what_its_held_nodes_do_not_make() {
     let names: Vec<&str> = missing.iter().map(|m| m.0).collect();
     assert_eq!(
         names,
-        ["loop_sent", "map_sent[map]", "retry", "retry_sent"],
+        ["loop_sent", "map_sent", "retry", "retry_sent"],
         "{:?}",
         end.not_run
     );
@@ -625,6 +625,102 @@ async fn a_region_gives_what_its_held_nodes_do_not_make() {
             .all(|m| m.1.starts_with("needs ") && m.1.ends_with("send")),
         "{missing:?}"
     );
+}
+
+/// A value that is held in one round and handed on to the next, also by way of another value.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_check_follows_a_held_value_through_the_rounds_of_a_loop() {
+    let bench = Bench::new("rounds", vec![own()]);
+    let int = |name: &str| json!({"name": name, "type": "Int"});
+    let out = |name: &str, from: &str| json!({"name": name, "type": "Int", "from": from});
+    let doc = |count: Value| {
+        graph(
+            json!({
+                "two": t("Work", ""),
+                "loop": {"type": "graft.flow@1.0/Loop", "props": {"body": "loop"}, "inputs": {"count": count, "state_a": {"value": 0}, "state_b": {"value": 0}, "state_c": {"value": 0}}},
+                "sent": t("Show", "loop:state_a"), "late": t("Show", "loop:state_b"), "ok": t("Show", "loop:state_c"),
+            }),
+            json!({"loop": {"title": "b", "inputs": [int("state_a"), int("state_b"), int("state_c")],
+                "outputs": [out("state_a", "send:out"), out("state_b", "uses:out"), out("state_c", "free:out")],
+                "nodes": {"send": t("Send", ""), "free": t("Work", ""),
+                    "uses": {"type": "acme.t@1.0/Work", "inputs": {"after": {"from": "$in:state_a"}}}}}}),
+        )
+    };
+    let holding = Holding {
+        hold: REQUESTS,
+        ..Default::default()
+    };
+    let told = |doc: &Value| {
+        let told = path(&bench.plan(doc), &holding);
+        let of = |n: &NotRun| (n.node.clone(), n.why.clone());
+        let mut not_run: Vec<_> = told.not_run.iter().map(of).collect();
+        not_run.sort();
+        (told.runs, not_run)
+    };
+    let entry = |node: &str, why: &str| (node.to_owned(), why.to_owned());
+    for count in [json!({"value": 2}), json!({"from": "two:out"})] {
+        let (runs, not_run) = told(&doc(count));
+        assert!(
+            runs.contains(&"loop/uses".into()),
+            "the first round: {runs:?}"
+        );
+        let expected = [
+            entry("late", "needs loop/send"),
+            entry("loop/uses", "needs loop/send, after the first rounds"),
+            entry("sent", "needs loop/send"),
+        ];
+        assert_eq!(not_run, expected);
+    }
+    let end = bench.run(&doc(json!({"value": 2})), holding.clone()).await;
+    assert_eq!(
+        not_run(&end),
+        [
+            ("late", "needs loop[0]/send"),
+            ("loop[1]/uses", "needs loop[0]/send"),
+            ("sent", "needs loop[0]/send")
+        ]
+    );
+    let once = [entry("sent", "needs loop/send")];
+    assert_eq!(
+        told(&doc(json!({"value": 1}))).1,
+        once,
+        "one round hands nothing on"
+    );
+}
+
+/// What the compiler lifts over a list is told by the names of its nodes, by a run as by a check.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lifted_node_is_told_by_its_own_name() {
+    let bench = Bench::new("lifted", vec![own(), graft_std::std_manifest()]);
+    let doc = graph(
+        json!({
+            "list": {"type": "graft.std@1.0/MakeList", "inputs": {"items.0": {"value": 1}, "items.1": {"value": 2}}},
+            "send": t("Send", "list:list"), "after": t("Work", "send:out"), "show": t("Show", "after:out"),
+            "one": t("Send", ""), "both": {"type": "acme.t@1.0/Show", "inputs": {"after": {"from": "list:list"}, "seed": {"from": "one:out"}}},
+        }),
+        json!({}),
+    );
+    let holding = Holding {
+        hold: REQUESTS,
+        ..Default::default()
+    };
+    let told = path(&bench.plan(&doc), &holding);
+    let end = bench.run(&doc, holding).await;
+    let all = |not_run: &[NotRun], held: &[HeldNode]| {
+        let not_run = not_run.iter().map(|n| (n.node.clone(), n.why.clone()));
+        let held = held.iter().map(|h| (h.node.clone(), h.why.clone()));
+        not_run.chain(held).collect::<BTreeSet<_>>()
+    };
+    assert_eq!(all(&end.not_run, &end.held), all(&told.not_run, &told.held));
+    assert_eq!(end.held.len(), 2);
+    for node in ["after", "show", "both"] {
+        assert!(
+            end.not_run.iter().any(|n| n.node == node),
+            "{node}: {:?}",
+            end.not_run
+        );
+        assert_eq!(end.nodes[node], NodeRunState::Skipped, "{node}");
+    }
 }
 
 /// A node that runs once per element of a list is told once.
