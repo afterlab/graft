@@ -681,6 +681,7 @@ impl AssistantPanel {
         // After Undo it stays in its place, so that Redo is where Undo was.
         let show = (there || redo && !nodes.is_empty()).then(|| {
             let show = words(("show-turn", hash(&turn.id)), "Show");
+            let show = show.debug_selector(|| "show-turn".into());
             match there && !redo {
                 true => {
                     show.on_click(cx.listener(move |this, _, _, cx| this.show_nodes(&nodes, cx)))

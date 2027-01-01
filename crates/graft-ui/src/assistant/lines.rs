@@ -1090,7 +1090,7 @@ fn plain(v: &Value) -> bool {
 /// The same from the edits themselves, for a chat of an earlier session.
 pub fn changed_by<'a>(tools: impl Iterator<Item = &'a ToolUse>, names: &dyn Titles) -> String {
     let all: Vec<Value> = tools
-        .filter(|t| t.name == "edit_graph" && t.state == ToolState::Done)
+        .filter(|t| changes_nodes(t) && t.state == ToolState::Done)
         .flat_map(ops)
         .collect();
     match all.is_empty() {
@@ -1103,6 +1103,10 @@ pub fn changed_by<'a>(tools: impl Iterator<Item = &'a ToolUse>, names: &dyn Titl
 fn asset(tool: &ToolUse) -> &str {
     let all = tool.result.lines().next().unwrap_or_default();
     all.split(". ").next().unwrap_or(all).trim_end_matches('.')
+}
+
+fn changes_nodes(tool: &ToolUse) -> bool {
+    matches!(tool.name.as_str(), "edit_graph" | "edit_more") && !previews(tool)
 }
 
 /// What a turn did, for the line with its Undo. `workflow`: what it changed there, empty when nothing can be said of it.
@@ -1127,7 +1131,7 @@ pub fn did<'a>(changes: u32, workflow: &str, tools: impl Iterator<Item = &'a Too
 pub fn nodes_of<'a>(tools: impl Iterator<Item = &'a ToolUse>) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     for op in tools
-        .filter(|t| t.name == "edit_graph" && t.state == ToolState::Done)
+        .filter(|t| changes_nodes(t) && t.state == ToolState::Done)
         .flat_map(ops)
     {
         let what = op["op"].as_str().unwrap_or_default();
@@ -1212,8 +1216,10 @@ mod tests {
     #[test]
     fn show_goes_to_the_nodes_a_turn_left() {
         let nodes = |ops: Value| {
-            let edit = tool("edit_graph", json!({"ops": ops}), ToolState::Done, "");
-            nodes_of(std::iter::once(&edit))
+            let edit = |name| tool(name, json!({"ops": ops}), ToolState::Done, "");
+            let all = ["edit_graph", "edit_more"].map(|name| nodes_of([edit(name)].iter()));
+            assert_eq!(all[0], all[1]);
+            all[0].clone()
         };
         let add = |id: &str| json!({"op": "add_node", "id": id, "type": "String"});
         assert_eq!(nodes(json!([add("a"), add("b")])), ["a", "b"]);

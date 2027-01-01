@@ -551,6 +551,10 @@ fn undo_takes_a_group_and_a_copy_of_one_answer_back(cx: &mut TestAppContext) {
     assert_eq!(grouped.0, ["n_words"]);
     assert!(grouped.1.contains(&"sg_own".to_owned()), "{grouped:?}");
     assert!(grouped.2, "the frame is there");
+    assert!(
+        w.cx.debug_bounds("show-turn").is_some(),
+        "the group is there"
+    );
     let at = w.cx.debug_bounds("undo-turn").expect("Undo").center();
     w.press("undo-turn");
     assert_eq!(doc(&mut w), before);
