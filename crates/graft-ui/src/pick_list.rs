@@ -804,7 +804,7 @@ impl PickList {
                             div()
                                 .truncate()
                                 .type_role(TypeRole::UiSmall)
-                                .text_color(theme::color(ColorRole::Muted))
+                                .text_color(theme::hsla(tk::row_detail(lit)))
                                 .child(item.sub.clone()),
                         )
                     }),
@@ -814,7 +814,7 @@ impl PickList {
                     div()
                         .flex_none()
                         .type_role(TypeRole::UiSmall)
-                        .text_color(theme::color(ColorRole::Muted))
+                        .text_color(theme::hsla(tk::row_detail(lit)))
                         .child(item.detail.clone()),
                 )
             })
@@ -833,7 +833,7 @@ impl PickList {
                         .gap(px_space(Space::Xs))
                         .rounded(px_radius(Radius::Small))
                         .type_role(TypeRole::UiSmall)
-                        .text_color(theme::color(ColorRole::Muted))
+                        .text_color(theme::hsla(tk::row_detail(lit)))
                         .hover(|s| s.bg(theme::color(ColorRole::Field)))
                         .child(item.more.clone())
                         .child(icon(Icon::CaretRight, Size::IconSmall, ColorRole::Muted))

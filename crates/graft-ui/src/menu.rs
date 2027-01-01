@@ -417,9 +417,9 @@ pub fn separator() -> AnyElement {
 pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
     let lit = lit && spec.enabled;
     let (ink, faint) = if spec.enabled {
-        (ColorRole::Foreground, ColorRole::Muted)
+        (ColorRole::Foreground, tk::row_detail(lit))
     } else {
-        (ColorRole::Muted, ColorRole::Faint)
+        (ColorRole::Muted, tk::color(ColorRole::Faint))
     };
     let side = px_size(Size::Icon);
     let lead = div()
@@ -452,7 +452,7 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
         spec.shortcut.clone().map(|s| {
             div()
                 .type_role(TypeRole::UiSmall)
-                .text_color(theme::color(faint))
+                .text_color(theme::hsla(faint))
                 .child(s)
                 .into_any_element()
         })

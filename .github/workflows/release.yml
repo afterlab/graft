@@ -367,7 +367,7 @@ jobs:
           GRAFT_TEST_EXPECT_NO_GPU: "1"
         run: |
           cargo build --locked -p graft-workers --example fake_nvidia_smi
-          cargo test --locked -p graft-types -p graft-registry -p graft-assets -p graft-workers --lib
+          cargo test --locked -p graft-tokens -p graft-types -p graft-registry -p graft-assets -p graft-workers --lib
 
       # One command, so the crates are built once for all of them:
       # - core: folder junctions for linked plugins (Windows), project files, the config file.
