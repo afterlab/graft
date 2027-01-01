@@ -15,6 +15,11 @@ use graft_types::{NodeTypeRef, fs_util};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
+/// What Preview Any writes about a value.
+const VALUE_MIME: &str = "application/vnd.graft.value+json";
+/// Its file has at most 64 KiB of the value and what is known of it.
+const MOST_VALUE: u64 = 1 << 20;
+
 /// A result, and the record of the run that made it.
 type Known = (OutputRecord, Option<RunManifest>);
 
@@ -31,12 +36,17 @@ impl LocalEngine {
             let mut out = Vec::new();
             for of in &req.of {
                 for (output, manifest) in engine.named(of)? {
-                    out.push(FoundResult {
+                    let made = manifest.map(|m| engine.facts(&m, &output, req.details));
+                    let files = match engine.files_shown(&output) {
+                        files if files.is_empty() => vec![output],
+                        files => files,
+                    };
+                    out.extend(files.into_iter().map(|output| FoundResult {
                         of: of.clone(),
                         by: engine.runtime.begun_by(&output.job),
-                        made: manifest.map(|m| engine.facts(&m, &output, req.details)),
+                        made: made.clone(),
                         output,
-                    });
+                    }));
                 }
             }
             // Who asks for a result reads its file next.
@@ -138,6 +148,14 @@ impl LocalEngine {
                 return found.ok_or_else(|| other("that result is gone"));
             }
         }
+        // The file a previewed value is.
+        for job in self.runs_with_results() {
+            for (output, manifest) in self.of_session(job) {
+                if let Some(file) = self.files_shown(&output).into_iter().find(same) {
+                    return Ok((file, manifest));
+                }
+            }
+        }
         let saved = self.in_an_output_folder(&real).then(|| self.saved(&real));
         // The same words whether the file is there or not.
         saved.flatten().ok_or_else(|| {
@@ -146,6 +164,47 @@ impl LocalEngine {
                 path.display()
             ))
         })
+    }
+
+    /// A previewed value is a description in JSON. When the value is a file the run made (a drawn SVG), or a list of them,
+    /// these are what there is to see. A file from elsewhere stays a name: nobody gets to open it this way.
+    fn files_shown(&self, o: &OutputRecord) -> Vec<OutputRecord> {
+        if o.mime != VALUE_MIME || o.removed || o.bytes > MOST_VALUE {
+            return Vec::new();
+        }
+        let text = std::fs::read_to_string(&o.path).unwrap_or_default();
+        let value: Value = serde_json::from_str(&text).unwrap_or_default();
+        let session = self.runtime.session_dir();
+        let session = fs_util::canonicalize(session).unwrap_or_else(|_| session.to_path_buf());
+        // A file of a worker is described, one of Graft's own nodes is the value.
+        let of = |v: &Value| -> Vec<Value> {
+            match v {
+                Value::Array(all) => all.clone(),
+                one => vec![one.clone()],
+            }
+        };
+        let all = of(&value["value"]).into_iter().chain(of(&value["meta"]));
+        let all = all.filter_map(|v| {
+            let path = PathBuf::from(v.get("path")?.as_str()?);
+            let ours = path.is_absolute() && real(&path).starts_with(&session);
+            ours.then(|| {
+                let about = std::fs::metadata(&path).ok();
+                let told = v["mime"].as_str().filter(|m| !m.contains('*'));
+                OutputRecord {
+                    mime: told.unwrap_or(mime(&path)).to_owned(),
+                    bytes: about.as_ref().map_or(0, |m| m.len()),
+                    removed: about.is_none(),
+                    width: None,
+                    height: None,
+                    duration_ms: None,
+                    meta: Value::Null,
+                    text: None,
+                    path,
+                    ..o.clone()
+                }
+            })
+        });
+        all.collect()
     }
 
     fn in_an_output_folder(&self, real: &Path) -> bool {
@@ -351,6 +410,9 @@ fn mime(path: &Path) -> &'static str {
         "webp" => "image/webp",
         "gif" => "image/gif",
         "svg" => "image/svg+xml",
+        "avif" => "image/avif",
+        "tif" | "tiff" => "image/tiff",
+        "psd" => "image/vnd.adobe.photoshop",
         "mp4" => "video/mp4",
         "webm" => "video/webm",
         "mov" => "video/quicktime",

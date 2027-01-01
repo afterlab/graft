@@ -746,3 +746,139 @@ async fn the_words_for_the_assistant_stay_short() {
     );
     let _ = JobId::fresh();
 }
+
+const HALVES: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="20" height="20" fill="#ff0000"/><rect x="20" width="20" height="20" fill="#0000ff"/></svg>"##;
+
+/// Red on the left, blue on the right.
+fn halves(seen: &DynamicImage) {
+    let (w, h) = (seen.width(), seen.height());
+    let (left, right) = (rgb(seen, w / 4, h / 2), rgb(seen, w * 3 / 4, h / 2));
+    assert!(near(left, [255, 0, 0], 3), "{left:?}");
+    assert!(near(right, [0, 0, 255], 3), "{right:?}");
+}
+
+/// What a node hands on as a file is seen as that file: previewed by a node, by a target, in a list.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_previewed_file_is_seen_as_the_file() {
+    let app = App::start("handed", Reader::Here);
+    let svg = app.dir.join("halves.svg");
+    std::fs::write(&svg, HALVES).unwrap();
+    let plain = |name: &str| format!("graft.std@1.0/{name}");
+    let graph = json!({"format": "graft.graph", "version": 1, "id": "0193c6a8-0000-7000-8000-0000000000ac",
+    "meta": {"title": "Halves"}, "nodes": {
+        "draw": {"type": plain("SvgToPng"), "inputs": {"file": {"value": {"path": svg}}}},
+        "show": {"type": plain("PreviewAny"), "inputs": {"value": {"from": "draw:image"}}},
+        "named": {"type": plain("PreviewAny"), "inputs": {"value": {"value": {"path": svg}}}},
+    }});
+    let run = |targets: Value| {
+        let args = json!({"graph": graph, "targets": targets, "wait": true});
+        let call = app.call();
+        async move {
+            let reply = call_tool(&call, "run", args.as_object().cloned()).await;
+            let reply = reply
+                .unwrap()
+                .unwrap_or_else(|no| panic!("{:?}", no.content));
+            let ContentBlock::Text(text) = &reply.content[0] else {
+                panic!("no text");
+            };
+            let told: Value = serde_json::from_str(&text.text).unwrap();
+            told["job_ids"][0].as_str().unwrap().to_owned()
+        }
+    };
+    let job = run(json!(["show"])).await;
+    let (told, seen) = app.look("handed", json!({"of": [job]})).await;
+    let one = &told["results"][0];
+    assert_eq!(
+        (&one["mime"], &one["width"]),
+        (&json!("image/png"), &json!(40)),
+        "{told}"
+    );
+    assert_eq!(
+        (&one["node"], &one["kind"]),
+        (&json!("show"), &json!("preview"))
+    );
+    halves(&seen.unwrap());
+    // By the path it was told with.
+    let (again, seen) = app.look("handed-path", json!({"of": [one["path"]]})).await;
+    assert_eq!(again["results"][0]["job"], one["job"]);
+    assert!(seen.is_some());
+    let job = run(json!(["draw:image"])).await;
+    let of = format!("{job}/draw:image");
+    halves(
+        &app.look("handed-port", json!({"of": [of]}))
+            .await
+            .1
+            .unwrap(),
+    );
+    // A file of the user's that a value names is told by its name, and not opened.
+    let job = run(json!(["named"])).await;
+    let (told, seen) = app.look("named", json!({"of": [job]})).await;
+    assert!(seen.is_none(), "{told}");
+    let text = told["results"][0]["text"]["text"].as_str().unwrap();
+    assert!(
+        text.contains("halves.svg") && !text.contains("<rect"),
+        "{text}"
+    );
+    app.no(json!({"of": [svg]})).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_drawing_is_shown_beside_its_text() {
+    let app = App::start("drawing", Reader::Here);
+    std::fs::write(app.path("halves.svg"), HALVES).unwrap();
+    let good = app.keep("j1", "halves.svg", |_| {});
+    let (told, seen) = app.look("drawing", json!({"of": [good]})).await;
+    let one = &told["results"][0];
+    assert_eq!([&one["width"], &one["height"]], [&json!(40), &json!(20)]);
+    assert!(one["scale"].as_f64().unwrap() > 20.0, "{one}");
+    assert_eq!(one["text"]["text"], HALVES);
+    halves(&seen.unwrap());
+    let part = json!({"of": [good], "crop": [0.5, 0, 0.5, 1]});
+    let seen = app.look("drawing-part", part).await.1.unwrap();
+    assert!(near(rgb(&seen, 5, seen.height() / 2), [0, 0, 255], 3));
+    std::fs::write(app.path("bad.svg"), "<svg").unwrap();
+    let bad = app.keep("j2", "bad.svg", |_| {});
+    let (told, seen) = app.look("drawing-bad", json!({"of": [bad]})).await;
+    assert!(seen.is_none());
+    let one = &told["results"][0];
+    assert!(
+        one["not_shown"]
+            .as_str()
+            .unwrap()
+            .contains("cannot be drawn"),
+        "{one}"
+    );
+    assert_eq!(one["text"]["text"], "<svg");
+}
+
+/// The other kinds of picture a node saves, where there is ffmpeg.
+#[tokio::test(flavor = "multi_thread")]
+async fn tiff_and_avif_are_shown_by_ffmpeg() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let app = App::start("other-kinds", Reader::Here);
+    let plain = app.path("plain.png");
+    mapped(64, 48).save(&plain).unwrap();
+    let mut shown = 0;
+    for name in ["one.tiff", "one.avif"] {
+        let mut cmd = std::process::Command::new("ffmpeg");
+        cmd.args(["-v", "error", "-y", "-i"]).arg(&plain);
+        // Not every ffmpeg can write AVIF.
+        if !cmd.arg(app.path(name)).status().unwrap().success() {
+            continue;
+        }
+        shown += 1;
+        let file = app.keep(name, name, |_| {});
+        let (told, seen) = app.look(name, json!({"of": [file]})).await;
+        let one = &told["results"][0];
+        assert_eq!(
+            [&one["width"], &one["height"]],
+            [&json!(64), &json!(48)],
+            "{one}"
+        );
+        let seen = seen.unwrap();
+        assert!(seen.width() >= 64, "{name}");
+    }
+    assert!(shown > 0);
+}

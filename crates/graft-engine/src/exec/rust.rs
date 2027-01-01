@@ -7,8 +7,9 @@ use crate::{
     value::{Ident, Val, Value, sub_ident},
 };
 use graft_compile::{PlanInput, PlanNode};
+use graft_protocol::ValueRepr;
 use graft_std::{HandleId, NodeError, RValue, RustCtx};
-use graft_types::PortName;
+use graft_types::{PortName, Type};
 use std::{collections::BTreeMap, sync::Arc};
 
 /// A `File` input as a host node reads it: a path relative to the document's folder made absolute, and a
@@ -125,6 +126,14 @@ fn from_rvalue(r: RValue, table: &[Value], id: Ident) -> Value {
 /// The `ValueMeta` JSON of a worker or host value (nothing for constants).
 fn value_meta(v: &Value) -> Option<serde_json::Value> {
     match &v.v {
+        // Of a file the place is what there is to know.
+        Val::Worker { desc, .. } if let ValueRepr::File { path, .. } = &desc.repr => {
+            let kind = match &desc.ty {
+                Type::File(mime) => Some(mime.as_str()),
+                _ => None,
+            };
+            Some(serde_json::json!({"path": path, "mime": kind}))
+        }
         Val::Worker { desc, .. } => serde_json::to_value(&desc.meta).ok(),
         Val::Host(h) => serde_json::to_value(&h.meta).ok(),
         Val::Const(_) | Val::List(_) => None,

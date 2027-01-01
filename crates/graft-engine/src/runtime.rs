@@ -514,6 +514,11 @@ impl Runtime {
         self.inner.outputs_dir()
     }
 
+    /// The folder of this session: its previews, and the files nodes hand on.
+    pub fn session_dir(&self) -> &std::path::Path {
+        &self.inner.config.temp_dir
+    }
+
     /// Jobs that start from now on save there.
     pub fn set_outputs_dir(&self, dir: PathBuf) {
         *crate::lock(&self.inner.outputs_dir) = dir;
