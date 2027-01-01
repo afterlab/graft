@@ -133,10 +133,6 @@ impl PluginNeed {
             "local" => format!(
                 "{name} was a plugin folder on the computer that saved the workflow: install that folder with `graft plugin add <folder>`"
             ),
-            "builtin" => format!(
-                "{name} is built into Graft {} and this Graft does not have it: use a Graft that ships it",
-                self.version
-            ),
             other => format!(
                 "{name} records {other} without a commit Graft can install: install it with `graft plugin add {other}`"
             ),

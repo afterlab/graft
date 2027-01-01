@@ -121,6 +121,47 @@ pub struct Requires {
     pub extra: Extra,
 }
 
+impl Requires {
+    /// Whether `plugin` came with the Graft that saved the document: nobody can install it. `graft.` is Graft's own
+    /// unless the document records a source.
+    pub fn part_of_graft(&self, plugin: &str) -> bool {
+        match self.plugins.get(plugin).and_then(PluginRequirement::pin) {
+            Some(pin) => pin.source == "builtin",
+            None => plugin.starts_with("graft."),
+        }
+    }
+
+    /// The Graft that has a part this one lacks, as the document records it.
+    pub fn other_graft(&self, plugin: &str) -> Option<&str> {
+        let pin = self.plugins.get(plugin)?.pin()?;
+        let other = pin.source == "builtin" && pin.version != env!("CARGO_PKG_VERSION");
+        other.then_some(pin.version.as_str())
+    }
+
+    /// What is wrong with a node whose type this Graft does not know, and what to do.
+    pub fn unknown_node(&self, ty: &NodeTypeRef) -> (String, String) {
+        let plugin = match ty {
+            NodeTypeRef::Plugin { plugin, .. } if self.part_of_graft(plugin.as_str()) => plugin,
+            _ => {
+                return (
+                    format!("node type {ty} is not installed"),
+                    "install the plugin that provides it, or replace the node".to_owned(),
+                );
+            }
+        };
+        match self.other_graft(plugin.as_str()) {
+            Some(version) => (
+                format!("node type {ty} is not in this Graft, but in Graft {version}"),
+                format!("open the workflow with Graft {version}, or replace the node"),
+            ),
+            None => (
+                format!("node type {ty} is not in this Graft"),
+                "replace the node, or open the workflow with the Graft that made it".to_owned(),
+            ),
+        }
+    }
+}
+
 /// One entry of `requires.plugins` (graph-format.md §2 "Plugin requirements").
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]

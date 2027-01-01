@@ -24,6 +24,7 @@ use crate::widgets::message;
 /// What is selected: a template by name, or an example by its file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Pick {
+    Group(&'static str),
     Template(String),
     Example(PathBuf),
 }
@@ -41,6 +42,23 @@ enum Line {
         /// The tooltip: what it is, and what it needs or where it is.
         about: String,
     },
+}
+
+impl Line {
+    fn pick(&self) -> Pick {
+        match self {
+            Line::Heading { group, .. } => Pick::Group(group),
+            Line::Entry { pick, .. } => pick.clone(),
+        }
+    }
+
+    /// Whether the line is open, when it folds.
+    fn open(&self) -> Option<bool> {
+        match self {
+            Line::Heading { open, .. } => Some(*open),
+            Line::Entry { .. } => None,
+        }
+    }
 }
 
 pub struct TemplatesPanel {
@@ -174,22 +192,33 @@ impl TemplatesPanel {
         }
     }
 
-    /// Move the selection by one entry (arrow keys).
+    /// Move the selection by one line (arrow keys).
     fn step(&mut self, by: isize, cx: &mut Context<Self>) {
-        let picks: Vec<(usize, Pick)> = (self.lines().into_iter().enumerate())
-            .filter_map(|(ix, l)| match l {
-                Line::Entry { pick, .. } => Some((ix, pick)),
-                Line::Heading { .. } => None,
-            })
-            .collect();
-        let at = picks
-            .iter()
-            .position(|(_, p)| Some(p) == self.selected.as_ref());
-        let next = at.map_or(0, |at| at.saturating_add_signed(by).min(picks.len() - 1));
-        if let Some((ix, pick)) = picks.into_iter().nth(next) {
-            self.scroll.scroll_to_item(ix, ScrollStrategy::Nearest);
+        let picks: Vec<Pick> = self.lines().iter().map(Line::pick).collect();
+        let at = picks.iter().position(|p| Some(p) == self.selected.as_ref());
+        let last = picks.len().saturating_sub(1);
+        let next = at.map_or(0, |at| at.saturating_add_signed(by).min(last));
+        if let Some(pick) = picks.into_iter().nth(next) {
+            self.scroll.scroll_to_item(next, ScrollStrategy::Nearest);
             self.selected = Some(pick);
             cx.notify();
+        }
+    }
+
+    /// Right and Left, as in every tree.
+    fn turn(&mut self, key: &str, cx: &mut Context<Self>) {
+        let lines = self.lines();
+        let at = lines.iter().position(|l| Some(l.pick()) == self.selected);
+        let Some(at) = at else { return };
+        match (rows::turn(key, lines[at].open()), &lines[at]) {
+            (Some(rows::Turn::Open), Line::Heading { group, .. }) => self.fold(group, false, cx),
+            (Some(rows::Turn::Close), Line::Heading { group, .. }) => self.fold(group, true, cx),
+            (Some(rows::Turn::In), _) => self.step(1, cx),
+            (Some(rows::Turn::Out), Line::Entry { .. }) => {
+                let up = lines[..at].iter().rposition(|l| l.open().is_some());
+                self.step(up.map_or(0, |up| up as isize - at as isize), cx)
+            }
+            _ => {}
         }
     }
 
@@ -218,6 +247,7 @@ impl TemplatesPanel {
     /// tab or in a tab that stays.
     fn open(&mut self, pick: &Pick, preview: bool, window: &mut Window, cx: &mut Context<Self>) {
         let made = match pick {
+            Pick::Group(_) => return,
             Pick::Template(name) => self.templates.iter().find(|t| t.name == *name).map(|t| {
                 let engine = self.bridge.read(cx).engine();
                 let models = engine
@@ -265,9 +295,17 @@ impl TemplatesPanel {
     fn line(&self, ix: usize, line: Line, cx: &mut Context<Self>) -> AnyElement {
         let (pick, title, about) = match line {
             Line::Heading { group, count, open } => {
-                return rows::fold_heading(("template-group", ix), group, open, count)
+                let marked = self.selected == Some(Pick::Group(group));
+                let mut row = rows::fold_heading(("template-group", ix), group, open, count);
+                if marked {
+                    row = row.bg(crate::theme::hsla(tk::selection_wash()));
+                }
+                return row
+                    .aria_selected(marked)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         window.focus(&this.focus, cx);
+                        this.selected = Some(Pick::Group(group));
+                        cx.notify();
                         this.fold(group, open, cx);
                     }))
                     .into_any_element();
@@ -276,7 +314,9 @@ impl TemplatesPanel {
         };
         let right = pick.clone();
         let quiet = self.opened.as_ref() == Some(&pick);
-        rows::row(("template", ix), self.selected.as_ref() == Some(&pick))
+        let marked = self.selected.as_ref() == Some(&pick);
+        let row = rows::tree_item(rows::row(("template", ix), marked), 1, None)
+            .aria_selected(marked)
             .child(rows::glyph(Icon::Star))
             // The end tells titles of one family apart, so the middle goes.
             .child(rows::name(title).text_ellipsis_middle())
@@ -309,8 +349,8 @@ impl TemplatesPanel {
                     });
                     popup::open(vec![open], e.position, window, cx);
                 }),
-            )
-            .into_any_element()
+            );
+        rows::inside(1, row).into_any_element()
     }
 }
 
@@ -326,7 +366,7 @@ impl Render for TemplatesPanel {
             );
             div().flex_1().child(text).into_any_element()
         } else {
-            uniform_list(
+            let list = uniform_list(
                 "templates-list",
                 count,
                 cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
@@ -338,10 +378,13 @@ impl Render for TemplatesPanel {
                 }),
             )
             .track_scroll(&self.scroll)
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .into_any_element()
+            .size_full();
+            rows::tree("templates-tree", "Templates")
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(list)
+                .into_any_element()
         };
         rows::body(&self.focus)
             // Also while the field has the keyboard, which takes the key otherwise.
@@ -354,11 +397,19 @@ impl Render for TemplatesPanel {
                 match e.keystroke.key.as_str() {
                     "up" => this.step(-1, cx),
                     "down" => this.step(1, cx),
-                    "enter" => {
-                        if let Some(pick) = this.selected.clone() {
-                            this.open(&pick, false, window, cx);
+                    "enter" => match this.selected.clone() {
+                        Some(Pick::Group(group)) => {
+                            let open = this
+                                .lines()
+                                .iter()
+                                .any(|l| l.pick() == Pick::Group(group) && l.open() == Some(true));
+                            this.fold(group, open, cx);
                         }
-                    }
+                        Some(pick) => this.open(&pick, false, window, cx),
+                        None => {}
+                    },
+                    // In the search they move the cursor.
+                    key @ ("left" | "right") if this.focus.is_focused(window) => this.turn(key, cx),
                     _ => return,
                 }
                 cx.stop_propagation();

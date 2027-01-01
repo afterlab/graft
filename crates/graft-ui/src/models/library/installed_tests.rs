@@ -70,6 +70,7 @@ fn shown(all: &InstalledModels, choice: &Choice) -> Vec<String> {
             Item::Trashed(at) => format!("trash {}", all.trash[at].title),
         },
         Row::Other(Line::Shelf(Between::Heading(title, _))) => format!("# {title}"),
+        Row::Other(Line::Shelf(Between::Same(count, each, _))) => format!("Same({count}, {each})"),
         Row::Other(Line::Shelf(b)) => format!("{b:?}"),
         Row::Other(line) => format!("{line:?}"),
     })

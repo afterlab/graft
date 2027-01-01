@@ -47,12 +47,12 @@ fn fact(name: &'static str, value: impl IntoElement) -> Div {
     table_row()
         .child(
             div()
-                .flex_1()
-                .min_w_0()
+                .flex_none()
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(name),
         )
-        .child(div().min_w_0().text_right().child(value))
+        // A long value wraps; its name never does.
+        .child(div().flex_1().min_w_0().text_right().child(value))
 }
 
 impl InfoPane {
@@ -159,10 +159,21 @@ impl InfoPane {
     fn facts(&self, row: &Row, cx: &mut Context<Self>) -> Div {
         let d = &row.entry.detected;
         let open = self.facts;
+        // Its caret stands at the edge of the page, as the other headings do.
         let fold = crate::rows::fold_heading("model-facts", "File", open, 0)
+            .pl_0()
             .tab_index(0)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.facts = !this.facts;
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                match crate::rows::turn(&e.keystroke.key, Some(this.facts)) {
+                    Some(crate::rows::Turn::Open) => this.facts = true,
+                    Some(crate::rows::Turn::Close) => this.facts = false,
+                    _ => return,
+                }
+                cx.stop_propagation();
                 cx.notify();
             }));
         if !open {
@@ -176,6 +187,7 @@ impl InfoPane {
             .map(|d| match sha {
                 Some(sha) => div()
                     .flex()
+                    .justify_end()
                     .gap(theme::px_space(tk::Space::S))
                     .child(d)
                     .child(link("model-copy-hash", "Copy", move |_, cx| {
@@ -200,7 +212,7 @@ impl InfoPane {
             .flex_col()
             .gap(theme::px_space(tk::Space::S))
             .child(fold)
-            .child(table(rows))
+            .child(crate::rows::inside_of(Pixels::ZERO, 1, table(rows)))
     }
 
     /// Size, use, workflows and folder.

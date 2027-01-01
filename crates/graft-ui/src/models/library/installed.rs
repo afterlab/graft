@@ -29,8 +29,10 @@ use crate::models::controls::{self, link, small};
 use crate::models::shelf::{self, Shelf};
 use crate::pick_list;
 use crate::popup;
+use crate::rows;
 use crate::theme::{self, StyledExt};
 use crate::widgets::{ButtonKind, button};
+use crate::workflows::Folds;
 
 /// "Not used for 30 days".
 const LONG_AGO_DAYS: u64 = 30;
@@ -85,11 +87,36 @@ pub enum Between {
     Columns,
     /// A heading and what it means.
     Heading(&'static str, &'static str),
-    /// Over the files of one content: how many, and the size of one.
-    Same(usize, u64),
+    /// Over the files of one content: how many, the size of one, and the first of them, which names the group.
+    Same(usize, u64, SharedString),
     Nothing(String),
     /// Room for the bar over the end of the list.
     End,
+}
+
+impl Between {
+    /// The id of a heading that folds.
+    pub fn fold(&self) -> Option<SharedString> {
+        match self {
+            Between::Heading(title, _) => Some(format!("library:{title}").into()),
+            Between::Same(_, _, first) => Some(format!("same:{first}").into()),
+            _ => None,
+        }
+    }
+}
+
+/// The lines without those inside a closed heading.
+fn unfolded(rows: Vec<Row<Line>>, open: impl Fn(&SharedString) -> bool) -> Vec<Row<Line>> {
+    let mut shown = true;
+    let keep = |row: &Row<Line>| match row {
+        Row::Other(Line::Shelf(what)) => {
+            shown = what.fold().is_none_or(|id| open(&id));
+            true
+        }
+        Row::Other(_) => true,
+        Row::Cards(_) => shown,
+    };
+    rows.into_iter().filter(keep).collect()
 }
 
 /// What a line is about.
@@ -263,7 +290,8 @@ pub fn lines(
             if !same.files.iter().any(|f| file_fits(f)) {
                 continue;
             }
-            out.push(between(Between::Same(same.files.len(), same.bytes)));
+            let first = id_of(all, Item::File(same.files[0]));
+            out.push(between(Between::Same(same.files.len(), same.bytes, first)));
             out.extend(same.files.iter().map(|f| card(Item::File(*f))));
         }
         if out.is_empty() {
@@ -383,6 +411,9 @@ pub(super) struct State {
     pub search: Entity<InputState>,
     /// The chosen lines, by id.
     pub checked: BTreeSet<SharedString>,
+    folds: Folds,
+    /// The closed groups of equal files; the next session begins with all open.
+    groups: Folds,
     _typed: Subscription,
 }
 
@@ -428,7 +459,7 @@ fn line() -> Div {
 }
 
 impl State {
-    pub fn new(window: &mut Window, cx: &mut Context<LibraryView>) -> Self {
+    pub fn new(ui: Option<PathBuf>, window: &mut Window, cx: &mut Context<LibraryView>) -> Self {
         let hint = "Search installed models";
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let typed = cx.subscribe_in(
@@ -446,20 +477,108 @@ impl State {
             choice: Choice::default(),
             search,
             checked: BTreeSet::new(),
+            folds: Folds::load(ui),
+            groups: Folds::load(None),
             _typed: typed,
         }
+    }
+
+    fn kept(&mut self, id: &str) -> &mut Folds {
+        match id.starts_with("same:") {
+            true => &mut self.groups,
+            false => &mut self.folds,
+        }
+    }
+
+    fn is_open(&self, id: &str) -> bool {
+        self.folds.is_open(id, true) && self.groups.is_open(id, true)
     }
 }
 
 impl LibraryView {
     /// The lines of Installed.
     pub(super) fn installed_rows(&self) -> Vec<Row<Line>> {
-        lines(
+        let all = lines(
             &self.installed,
             &self.catalog,
             &self.shelf_page.choice,
             now_ms(),
-        )
+        );
+        unfolded(all, |id| self.shelf_page.is_open(id))
+    }
+
+    /// The heading a line stands under.
+    fn heading_of(&self, id: &SharedString) -> Option<SharedString> {
+        let rows = self.installed_rows();
+        let at = rows
+            .iter()
+            .position(|r| matches!(r, Row::Cards(ids) if ids.contains(id)))?;
+        rows[..at].iter().rev().find_map(|r| match r {
+            Row::Other(Line::Shelf(what)) => Some(what.fold()),
+            _ => None,
+        })?
+    }
+
+    fn fold(&mut self, id: &SharedString, open: bool, cx: &mut Context<Self>) {
+        self.shelf_page.kept(id).set(id, open);
+        cx.notify();
+    }
+
+    /// A heading over lines: a press, Right and Left fold it.
+    fn group(
+        &mut self,
+        id: SharedString,
+        title: impl IntoElement,
+        said: SharedString,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let open = self.shelf_page.is_open(&id);
+        let handle = self.grid.handle(&id, cx);
+        let caret = match open {
+            true => Icon::CaretDown,
+            false => Icon::CaretRight,
+        };
+        let (pressed, turned, selector) = (id.clone(), id.clone(), id.clone());
+        line()
+            .id(id)
+            .role(Role::Row)
+            .aria_level(1)
+            .aria_expanded(open)
+            .aria_label(said)
+            .debug_selector(move || selector.to_string())
+            .track_focus(&handle.tab_stop(true))
+            .gap(theme::px_space(tk::Space::S))
+            .py(theme::px_space(tk::Space::S))
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
+            .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)))
+            .child(icon(caret, tk::Size::Icon, tk::ColorRole::Muted))
+            .child(title)
+            .on_click(cx.listener(move |this, _, _, cx| this.fold(&pressed, !open, cx)))
+            .on_key_down(cx.listener(move |this, e: &KeyDownEvent, window, cx| {
+                if e.keystroke.modifiers.modified() {
+                    return;
+                }
+                let key = match e.keystroke.key.as_str() {
+                    "down" if open => "right",
+                    key => key,
+                };
+                match rows::turn(key, Some(open)) {
+                    Some(rows::Turn::Open) => this.fold(&turned, true, cx),
+                    Some(rows::Turn::Close) => this.fold(&turned, false, cx),
+                    Some(rows::Turn::In) => {
+                        let rows = this.installed_rows();
+                        let here = |r: &Row<Line>| matches!(r, Row::Other(Line::Shelf(w)) if w.fold().as_ref() == Some(&turned));
+                        let at = rows.iter().position(here);
+                        if let Some(Row::Cards(ids)) = at.and_then(|at| rows.get(at + 1)) {
+                            this.grid.go(ids[0].clone(), window, cx);
+                            cx.notify();
+                        }
+                    }
+                    _ => return,
+                }
+                cx.stop_propagation();
+            }))
     }
 
     fn choose(&mut self, change: impl FnOnce(&mut Choice), cx: &mut Context<Self>) {
@@ -669,7 +788,7 @@ impl LibraryView {
     }
 
     pub(super) fn installed_between(
-        &self,
+        &mut self,
         what: Between,
         width: Pixels,
         cx: &mut Context<Self>,
@@ -697,32 +816,31 @@ impl LibraryView {
                     })
                     .child(cell(tk::library::COL_PRESS))
             }
-            Between::Heading(title, about) => line()
-                .items_baseline()
-                .gap(theme::px_space(tk::Space::S))
-                .pt(theme::px_space(tk::Space::M))
-                .pb(theme::px_space(tk::Space::S))
-                .child(
-                    div()
-                        .id(title)
-                        .role(Role::Heading)
-                        .aria_level(2)
-                        .aria_label(title)
-                        .type_role(tk::TypeRole::Ui)
-                        .child(title),
-                )
-                .child(small(about, tk::ColorRole::Muted)),
-            Between::Same(count, bytes) => {
+            Between::Heading(title, about) => {
+                let id = Between::Heading(title, about).fold().unwrap_or_default();
+                let words = div()
+                    .min_w_0()
+                    .flex()
+                    .flex_wrap()
+                    .items_baseline()
+                    .gap_x(theme::px_space(tk::Space::S))
+                    .child(div().type_role(tk::TypeRole::Ui).child(title))
+                    .child(small(about, tk::ColorRole::Muted));
+                div().child(self.group(id, words, format!("{title}. {about}").into(), cx))
+            }
+            Between::Same(count, bytes, first) => {
+                let id = Between::Same(count, bytes, first)
+                    .fold()
+                    .unwrap_or_default();
                 let title = format!(
                     "{count} files with the same content, {} each",
                     size_label(bytes)
                 );
+                let heading = self.group(id, title.clone(), title.into(), cx);
                 div().pt(theme::px_space(tk::Space::M)).child(
-                    line()
+                    heading
                         .border_t_1()
-                        .rounded_t(theme::px_radius(tk::Radius::Large))
-                        .py(theme::px_space(tk::Space::S))
-                        .child(title),
+                        .rounded_t(theme::px_radius(tk::Radius::Large)),
                 )
             }
             Between::Nothing(text) => div()
@@ -982,7 +1100,19 @@ impl LibraryView {
                         )),
                     ),
             );
-        row.into_any_element()
+        if !matches!(item, Item::File(_)) {
+            return row.into_any_element();
+        }
+        // A file stands under the name of its heading; the frame of the table stays where it is.
+        let start = theme::px_space(tk::Space::L);
+        let row = rows::inside_of(start, 1, row.aria_level(2));
+        div()
+            .w_full()
+            .border_l_1()
+            .border_color(theme::color(tk::ColorRole::Border))
+            .bg(theme::color(tk::ColorRole::Surface))
+            .child(row)
+            .into_any_element()
     }
 
     /// The name, the quiet line under it, and what it makes.
@@ -1128,6 +1258,11 @@ impl LibraryView {
             "f10" | "menu" => {
                 let items = self.item_menu(item, cx);
                 popup::open(items, window.mouse_position(), window, cx);
+            }
+            "left" if matches!(item, Item::File(_)) => {
+                if let Some(heading) = self.heading_of(id) {
+                    window.focus(&self.grid.handle(&heading, cx), cx);
+                }
             }
             key => {
                 let Some(to) = self.grid.step(key) else {

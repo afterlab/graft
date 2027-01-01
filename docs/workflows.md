@@ -213,6 +213,10 @@ of its batch and with its seeds; press it again for the stop before that.
 - **Pause** (in the Run widget; Run > Pause the Queue) lets the run that goes end and starts no other, of any workflow, until
   **Resume** (in the widget, the Queue or the Run menu). Runs you add meanwhile wait too. Graft never ends a pause you made, and an
   agent cannot either. When the disk is short of room Graft pauses by itself and goes on when there is room again.
+- **Graft also pauses by itself** when Python does not start, and when two runs in a row stop with the same error that has nothing to do with
+  their own values. It says once what is wrong, and the runs that wait keep their places. **Repair** puts Graft's own files back and
+  tries Python again, **Resume** goes on with the next run, and **Show Details** opens the run that failed. A run that fails for a reason of its own, such as
+  a bad value or one broken picture, does not stop the others.
 - **Stop, then All left** keeps the runs that have not ended, the one it stopped too. The widget says "Stopped at 137" with **Resume 256**: they go
   on in the same count, with the same settings and seeds, whatever you changed in the workflow since. The cross lets them go, with an
   Undo for a few seconds.
@@ -322,7 +326,8 @@ graft validate ~/restored.graft
 
 A workflow records the plugins its nodes come from (`requires.plugins`: source, version and commit for git
 plugins). Opening it where a plugin is missing offers to install exactly that version; from the command line,
-`graft plugin sync <workflow>` does the same.
+`graft plugin sync <workflow>` does the same. What came with Graft itself is never offered: a workflow saved with another version of Graft just opens, and
+for a node this Graft does not have the message names the version that has it. Nothing in the workflow is lost meanwhile, also when you save it.
 
 To hand a workflow to someone together with the files it reads (input images, masks, wildcard banks), export
 a bundle, a zip file or a new folder:

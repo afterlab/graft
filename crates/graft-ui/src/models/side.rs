@@ -11,7 +11,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
 use graft_types::fs_util::size_label;
-use std::{cell::Cell, rc::Rc, sync::Arc};
+use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc};
 
 use super::controls::{self, link, small, tile};
 use super::downloads;
@@ -34,6 +34,7 @@ use crate::rows;
 use crate::snack;
 use crate::theme::{self, StyledExt};
 use crate::widgets::{ButtonKind, button, message};
+use crate::workflows::Folds;
 
 /// Models listed before the link to all of them, the same in a search, and the new ones proposed.
 const SHOWN: usize = 8;
@@ -70,6 +71,9 @@ pub struct ModelsPanel {
     /// What was drawn of the bridge last.
     seen: Vec<String>,
     scanning: bool,
+    folds: Folds,
+    /// The headings, to go back to from a row under one.
+    heads: HashMap<Fold, FocusHandle>,
     /// How often it was drawn, for the tests.
     #[cfg(test)]
     pub(crate) draws: usize,
@@ -95,6 +99,37 @@ pub(crate) enum Part {
     Here,
     Offered,
     Nothing,
+}
+
+/// A list of the panel that folds.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Fold {
+    Downloads,
+    Last,
+    New,
+    First,
+    Link,
+    Here,
+    Offered,
+}
+
+impl Fold {
+    fn title(self) -> &'static str {
+        match self {
+            Fold::Downloads => "Downloads",
+            Fold::Last => "Used last",
+            Fold::New => "Try something new",
+            Fold::First => "Good first choices",
+            Fold::Link => "From this link",
+            Fold::Here => "Installed",
+            Fold::Offered => "To download",
+        }
+    }
+
+    /// What the file of the folds calls it.
+    fn key(self) -> String {
+        format!("models:{}", self.title())
+    }
 }
 
 /// A heading of the panel, with what stands at its right end.
@@ -127,6 +162,43 @@ fn part(title: &'static str, end: Option<AnyElement>, body: impl IntoElement) ->
         .child(body)
 }
 
+/// The second line of a model: what it is, and its size in one column with the others. In a narrow panel what it is
+/// gives way first, then "and Python"; the size itself stays whole.
+fn about_line(about: impl Into<SharedString>, size: String) -> Div {
+    let (size, rest) = match size.split_once(" and ") {
+        Some((size, rest)) => (size.to_owned(), Some(format!("and {rest}"))),
+        None => (size, None),
+    };
+    let part = |text: String| {
+        small(text, tk::ColorRole::Muted)
+            .flex_none()
+            .whitespace_nowrap()
+    };
+    let gap = theme::px_space(tk::Space::Xs);
+    div()
+        .flex()
+        .gap(theme::px_space(tk::Space::S))
+        .child(
+            small(about.into(), tk::ColorRole::Muted)
+                .flex_1()
+                .min_w_0()
+                .truncate(),
+        )
+        .child(
+            // What has no room on the one line wraps out of sight.
+            div()
+                .min_w_0()
+                .flex()
+                .flex_wrap()
+                .justify_end()
+                .gap_x(gap)
+                .h(theme::scaled(tk::font(tk::TypeRole::UiSmall).line_height))
+                .overflow_hidden()
+                .child(part(size))
+                .children(rest.map(part)),
+        )
+}
+
 fn open_library(place: Place, window: &mut Window, cx: &mut App) {
     window.dispatch_action(Box::new(actions::OpenModelLibrary { place }), cx)
 }
@@ -150,8 +222,11 @@ impl ModelsPanel {
         if let Some(needs) = downloads::needs_view() {
             subscriptions.push(cx.observe(&needs, |_, _, cx| cx.notify()));
         }
+        let folds = bridge.read(cx).engine().map(|e| e.config.ui_folder());
         Self {
             focus: cx.focus_handle(),
+            folds: Folds::load(folds),
+            heads: HashMap::new(),
             bridge,
             shelf,
             search: None,
@@ -344,9 +419,10 @@ impl ModelsPanel {
             }
             Item::Trashed(_) => return Empty.into_any_element(),
         };
-        let about = match about.is_empty() {
-            true => size_label(size),
-            false => format!("{about} · {}", size_label(size)),
+        let size = size_label(size);
+        let spoken = match about.is_empty() {
+            true => size.clone(),
+            false => format!("{about} · {size}"),
         };
         let request = own
             .first()
@@ -363,8 +439,9 @@ impl ModelsPanel {
         let row = controls::tab_stop(
             div()
                 .id(SharedString::from(format!("side-{id}")))
-                .role(Role::Button)
-                .aria_label(SharedString::from(format!("{title}. {about}")))
+                .role(Role::TreeItem)
+                .aria_level(2)
+                .aria_label(SharedString::from(format!("{title}. {spoken}")))
                 .rounded(theme::px_radius(tk::Radius::Medium)),
         )
         .debug_selector(move || format!("side-{id}"))
@@ -373,7 +450,7 @@ impl ModelsPanel {
         .flex()
         .items_center()
         .gap(theme::px_space(tk::Space::S))
-        .px(theme::px_space(tk::Space::Xs))
+        .px(rows::inset())
         .cursor_pointer()
         .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
         .on_click(move |_, window, cx| open_library(place.clone(), window, cx))
@@ -394,7 +471,7 @@ impl ModelsPanel {
                 .flex_1()
                 .min_w_0()
                 .child(div().truncate().child(title))
-                .child(small(about, tk::ColorRole::Muted).truncate()),
+                .child(about_line(about, size)),
         )
         .child(
             controls::tab_stop(icon_button(
@@ -416,18 +493,17 @@ impl ModelsPanel {
     fn new_row(e: &Arc<Entry>, python: bool) -> Option<Stateful<Div>> {
         let press = try_it::Press::of(e, e.best())?;
         let place = Place::Card(e.key.clone());
-        let about = format!(
-            "{} · {}",
-            section(&e.info.section).name,
-            words::size_and_python(e.best().download_bytes, python)
-        );
+        let what = section(&e.info.section).name;
+        let size = words::size_and_python(e.best().download_bytes, python);
+        let about = format!("{what} · {size}");
         let (entry, at) = (e.clone(), e.info.recommended);
         let id = SharedString::from(format!("new-{}", e.key));
         Some(
             controls::tab_stop(
                 div()
                     .id(id.clone())
-                    .role(Role::Button)
+                    .role(Role::TreeItem)
+                    .aria_level(2)
                     .aria_label(SharedString::from(format!("{}. {about}", e.info.title)))
                     .rounded(theme::px_radius(tk::Radius::Medium)),
             )
@@ -437,7 +513,7 @@ impl ModelsPanel {
             .flex()
             .items_center()
             .gap(theme::px_space(tk::Space::S))
-            .px(theme::px_space(tk::Space::Xs))
+            .px(rows::inset())
             .cursor_pointer()
             .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             .on_click(move |_, window, cx| open_library(place.clone(), window, cx))
@@ -447,7 +523,7 @@ impl ModelsPanel {
                     .flex_1()
                     .min_w_0()
                     .child(div().truncate().child(e.info.title.clone()))
-                    .child(small(about, tk::ColorRole::Muted).truncate()),
+                    .child(about_line(what, size)),
             )
             .child(
                 button(
@@ -470,22 +546,22 @@ impl ModelsPanel {
     }
 
     /// The downloads that go on or ask for something, under the names of their models.
-    fn downloads(&self, cx: &App) -> Div {
+    fn downloads(&mut self, cx: &mut Context<Self>) -> Div {
         let (open, _) = downloads::sorted(self.bridge.read(cx).downloads());
         let catalog = &self.shelf.read(cx).catalog;
         let cards = open.into_iter().map(|p| {
             let (p, maker, _) = catalog.known(p);
-            controls::download_row(&p, maker.as_deref())
+            let card = controls::download_row(&p, maker.as_deref());
+            div()
+                .px(rows::inset())
+                .py(theme::px_space(tk::Space::Xxs))
+                .child(card)
         });
-        let cards = div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::S))
-            .children(cards);
+        let cards: Vec<Div> = cards.collect();
         let all = link("side-downloads", "All downloads", |window, cx| {
             open_library(Place::Downloads, window, cx)
         });
-        part("Downloads", Some(all.into_any_element()), cards)
+        self.branch(Fold::Downloads, Some(all.into_any_element()), cards, cx)
     }
 
     /// The person has no model: five to begin with, and the folder of an app that has some.
@@ -497,6 +573,7 @@ impl ModelsPanel {
                 .cloned()
         });
         let cards = self.new_list(&cards.collect::<Vec<_>>(), cx);
+        let cards = self.branch(Fold::First, None, cards, cx);
         div()
             .flex()
             .flex_col()
@@ -504,6 +581,7 @@ impl ModelsPanel {
             .child(
                 div()
                     .pt(theme::px_space(tk::Space::L))
+                    .px(rows::inset())
                     .flex()
                     .flex_col()
                     .items_center()
@@ -522,11 +600,7 @@ impl ModelsPanel {
                         .text_center(),
                     ),
             )
-            .child(part(
-                "Good first choices",
-                None,
-                cards,
-            ))
+            .child(cards)
             .child(part(
                 "Already have models?",
                 None,
@@ -550,7 +624,7 @@ impl ModelsPanel {
                             window.dispatch_action(Box::new(folders_page()), cx)
                         }),
                     ),
-            ))
+            ).px(rows::inset()))
     }
 
     /// The parts there are now.
@@ -604,21 +678,86 @@ impl ModelsPanel {
         }
     }
 
-    fn list(&mut self, most: usize, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn list(
+        &mut self,
+        most: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let items: Vec<Item> = self.items(cx).into_iter().take(most).collect();
-        let rows: Vec<_> = items.into_iter().map(|i| self.row(i, window, cx)).collect();
-        div().flex().flex_col().children(rows)
+        items.into_iter().map(|i| self.row(i, window, cx)).collect()
     }
 
-    fn new_list(&mut self, all: &[Arc<Entry>], cx: &mut Context<Self>) -> Div {
+    /// A heading that folds, and its rows indented under its name. Right and Left open and close it; Left on a row goes
+    /// back to it.
+    fn branch<E: IntoElement>(
+        &mut self,
+        what: Fold,
+        end: Option<AnyElement>,
+        rows: Vec<E>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let open = self.folds.is_open(&what.key(), true);
+        let head = self.heads.entry(what);
+        let head = head.or_insert_with(|| cx.focus_handle()).clone();
+        let (turned, linked) = (head.clone(), end.is_some());
+        let heading = rows::fold_heading(SharedString::from(what.key()), what.title(), open, 0);
+        let heading = controls::tab_stop(heading.track_focus(&head))
+            .debug_selector(move || what.key())
+            .aria_label(what.title())
+            .on_click(cx.listener(move |this, _, _, cx| this.fold(what, !open, cx)))
+            .on_key_down(cx.listener(move |this, e: &KeyDownEvent, window, cx| {
+                if e.keystroke.modifiers.modified() || !turned.is_focused(window) {
+                    return;
+                }
+                match rows::turn(&e.keystroke.key, Some(open)) {
+                    Some(rows::Turn::Open) => this.fold(what, true, cx),
+                    Some(rows::Turn::Close) => this.fold(what, false, cx),
+                    Some(rows::Turn::In) => {
+                        // Past the link at the heading's end.
+                        for _ in 0..=usize::from(linked) {
+                            window.focus_next(cx);
+                        }
+                    }
+                    Some(rows::Turn::Out) => {}
+                    None => return,
+                }
+                cx.stop_propagation();
+            }))
+            .children(end);
+        let inside = open.then(|| {
+            rows::inside(1, div().flex().flex_col().children(rows)).on_key_down(cx.listener(
+                move |_, e: &KeyDownEvent, window, cx| {
+                    if e.keystroke.key == "left" && !e.keystroke.modifiers.modified() {
+                        window.focus(&head, cx);
+                        cx.stop_propagation();
+                    }
+                },
+            ))
+        });
+        let id = SharedString::from(format!("{}-tree", what.key()));
+        div().child(
+            rows::tree(id, what.title())
+                .flex()
+                .flex_col()
+                .child(heading)
+                .children(inside),
+        )
+    }
+
+    fn fold(&mut self, what: Fold, open: bool, cx: &mut Context<Self>) {
+        self.folds.set(&what.key(), open);
+        cx.notify();
+    }
+
+    fn new_list(&mut self, all: &[Arc<Entry>], cx: &mut Context<Self>) -> Vec<Div> {
         let engine = self.bridge.read(cx).engine();
         let python = engine.is_some_and(|e| e.needs_env_setup());
         let rows = all.iter().filter_map(|e| {
             let row = Self::new_row(e, python && e.best().template.is_some())?;
             Some(self.followed(format!("new-{}", e.key).into(), row, cx))
         });
-        let rows: Vec<Div> = rows.collect();
-        div().flex().flex_col().children(rows)
+        rows.collect()
     }
 
     /// The panel scrolls to a row when the keyboard comes to it.
@@ -633,7 +772,7 @@ impl ModelsPanel {
 
     fn draw(&mut self, what: Part, window: &mut Window, cx: &mut Context<Self>) -> Div {
         match what {
-            Part::Needs => div().children(downloads::needs_view()),
+            Part::Needs => div().px(rows::inset()).children(downloads::needs_view()),
             Part::Downloads => self.downloads(cx),
             Part::Reading => {
                 let failed = self.shelf.read(cx).failed.clone();
@@ -645,6 +784,7 @@ impl ModelsPanel {
                     failed.unwrap_or_else(|| "Reading the model folders…".to_owned()),
                     ink,
                 )
+                .px(rows::inset())
             }
             Part::First => self.first(cx),
             Part::Last => {
@@ -653,17 +793,23 @@ impl ModelsPanel {
                     open_library(Place::Installed, window, cx)
                 });
                 let list = self.list(SHOWN, window, cx);
-                part("Used last", Some(all.into_any_element()), list)
+                self.branch(Fold::Last, Some(all.into_any_element()), list, cx)
             }
             Part::New => {
                 let list = self.new_list(&self.offered(cx), cx);
-                part("Try something new", None, list)
+                self.branch(Fold::New, None, list, cx)
             }
-            Part::Link => part("From this link", None, self.link.clone()),
-            Part::Here => part("Installed", None, self.list(FOUND, window, cx)),
+            Part::Link => {
+                let found = div().px(rows::inset()).child(self.link.clone());
+                self.branch(Fold::Link, None, vec![found], cx)
+            }
+            Part::Here => {
+                let list = self.list(FOUND, window, cx);
+                self.branch(Fold::Here, None, list, cx)
+            }
             Part::Offered => {
                 let list = self.new_list(&self.offered(cx), cx);
-                part("To download", None, list)
+                self.branch(Fold::Offered, None, list, cx)
             }
             Part::Nothing => {
                 let said = format!("No model for “{}”", self.query);
@@ -799,6 +945,12 @@ impl Render for ModelsPanel {
                                 tk::Size::IconSmall,
                                 tk::ColorRole::Muted,
                             )),
+                    )
+                    // Seen at once, over whatever is listed: everything else about models is there.
+                    .child(
+                        controls::library_button("models-library", None)
+                            .w_full()
+                            .mt(theme::px_space(tk::Space::S)),
                     ),
             )
             .child(
@@ -814,7 +966,6 @@ impl Render for ModelsPanel {
                             .track_scroll(&self.follow.scroll)
                             .flex()
                             .flex_col()
-                            .px(rows::inset())
                             .children(body.into_iter().map(|part| {
                                 part.flex_none()
                                     .w_full()
@@ -824,26 +975,6 @@ impl Render for ModelsPanel {
                             .child(self.holding()),
                     )
                     .child(crate::pick_list::scrollbar(&self.follow.scroll)),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .px(rows::inset())
-                    .py(theme::px_space(tk::Space::S))
-                    .border_t_1()
-                    .border_color(theme::color(tk::ColorRole::Border))
-                    .child(
-                        button(
-                            "models-library",
-                            "Open model library",
-                            ButtonKind::Secondary,
-                            true,
-                        )
-                        .w_full()
-                        .on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(actions::ShowModelLibrary), cx)
-                        }),
-                    ),
             )
     }
 }

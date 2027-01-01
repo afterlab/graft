@@ -64,21 +64,27 @@ impl WorkflowsPanel {
         let marked = line.pick().is_some() && line.pick() == self.selected;
         match line {
             Line::Recent { count, open } => {
-                rows::fold_heading(("workflow-row", ix), "Recent", open, count)
+                let mut row = rows::fold_heading(("workflow-row", ix), "Recent", open, count);
+                if marked {
+                    row = row.bg(theme::hsla(tk::selection_wash()));
+                }
+                row.aria_selected(marked)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         window.focus(&this.focus, cx);
+                        this.select(Pick::Recents, cx);
                         this.fold(folds::RECENT, !open, cx);
                     }))
                     .into_any_element()
             }
-            Line::Words(words) => div()
-                .h(rows::height())
-                .flex()
-                .items_center()
-                .pl(indent(1))
-                .pr(rows::inset())
-                .child(rows::name(words).text_color(theme::color(tk::ColorRole::Muted)))
-                .into_any_element(),
+            Line::Words(words) => {
+                let words = div()
+                    .h(rows::height())
+                    .flex()
+                    .items_center()
+                    .px(rows::inset())
+                    .child(rows::name(words).text_color(theme::color(tk::ColorRole::Muted)));
+                rows::inside(1, words).into_any_element()
+            }
             Line::Root { root, count, open } => {
                 let (path, menu_root) = (root.path.clone(), root.clone());
                 let mut row =
@@ -108,7 +114,8 @@ impl WorkflowsPanel {
                             );
                         }),
                     );
-                self.folder_row(row, path, open, cx)
+                let row = row.aria_selected(marked);
+                self.folder_row(row, 0, path, open, cx)
             }
             Line::Folder {
                 path,
@@ -121,8 +128,8 @@ impl WorkflowsPanel {
                 } else {
                     Icon::CaretRight
                 };
-                let row = self.entry_row(ix, &path, name, depth, glyph, marked, cx);
-                self.folder_row(row, path, open, cx)
+                let row = self.entry_row(ix, &path, name, glyph, marked, cx);
+                self.folder_row(row, depth, path, open, cx)
             }
             Line::File {
                 pick,
@@ -134,13 +141,10 @@ impl WorkflowsPanel {
                 let tip = SharedString::from(path.display().to_string());
                 let into = path.parent().map(Path::to_path_buf).unwrap_or_default();
                 let mut row = match &pick {
-                    Pick::Tree(_) => {
-                        self.entry_row(ix, &path, name, depth, Icon::Workflow, marked, cx)
-                    }
-                    Pick::Recent(_) => {
+                    Pick::Tree(_) => self.entry_row(ix, &path, name, Icon::Workflow, marked, cx),
+                    Pick::Recent(_) | Pick::Recents => {
                         let (path, pick) = (path.clone(), pick.clone());
                         rows::row(("workflow-row", ix), marked)
-                            .pl(indent(depth))
                             .child(rows::glyph(Icon::Workflow))
                             .child(rows::name(name))
                             .on_mouse_down(
@@ -167,7 +171,9 @@ impl WorkflowsPanel {
                 if matches!(pick, Pick::Tree(_)) {
                     row = self.drop_target(row, into, cx);
                 }
-                row.tooltip(move |window, cx| popup::tooltip(tip.clone(), window, cx))
+                let row = rows::tree_item(row, depth, None)
+                    .aria_selected(marked)
+                    .tooltip(move |window, cx| popup::tooltip(tip.clone(), window, cx))
                     .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                         window.focus(&this.focus, cx);
                         this.select(pick.clone(), cx);
@@ -175,8 +181,8 @@ impl WorkflowsPanel {
                         if e.click_count() <= 2 {
                             open_file(pick.path(), e.click_count() == 1, window, cx);
                         }
-                    }))
-                    .into_any_element()
+                    }));
+                rows::inside(depth, row).into_any_element()
             }
         }
     }
@@ -188,14 +194,11 @@ impl WorkflowsPanel {
         ix: usize,
         path: &Path,
         name: String,
-        depth: usize,
         glyph: Icon,
         marked: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let row = rows::row(("workflow-row", ix), marked)
-            .pl(indent(depth))
-            .child(rows::glyph(glyph));
+        let row = rows::row(("workflow-row", ix), marked).child(rows::glyph(glyph));
         if let Some(rename) = self.rename.as_ref().filter(|r| r.path == path) {
             let field = div()
                 .id("workflow-rename")
@@ -235,18 +238,21 @@ impl WorkflowsPanel {
     fn folder_row(
         &self,
         row: Stateful<Div>,
+        depth: usize,
         path: PathBuf,
         open: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let dir = path.clone();
-        self.drop_target(row, path, cx)
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+        let row = rows::tree_item(row, depth, Some(open));
+        let row = self.drop_target(row, path, cx).on_click(cx.listener(
+            move |this, _: &ClickEvent, window, cx| {
                 window.focus(&this.focus, cx);
                 this.select(Pick::Tree(dir.clone()), cx);
                 this.fold(&folds::dir(&dir), !open, cx);
-            }))
-            .into_any_element()
+            },
+        ));
+        rows::inside(depth, row).into_any_element()
     }
 
     fn drop_target(
@@ -261,11 +267,6 @@ impl WorkflowsPanel {
                 this.drop_into(&dir, &drag.0, cx);
             }))
     }
-}
-
-/// Where a row of the tree starts.
-fn indent(depth: usize) -> Pixels {
-    rows::inset() + theme::px_space(tk::Space::M) * depth as f32
 }
 
 type Run = fn(&mut WorkflowsPanel, &Path, &mut Window, &mut Context<WorkflowsPanel>);
@@ -373,7 +374,7 @@ impl Render for WorkflowsPanel {
                 .child(message(Icon::Search, text, tk::ColorRole::Muted))
                 .into_any_element()
         } else {
-            uniform_list(
+            let list = uniform_list(
                 "workflows-list",
                 count,
                 cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
@@ -385,10 +386,13 @@ impl Render for WorkflowsPanel {
                 }),
             )
             .track_scroll(&self.scroll)
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .into_any_element()
+            .size_full();
+            rows::tree("workflows-tree", "Workflows")
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(list)
+                .into_any_element()
         };
         rows::body(&self.focus)
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {

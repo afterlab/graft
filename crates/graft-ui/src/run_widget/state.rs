@@ -49,6 +49,8 @@ pub enum Phase {
         place: SharedString,
         /// There is a node, or a place that fixes it, to go to.
         show: bool,
+        /// Graft's own parts are missing: the button repairs them.
+        repair: bool,
         /// What is missing is on its way.
         coming: bool,
     },
@@ -84,6 +86,8 @@ pub enum Phase {
         failed: u32,
         /// An agent paused the queue.
         agent: bool,
+        /// The runs cannot go on: Python does not start (true), or two had the same error.
+        fault: Option<bool>,
         /// The free space, when the engine paused because the disk is nearly full.
         disk: Option<SharedString>,
         share: Share,
@@ -217,6 +221,8 @@ pub enum Act {
     ShowBlocker,
     SetUp,
     ShowFailed,
+    /// The run that shows why the queue stopped.
+    ShowFault,
     RunFailedAgain,
     ShowResults,
     OpenOutputFolder,
@@ -514,6 +520,7 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
             title,
             place,
             show,
+            repair,
             coming,
         } => Deck {
             mark: (!coming).then_some(Mark::Error),
@@ -522,9 +529,10 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
                 true => Vec::new(),
                 false => vec![Piece::Plain(place.clone())],
             },
-            words: match show {
-                true => vec![word(Act::ShowBlocker, "Show")],
-                false => Vec::new(),
+            words: match (show, repair) {
+                (_, true) => vec![word(Act::ShowBlocker, "Repair")],
+                (true, _) => vec![word(Act::ShowBlocker, "Show")],
+                (false, _) => Vec::new(),
             },
             ..Deck::default()
         },
@@ -603,21 +611,33 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
             added: new,
             failed,
             agent,
+            fault,
             disk,
             share,
         } => Deck {
-            mark: disk.is_some().then_some(Mark::Warn),
+            mark: match fault {
+                Some(_) => Some(Mark::Error),
+                None => disk.is_some().then_some(Mark::Warn),
+            },
             title: match disk {
                 Some(_) => "Paused, disk low".into(),
+                None if *fault == Some(true) => "Python won't start".into(),
+                None if fault.is_some() => "Same error twice".into(),
                 None if *left == 0 => "Paused".into(),
                 None => format!("Paused at {at}").into(),
             },
             brief: match disk {
                 Some(_) => Some("Disk low".into()),
+                None if *fault == Some(true) => Some("No Python".into()),
+                None if fault.is_some() => Some("Same error".into()),
                 None if *left == 0 => None,
                 None => Some(format!("At {at}").into()),
             },
             line: match (disk, new) {
+                _ if fault.is_some() => vec![
+                    Piece::Link(Act::ShowFault, "Show details".into()),
+                    Piece::Plain(format!("{left} wait").into()),
+                ],
                 (Some(free), _) if *left == 0 => plain(format!("{free} free")),
                 (Some(free), _) => plain(format!("{free} free · {left} left")),
                 (None, Some(n)) => added(*n),
@@ -824,6 +844,7 @@ mod tests {
             added,
             failed: 3,
             agent: false,
+            fault: None,
             disk: None,
             share: Share::Unknown,
         };

@@ -355,7 +355,7 @@ impl Inliner<'_, '_> {
                     self.defer(
                         Severity::Error,
                         "node.unknown",
-                        format!("node type {} is not installed", node.ty),
+                        owned.requires.unknown_node(&node.ty).0,
                         &origin,
                         &path,
                         None,

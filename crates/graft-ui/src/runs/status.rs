@@ -15,14 +15,14 @@ pub fn packs_missing() -> Stateful<Div> {
     crate::chrome::status_item("packs-missing")
         .tooltip(|window, cx| {
             gpui_kit::component::tooltip::Tooltip::new(
-                "Only the Rust nodes loaded. The Log says where Graft looked.",
+                "Most nodes cannot load. Your workflows keep them. Press to repair; the Log says where Graft looked.",
             )
             .build(window, cx)
         })
-        .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::actions::ShowLog), cx))
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::actions::RepairPython), cx))
         .child(crate::chrome::status_note(
             Icon::Warning,
-            "Built-in nodes not found",
+            crate::repair::PARTS_MISSING,
             true,
         ))
 }

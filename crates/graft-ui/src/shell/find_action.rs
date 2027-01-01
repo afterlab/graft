@@ -28,8 +28,16 @@ pub(super) struct Entry {
 
 impl Entry {
     fn item(&self) -> Item {
-        Item::new(self.label.clone())
-            .detail(self.detail.join("  "))
+        let page = match &self.goal {
+            Goal::Do(action) => crate::pages::PageKind::opened_by(action.as_ref()),
+            Goal::Setting(..) => None,
+        };
+        let item = Item::new(self.label.clone());
+        let item = match page {
+            Some(page) => item.page(page.icon()),
+            None => item,
+        };
+        item.detail(self.detail.join("  "))
             .words(self.words.clone())
             .enabled(self.enabled)
     }

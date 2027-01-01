@@ -148,3 +148,53 @@ fn news_of_other_things_does_not_draw_it(cx: &mut TestAppContext) {
     b.cx.run_until_parked();
     assert!(draws(&mut b) > before, "what is in memory is shown");
 }
+
+/// What is inside an open heading stands under its name, and the arrow keys go in and out as in every tree.
+#[gpui_kit::test]
+fn the_models_stand_inside_their_heading(cx: &mut TestAppContext) {
+    let mut b = bench(cx);
+    b.stock(some());
+    let at = |b: &mut Bench, what: &'static str| b.cx.debug_bounds(what).expect(what);
+    let (heading, row) = (
+        at(&mut b, "models:Used last"),
+        at(&mut b, "side-model:p/photo"),
+    );
+    assert_eq!(row.left() - heading.left(), rows::step());
+    assert_eq!(row.right(), heading.right(), "the sizes stay in one column");
+    let head = b.panel.read_with(b.cx, |p, _| p.heads[&Fold::Last].clone());
+    b.cx.update(|window, cx| window.focus(&head, cx));
+    b.cx.simulate_keystrokes("right");
+    assert!(
+        !b.cx.update(|window, _| head.is_focused(window)),
+        "to the first row"
+    );
+    b.cx.simulate_keystrokes("left");
+    assert!(
+        b.cx.update(|window, _| head.is_focused(window)),
+        "back to the heading"
+    );
+    b.cx.simulate_keystrokes("left");
+    b.cx.run_until_parked();
+    assert!(!b.sees("side-model:p/photo"), "closed");
+    assert!(b.sees("models:Used last"));
+    b.cx.simulate_keystrokes("right");
+    b.cx.run_until_parked();
+    assert!(b.sees("side-model:p/photo"));
+}
+
+/// The way to the library is under the search, also in the narrowest panel at twice the size.
+#[gpui_kit::test]
+fn the_library_button_is_at_the_top(cx: &mut TestAppContext) {
+    let mut b = bench(cx);
+    b.stock(some());
+    for width in [320.0, tk::size(tk::Size::PanelMinWidth)] {
+        b.cx.simulate_resize(size(px(width), px(700.0)));
+        b.cx.run_until_parked();
+        let button = b.cx.debug_bounds("models-library").expect("the button");
+        let first =
+            b.cx.debug_bounds("models:Used last")
+                .expect("the first heading");
+        assert!(button.bottom() <= first.top());
+        assert!(button.left() >= px(0.0) && button.right() <= px(width));
+    }
+}

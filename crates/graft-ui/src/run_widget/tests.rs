@@ -588,6 +588,7 @@ fn another_count_keeps_the_blocker(cx: &mut TestAppContext) {
         title: "Latent is not connected".into(),
         place: "Sampler and 2 more".into(),
         show: true,
+        repair: false,
         coming: false,
     };
     assert_eq!(b.phase(), want);
@@ -685,6 +686,7 @@ fn a_pause_for_disk_space_is_said(cx: &mut TestAppContext) {
                 folder: "/data".into(),
                 free: 1_800_000_000,
                 needed: 10_000_000_000,
+                fault: None,
             }),
             ..Default::default()
         },

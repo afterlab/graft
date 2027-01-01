@@ -57,8 +57,11 @@ impl LocalEngine {
         };
         for name in used_plugins(doc) {
             let loaded = reg.plugins().find(|p| p.manifest.name.as_str() == name);
-            let Some(p) = loaded else {
-                if let Some(old) = doc.requires.plugins.get(&name) {
+            let old = doc.requires.plugins.get(&name);
+            // A part of Graft that lacks a node of the workflow: the entry says which Graft has it.
+            let lacks = || doc.requires.part_of_graft(&name) && self.lacks_node_of(doc, &name);
+            let Some(p) = loaded.filter(|_| !(old.is_some() && lacks())) else {
+                if let Some(old) = old {
                     out.plugins.insert(name, old.clone());
                 }
                 continue;
@@ -120,6 +123,16 @@ impl LocalEngine {
         out
     }
 
+    /// A node of `plugin` the workflow uses does not exist here.
+    fn lacks_node_of(&self, doc: &GraphDoc, plugin: &str) -> bool {
+        let reg = self.nodes.get();
+        let scopes = std::iter::once(&doc.nodes).chain(doc.subgraphs.values().map(|s| &s.nodes));
+        scopes.flat_map(|nodes| nodes.values()).any(|node| {
+            matches!(&node.ty, NodeTypeRef::Plugin { plugin: p, .. } if p.as_str() == plugin)
+                && graft_graph::SpecSource::spec(&*reg, &node.ty).is_none()
+        })
+    }
+
     /// What an export records: the pins `doc` records with a commit stay as they are (the recipient
     /// gets the version the author saved, not whatever is installed here); the others come from
     /// [`Self::requires_for`].
@@ -143,12 +156,19 @@ impl LocalEngine {
         doc.requires = self.requires_for(doc);
     }
 
-    /// Which recorded plugins are missing or installed differently.
+    /// Which recorded plugins are missing or installed differently. Never one that is part of Graft, whatever version
+    /// saved the workflow: nobody can install it.
     pub fn check_requires(&self, requires: &Requires) -> PluginCheck {
         let infos = self.plugin_infos();
         let mut check = PluginCheck::default();
         for (name, req) in &requires.plugins {
             let installed = infos.iter().find(|p| &p.name == name && p.active);
+            if requires.part_of_graft(name) {
+                if installed.is_some() {
+                    check.satisfied.push(name.clone());
+                }
+                continue;
+            }
             let pin = match req {
                 PluginRequirement::Range(range) => {
                     if installed.is_some() {

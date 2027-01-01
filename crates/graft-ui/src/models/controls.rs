@@ -476,6 +476,24 @@ pub(crate) fn finished_row(p: &Preparation, maker: Option<&str>, open: Option<Op
         }))
 }
 
+/// The way to the Model library: one name and one icon wherever it is offered. `place`: where in it to begin.
+pub(crate) fn library_button(
+    id: &'static str,
+    place: Option<super::library::Place>,
+) -> Stateful<Div> {
+    let page = crate::pages::PageKind::Models;
+    let button = button(id, page.title(), ButtonKind::Secondary, true);
+    with_icon(button, page.icon(), tk::ColorRole::Foreground).on_click(move |_, window, cx| {
+        let open: Box<dyn Action> = match &place {
+            Some(place) => Box::new(crate::actions::OpenModelLibrary {
+                place: place.clone(),
+            }),
+            None => page.action(),
+        };
+        window.dispatch_action(open, cx)
+    })
+}
+
 /// Words that lead somewhere, in the accent ink: "Clear list", "Read the licence".
 pub(crate) fn link(
     id: impl Into<ElementId>,

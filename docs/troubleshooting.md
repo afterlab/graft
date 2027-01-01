@@ -41,6 +41,13 @@ find the built-in node packs. It looks for `python/` next to itself, in a folder
 was built from, so a copied binary works while that checkout exists. The error lists the folders it searched; set
 `GRAFT_PYTHON_ROOT=<checkout>/python`.
 
+**"Graft's own parts are missing".** Files that came with Graft are gone or broken and could not be put back by themselves. Press **Repair**. When that does not
+help, install Graft again: your workflows, models and settings stay as they are.
+
+**"Python could not start", and the queue is paused.** Every run would fail the same way, so the others wait. **Repair** puts Graft's own files back,
+tries Python once more and goes on with the runs; if it still does not start, it offers to set Python up again. **Show Details** opens the run that failed, with the
+whole error. "Same error twice" is the same pause for two runs in a row with one error: put right what it says and press **Resume**.
+
 **An example says `model.missing`.** Model names in the examples are placeholders. Pick your own file in the
 loader node, or pass it with `--set`. A model is named by its path inside its model folder, as
 `graft models list` shows it (`checkpoints/my-sdxl-model.safetensors`), not by the bare file name.

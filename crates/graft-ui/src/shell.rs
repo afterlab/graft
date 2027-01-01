@@ -32,6 +32,8 @@ mod asset_tests;
 mod batch_tests;
 #[cfg(test)]
 mod dock_tests;
+#[cfg(test)]
+mod fault_tests;
 mod find_action;
 #[cfg(test)]
 mod find_tests;
@@ -164,6 +166,10 @@ pub struct Shell {
     pub(crate) dialogs: Dialogs,
     /// The full view of an output was open at the last draw.
     full_view: bool,
+    /// The fault the queue is paused for, as it was told, and whether Graft's own parts were missing.
+    pub(crate) told_faults: crate::repair::Told,
+    /// Repair is at work.
+    pub(crate) repairing: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -286,6 +292,7 @@ impl Shell {
                 this.open_bottom_on_activity(window, cx);
                 this.follow_until(cx);
                 this.follow_queue(cx);
+                this.tell_faults(cx);
                 this.open_tried(window, cx);
                 this.restart_if_idle(window, cx);
                 this.redraw_if_said(cx);
@@ -362,6 +369,8 @@ impl Shell {
             prefs: None,
             plugins_window: None,
             plugin_prompt: None,
+            told_faults: Default::default(),
+            repairing: false,
             approvals,
             setup,
             updates,
@@ -1229,6 +1238,9 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|this, _: &actions::PauseQueue, _, cx| this.pause_queue(cx)))
             .on_action(cx.listener(|this, _: &actions::ResumeQueue, _, cx| this.resume_queue(cx)))
+            .on_action(
+                cx.listener(|this, _: &actions::RepairPython, w, cx| this.repair_python(w, cx)),
+            )
             .on_action(cx.listener(|this, _: &actions::BringBackRuns, _, cx| this.bring_back(cx)))
             .on_action(
                 cx.listener(|this, a: &actions::RunAgain, _, cx| this.run_again(&a.jobs, cx)),

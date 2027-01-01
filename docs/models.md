@@ -2,9 +2,9 @@
 
 ## The Model library
 
-**Window > Model Library** opens a tab with every model Graft has a workflow for, by what you want to make: pictures, video, music and
-sound, speech, language, upscaling, masks and control, and 3D. **Open model library** in the Models panel, the start page and an empty model
-list open it too. It is there again after a restart, on the page you left.
+**Window > Model library** opens a tab with every model Graft has a workflow for, by what you want to make: pictures, video, music and
+sound, speech, language, upscaling, masks and control, and 3D. **Model library** in the Models panel, on the start page and under the
+list of a model field opens it too. It is there again after a restart, on the page you left.
 
 ![The Model library with its first choices](images/model-library.jpg)
 
@@ -488,7 +488,7 @@ record the hash, so a renamed or moved file is still found.
 ## The Models panel
 
 Models is a tab of the right sidebar, beside Outputs (Ctrl+5, or its button at the right end of the status bar). It is small on purpose; the
-[library](#the-model-library) has everything, and **Open model library** at its foot goes there. From top to bottom, and only when there is something:
+[library](#the-model-library) has everything, and **Model library** under its search goes there. From top to bottom, and only when there is something:
 
 - **This workflow needs**: the models of the workflow on screen, with the size of each missing one, and one **Download all** for them and what
   else is missing. A template asks for a kind of model, not a file: any file of that kind will do. The number beside the Models button

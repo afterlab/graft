@@ -254,6 +254,12 @@ impl RunFeed {
         queue.failed_among(&session.parts)
     }
 
+    /// The run whose fault the queue is paused for.
+    pub fn fault(&self, cx: &App) -> Option<JobId> {
+        let pause = self.bridge.read(cx).queue_pause()?;
+        Some(crate::repair::of(pause)?.job.clone())
+    }
+
     fn stopping(&mut self, uid: u64, jobs: &[JobId], cx: &App) {
         let Some(session) = self.tally.session(uid) else {
             return;
@@ -644,9 +650,16 @@ impl RunFeed {
                 }
             }
             Some(BlockAction::Install) => "A plugin is missing".to_owned(),
+            Some(BlockAction::Repair) => crate::repair::PARTS_MISSING.to_owned(),
             None => what.to_owned(),
         };
+        let repair = matches!(block.action, Some(BlockAction::Repair));
+        // One message at a time: the one with Repair and Show Details is on screen.
+        if repair && crate::snack::says(crate::repair::PARTS_MISSING, cx) {
+            return Phase::Ready;
+        }
         let place = match (node.is_empty(), &block.action) {
+            _ if repair => String::new(),
             (true, Some(_)) => format!("{what}{more}"),
             _ => format!("{node}{more}"),
         };
@@ -660,6 +673,7 @@ impl RunFeed {
             title: title.into(),
             place: place.trim_start().to_owned().into(),
             show: !whole,
+            repair,
             coming: false,
         }
     }
@@ -777,6 +791,7 @@ fn coming_phase(missing: usize, p: &graft_core::Preparation) -> Phase {
         }
         .into(),
         show: true,
+        repair: false,
         coming: true,
     }
 }
@@ -810,6 +825,7 @@ fn paused_phase(
         added,
         failed,
         agent: pause.reason == PauseReason::Agent,
+        fault: crate::repair::of(pause).map(|f| f.worker.is_some()),
         disk: disk.then(|| graft_types::fs_util::size_label(pause.free).into()),
         share,
     }

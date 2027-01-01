@@ -463,6 +463,15 @@ impl SetupScreen {
                 this.details = !this.details;
                 cx.notify();
             }))
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                this.details = match crate::rows::turn(&e.keystroke.key, Some(this.details)) {
+                    Some(crate::rows::Turn::Open) => true,
+                    Some(crate::rows::Turn::Close) => false,
+                    _ => return,
+                };
+                cx.stop_propagation();
+                cx.notify();
+            }))
     }
 
     fn dialog(&mut self, held: &crate::dialog::Held, cx: &mut Context<Self>) -> Dialog {
@@ -505,7 +514,6 @@ impl SetupScreen {
             .flex()
             .items_center()
             .gap(theme::px_space(tk::Space::S))
-            .child(self.details_toggle(cx))
             .child(
                 clipped(status)
                     .flex_1()
@@ -522,7 +530,17 @@ impl SetupScreen {
             .children(self.disk_line())
             .children(self.ffmpeg_offer(cx))
             .children(self.failure_line())
-            .children(self.details_panel())
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(theme::px_space(tk::Space::Xs))
+                    .child(div().flex().child(self.details_toggle(cx)))
+                    .children(
+                        self.details_panel()
+                            .map(|panel| crate::rows::inside_of(Pixels::ZERO, 1, panel)),
+                    ),
+            )
             .aside(aside)
             .cancel(close, cx.listener(|this, _: &(), _, cx| this.close(cx)));
         match main {

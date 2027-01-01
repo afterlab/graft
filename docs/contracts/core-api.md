@@ -298,9 +298,9 @@ hit equals a miss.
 | `run(RunRequest) -> Vec<JobId>` | `count` (1 to `MAX_RUN_COUNT` = 9999, else refused) queues N jobs; each job compiles when it starts, so a random seed is drawn per run and an increment seed advances by one per run; fixed seeds stay |
 | `cancel`, `job_status`, `outputs` | the previews of a finished job asked for stay for five minutes (§8 Storage) |
 | `list_outputs(OutputQuery) -> OutputsPage`, `mark_outputs(paths, OutputMark?)` | the saved outputs of the folders the Outputs panel lists, newest first (`mark?: keep, reject, unmarked`, `limit` 1 to 500), with `total`, `kept`, `rejected` and `unmarked`; a mark is `keep`, `reject` or none. Marks are in `output-marks.json` of the UI data folder and hold for the file as it was when marked (its time of writing), so a new file of the same name has none. No file changes. Over IPC since 1.2 |
-| `storage() -> StorageState` | measured now: `temp` and `cache` `{bytes, limit}`, `keep_free`, `free` and `paused? {reason: disk_space\|user\|agent, message, folder, free, needed}` (§8 Storage; `folder` is empty and the numbers are 0 for a pause somebody made) |
+| `storage() -> StorageState` | measured now: `temp` and `cache` `{bytes, limit}`, `keep_free`, `free` and `paused? {reason: disk_space\|user\|agent\|fault, message, folder, free, needed, fault?: {job, worker?, why, error}}` (§8 Storage; `folder` is empty and the numbers are 0 for a pause somebody made and for a fault) |
 | `clear_storage(StoragePart) -> StorageCleared` | `temp`: the temporary files nothing uses; `cache`: the whole disk cache; `{bytes, after}`. Saved outputs are never touched |
-| `queue(QueueAction, Origin) -> QueueStatus` | `status`, `pause` (the run that goes ends, no other starts; waiting runs keep their places) or `resume`; answers `{paused?, running, waiting}`. An agent (origin `mcp`) cannot end a pause the user made (`Denied`). One pause for every reason: a pause for disk space ends by itself, one somebody made lasts until somebody resumes |
+| `queue(QueueAction, Origin) -> QueueStatus` | `status`, `pause` (the run that goes ends, no other starts; waiting runs keep their places) or `resume`; answers `{paused?, running, waiting}`. An agent (origin `mcp`) cannot end a pause the user made (`Denied`). One pause for every reason: a pause for disk space ends by itself, one somebody made and one for a fault last until somebody resumes |
 | `check_run(GraphSource) -> RunCheck` (`LocalEngine` only) | what a run would be refused with, and `varies`: whether two runs of it would differ (none: not known) |
 | `hold_runs(jobs)`, `held_runs()`, `prepare_back(jobs, doc)`, `bring_back(jobs)`, `let_go(jobs)`, `kept_open(job)`, `must_prepare(jobs)` (`LocalEngine` only) | runs of the user that were stopped but kept: `hold_runs` stops and keeps them, `bring_back` queues them again with their seeds and places in the batch, each once. They are written to `<data>/ui/open-runs` as they are queued, so a run that had not ended when the app closed or crashed is held at the next start; nothing starts by itself. Runs of agents and of `graft run` are not kept |
 | `set_storage_limits(StorageLimits)`, `storage_limits()`, `queue_pause()`, `hold_files(owner, paths)`, `job_snapshot(job)` (`LocalEngine` only) | new limits hold at once; `job_snapshot` is `job_status` for the app's own views, which keeps no file |
@@ -475,6 +475,12 @@ Runtime details (`crates/graft-engine`):
   minutes, and those of the job that ended last (also with a limit of 0). Only entries of the engine's own session and
   cache folder are deleted; a link in them is removed, never followed. A preview that went has `OutputRecord.removed` set,
   and every view says "preview no longer kept".
+- **Faults** (`graft_engine::fault`). The queue pauses with reason `fault` when a worker does not start (after one more try when files of Graft were
+  put back), and when two runs in a row end with the same error that is not about their own values: the same kind, message and node within one batch, or
+  the same `worker_crashed`, `dependency` or `protocol` error in any two runs. It pauses only when other runs wait, and they stay `queued`. `fault`
+  names the run that failed last, the environment whose worker did not start (`worker`), the cause in plain words and the error.
+  `LocalEngine::repair_python(env?)` puts Graft's own files back, loads its plugins again and starts the worker as a trial; `resume_fault()` ends this pause
+  and no other.
 - **States.** The node that failed is `Failed`; nodes that could not run because of it are `Skipped`;
   a running node of a cancelled job ends `Failed { message: "cancelled" }`.
 - **Side effects.** An effect node of a queued job runs (the approval, when one was needed, came before

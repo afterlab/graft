@@ -298,6 +298,7 @@ pub fn issues_of(editor: &Editor, scope: &Scope, found: Vec<Diagnostic>) -> Hash
         spec.map(|s| port_ids(&s)).unwrap_or_default()
     };
     for d in found.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
+        let install = d.code == "node.unknown" && !of_graft(&doc, &d);
         let Diagnostic { severity, code, message, node, port, fix, download, .. } = d;
         let Some(node) = node else { continue };
         let mut ports = ports_of(&node);
@@ -321,12 +322,18 @@ pub fn issues_of(editor: &Editor, scope: &Scope, found: Vec<Diagnostic>) -> Hash
         let model = (code == "model.missing").then(|| crate::display::missing_model(&message));
         let message = plain.or(model).unwrap_or_else(|| crate::display::message(&message, &ports, &|w| node_title(editor, &doc, scope, w)));
         let fix = fix.map(|tx| (SharedString::from(tx.label.as_deref().map_or_else(|| "Fix".into(), |l| crate::display::message(l, &ports, &|_| None))), Rc::new(tx)));
-        by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, kind, locate: (code == "model.missing").then_some(Locate::Model), download: download.map(|d| (d.plugin.into(), d.model.into())), install: code == "node.unknown" });
+        by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, kind, locate: (code == "model.missing").then_some(Locate::Model), download: download.map(|d| (d.plugin.into(), d.model.into())), install });
     }
     for list in by_node.values_mut() {
         list.sort_by_key(|i| !i.error);
     }
     by_node
+}
+
+/// Whether a diagnostic is about a node that is part of Graft.
+pub fn of_graft(doc: &graft_graph::GraphDoc, d: &Diagnostic) -> bool {
+    let node = d.node.as_ref().and_then(|id| doc.scope_nodes(&d.scope)?.get(id));
+    matches!(node.map(|n| &n.ty), Some(graft_types::NodeTypeRef::Plugin { plugin, .. }) if doc.requires.part_of_graft(plugin.as_str()))
 }
 
 /// What the field of an open model slot says: "needs Qwen3-VL-8B text encoder" of the message

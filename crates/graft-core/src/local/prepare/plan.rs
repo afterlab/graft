@@ -590,6 +590,10 @@ impl LocalEngine {
                 (_, Some(why), _) => format!("The pack {name} is turned off: {why}."),
                 (Some(d), _, false) => format!("The pack {name} is turned off: {}.", d.reason),
                 (_, None, true) => continue,
+                // Nobody can install it: its nodes say which Graft has them.
+                (None, None, false) if graph.requires.part_of_graft(&name) => {
+                    format!("{name} is a part of Graft that this one does not have.")
+                }
                 (None, None, false) => {
                     format!("The pack {name} is not installed. Plugins > Install adds it.")
                 }

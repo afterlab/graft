@@ -1,7 +1,7 @@
 //! The Queue panel in three stages: the jobs running now (tall, with the node, its step, the time left and
 //! Cancel), the jobs up next (numbered, to move or remove), and the history by day. A job is in one stage only
 //! and a batch is one row in each. The selected job's details show beside the list, or over it in a narrow
-//! panel (`details`); Up, Down and Enter work like a click.
+//! panel (`details`); Up, Down and Enter work like a click. Stages and days fold, and their runs stand under their names.
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -29,6 +29,7 @@ use crate::queue::{self as jobs_queue, Batch, History, Past, PastBatch, Summary,
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 use crate::viewer::OutputsPanel;
 use crate::widgets::{ButtonKind, button, message, progress_bar, text_button};
+use crate::workflows::Folds;
 use crate::{popup, rows};
 
 /// Thumbnails kept before the next one clears the store.
@@ -57,6 +58,9 @@ pub struct QueuePanel {
     pub(super) going: Vec<Vec<JobId>>,
     waiting: Vec<Vec<JobId>>,
     lines: Vec<Line>,
+    folds: Folds,
+    /// The heading the arrow keys are at; none while they are at the selected job.
+    heading: Option<Line>,
     /// The lines of the history, and what they were made for: its changes, the filter and the time.
     past: (Option<(u64, bool, u64)>, Vec<Line>),
     scroll: UniformListScrollHandle,
@@ -96,6 +100,7 @@ impl QueuePanel {
         });
         let engine = bridge.read(cx).engine().cloned();
         let data_dir = engine.as_ref().map(|e| e.config.data_dir.clone());
+        let folds = engine.as_ref().map(|e| e.config.ui_folder());
         let history = History::load(data_dir.as_deref());
         if let Some(engine) = engine {
             let in_use = history.kept_requests();
@@ -120,6 +125,8 @@ impl QueuePanel {
             going: Vec::new(),
             waiting: Vec::new(),
             lines: Vec::new(),
+            folds: Folds::load(folds),
+            heading: None,
             past: (None, Vec::new()),
             scroll: UniformListScrollHandle::new(),
             split: cx.new(|_| ResizableState::default()),
@@ -534,6 +541,98 @@ impl QueuePanel {
         let nothing: &[Past] = &[];
         self.lines = stages::lines(self.waiting.len(), bridge.cancelled(), nothing, false, day);
         self.lines.extend_from_slice(&self.past.1);
+        let lines = std::mem::take(&mut self.lines);
+        self.lines = stages::unfolded(lines, |line| !self.is_open(line));
+        let gone = |h: &Line| match h {
+            Line::Running => self.running.is_empty(),
+            h => !self.lines.contains(h),
+        };
+        if self.heading.as_ref().is_some_and(gone) {
+            self.heading = None;
+        }
+    }
+
+    fn is_open(&self, line: &Line) -> bool {
+        (line.fold()).is_none_or(|key| self.folds.is_open(&key, true))
+    }
+
+    fn fold(&mut self, line: &Line, open: bool, cx: &mut Context<Self>) {
+        if let Some(key) = line.fold() {
+            self.folds.set(&key, open);
+            self.heading = Some(line.clone());
+            cx.notify();
+        }
+    }
+
+    /// Right and Left: into a heading and out to it, as in every tree.
+    fn turn(&mut self, key: &str, cx: &mut Context<Self>) {
+        let Some(heading) = self.heading.clone() else {
+            if key == "left" {
+                let current = self.current();
+                let on = |line: &Line| {
+                    current
+                        .as_ref()
+                        .is_some_and(|id| self.jobs_of(line).contains(id))
+                };
+                let at = self.lines.iter().position(on);
+                let running = current.is_some_and(|id| self.running.contains(&id));
+                let to = match at {
+                    Some(at) => {
+                        stages::heading_of(&self.lines, at).map(|at| self.lines[at].clone())
+                    }
+                    None => running.then_some(Line::Running),
+                };
+                self.to_heading(to, cx);
+            }
+            return;
+        };
+        match rows::turn(key, Some(self.is_open(&heading))) {
+            Some(rows::Turn::Open) => self.fold(&heading, true, cx),
+            Some(rows::Turn::Close) => self.fold(&heading, false, cx),
+            Some(rows::Turn::In) => self.step(true, cx),
+            Some(rows::Turn::Out) => {
+                let at = self.lines.iter().position(|l| *l == heading);
+                let to = at.and_then(|at| stages::heading_of(&self.lines, at));
+                self.to_heading(to.map(|at| self.lines[at].clone()), cx)
+            }
+            None => {}
+        }
+    }
+
+    fn to_heading(&mut self, to: Option<Line>, cx: &mut Context<Self>) {
+        let Some(to) = to else { return };
+        if let Some(at) = self.lines.iter().position(|l| *l == to) {
+            self.scroll.scroll_to_item(at, ScrollStrategy::Nearest);
+        }
+        self.heading = Some(to);
+        cx.notify();
+    }
+
+    /// A heading: a press folds it.
+    fn stage(
+        &self,
+        line: Line,
+        text: impl Into<SharedString>,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let open = self.is_open(&line);
+        let level = line.level();
+        let ink = match level {
+            0 => ColorRole::Foreground,
+            _ => ColorRole::Faint,
+        };
+        let id = SharedString::from(line.fold().unwrap_or_default());
+        let (text, selector) = (text.into(), id.clone());
+        let heading = rows::fold_heading(id, text.clone(), open, 0).aria_level(level + 1);
+        rows::ringed(heading, self.heading.as_ref() == Some(&line))
+            .debug_selector(move || selector.to_string())
+            .aria_label(text)
+            .h(px_size(Size::ListRow))
+            .text_color(theme::color(ink))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                window.focus(&this.focus, cx);
+                this.fold(&line, !open, cx)
+            }))
     }
 
     /// The job the details are about.
@@ -562,6 +661,7 @@ impl QueuePanel {
             self.write_soon(cx);
         }
         self.selected = Some(id);
+        self.heading = None;
         self.reading = true;
         cx.notify();
     }
@@ -589,29 +689,46 @@ impl QueuePanel {
         }
     }
 
-    /// Up and Down: the row before or after the selected one.
+    /// Up and Down: the job before or after the selected one. A closed heading is a stop too, to open it from.
     fn step(&mut self, down: bool, cx: &mut Context<Self>) {
-        let running = self.going.iter().map(|jobs| (jobs.clone(), None));
-        let listed = self.lines.iter().enumerate();
-        let listed = listed.map(|(i, line)| (self.jobs_of(line), Some(i)));
-        let stops: Vec<(Vec<JobId>, Option<usize>)> = running
+        let over = (!self.running.is_empty()).then_some((Vec::new(), Some(Line::Running), None));
+        let cards = self.going.iter().map(|jobs| (jobs.clone(), None, None));
+        let cards = cards.filter(|_| self.is_open(&Line::Running));
+        let listed = self.lines.iter().enumerate().map(|(i, line)| {
+            let heading = line.fold().is_some().then(|| line.clone());
+            (self.jobs_of(line), heading, Some(i))
+        });
+        let stops: Vec<(Vec<JobId>, Option<Line>, Option<usize>)> = (over.into_iter())
+            .chain(cards)
             .chain(listed)
-            .filter(|(jobs, _)| !jobs.is_empty())
+            .filter(|(jobs, heading, _)| match heading {
+                // The heading the keys are at stays one, to go on from.
+                Some(h) => self.heading.as_ref() == Some(h) || !self.is_open(h),
+                None => !jobs.is_empty(),
+            })
             .collect();
         let now = self.current();
-        let at = now.and_then(|id| stops.iter().position(|(jobs, _)| jobs.contains(&id)));
+        let at = match &self.heading {
+            Some(h) => stops
+                .iter()
+                .position(|(_, heading, _)| heading.as_ref() == Some(h)),
+            None => now.and_then(|id| stops.iter().position(|(jobs, ..)| jobs.contains(&id))),
+        };
         let next = match at {
             Some(at) if down => (at + 1).min(stops.len() - 1),
             Some(at) => at.saturating_sub(1),
             None => 0,
         };
-        let Some((jobs, line)) = stops.get(next) else {
+        let Some((jobs, heading, line)) = stops.get(next) else {
             return;
         };
-        self.selected = match line {
-            Some(line) => self.opens(&self.lines[*line]),
-            None => jobs.first().cloned(),
-        };
+        self.heading = heading.clone();
+        if heading.is_none() {
+            self.selected = match line {
+                Some(line) => self.opens(&self.lines[*line]),
+                None => jobs.first().cloned(),
+            };
+        }
         if let Some(line) = line {
             self.scroll.scroll_to_item(*line, ScrollStrategy::Nearest);
         }
@@ -620,6 +737,9 @@ impl QueuePanel {
 
     /// Enter: the details in a narrow panel, then (and in a wide one) the workflow of a finished job.
     fn enter(&mut self, cx: &mut Context<Self>) {
+        if let Some(heading) = self.heading.clone() {
+            return self.fold(&heading, !self.is_open(&heading), cx);
+        }
         if self.narrow() && !self.reading {
             self.reading = true;
         } else if let Some(id) = self.current()
@@ -786,7 +906,8 @@ impl QueuePanel {
         Some(
             div()
                 .id(SharedString::from(format!("running-{}", id.0)))
-                .role(Role::ListItem)
+                .role(Role::TreeItem)
+                .aria_level(2)
                 .w_full()
                 .flex_none()
                 .flex()
@@ -829,10 +950,12 @@ impl QueuePanel {
             return div().into_any_element();
         };
         let jobs = self.jobs_of(&line);
-        let selected = current.is_some_and(|id| jobs.contains(id));
+        let selected = self.heading.is_none() && current.is_some_and(|id| jobs.contains(id));
+        let level = line.level();
         let opens = self.opens(&line);
         let row = |id: String| {
-            rows::row(SharedString::from(id), selected)
+            rows::tree_item(rows::row(SharedString::from(id), selected), level, None)
+                .aria_selected(selected)
                 .h(px_size(Size::ListRow))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(id) = opens.clone() {
@@ -840,10 +963,12 @@ impl QueuePanel {
                     }
                 }))
         };
-        match line {
+        let line = match line {
+            Line::Running => div().into_any_element(),
             Line::UpNext => {
                 let runs = self.waiting.iter().map(Vec::len).sum::<usize>();
-                stage_heading(format!("Up next ({runs})")).into_any_element()
+                self.stage(Line::UpNext, format!("Up next ({runs})"), cx)
+                    .into_any_element()
             }
             Line::Waiting(at) => {
                 let row = row(format!("waiting-{}", jobs[0].0));
@@ -851,9 +976,8 @@ impl QueuePanel {
             }
             Line::Cancelled(count) => self.cancelled_row(count, cx).into_any_element(),
             Line::History => self.history_heading(cx).into_any_element(),
-            Line::Day(day) => rows::heading(day)
-                .h(px_size(Size::ListRow))
-                .text_color(theme::color(ColorRole::Faint))
+            Line::Day(day) => self
+                .stage(Line::Day(day.clone()), day, cx)
                 .into_any_element(),
             Line::Past(runs) => {
                 let row = row(format!("past-{}", jobs[0].0));
@@ -863,7 +987,8 @@ impl QueuePanel {
                 .h(px_size(Size::ListRow))
                 .type_role(TypeRole::Ui)
                 .into_any_element(),
-        }
+        };
+        rows::inside(level, line).into_any_element()
     }
 
     /// A waiting job with its place in the queue, and the buttons that move and remove it.
@@ -954,10 +1079,11 @@ impl QueuePanel {
     }
 
     /// "History" with its filter and Clear, or the question Clear asks.
-    fn history_heading(&self, cx: &Context<Self>) -> Div {
+    fn history_heading(&self, cx: &Context<Self>) -> Stateful<Div> {
         if self.clearing {
             let answer = |id: &'static str, label: &'static str, remove: bool| {
                 text_button(id, label, false, true).on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
                     this.clearing = false;
                     if remove {
                         this.history.clear();
@@ -966,28 +1092,27 @@ impl QueuePanel {
                     cx.notify();
                 }))
             };
-            return stage_heading("Remove all history?")
-                .gap(px_space(Space::Xxs))
-                .child(div().flex_1())
+            return self
+                .stage(Line::History, "Remove all history?", cx)
                 .child(answer("history-remove", "Remove", true))
                 .child(answer("history-keep", "Keep", false));
         }
         let filter = |label: &'static str, failed: bool| {
             text_button(label, label, self.failed_only == failed, true).on_click(cx.listener(
                 move |this, _, _, cx| {
+                    cx.stop_propagation();
                     this.failed_only = failed;
                     cx.notify();
                 },
             ))
         };
-        stage_heading("History")
-            .gap(px_space(Space::Xxs))
-            .child(div().flex_1())
+        self.stage(Line::History, "History", cx)
             .child(filter("All", false))
             .child(filter("Failed", true))
             .child(
                 text_button("Clear", "Clear…", false, true).on_click(cx.listener(
                     |this, _, _, cx| {
+                        cx.stop_propagation();
                         this.clearing = true;
                         cx.notify();
                     },
@@ -1048,6 +1173,8 @@ impl QueuePanel {
     fn list(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let mut list = div()
             .id("queue-list")
+            .role(Role::Tree)
+            .aria_label("Runs")
             .size_full()
             .overflow_y_scroll()
             .flex()
@@ -1056,9 +1183,11 @@ impl QueuePanel {
             list = list.child(paused_note(pause));
         }
         if !self.running.is_empty() {
-            list = list.child(stage_heading("Running"));
-            for jobs in &self.going {
-                list = list.children(self.running_card(jobs, cx));
+            list = list.child(self.stage(Line::Running, "Running", cx));
+            let open = self.is_open(&Line::Running);
+            for jobs in self.going.iter().filter(|_| open) {
+                let card = self.running_card(jobs, cx);
+                list = list.children(card.map(|card| rows::inside(1, card)));
             }
         }
         let lines = uniform_list(
@@ -1084,11 +1213,14 @@ impl QueuePanel {
 
 /// Why nothing starts, said to the person at the window; the engine's own sentence is for agents and the command line too.
 pub(crate) fn pause_words(pause: &graft_engine::QueuePause) -> String {
-    use graft_engine::PauseReason::{Agent, DiskSpace, User};
+    use graft_engine::PauseReason::{Agent, DiskSpace, Fault, User};
+    if let Some(fault) = crate::repair::of(pause) {
+        return crate::repair::words(fault);
+    }
     let who = match pause.reason {
         User => "You paused the queue.",
         Agent => "An agent paused the queue.",
-        DiskSpace => return pause.message.clone(),
+        DiskSpace | Fault => return pause.message.clone(),
     };
     format!("{who} No new run starts until you press Resume.")
 }
@@ -1101,6 +1233,26 @@ fn paused_note(pause: &graft_engine::QueuePause) -> Div {
         // Agents cannot end a pause of the person: this and the Run widget are where it ends.
         false => (Icon::Pause, "queue-resume", "Resume"),
     };
+    let fault = crate::repair::of(pause);
+    let glyph = if fault.is_some() {
+        Icon::Warning
+    } else {
+        glyph
+    };
+    let other = |id, label, kind, action: Box<dyn Action>| {
+        button(id, label, kind, true)
+            .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+    };
+    let python = fault.is_some_and(|f| f.worker.is_some());
+    let repair = python.then(|| {
+        let action = Box::new(actions::RepairPython);
+        other("queue-repair", "Repair", ButtonKind::Primary, action)
+    });
+    let details = fault.map(|f| {
+        let job = f.job.clone();
+        let action = Box::new(actions::ShowRun { job });
+        other("queue-fault", "Show Details", ButtonKind::Secondary, action)
+    });
     let way_on = button(id, label, ButtonKind::Secondary, true).on_click(move |_, window, cx| {
         let action: Box<dyn Action> = match short {
             true => Box::new(actions::ShowPreferences {
@@ -1131,7 +1283,15 @@ fn paused_note(pause: &graft_engine::QueuePause) -> Div {
                 .items_start()
                 .gap(px_space(Space::S))
                 .child(pause_words(pause))
-                .child(way_on),
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px_space(Space::S))
+                        .children(repair)
+                        .child(way_on)
+                        .children(details),
+                ),
         )
 }
 
@@ -1173,13 +1333,6 @@ pub(crate) fn bring_back(id: &'static str, bridge: &EngineBridge) -> Stateful<Di
     })
 }
 
-/// The heading of a stage: brighter than the days under it.
-fn stage_heading(text: impl Into<SharedString>) -> Div {
-    rows::heading(text)
-        .h(px_size(Size::ListRow))
-        .text_color(theme::color(ColorRole::Foreground))
-}
-
 impl Render for QueuePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.arrange(cx);
@@ -1207,6 +1360,7 @@ impl Render for QueuePanel {
                     "up" => this.step(false, cx),
                     "down" => this.step(true, cx),
                     "enter" => this.enter(cx),
+                    key @ ("left" | "right") if this.focus.is_focused(window) => this.turn(key, cx),
                     _ => return,
                 }
                 cx.stop_propagation();

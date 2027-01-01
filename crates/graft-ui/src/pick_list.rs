@@ -53,6 +53,8 @@ pub struct Item {
     sub: SharedString,
     /// What the Right arrow opens at this row, as the row's end says it ("files").
     more: SharedString,
+    /// The icon a page has everywhere, in the column of the checks.
+    icon: Option<Icon>,
     lead: Option<Lead>,
     pictured: bool,
     on: bool,
@@ -68,11 +70,18 @@ impl Item {
             words: SharedString::default(),
             sub: SharedString::default(),
             more: SharedString::default(),
+            icon: None,
             lead: None,
             pictured: false,
             on: false,
             enabled: true,
         }
+    }
+
+    /// The icon of the page it opens, where a check would stand.
+    pub fn page(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
     }
 
     /// The one in use: it is checked, and the list opens on it.
@@ -750,7 +759,8 @@ impl PickList {
             .flex_none()
             .when(item.on, |d| {
                 d.child(icon(Icon::Check, Size::IconSmall, ColorRole::Foreground))
-            });
+            })
+            .children((item.icon.filter(|_| !item.on)).map(|i| icon(i, Size::IconSmall, ink)));
         // Beside a text nothing is in use: no room for the check.
         let plain = self.beside_text && !self.items.iter().any(|i| i.on);
         let side = self.row - px_space(Space::Xs) * 2.0;

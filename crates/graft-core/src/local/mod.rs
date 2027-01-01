@@ -22,6 +22,7 @@ mod installed;
 mod journal;
 #[cfg(windows)]
 mod junction;
+mod own_parts;
 mod plugins;
 mod portable;
 mod prefs;
@@ -252,6 +253,7 @@ impl LocalEngine {
         engine.spawn_event_forwarder();
         engine.spawn_memory_forwarder();
         engine.spawn_storage_forwarder();
+        engine.mend_workers();
         engine.spawn_failed_plugins();
         engine.spawn_replanned();
         engine.spawn_autosave();
@@ -492,6 +494,12 @@ impl LocalEngine {
                 if engine.runtime.workers.live(&env).is_none() {
                     continue;
                 }
+                // Files of Graft's own changed under it: they are back, and a new worker loads them.
+                if own_parts::put_back(true) {
+                    engine.runtime.workers.stop(&env).await;
+                    engine.reread_nodes();
+                    continue;
+                }
                 let failed: Vec<_> = failed
                     .into_iter()
                     .map(|f| {
@@ -599,7 +607,21 @@ impl Drop for LocalEngine {
     }
 }
 
+/// The nodes of Graft and of the plugins. Files of Graft's own that are missing or broken are put back first, when this
+/// Graft has them in its package: another one may have removed its copy.
 pub(crate) fn load_nodes(config: &Config) -> crate::Result<NodeRegistry> {
+    if !config.plugin_dirs.is_empty() {
+        return read_nodes(config);
+    }
+    own_parts::put_back(false);
+    let registry = read_nodes(config)?;
+    match own_parts::broken(&registry) && own_parts::put_back(true) {
+        true => read_nodes(config),
+        false => Ok(registry),
+    }
+}
+
+fn read_nodes(config: &Config) -> crate::Result<NodeRegistry> {
     let builtin = vec![graft_std::std_manifest(), graft_std::flow_manifest()];
     let roots = config.plugin_roots();
     let opts = graft_registry::LoadOptions {

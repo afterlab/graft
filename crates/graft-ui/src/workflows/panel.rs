@@ -23,6 +23,8 @@ const SETTLE: Duration = Duration::from_millis(150);
 /// What is selected: a row of the recent files, or one of the tree. A file can be in both.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pick {
+    /// The heading of the recent files.
+    Recents,
     Recent(PathBuf),
     Tree(PathBuf),
 }
@@ -30,6 +32,7 @@ pub enum Pick {
 impl Pick {
     pub fn path(&self) -> &Path {
         match self {
+            Pick::Recents => Path::new(""),
             Pick::Recent(path) | Pick::Tree(path) => path,
         }
     }
@@ -69,7 +72,8 @@ impl Line {
             Line::Root { root, .. } => Some(Pick::Tree(root.path.clone())),
             Line::Folder { path, .. } => Some(Pick::Tree(path.clone())),
             Line::File { pick, .. } => Some(pick.clone()),
-            Line::Recent { .. } | Line::Words(_) => None,
+            Line::Recent { .. } => Some(Pick::Recents),
+            Line::Words(_) => None,
         }
     }
 }
@@ -425,8 +429,9 @@ impl WorkflowsPanel {
             .position(|(_, p)| Some(p) == self.selected.as_ref());
         let line = at.map(|at| &lines[rows[at].0]);
         let folder = match line {
-            Some(Line::Root { root, open, .. }) => Some((root.path.clone(), *open)),
-            Some(Line::Folder { path, open, .. }) => Some((path.clone(), *open)),
+            Some(Line::Recent { open, .. }) => Some((folds::RECENT.to_owned(), *open)),
+            Some(Line::Root { root, open, .. }) => Some((folds::dir(&root.path), *open)),
+            Some(Line::Folder { path, open, .. }) => Some((folds::dir(path), *open)),
             _ => None,
         };
         let go = match key {
@@ -435,18 +440,19 @@ impl WorkflowsPanel {
             "home" => 0,
             "end" => rows.len().saturating_sub(1),
             "left" | "right" | "enter" => match folder {
-                Some((dir, open)) if key == "enter" || open == (key == "left") => {
-                    self.fold(&folds::dir(&dir), !open, cx);
+                Some((fold, open)) if key == "enter" || open == (key == "left") => {
+                    self.fold(&fold, !open, cx);
                     return true;
                 }
                 // Right on an open folder goes in, left goes to the folder around.
-                _ if key == "right" => at.map_or(0, |at| (at + 1).min(rows.len() - 1)),
+                Some(_) if key == "right" => at.map_or(0, |at| (at + 1).min(rows.len() - 1)),
+                _ if key == "right" => return true,
                 _ if key == "left" => {
-                    let above = self
-                        .selected
-                        .as_ref()
-                        .and_then(|p| p.path().parent())
-                        .map(|d| Pick::Tree(d.into()));
+                    let above = match &self.selected {
+                        Some(Pick::Recent(_)) => Some(Pick::Recents),
+                        Some(pick) => pick.path().parent().map(|d| Pick::Tree(d.into())),
+                        None => None,
+                    };
                     match rows.iter().position(|(_, p)| Some(p) == above.as_ref()) {
                         Some(ix) => ix,
                         None => return true,

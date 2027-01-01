@@ -163,12 +163,12 @@ impl LocalEngine {
         out
     }
 
-    fn load_registry(&self) -> Result<NodeRegistry> {
+    pub(super) fn load_registry(&self) -> Result<NodeRegistry> {
         super::load_nodes(&self.config)
     }
 
     /// Makes `registry` the one in use and re-plans the Python environments.
-    fn install_registry(&self, registry: NodeRegistry) {
+    pub(super) fn install_registry(&self, registry: NodeRegistry) {
         self.nodes.replace(registry);
         self.runtime.plan_environments();
         self.use_plugin_models();

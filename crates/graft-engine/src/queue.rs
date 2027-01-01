@@ -41,6 +41,7 @@ pub(crate) fn finish_unstarted(
     error: Option<ErrorSummary>,
 ) {
     crate::lock(&state.snap).error = error.clone();
+    inner.run_ended(state, status, error.as_ref());
     set_status(inner, state, status);
     inner.storage.forget(&state.id);
     inner.retire(state);
@@ -387,10 +388,6 @@ async fn run_job(
     root.finish();
     drop(root);
     inner.results_changed();
-    // The next job starts only when there is room for it.
-    room(&inner, Some(job.outputs_dir.clone())).await;
-    drop(job.slot.lock().await.take());
-    let records = outputs::finish(&job);
     let error = crate::lock(&state.snap).error.clone();
     let status = match (&error, &result) {
         (Some(_), _) => JobStatus::Failed,
@@ -416,6 +413,12 @@ async fn run_job(
         _ if state.cancel.is_set() => JobStatus::Cancelled,
         _ => JobStatus::Succeeded,
     };
+    // The next job starts only when this one's fault would not stop it too, and when there is room for it.
+    let error = crate::lock(&state.snap).error.clone();
+    inner.run_ended(&state, status, error.as_ref());
+    room(&inner, Some(job.outputs_dir.clone())).await;
+    drop(job.slot.lock().await.take());
+    let records = outputs::finish(&job);
     *crate::lock(&state.manifest) = Some(crate::lock(&job.manifest).clone());
     // No node of a finished job stays queued or running. A node still waiting when the run succeeded was
     // not needed (what it feeds came from the cache); otherwise it never ran.

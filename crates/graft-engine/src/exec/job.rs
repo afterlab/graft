@@ -80,11 +80,15 @@ impl Cancel {
 pub(crate) struct JobState {
     pub id: JobId,
     pub priority: i32,
+    /// The batch it is a run of, by its first job.
+    pub batch: Option<JobId>,
     pub snap: Mutex<JobSnapshot>,
     pub cancel: Cancel,
     /// One-click fix for the failure (out of memory: a more conservative memory mode); set before the
     /// failing node reports, copied into `ErrorSummary.fix`.
     pub fix: Mutex<Option<Transaction>>,
+    /// The worker that did not start for it.
+    pub no_start: Mutex<Option<crate::fault::NoStart>>,
     pub started: Mutex<HashMap<String, Instant>>,
     pub status: watch::Sender<JobStatus>,
     /// The final run manifest (set when the job finishes after compiling).
@@ -108,9 +112,11 @@ impl JobState {
         Self {
             id,
             priority,
+            batch: None,
             snap: Mutex::new(snap),
             cancel: Cancel::new(),
             fix: Mutex::default(),
+            no_start: Mutex::default(),
             started: Mutex::default(),
             status: watch::channel(JobStatus::Queued).0,
             manifest: Mutex::default(),

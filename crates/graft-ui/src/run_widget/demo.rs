@@ -101,6 +101,7 @@ fn state(name: &str) -> Option<RunState> {
                 title: "3 models are missing".into(),
                 place: "Anima base and 2 more".into(),
                 show: true,
+                repair: false,
                 coming: false,
             },
         ),
@@ -189,6 +190,7 @@ fn state(name: &str) -> Option<RunState> {
                 added: None,
                 failed: 0,
                 agent: false,
+                fault: None,
                 disk: None,
                 share: Share::Unknown,
             },
@@ -204,7 +206,7 @@ fn state(name: &str) -> Option<RunState> {
                 }),
             },
         ),
-        "paused" | "disk" => (
+        "paused" | "disk" | "no-python" => (
             12,
             Phase::Paused {
                 at: 137,
@@ -212,6 +214,7 @@ fn state(name: &str) -> Option<RunState> {
                 added: None,
                 failed: 0,
                 agent: false,
+                fault: (name == "no-python").then_some(true),
                 disk: (name == "disk").then(|| "1.8 GB".into()),
                 share: share(0.35),
             },
