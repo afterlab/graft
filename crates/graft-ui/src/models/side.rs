@@ -162,40 +162,42 @@ fn part(title: &'static str, end: Option<AnyElement>, body: impl IntoElement) ->
         .child(body)
 }
 
-/// The second line of a model: what it is, and its size in one column with the others. In a narrow panel what it is
-/// gives way first, then "and Python"; the size itself stays whole.
+/// The second line of a model: what it is, and its size in one column with the others. In a narrow panel "and Python"
+/// goes first, then what it is gives way; the size itself stays whole.
 fn about_line(about: impl Into<SharedString>, size: String) -> Div {
     let (size, rest) = match size.split_once(" and ") {
         Some((size, rest)) => (size.to_owned(), Some(format!("and {rest}"))),
         None => (size, None),
     };
-    let part = |text: String| {
+    let part = |text: String, name: &'static str| {
         small(text, tk::ColorRole::Muted)
+            .debug_selector(move || name.into())
             .flex_none()
             .whitespace_nowrap()
     };
-    let gap = theme::px_space(tk::Space::Xs);
+    // What has no room on the one line wraps out of sight. The sizes are as wide as their widest part at least, which
+    // holds only while they do not clip themselves.
     div()
         .flex()
         .gap(theme::px_space(tk::Space::S))
+        .h(theme::scaled(tk::font(tk::TypeRole::UiSmall).line_height))
+        .overflow_hidden()
         .child(
             small(about.into(), tk::ColorRole::Muted)
-                .flex_1()
+                .debug_selector(|| "about-kind".into())
+                .flex_auto()
                 .min_w_0()
                 .truncate(),
         )
         .child(
-            // What has no room on the one line wraps out of sight.
             div()
-                .min_w_0()
+                .flex_shrink(1000.0)
                 .flex()
                 .flex_wrap()
                 .justify_end()
-                .gap_x(gap)
-                .h(theme::scaled(tk::font(tk::TypeRole::UiSmall).line_height))
-                .overflow_hidden()
-                .child(part(size))
-                .children(rest.map(part)),
+                .gap_x(theme::px_space(tk::Space::Xs))
+                .child(part(size, "about-size"))
+                .children(rest.map(|rest| part(rest, "about-rest"))),
         )
 }
 

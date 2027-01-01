@@ -102,6 +102,48 @@ fn its_parts_follow_what_there_is(cx: &mut TestAppContext) {
     assert!(b.sees("needs-card"));
 }
 
+/// One second line of a model as wide as its panel leaves it.
+struct Line(Pixels);
+
+impl Render for Line {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let line = about_line("Music and sound", "7B fp8, 8.7 GB and Python".into());
+        div().w(self.0).child(line)
+    }
+}
+
+/// The size is never cut, and "and Python" goes before the kind of the model does.
+#[gpui_kit::test]
+fn a_narrow_panel_keeps_the_size_and_the_kind(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        theme::apply(cx);
+    });
+    let (view, cx) = cx.add_window_view(|_, _| Line(px(600.0)));
+    let mut line = |width: Pixels| {
+        view.update(cx, |l, cx| {
+            l.0 = width;
+            cx.notify()
+        });
+        cx.run_until_parked();
+        ["about-kind", "about-size", "about-rest"].map(|n| cx.debug_bounds(n).expect(n))
+    };
+    let [_, whole, rest] = line(px(600.0));
+    assert_eq!(rest.top(), whole.top(), "there is room for all of it");
+    // Too narrow for "and Python" alone: the kind has the room it frees.
+    let all = rest.right() - whole.left();
+    let (gap, tight) = (theme::px_space(tk::Space::S), whole.size.width);
+    let [kind, size, rest] = line(all + gap + px(60.0));
+    assert!(rest.top() > size.top(), "it wrapped out of sight");
+    assert!(kind.size.width > px(60.0), "{kind:?}");
+    assert_eq!(size.size.width, tight);
+    // Narrower still, the kind is cut and the size is not.
+    let width = tight + gap + px(20.0);
+    let [kind, size, _] = line(width);
+    assert_eq!((size.size.width, size.right()), (tight, width));
+    assert!(kind.right() <= size.left(), "{kind:?} {size:?}");
+}
+
 #[gpui_kit::test]
 fn a_search_finds_what_is_here_and_what_could_be(cx: &mut TestAppContext) {
     let mut b = bench(cx);

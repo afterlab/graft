@@ -184,7 +184,7 @@ pub struct WorkerInfo {
 pub enum WorkerError {
     #[error("environment: {0}")]
     Env(#[from] crate::env::EnvError),
-    #[error("worker crashed (exit {exit:?}): {last_stderr}")]
+    #[error("worker crashed{}: {last_stderr}", .exit.map(|code| format!(" (exit {code})")).unwrap_or_default())]
     Crashed {
         exit: Option<i32>,
         last_stderr: String,
@@ -216,4 +216,19 @@ pub(crate) enum WorkerLaunch {
         python: std::path::PathBuf,
         env_dir: std::path::PathBuf,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_crash_is_said_in_words() {
+        let crash = |exit| {
+            let last_stderr = "no numpy".into();
+            WorkerError::Crashed { exit, last_stderr }.to_string()
+        };
+        assert_eq!(crash(Some(1)), "worker crashed (exit 1): no numpy");
+        assert_eq!(crash(None), "worker crashed: no numpy");
+    }
 }
