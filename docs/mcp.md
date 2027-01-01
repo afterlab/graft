@@ -81,7 +81,7 @@ decides them (Ask, the default, or Allow).
 ## Your assets
 
 An agent can find and use the pictures, voices and texts you keep under a name, and make new ones ("save the last picture as
-harbour"). Two tools do it, `list_assets` and `edit_asset`; a prompt uses an asset by writing @name.
+harbour"). Two tools do it, `list_assets` and `edit_asset`; a prompt uses an asset by writing @name ([Assets](assets.md)).
 
 What is in your library goes to the program you connected, and what that program does with it is between you and its vendor. So Graft asks:
 

@@ -45,7 +45,7 @@ not told of it.
 
 ## What of your assets goes to it
 
-The program works with your assets by their names, and Graft sends no more than this:
+The program works with your [assets](assets.md) by their names, and Graft sends no more than this:
 
 | What | When |
 |---|---|

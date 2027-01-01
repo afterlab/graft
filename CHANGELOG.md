@@ -31,7 +31,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **The Assets tab:** Window > Assets keeps the characters, places, objects, styles, pictures, videos, sounds and texts you use again and again, for every
   workflow. Drop the files of a character and they are one asset, labelled by their file names. Tag, search, edit, duplicate, export and import them, see
   which workflows use one, look at earlier versions, and let a model on your PC suggest a description. **Use** or dragging a card puts it in the
-  workflow. A deleted asset comes back with Undo or from Deleted. All of it works with the keyboard ([The window](docs/window.md#assets)).
+  workflow. A deleted asset comes back with Undo or from Deleted. All of it works with the keyboard ([Assets](docs/assets.md),
+  [The window](docs/window.md#assets)).
 - **A library of assets on your PC:** characters, places, objects, styles, pictures, videos, sounds and texts in one place under `<data>/assets`, with versions, labels,
   tags, search, Undo, 30 days in Deleted, links to large files, small pictures, and export and import as `.assets.zip` or from a Character card. Prompts,
   the Assistant, agents and the command line use it ([contract](docs/contracts/core-api.md#11-assets-provisional)).
@@ -60,7 +61,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   results can be dropped on the canvas, a prompt, a file field or a socket, and each of these is in a menu too
   ([The window](docs/window.md#names-in-a-prompt)).
 - **Asset node** (`Utilities > Assets`): the files of an asset as picture, video, sound, text or file, or the whole asset for the new node "MiniMax H3 references
-  of an asset".
+  of an asset". Dropping an asset on "References" of MiniMax H3's prompt node, or From Assets… in that socket's menu, puts that node in between.
 - A workflow keeps the version of an asset it was made with, in the new table `assets`; only names in it are assets, so an "@word" in an older workflow stays the text it was.
   Exporting a workflow with assets asks whether their files go along. The run manifest lists the assets a run used and the texts as the model got them.
 - Plugins say how a node takes reference files with `g.node(references=g.refs.slots(...))`, `text_through` and `names_in` (provisional,

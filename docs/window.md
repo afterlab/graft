@@ -269,7 +269,7 @@ A node without its file says in its field what it needs. Its list offers the dow
 
 Window > Assets (or the bookmark in the status bar) opens a tab with what you use again and again: characters, places, objects, styles,
 pictures, videos, sounds, texts and other files, for every workflow. An asset has a name, and **@name in any prompt** gives the model its
-files. Your files stay on this PC; Graft sends them nowhere.
+files. Your files stay on this PC; Graft sends them nowhere. [Assets](assets.md) shows it step by step, with what each model does with them.
 
 - **Adding:** press **Add asset**, drop files on the tab, or paste a picture. All files of a character dropped together become one asset, with its name and
   the labels (face, body, side, voice) taken from the file names; change any of them, or choose one asset for each file. The
