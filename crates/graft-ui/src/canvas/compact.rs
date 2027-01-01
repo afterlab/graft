@@ -228,7 +228,8 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
             window.with_content_mask(Some(ContentMask { bounds: field }), |window| {
                 for (n, line) in prompt::wrap(&value, per_line).iter().take(lines).enumerate() {
                     let at = pen.s(point(node.pos.x + geo::row_inset() + pad, top + n as f32 * rows::line()));
-                    text(window, cx, &line.clone().into(), label_role, pen.font(label_role), at, ink, false);
+                    let marks = row.named.as_ref().map(|n| n.highlights(line)).unwrap_or_default();
+                    paint::text_marked(window, cx, &line.clone().into(), &marks, label_role, pen.font(label_role), at, ink);
                 }
             });
             if let Some(named) = &row.named {

@@ -71,6 +71,16 @@ fn a_name_that_is_sent_says_how() {
     assert_eq!(limits(names.gets.as_ref().unwrap()), "MiniMax H3: up to 9 pictures, 3 videos, 3 sounds, 12 in all. 4 are sent.");
 }
 
+/// A card painted from afar has only its chips to know the names by.
+#[test]
+fn the_names_in_a_line_are_marked() {
+    let r = report(said(json!({})), h3());
+    let names = shown("@mira walks, @mira.face", Some(&r)).unwrap();
+    let marked = |line: &str| -> Vec<String> { names.highlights(line).into_iter().map(|(at, _)| line[at].to_owned()).collect() };
+    assert_eq!(marked("walks, @Mira.face and @mira, mail ann@mira.example"), ["@Mira.face", "@mira"]);
+    assert!(marked("walks @tom").is_empty());
+}
+
 /// Each state of N2.7 has its own words, sign and way out.
 #[test]
 fn every_state_says_itself() {
