@@ -270,7 +270,7 @@ impl CanvasView {
         let Some(key) = self.key_of(target) else { return };
         let row = self.input_row(key);
         if !row.is_some_and(|r| r.bare) {
-            return self.wire_asset(target, &asset, "asset", cx);
+            return self.wire_asset(target, &asset, "asset", None, cx);
         }
         let doc = self.editor.doc();
         let scope = self.editor.scope().clone();

@@ -105,6 +105,96 @@ fn an_asset_does_what_the_input_under_it_needs(cx: &mut TestAppContext) {
 }
 
 /// Each of them is in the menu of its row.
+/// MiniMax H3 takes a list of references: an asset goes into it through a node in between, which comes by itself.
+#[gpui_kit::test]
+fn an_asset_goes_into_a_list_of_references(cx: &mut TestAppContext) {
+    let dir = Dir::new("drop-list");
+    let mut lib = Lib::start(&dir, &["tom"], cx);
+    people(&mut lib);
+    let canvas = super::name_tests::template(&mut lib, "h3-reference-to-video.graft", "");
+    let before = doc(&canvas, &lib);
+    let was = before["nodes"]["n_pos"]["inputs"]["references"]["from"].clone();
+    let count = |d: &Value| d["nodes"].as_object().unwrap().len();
+    let rows = canvas.read_with(lib.cx, |c, _| c.menu_of_input("n_pos", "references"));
+    assert!(
+        rows.contains(&"From Assets…".to_owned()),
+        "the menu does the same: {rows:?}"
+    );
+
+    let mira = lib.named("mira").id;
+    canvas.update_in(lib.cx, |c, window, cx| {
+        c.show_text("n_pos", "references", 1.0);
+        let at = c.point_of("n_pos", "references", true);
+        c.drop_for_test(&mira, at, window, cx)
+    });
+    lib.cx.run_until_parked();
+    let now = doc(&canvas, &lib);
+    assert_eq!(
+        count(&now),
+        count(&before) + 2,
+        "an Asset node and one in between"
+    );
+    let from = |node: &str, port: &str| {
+        now["nodes"][node]["inputs"][port]["from"]
+            .as_str()
+            .and_then(|f| f.split_once(':'))
+            .map(|(n, p)| (n.to_owned(), p.to_owned()))
+    };
+    let (between, _) = from("n_pos", "references").expect("a wire");
+    assert!(
+        now["nodes"][&between]["type"]
+            .as_str()
+            .unwrap()
+            .ends_with("/MiniMaxH3AssetReference")
+    );
+    let (asset, port) = from(&between, "asset").expect("the asset");
+    assert_eq!(
+        (
+            now["nodes"][&asset]["inputs"]["asset"]["value"].as_str(),
+            port.as_str()
+        ),
+        (Some("mira"), "asset")
+    );
+    assert_eq!(
+        now["nodes"][&between]["inputs"]["references"]["from"], was,
+        "what was there goes on through it"
+    );
+    lib.cx.dispatch_action(crate::actions::Undo);
+    assert_eq!(
+        doc(&canvas, &lib)["nodes"],
+        before["nodes"],
+        "one undo takes all of it back"
+    );
+
+    // A wire from an Asset node does the same.
+    let tom = lib.named("tom");
+    let id = canvas
+        .update(lib.cx, |c, cx| c.use_asset(&tom, None, cx))
+        .expect("a node");
+    let wired = canvas.update(lib.cx, |c, cx| {
+        c.wire_for_test((id.as_str(), "asset"), ("n_pos", "references"), cx)
+    });
+    assert!(wired);
+    let now = doc(&canvas, &lib);
+    assert_eq!(count(&now), count(&before) + 2);
+    // The card in between lies on no other one.
+    let between = now["nodes"]["n_pos"]["inputs"]["references"]["from"]
+        .as_str()
+        .and_then(|f| f.split_once(':'))
+        .expect("a wire")
+        .0
+        .to_owned();
+    canvas.read_with(lib.cx, |c, _| {
+        let all = c.card_bounds();
+        let (_, mine) = all.iter().find(|(id, _)| *id == between).expect("its card");
+        let on: Vec<_> = all
+            .iter()
+            .filter(|(id, b)| *id != between && b.intersects(mine))
+            .collect();
+        assert!(on.is_empty(), "{on:?}");
+    });
+}
+
 #[gpui_kit::test]
 fn the_menu_does_what_a_drop_does(cx: &mut TestAppContext) {
     let dir = Dir::new("drop-menu");

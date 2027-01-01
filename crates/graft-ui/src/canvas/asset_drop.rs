@@ -7,13 +7,15 @@ use gpui_kit::*;
 use graft_graph::{EditOp, Input, SpecSource as _};
 use graft_tokens::{self as tk, ColorRole, Radius, Space, TypeRole};
 use graft_types::{Asset, AssetId, FileKind, InPortRef, NodeId, PluginName, PortName};
+#[cfg(test)]
+use graft_types::OutPortRef;
 
 use super::assets::{bind, name_in};
 use super::controls::Key;
 use super::events::InputTarget;
 use super::geometry;
 use super::hit::Hit;
-use super::model::{Side, WidgetKind};
+use super::model::{Side, Socket, WidgetKind};
 use super::view::CanvasView;
 use crate::assets_tab::{after, from, picker};
 use crate::theme::{self, StyledExt};
@@ -29,6 +31,8 @@ pub enum Takes {
     Asset,
     /// An Asset node before it, wired from an output for its kind of file.
     Wire,
+    /// The same for a list of references: the whole asset, through the node that puts it into the list.
+    List,
 }
 
 /// Where a drag is: the input it would change.
@@ -58,8 +62,10 @@ impl CanvasView {
             Some(WidgetKind::Asset { .. }) => Takes::Asset,
             Some(WidgetKind::File { .. }) if !row.linked => Takes::File,
             _ if names => Takes::Name,
-            _ if row.bare || row.body.is_some() || self.fitting(key).is_empty() => return None,
-            _ => Takes::Wire,
+            _ if row.bare || row.body.is_some() => return None,
+            _ if !self.fitting(key).is_empty() => Takes::Wire,
+            _ if self.between(socket(key)).is_some() => Takes::List,
+            _ => return None,
         })
     }
 
@@ -92,7 +98,7 @@ impl CanvasView {
                 Takes::Name => format!("Write @{name}"),
                 Takes::File => format!("Take the file of @{name}"),
                 Takes::Asset => format!("Use @{name}"),
-                Takes::Wire => format!("Wire @{name}"),
+                Takes::Wire | Takes::List => format!("Wire @{name}"),
             };
             Some(Over { key, takes, says: says.into() })
         });
@@ -106,7 +112,7 @@ impl CanvasView {
             let says = match takes {
                 Takes::Name => "Save as an asset and write its name",
                 Takes::File => "Take this file",
-                Takes::Asset => "Save as an asset and use it",
+                Takes::Asset | Takes::List => "Save as an asset and use it",
                 Takes::Wire => "Wire this file",
             };
             Some(Over { key, takes, says: says.into() })
@@ -128,7 +134,7 @@ impl CanvasView {
         let graph = self.shared.graph.borrow();
         let node = graph.nodes.get(over.key.0 as usize)?;
         let row = usize::from(over.key.1);
-        let shows = !node.inputs.get(row)?.linked && over.takes != Takes::Wire && node.inputs[row].widget.is_some();
+        let shows = !node.inputs.get(row)?.linked && !matches!(over.takes, Takes::Wire | Takes::List) && node.inputs[row].widget.is_some();
         let r = if shows { geometry::control_rect(node, row) } else { geometry::row_rect(node, Side::Input, row)? };
         let from = self.viewport.to_screen(r.origin, canvas) - canvas.origin;
         let zoom = self.viewport.zoom;
@@ -191,6 +197,7 @@ impl CanvasView {
             Takes::Name => self.write_name(&target, &asset, cx),
             Takes::Asset => self.give_asset(&target, id, cx),
             Takes::File => self.take_file(target, id.clone(), at, window, cx),
+            Takes::List => self.list_asset(&target, &asset, cx),
             Takes::Wire => {
                 let files = asset.now().map(|v| v.files.as_slice()).unwrap_or_default();
                 let kind = |output: &str| match output {
@@ -201,10 +208,19 @@ impl CanvasView {
                 };
                 let output = self.fitting(key).into_iter().find(|o| files.iter().any(|f| f.kind == kind(o)));
                 match output {
-                    Some(output) => self.wire_asset(&target, &asset, output, cx),
+                    Some(output) => self.wire_asset(&target, &asset, output, None, cx),
                     None => after::failed(format!("@{} has nothing that fits this socket.", asset.name), cx),
                 }
             }
+        }
+    }
+
+    /// `asset` at the end of a list of references.
+    fn list_asset(&mut self, target: &InputTarget, asset: &Asset, cx: &mut Context<Self>) {
+        let between = self.key_of(target).and_then(|key| self.between(socket(key)));
+        match between {
+            Some(between) => self.wire_asset(target, asset, "asset", Some(&between), cx),
+            None => after::failed("This socket takes no asset any more", cx),
         }
     }
 
@@ -239,12 +255,13 @@ impl CanvasView {
                 self.commit_value(key, value, false, cx);
             }
             Takes::Wire => return self.wire_file(first, key, cx),
-            Takes::Name | Takes::Asset => {
+            Takes::Name | Takes::Asset | Takes::List => {
                 let (view, paths) = (cx.weak_entity(), paths.to_vec());
                 window.defer(cx, move |window, cx| {
                     from::save_then(paths, window, cx, move |id, cx| {
                         view.update(cx, |v, cx| match (takes, v.library_asset(&id)) {
                             (Takes::Name, Some(asset)) => v.write_name(&target, &asset, cx),
+                            (Takes::List, Some(asset)) => v.list_asset(&target, &asset, cx),
                             _ => v.give_asset(&target, &id, cx),
                         })
                         .ok();
@@ -279,8 +296,31 @@ impl CanvasView {
     }
 }
 
+fn socket((node, index): Key) -> Socket {
+    Socket { node, side: Side::Input, index }
+}
+
 #[cfg(test)]
 impl CanvasView {
+    pub(crate) fn card_bounds(&self) -> Vec<(String, Bounds<f32>)> {
+        self.shared.graph.borrow().nodes.iter().map(|n| (n.id.to_string(), geometry::node_bounds(n))).collect()
+    }
+
+    /// Lets go of a wire from an output over an input.
+    pub(crate) fn wire_for_test(&mut self, from: (&str, &str), to: (&str, &str), cx: &mut Context<Self>) -> bool {
+        let (a, b) = {
+            let graph = self.shared.graph.borrow();
+            let node = graph.find(from.0).expect("the node");
+            let index = graph.nodes[node as usize].outputs.iter().position(|o| o.name.as_ref() == from.1).expect("the output");
+            (Socket { node, side: Side::Output, index: index as u16 }, socket(self.text_key(to.0, to.1)))
+        };
+        let Some(between) = self.between_wired(a, b) else { return false };
+        let out = OutPortRef { node: NodeId::new(from.0), port: PortName::new(from.1) };
+        let to = InPortRef { node: NodeId::new(to.0), port: PortName::new(to.1) };
+        self.wire_between(&between, out, &to, None, cx);
+        true
+    }
+
     /// The middle of the control of an input, or its socket, in the window.
     pub(crate) fn point_of(&self, node: &str, port: &str, socket: bool) -> Point<Pixels> {
         let graph = self.shared.graph.borrow();

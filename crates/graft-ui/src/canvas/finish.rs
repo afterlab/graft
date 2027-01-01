@@ -209,6 +209,10 @@ impl CanvasView {
             }
             let (from_name, to_name) = (labels::output(&graph, &from), labels::input(&graph, &to));
             drop(graph);
+            let refused = self.connectable(w.fixed, s).is_none_or(|c| !c.is_allowed());
+            if let Some(between) = refused.then(|| self.between_wired(w.fixed, s)).flatten() {
+                return self.wire_between(&between, from, &to, picked_to, cx);
+            }
             let (ops, label) = match picked_to {
                 Some(old) if old == to => {
                     self.refresh(cx);
