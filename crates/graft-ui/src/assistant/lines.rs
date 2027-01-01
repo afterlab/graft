@@ -486,6 +486,13 @@ fn quoted(text: &str) -> Option<&str> {
 /// The tab's new name in a tidy's answer.
 const RENAMED: &str = "Renamed the tab to ";
 
+/// The title of a frame in a line of a tidy's answer, and what became of it: `Frame f_save "Save" removed: it held nothing.`
+fn frame_said(line: &str) -> Option<(&str, &str)> {
+    let (_, rest) = line.strip_prefix("Frame ")?.split_once(" \"")?;
+    let (title, what) = rest.split_once("\" ")?;
+    Some((title, what.trim_end_matches('.')))
+}
+
 /// "Tidied the workflow: 23 nodes in 3 stages", "Renamed the tab to “Poster”", or both in one line.
 fn tidied(tool: &ToolUse) -> String {
     let mut lines = tool.result.lines().map(|l| l.trim().trim_end_matches('.'));
@@ -498,7 +505,14 @@ fn tidied(tool: &ToolUse) -> String {
         Some(tab) if first.starts_with(RENAMED) => format!("{RENAMED}{tab}"),
         Some(tab) => format!("{first}, {}{tab}", lower(RENAMED)),
         None if first.is_empty() => "Tidied the workflow".into(),
-        None => first.to_owned(),
+        // Its frames alone were asked about.
+        None => match frame_said(first) {
+            Some((title, what)) => {
+                let what = what.split([':', '(']).next().unwrap_or_default().trim();
+                format!("Frame “{title}” {what}")
+            }
+            None => first.to_owned(),
+        },
     }
 }
 
@@ -574,6 +588,9 @@ fn tidy_rows(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
                 "Locked".into(),
                 titles(&mut ids.trim_end_matches('.').split(", ")),
             ));
+        }
+        if let Some((title, what)) = frame_said(line) {
+            rows.push((format!("Frame “{title}”"), what.to_owned()));
         }
     }
     if let Some(name) = tool.arguments["name"].as_str() {
@@ -1230,5 +1247,26 @@ mod tests {
         );
         assert_eq!(line(&moved, &Sdxl, false), "Moved 1 node");
         assert_eq!(sent(&moved, &Sdxl), [row("Moved", "Sampler by 100, 0")]);
+        let frames = tool(
+            "tidy_workflow",
+            json!({"frames": [{"do": "remove", "id": "f_save"}]}),
+            ToolState::Done,
+            "Frame f_save \"Save\" removed: it held nothing.\nFrame f_a \"Words\" changed (was \"Text\").\nNothing overlaps, no frame is empty.",
+        );
+        assert_eq!(line(&frames, &Sdxl, false), "Frame “Save” removed");
+        assert_eq!(
+            sent(&frames, &Sdxl),
+            [
+                row("Frame “Save”", "removed: it held nothing"),
+                row("Frame “Words”", "changed (was \"Text\")")
+            ]
+        );
+        let seen = tool(
+            "view_workflow",
+            json!({}),
+            ToolState::Done,
+            "Nothing overlaps.",
+        );
+        assert_eq!(line(&seen, &Sdxl, false), "Looked at the workflow");
     }
 }

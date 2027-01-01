@@ -99,6 +99,15 @@ the step says which. The whole tidy is one Undo. A workflow that is not saved ye
 one gets its file renamed in its folder, as the tab's Rename does, after a question in the chat (that is not undone). A shipped example
 keeps its file. Its line reads "Tidied the workflow: 23 nodes in 3 stages", and it opens to the stages and their nodes.
 
+Frames go along. A new stage takes over the frame that held most of its nodes and keeps its color; an earlier stage, a frame left empty and one that would
+cut through the others are removed, and the step says so. A group of yours inside a stage stays. Ask for a frame by name, too: "put a blue frame round the
+two loaders", "rename Output to Result", "remove the frame, keep the nodes". A bypassed or muted frame keeps its nodes.
+
+"It is cluttered" is enough. The Assistant looks at the workflow first: a list of what overlaps, which frame is empty and which wires are hard to follow,
+and, when the model can see pictures, a picture of the canvas. That picture is at the line "Looked at the workflow" in the chat. It looks again after
+arranging and mends what is still wrong. For Claude Agent and Codex your results and the pictures of your assets are blank in it unless you showed them
+that one before.
+
 ## What it asks first
 
 Downloads, the Python setup, renaming a saved workflow's file and runs that send something out are questions in the chat, with the size, the source and the licence.

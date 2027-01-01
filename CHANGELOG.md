@@ -28,6 +28,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **A page for each file of your own:** its picture, or a cover for its type, trigger words, notes, start values, and Use in the workflow.
 - MCP: `list_model_cards` lists the library, with the version and the download size for your PC. `installed_models` says what is here, how long it was not
   used and what is there twice, and moves models to the trash after a question.
+- **The Assistant sees your workflow and keeps it tidy.** Say "it is cluttered": it looks at a picture of the canvas and at a list of what overlaps, arranges
+  the nodes and mends what is still wrong. It can add, rename, color, fit, move and remove frames. The line of that step shows what it saw. Results and
+  pictures of your assets stay blank for programs you did not show them to ([The Assistant](docs/assistant.md#tidy-a-workflow)).
+- MCP: `view_workflow` gives a picture of the canvas, `tidy_workflow` takes `frames`, and it and `get_graph` with `include_layout` say how large the cards are
+  and what is wrong with the arrangement.
 - **The Assets tab:** Window > Assets keeps the characters, places, objects, styles, pictures, videos, sounds and texts you use again and again, for every
   workflow. Drop the files of a character and they are one asset, labelled by their file names. Tag, search, edit, duplicate, export and import them, see
   which workflows use one, look at earlier versions, and let a model on your PC suggest a description. **Use** or dragging a card puts it in the
@@ -271,6 +276,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   multiple of 16. The same mistake in the Wan video networks, for a latent with an odd side, is gone too.
 - A saved video with an odd width or height no longer has a black line at its right or bottom edge.
 - The Assistant counted the preview of a saved picture as a second picture ("Made 2 pictures" for one).
+- The Assistant, Codex and Claude could not read a workflow that uses assets ("missing field").
+- **Arranging leaves nothing behind:** frames go with their nodes or are fitted to them, a new stage takes over the old frame of its nodes, and frames left
+  empty are removed in the same undo step and named. Nodes no longer end up half in a frame or on top of each other. Tidy Up in the window does the same.
 - **Depth Anything V2 works from its download:** the depth map asked for a config.json that the download does not bring.
 - Two places that asked for the same file downloaded it twice; now they share one download.
 - A model file that was cut short or has the wrong content is no longer listed as installed.

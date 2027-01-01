@@ -330,6 +330,7 @@ hit equals a miss.
 | `prepare_plan(PrepareRequest { source, origin, skip, instead, then_run, turn, approvals, asked }) -> PreparePlan` | what a workflow needs before it can run (§8b); changes nothing |
 | `prepare(PrepareRequest) -> Preparation` | asks once for the whole list, then downloads in the background and fills the inputs in; returns when the work has begun, or with the one that runs for this workflow already |
 | `prepare_control(id, PrepareAction) -> Preparation`, `list_preparations() -> Vec<Preparation>` | pause, resume (also Retry) and cancel; every preparation since the start and those that were not over before it |
+| `card_views(doc) -> CardViews` | the cards of a workflow as its window drew them last, by scope and node: `{size?, down?, picture?}`, and how much taller its frames are drawn. Empty without a window; a node that changed since has no `size`. The window tells them with `LocalEngine::set_card_views`. Default: empty |
 | `asset_report(RunRequest) -> AssetReport` | what the names of assets become in a run, without running (§11). Provisional |
 | `asset_call(AssetCall) -> AssetReply` | one call on the user's library of assets; clients use the methods of `engine.assets()` (§11). Provisional |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |

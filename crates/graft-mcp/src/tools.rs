@@ -61,8 +61,7 @@ Returns revision, moved, stages, what stayed (locked, locked_frames), what becam
 
 fn tidy_schema() -> Value {
     let ids = json!({"type": "array", "items": {"type": "string"}});
-    // [x, y]; another number of them is refused.
-    let point = json!({"type": "array", "items": {"type": "number"}});
+    let point = json!({"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2});
     object(
         json!({
             "doc": {"type": "string", "description": DOC},
