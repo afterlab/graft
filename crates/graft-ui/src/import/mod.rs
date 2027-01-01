@@ -96,6 +96,17 @@ pub(crate) fn inspect_file(path: &Path) -> Found {
     from_text(text)
 }
 
+/// The ComfyUI workflow in the file at 'path': a .json of its editor or its API, or a picture made with it.
+pub(crate) fn comfy_in(path: &Path) -> Option<comfy::ComfyDoc> {
+    match is_image_path(path) {
+        true => match inspect_file(path) {
+            Found::Comfy(doc) => Some(doc),
+            _ => None,
+        },
+        false => comfy::recognise_file(path),
+    }
+}
+
 /// The same for image bytes (a pasted image).
 pub(crate) fn inspect_bytes(bytes: &[u8]) -> Found {
     if let Ok(meta) = crate::viewer::png_meta::read_png_meta_bytes(bytes) {

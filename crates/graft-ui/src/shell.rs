@@ -31,6 +31,8 @@ mod asset_tests;
 #[cfg(test)]
 mod batch_tests;
 #[cfg(test)]
+mod copy_tests;
+#[cfg(test)]
 mod dock_tests;
 #[cfg(test)]
 mod fault_tests;
