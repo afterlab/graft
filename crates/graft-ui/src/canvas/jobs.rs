@@ -450,7 +450,7 @@ impl CanvasView {
             loop {
                 let asked = this.read_with(cx, |this, _| (this.editor.uid(), this.editor.revision(), this.validation()));
                 let Ok((uid, revision, validation)) = asked else { return };
-                let Ok(found) = crate::rt::spawn(async move { validation() }).recv().await else { return };
+                let found = cx.background_executor().spawn(async move { validation() }).await;
                 let done = this.update(cx, |this, cx| {
                     let same = (this.editor.uid(), this.editor.revision()) == (uid, revision);
                     if same {

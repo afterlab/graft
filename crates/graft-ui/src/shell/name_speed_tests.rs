@@ -43,6 +43,13 @@ fn fill(lib: &mut Lib, count: usize) {
     });
 }
 
+/// The work that other threads do in the app is done first and not counted.
+fn others(lib: &Lib) {
+    let executor = lib.cx.executor();
+    let test = executor.dispatcher().as_test().expect("a test");
+    while test.scheduler().tick_background_only() {}
+}
+
 /// What the window's thread did in one go, in milliseconds: the longest of the key press itself, with its frame, and of
 /// each answer that came in after it, with its own.
 fn settle(lib: &mut Lib, first: impl FnOnce(&mut Lib)) -> f64 {
@@ -55,6 +62,7 @@ fn settle(lib: &mut Lib, first: impl FnOnce(&mut Lib)) -> f64 {
         eprintln!("  the press itself: {longest:.1} ms");
     }
     loop {
+        others(lib);
         let start = Instant::now();
         if !lib.cx.executor().tick() {
             return longest;
