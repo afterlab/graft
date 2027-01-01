@@ -40,9 +40,9 @@ one Undo. It runs on your own graphics card and sends nothing anywhere, or it ca
 | In the box | |
 |---|---|
 | **154 templates** | ready workflows, grouped by 55 model families; with the examples there are 352 |
-| **[558 nodes](docs/nodes.md)** in 17 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
-| **[32 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
-| **[34 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
+| **[560 nodes](docs/nodes.md)** in 17 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
+| **[41 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
+| **[43 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
 
 <p align="center">
   <img src="docs/images/hero.jpg" alt="The Graft window after a text-to-image run. The workflow reads from left to right: model, text encoder, prompt, sampler, decode and save. The result, a ramen bar on a rainy night with a red neon sign that says GRAFT, is large in its node and in Outputs, above thumbnails of other pictures, two clips and a 3D model" width="100%">
