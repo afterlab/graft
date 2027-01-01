@@ -67,7 +67,7 @@ pub async fn collect(engine: &Arc<dyn EngineApi>) -> Vec<RecipeTool> {
                 );
             }
         }
-        Err(e) => tracing::warn!("recipes not listed: {e}"),
+        Err(e) => tracing::warn!("recipes not listed: {}", crate::reply::code(e)),
     }
     for d in engine.list_documents().await.unwrap_or_default() {
         let Ok((_, graph)) = engine.get_graph(d.doc.clone()).await else {

@@ -89,7 +89,24 @@ impl ServerHandler for GraftMcp {
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let c = self.call_ctx(&ctx);
+        let asked = serde_json::to_string(&request.arguments).map_or(0, |a| a.len());
+        let began = std::time::Instant::now();
         let outcome = crate::call_tool(&c, &request.name, request.arguments).await;
+        // Only what says nothing of the user's work: a recipe's tool is called after its title, and any other name is the
+        // client's own words.
+        let known = STATIC_TOOLS.iter().find(|t| **t == request.name);
+        let (answered, code) = match &outcome {
+            Some(Ok(reply) | Err(reply)) => (reply.bytes(), reply.code()),
+            None => (0, "unknown_tool".to_owned()),
+        };
+        tracing::debug!(
+            tool = known.copied().unwrap_or("recipe or unknown"),
+            ms = began.elapsed().as_millis() as u64,
+            asked,
+            answered,
+            code,
+            "tool call"
+        );
         match outcome {
             Some(Ok(reply)) | Some(Err(reply)) => Ok(reply.into_response(structured(&ctx))),
             None => Err(ErrorData::new(

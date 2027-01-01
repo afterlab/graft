@@ -75,7 +75,7 @@ pub(crate) async fn start(c: &Call<'_>, req: RunRequest) -> Result<Vec<JobId>, R
                 }
                 for job in jobs {
                     if let Err(e) = c.engine.cancel(job).await {
-                        tracing::debug!("cancel after client cancellation: {e}");
+                        tracing::debug!("cancel after client cancellation: {}", crate::reply::code(e));
                     }
                 }
                 return Err(Reply::error("cancelled: the runs it queued were stopped"));

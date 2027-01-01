@@ -61,6 +61,29 @@ impl Reply {
         self
     }
 
+    /// The size of its texts and pictures, for the log.
+    pub(crate) fn bytes(&self) -> usize {
+        let size = |b: &ContentBlock| match b {
+            ContentBlock::Text(t) => t.text.len(),
+            ContentBlock::Image(i) => i.data.len(),
+            _ => 0,
+        };
+        self.content.iter().map(size).sum()
+    }
+
+    /// What kind of refusal it is, for the log: never its words.
+    pub(crate) fn code(&self) -> String {
+        if !self.is_error {
+            return "ok".into();
+        }
+        let error = self.content.iter().skip(1).find_map(|b| match b {
+            ContentBlock::Text(t) => serde_json::from_str::<Value>(&t.text).ok(),
+            _ => None,
+        });
+        let code = error.and_then(|e| Some(e.get("error")?.as_str()?.to_owned()));
+        code.unwrap_or_else(|| "refused".into())
+    }
+
     /// The JSON of the text as a value, for `structuredContent`: the same, whichever of the two a client shows. It is made
     /// of the finished text, so what was taken out of that is not here either. None for words, for an error, and beside
     /// pictures: a client that shows only this part would lose them.
@@ -90,6 +113,11 @@ impl Reply {
         result.structured_content = value;
         CallToolResponse::Complete(result)
     }
+}
+
+/// The kind of an error, for the log: its words can hold paths and titles.
+pub(crate) fn code(e: CoreError) -> String {
+    Reply::from(e).code()
 }
 
 /// The display sentence first (verbatim from the core), then the structured error.
