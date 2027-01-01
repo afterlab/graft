@@ -42,6 +42,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - A question closes when what it is about is gone.
 - A clip, sound or text shows its settings in Outputs as soon as its run is done. It said that they were missing until Graft was started again.
 - When another program replaced an output, Outputs no longer shows the settings of the file before.
+- A list whose items are all known before the run is run through item by item, like any other. Nodes that read it did not run at all, and nothing said so.
+- The body of a Map, Loop, If or Retry gives out a value that is known before the run, and an input it hands on. Both went missing without a word, and a
+  Retry whose **accept** was known failed with "the Retry body has no accept output".
 - **Python setup works with older NVIDIA drivers and cards.** With a driver from before 580, or a GTX 900, GTX 10 or TITAN V card with any driver,
   it ended with "requirements are unsatisfiable". These computers now get PyTorch for CUDA 12.6, in the same version as everybody else, and RTX 50
   cards with a driver from 570 to 579 get the one for CUDA 12.8 ([which drivers and cards work](docs/getting-started.md#which-drivers-and-cards-work)).

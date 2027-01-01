@@ -192,6 +192,10 @@ pub struct Examined {
     pub assets: graft_graph::AssetReport,
     /// The paths of the nodes that would run, in order; those worked out beforehand first.
     pub runs: Vec<String>,
+    /// How many of `runs` were worked out beforehand: they are in no plan.
+    pub worked_out: usize,
+    /// What there is of the nodes when there is no plan.
+    pub stopped: Body,
     pub not_run: Vec<NotRun>,
     /// What only the run can show.
     pub unproven: Vec<Unproven>,
@@ -267,6 +271,8 @@ pub fn examine(
         plan: Err(Diagnostics::default()),
         assets: st.assets.clone(),
         runs: built.folded.iter().map(|p| p.0.clone()).collect(),
+        worked_out: built.folded.len(),
+        stopped: Body::default(),
         not_run: std::mem::take(&mut st.parts.off),
         unproven: std::mem::take(&mut st.unproven),
         environments: BTreeSet::new(),
@@ -280,6 +286,7 @@ pub fn examine(
         errors.label_ports(doc, specs);
         errors.give_ids(doc);
         found.plan = Err(errors);
+        found.stopped = built.body;
         found.parts = st.parts;
         return found;
     }
@@ -288,6 +295,7 @@ pub fn examine(
         nodes,
         regions,
         outputs,
+        given: _,
     } = built.body;
     let mut diagnostics = st.diags.take(&st.parts.placed);
     diagnostics.label_ports(doc, specs);

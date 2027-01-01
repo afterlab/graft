@@ -107,6 +107,8 @@ pub(crate) struct Flat {
     pub param_facts: BTreeMap<PortName, Facts>,
     /// Named outputs: the root interface outputs, or a body's outputs.
     pub outputs: Vec<(PortName, FIn)>,
+    /// A region body: the types its interface gives the outputs. `None` at the root.
+    pub gives: Option<BTreeMap<PortName, Type>>,
     /// Inlined calls by path: what each call output reads.
     pub calls: BTreeMap<String, BTreeMap<PortName, FIn>>,
     /// Outputs replaced by another value: bypassed nodes (their passed-through input) and folded

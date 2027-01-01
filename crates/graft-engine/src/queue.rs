@@ -382,6 +382,7 @@ async fn run_job(
             nodes,
             regions,
             outputs: outs,
+            given: Vec::new(),
         }),
     );
     let result = root.run_body().await;

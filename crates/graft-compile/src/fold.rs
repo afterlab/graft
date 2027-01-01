@@ -113,9 +113,20 @@ pub(crate) fn run(
     (failures, folded)
 }
 
-/// The folded nodes something alive still reads, directly or through other folded nodes.
-pub(crate) fn needed(flat: &Flat, folded: &[Folded]) -> BTreeSet<Idx> {
+/// The folded nodes something alive still reads, directly or through other folded nodes, and those a region body gives out.
+pub(crate) fn needed(flat: &Flat, folded: &[Folded], tgts: &[Tgt]) -> BTreeSet<Idx> {
     let mut need: BTreeSet<Idx> = BTreeSet::new();
+    for t in tgts.iter().filter(|_| flat.gives.is_some()) {
+        let Tgt::Out { src, .. } = t else { continue };
+        // Aliases always point upstream.
+        let mut next = Some(src);
+        while let Some(FIn::Link(j, p)) = next {
+            next = flat.alias.get(&(*j, p.clone()));
+            if folded.iter().any(|(i, _)| i == j) {
+                need.insert(*j);
+            }
+        }
+    }
     for (i, readers) in folded.iter().rev() {
         if readers
             .iter()
@@ -288,7 +299,8 @@ pub(crate) fn rust_entry(spec: &NodeSpec) -> Option<&str> {
         .map(|s| s.entry.as_str())
 }
 
-/// Every selected input as a typed constant (spec defaults included); `None` if one is a link.
+/// Every selected input as a typed constant (spec defaults included); `None` if one is a link, or a list the node runs
+/// over item by item.
 fn constants(
     flat: &Flat,
     t: &Typed,
@@ -299,6 +311,9 @@ fn constants(
     let mut out = BTreeMap::new();
     for (port, v) in node.inputs.iter().filter(|(p, _)| select(p)) {
         let FIn::Const(value) = v else { return None };
+        if t.runs_over(i, port) {
+            return None;
+        }
         out.insert(port.clone(), interpret(t.input_type(i, port), value));
     }
     for p in

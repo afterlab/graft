@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(test)]
 #[path = "holding_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 /// What a run holds, and what the core knows of the plugins it uses.
 #[derive(Clone, Debug, Default)]
@@ -83,8 +83,13 @@ pub(crate) fn needs(held: &str) -> String {
 /// What a run of this plan would do. Nodes inside a region are named once, without the number of their round; what only
 /// the run decides (the length of a list, a condition) is not known here.
 pub fn path(plan: &Plan, holding: &Holding) -> RunPath {
+    path_of(&plan.nodes, &plan.regions, holding)
+}
+
+/// [`path`] of nodes that may not be a whole plan.
+pub fn path_of(nodes: &[PlanNode], regions: &[Region], holding: &Holding) -> RunPath {
     let mut out = RunPath::default();
-    walk(&plan.nodes, &plan.regions, holding, &mut out);
+    walk(nodes, regions, holding, &mut out);
     holding.targets_first(&mut out.held);
     out
 }
@@ -94,6 +99,21 @@ fn link(pi: &PlanInput) -> Option<(usize, &str)> {
         PlanInput::Link { node, port } => Some((*node, port.as_str())),
         PlanInput::Lazy(inner) => link(inner),
         _ => None,
+    }
+}
+
+/// How the path of a region ends that the compiler made around nodes that run item by item.
+const LIFTED: &str = "[map]";
+
+/// What a node is called in an answer: a lifted region is no node of the workflow, its members are.
+fn shown(n: &PlanNode, regions: &[Region]) -> Vec<String> {
+    match &n.exec {
+        ExecTarget::Region(r) if n.path.0.ends_with(LIFTED) => {
+            let members = regions.get(*r).map(|r| r.body.nodes.iter());
+            let members = members.into_iter().flatten();
+            members.map(|m| m.path.0.clone()).collect()
+        }
+        _ => vec![n.path.0.clone()],
     }
 }
 
@@ -122,13 +142,17 @@ fn walk(
             out.held.push(holding.entry(path, held, what));
             missing.insert(String::new(), path.clone());
         } else if let Some(held) = needed {
-            out.not_run.push(NotRun {
-                node: path.clone(),
-                why: needs(&held),
-            });
+            for node in shown(n, regions) {
+                out.not_run.push(NotRun {
+                    node,
+                    why: needs(&held),
+                });
+            }
             missing.insert(String::new(), held);
         } else {
-            out.runs.push(path.clone());
+            if !path.ends_with(LIFTED) {
+                out.runs.push(path.clone());
+            }
             if let ExecTarget::Region(r) = &n.exec
                 && let Some(r) = regions.get(*r)
             {

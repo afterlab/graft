@@ -57,6 +57,8 @@ pub struct Body {
     /// Region bodies: every output carries its name (a body interface output, or `out<k>` of a lifted
     /// implicit map).
     pub outputs: Vec<PlanOutput>,
+    /// The outputs of a region body that no node makes: a constant, or a parameter that is handed on.
+    pub given: Vec<(PortName, PlanInput)>,
 }
 
 impl Body {

@@ -148,7 +148,7 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
             to,
             bytes,
             how,
-            can_run_code,
+            ..
         } => {
             lines.push(("File", from.clone()));
             lines.push(("Goes to", to.clone()));

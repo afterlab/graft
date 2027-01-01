@@ -25,6 +25,9 @@ pub mod storage;
 mod turns;
 mod value;
 
+#[cfg(test)]
+mod region_tests;
+
 pub use holding::Holding;
 pub use jobs::*;
 pub use limits::ResultLimits;

@@ -126,6 +126,9 @@ pub(crate) fn body(cx: &Ctx<'_>, info: &FlowInfo, sg: &SubgraphId, path: &str) -
         &BTreeMap::new(),
         info.inherited.as_ref(),
     );
+    let typed = sub.outputs.iter();
+    let typed = typed.filter_map(|o| Some((o.name.clone(), o.ty.concrete()?.clone())));
+    inl.flat.gives = Some(typed.collect());
     inl.flat.outputs = sub
         .outputs
         .iter()

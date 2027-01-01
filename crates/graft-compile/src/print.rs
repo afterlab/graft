@@ -12,6 +12,7 @@ impl Plan {
             nodes: self.nodes.clone(),
             regions: self.regions.clone(),
             outputs: self.outputs.clone(),
+            given: Vec::new(),
         };
         let _ = writeln!(
             out,
@@ -45,6 +46,7 @@ impl Body {
                 Some(name) => format!("{name} <- #{}.{}", o.node, o.port),
                 None => format!("#{}.{}", o.node, o.port),
             })
+            .chain((self.given.iter()).map(|(name, v)| format!("{name} <- {}", input(v))))
             .collect();
         let _ = writeln!(
             out,

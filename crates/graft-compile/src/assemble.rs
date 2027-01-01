@@ -30,6 +30,8 @@ pub(crate) struct Built {
     pub cacheable: Vec<bool>,
     /// A side-effect node runs in this body (or in a region nested in it).
     pub effects: bool,
+    /// What the outputs of `Body::given` are, for the digest.
+    pub given: BTreeMap<PortName, KeyIn>,
     /// Folded nodes the body reads (`Plan::folded`; used at the root).
     pub folded: Vec<crate::NodePath>,
 }
@@ -42,9 +44,42 @@ impl Built {
     }
 }
 
-/// Values a group body reads from outside: parameter name, the outer value, mapped element-wise.
+/// Values a group body reads from outside.
 struct Ext {
-    params: Vec<(PortName, FIn, bool)>,
+    params: Vec<Outer>,
+}
+
+/// One of them, under the name of its parameter.
+struct Outer {
+    name: PortName,
+    value: FIn,
+    /// Element by element.
+    mapped: bool,
+    ty: Option<Type>,
+}
+
+impl Ext {
+    fn param(&mut self, value: &FIn, mapped: bool, ty: Option<Type>) -> (PlanInput, KeyIn, bool) {
+        let same = |o: &&Outer| o.value == *value && o.mapped == mapped && o.ty == ty;
+        let name = match self.params.iter().find(same) {
+            Some(o) => o.name.clone(),
+            None => {
+                let name = PortName::new(format!("in{}", self.params.len()));
+                self.params.push(Outer {
+                    name: name.clone(),
+                    value: value.clone(),
+                    mapped,
+                    ty,
+                });
+                name
+            }
+        };
+        (
+            PlanInput::RegionParam(name.clone()),
+            KeyIn::Param(name),
+            true,
+        )
+    }
 }
 
 struct Level<'b, 'a> {
@@ -181,19 +216,7 @@ impl<'b, 'a> Level<'b, 'a> {
             );
         }
         if let Some(ext) = &mut self.ext {
-            let name = match ext.params.iter().find(|(_, f, m)| f == v && *m == mapped) {
-                Some((n, _, _)) => n.clone(),
-                None => {
-                    let n = PortName::new(format!("in{}", ext.params.len()));
-                    ext.params.push((n.clone(), v.clone(), mapped));
-                    n
-                }
-            };
-            return (
-                PlanInput::RegionParam(name.clone()),
-                KeyIn::Param(name),
-                true,
-            );
+            return ext.param(v, mapped, self.t.src_type(self.flat, v));
         }
         match v {
             FIn::Param(n) => (
@@ -277,13 +300,19 @@ impl<'b, 'a> Level<'b, 'a> {
         );
         for (port, v) in all {
             let link = typing.and_then(|ty| ty.links.get(&port));
-            let mapped = matches!(link, Some(Ok(Coercion::ImplicitMap)));
-            let (pi, ki) = match &v {
-                FIn::Const(value) => {
+            let mapped = t.runs_over(i, &port);
+            let (pi, ki) = match (&v, &mut self.ext) {
+                // A list that is known already: its items are rounds like those of one the run makes.
+                (FIn::Const(_), Some(ext)) if mapped => {
+                    let item = t.input_type(i, &port).cloned();
+                    let (pi, ki, _) = ext.param(&v, true, item.map(|t| Type::List(Box::new(t))));
+                    (pi, ki)
+                }
+                (FIn::Const(value), _) => {
                     let value = read_folder(self.cx, &n.spec, &port, value);
                     self.constant(t.input_type(i, &port), value.as_ref(), &mut models)
                 }
-                other => {
+                (other, _) => {
                     let (pi, ki, c) = self.translate(other, mapped);
                     ok &= c;
                     (pi, ki)
@@ -336,7 +365,10 @@ impl<'b, 'a> Level<'b, 'a> {
                 Some(FIn::Link(..) | FIn::Param(_)) => {
                     p.constraints.choices.iter().filter_map(|c| of(c)).collect()
                 }
-                Some(FIn::Const(v)) => v.as_str().and_then(of).into_iter().collect(),
+                Some(FIn::Const(v)) => {
+                    let each = v.as_array().map_or(std::slice::from_ref(v), Vec::as_slice);
+                    each.iter().filter_map(|v| of(v.as_str()?)).collect()
+                }
                 None => continue,
             };
             for plugin in plugins {
@@ -437,16 +469,22 @@ impl<'b, 'a> Level<'b, 'a> {
         let Built { body, hashes, .. } = inner.built;
         let (mut bindings, mut keys, mut over, mut ok) =
             (BTreeMap::new(), BTreeMap::new(), Vec::new(), safe);
-        for (name, v, mapped) in &params {
-            let (pi, ki, c) = self.translate(v, false);
+        for p in &params {
+            let (pi, ki, c) = match &p.value {
+                FIn::Const(v) => {
+                    let (pi, ki) = self.constant(p.ty.as_ref(), v, &mut Vec::new());
+                    (pi, ki, true)
+                }
+                v => self.translate(v, false),
+            };
             ok &= c;
-            bindings.insert(name.clone(), pi);
-            keys.insert(name.clone(), ki);
-            if *mapped {
-                over.push(name.clone());
+            bindings.insert(p.name.clone(), pi);
+            keys.insert(p.name.clone(), ki);
+            if p.mapped {
+                over.push(p.name.clone());
             }
         }
-        let digest = body_digest(&hashes, &outs_of(&body));
+        let digest = body_digest(&hashes, &outs_of(&body), &BTreeMap::new());
         let hash = region_key(
             "graft.flow/implicit-map",
             "",
@@ -456,7 +494,7 @@ impl<'b, 'a> Level<'b, 'a> {
         );
         let first = &self.flat.nodes[members[0]];
         let path = NodePath(format!("{}[map]", first.path));
-        let spec = map_spec(&params, &out_types, |v| self.t.src_type(self.flat, v));
+        let spec = map_spec(&params, &out_types);
         let r = self.built.body.regions.len();
         self.built.body.regions.push(Region {
             kind: RegionKind::Map { over },
@@ -548,7 +586,7 @@ impl<'b, 'a> Level<'b, 'a> {
             .collect();
         let digests: Vec<CacheKey> = compiled
             .iter()
-            .map(|(b, _)| body_digest(&b.hashes, &outs_of(&b.body)))
+            .map(|(b, _)| body_digest(&b.hashes, &outs_of(&b.body), &b.given))
             .collect();
         let safe = compiled.iter().all(|(b, _)| b.keyable());
         self.built.effects |= compiled.iter().any(|(b, _)| b.effects);
@@ -641,6 +679,7 @@ impl<'b, 'a> Level<'b, 'a> {
                             name: name.clone(),
                         });
                     }
+                    v @ (FIn::Const(_) | FIn::Param(_)) if self.gives(name.as_ref(), src, &v) => {}
                     _ => {
                         let what = name.as_ref().map_or("an output", |n| n.as_str());
                         let msg = format!(
@@ -652,6 +691,28 @@ impl<'b, 'a> Level<'b, 'a> {
                 },
             }
         }
+    }
+
+    /// An output of a region body that is a constant or a parameter: nothing makes it, and the body gives it all the same.
+    fn gives(&mut self, name: Option<&PortName>, src: &FIn, v: &FIn) -> bool {
+        let (Some(name), Some(types)) = (name, &self.flat.gives) else {
+            return false;
+        };
+        let (pi, ki) = match v {
+            FIn::Const(Value::Null) => return false,
+            FIn::Const(value) => {
+                let own = self.t.src_type(self.flat, src);
+                let ty = types.get(name).or(own.as_ref());
+                self.constant(ty, value, &mut Vec::new())
+            }
+            _ => {
+                let (pi, ki, _) = self.translate(v, false);
+                (pi, ki)
+            }
+        };
+        self.built.body.given.push((name.clone(), pi));
+        self.built.given.insert(name.clone(), ki);
+        true
     }
 
     /// A GPU chain member fed by a worker in another environment: the value crosses processes.
@@ -727,14 +788,10 @@ fn outs_of(body: &Body) -> Vec<(Option<PortName>, usize, PortName)> {
 }
 
 /// The spec shown for a lifted implicit map: its parameters and outputs.
-fn map_spec(
-    params: &[(PortName, FIn, bool)],
-    outs: &BTreeMap<PortName, Type>,
-    ty: impl Fn(&FIn) -> Option<Type>,
-) -> NodeSpec {
+fn map_spec(params: &[Outer], outs: &BTreeMap<PortName, Type>) -> NodeSpec {
     let inputs: Vec<Value> = params
         .iter()
-        .filter_map(|(n, v, _)| Some(json!({"name": n, "ty": ty(v)?})))
+        .filter_map(|p| Some(json!({"name": p.name, "ty": p.ty.as_ref()?})))
         .collect();
     let outputs: Vec<Value> = outs
         .iter()

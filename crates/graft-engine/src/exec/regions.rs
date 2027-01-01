@@ -5,11 +5,11 @@
 
 use super::{
     Fail, Instance, Outs,
-    body::{RKind, RegionData},
+    body::{RKind, RegionData, link_of},
 };
 use crate::value::{Value, run_ident, sub_ident};
 use futures::FutureExt;
-use graft_compile::{Exhausted, PlanInput, PlanNode};
+use graft_compile::{Exhausted, PlanNode};
 use graft_types::*;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -229,7 +229,7 @@ impl Cx<'_> {
         for k in 0..count {
             let outs =
                 run_child(&self.child(&self.r.body, state.clone(), k, &format!("[{k}]"))).await?;
-            for o in self.r.body.outputs.iter().filter_map(|o| o.name.as_ref()) {
+            for o in self.r.body.names() {
                 if self.lacks(&outs, o) {
                     state.remove(o);
                     held.insert(o.clone());
@@ -307,13 +307,8 @@ impl Cx<'_> {
             );
             let child = self.child(&self.r.body, ps, k, &format!("[{k}]"));
             let accepted = async {
-                child.settle([accept.node]).await?;
-                let v = child
-                    .input(&PlanInput::Link {
-                        node: accept.node,
-                        port: accept.port.clone(),
-                    })
-                    .await?;
+                child.settle(link_of(&accept)).await?;
+                let v = child.input(&accept).await?;
                 boolean(&v).ok_or_else(|| {
                     self.fail(
                         "invalid_input",

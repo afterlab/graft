@@ -44,6 +44,8 @@ pub(crate) struct BodyData {
     pub nodes: Vec<PlanNode>,
     pub regions: Vec<Arc<RegionData>>,
     pub outputs: Vec<PlanOutput>,
+    /// Outputs no node makes.
+    pub given: Vec<(PortName, PlanInput)>,
     /// A side-effect node or a node reading one.
     pub effectful: Vec<bool>,
     /// Output nodes and side-effect nodes: they run even when no output reads them.
@@ -58,12 +60,20 @@ pub(super) fn link_of(pi: &PlanInput) -> Option<usize> {
     }
 }
 
+fn read(o: &PlanOutput) -> PlanInput {
+    PlanInput::Link {
+        node: o.node,
+        port: o.port.clone(),
+    }
+}
+
 impl BodyData {
     pub fn new(body: Body) -> Arc<Self> {
         let Body {
             nodes,
             regions,
             outputs,
+            given,
         } = body;
         let regions = regions.into_iter().map(RegionData::new).collect();
         let mut effectful = vec![false; nodes.len()];
@@ -81,16 +91,24 @@ impl BodyData {
             nodes,
             regions,
             outputs,
+            given,
             effectful,
             targets,
         })
     }
 
-    /// The node that produces the body output `name`.
-    pub fn output(&self, name: &str) -> Option<&PlanOutput> {
-        self.outputs
-            .iter()
-            .find(|o| o.name.as_ref().is_some_and(|n| n.as_str() == name))
+    /// Where the body output `name` comes from.
+    pub fn output(&self, name: &str) -> Option<PlanInput> {
+        let made =
+            (self.outputs.iter()).find(|o| o.name.as_ref().is_some_and(|n| n.as_str() == name));
+        let given = || self.given.iter().find(|(n, _)| n.as_str() == name);
+        made.map(read).or_else(|| given().map(|(_, v)| v.clone()))
+    }
+
+    /// The names of its outputs.
+    pub fn names(&self) -> impl Iterator<Item = &PortName> {
+        let made = self.outputs.iter().filter_map(|o| o.name.as_ref());
+        made.chain(self.given.iter().map(|(n, _)| n))
     }
 }
 
@@ -424,15 +442,15 @@ impl Instance {
     /// The named outputs (every output node has finished); outputs of skipped side effects and of held nodes are left out.
     pub async fn collect(self: &Arc<Self>) -> Result<BTreeMap<PortName, Value>, Fail> {
         let mut out = BTreeMap::new();
-        for o in &self.body.outputs {
-            let Some(name) = &o.name else { continue };
-            match self
-                .input(&PlanInput::Link {
-                    node: o.node,
-                    port: o.port.clone(),
-                })
-                .await
-            {
+        let made = self.body.outputs.iter();
+        let made = made.filter_map(|o| Some((o.name.as_ref()?, read(o))));
+        // A parameter nobody gave a value has none to hand on.
+        let given = (self.body.given.iter()).filter(|(_, v)| match v {
+            PlanInput::RegionParam(p) => self.params.contains_key(p),
+            _ => true,
+        });
+        for (name, from) in made.chain(given.map(|(n, v)| (n, v.clone()))) {
+            match self.input(&from).await {
                 Ok(v) => {
                     out.insert(name.clone(), v);
                 }

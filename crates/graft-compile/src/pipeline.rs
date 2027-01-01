@@ -34,7 +34,7 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, mut flat: Flat, tgts: &[Tgt]) ->
     seeds::resolve(cx, st, &mut flat, &typed);
     let (failed, folded) = fold::run(cx, st, &mut flat, &typed, &tgts);
     prune::keep_reachable(&mut flat, &tgts);
-    let worked_out = fold::needed(&flat, &folded);
+    let worked_out = fold::needed(&flat, &folded, &tgts);
     unused::settle(st, &mut flat, &tgts, &before, &worked_out);
     fold::report(st, &flat, &failed);
     let failed = failed.iter().map(|f| f.node).collect();

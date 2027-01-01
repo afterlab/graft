@@ -44,12 +44,12 @@ impl ModelResolver for NoModels {
     }
 }
 
-struct Bench {
-    rt: Runtime,
+pub(crate) struct Bench {
+    pub rt: Runtime,
     dir: PathBuf,
     seeds: Arc<JsonSeedState>,
     /// What the worker was given.
-    ran: Arc<Mutex<Vec<Execute>>>,
+    pub ran: Arc<Mutex<Vec<Execute>>>,
     /// The requests a server on this computer got.
     sent: Arc<AtomicUsize>,
 }
@@ -100,7 +100,7 @@ fn spec(id: &str, more: Value) -> Value {
     spec
 }
 
-fn plugin(name: &str, nodes: Vec<Value>) -> PluginManifest {
+pub(crate) fn plugin(name: &str, nodes: Vec<Value>) -> PluginManifest {
     serde_json::from_value(json!({
         "manifest_version": 1, "name": name, "version": "1.0.0", "title": name, "license": "", "sdk": ">=0.1, <0.2",
         "environment": null, "manifest_hash": "t", "code_hash": "", "nodes": nodes,
@@ -109,7 +109,7 @@ fn plugin(name: &str, nodes: Vec<Value>) -> PluginManifest {
 }
 
 /// What the small tests use.
-fn own() -> PluginManifest {
+pub(crate) fn own() -> PluginManifest {
     let effect = json!({"kind": "network", "requires_approval": true});
     plugin(
         "acme.t",
@@ -124,7 +124,7 @@ fn own() -> PluginManifest {
 }
 
 impl Bench {
-    fn new(name: &str, mut plugins: Vec<PluginManifest>) -> Self {
+    pub fn new(name: &str, mut plugins: Vec<PluginManifest>) -> Self {
         let dir = std::env::temp_dir().join(format!("graft-held-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let text = |name: &str| dir.join(name).to_string_lossy().into_owned();
@@ -179,7 +179,7 @@ impl Bench {
         }
     }
 
-    fn plan(&self, doc: &Value) -> Plan {
+    pub fn plan(&self, doc: &Value) -> Plan {
         let doc: GraphDoc = serde_json::from_value(doc.clone()).unwrap();
         let registry = self.rt.inner.nodes.get();
         let envs = registry.plugins();
@@ -201,7 +201,7 @@ impl Bench {
         graft_compile::compile(&doc, &*registry, &opts).unwrap()
     }
 
-    async fn run(&self, doc: &Value, holding: Holding) -> JobSnapshot {
+    pub async fn run(&self, doc: &Value, holding: Holding) -> JobSnapshot {
         let plan = self.plan(doc);
         let job = self.rt.enqueue(JobSpec {
             job: JobId::fresh(),
@@ -249,11 +249,11 @@ impl Bench {
     }
 }
 
-fn graph(nodes: Value, subgraphs: Value) -> Value {
+pub(crate) fn graph(nodes: Value, subgraphs: Value) -> Value {
     json!({"format": "graft.graph", "version": 1, "id": "t", "nodes": nodes, "subgraphs": subgraphs})
 }
 
-fn t(id: &str, after: &str) -> Value {
+pub(crate) fn t(id: &str, after: &str) -> Value {
     let inputs = match after {
         "" => json!({}),
         from => json!({"after": {"from": from}}),
