@@ -2969,6 +2969,7 @@
           "ram": {"type": "MemUse | null"},
           "disks": {"type": "list<DiskUse>", "required": true},
           "models": {"type": "list<LoadedModel>", "required": true},
+          "more_models": {"type": "integer", "min": 0},
           "results": {"type": "KeptResults", "required": true},
           "freed": {"type": "Freed | null"}
         }

@@ -491,6 +491,7 @@ async fn the_node_type_is_called_type_everywhere() {
         ("prepare_workflow", json!({"id": "no.such"})),
         ("list_downloads", json!({})),
         ("view_result", json!({"of": ["/no/such.png"]})),
+        ("memory", json!({})),
         ("memory", json!({"free": ["no.such"]})),
         ("prepare_workflow", json!({"skip": ["no.such"]})),
         ("set_active_document", json!({})),

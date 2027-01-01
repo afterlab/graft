@@ -299,6 +299,62 @@ fn vram_from(candidates: &[PathBuf], index: Option<&str>, timeout: Duration) -> 
     parse_vram(&run_from(candidates, &args, timeout).ok()?)
 }
 
+/// A card as it is now.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CardNow {
+    pub name: Option<String>,
+    /// Bytes.
+    pub used: u64,
+    pub total: u64,
+    /// Percent.
+    pub busy: Option<u8>,
+    pub celsius: Option<i16>,
+}
+
+/// The name is last, since it may hold a comma.
+const CARD_NOW: &str = "--query-gpu=memory.used,memory.total,utilization.gpu,temperature.gpu,name";
+
+/// The first line of [`CARD_NOW`] with `--format=csv,noheader,nounits`. What the driver does not tell (`[N/A]`) is
+/// missing; without its memory there is no card to speak of.
+pub fn parse_card_now(text: &str) -> Option<CardNow> {
+    let mut it = text.lines().next()?.splitn(5, ',').map(str::trim);
+    let mib = |v: &str| v.parse::<u64>().ok().map(|n| n << 20);
+    let (used, total) = (mib(it.next()?)?, mib(it.next()?)?);
+    let busy = it.next().and_then(|v| v.parse().ok());
+    let celsius = it.next().and_then(|v| v.parse().ok());
+    let name = it.next().filter(|n| !n.is_empty() && !n.starts_with('['));
+    (total > 0).then(|| CardNow {
+        name: name.map(str::to_owned),
+        used,
+        total,
+        busy,
+        celsius,
+    })
+}
+
+/// The card a worker computes on (the first that `CUDA_VISIBLE_DEVICES` names), asked now; `None` without an NVIDIA
+/// driver or when no card is to be seen. Starts `nvidia-smi`: not for the window's own thread.
+pub fn card_now() -> Option<CardNow> {
+    let visible = std::env::var("CUDA_VISIBLE_DEVICES").ok();
+    card_now_from(&smi_candidates(), visible.as_deref(), SMI_TIMEOUT)
+}
+
+fn card_now_from(
+    candidates: &[PathBuf],
+    visible: Option<&str>,
+    timeout: Duration,
+) -> Option<CardNow> {
+    let mut args = vec![CARD_NOW, "--format=csv,noheader,nounits"];
+    if let Some(list) = visible {
+        let first = list.split(',').next().unwrap_or_default().trim();
+        if first.is_empty() {
+            return None;
+        }
+        args.extend(["-i", first]);
+    }
+    parse_card_now(&run_from(candidates, &args, timeout).ok()?)
+}
+
 /// One NVIDIA card of this machine.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {

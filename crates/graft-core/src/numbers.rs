@@ -15,6 +15,10 @@ pub struct MemoryAsk {
     pub origin: Origin,
 }
 
+fn is_none_left(n: &usize) -> bool {
+    *n == 0
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct MemoryReport {
     /// None without a card Graft can ask.
@@ -24,6 +28,9 @@ pub struct MemoryReport {
     pub ram: Option<MemUse>,
     pub disks: Vec<DiskUse>,
     pub models: Vec<LoadedModel>,
+    /// Loaded models left out of `models`, the smallest ones, where an answer has to be short.
+    #[serde(default, skip_serializing_if = "is_none_left")]
+    pub more_models: usize,
     pub results: KeptResults,
     /// What this call freed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
