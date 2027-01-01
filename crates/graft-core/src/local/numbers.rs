@@ -4,7 +4,7 @@ use super::LocalEngine;
 use crate::{
     ApprovalDecision, ApprovalKind, ApprovalRequest, CardUse, CoreError, DiskHolds, DiskUse, Freed,
     KeptResults, LoadedModel, MemoryAsk, MemoryReport, Result, RunConsent, RunsQuestion,
-    util::{lock, other, short_id},
+    util::{other, short_id},
 };
 use graft_engine::{JobStatus, MemUse, MemoryState, ResidentModel};
 use graft_graph::Origin;
@@ -185,23 +185,15 @@ impl LocalEngine {
 
     /// The titles of the user's runs that have not ended, the oldest first.
     fn runs_of_the_user(&self) -> Vec<String> {
-        let mut jobs = self.runtime.jobs();
-        jobs.sort_by(|a, b| a.job.0.cmp(&b.job.0));
-        let consents = lock(&self.consents);
-        jobs.into_iter()
-            .filter(|j| {
-                matches!(
-                    j.status,
-                    JobStatus::Queued | JobStatus::Compiling | JobStatus::Running
-                )
-            })
-            .filter(|j| {
-                consents
-                    .get(&j.job)
-                    .is_some_and(|c| !matches!(c.origin, Origin::Mcp { .. }))
-            })
-            .map(|j| j.graph_title)
-            .collect()
+        let live = |s| {
+            matches!(
+                s,
+                JobStatus::Queued | JobStatus::Compiling | JobStatus::Running
+            )
+        };
+        let runs = self.runtime.runs().into_iter().rev();
+        let theirs = runs.filter(|r| r.by.is_none() && live(r.status));
+        theirs.map(|r| r.title).collect()
     }
 
     /// Only the user's own answer counts, every time.

@@ -3,38 +3,17 @@
 use super::LocalEngine;
 use crate::{
     CoreError, FoundResult, MOST_RESULTS, PromptFact, Result, ResultFacts, ResultFind, ResultRef,
-    SourceResult,
-    util::{lock, other},
+    SourceResult, util::other,
 };
 use graft_engine::{
     JobId, JobSnapshot, OutputKind, OutputRecord, RunManifest, facts,
     manifest::sidecar_path,
     records::{self, DetailsFrom},
 };
-use graft_graph::{GraphDoc, Origin};
+use graft_graph::GraphDoc;
 use graft_types::{NodeTypeRef, fs_util};
 use serde_json::Value;
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-    sync::Mutex,
-};
-
-/// Which agent began each run of this session; a run of the user's is not in it.
-#[derive(Debug, Default)]
-pub(crate) struct Makers(Mutex<HashMap<JobId, String>>);
-
-impl Makers {
-    pub fn began(&self, job: &JobId, origin: &Origin) {
-        if let Origin::Mcp { client } = origin {
-            lock(&self.0).insert(job.clone(), client.clone());
-        }
-    }
-
-    pub fn of(&self, job: &JobId) -> Option<String> {
-        lock(&self.0).get(job).cloned()
-    }
-}
+use std::path::{Path, PathBuf};
 
 /// A result, and the record of the run that made it.
 type Known = (OutputRecord, Option<RunManifest>);
@@ -54,7 +33,7 @@ impl LocalEngine {
                 for (output, manifest) in engine.named(of)? {
                     out.push(FoundResult {
                         of: of.clone(),
-                        by: engine.makers.of(&output.job),
+                        by: engine.runtime.begun_by(&output.job),
                         made: manifest.map(|m| engine.facts(&m, &output, req.details)),
                         output,
                     });
