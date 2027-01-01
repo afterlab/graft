@@ -573,7 +573,7 @@ class Tools(Case):
         self.breaks(lambda now: now["run"].pop("wait"), "MCP tool run argument wait: it is gone")
         self.breaks(lambda now: now["run"]["wait"].update(default=True), "what leaving it out means changed from False to True")
         self.breaks(lambda now: now["run"]["count"].update(max=10), "the largest value went down")
-        self.breaks(lambda now: now["run"].update(seed={"type": "integer", "required": True}), "a new one that must be given")
+        self.breaks(lambda now: now["run"].update(new={"type": "integer", "required": True}), "a new one that must be given")
         self.breaks(lambda now: now["set_selection"]["op"].update(type=now["set_selection"]["op"]["type"].replace('"toggle" | ', "")), "the type changed")
         self.fine(lambda now: now.update(new={"a": {"type": "string", "required": True}}))
 
