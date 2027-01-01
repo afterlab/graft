@@ -1587,6 +1587,22 @@ async fn every_tool_works_on_a_workflow_with_assets() {
                 "{name}: {result}"
             );
         }
+        // Their other ways.
+        for (name, args) in [
+            ("get_graph", json!({"since": 0})),
+            ("get_graph", json!({"nodes": ["n_edit"]})),
+            ("validate_graph", json!({"path": true})),
+            ("validate_graph", json!({"targets": ["n_save"]})),
+            ("validate_graph", json!({"group": "model.missing"})),
+            (
+                "edit_graph",
+                json!({"preview": true, "ops": [{"op": "set_input", "to": "n_base:steps", "value": 8}]}),
+            ),
+        ] {
+            let s = through(&talk, &step(name, args), false).await;
+            let used = tools(&s);
+            assert_eq!(used[0].state, ToolState::Done, "{name}: {}", used[0].result);
+        }
         // A workflow that brings the asset along says in its table where the files are, and the LoRA.
         let mut brought = graph.clone();
         let entry = brought.assets.get_mut("mira").unwrap();
