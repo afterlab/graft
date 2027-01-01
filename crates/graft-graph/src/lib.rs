@@ -64,7 +64,7 @@ pub use reading::*;
 pub use selection::*;
 pub use session::*;
 pub use sources::*;
-pub use typer::{resolve_spec, with_settings};
+pub use typer::{node_spec, resolve_spec, with_settings};
 pub use validate::{model_archs, validate as document_problems};
 pub use words::WordsChanged;
 

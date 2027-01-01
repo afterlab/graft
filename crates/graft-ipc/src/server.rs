@@ -325,13 +325,19 @@ async fn serve_connection(stream: interprocess::local_socket::tokio::Stream, sha
     // The requests being answered that may wait for the user, which their caller may give up.
     let mut runs = std::collections::HashMap::new();
     let mut subscribed = false;
+    // What an agent calls itself, once it has said so.
+    let mut who = client.clone();
     let mut handover_rx = shared.handover_tx.subscribe();
     loop {
         tokio::select! {
             msg = read_frame_async::<_, ClientMsg>(&mut rx, MAX_FRAME) => match msg {
                 Ok(Some(ClientMsg::Request { id, call })) => {
+                    let (call, silent) = match *call {
+                        ApiCall::Cancel { job } if client == AGENT_CLIENT => (asks_first(job, &who), true),
+                        call => (call, false),
+                    };
                     let may_ask = call.may_ask();
-                    let task = tasks.spawn(answer(shared.clone(), out.clone(), id, *call));
+                    let task = tasks.spawn(answer(shared.clone(), out.clone(), id, call, silent));
                     if may_ask {
                         runs.retain(|_, t: &mut tokio::task::AbortHandle| !t.is_finished());
                         runs.insert(id, task);
@@ -348,6 +354,7 @@ async fn serve_connection(stream: interprocess::local_socket::tokio::Stream, sha
                 }
                 Ok(Some(ClientMsg::Handover)) => handover::begin(&shared),
                 Ok(Some(ClientMsg::Identify { name, version })) => {
+                    who.clone_from(&name);
                     if let Some((p, id)) = &agent {
                         tracing::info!("ipc: agent {name} {version} attached");
                         p.identify(*id, &name, &version);
@@ -425,7 +432,28 @@ async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<Serve
     }
 }
 
-async fn answer(shared: Arc<Shared>, out: mpsc::Sender<ServerMsg>, id: u64, call: ApiCall) {
+/// An agent's program of a release before cancels without a word: a run of the user is theirs to give up here too.
+fn asks_first(job: JobId, who: &str) -> ApiCall {
+    ApiCall::ControlRuns {
+        req: graft_core::RunsControl {
+            action: graft_core::RunsAction::Cancel,
+            jobs: vec![graft_core::RunRef::Job(job)],
+            state: None,
+            origin: graft_core::graph::Origin::Mcp {
+                client: who.to_owned(),
+            },
+        },
+    }
+}
+
+/// `silent`: the caller waits for the end of the call and no more.
+async fn answer(
+    shared: Arc<Shared>,
+    out: mpsc::Sender<ServerMsg>,
+    id: u64,
+    call: ApiCall,
+    silent: bool,
+) {
     let starts = call.starts_runs();
     let result = if starts && !shared.accepting.load(Ordering::SeqCst) {
         Err(CoreError::Denied {
@@ -441,7 +469,10 @@ async fn answer(shared: Arc<Shared>, out: mpsc::Sender<ServerMsg>, id: u64, call
             "ipc: {name} -> {}",
             if result.is_ok() { "ok" } else { "error" }
         );
-        result
+        match silent {
+            true => result.map(|_| serde_json::Value::Null),
+            false => result,
+        }
     };
     let _ = out.send(ServerMsg::Response { id, result }).await;
 }

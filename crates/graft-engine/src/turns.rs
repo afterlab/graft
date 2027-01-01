@@ -15,8 +15,12 @@ use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 use tokio::sync::oneshot;
+
+/// How long after a job ended what its worker says is still about it, while nobody else has the worker.
+const LATE: Duration = Duration::from_secs(2);
 
 /// Which jobs go one after the other: the runs of a batch, and a batch with the other runs of its open workflow.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -99,6 +103,8 @@ struct State {
     going: Vec<(JobId, Lane)>,
     /// The steps that wait, by their number.
     steps: VecDeque<(u64, oneshot::Sender<StepSlot>)>,
+    /// The job that had the slot last, and until when.
+    had: Option<(JobId, Instant)>,
     /// A job had the slot last.
     after_job: bool,
     /// The queue is paused: jobs keep their places and none gets the slot.
@@ -106,7 +112,7 @@ struct State {
 }
 
 enum Holder {
-    Job,
+    Job(JobId),
     Step {
         pause: Arc<Cancel>,
         /// It keeps the slot although jobs wait, until its share is over.
@@ -135,8 +141,10 @@ impl Slot {
 impl Drop for Slot {
     fn drop(&mut self) {
         let mut state = crate::lock(&self.turns.0);
-        if self.worker {
-            state.holder = None;
+        if self.worker
+            && let Some(Holder::Job(job)) = state.holder.take()
+        {
+            state.had = Some((job, Instant::now()));
         }
         if let Some(job) = &self.job {
             state.going.retain(|(j, _)| j != job);
@@ -250,6 +258,20 @@ impl Turns {
         self.call_next();
     }
 
+    /// The job that has the worker, or had it a moment ago: what a worker said last arrives after the job has ended.
+    pub fn worker_job(&self) -> Option<JobId> {
+        let state = crate::lock(&self.0);
+        match &state.holder {
+            Some(Holder::Job(job)) => Some(job.clone()),
+            Some(Holder::Step { .. }) => None,
+            None => {
+                let had = state.had.as_ref();
+                had.filter(|(_, at)| at.elapsed() < LATE)
+                    .map(|(job, _)| job.clone())
+            }
+        }
+    }
+
     pub fn jobs_wait(&self) -> bool {
         !crate::lock(&self.0).waiting.is_empty()
     }
@@ -319,9 +341,10 @@ impl Turns {
                 return self.tell(go);
             }
             if let Some(next) = next {
-                go.push(state.start(next));
+                let next = state.start(next);
                 state.after_job = true;
-                state.holder = Some(Holder::Job);
+                state.holder = Some(Holder::Job(next.ask.job.clone()));
+                go.push(next);
             }
         }
         drop(state);

@@ -1,7 +1,7 @@
 //! One node of one instance: cache lookup (memory, then disk for `cache: disk` nodes) before its inputs
 //! are even read, then the effect checks (approval, ledger), execution, caching and output records.
 
-use super::{Fail, Instance, Outs, memory, pick, regions, remesh, rust, store, worker};
+use super::{BodyData, Fail, Instance, Outs, memory, pick, regions, remesh, rust, store, worker};
 use crate::{
     CacheMode,
     jobs::*,
@@ -13,6 +13,16 @@ use graft_compile::{ExecTarget, PlanInput, PlanNode};
 use graft_types::*;
 use graft_workers::EnvId;
 use std::{collections::BTreeMap, sync::Arc, time::Instant};
+
+/// Whether a region has nodes in it that show or save something. Their results are told by themselves, each from its own
+/// place in the cache: the region's would leave a run without them.
+fn shows(body: &BodyData, n: &PlanNode) -> bool {
+    let ExecTarget::Region(r) = n.exec else {
+        return false;
+    };
+    let inner = |b: &Arc<BodyData>| (b.nodes.iter()).any(|n| outputs::records(n) || shows(b, n));
+    (body.regions.get(r)).is_some_and(|r| inner(&r.body) || r.otherwise.as_ref().is_some_and(inner))
+}
 
 pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail> {
     let job = inst.job.clone();
@@ -27,6 +37,7 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
     let key = inst.key_of(n);
     if let Some(k) = &key
         && job.cache == CacheMode::Use
+        && !shows(&inst.body, n)
         && let Some(hit) = store::lookup(&job, k, n.spec.cache == CachePolicy::Disk, &path)
     {
         job.count(Some(&path));
@@ -36,6 +47,7 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
             job.warn(&path, message);
         }
         if outputs::records(n) && !memory::is_memory(n) {
+            inst.wait_turn().await;
             outputs::record(&job, n, &path, &hit, false, inst.element());
         }
         memory::after_use(&inst, i, &hit);

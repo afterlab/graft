@@ -12,7 +12,10 @@ use std::collections::BTreeMap;
 
 /// The node that writes a value of type `ty`: (node id, its input, a filename prefix input). With `hold` (the run saves
 /// no files) only previews.
-fn sink_for(ty: Option<&Type>, hold: bool) -> (&'static str, &'static str, Option<&'static str>) {
+pub(super) fn sink_for(
+    ty: Option<&Type>,
+    hold: bool,
+) -> (&'static str, &'static str, Option<&'static str>) {
     match ty {
         Some(Type::Image) if hold => ("PreviewImage", "images", None),
         Some(Type::Audio) if hold => ("PreviewAudioClip", "audio", None),
@@ -26,7 +29,7 @@ fn sink_for(ty: Option<&Type>, hold: bool) -> (&'static str, &'static str, Optio
 }
 
 /// The newest installed node type with this id (built-in packs come first).
-fn node_type(reg: &NodeRegistry, id: &str) -> Option<NodeTypeRef> {
+pub(super) fn node_type(reg: &NodeRegistry, id: &str) -> Option<NodeTypeRef> {
     reg.latest_nodes()
         .find(|(_, s)| s.id == id)
         .map(|(p, s)| NodeTypeRef::Plugin {
@@ -169,6 +172,24 @@ mod tests {
                     "{id}:{prefix}"
                 );
             }
+        }
+        // What a port as a target is shown with: also a film, and one element of a list after the other.
+        let all = types.iter().chain([&Type::Video]);
+        for ty in all.flat_map(|ty| [ty.clone(), Type::List(Box::new(ty.clone()))]) {
+            let (node, port) = super::super::previews::shows(&reg, Some(&ty)).unwrap();
+            let spec = reg.resolve(&node).unwrap();
+            assert_eq!(spec.deprecated, None, "{node}");
+            assert_eq!(spec.writes, Some(graft_types::Writes::Session), "{node}");
+            let input = spec.inputs.iter().find(|p| p.name.as_str() == port);
+            let takes = input.expect(port).ty.concrete();
+            let one = match &ty {
+                Type::List(one) => one,
+                ty => ty,
+            };
+            assert!(
+                spec.id == "PreviewAny" || takes.is_none_or(|t| *t == ty || t == one),
+                "{node}:{port} takes {takes:?}, not {ty}"
+            );
         }
     }
 }

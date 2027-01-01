@@ -318,6 +318,9 @@ impl Bench {
             doc: None,
             files: Vec::new(),
             holding: Default::default(),
+            by: None,
+            values: Default::default(),
+            shown: Default::default(),
         })
     }
 

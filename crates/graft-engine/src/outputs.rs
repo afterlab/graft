@@ -182,6 +182,8 @@ pub(crate) fn record(
     element: Option<u64>,
 ) {
     let mut recorded = Vec::new();
+    // A node added to preview a port makes that port's result. Of a mapped list it is there once per element.
+    let of = job.shown.get(node.split('[').next().unwrap_or(node));
     let viewed = view_audio_ports(n);
     for (port, v) in outs {
         let plays = viewed.contains(&port);
@@ -228,8 +230,8 @@ pub(crate) fn record(
                 .flatten();
             let rec = OutputRecord {
                 job: job.id().clone(),
-                node: node.to_owned(),
-                port: port.as_str().to_owned(),
+                node: of.map_or(node, |of| &of.0).to_owned(),
+                port: of.map_or(port.as_str(), |of| &of.1).to_owned(),
                 index: u32::try_from(index).unwrap_or(u32::MAX),
                 manifest: manifest_place(job, &path, fresh),
                 path,
@@ -251,11 +253,11 @@ pub(crate) fn record(
         let storage = &job.rt.storage;
         storage.reads(job.id(), recorded.iter().map(|r| r.path.as_path()));
         if let Some(doc) = &job.doc {
-            storage.shows(doc, node, job.id(), &recorded);
+            storage.shows(doc, of.map_or(node, |of| &of.0), job.id(), &recorded);
         }
         job.emit(RunEvent::NodeOutputs {
             job: job.id().clone(),
-            node: node.to_owned(),
+            node: of.map_or(node, |of| &of.0).to_owned(),
             outputs: recorded,
         });
     }

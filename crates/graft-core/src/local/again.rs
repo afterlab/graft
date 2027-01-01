@@ -5,10 +5,12 @@
 use super::{
     LocalEngine,
     journal::{HeldRun, NewRun, RunPlace, Seeds},
+    previews::Preview,
     run::CompileInput,
+    sets::Draw,
 };
 use crate::{
-    CoreError, Result, RunConsent, RunTargets,
+    CoreError, Result, RunConsent, RunTargets, ValueSet,
     util::{io_err, lock, other},
 };
 use graft_compile::{JsonSeedState, NodePath, Targets};
@@ -39,6 +41,10 @@ pub(super) struct Request {
     pub files: Vec<PathBuf>,
     /// Which workflow it is of, for another session.
     pub place: RunPlace,
+    /// The values it was given in place of those of the workflow: `input` has them in it.
+    pub values: ValueSet,
+    /// What was added to `input` to show ports that are targets.
+    pub previews: Vec<Preview>,
     /// The name of its file, once a run of it was kept.
     kept: OnceLock<String>,
 }
@@ -61,7 +67,23 @@ impl Request {
             doc: None,
             files: Vec::new(),
             place: RunPlace::default(),
+            values: ValueSet::new(),
+            previews: Vec::new(),
             kept: OnceLock::new(),
+        }
+    }
+
+    /// The same request, asked for by somebody else.
+    pub fn asked_by(&self, consent: RunConsent) -> Self {
+        let (input, title) = (self.input.clone(), self.title.clone());
+        Self {
+            holding: self.holding.clone(),
+            doc: self.doc.clone(),
+            files: self.files.clone(),
+            place: self.place.clone(),
+            values: self.values.clone(),
+            previews: self.previews.clone(),
+            ..Self::new(input, consent, title, 0, self.cache)
         }
     }
 
@@ -80,6 +102,22 @@ pub(super) struct Queued {
     pub request: Arc<Request>,
     pub batch: Option<JobBatch>,
     pub seeds: Option<Arc<JsonSeedState>>,
+    /// How it gets its seeds when it has values of its own.
+    pub draw: Option<Draw>,
+    /// The run it was made again as, by an agent.
+    pub again: Option<JobId>,
+}
+
+impl Queued {
+    pub fn new(request: Arc<Request>) -> Self {
+        Self {
+            request,
+            batch: None,
+            seeds: None,
+            draw: None,
+            again: None,
+        }
+    }
 }
 
 /// A failed run that can be made again (`LocalEngine::run_again`), as the app's history keeps it.
@@ -108,6 +146,10 @@ struct KeptRequest {
     cache: CacheMode,
     #[serde(default, skip_serializing_if = "Hold::is_none")]
     hold: Hold,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    values: ValueSet,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    previews: Vec<Preview>,
 }
 
 impl KeptRequest {
@@ -130,6 +172,8 @@ impl KeptRequest {
             input_dir: input.input_dir.clone(),
             cache: request.cache,
             hold: request.holding.hold,
+            values: request.values.clone(),
+            previews: request.previews.clone(),
         }
     }
 }
@@ -270,9 +314,9 @@ impl LocalEngine {
                 }
             };
             let run = Queued {
-                request,
                 batch: open.batch,
                 seeds,
+                ..Queued::new(request)
             };
             lock(&self.runs).entry(job.clone()).or_insert(run);
         }
@@ -350,7 +394,10 @@ impl LocalEngine {
                     request
                 }
             };
-            queue.push((request, seeds));
+            queue.push(Queued {
+                seeds,
+                ..Queued::new(request)
+            });
         }
         Ok(self.enqueue_batch(queue))
     }
@@ -381,6 +428,7 @@ impl LocalEngine {
         let holding = self.holding(&input, kept.hold).await?;
         let mut request = Request::new(Arc::new(input), consent, kept.title, 0, kept.cache);
         (request.files, request.holding) = (files, holding);
+        (request.values, request.previews) = (kept.values, kept.previews);
         request.place.graph.clone_from(&request.input.graph.id);
         request.place.title.clone_from(&request.title);
         Ok(request)

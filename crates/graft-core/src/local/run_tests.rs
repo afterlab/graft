@@ -55,6 +55,7 @@ fn what_a_run_gives_a_workflow_of_an_alpha_is_in_the_numbers_of_the_file() {
             inputs: BTreeMap::from([(graft_types::PortName::new("guidance"), json!(0))]),
             set: vec![("n_base:cfg".into(), json!(2.5))],
             targets: Targets::AllOutputs,
+            inner: Vec::new(),
         };
         let source = engine.source_graph(&source).unwrap();
         let input = engine.compile_input(source, &parts).unwrap();
