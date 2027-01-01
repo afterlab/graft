@@ -65,7 +65,11 @@ class EveryBlockWaits(unittest.TestCase):
             with self.subTest(family=name):
                 self.assertEqual(streamed.problems(name, seen=seen), [])
                 self.assertTrue(seen, "nothing was streamed")
-            print(f"  {name}: {time.monotonic() - started:.0f} s", file=sys.stderr, flush=True)  # what a slow runner spends it on
+            # What a slow runner spends it on, and the most memory so far: two shares side by side have 16 GB.
+            import resource  # not on Windows, where this does not run
+
+            most = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1 << 20)
+            print(f"  {name}: {time.monotonic() - started:.0f} s, {most:.1f} GB at most", file=sys.stderr, flush=True)
         if MINE is None:  # with shares, the job after them looks at what all of them ran
             for what in streamed.uncovered(streamed.RAN):
                 with self.subTest(loads=what):
