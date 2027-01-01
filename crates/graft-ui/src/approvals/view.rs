@@ -43,24 +43,26 @@ impl ApprovalCenter {
                     .child(text.risk),
             );
         let view = cx.entity();
-        let remember = div()
-            .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::S))
-            .child(
-                widgets::switch("approval-remember", "Remember this approval", self.remember)
-                    .on_change(move |on, _, _, cx| {
-                        view.update(cx, |this, cx| {
-                            this.remember = on;
-                            cx.notify();
-                        })
-                    }),
-            )
-            .child(
-                div()
-                    .text_color(theme::color(tk::ColorRole::Muted))
-                    .child("Remember this approval"),
-            );
+        let remember = || {
+            div()
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::S))
+                .child(
+                    widgets::switch("approval-remember", "Remember this approval", self.remember)
+                        .on_change(move |on, _, _, cx| {
+                            view.update(cx, |this, cx| {
+                                this.remember = on;
+                                cx.notify();
+                            })
+                        }),
+                )
+                .child(
+                    div()
+                        .text_color(theme::color(tk::ColorRole::Muted))
+                        .child("Remember this approval"),
+                )
+        };
         let more = (self.dialogs() > 1).then(|| {
             div()
                 .text_color(theme::color(tk::ColorRole::Muted))
@@ -88,7 +90,7 @@ impl ApprovalCenter {
             )
             .children(link)
             .child(risk)
-            .child(remember)
+            .children(text.remember.then(remember))
             .cautious(cautious)
             .cancel(
                 "Deny",

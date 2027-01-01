@@ -445,6 +445,51 @@ mod tests {
     }
 
     #[test]
+    fn bringing_in_a_model_names_both_places_and_what_becomes_of_the_file() {
+        let ask = |how, can_run_code| {
+            let kind = ApprovalKind::ImportModel {
+                from: "/downloads/4x.pth".into(),
+                to: "/models/upscale_models/4x.pth".into(),
+                bytes: 67_000_000,
+                how,
+                can_run_code,
+            };
+            let req = request(kind, "");
+            let dialog = crate::approvals::text::describe(&req);
+            (asked(&req, None), dialog)
+        };
+        for (how, yes) in [
+            (ImportHow::Copy, "Copy"),
+            (ImportHow::Move, "Move"),
+            (ImportHow::Link, "Link"),
+        ] {
+            let (card, dialog) = ask(how, true);
+            assert_eq!(
+                card.title,
+                format!("{yes} 4x.pth into Graft's model folders?")
+            );
+            assert_eq!((card.yes, dialog.approve_label), (yes, yes));
+            assert!(!card.remember && !dialog.remember, "asked every time");
+            assert!(dialog.lines.iter().all(|(name, _)| *name != "Summary"));
+            let facts = [
+                ("File", "/downloads/4x.pth"),
+                ("Goes to", "/models/upscale_models/4x.pth"),
+                ("Size", "67.0 MB"),
+            ];
+            for (name, what) in facts {
+                let fact = (name, what.to_owned());
+                assert!(card.facts.contains(&fact) && dialog.lines.contains(&fact));
+            }
+            let warned = |w: &str| w.contains("can run code");
+            assert!(card.note.as_deref().is_some_and(warned));
+            assert!(dialog.lines.iter().any(|(_, w)| warned(w)));
+        }
+        let (card, dialog) = ask(ImportHow::Move, false);
+        assert!(card.note.is_none() && dialog.risk.contains("leaves the place"));
+        assert!(!dialog.lines.iter().any(|(name, _)| *name == "Careful"));
+    }
+
+    #[test]
     fn a_question_about_an_asset_shows_what_goes_and_where() {
         let read = |name: Option<&str>| ApprovalKind::AssetRead {
             agent: "Claude Agent".into(),

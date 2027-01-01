@@ -249,7 +249,7 @@ impl ApprovalKind {
     }
 
     /// Whether a yes is kept for next time, when the user was shown "remember" and answered `asked`.
-    pub(crate) fn keeps(&self, asked: bool) -> bool {
+    pub fn keeps(&self, asked: bool) -> bool {
         match self.tag() {
             ApprovalKindTag::AgentTool
             | ApprovalKindTag::TrashModels

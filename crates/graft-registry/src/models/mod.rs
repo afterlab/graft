@@ -12,6 +12,7 @@ mod detect_text;
 pub mod download;
 #[cfg(test)]
 mod encoder_tests;
+mod find;
 mod fingerprint;
 mod hash;
 #[cfg(test)]
@@ -20,6 +21,7 @@ mod header;
 mod hint;
 #[cfg(test)]
 mod identity_tests;
+pub mod import;
 mod index;
 mod language;
 mod offers;
@@ -35,6 +37,7 @@ pub(crate) use declared::folder_digest;
 pub use detect::detect;
 pub use detect_plugin::PluginModelRule;
 pub(crate) use detect_plugin::rules_fingerprint;
+pub use find::{Looked, ModelMatch, format_of};
 pub use hash::{HashState, hash_file, hash_folder};
 pub(crate) use header::TensorMeta;
 pub use header::{Header, is_cut};

@@ -107,6 +107,7 @@ impl LocalEngine {
             links,
             line: req.line,
             folder: Some(plan.folder),
+            import: None,
         };
         let id = kept.shown.id.clone();
         self.enlist(kept, Vec::new());
