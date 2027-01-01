@@ -349,6 +349,7 @@ async fn run_job(
         input_dir: bits.input_dir,
         outputs_dir: bits.outputs_dir.unwrap_or_else(|| inner.outputs_dir()),
         doc: bits.doc,
+        beside: inner.records.beside(),
         graph_json: serde_json::to_string(&plan.resolved).unwrap_or_default(),
         names: graft_graph::assets::known(&plan.resolved.assets),
         said: Mutex::default(),

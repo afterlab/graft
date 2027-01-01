@@ -10,6 +10,7 @@ use crate::{
     jobs::*,
     manifest::*,
     png_meta,
+    records::Kept,
     value::{Val, Value},
 };
 use graft_compile::PlanNode;
@@ -230,7 +231,7 @@ pub(crate) fn record(
                 node: node.to_owned(),
                 port: port.as_str().to_owned(),
                 index: u32::try_from(index).unwrap_or(u32::MAX),
-                manifest: sidecar_path(&path),
+                manifest: manifest_place(job, &path, fresh),
                 path,
                 mime,
                 bytes,
@@ -280,9 +281,29 @@ fn embed(job: &JobCtx, rec: &OutputRecord, manifest: &str) {
     }
 }
 
+/// Whether the manifest of a fresh output goes beside it: previews have it in the session's own folder, saved outputs only
+/// when the person asked for it.
+fn beside(job: &JobCtx, path: &Path) -> bool {
+    job.beside || path.starts_with(&job.rt.config.temp_dir)
+}
+
+/// Where the manifest of an output is to be read. A cached output has that of the run that made it.
+fn manifest_place(job: &JobCtx, path: &Path, fresh: bool) -> PathBuf {
+    let sidecar = sidecar_path(path);
+    if fresh && beside(job, path) || !fresh && sidecar.exists() {
+        return sidecar;
+    }
+    let records = &job.rt.records;
+    let earlier = (!fresh).then(|| records.plain_of(path)).flatten();
+    earlier.map_or_else(
+        || records.plain(&job.id().0),
+        |plain| crate::records::present(&plain),
+    )
+}
+
 /// At the end of a job: output hashes and timings into the manifest, that manifest into fresh PNGs, then
-/// sidecars for fresh outputs. A PNG cannot carry its own hash, so the embedded copy lists the fresh PNG
-/// outputs with an empty `sha256`; the sidecars and the job's manifest have every hash, taken after
+/// into Graft's records, and beside fresh outputs where it goes there. A PNG cannot carry its own hash, so the embedded copy lists the fresh PNG
+/// outputs with an empty `sha256`; the records, the sidecars and the job's manifest have every hash, taken after
 /// embedding.
 pub(crate) fn finish(job: &JobCtx) -> Vec<OutputRecord> {
     let mut outs: Vec<(OutputRecord, bool)> = crate::lock(&job.outputs).clone();
@@ -319,12 +340,37 @@ pub(crate) fn finish(job: &JobCtx) -> Vec<OutputRecord> {
             }
         }
     }
+    let text = serde_json::to_string_pretty(&m).unwrap_or_default();
+    let plain = job.rt.records.plain(&job.id().0);
+    let hashes = m.outputs[first..].iter().map(|o| o.sha256.as_str());
+    let kept: Vec<Kept> = outs
+        .iter()
+        .zip(hashes)
+        .filter(|((rec, fresh), sha256)| {
+            let saved = !rec.path.starts_with(&job.rt.config.temp_dir);
+            // A file from the cache that nobody knows any more is known by this run.
+            saved && !sha256.is_empty() && (*fresh || rec.manifest == plain)
+        })
+        .map(|((rec, _), sha256)| Kept {
+            path: &rec.path,
+            sha256,
+        })
+        .collect();
+    if let Some(one) = outs
+        .iter()
+        .find(|(r, _)| kept.iter().any(|k| k.path == r.path))
+        && let Err(e) = job.rt.records.keep(&job.id().0, &text, &kept)
+    {
+        job.log(
+            "warning",
+            &one.0.node,
+            format!("could not keep the details of this run: {e}"),
+        );
+    }
     for (rec, fresh) in &outs {
         if *fresh
-            && let Err(e) = std::fs::write(
-                &rec.manifest,
-                serde_json::to_vec_pretty(&m).unwrap_or_default(),
-            )
+            && beside(job, &rec.path)
+            && let Err(e) = std::fs::write(&rec.manifest, &text)
         {
             job.log(
                 "warning",
@@ -336,3 +382,7 @@ pub(crate) fn finish(job: &JobCtx) -> Vec<OutputRecord> {
     *crate::lock(&job.manifest) = m;
     outs.into_iter().map(|(r, _)| r).collect()
 }
+
+#[cfg(test)]
+#[path = "outputs_tests.rs"]
+mod tests;

@@ -150,6 +150,8 @@ pub(crate) struct JobCtx {
     pub outputs_dir: PathBuf,
     /// The open document it runs (`JobSpec.doc`).
     pub doc: Option<String>,
+    /// Write the manifest beside each output too (`[outputs] details_file` when it started).
+    pub beside: bool,
     pub graph_json: String,
     /// The names of assets the workflow uses, and where one that was written during the run is told already.
     pub names: graft_types::asset_names::KnownNames,
