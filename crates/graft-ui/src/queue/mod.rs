@@ -44,8 +44,11 @@ pub(crate) struct PastNode {
     /// The node path as the engine names it, and the name its card had.
     pub node: String,
     pub title: String,
-    /// `done`, `cached`, `failed`, `cancelled`, `not run`, `queued` or what a running node does now.
+    /// `done`, `cached`, `failed`, `cancelled`, `held`, `not run`, `queued` or what a running node does now.
     pub state: String,
+    /// What the run held it for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<String>,
     #[serde(default)]
     pub start: Option<u64>,
     #[serde(default)]
@@ -140,7 +143,11 @@ impl Past {
             PastNode {
                 node: n.node.clone(),
                 title: name(&n.node),
-                state: node_state(&n.state),
+                state: match (&n.state, &n.held) {
+                    (NodeRunState::Skipped, Some(_)) => "held".to_owned(),
+                    (state, _) => node_state(state),
+                },
+                held: n.held.clone(),
                 start,
                 // One that did not end by itself took until the job ended (or until now).
                 ms: n.ms.or_else(|| Some(total?.saturating_sub(start?))),
@@ -183,7 +190,7 @@ impl Past {
         "cancelled".clone_into(&mut self.status);
         for node in &mut self.nodes {
             node.state = match node.state.as_str() {
-                "done" | "cached" | "failed" | "cancelled" | "not run" => continue,
+                "done" | "cached" | "failed" | "cancelled" | "held" | "not run" => continue,
                 "queued" => "not run".to_owned(),
                 _ => "cancelled".to_owned(),
             };

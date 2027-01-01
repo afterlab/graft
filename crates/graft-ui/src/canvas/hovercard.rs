@@ -381,11 +381,17 @@ fn run_section(run: Option<&NodeRun>) -> Div {
         Some(NodeRunState::Done { ms }) => (format!("done in {}", duration_text(*ms)), ColorRole::Ok),
         // The message itself is the issue line below ("Failed: ..."), wrapped to the card.
         Some(NodeRunState::Failed { .. }) => ("failed".to_owned(), ColorRole::Error),
+        Some(NodeRunState::Skipped) if run.held.is_some() => ("held".to_owned(), ColorRole::Muted),
         Some(NodeRunState::Skipped) => ("skipped".to_owned(), ColorRole::Faint),
         Some(NodeRunState::Cancelled) => ("cancelled".to_owned(), ColorRole::Warn),
         None => ("not run yet".to_owned(), ColorRole::Faint),
     };
     let mut section = section.child(row("Run", state, ink));
+    if let Some(why) = &run.held {
+        let why = SharedString::from(format!("{why}. This run held it."));
+        let line = div().id("held").role(Role::Paragraph).aria_label(why.clone());
+        section = section.child(line.type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(why));
+    }
     if run.runs > 0 || run.cache_hits > 0 {
         let times = if run.runs == 1 { "once".to_owned() } else { format!("{} times", run.runs) };
         section = section.child(row("Executed", format!("{times}, {} total", duration_text(run.total_ms)), ColorRole::Foreground));

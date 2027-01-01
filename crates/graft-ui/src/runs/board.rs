@@ -22,6 +22,8 @@ pub struct NodeEntry {
     /// The node path as the engine names it.
     pub node: String,
     pub state: NodeRunState,
+    /// What the run held it for.
+    pub held: Option<String>,
     /// When the node first reported running (timeline offset), and how long it took once done.
     pub started: Option<Instant>,
     /// When its last step was done: its pace is that of whole steps, and the time left goes down between them.
@@ -228,6 +230,7 @@ impl JobRun {
                 self.nodes.push(NodeEntry {
                     node: node.to_owned(),
                     state: NodeRunState::Queued,
+                    held: None,
                     started: None,
                     stepped: None,
                     ms: None,
@@ -838,6 +841,9 @@ impl RunBoard {
                     entry.ended = Some(Instant::now());
                 }
                 entry.takes(state.clone());
+            }
+            RunEvent::NodeHeld { job, held } => {
+                self.job_mut(job).entry(&held.node).held = Some(held.why.clone());
             }
             RunEvent::NodeProgress {
                 job,

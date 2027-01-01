@@ -172,6 +172,40 @@ fn a_job_is_in_one_stage_and_the_selection_stays(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_held_node_says_so_and_why_also_to_a_screen_reader(cx: &mut TestAppContext) {
+    let mut s = open(cx, 1200.0);
+    s.cx.simulate_accessibility_activation();
+    s.queue("a");
+    s.start("a");
+    s.node("a", "n_make", NodeRunState::Done { ms: 40 });
+    s.send(RunEvent::NodeHeld {
+        job: job("a"),
+        held: graft_graph::HeldNode {
+            node: "n_send".into(),
+            held: graft_graph::HeldFor::Requests,
+            why: "It sends data to another computer".into(),
+        },
+    });
+    s.node("a", "n_send", NodeRunState::Skipped);
+    s.node("a", "n_show", NodeRunState::Skipped);
+    s.finish("a", None);
+    s.panel.read_with(s.cx, |p, cx| {
+        let past = p.shown(cx).expect("the run is in the history");
+        let states: Vec<&str> = past.nodes.iter().map(|n| n.state.as_str()).collect();
+        assert_eq!(states, ["done", "held", "not run"]);
+        assert_eq!(past.status, "succeeded");
+        // The history file keeps it.
+        let kept = serde_json::to_string(&past).unwrap();
+        let back: crate::queue::Past = serde_json::from_str(&kept).unwrap();
+        assert_eq!(back.nodes[1].held, past.nodes[1].held);
+    });
+    s.draw();
+    let tree = s.cx.update(|window, _| window.debug_a11y_tree_json());
+    let tree = tree.expect("a tree");
+    assert!(tree.contains("n_send: held. It sends data to another computer"), "{tree}");
+}
+
+#[gpui_kit::test]
 fn a_failed_run_keeps_its_node_error_and_timings(cx: &mut TestAppContext) {
     let mut s = open(cx, 1200.0);
     s.queue("a");

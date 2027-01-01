@@ -100,7 +100,7 @@ fn lane(name: Div, track: Div, end: Div) -> Div {
 fn bar_ink(node: &PastNode, slowest: bool) -> ColorRole {
     match node.state.as_str() {
         "failed" => ColorRole::Error,
-        "cancelled" | "not run" => ColorRole::Faint,
+        "cancelled" | "held" | "not run" => ColorRole::Faint,
         "done" if !slowest => ColorRole::Muted,
         _ => ColorRole::AccentHover,
     }
@@ -750,13 +750,18 @@ fn timeline(
                 duration_text(ms),
                 duration_text(start)
             ),
-            _ => format!("{}: {}", node.title, node.state),
+            _ => match &node.held {
+                Some(why) => format!("{}: held. {why}", node.title),
+                None => format!("{}: {}", node.title, node.state),
+            },
         };
         let (id, path) = (JobId(past.id.clone()), node.node.clone());
         let end = div().text_color(theme::color(ink)).child(end);
         nodes = nodes.child(
             lane(name, lines(false).children(bar), end)
                 .id(("timeline", i))
+                .role(Role::ListItem)
+                .aria_label(tip.clone())
                 .debug_selector(move || format!("timeline-{i}"))
                 .cursor_pointer()
                 .hover(|s| {
