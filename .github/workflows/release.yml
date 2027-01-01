@@ -362,7 +362,8 @@ jobs:
       # with follows from the packages that are asked for, and another choice of them builds it, and all that uses it, again.
       - name: Build
         run: |
-          cargo build --locked --workspace --example fake_nvidia_smi
+          CARGO_LOG=cargo::core::compiler::fingerprint=info cargo build --locked --workspace --example fake_nvidia_smi 2> build.log || { cat build.log; exit 1; }
+          grep -vE 'graft|Compiling' build.log | head -60
           cargo test --locked --workspace --tests --no-run --timings
 
       # What took how long in the build.
