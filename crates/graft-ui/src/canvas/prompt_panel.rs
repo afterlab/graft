@@ -177,13 +177,31 @@ impl CanvasView {
 
     /// Tab goes from one prompt to the other, Escape closes. True when the key was the panel's.
     pub(super) fn panel_key_press(&mut self, key: &str, back: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(count) = self.large_prompt.as_ref().map(|p| p.fields.len()) else { return false };
+        if self.large_prompt.is_none() || crate::dialog::is_open(window, cx) {
+            return false;
+        }
+        let rested = self.actions.numbers.rested(window);
         match key {
             "escape" => self.close_large_prompt(window, cx),
             "tab" => {
-                let here = self.panel_focus(window, cx).unwrap_or(0);
-                self.focus_panel_field((here + if back { count - 1 } else { 1 }) % count, window, cx);
+                // Each prompt, then what stands under it.
+                let keys: Vec<Option<Key>> = self.large_prompt.iter().flat_map(|p| &p.fields).map(|f| self.panel_key(f)).collect();
+                let mut stops = Vec::new();
+                for (n, key) in keys.into_iter().enumerate() {
+                    stops.push((n, None));
+                    stops.extend(key.into_iter().flat_map(|k| self.name_stops(k)).map(|s| (n, Some(s))));
+                }
+                let field = self.panel_focus(window, cx).unwrap_or(0);
+                let here = stops.iter().position(|s| if rested.is_some() { s.1 == rested } else { *s == (field, None) }).unwrap_or(0);
+                match stops[(here + if back { stops.len() - 1 } else { 1 }) % stops.len()] {
+                    (n, None) => self.focus_panel_field(n, window, cx),
+                    (_, Some(spot)) => {
+                        self.actions.numbers.clone().rest(spot, window, cx);
+                        cx.notify();
+                    }
+                }
             }
+            "enter" | "space" if !back => return rested.is_some_and(|spot| self.press_name(spot, window, cx)),
             _ => return false,
         }
         true
@@ -196,7 +214,7 @@ impl CanvasView {
         let margin = px_space(Space::L);
         let width = px_size(Size::LargePromptWidth).min(canvas.size.width - margin * 2.0);
         let height = px_size(Size::LargePromptHeight).min(canvas.size.height - margin * 2.0);
-        let column = (width - px_space(Space::M) * (count + 1.0)) / count;
+        let column = (width - px_size(Size::Hairline) * 2.0 - px_space(Space::M) * (count + 1.0)) / count;
         let fields: Vec<(Option<Key>, Entity<TextareaState>)> = panel.fields.iter().map(|f| (self.panel_key(f), f.state.clone())).collect();
         let columns: Vec<AnyElement> = fields
             .into_iter()
@@ -209,12 +227,16 @@ impl CanvasView {
                     (SharedString::from(format!("{}: {}", node.title, row.port.label)), row)
                 };
                 // A click on the resting text of a field puts the cursor there.
-                let actions = RowActions { act: panel_act(state.clone()), zoom: Rc::new(Cell::new(1.0)), ..self.actions.clone() };
+                let actions = RowActions { act: panel_act(state.clone(), self.actions.act.clone()), zoom: Rc::new(Cell::new(1.0)), ..self.actions.clone() };
                 let kind = row.widget.clone()?;
                 let value = row.value.clone();
                 let ctx = RowCtx { row: &row, width: f32::from(column), key, kind: &kind, value: &value, state: Some(WidgetState::Area(state)), download: None, actions: &actions };
                 let notes = rich::prompt_notes(&ctx, window, cx);
                 let editor = rich::large_prompt(&ctx, window, cx);
+                let named = row.named.clone().map(|n| {
+                    let chips = super::controls::chips::chips(key, &n, f32::from(column) / f32::from(window.rem_size()) * tk::REM_PX, &actions, window, cx);
+                    div().id(ElementId::NamedInteger("large-prompt-names".into(), u64::from(key.0))).flex_none().max_h(px_size(Size::LargePromptHeight) / 3.0).overflow_y_scroll().child(chips)
+                });
                 Some(
                     div()
                         .flex_1()
@@ -231,6 +253,7 @@ impl CanvasView {
                                 .children(notes),
                         )
                         .child(div().id(ElementId::NamedInteger("large-prompt-field".into(), u64::from(key.0))).role(Role::Group).aria_label(title).flex_1().min_h_0().flex().flex_col().child(editor))
+                        .children(named)
                         .into_any_element(),
                 )
             })
@@ -264,7 +287,12 @@ impl CanvasView {
                         .role(Role::Dialog)
                         .aria_label("Prompt editor")
                         .occlude()
-                        .on_mouse_down_out(cx.listener(|this, _, window, cx| this.close_large_prompt(window, cx)))
+                        .on_mouse_down_out(cx.listener(|this, e: &MouseDownEvent, window, cx| {
+                            // The "@" list hangs out of the panel, and what a chip opens lies over it.
+                            if !rich::list_covers(e.position, cx) && !crate::dialog::is_open(window, cx) {
+                                this.close_large_prompt(window, cx);
+                            }
+                        }))
                         .w(width)
                         .h(height)
                         .p(px_space(Space::M))
@@ -285,9 +313,12 @@ impl CanvasView {
     }
 }
 
-/// What the resting text of a panel field asks for: the cursor, or the word there.
-fn panel_act(state: Entity<TextareaState>) -> Rc<dyn Fn(RowAct, &mut Window, &mut App)> {
+/// What the resting text of a panel field asks for: the cursor, or the word there. A press on a chip is the canvas'.
+fn panel_act(state: Entity<TextareaState>, canvas: Rc<dyn Fn(RowAct, &mut Window, &mut App)>) -> Rc<dyn Fn(RowAct, &mut Window, &mut App)> {
     Rc::new(move |act, window, cx| {
+        if matches!(act, RowAct::Name(..)) {
+            return canvas(act, window, cx);
+        }
         if let RowAct::EditText(_, at, word) = act {
             window.focus(&state.read(cx).focus_handle(cx), cx);
             state.update(cx, |s, cx| {

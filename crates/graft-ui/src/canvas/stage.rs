@@ -6,7 +6,7 @@ use super::view::{CanvasOptions, CanvasView};
 use super::viewport::Viewport;
 use crate::editor::Catalog;
 use gpui_kit::component::Root;
-use gpui_kit::{AppContext as _, Context, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, Window, point, px, size};
+use gpui_kit::{App, AppContext as _, Context, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, Window, point, px, size};
 use graft_graph::GraphDoc;
 use std::sync::Arc;
 
@@ -170,6 +170,122 @@ impl CanvasView {
         })
     }
 
+    /// The node in the middle, close enough for its controls, with the cursor in its text `port`.
+    pub(crate) fn write_in(&mut self, node: &str, port: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.show_text(node, port, 1.0);
+        let key = self.text_key(node, port);
+        self.widgets.focus(key, window, cx);
+        cx.notify();
+        self.widgets.focused_key(window, cx) == Some(key)
+    }
+
+    pub(crate) fn text_key(&self, node: &str, port: &str) -> super::controls::Key {
+        let graph = self.shared.graph.borrow();
+        let ix = graph.find(node).expect("the node");
+        let row = graph.nodes[ix as usize].inputs.iter().position(|r| r.port.name.as_ref() == port).expect("the input");
+        (ix, row as u16)
+    }
+
+    /// The text in the middle, at this zoom.
+    pub(crate) fn show_text(&mut self, node: &str, port: &str, zoom: f32) {
+        let key = self.text_key(node, port);
+        let at = super::geometry::control_rect(&self.shared.graph.borrow().nodes[key.0 as usize], key.1 as usize);
+        self.viewport.zoom = zoom;
+        self.viewport.center = at.center();
+        self.pending_fit = false;
+    }
+
+    /// The larger editor on the field with the cursor.
+    pub(crate) fn enlarge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_large_prompt(None, window, cx);
+    }
+
+    /// A node that takes a whole asset, wired to the Asset node `from` when that names one.
+    pub(crate) fn reference_for_test(&mut self, from: &str, cx: &mut Context<Self>) -> String {
+        use graft_graph::{EditOp, Input};
+        use graft_types::{NodeId, OutPortRef, PortName};
+        let id = NodeId::new("n_takes");
+        let from = OutPortRef { node: NodeId::new(from), port: PortName::new("asset") };
+        let wired = (!from.node.as_str().is_empty()).then(|| (PortName::new("asset"), Input::Link { from }));
+        let add = EditOp::AddNode {
+            scope: graft_graph::Scope::Root,
+            id: Some(id.clone()),
+            ty: "graft.core@1.0/MiniMaxH3AssetReference".parse().expect("a type"),
+            inputs: wired.into_iter().collect(),
+            pos: Some([0.0, -600.0]),
+            title: None,
+            props: Default::default(),
+        };
+        self.transact(graft_graph::Transaction { ops: vec![add], ..Default::default() }, cx).expect("the node");
+        id.to_string()
+    }
+
+    /// The asset for the first input of a node that takes one, as its picker gives it.
+    pub(crate) fn give_for_test(&mut self, node: &str, asset: &graft_types::AssetId, cx: &mut Context<Self>) {
+        let target = super::events::InputTarget { node: node.to_owned().into(), port: "asset".into() };
+        self.give_asset(&target, asset, cx);
+    }
+
+    /// Takes the nodes away that load a file.
+    pub(crate) fn drop_loaders_for_test(&mut self, cx: &mut Context<Self>) {
+        let doc = self.editor.doc();
+        let loads = |n: &graft_graph::Node| n.inputs.contains_key(&graft_types::PortName::new("file")) && n.ty.to_string().contains("/Load") && !n.ty.to_string().contains("Encoder");
+        let gone = doc.nodes.iter().filter(|(_, n)| loads(n)).map(|(id, _)| id.clone());
+        let ops = vec![graft_graph::EditOp::RemoveNodes { scope: graft_graph::Scope::Root, ids: gone.collect(), reconnect: false }];
+        self.transact(graft_graph::Transaction { ops, ..Default::default() }, cx);
+    }
+
+    /// Looks at the names again, as after a change of the library.
+    pub(crate) fn ask_again(&mut self, cx: &mut Context<Self>) {
+        self.named = Default::default();
+        self.ask_names(cx);
+    }
+
+    /// Everything the canvas knows about the workflow on screen.
+    pub(crate) fn projected(&self) -> String {
+        format!("{:#?}", self.shared.graph.borrow().nodes)
+    }
+
+    /// Looks at the whole workflow anew.
+    pub(crate) fn project_anew(&mut self, cx: &mut Context<Self>) {
+        self.refresh(cx);
+    }
+
+    /// The text as the field with the cursor holds it, and whether an input method is at work in it.
+    pub(crate) fn field_for_test(&self, window: &Window, cx: &App) -> (String, bool) {
+        let key = self.widgets.focused_key(window, cx).expect("a field has the cursor");
+        let Some(super::controls::WidgetState::Area(s)) = self.widgets.state(key) else { panic!("the field holds no text") };
+        let s = s.read(cx);
+        (s.value().to_string(), s.is_composing())
+    }
+
+    /// What an input method writes into the field with the cursor: letters that may still change, or the final ones.
+    pub(crate) fn compose_for_test(&mut self, text: &str, done: bool, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_kit::EntityInputHandler as _;
+        let key = self.widgets.focused_key(window, cx).expect("a field has the cursor");
+        let Some(super::controls::WidgetState::Area(s)) = self.widgets.state(key) else { panic!("the field holds no text") };
+        s.update(cx, |s, cx| match done {
+            true => s.replace_text_in_range(None, text, window, cx),
+            false => s.replace_and_mark_text_in_range(None, text, None, window, cx),
+        });
+    }
+
+    /// The outputs of a node by their names, the inputs it shows, its title, and the lines under wired inputs.
+    pub(crate) fn card_of(&self, node: &str) -> (Vec<String>, Vec<String>, String, Vec<String>) {
+        let graph = self.shared.graph.borrow();
+        let node = &graph.nodes[graph.find(node).expect("the node") as usize];
+        let outputs = node.outputs.iter().map(|p| p.label.to_string()).collect();
+        let inputs = node.inputs.iter().map(|r| r.port.name.to_string()).collect();
+        let notes = node.inputs.iter().filter_map(|r| r.note.as_ref().map(ToString::to_string)).collect();
+        (outputs, inputs, node.title.to_string(), notes)
+    }
+
+    /// What stands under a text about its names.
+    pub(crate) fn chips_of(&self, node: &str, port: &str) -> Option<std::rc::Rc<super::names::Names>> {
+        let key = self.text_key(node, port);
+        self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].named.clone()
+    }
+
     /// Types a whole text into the field that has the cursor; no frame is drawn in between.
     pub(crate) fn type_for_test(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let key = self.widgets.focused_key(window, cx).expect("a field has the cursor");
@@ -184,6 +300,11 @@ impl CanvasView {
             }),
             _ => panic!("the field holds no text"),
         }
+    }
+
+    /// The workflow on screen.
+    pub(crate) fn shown_doc(&self) -> Arc<GraphDoc> {
+        self.editor.doc()
     }
 
     /// Adds a text node to the workflow on screen.

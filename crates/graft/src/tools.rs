@@ -215,6 +215,7 @@ pub async fn graph(cmd: GraphCmd) -> CliResult {
             let options = graft_core::ExportOptions {
                 vendor_plugins,
                 assets: assets.map(|a| a == AssetFiles::Include),
+                ..Default::default()
             };
             export(graph, out, options).await
         }

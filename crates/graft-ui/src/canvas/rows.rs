@@ -17,6 +17,8 @@ pub struct Span {
 /// Positions of the parts of one card.
 #[derive(Clone, Debug, Default)]
 pub struct Slots {
+    /// Where the first output row starts.
+    pub outputs: f32,
     /// Per input: its span, or `None` while it is folded away.
     pub inputs: Vec<Option<Span>>,
     /// The fold row ("Advanced"), present when some unlinked input is advanced.
@@ -82,7 +84,9 @@ pub fn prompt_field(text: &str, node_width: f32) -> f32 {
 /// The height of the first line of an input row: the label line, where its socket sits. An input
 /// with a control puts a caption line above its full-width control.
 pub fn first_line(row: &InputRow) -> f32 {
-    if captioned(row) {
+    if captioned(row) && matches!(row.widget, Some(WidgetKind::Asset { .. })) && row.bare {
+        0.0
+    } else if captioned(row) {
         tk::size(Size::NodeCaption)
     } else {
         self::row()
@@ -102,7 +106,7 @@ pub fn required(row: &InputRow) -> bool {
         && (!captioned(row)
             || matches!(
                 row.widget,
-                Some(WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Model { .. })
+                Some(WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Model { .. } | WidgetKind::Asset { .. })
             ))
 }
 
@@ -133,6 +137,7 @@ pub fn control_height(kind: &WidgetKind, value: &Value, node_width: f32) -> f32 
         WidgetKind::Lyrics { .. } => {
             super::controls::lyrics::height(&value.display(None), node_width)
         }
+        WidgetKind::Asset { view } => super::asset_node::layout(view.as_deref(), node_width - 2.0 * tk::space(Space::M)).1,
         WidgetKind::Caption => super::controls::caption::height(&value.display(None), node_width),
         WidgetKind::Rows { columns, list, .. } => {
             let text = match value {
@@ -150,10 +155,20 @@ pub fn control_height(kind: &WidgetKind, value: &Value, node_width: f32) -> f32 
 pub fn input_height(row: &InputRow, node_width: f32) -> f32 {
     match row.widget.as_ref().filter(|_| captioned(row)) {
         Some(kind) => {
-            first_line(row) + control_height(kind, &row.value, node_width) + tk::space(Space::Xs)
+            first_line(row) + control_height(kind, &row.value, node_width) + tk::space(Space::Xs) + names_height(row, node_width)
         }
-        None => self::row(),
+        None => self::row() + note_height(row),
     }
+}
+
+/// The line under the label of a wired input.
+fn note_height(row: &InputRow) -> f32 {
+    row.note.as_ref().map_or(0.0, |_| tk::font(tk::TypeRole::UiSmall).line_height + tk::space(Space::Xs))
+}
+
+/// What the names under a text take: they are there while the text has them, so a saved layout does not count on them.
+pub fn names_height(row: &InputRow, node_width: f32) -> f32 {
+    super::names::height(row.named.as_ref().filter(|_| captioned(row)), node_width - 2.0 * tk::space(Space::M))
 }
 
 /// How much taller its text makes an input row.
@@ -227,13 +242,16 @@ fn layout(node: &CanvasNode, media: Option<f32>) -> Slots {
         slots.content = title();
         return slots;
     }
-    let mut y = body_top() + node.outputs.len() as f32 * row();
+    let outputs = node.outputs.len() as f32 * row();
+    slots.outputs = body_top();
+    let mut y = body_top() + if node.outputs_last { 0.0 } else { outputs };
     let place = |slots: &mut Slots, y: &mut f32, i: usize| {
         let height = input_height(&node.inputs[i], node.width);
         if node.inputs[i].grown {
             slots.extra += height;
         } else {
             slots.text += text_growth(&node.inputs[i], node.width);
+            slots.extra += names_height(&node.inputs[i], node.width) + note_height(&node.inputs[i]);
         }
         slots.inputs[i] = Some(Span { top: *y, height });
         *y += height;
@@ -260,6 +278,10 @@ fn layout(node: &CanvasNode, media: Option<f32>) -> Slots {
         } else {
             slots.hidden = advanced.len();
         }
+    }
+    if node.outputs_last {
+        slots.outputs = y;
+        y += outputs;
     }
     slots.media_top = y;
     let media_height = media.unwrap_or(node.media_height);

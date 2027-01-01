@@ -10,11 +10,13 @@
 //! | `run` | a run with its step, its pictures and its other results |
 
 pub(super) mod ask;
+pub(crate) mod asset;
 mod plan;
 mod progress;
 mod question;
 mod run;
 
+pub(super) use asset::card as asset;
 pub(super) use plan::Choices;
 pub(super) use progress::progress;
 pub(super) use question::question;

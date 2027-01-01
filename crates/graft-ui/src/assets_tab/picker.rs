@@ -25,33 +25,61 @@ use crate::theme;
 /// The assets as rows of a list, in their order: the picture, the name, what it is. What is typed is looked for in the
 /// type and the tags too.
 pub fn items<'a>(all: impl IntoIterator<Item = &'a AssetSummary>) -> Vec<pick_list::Item> {
-    let item = |a: &AssetSummary| {
-        let (id, file) = (a.id.clone(), shown(a).cloned());
-        let kind = a.kind;
-        pick_list::Item::new(format!("@{}", a.name))
-            .detail(format!(
-                "{}, {}",
-                words::kind(kind),
-                words::files(a.files.len())
-            ))
-            .words(format!("{} {}", words::kinds(kind), a.tags.join(" ")))
-            .lead(move |window, cx| {
-                let seen = file.as_ref().and_then(|f| thumbs::seen(&id, f, window, cx));
-                match seen.as_ref().map(|s| &s.small) {
-                    Some(small @ Small::Picture(_)) => {
-                        let side = theme::px_size(tk::Size::Control);
-                        let corners = Corners::all(theme::px_radius(tk::Radius::Small));
-                        let place = size(side, side);
-                        let kind = file.as_ref().map_or(FileKind::Other, |f| f.kind);
-                        thumbs::face(Some(small), kind, place, corners, false, window, cx)
-                            .into_any_element()
-                    }
-                    _ => icon(words::icon(kind), tk::Size::Icon, tk::ColorRole::Muted)
-                        .into_any_element(),
-                }
-            })
-    };
     all.into_iter().map(item).collect()
+}
+
+/// One asset as such a row.
+pub fn item(a: &AssetSummary) -> pick_list::Item {
+    pick_list::Item::new(format!("@{}", a.name))
+        .sub(format!(
+            "{} · {}",
+            words::kind(a.kind),
+            words::holds(&a.files)
+        ))
+        .words(format!("{} {}", words::kinds(a.kind), a.tags.join(" ")))
+        .lead(lead(a, shown(a).cloned(), words::icon(a.kind)))
+}
+
+/// One file of an asset as such a row: "@mira.face".
+pub fn file_item(a: &AssetSummary, file: usize) -> pick_list::Item {
+    let f = &a.files[file];
+    pick_list::Item::new(format!("@{}.{}", a.name, f.label))
+        .sub(match words::measure(f) {
+            Some(size) => format!("{} · {size}", words::file_kind(f.kind)),
+            None => words::file_kind(f.kind).to_owned(),
+        })
+        .lead(lead(a, Some(f.clone()), words::file_icon(f.kind)))
+}
+
+/// The small picture of a file, or a sign for what has none.
+fn lead(
+    a: &AssetSummary,
+    file: Option<graft_types::AssetFile>,
+    sign: Icon,
+) -> impl Fn(&mut Window, &mut App) -> AnyElement + 'static {
+    let id = a.id.clone();
+    move |window, cx| {
+        let seen = file.as_ref().and_then(|f| thumbs::seen(&id, f, window, cx));
+        match seen.as_ref().map(|s| &s.small) {
+            Some(small @ (Small::Picture(_) | Small::Wave(_))) => {
+                let side = theme::px_size(tk::Size::PickListPictureRow)
+                    - theme::px_space(tk::Space::Xs) * 2.0;
+                let corners = Corners::all(theme::px_radius(tk::Radius::Small));
+                let kind = file.as_ref().map_or(FileKind::Other, |f| f.kind);
+                thumbs::face(
+                    Some(small),
+                    kind,
+                    size(side, side),
+                    corners,
+                    false,
+                    window,
+                    cx,
+                )
+                .into_any_element()
+            }
+            _ => icon(sign, tk::Size::Icon, tk::ColorRole::Muted).into_any_element(),
+        }
+    }
 }
 
 type Then = Rc<dyn Fn(AssetId, &mut Window, &mut App)>;
@@ -64,18 +92,49 @@ pub fn choose(
     cx: &mut App,
     then: impl Fn(AssetId, &mut Window, &mut App) + 'static,
 ) {
+    open(title.into(), None, holds, window, cx, Rc::new(then));
+}
+
+/// The same with a line under the title that says what choosing does.
+pub fn choose_noted(
+    title: impl Into<SharedString>,
+    note: impl Into<SharedString>,
+    holds: Option<FileKind>,
+    window: &mut Window,
+    cx: &mut App,
+    then: impl Fn(AssetId, &mut Window, &mut App) + 'static,
+) {
+    open(
+        title.into(),
+        Some(note.into()),
+        holds,
+        window,
+        cx,
+        Rc::new(then),
+    );
+}
+
+fn open(
+    title: SharedString,
+    note: Option<SharedString>,
+    holds: Option<FileKind>,
+    window: &mut Window,
+    cx: &mut App,
+    then: Then,
+) {
     let Some(engine) = super::engine(cx) else {
         return;
     };
-    let title = title.into();
-    dialog::open(window, cx, |held, window, cx| {
-        Picker::new(engine, title, holds, held, Rc::new(then), window, cx)
+    let view = dialog::open(window, cx, |held, window, cx| {
+        Picker::new(engine, title, holds, held, then, window, cx)
     });
+    view.update(cx, |this, _| this.note = note);
 }
 
 pub struct Picker {
     engine: Arc<LocalEngine>,
     title: SharedString,
+    note: Option<SharedString>,
     holds: Option<FileKind>,
     held: Held,
     then: Then,
@@ -124,6 +183,7 @@ impl Picker {
         let mut this = Self {
             engine,
             title,
+            note: None,
             holds,
             held,
             then,
@@ -358,6 +418,7 @@ impl Render for Picker {
         Dialog::new("pick-asset", self.title.clone(), &self.held)
             .width(Width::Large)
             .first(self.search.focus_handle(cx))
+            .children(self.note.clone().map(|n| super::explains("picker-note", n)))
             .child(field)
             .child(body)
             .cancel("Cancel", |_, window, cx| dialog::close(window, cx))

@@ -37,7 +37,10 @@
 mod activity;
 mod agent;
 mod align;
+mod asset_drop;
+mod asset_node;
 mod assets;
+mod result_assets;
 pub(crate) mod assist;
 mod blocked;
 mod work;
@@ -94,6 +97,9 @@ mod node_commands;
 mod node_help;
 mod field_keys;
 mod number_edits;
+mod name_acts;
+mod name_dialogs;
+pub(crate) mod names;
 #[cfg(feature = "dev")]
 mod overlay;
 mod paint;
@@ -151,7 +157,7 @@ pub mod settings;
 #[cfg(test)]
 mod arranging_tests;
 #[cfg(test)]
-mod editing_tests;
+pub(crate) mod editing_tests;
 #[cfg(test)]
 mod finding_tests;
 #[cfg(test)]
@@ -176,7 +182,7 @@ mod wires;
 mod workflows;
 mod zoom_controls;
 
-pub use blocked::{BlockAction, RunBlock};
+pub use blocked::{BlockAction, Here, RunBlock};
 pub use runinfo::duration_text;
 pub(crate) use runinfo::render_rgb;
 pub(crate) use notes::markdown;

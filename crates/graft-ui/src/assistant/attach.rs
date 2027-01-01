@@ -631,11 +631,14 @@ impl AssistantPanel {
                     None => tile(id(i), piece, &facts, false),
                 };
                 let shown = all.clone();
-                tile.tab_index(1)
+                let tile = tile
+                    .tab_index(1)
                     .focus_visible(|s| s.opacity(tk::DIM_OPACITY))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.look_at(shown.clone(), i, window, cx)
-                    }))
+                    }));
+                crate::assets_tab::from::offer(tile, vec![piece.path.clone()])
+                    .debug_selector(move || format!("chat-piece-{i}"))
             })
             .collect();
         div()

@@ -5,6 +5,8 @@
 
 use gpui_kit::*;
 use graft_graph::{Diagnostic, Diagnostics, Scope, Severity};
+use graft_types::{NodeId, PortName};
+use std::collections::HashMap;
 use std::time::Instant;
 
 use super::model::{Side, Socket};
@@ -44,11 +46,29 @@ pub enum BlockAction {
     Install,
 }
 
+type Place = (Scope, Option<NodeId>, Option<PortName>);
+
+/// The models that are missing as the canvas says it, looked up once for all the lines that need them.
+#[derive(Default)]
+pub struct Here(std::cell::OnceCell<HashMap<Place, Diagnostic>>);
+
+impl Here {
+    /// From a validation that was made elsewhere.
+    pub fn of(found: Diagnostics) -> Self {
+        let missing = found.0.into_iter().filter(|d| d.code == "model.missing").rev();
+        Self(std::cell::OnceCell::from(missing.map(|d| (place(&d), d)).collect::<HashMap<_, _>>()))
+    }
+}
+
+fn place(d: &Diagnostic) -> Place {
+    (d.scope.clone(), d.node.clone(), d.port.clone())
+}
+
 impl CanvasView {
     /// The engine refused a Run with these diagnostics: the status line for the first error that names
     /// a node, and the socket pulse when it names an input.
     pub fn run_blocked(&mut self, diagnostics: &Diagnostics, cx: &mut Context<Self>) -> Option<RunBlock> {
-        let (block, socket) = self.block_of(diagnostics)?;
+        let (block, socket) = self.block_of(diagnostics, &Here::default())?;
         if let Some((scope, node, port)) = socket {
             self.pulse = Some(Pulse { scope, node, port, since: Instant::now() });
             cx.notify();
@@ -57,19 +77,23 @@ impl CanvasView {
     }
 
     /// What keeps the workflow on screen from running, and the socket it is about.
-    pub fn block_of(&self, diagnostics: &Diagnostics) -> Option<(RunBlock, Option<(Scope, String, String)>)> {
+    pub fn block_of(&self, diagnostics: &Diagnostics, here: &Here) -> Option<(RunBlock, Option<(Scope, String, String)>)> {
         let errors: Vec<&Diagnostic> = diagnostics.0.iter().filter(|d| d.severity == Severity::Error).collect();
-        let details: Vec<String> = errors.iter().map(|d| self.diagnostic_line(d).1).collect();
+        let details: Vec<String> = errors.iter().map(|d| self.line_of(d, here).1).collect();
         // The first error that names a node leads (a click pans to it); else the first error of the graph.
         let first = *errors.iter().find(|d| d.node.is_some()).or(errors.first())?;
-        let known = self.missing_here(first);
-        let first = known.as_ref().unwrap_or(first);
-        let (path, text) = self.diagnostic_line(first);
+        let first = self.missing_here(first, here).unwrap_or(first);
+        let (path, text) = self.line_of(first, here);
         let more = errors.len() - 1;
         let text = if more > 0 { format!("{text} (+{more} more)") } else { text };
         let socket = first.node.as_ref().zip(first.port.as_ref()).map(|(node, port)| (first.scope.clone(), node.to_string(), port.to_string()));
         let action = self.block_action(first);
         Some((RunBlock { text: text.into(), path, details, action, stamp: (self.editor.uid(), self.editor.revision()) }, socket))
+    }
+
+    /// The canvas's own validation of the workflow on screen, to be made off the UI thread for [`Here::of`].
+    pub fn validation(&self) -> impl FnOnce() -> Diagnostics + Send + use<> {
+        self.editor.with(|s| s.validation())
     }
 
     /// A Run refused for the workflow as a whole, before the engine was asked.
@@ -79,17 +103,21 @@ impl CanvasView {
 
     /// A missing model as the canvas says it: the engine's own line has no model to download and names the
     /// command line.
-    fn missing_here(&self, d: &Diagnostic) -> Option<Diagnostic> {
+    fn missing_here<'a>(&self, d: &Diagnostic, here: &'a Here) -> Option<&'a Diagnostic> {
         if d.code != "model.missing" {
             return None;
         }
-        let all = self.editor.with(|s| s.validate()).0;
-        all.into_iter().find(|o| o.code == d.code && o.scope == d.scope && o.node == d.node && o.port == d.port)
+        let look = || Here::of(self.editor.with(|s| s.validate())).0.into_inner().unwrap_or_default();
+        here.0.get_or_init(look).get(&place(d))
     }
 
     /// One diagnostic as the user reads it: "Sampler: Latent is not connected", with node titles and port
     /// labels in place of ids (in the message too), and the engine path of its node (empty for the graph).
     pub fn diagnostic_line(&self, d: &Diagnostic) -> (String, String) {
+        self.line_of(d, &Here::default())
+    }
+
+    fn line_of(&self, d: &Diagnostic, here: &Here) -> (String, String) {
         let doc = self.editor.doc();
         let titles = |w: &str| project::node_title(&self.editor, &doc, &d.scope, w);
         let Some(node) = d.node.as_ref() else { return (String::new(), crate::display::message(&d.message, &[], &titles)) };
@@ -98,7 +126,7 @@ impl CanvasView {
         let title = runpaths::title_of(&doc, self.editor.catalog(), &path).unwrap_or_else(|| node.to_string());
         let missing = (d.code == project::MISSING_CODE).then(|| d.port.as_ref().and_then(|p| project::missing_message(&self.editor, &doc, &d.scope, node, p.as_str()))).flatten();
         let ports = self.port_names(&d.scope, node);
-        let model = (d.code == "model.missing").then(|| crate::display::missing_model(&self.missing_here(d).as_ref().unwrap_or(d).message));
+        let model = (d.code == "model.missing").then(|| crate::display::missing_model(&self.missing_here(d, here).unwrap_or(d).message));
         let message = missing.or(model).unwrap_or_else(|| crate::display::message(&d.message, &ports, &titles));
         // A node whose type is unknown goes by its type, which the message names already.
         let named = message.starts_with(&title) || (d.code == "node.unknown" && message.contains(&title));

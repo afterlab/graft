@@ -2,16 +2,16 @@
 //! or above it where there is more room, and never leaves the window: a list that does not fit scrolls (wheel,
 //! touchpad, scrollbar, keys). Only the rows in view are built, so thousands of rows open at once.
 //!
-//! Rows are [\`Item\`]s: a label, a detail at the right, a picture or an icon in front, a group title above. From
-//! [\`FILTER_FROM\`] rows on a filter field is shown; in a shorter list letters jump to the next match. Up and Down,
+//! Rows are [`Item`]s: a label, a detail at the right, a picture or an icon in front, a group title above. From
+//! [`FILTER_FROM`] rows on a filter field is shown; in a shorter list letters jump to the next match. Up and Down,
 //! Page Up and Page Down, Home and End move, Enter picks, Escape and Tab close.
 //!
 //! Three ways to use it:
-//! * [\`dropdown\`]: a button that shows the value in use and opens the list. Nothing to keep.
-//! * [\`PickList::open\`]: a view keeps the returned entity and draws it as a child while it is open; \`done\` is
-//!   called once, with the row picked or \`None\`, and the view lets go of it there.
-//! * [\`PickList::beside_text\`]: for what is typed in a field ("@", completions). The field keeps the keyboard; the
-//!   host passes the typed text to [\`PickList::set_query\`] and each key to [\`PickList::key\`] first.
+//! * [`dropdown`]: a button that shows the value in use and opens the list. Nothing to keep.
+//! * [`PickList::open`]: a view keeps the returned entity and draws it as a child while it is open; `done` is
+//!   called once, with the row picked or `None`, and the view lets go of it there.
+//! * [`PickList::beside_text`]: for what is typed in a field ("@", completions). The field keeps the keyboard; the
+//!   host passes the typed text to [`PickList::set_query`] and each key to [`PickList::key`] first.
 
 use gpui_kit::component::input::{
     Enter, Escape, IndentInline, Input, InputEvent, InputState, MoveDown, MoveEnd, MoveHome,
@@ -38,6 +38,8 @@ const TYPE_AHEAD: Duration = Duration::from_millis(900);
 
 type Lead = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 type Done = Rc<dyn Fn(Option<usize>, &mut Window, &mut App)>;
+type Act = Rc<dyn Fn(&mut Window, &mut App)>;
+type More = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type Aside = Rc<dyn Fn(usize, &mut Window, &mut App) -> Option<AnyElement>>;
 
 /// One row to pick.
@@ -47,6 +49,10 @@ pub struct Item {
     detail: SharedString,
     group: SharedString,
     words: SharedString,
+    /// A second line under the label.
+    sub: SharedString,
+    /// What the Right arrow opens at this row, as the row's end says it ("files").
+    more: SharedString,
     lead: Option<Lead>,
     pictured: bool,
     on: bool,
@@ -60,6 +66,8 @@ impl Item {
             detail: SharedString::default(),
             group: SharedString::default(),
             words: SharedString::default(),
+            sub: SharedString::default(),
+            more: SharedString::default(),
             lead: None,
             pictured: false,
             on: false,
@@ -100,6 +108,19 @@ impl Item {
         self
     }
 
+    /// A quiet second line under the label (what it is). The filter finds it too.
+    pub fn sub(mut self, text: impl Into<SharedString>) -> Self {
+        self.sub = text.into();
+        self
+    }
+
+    /// There is more behind the row: the Right arrow, or a click on this word at its end, opens it
+    /// ([`PickList::on_more`]).
+    pub fn more(mut self, text: impl Into<SharedString>) -> Self {
+        self.more = text.into();
+        self
+    }
+
     /// A small picture in front; pass a thumbnail, not the full file. It is read when its row is in view.
     pub fn picture(self, path: PathBuf) -> Self {
         self.lead(move |_, _| {
@@ -126,11 +147,15 @@ impl Item {
 /// How well a row answers the filter: every word is in it somewhere; the label itself comes first, then one that starts
 /// with it.
 fn rank(item: &Item, words: &[String]) -> Option<u32> {
-    let label = item.label.to_lowercase();
-    if !words.is_empty() && label == words.join(" ") {
+    if words.is_empty() {
         return Some(0);
     }
-    let rest = format!("{} {} {}", item.detail, item.group, item.words).to_lowercase();
+    let label = item.label.to_lowercase();
+    if label == words.join(" ") {
+        return Some(0);
+    }
+    let rest = [&item.detail, &item.sub, &item.group, &item.words].map(|t| t.to_lowercase());
+    let rest = rest.join(" ");
     words.iter().try_fold(1, |sum, word| {
         Some(
             sum + match label.find(word.as_str()) {
@@ -185,6 +210,28 @@ fn lines(items: &[Item], query: &str) -> (Vec<Line>, Option<usize>) {
     (out, at)
 }
 
+/// Something to do that stays under the rows, whatever is typed ("Open Assets").
+#[derive(Clone)]
+pub struct Foot {
+    label: SharedString,
+    glyph: Icon,
+    act: Act,
+}
+
+impl Foot {
+    pub fn new(
+        glyph: Icon,
+        label: impl Into<SharedString>,
+        act: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            glyph,
+            act: Rc::new(act),
+        }
+    }
+}
+
 /// Where the frame goes and how tall its rows may get.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Place {
@@ -192,7 +239,7 @@ struct Place {
     rows: Pixels,
 }
 
-/// \`content\`: the height of all rows; \`frame\`: what is around them. Below the trigger when it fits there or when
+/// `content`: the height of all rows; `frame`: what is around them. Below the trigger when it fits there or when
 /// there is more room than above.
 fn place(trigger: Bounds<Pixels>, window: Pixels, content: Pixels, frame: Pixels) -> Place {
     let edge = gap() + px_space(Space::S);
@@ -220,6 +267,11 @@ pub struct PickList {
     lines: Vec<Line>,
     /// The highlighted line: the keyboard's or the pointer's.
     lit: Option<usize>,
+    foot: Vec<Foot>,
+    /// The highlighted one of `foot`; no line is then.
+    lit_foot: Option<usize>,
+    /// Nothing is highlighted until an arrow is pressed, so Enter stays with the text.
+    quiet: bool,
     query: String,
     filter: Option<(Entity<InputState>, Subscription)>,
     trigger: Bounds<Pixels>,
@@ -236,11 +288,19 @@ pub struct PickList {
     beside_text: bool,
     typed: (String, Option<Instant>),
     aside: Option<Aside>,
+    more: Option<More>,
     done: Option<Done>,
+    /// Where it was drawn last.
+    drawn: Rc<Cell<Bounds<Pixels>>>,
 }
 
 impl PickList {
-    /// Opens under (or over) \`trigger\`, in window coordinates, and takes the keyboard. \`title\` names it for screen
+    /// Whether it lies there, as it was drawn last.
+    pub fn covers(&self, at: Point<Pixels>) -> bool {
+        self.drawn.get().contains(&at)
+    }
+
+    /// Opens under (or over) `trigger`, in window coordinates, and takes the keyboard. `title` names it for screen
     /// readers.
     pub fn open(
         title: impl Into<SharedString>,
@@ -276,7 +336,7 @@ impl PickList {
         list
     }
 
-    /// Opens at the text being typed (\`at\`: the caret or the word) without taking the keyboard.
+    /// Opens at the text being typed (`at`: the caret or the word) without taking the keyboard.
     pub fn beside_text(
         title: impl Into<SharedString>,
         items: Vec<Item>,
@@ -305,6 +365,9 @@ impl PickList {
             items: Rc::from([]),
             lines: Vec::new(),
             lit: None,
+            foot: Vec::new(),
+            lit_foot: None,
+            quiet: false,
             query: String::new(),
             filter: None,
             trigger,
@@ -315,9 +378,11 @@ impl PickList {
             scroll: UniformListScrollHandle::new(),
             focus: cx.focus_handle(),
             before: None,
+            drawn: Rc::default(),
             beside_text: false,
             typed: (String::new(), None),
             aside: None,
+            more: None,
             done: Some(done),
         };
         list.take(items);
@@ -355,6 +420,29 @@ impl PickList {
         }
     }
 
+    /// What it says when there is no row.
+    pub fn set_empty(&mut self, text: impl Into<SharedString>) {
+        self.empty = text.into();
+    }
+
+    /// What stays under the rows. The arrows reach it after the last row.
+    pub fn set_foot(&mut self, foot: Vec<Foot>) {
+        self.foot = foot;
+    }
+
+    /// Opens what is behind a row that has [`Item::more`]; the list stays as it is.
+    pub fn on_more(&mut self, open: impl Fn(usize, &mut Window, &mut App) + 'static) {
+        self.more = Some(Rc::new(open));
+    }
+
+    /// With `on` no row is highlighted until an arrow is pressed: Enter and Tab stay with the text.
+    pub fn set_quiet(&mut self, on: bool) {
+        if on && !self.quiet {
+            self.lit = None;
+        }
+        self.quiet = on;
+    }
+
     /// Something beside the list about the highlighted row (a card with its picture and words).
     pub fn set_aside(
         &mut self,
@@ -377,6 +465,11 @@ impl PickList {
         cx.notify();
     }
 
+    /// Other rows for other words: the best of them is highlighted.
+    pub fn renew(&mut self, items: Vec<Item>) {
+        self.take(items);
+    }
+
     fn take(&mut self, items: Vec<Item>) {
         let pictured = items.iter().any(|i| i.pictured);
         self.row = px_size(if pictured {
@@ -388,7 +481,11 @@ impl PickList {
         let advance = tk::font(TypeRole::Ui).size * tk::canvas::MENU_ADVANCE;
         let chars = items
             .iter()
-            .map(|i| i.label.chars().count() + i.detail.chars().count())
+            .map(|i| {
+                let one = i.label.chars().count() + i.detail.chars().count();
+                let more = i.more.chars().count();
+                one.max(i.sub.chars().count()) + if more > 0 { more + 4 } else { 0 }
+            })
             .max()
             .unwrap_or(0);
         let fixed = px_space(Space::S) * 4.0
@@ -416,8 +513,8 @@ impl PickList {
                     .position(|l| matches!(l, Line::Row(i) if self.items[*i].on))
             })
             .flatten();
-        self.lit = None;
-        match on.or(best) {
+        (self.lit, self.lit_foot) = (None, None);
+        match on.or(best).filter(|_| !self.quiet) {
             Some(at) => self.light(at, ScrollStrategy::Center),
             None => self.scroll.scroll_to_item(0, ScrollStrategy::Top),
         }
@@ -462,7 +559,7 @@ impl PickList {
 
     fn light(&mut self, line: usize, strategy: ScrollStrategy) {
         let up = self.lit.is_some_and(|l| line < l);
-        self.lit = Some(line);
+        (self.lit, self.lit_foot) = (Some(line), None);
         // Going up, the title over the first row of a group comes into view with it.
         let title = line
             .checked_sub(1)
@@ -470,15 +567,18 @@ impl PickList {
         self.scroll.scroll_to_item(title.unwrap_or(line), strategy);
     }
 
-    /// Lights the row \`by\` rows further; past an end it goes on at the other one when \`wrap\`.
+    /// Lights the row `by` rows further; past an end it goes on at the other one when `wrap`.
     fn step(&mut self, by: isize, wrap: bool) {
         let rows: Vec<usize> = (0..self.lines.len())
             .filter(|l| self.can_light(*l))
             .collect();
-        let Some(last) = rows.len().checked_sub(1) else {
+        // What stays under the rows comes after the last one; a jump by a page or to the end stops at it.
+        let all = rows.len() + if wrap { self.foot.len() } else { 0 };
+        let Some(last) = all.checked_sub(1) else {
             return;
         };
-        let now = self.lit.and_then(|l| rows.iter().position(|r| *r == l));
+        let foot = self.lit_foot.map(|f| rows.len() + f);
+        let now = foot.or_else(|| self.lit.and_then(|l| rows.iter().position(|r| *r == l)));
         let to = match now {
             None => {
                 if by < 0 {
@@ -490,12 +590,42 @@ impl PickList {
             Some(at) => {
                 let to = at as isize + by;
                 match wrap {
-                    true => to.rem_euclid(rows.len() as isize) as usize,
+                    true => to.rem_euclid(all as isize) as usize,
                     false => to.clamp(0, last as isize) as usize,
                 }
             }
         };
-        self.light(rows[to], ScrollStrategy::Nearest);
+        match rows.get(to) {
+            Some(row) => self.light(*row, ScrollStrategy::Nearest),
+            None => (self.lit, self.lit_foot) = (None, Some(to - rows.len())),
+        }
+    }
+
+    /// Does what a line under the rows says: the list closes first.
+    fn press_foot(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(foot) = self.foot.get(n).cloned() else {
+            return;
+        };
+        self.finish(None, window, cx);
+        window.defer(cx, move |window, cx| (foot.act)(window, cx));
+    }
+
+    /// The highlighted row, or line under them, is taken; false when there is none.
+    fn press(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        match (self.lit_foot, self.lit_item()) {
+            (Some(n), _) => self.press_foot(n, window, cx),
+            (None, Some(i)) => self.finish(Some(i), window, cx),
+            (None, None) => return false,
+        }
+        true
+    }
+
+    fn open_more(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(more) = self.more.clone().filter(|_| !self.items[i].more.is_empty()) else {
+            return false;
+        };
+        window.defer(cx, move |window, cx| more(i, window, cx));
+        true
     }
 
     /// Jumps to the next row that starts with what was typed in the last moment.
@@ -543,13 +673,13 @@ impl PickList {
             // In a text the caret keeps Home and End.
             "home" if !self.beside_text => self.step(isize::MIN / 2, false),
             "end" if !self.beside_text => self.step(isize::MAX / 2, false),
-            "enter" => match self.lit_item() {
-                Some(i) => self.finish(Some(i), window, cx),
-                None => return false,
-            },
-            "tab" if self.beside_text && !m.shift => match self.lit_item() {
-                Some(i) => self.finish(Some(i), window, cx),
-                None => return false,
+            "enter" if !self.press(window, cx) => return false,
+            "tab" if self.beside_text && !m.shift && !self.press(window, cx) => return false,
+            "enter" => {}
+            "tab" if self.beside_text && !m.shift => {}
+            "right" if !m.shift => match self.lit_item() {
+                Some(i) if self.open_more(i, window, cx) => {}
+                _ => return false,
             },
             "escape" | "tab" => self.finish(None, window, cx),
             "space" if !typing && self.typed.1.is_none_or(|t| t.elapsed() > TYPE_AHEAD) => {
@@ -568,13 +698,13 @@ impl PickList {
         true
     }
 
-    /// Closes it: the keyboard goes back and \`done\` hears of the row, once.
+    /// Closes it: the keyboard goes back and `done` hears of the row, once.
     fn finish(&mut self, row: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(done) = self.done.take() else { return };
         if let Some(before) = self.before.take() {
             window.focus(&before, cx);
         }
-        // After this update, so \`done\` may read the list, open another or change anything.
+        // After this update, so `done` may read the list, open another or change anything.
         window.defer(cx, move |window, cx| done(row, window, cx));
     }
 
@@ -621,17 +751,22 @@ impl PickList {
             .when(item.on, |d| {
                 d.child(icon(Icon::Check, Size::IconSmall, ColorRole::Foreground))
             });
+        // Beside a text nothing is in use: no room for the check.
+        let plain = self.beside_text && !self.items.iter().any(|i| i.on);
         let side = self.row - px_space(Space::Xs) * 2.0;
         let lead = item.lead.as_ref().map(|draw| draw(window, cx));
         div()
             .id(("pick-row", at))
             .debug_selector(|| format!("pick-row-{i}"))
             .role(Role::ListBoxOption)
-            .aria_label(if item.detail.is_empty() {
-                item.label.clone()
-            } else {
-                format!("{}, {}", item.label, item.detail).into()
-            })
+            .aria_label(
+                [&item.label, &item.sub, &item.detail]
+                    .into_iter()
+                    .filter(|t| !t.is_empty())
+                    .map(|t| t.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            )
             .aria_selected(item.on)
             .aria_position_in_set(rows_before + 1)
             .aria_size_of_set(rows)
@@ -645,7 +780,7 @@ impl PickList {
             .gap(px_space(Space::S))
             .rounded(px_radius(Radius::Small))
             .when(lit, |d| d.bg(theme::hsla(tk::menu_highlight(false))))
-            .child(check)
+            .when(!plain, |d| d.child(check))
             .children(self.items.iter().any(|i| i.pictured).then(|| {
                 div()
                     .size(side)
@@ -662,9 +797,17 @@ impl PickList {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .truncate()
                     .text_color(theme::color(ink))
-                    .child(item.label.clone()),
+                    .child(div().truncate().child(item.label.clone()))
+                    .when(!item.sub.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .truncate()
+                                .type_role(TypeRole::UiSmall)
+                                .text_color(theme::color(ColorRole::Muted))
+                                .child(item.sub.clone()),
+                        )
+                    }),
             )
             .when(!item.detail.is_empty(), |d| {
                 d.child(
@@ -675,11 +818,36 @@ impl PickList {
                         .child(item.detail.clone()),
                 )
             })
+            .when(!item.more.is_empty(), |d| {
+                d.child(
+                    div()
+                        .id(("pick-more", at))
+                        .debug_selector(|| format!("pick-more-{i}"))
+                        .role(Role::Button)
+                        .aria_label(format!("{} of {}", item.more, item.label))
+                        .flex_none()
+                        .min_h(px_size(Size::Control))
+                        .px(px_space(Space::Xs))
+                        .flex()
+                        .items_center()
+                        .gap(px_space(Space::Xs))
+                        .rounded(px_radius(Radius::Small))
+                        .type_role(TypeRole::UiSmall)
+                        .text_color(theme::color(ColorRole::Muted))
+                        .hover(|s| s.bg(theme::color(ColorRole::Field)))
+                        .child(item.more.clone())
+                        .child(icon(Icon::CaretRight, Size::IconSmall, ColorRole::Muted))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.open_more(i, window, cx);
+                        })),
+                )
+            })
             .when(item.enabled, |d| {
                 d.cursor_pointer()
                     .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, _, cx| {
                         if this.lit != Some(at) {
-                            this.lit = Some(at);
+                            (this.lit, this.lit_foot) = (Some(at), None);
                             cx.notify();
                         }
                     }))
@@ -688,6 +856,37 @@ impl PickList {
                     )
             })
             .into_any_element()
+    }
+}
+
+impl PickList {
+    /// Line `n` of what stays under the rows.
+    fn foot_line(&self, n: usize, cx: &mut Context<Self>) -> Stateful<Div> {
+        let foot = &self.foot[n];
+        let lit = self.lit_foot == Some(n);
+        div()
+            .id(("pick-foot", n))
+            .debug_selector(|| format!("pick-foot-{n}"))
+            .role(Role::Button)
+            .aria_label(foot.label.clone())
+            .when(lit, |d| d.aria_active_descendant())
+            .h(px_size(Size::Control))
+            .px(px_space(Space::S))
+            .flex()
+            .items_center()
+            .gap(px_space(Space::S))
+            .rounded(px_radius(Radius::Small))
+            .cursor_pointer()
+            .when(lit, |d| d.bg(theme::hsla(tk::menu_highlight(false))))
+            .child(icon(foot.glyph, Size::IconSmall, ColorRole::Muted))
+            .child(div().truncate().child(foot.label.clone()))
+            .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, _, cx| {
+                if this.lit_foot != Some(n) {
+                    (this.lit, this.lit_foot) = (None, Some(n));
+                    cx.notify();
+                }
+            }))
+            .on_click(cx.listener(move |this, _, window, cx| this.press_foot(n, window, cx)))
     }
 }
 
@@ -705,7 +904,11 @@ impl Render for PickList {
         } else {
             Pixels::ZERO
         };
-        let frame = (pad + edge) * 2.0 + filter_height + note_height;
+        let foot_height = match self.foot.len() {
+            0 => Pixels::ZERO,
+            n => px_size(Size::Control) * n as f32 + pad * 2.0 + edge,
+        };
+        let frame = (pad + edge) * 2.0 + filter_height + note_height + foot_height;
         // The side is chosen for the whole list, so it does not jump while the filter shortens it.
         let titles = self
             .items
@@ -789,16 +992,33 @@ impl Render for PickList {
                 .items_center()
                 .type_role(TypeRole::UiSmall)
                 .text_color(theme::color(ColorRole::Muted))
+                .id("pick-note")
+                .role(Role::Status)
+                .aria_label(text.clone())
                 .child(div().truncate().child(text))
+        });
+        let foot = (!self.foot.is_empty()).then(|| {
+            let rows = (0..self.foot.len()).map(|n| self.foot_line(n, cx));
+            div()
+                .mt(pad)
+                .pt(pad)
+                .border_t_1()
+                .border_color(theme::color(ColorRole::Border))
+                .children(rows.collect::<Vec<_>>())
         });
         let trigger = self.trigger;
         let beside_text = self.beside_text;
         // The filter stays next to the trigger, so it does not move while the list gets shorter.
-        let column = div().w(width).flex().flex_col().children(note).map(|d| {
+        let drawn = self.drawn.clone();
+        let measure = canvas(move |b, _, _| drawn.set(b), |_, _, _, _| ());
+        let column = div().relative().child(measure.absolute().inset_0());
+        let column = column.w(width).flex().flex_col().children(note).map(|d| {
             if whole.up {
-                d.child(body).children(field.map(|f| f.pt(pad).pb_0()))
+                d.child(body)
+                    .children(foot)
+                    .children(field.map(|f| f.pt(pad).pb_0()))
             } else {
-                d.children(field).child(body)
+                d.children(field).child(body).children(foot)
             }
         });
         deferred(
@@ -898,7 +1118,7 @@ impl PickList {
 }
 
 /// The scrollbar over the right edge of a scrolling list; it is always there while the list is longer than its frame.
-/// The parent is \`relative\` and as tall as the list.
+/// The parent is `relative` and as tall as the list.
 pub fn scrollbar<H: ScrollbarHandle + Clone>(scroll: &H) -> impl IntoElement + use<H> {
     div().absolute().inset_0().child(
         Scrollbar::vertical(scroll)
@@ -919,7 +1139,7 @@ pub fn scrolling<H: ScrollbarHandle + Clone>(list: impl IntoElement, scroll: &H)
         .child(scrollbar(scroll))
 }
 
-/// A button that shows the row in use and opens the list under it. \`title\` names both.
+/// A button that shows the row in use and opens the list under it. `title` names both.
 pub fn dropdown(
     id: impl Into<ElementId>,
     title: impl Into<SharedString>,

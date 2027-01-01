@@ -49,6 +49,7 @@ mod icons;
 #[allow(dead_code)]
 mod import;
 mod interface;
+mod kept;
 mod layout_store;
 #[allow(dead_code)]
 mod library;

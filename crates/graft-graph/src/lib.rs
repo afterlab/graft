@@ -34,6 +34,7 @@ mod topology;
 mod typer;
 mod unknown;
 mod validate;
+mod words;
 
 pub use asset_report::*;
 pub use cfg_scale::{counts_cfg_from_0, raise_given};
@@ -54,6 +55,7 @@ pub use session::*;
 pub use sources::*;
 pub use typer::{resolve_spec, with_settings};
 pub use validate::model_archs;
+pub use words::WordsChanged;
 
 #[cfg(test)]
 mod arrange_tests;

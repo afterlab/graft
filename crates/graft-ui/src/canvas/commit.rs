@@ -25,6 +25,13 @@ use super::values;
 use super::view::CanvasView;
 use super::wires;
 
+/// The workflow before an edit.
+struct Was {
+    doc: std::sync::Arc<graft_graph::GraphDoc>,
+    at: (u64, graft_graph::Scope),
+    dirty: bool,
+}
+
 /// Every folder an output node saves into shows the folder an empty one stands for: the outputs folder of the
 /// workflow's project, else the one of Preferences. A folder another node reads stands for none.
 pub(super) fn show_save_folder(graph: &mut CanvasGraph, engine: Option<&graft_core::LocalEngine>, editor: &crate::editor::Editor) {
@@ -222,6 +229,7 @@ impl CanvasView {
     pub(super) fn transact(&mut self, tx: Transaction, cx: &mut Context<Self>) -> Option<Applied> {
         let label = tx.label.clone().unwrap_or_else(|| "Edit".into());
         let before = self.editor.selection();
+        let was = self.now();
         let result = self.editor.apply(tx);
         let applied = match result {
             Ok(applied) => {
@@ -236,7 +244,9 @@ impl CanvasView {
                 None
             }
         };
-        self.refresh(cx);
+        if !self.refresh_words(&was, cx) {
+            self.refresh(cx);
+        }
         if self.editor.selection() != before {
             self.log_selection();
         }
@@ -267,12 +277,15 @@ impl CanvasView {
         self.cancel_gesture(cx);
         self.end_coalescing();
         let before = self.editor.selection();
+        let was = self.now();
         let done = if undo { self.editor.undo() } else { self.editor.redo() };
         match done {
             Some(_) => self.log_edit(if undo { "undo" } else { "redo" }),
             None => self.notice(if undo { "Nothing to undo" } else { "Nothing to redo" }),
         }
-        self.refresh(cx);
+        if !self.refresh_words(&was, cx) {
+            self.refresh(cx);
+        }
         if self.editor.selection() != before {
             self.log_selection();
         }
@@ -280,6 +293,100 @@ impl CanvasView {
 
     /// Projects the current scope again (after an edit, undo, redo, a tab switch or a cancelled
     /// gesture). Widget entities follow their rows by node id and port name at the next frame.
+    fn now(&self) -> Was {
+        Was { doc: self.editor.doc(), at: (self.editor.revision(), self.editor.scope().clone()), dirty: self.editor.is_dirty() }
+    }
+
+    /// After an edit that changed only the words of one text: that row, its issues and the chips, instead of the whole
+    /// workflow. False when it takes more than that.
+    fn refresh_words(&mut self, was: &Was, cx: &mut Context<Self>) -> bool {
+        let (doc, at) = (&*was.doc, &was.at);
+        if self.seen != *at || self.issue_cache.0 != *at || self.editor.revision() == at.0 {
+            return false;
+        }
+        let Some(words) = self.editor.with(|s| s.words_changed(doc)).filter(|w| w.scope == at.1) else { return false };
+        let now = self.editor.doc();
+        let assets = doc.assets != now.assets;
+        let names = |n: &graft_graph::Node| {
+            let named = n.inputs.get(&PortName::new(graft_graph::assets::NODE_NAME));
+            named.is_some_and(|i| matches!(i, Input::Const { value } if value.as_str().is_some_and(|v| !v.is_empty())))
+        };
+        // An Asset node shows what its name means.
+        if assets && now.nodes.values().any(|n| graft_graph::assets::is_asset_node(&n.ty) && names(n)) {
+            return false;
+        }
+        let shared = self.shared.graph.clone();
+        if !project::show_words(&self.editor, &mut shared.borrow_mut(), &words.to) {
+            return false;
+        }
+        let key = (self.editor.revision(), at.1.clone());
+        self.issue_cache.0 = key.clone();
+        if words.was != words.is {
+            self.exchange_issues(words.was, words.is);
+            self.show_issues_of(words.nodes.iter().map(|(_, id)| id.as_str()));
+        }
+        if assets {
+            self.actions.prompt.note_doc(&now);
+        }
+        let mut graph = std::mem::take(&mut *shared.borrow_mut());
+        let mut moved = self.name_rows(&mut graph, cx);
+        if let Some(node) = graph.find(words.to.node.as_str()).map(|ix| &mut graph.nodes[ix as usize]) {
+            let high = node.slots.height;
+            super::rows::relayout(node);
+            moved |= node.slots.height != high;
+        }
+        if moved {
+            super::clearance::keep_clear(&mut graph);
+        }
+        *shared.borrow_mut() = graph;
+        // The field takes what an undo gave the text back.
+        self.pending_rebind.get_or_insert_with(|| Box::new(Some));
+        if moved {
+            self.reindex();
+        }
+        self.seen = key;
+        if self.editor.is_dirty() {
+            self.keep_preview(self.editor.uid(), cx);
+        }
+        self.ask_names(cx);
+        // The tabs show that it is not saved; the chat lists the assets it uses.
+        if self.editor.is_dirty() != was.dirty || assets {
+            cx.emit(CanvasEvent::WorkflowsChanged);
+        }
+        cx.notify();
+        true
+    }
+
+    /// Marks these nodes anew with the issues they have now.
+    pub(super) fn show_issues_of<'a>(&self, nodes: impl Iterator<Item = &'a str>) {
+        let issues = self.issues_with_failures();
+        let mut graph = self.shared.graph.borrow_mut();
+        for id in nodes {
+            if let Some(ix) = graph.find(id) {
+                project::show_issues(&mut graph.nodes[ix as usize], issues.get(id).cloned().unwrap_or_default());
+            }
+        }
+    }
+
+    /// Takes the issues of the diagnostics `was` away and puts those of `is` in their place.
+    fn exchange_issues(&mut self, was: Vec<graft_graph::Diagnostic>, is: Vec<graft_graph::Diagnostic>) {
+        let scope = self.editor.scope().clone();
+        let old = project::issues_of(&self.editor, &scope, was);
+        let new = project::issues_of(&self.editor, &scope, is);
+        let all = &mut self.issue_cache.1;
+        for (node, gone) in old {
+            if let Some(list) = all.get_mut(&node) {
+                list.retain(|i| !gone.iter().any(|g| (g.error, g.kind, &g.message, &g.port) == (i.error, i.kind, &i.message, &i.port)));
+            }
+        }
+        for (node, more) in new {
+            let list = all.entry(node).or_default();
+            list.extend(more);
+            list.sort_by_key(|i| !i.error);
+        }
+        all.retain(|_, list| !list.is_empty());
+    }
+
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.editor.prune_tabs();
         self.actions.prompt.note_doc(&self.editor.doc());
@@ -310,6 +417,7 @@ impl CanvasView {
         let mut graph = project::project(&self.editor, &self.folds, &self.issues_with_failures(), &self.raised);
         show_save_folder(&mut graph, self.engine.as_deref(), &self.editor);
         self.show_run_seeds(&mut graph);
+        self.name_rows(&mut graph, cx);
         super::clearance::keep_clear(&mut graph);
         let mut remap: HashMap<Key, Key> = HashMap::new();
         for (oi, (id, ports)) in old.iter().enumerate() {
@@ -334,6 +442,7 @@ impl CanvasView {
         if self.editor.is_dirty() {
             self.keep_preview(self.editor.uid(), cx);
         }
+        self.ask_names(cx);
         cx.emit(CanvasEvent::WorkflowsChanged);
         cx.notify();
     }

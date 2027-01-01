@@ -426,17 +426,7 @@ impl CanvasView {
             EngineEvent::PluginsChanged => self.plugins_changed(cx),
             // A model arrived or went away (a download finished, a folder was copied in): the
             // model.missing issues and their Download / Locate buttons follow at once.
-            EngineEvent::ModelsChanged => {
-                // A refresh redraws every card (and drops the hover): only when what the cards show changed.
-                let before = issue_keys(&self.issue_cache.1);
-                self.issue_cache.0 = (u64::MAX, graft_graph::Scope::Root);
-                let key = (self.editor.revision(), self.editor.scope().clone());
-                self.issue_cache = (key, super::project::issues_by_node(&self.editor, self.editor.scope()));
-                if issue_keys(&self.issue_cache.1) != before {
-                    self.refresh(cx);
-                }
-                cx.notify();
-            }
+            EngineEvent::ModelsChanged => self.look_for_models(cx),
             EngineEvent::Storage { state, .. } if self.owners.paused != state.paused.is_some() => {
                 self.owners.paused = state.paused.is_some();
                 cx.emit(super::events::CanvasEvent::WorkflowsChanged);
@@ -451,6 +441,41 @@ impl CanvasView {
             }
             _ => {}
         }
+    }
+
+    /// Checks the workflow on screen again, off the UI thread: the models on this PC are others now. When it was edited
+    /// meanwhile the answer is about an older one, and it looks again.
+    fn look_for_models(&mut self, cx: &mut Context<Self>) {
+        self.model_look = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let asked = this.read_with(cx, |this, _| (this.editor.uid(), this.editor.revision(), this.validation()));
+                let Ok((uid, revision, validation)) = asked else { return };
+                let found = cx.background_executor().spawn(async move { validation() }).await;
+                let done = this.update(cx, |this, cx| {
+                    let same = (this.editor.uid(), this.editor.revision()) == (uid, revision);
+                    if same {
+                        this.show_found(found, cx);
+                    }
+                    same
+                });
+                if done.unwrap_or(true) {
+                    return;
+                }
+            }
+        }));
+    }
+
+    /// A new check of the workflow on screen as it is now.
+    fn show_found(&mut self, found: graft_graph::Diagnostics, cx: &mut Context<Self>) {
+        // A refresh redraws every card (and drops the hover): only when what the cards show changed.
+        let before = issue_keys(&self.issue_cache.1);
+        let scope = self.editor.scope().clone();
+        let issues = super::project::issues_of(&self.editor, &scope, found.0);
+        self.issue_cache = ((self.editor.revision(), scope), issues);
+        if issue_keys(&self.issue_cache.1) != before {
+            self.refresh(cx);
+        }
+        cx.notify();
     }
 
     /// The nodes of the scope on screen an agent edited a moment ago, with how visible each still is.

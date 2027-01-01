@@ -219,6 +219,8 @@ pub(crate) fn top(window: &Window, cx: &App) -> Option<Entity<AssetDialog>> {
 
 impl Drop for AssetDialog {
     fn drop(&mut self) {
+        // The results this dialog was made with may be cleaned up again.
+        self.engine.hold_files(super::from::HOLD, &[]);
         for file in &self.pasted {
             std::fs::remove_file(file).ok();
         }
@@ -1322,8 +1324,9 @@ impl AssetDialog {
             .child(icon(Icon::List, tk::Size::IconSmall, tk::ColorRole::Muted))
             .on_drag(RowDrag(key), {
                 let label = file.to_string();
-                move |_, _, _, cx| {
+                move |_, held, _, cx| {
                     cx.new(|_| DragGhost {
+                        held,
                         label: label.clone(),
                     })
                 }

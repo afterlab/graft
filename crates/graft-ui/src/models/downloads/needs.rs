@@ -131,26 +131,19 @@ impl Needs {
         self.generation += 1;
         let generation = self.generation;
         let models = engine.models();
-        cx.spawn(async move |this, cx| {
-            let (needs, present) = cx
-                .background_executor()
-                .spawn(async move {
-                    (
-                        origins::needs(&doc, &models),
-                        origins::present(&doc, &models),
-                    )
-                })
-                .await;
-            this.update(cx, |this, cx| {
-                if this.generation == generation {
-                    this.present = present;
-                    this.set(needs, cx);
-                    this.look_ahead(cx);
-                }
-            })
-            .ok();
-        })
-        .detach();
+        let read = async move {
+            (
+                origins::needs(&doc, &models),
+                origins::present(&doc, &models),
+            )
+        };
+        crate::rt::call(cx, read, move |this, (needs, present), cx| {
+            if this.generation == generation {
+                this.present = present;
+                this.set(needs, cx);
+                this.look_ahead(cx);
+            }
+        });
     }
 
     /// The workflow as Download all takes it.

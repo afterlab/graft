@@ -271,8 +271,20 @@ impl OutputsPanel {
 
     /// The place of the Assets rows in both menus, after what copies and moves the files: "Save as Asset…" and
     /// "Add to Asset", with a separator before them. `ids`: the outputs the menu is about.
-    fn asset_items(&self, _ids: &[ItemId], _cx: &mut Context<Self>) -> Vec<Item> {
-        Vec::new()
+    fn asset_items(&self, ids: &[ItemId], cx: &mut Context<Self>) -> Vec<Item> {
+        let mut items = vec![Item::separator()];
+        items.extend(crate::assets_tab::from::menu(self.paths_of(ids), cx));
+        // Comparing two: both at once, as one asset or two.
+        if let (Some(a), Some(b)) = (self.a, self.b)
+            && ids.len() == 1
+            && (ids[0] == a || ids[0] == b)
+        {
+            let both = self.paths_of(&[a, b]);
+            items.push(Item::new("Save Both as Assets…", move |window, cx| {
+                crate::assets_tab::from::save(both.clone(), window, cx)
+            }));
+        }
+        items
     }
 
     pub(super) fn copy_image(&mut self, id: ItemId, cx: &mut Context<Self>) {
@@ -426,6 +438,7 @@ impl OutputsPanel {
     /// The button of the output's menu.
     pub(super) fn more_button(&self, id: ItemId, cx: &mut Context<Self>) -> Stateful<Div> {
         self.button(icon_button("output-more", Icon::MoreVertical, false, true))
+            .debug_selector(|| "output-more".into())
             .aria_label("More actions")
             .tooltip(|window, cx| popup::tooltip("More actions", window, cx))
             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| popup::open(this.menu(id, cx), e.position(), window, cx)))
@@ -753,6 +766,16 @@ impl OutputsPanel {
     /// The keys of the panel and of the full view.
     pub(super) fn with_keys(root: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         root.key_context(ctx::OUTPUTS)
+            // The Menu key, or Shift+F10: what a right click on the selected output offers.
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                let key = e.keystroke.key.as_str();
+                if (key == "menu" || (key == "f10" && e.keystroke.modifiers.shift))
+                    && let Some(id) = this.a
+                {
+                    cx.stop_propagation();
+                    popup::open(this.menu(id, cx), this.bounds.get().origin, window, cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &PreviousOutput, _, cx| this.step_selection(Step::By(-1), cx)))
             .on_action(cx.listener(|this, _: &NextOutput, _, cx| this.step_selection(Step::By(1), cx)))
             .on_action(cx.listener(|this, _: &OutputAbove, _, cx| this.step_selection(Step::Rows(-1), cx)))

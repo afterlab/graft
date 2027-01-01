@@ -15,8 +15,10 @@
 //! (`number`), which follows the same rule.
 
 pub mod abc;
+pub(crate) mod asset;
 pub mod bbox;
 pub mod caption;
+pub(crate) mod chips;
 pub mod crop;
 pub mod kit;
 pub mod lyrics;
@@ -26,6 +28,7 @@ pub mod publish;
 pub mod rem;
 pub mod repeat_rows;
 pub mod rich;
+pub mod text_field;
 
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::select::{SelectEvent, SelectState};
@@ -85,6 +88,21 @@ pub enum WidgetState {
     Form(Entity<caption::Form>),
 }
 
+/// What is pressed under a text that names assets (`names`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum NameAct {
+    /// The details of chip `n`.
+    Details(usize),
+    /// What helps with chip `n`.
+    Way(usize, super::names::Way),
+    /// The same for the asset of an Asset node, or of a socket that takes one.
+    Own(super::names::Way),
+    /// The name that was meant goes into the text.
+    Meant,
+    /// The text and the files as they are sent.
+    Gets,
+}
+
 /// Things a card asks the canvas view to do besides setting a value.
 #[derive(Clone, Debug)]
 pub enum RowAct {
@@ -102,6 +120,8 @@ pub enum RowAct {
     PickModel(Key),
     /// Open the file dialog for a file input, the folder dialog for a folder input.
     PickFile(Key),
+    /// "From Assets…" beside a file field.
+    FromAssets(Key),
     /// Launch the mask painter for a mask input.
     PaintMask(Key),
     /// A press on a curve plot (window position, click count).
@@ -130,6 +150,8 @@ pub enum RowAct {
     EditNumber(number::Spot),
     /// Open the rows editor of an HTTP request's fields.
     EditFields(Key),
+    /// A press on what stands under a text that names assets.
+    Name(Key, NameAct),
     /// Draw the canvas again (a control shows a live value it has not set yet: a scrub).
     Refresh,
 }
@@ -189,7 +211,7 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Variable
         | WidgetKind::Folder { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } | WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Crop { .. } => set == WidgetSet::Kit,
-        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } | WidgetKind::Fields => false,
+        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Model { .. } | WidgetKind::Rows { .. } | WidgetKind::Fields | WidgetKind::Asset { .. } => false,
     }
 }
 
@@ -502,7 +524,7 @@ impl WidgetCache {
                 }),
                 WidgetState::Area(s) => s.update(cx, |s, cx| {
                     let (old, new) = (s.value(), row.value.display(Some(kind)));
-                    let end = change_end(&old, &new);
+                    let end = escaped(&old, &new, s.selected_range().end).unwrap_or_else(|| change_end(&old, &new));
                     s.set_value(new, window, cx);
                     s.set_selected_range(end..end, cx);
                 }),
@@ -541,6 +563,25 @@ impl WidgetCache {
 pub fn overflowing(text: &TextareaState) -> Option<Bounds<Pixels>> {
     let at = text.input_bounds();
     (text.content_height_f64() > f64::from(at.size.height)).then_some(at)
+}
+
+/// Where the cursor is in `new` when that is `old` with a backslash before some names: a name that is given a meaning
+/// here leaves the same words further up as they were. None for any other change.
+fn escaped(old: &str, new: &str, cursor: usize) -> Option<usize> {
+    let (mut before, mut added, mut at) = (old.chars(), 0, 0);
+    let mut next = before.next();
+    let mut chars = new.chars().peekable();
+    while let Some(c) = chars.next() {
+        if next == Some(c) {
+            at += c.len_utf8();
+            next = before.next();
+        } else if c == '\\' && chars.peek() == Some(&'@') && next == Some('@') {
+            added += usize::from(at < cursor);
+        } else {
+            return None;
+        }
+    }
+    next.is_none().then_some(cursor + added)
 }
 
 /// Where the part of `new` ends that `old` does not have: the cursor goes there when a text changes under it.

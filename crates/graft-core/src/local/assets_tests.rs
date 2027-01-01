@@ -395,6 +395,18 @@ fn a_workflow_is_exported_with_its_assets_or_with_their_fingerprints() {
             .unwrap();
         assert!(h.0.join("moved").join(&report.files[1].path).is_file());
 
+        // One that is left out travels like that too, whatever the others do.
+        let opts = crate::ExportOptions {
+            assets: Some(true),
+            leave_assets: vec!["mira".into()],
+            ..Default::default()
+        };
+        let target = h.0.join("left");
+        let report = engine.export_workflow_with(doc.clone(), target.clone(), opts);
+        assert_eq!(report.await.unwrap().files.len(), 1);
+        let written = std::fs::read_to_string(target.join("workflow.graft")).unwrap();
+        assert!(!written.contains("short grey hair"), "{written}");
+
         // Without them nothing but the fingerprint travels, and the run says what is missing.
         let report = export("without", Some(false)).await.unwrap();
         assert_eq!(report.files.len(), 1);

@@ -57,9 +57,13 @@ impl CanvasView {
             match kind {
                 WidgetKind::Slider { .. } | WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Crop { .. } => fields.push(Field::Spot(Spot::slider(key))),
                 WidgetKind::Rows { .. } => fields.extend(self.cells_of(key).into_iter().map(Field::Spot)),
+                WidgetKind::Asset { .. } => fields.extend(self.name_stops(key).into_iter().map(Field::Spot)),
                 WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Fields => {}
                 kind if pressed(&kind) => fields.push(Field::Spot(Spot::slider(key))),
-                _ => fields.push(Field::Text(key)),
+                _ => {
+                    fields.push(Field::Text(key));
+                    fields.extend(self.name_stops(key).into_iter().map(Field::Spot));
+                }
             }
         }
         fields
@@ -103,7 +107,7 @@ impl CanvasView {
             }
             ("tab", Some(field)) => self.next_field(field, m.shift, window, cx),
             ("tab", None) if self.focus.is_focused(window) => self.enter_node(m.shift, window, cx),
-            ("enter" | "space", Some(Field::Spot(spot))) if !m.shift => self.press_control(spot.key, window, cx),
+            ("enter" | "space", Some(Field::Spot(spot))) if !m.shift => self.press_name(spot, window, cx) || self.press_control(spot.key, window, cx),
             _ => false,
         };
         if done {

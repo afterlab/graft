@@ -25,7 +25,7 @@ struct Number {
 }
 
 impl CanvasView {
-    fn input_row(&self, key: Key) -> Option<InputRow> {
+    pub(super) fn input_row(&self, key: Key) -> Option<InputRow> {
         self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).filter(|r| super::rows::captioned(r)).cloned()
     }
 

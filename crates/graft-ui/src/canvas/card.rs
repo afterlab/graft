@@ -240,7 +240,11 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
             .children(mark)
             .child(div().flex_1())
             .children(buttons);
-        return frame.child(line).into_any_element();
+        let note = input.note.clone().map(|n| {
+            let id = ElementId::NamedInteger("input-note".into(), (u64::from(ix) << 16) | i as u64);
+            div().id(id).role(Role::Paragraph).aria_label(n.clone()).px(rem_space(Space::M)).type_role_rem(tk::TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(div().truncate().child(n))
+        });
+        return frame.child(line).children(note).into_any_element();
     }
     // The media slot's drop zone and Choose button pick a loader's file: its row names the file, read-only.
     let picked_in_slot = matches!(&node.media, Some(MediaSpec::Loader { input: m, .. }) if *m == i);
@@ -267,8 +271,11 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
         .child(div().flex_1())
         .children(chips)
         .children(buttons);
-    let body = div().px(rem_space(Space::M)).children(control).children(picked.map(|p| div().h(rem_size(Size::NodeControl)).flex().items_center().child(p)));
-    let frame = frame.child(caption).child(body);
+    let inner = node.width - 2.0 * tk::space(Space::M);
+    let names = input.named.as_ref().map(|n| controls::chips::chips(key, n, inner, ctx.actions, window, cx));
+    let body = div().px(rem_space(Space::M)).children(control).children(names).children(picked.map(|p| div().h(rem_size(Size::NodeControl)).flex().items_center().child(p)));
+    let frame = if rows::first_line(input) > 0.0 { frame.child(caption) } else { frame };
+    let frame = frame.child(body);
     if matches!(live, Some(WidgetKind::File { .. })) { drop_target(frame, key, ctx.actions).into_any_element() } else { frame.into_any_element() }
 }
 
@@ -323,7 +330,7 @@ pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window
                 .child(label(p.label.clone()))
                 .into_any_element(),
         };
-        parts.push((rows::body_top() + i as f32 * geometry::row_height(), row));
+        parts.push((node.slots.outputs + i as f32 * geometry::row_height(), row));
     }
     for i in 0..node.inputs.len() {
         if let Some(span) = geometry::input_span(node, i) {

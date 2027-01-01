@@ -130,7 +130,7 @@ impl LocalEngine {
 
     /// `tx` with the assets it names: a "@name" that is new and that the library knows is bound in the same undo step, and
     /// a `bind_asset` that says only which asset and version gets its files.
-    pub(super) fn bind_assets(
+    pub fn bind_assets(
         &self,
         session: &graft_graph::Session,
         mut tx: graft_graph::Transaction,

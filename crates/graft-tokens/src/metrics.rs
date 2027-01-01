@@ -751,6 +751,8 @@ pub mod assets {
     pub const ROW_PICTURE_HIGH: f32 = 48.0;
     pub const ROW_LABEL: f32 = 130.0;
     pub const ROW_NAME: f32 = 200.0;
+    /// The list in the question of Export Workflow before it scrolls.
+    pub const SHARE_LIST_HEIGHT: f32 = 320.0;
     /// The place to drop files on, while there are none.
     pub const DROP: f32 = 96.0;
     /// Under this width of the window its fields stand under each other.
@@ -818,6 +820,8 @@ pub mod timing {
     pub const BUSY_AFTER: Duration = Duration::from_millis(400);
     /// Typing that stops for this long and goes on is a new undo step.
     pub const TYPING_PAUSE: Duration = Duration::from_millis(1000);
+    /// After an edit, this long without another one until the names of assets in the texts are looked at again.
+    pub const NAMES_SETTLE: Duration = Duration::from_millis(150);
     /// How often the memory picture is asked for besides the engine's change events (RAM moves without them).
     pub const MEMORY_POLL: Duration = Duration::from_millis(2000);
     /// The engine's events reach the window in batches, one in this time at most: every second frame at 60 Hz, so a

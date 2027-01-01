@@ -133,7 +133,7 @@ pub fn value_of(kind: &WidgetKind, json: Option<&Json>) -> Value {
             }
         }
         WidgetKind::Model { .. } => Value::Text(json.and_then(|j| j.as_str().or_else(|| j.get("name").and_then(Json::as_str))).unwrap_or_default().to_owned().into()),
-        WidgetKind::Text { .. } | WidgetKind::Prompt | WidgetKind::Abc | WidgetKind::Lyrics { .. } | WidgetKind::Caption | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Rows { .. } | WidgetKind::Variable | WidgetKind::Fields => Value::Text(match json {
+        WidgetKind::Text { .. } | WidgetKind::Prompt | WidgetKind::Abc | WidgetKind::Lyrics { .. } | WidgetKind::Caption | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Pose { .. } | WidgetKind::Bbox { .. } | WidgetKind::Points { .. } | WidgetKind::Rows { .. } | WidgetKind::Variable | WidgetKind::Fields | WidgetKind::Asset { .. } => Value::Text(match json {
             None | Some(Json::Null) => SharedString::default(),
             Some(Json::String(s)) => s.clone().into(),
             Some(j) => j.get("path").and_then(Json::as_str).map_or_else(|| j.to_string(), str::to_owned).into(),

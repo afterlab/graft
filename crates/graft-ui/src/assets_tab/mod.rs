@@ -5,6 +5,7 @@
 //! - [`dialog`]: Add asset and Edit. [`dialog::add`] with the files of a result is "Save as asset…".
 //! - [`picker`]: [`picker::choose`], a dialog to choose one, and [`picker::items`], the same assets as rows of the shared
 //!   list (the "@" list, "From Assets…").
+//! - [`at_list`]: the "@" list of a prompt and of the chat.
 //! - [`thumbs`]: the small picture of a file of an asset.
 //! - [`after`]: what is said after a change, with its Undo; [`after::delete`] with its question.
 //! - [`import`]: what is in a file of assets, before anything of it is taken.
@@ -13,25 +14,28 @@
 //! [`words`] has every sentence, [`draft`], [`guess`] and [`shelf`] know what the dialog and the tab know, without a window.
 
 pub mod after;
+pub mod at_list;
 mod card;
 pub mod dialog;
 mod draft;
 mod export;
 mod files;
+pub mod from;
 mod guess;
 pub mod import;
 mod page;
 pub mod picker;
 mod samples;
+pub mod share;
 mod shelf;
 mod tab;
 pub mod thumbs;
-mod words;
+pub(crate) mod words;
 
 use gpui_kit::*;
 use graft_core::LocalEngine;
 use graft_tokens as tk;
-use graft_types::AssetSummary;
+use graft_types::{AssetSummary, FileKind};
 use std::sync::Arc;
 
 use crate::canvas::CanvasView;
@@ -63,6 +67,64 @@ pub(crate) fn engine(cx: &App) -> Option<Arc<LocalEngine>> {
     crate::models::downloads::engine(cx)
 }
 
+/// The file that stands for an asset in a small place: its first picture or film, else its first file.
+pub(crate) fn face_file(asset: &graft_types::Asset) -> Option<&graft_types::AssetFile> {
+    let files = &asset.now()?.files;
+    let seen = |f: &&graft_types::AssetFile| matches!(f.kind, FileKind::Picture | FileKind::Video);
+    files.iter().find(seen).or_else(|| files.first())
+}
+
+/// The small picture of a file of an asset, `side` high and wide; a sign for what has none.
+pub(crate) fn small_picture(
+    asset: &graft_types::Asset,
+    file: Option<&graft_types::AssetFile>,
+    side: Pixels,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let seen = file.and_then(|f| thumbs::seen(&asset.id, f, window, cx));
+    let drawn = match seen.as_ref().map(|s| &s.small) {
+        Some(small @ (thumbs::Small::Picture(_) | thumbs::Small::Wave(_))) => {
+            let corners = Corners::all(theme::px_radius(tk::Radius::Small));
+            let kind = file.map_or(FileKind::Other, |f| f.kind);
+            thumbs::face(
+                Some(small),
+                kind,
+                size(side, side),
+                corners,
+                false,
+                window,
+                cx,
+            )
+            .into_any_element()
+        }
+        _ => icon(
+            words::icon(asset.kind),
+            tk::Size::Icon,
+            tk::ColorRole::Muted,
+        )
+        .into_any_element(),
+    };
+    div()
+        .size(side)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(drawn)
+}
+
+/// "48 assets".
+pub(crate) fn how_many(assets: usize) -> String {
+    words::assets(assets)
+}
+
+/// "Character · 3 pictures, voice".
+pub(crate) fn summed_up(asset: &graft_types::Asset) -> String {
+    let files = asset.now().map(|v| v.files.as_slice()).unwrap_or_default();
+    format!("{} · {}", words::kind(asset.kind), words::holds(files))
+}
+
 /// Puts an Asset node for the asset into the workflow on screen, or the one opened last, and goes there.
 pub fn use_in_workflow(id: graft_types::AssetId, window: &mut Window, cx: &mut App) {
     let (Some(engine), Some(canvas)) = (engine(cx), canvas(cx)) else {
@@ -81,6 +143,19 @@ pub fn use_in_workflow(id: graft_types::AssetId, window: &mut Window, cx: &mut A
         }
         Err(e) => after::failed(format!("@{} was not added: {e}", asset.name), cx),
     }
+}
+
+struct Tab(WeakEntity<AssetsView>);
+
+impl Global for Tab {}
+
+/// Shows the page of an asset.
+pub fn open_page(id: graft_types::AssetId, window: &mut Window, cx: &mut App) {
+    let Some(tab) = cx.try_global::<Tab>().and_then(|t| t.0.upgrade()) else {
+        return;
+    };
+    window.dispatch_action(Box::new(crate::actions::ShowAssets), cx);
+    tab.update(cx, |t, cx| t.go(Place::Asset(id, None), window, cx));
 }
 
 /// A text that a screen reader finds too: what is only drawn, it does not know of.

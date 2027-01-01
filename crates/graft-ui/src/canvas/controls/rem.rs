@@ -26,6 +26,7 @@ pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         WidgetKind::Caption => super::caption::control(&row, window, cx),
         WidgetKind::Variable => super::publish::variable(&row, window, cx),
         WidgetKind::Fields => super::publish::fields(&row),
+        WidgetKind::Asset { .. } => super::asset::control(&row, window, cx),
         _ => super::rich::control(&row, window, cx),
     }
 }
@@ -267,7 +268,10 @@ pub(super) fn text_like(row: &RowCtx, window: &mut Window, cx: &mut App) -> impl
         _ => return frame.into_any_element(),
     };
     match row.kind {
-        WidgetKind::Text { .. } => frame.child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Ui).on_paste(paste_lines(row, &state)))).into_any_element(),
+        WidgetKind::Text { .. } => {
+            let list = super::rich::names_in(row, &super::text_field::TextField::Line(state.clone()), window, cx);
+            frame.child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Ui).on_paste(paste_lines(row, &state)))).children(list).into_any_element()
+        }
         _ => frame.child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Ui))).into_any_element(),
     }
 }

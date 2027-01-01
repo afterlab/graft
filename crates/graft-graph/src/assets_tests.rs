@@ -236,3 +236,85 @@ fn names_nothing_uses_are_not_saved() {
             .contains_key("assets")
     );
 }
+
+/// "Choose another…" and "Use the new name": every mention goes over, and what read like the new name stays text.
+#[test]
+fn a_name_goes_over_to_another_asset_everywhere() {
+    let node = json!({"type": "graft.std@1.0/Asset", "inputs": {"asset": {"value": "mira"}}});
+    let nodes = json!({"n_a": text("@Mira and (@mira.face:1.2), \\@mira, not @tom"), "n_b": text("@mira.voice"), "n_c": node});
+    let mut s = session(doc(nodes, json!({"mira": binding(1, 7)})));
+    let ops = s.snapshot().swap_asset("mira", "tom", &binding(2, 7));
+    let tx = Transaction {
+        ops,
+        ..Transaction::default()
+    };
+    edit(&mut s, tx);
+    assert_eq!(names(&s), [("tom".to_owned(), 7)]);
+    assert_eq!(
+        said(&s, "n_a"),
+        "@tom and (@tom.face:1.2), \\@mira, not \\@tom"
+    );
+    // Mira has no file "voice": that was a word behind the name.
+    assert_eq!(said(&s, "n_b"), "@tom.voice");
+    let Input::Const { value } =
+        &s.snapshot().nodes[&NodeId::new("n_c")].inputs[&PortName::new("asset")]
+    else {
+        panic!("a name")
+    };
+    assert_eq!(value, "tom");
+    s.undo(Origin::Ui);
+    assert_eq!(names(&s), mira());
+    assert_eq!(said(&s, "n_b"), "@mira.voice");
+}
+
+/// "Write as plain words": the name leaves the table, or the text is marked while another one needs the name.
+#[test]
+fn a_name_becomes_plain_words_in_one_text() {
+    let table = json!({"mira": binding(1, 7)});
+    let at = |node: &str| InPortRef {
+        node: NodeId::new(node),
+        port: PortName::new("text"),
+    };
+    let both = json!({"n_a": text("@mira walks"), "n_b": text("@mira sits")});
+    let mut s = session(doc(both, table));
+    for (node, want, left) in [("n_a", "\\@mira walks", 1), ("n_b", "@mira sits", 0)] {
+        let ops = s.snapshot().asset_as_words(&Scope::Root, &at(node), "mira");
+        let tx = Transaction {
+            ops,
+            ..Transaction::default()
+        };
+        edit(&mut s, tx);
+        assert_eq!((said(&s, node), names(&s).len()), (want.to_owned(), left));
+    }
+}
+
+/// The names in a prompt bring what the socket for references needs, so it is not missing.
+#[test]
+fn names_fill_the_socket_for_references() {
+    struct Takes;
+    impl SpecSource for Takes {
+        fn spec(&self, _: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
+            let spec = json!({"id": "Encode", "version": "1.0", "title": "Encode", "category": "x", "implementations": [],
+                "inputs": [{"name": "text", "ty": "String"}, {"name": "image", "ty": "Image"}, {"name": "sound", "ty": "Audio"}],
+                "names_in": ["text"], "references": {"shape": "slots", "picture": ["image"], "sound": ["sound"]}});
+            Some(Arc::new(serde_json::from_value(spec).unwrap()))
+        }
+        fn arch_parent(&self, _: &ArchId) -> Option<ArchId> {
+            None
+        }
+    }
+    let missing = |words: &str| -> Vec<String> {
+        let doc = doc(json!({"n": text(words)}), json!({"mira": binding(1, 7)}));
+        let found = Session::new(doc, Arc::new(Takes), Arc::new(NoModels))
+            .0
+            .validate();
+        let found = found.0.into_iter().filter(|d| d.code == "input.required");
+        found.filter_map(|d| Some(d.port?.to_string())).collect()
+    };
+    assert_eq!(missing("a pier"), ["image", "sound"]);
+    assert_eq!(
+        missing("@mira on a pier"),
+        ["sound"],
+        "she has a picture and no voice"
+    );
+}

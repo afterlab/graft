@@ -9,7 +9,9 @@ use crate::check::Typed;
 use crate::flat::{FIn, Flat, Idx};
 use crate::prune::Tgt;
 use crate::{Ctx, State};
-use graft_graph::{AssetInPrompt, AssetSent, PromptAssets, Scope, SentReference, Severity};
+use graft_graph::{
+    AssetInPrompt, AssetSent, PromptAssets, Scope, SentReference, Severity, TakenFiles,
+};
 use graft_types::asset_names::{NameUse, find_names};
 use graft_types::*;
 use serde_json::json;
@@ -811,6 +813,14 @@ impl One<'_, '_> {
             },
             names,
             references,
+            model: room.title.clone(),
+            takes: (room.most.iter())
+                .map(|(kind, most)| TakenFiles {
+                    kind: *kind,
+                    most: Some(*most).filter(|n| *n < usize::MAX),
+                })
+                .collect(),
+            takes_in_all: Some(room.all).filter(|n| *n < usize::MAX),
         });
     }
 

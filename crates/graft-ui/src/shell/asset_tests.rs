@@ -13,6 +13,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod results;
+
 use super::Shell;
 use super::layout_tests::Dir;
 use crate::actions;
@@ -22,16 +24,16 @@ use crate::canvas::CanvasOptions;
 use crate::layout_store::LayoutStore;
 use crate::{popup, snack};
 
-struct Lib<'a> {
-    engine: Arc<LocalEngine>,
-    shell: Entity<Shell>,
+pub(super) struct Lib<'a> {
+    pub engine: Arc<LocalEngine>,
+    pub shell: Entity<Shell>,
     view: Entity<AssetsView>,
-    dir: PathBuf,
-    cx: &'a mut VisualTestContext,
+    pub dir: PathBuf,
+    pub cx: &'a mut VisualTestContext,
 }
 
 /// The nodes of the accessibility tree as "Role name" with what else a reader says.
-fn spoken(cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn spoken(cx: &mut VisualTestContext) -> Vec<String> {
     let tree = cx.update(|window, _| window.debug_a11y_tree_json());
     let tree: serde_json::Value = serde_json::from_str(&tree.expect("a tree")).expect("JSON");
     let nodes = tree["nodes"].as_object().expect("nodes").values();
@@ -45,13 +47,24 @@ fn spoken(cx: &mut VisualTestContext) -> Vec<String> {
 }
 
 impl<'a> Lib<'a> {
-    fn start(dir: &Dir, names: &[&str], cx: &'a mut TestAppContext) -> Self {
+    pub fn start(dir: &Dir, names: &[&str], cx: &'a mut TestAppContext) -> Self {
+        Self::start_with(dir, names, Vec::new(), cx)
+    }
+
+    /// With the node packs in `packs` read too (their manifests; nothing runs them).
+    pub fn start_with(
+        dir: &Dir,
+        names: &[&str],
+        packs: Vec<PathBuf>,
+        cx: &'a mut TestAppContext,
+    ) -> Self {
         std::fs::write(dir.0.join("network.toml"), "offline = true\n").expect("settings");
         let config = Config {
             data_dir: dir.0.clone(),
             network_file: Some(dir.0.join("network.toml")),
             outputs_dir: dir.0.join("out"),
             workflows_dir: Some(dir.0.join("flows")),
+            plugin_dirs: packs,
             ..Config::defaults()
         };
         let engine = LocalEngine::start(config, true).expect("an engine");
@@ -99,7 +112,7 @@ impl<'a> Lib<'a> {
     }
 
     #[track_caller]
-    fn wait(&mut self, what: &str, is: impl Fn(&mut Self) -> bool) {
+    pub fn wait(&mut self, what: &str, is: impl Fn(&mut Self) -> bool) {
         let began = Instant::now();
         loop {
             self.cx.run_until_parked();
@@ -118,7 +131,7 @@ impl<'a> Lib<'a> {
     }
 
     /// Presses and lets go, as a hand does.
-    fn keys(&mut self, keys: &'static str) {
+    pub fn keys(&mut self, keys: &'static str) {
         for key in keys.split(' ') {
             self.cx.simulate_keystrokes(key);
             let keystroke = Keystroke::parse(key).expect("a key");
@@ -146,7 +159,7 @@ impl<'a> Lib<'a> {
         all.get(&AssetId::new(id)).expect("the asset")
     }
 
-    fn named(&self, name: &str) -> Asset {
+    pub fn named(&self, name: &str) -> Asset {
         self.engine.asset_library().find(name).expect("the asset")
     }
 
@@ -158,30 +171,30 @@ impl<'a> Lib<'a> {
         self.view.read_with(self.cx, |v, _| v.place.clone())
     }
 
-    fn said(&mut self) -> Option<(String, Vec<String>)> {
+    pub fn said(&mut self) -> Option<(String, Vec<String>)> {
         self.cx.update(|_, cx| snack::shown(cx))
     }
 
     #[track_caller]
-    fn until_said(&mut self, text: &str) -> Vec<String> {
+    pub fn until_said(&mut self, text: &str) -> Vec<String> {
         self.wait(text, |s| {
             s.said().is_some_and(|(said, _)| said.contains(text))
         });
         self.said().expect("a message").1
     }
 
-    fn press(&mut self, label: &str) {
+    pub fn press(&mut self, label: &str) {
         assert!(self.cx.update(|window, cx| snack::press(label, window, cx)));
         self.cx.run_until_parked();
     }
 
-    fn menu(&mut self, label: &str) {
+    pub fn menu(&mut self, label: &str) {
         let pressed = self.cx.update(|window, cx| popup::press(label, window, cx));
         assert!(pressed, "no {label} in the menu");
         self.cx.run_until_parked();
     }
 
-    fn hears(&mut self, line: &str) -> bool {
+    pub fn hears(&mut self, line: &str) -> bool {
         spoken(self.cx).iter().any(|l| l.contains(line))
     }
 }

@@ -120,6 +120,8 @@ pub struct CanvasView {
     pub(super) pending_rebind: Option<Rebind>,
     /// The last pointer position (window px): paste and the palette go there.
     pub(super) pointer: Point<Pixels>,
+    /// The input under a dragged asset or result.
+    pub(super) drag_over: Option<super::asset_drop::Over>,
     pub(super) palette: Option<Palette>,
     pub(super) context: Option<ContextMenu>,
     /// The tabs that came back with unsaved work at the start, until the line about them is closed.
@@ -161,7 +163,11 @@ pub struct CanvasView {
     /// Nodes whose "Advanced" fold is open (view state, not saved in the document).
     pub(super) folds: HashSet<String>,
     /// Validation issues per node for the revision and scope they were computed at.
+    /// What a run would send of the assets, by workflow.
+    pub(super) named: super::name_acts::Reports,
     pub(super) issue_cache: ((u64, graft_graph::Scope), HashMap<String, Vec<Issue>>),
+    /// The check that follows a change of the models on this PC.
+    pub(super) model_look: Option<Task<()>>,
     /// What the engine reported per node (the hover card).
     pub(super) runs: RunLog,
     /// The activity look derived from `runs` for one run-log and graph generation.
@@ -376,6 +382,7 @@ impl CanvasView {
             seen,
             pending_rebind: None,
             pointer: Point::default(),
+            drag_over: None,
             palette: None,
             context: None,
             recovered: Vec::new(),
@@ -396,7 +403,9 @@ impl CanvasView {
             large_prompt: None,
             notes: Default::default(),
             folds: HashSet::new(),
+            named: Default::default(),
             issue_cache: (seen_key, issues),
+            model_look: None,
             runs: RunLog::default(),
             activity_cache: None,
             engine,
@@ -443,6 +452,7 @@ impl CanvasView {
         if let Some(p) = problem {
             view.notice(p);
         }
+        view.follow_names(cx);
         view.refresh_variables(cx);
         if let Some(engine) = view.engine.clone() {
             view.take_renames(&engine, cx);
@@ -677,9 +687,14 @@ impl Render for CanvasView {
                 cx.stop_propagation();
             }))
             .on_drop(cx.listener(|this, drag: &crate::assets_tab::AssetDrag, window, cx| {
-                this.drop_asset(&drag.0.id, window.mouse_position(), cx);
+                this.drop_asset(&drag.0.id, window.mouse_position(), window, cx);
                 cx.stop_propagation();
             }))
+            .on_drag_move(cx.listener(|this, e: &DragMoveEvent<crate::assets_tab::AssetDrag>, _, cx| {
+                let name = e.drag(cx).0.name.clone();
+                this.drag_asset(&name, e.event.position, cx)
+            }))
+            .on_drag_move(cx.listener(|this, e: &DragMoveEvent<ExternalPaths>, _, cx| this.drag_files(e.event.position, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomIn, _, cx| this.zoom_step(true, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomOut, _, cx| this.zoom_step(false, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomReset, _, cx| this.zoom_reset(cx)))
@@ -719,13 +734,13 @@ impl Render for CanvasView {
             }));
         #[cfg(feature = "dev")]
         let root = self.harness_actions(root, cx);
-        let [back, cards, over, chrome] = self.layers.clone().map(|layer| layer.cached(StyleRefinement::default().absolute().size_full()));
+        let [back, cards, over, chrome] = self.layers.clone().map(|layer| crate::kept::kept(layer, StyleRefinement::default().absolute().size_full()));
         let root = root.on_key_up(cx.listener(|this, e: &KeyUpEvent, window, cx| {
             if e.keystroke.key == "space" {
                 this.release_space(window, cx);
             }
         }));
-        self.node_actions(root, cx).child(back).child(self.live.clone()).child(cards).child(self.moving_on_cards(cx)).child(over).child(chrome).children(self.space_sheet(cx))
+        self.node_actions(root, cx).child(back).child(self.live.clone()).child(cards).child(self.moving_on_cards(cx)).child(over).child(chrome).children(self.space_sheet(cx)).children(self.drag_mark(cx))
     }
 }
 

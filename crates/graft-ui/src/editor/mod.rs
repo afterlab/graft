@@ -175,12 +175,9 @@ impl Editor {
     }
 
     /// One UI transaction on the current revision. A gesture that wires a model into a Sampler also gives it the
-    /// settings that fit that model, in the same undo step (`Session::with_fitting`).
+    /// settings that fit that model, in the same undo step (`Session::with_fitting`); a text that names an asset binds it.
     pub fn apply(&mut self, tx: Transaction) -> Result<Applied, EditError> {
-        self.with(|s| {
-            let tx = s.with_fitting(tx);
-            s.apply(tx, Origin::Ui, None)
-        })
+        self.store.apply(tx)
     }
 
     /// The settings that fit the model wired into a Sampler, with the edits that give it all of them.

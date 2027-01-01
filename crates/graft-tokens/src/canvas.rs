@@ -234,6 +234,25 @@ pub const CURVE_GRAB: f32 = 8.0;
 pub const WEIGHT_UP: crate::ColorRole = crate::ColorRole::Accent;
 pub const WEIGHT_DOWN: crate::ColorRole = crate::ColorRole::Muted;
 
+/// The picture of an Asset node: its height for its width, how dark the plate of its label is, and the height of the box
+/// that says that the asset is not on this PC.
+pub const ASSET_PICTURE_ASPECT: f32 = 0.75;
+pub const ASSET_PLATE: f32 = 0.9;
+pub const ASSET_LOST_HEIGHT: f32 = 150.0;
+
+/// A chip under a prompt: its height, its small picture, and the words of the buttons under it.
+pub const CHIP_HEIGHT: f32 = 36.0;
+pub const CHIP_PICTURE: f32 = 28.0;
+/// A picture of "What the model gets", and how high its text gets before it scrolls.
+pub const SENT_PICTURE: f32 = 88.0;
+pub const SENT_TEXT_HEIGHT: f32 = 220.0;
+pub const CHIP_BORDER: crate::ColorRole = crate::ColorRole::BorderHover;
+pub const CHIP_BUTTON_TYPE: crate::TypeRole = crate::TypeRole::UiSmallStrong;
+
+/// The name of an asset in a prompt, and one that something is wrong with (its line is waved too).
+pub const NAME_ROLE: crate::ColorRole = crate::ColorRole::Label(6);
+pub const NAME_PROBLEM_ROLE: crate::ColorRole = crate::ColorRole::Warn;
+
 /// Digits of the largest seed (2^53 - 1 = 9007199254740991): a card with a seed field is never so
 /// narrow that they do not all show.
 pub const SEED_DIGITS: usize = 16;

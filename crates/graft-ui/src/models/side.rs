@@ -380,8 +380,9 @@ impl ModelsPanel {
             right(e.position, window, cx)
         })
         .when_some(request, |d, request| {
-            d.on_drag(ModelDrag(request), move |_, _, _, cx| {
+            d.on_drag(ModelDrag(request), move |_, held, _, cx| {
                 cx.new(|_| DragGhost {
+                    held,
                     label: label.clone(),
                 })
             })

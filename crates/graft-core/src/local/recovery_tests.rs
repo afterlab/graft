@@ -99,6 +99,30 @@ fn as_alpha(path: &Path) {
     fs::write(path, file.to_string()).unwrap();
 }
 
+#[test]
+fn a_document_given_up_while_its_copy_is_written_gets_none() {
+    let home = Home::new("meanwhile");
+    let engine = home.engine();
+    let doc = new(&engine, "Untitled");
+    add(&engine, &doc, "n_a");
+    let taken = |engine: &LocalEngine| {
+        let mut table = lock(&engine.docs);
+        engine
+            .copy_of(&doc, table.docs.get_mut(&doc).unwrap())
+            .unwrap()
+    };
+    let copy = taken(&engine);
+    engine.forget_recovery(&doc);
+    assert!(!engine.keep(&copy));
+    assert_eq!(home.files(), Vec::<String>::new());
+    // An edit meanwhile keeps the copy, and the next pass writes the newer state.
+    add(&engine, &doc, "n_b");
+    let copy = taken(&engine);
+    add(&engine, &doc, "n_c");
+    assert!(engine.keep(&copy));
+    assert_eq!(engine.write_recovery(), 1);
+}
+
 const MINUTE: Duration = Duration::from_secs(60);
 const DAY: Duration = Duration::from_secs(24 * 3600);
 

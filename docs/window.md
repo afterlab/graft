@@ -277,8 +277,8 @@ files. Your files stay on this PC; Graft sends them nowhere.
   pictures. It looks only when you press it, and nothing is kept until you save.
 - **LoRAs of it** names the LoRAs that were trained on it. They stay in the Model library and are never exported.
 - **Finding:** by type and tag in the list at the left, by the search, and sorted by last used, newest or name.
-- **Using:** **Use** puts an Asset node in the open workflow; so does dragging a card: hold it over the tab
-  of a workflow until that opens, and drop it where it should be.
+- **Using:** write @ in a prompt ([below](#names-in-a-prompt)), press **Use** for an Asset node in the open workflow, or drag a card: hold it over the tab
+  of a workflow until that opens, and drop it on the canvas, a prompt, a file field or a socket. What it would do there is written beside it.
 - **Its page** (press a card) shows the files, how it is written in a prompt, the workflows that use it, and its versions. Each
   saved change of files or words is a new version. A workflow keeps the version it was made with until you say **Update it**; an earlier version can be
   looked at and used again.
@@ -298,6 +298,52 @@ files. Your files stay on this PC; Graft sends them nowhere.
 | /, Ctrl+F | Search |
 
 In the dialog, Alt+Up and Alt+Down move a file. Under reduced motion no film starts by itself; its play button does it.
+
+**Results become assets** wherever they show: in Outputs, the viewer and the full view, on a node, in compare, in the chat and in the details
+of a run. Right-click one (or press the Menu key or Shift+F10), or use the viewer's three-dot menu:
+
+- **Save as Asset…** opens the dialog with the file, a free name and, where Graft knows it, the prompt on offer as the description. Several
+  chosen results can be one asset or several.
+- **Add to Asset** puts it into one you have: one of the last used, or **Choose…**.
+
+Graft takes a copy, also of a preview that is only temporary, so deleting or clearing the output later does not touch the asset. Undo takes
+the save or the addition back.
+
+**From Assets…** stands beside every file field and in a node's menu. It shows what the field takes (pictures, videos, sounds, texts or any
+file). The field takes the file as it is now; an Asset node follows later versions.
+
+**In the chat**, **@** names assets, nodes and results. While a program that is not on this PC answers, a tile over the box says what of each
+named asset goes to whom; its cross takes the name out again. **+** also offers **From Assets…**. An asset the Assistant made or changed has
+a card with its picture and **Undo**, and before it deletes something or a program reads your assets, it asks; nothing is deleted or sent
+before your answer.
+
+### Names in a prompt
+
+Type **@** in a prompt, in a text node or in the larger editor. The list opens at once, the last used first, then all of them, each with its picture. Go on
+typing to find one, press **Enter** to put it in, or **Right arrow** to choose one of its files (`@mira.face`). **Open Assets** and **Add asset…** are at the
+end of the list. Esc closes it for this word. An e-mail address, `\@` and words that are no asset stay plain text.
+
+A name that means an asset is coloured and underlined; rest the pointer on it to see what the model gets. Under the prompt each asset has a chip that says the
+same: how many pictures, which numbers they have for the model ("Picture 1 to 3"), and whether its LoRA is used too. The chip also says when
+
+- the model reads words only, so that the description is used, or when there is none;
+- some files stay out because the model takes fewer;
+- there is a later version, or the asset has another name now;
+- one of several names is drawn by a wildcard;
+- the workflow brought the asset along, with a button to add it to yours;
+- the asset is not on this PC. The run cannot start then: **Import…** it, **Choose another…**, or **Write as plain words**.
+
+Press a chip for its files and what else can be done with it. **What the model gets** shows the references in their order and the text as it is sent. A weight
+works on a name as on any word: `(@mira:1.2)`. Tab goes from the prompt to its chips.
+
+**The Asset node** (Add Node, "asset" or "character") has the picture, the list of its files, and one socket for each kind the asset has, besides the whole
+asset. The button on the picture chooses another asset. When its asset is missing, the node says so and offers the same ways out.
+
+Everything that dragging does is also in the menu of an input: **Insert Asset…** in a prompt, **From Assets…** for a file or a socket. A result from
+Outputs can be dropped in the same places; in a prompt it is saved as an asset first.
+
+**File > Export Workflow…** asks which assets go along, with their sizes. Of those you leave out only the name and the fingerprints of the files are in the
+file. Saving on your own PC asks nothing.
 
 ## Queue and Log
 

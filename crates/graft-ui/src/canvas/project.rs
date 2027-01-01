@@ -91,6 +91,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                     let json = constant(node, &name).or(p.default.as_ref());
                     let adds = matches!(edit, RowEdit::Add(_));
                     let mut widget = values::widget_for(p, ty.as_ref()).filter(|_| !adds);
+                    widget = widget.or_else(|| super::asset_node::socket_widget(ty.as_ref()));
                     // What a model picker lists, which may follow another input (a text encoder's family).
                     if let Some(WidgetKind::Model { archs, .. }) = widget.as_mut() {
                         *archs = graft_graph::model_archs(spec, node, p).iter().map(|a| SharedString::from(a.to_string())).collect();
@@ -113,6 +114,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                     row.grown = grown;
                     row.advanced = p.advanced;
                     row.linked = linked.contains(&(id.clone(), name.clone()));
+                    row.names = takes_names(&row, node);
                     row.badge = model_badge(&row.widget, json);
                     row.seed_mode = values::seed_mode_of(json);
                     row.changed = !row.linked && widget_changed(row.widget.as_ref(), constant(node, &name), p.default.as_ref());
@@ -139,7 +141,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         NodeTypeRef::Subgraph(sg) => Some(sg.to_string().into()),
         NodeTypeRef::Plugin { .. } => None,
     };
-    CanvasNode {
+    let mut view = CanvasNode {
         id: id.to_string().into(),
         title: title.into(),
         call,
@@ -153,7 +155,12 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         summary: spec.as_ref().map(|s| crate::display::prose(&s.description, &port_ids(s))).unwrap_or_default().into(),
         media,
         ..CanvasNode::default()
+    };
+    if graft_graph::assets::is_asset_node(&node.ty) {
+        let path = editor.path();
+        super::asset_node::shape(&mut view, node, doc, used_outputs, path.as_deref().and_then(std::path::Path::parent));
     }
+    view
 }
 
 /// A flow node's body props (If `then` and `else`, the `body` of Map, Loop and Retry) as selects of the
@@ -216,6 +223,17 @@ fn media_spec(spec: &NodeSpec, inputs: &[InputRow]) -> Option<MediaSpec> {
     })
 }
 
+/// Whether "@mira" in the text of a row means an asset: a prompt, a text of several lines, and every text of a subgraph's
+/// call, which may go to a prompt inside. A score or the words of a song are none.
+fn takes_names(row: &InputRow, node: &Node) -> bool {
+    let call = matches!(node.ty, NodeTypeRef::Subgraph(_));
+    match row.widget {
+        Some(WidgetKind::Prompt | WidgetKind::Text { multiline: true }) => super::controls::rich::completes(&row.port.name),
+        Some(WidgetKind::Text { .. }) => call,
+        _ => false,
+    }
+}
+
 /// A stored constant that reads differently from the manifest default (no constant: unchanged).
 fn widget_changed(widget: Option<&WidgetKind>, stored: Option<&serde_json::Value>, default: Option<&serde_json::Value>) -> bool {
     let (Some(kind), Some(stored)) = (widget, stored) else { return false };
@@ -231,10 +249,47 @@ fn model_badge(widget: &Option<WidgetKind>, json: Option<&serde_json::Value>) ->
     Some(crate::models::arch_label(arch).into())
 }
 
+/// Gives a node its issues, and its rows the marks that go with them.
+pub fn show_issues(view: &mut CanvasNode, issues: Vec<Issue>) {
+    view.issues = issues;
+    for row in &mut view.inputs {
+        row.missing = view.issues.iter().any(|i| i.kind == IssueKind::Missing && i.port.as_ref() == Some(&row.port.name));
+        let absent = view.issues.iter().find(|i| i.kind == IssueKind::Unavailable && i.port.as_ref() == Some(&row.port.name));
+        row.unavailable = absent.is_some();
+        row.needs = absent.and_then(|i| needs(&i.message));
+        // A file of another family: the card names the node that loads it and puts it there.
+        let model = matches!(row.widget, Some(WidgetKind::Model { .. }));
+        if model && view.issues.iter().any(|i| i.kind == IssueKind::Validation && i.fix.is_some() && i.port.as_ref() == Some(&row.port.name)) {
+            row.badge = Some("wrong loader".into());
+        }
+    }
+}
+
+/// Shows the words an input has now, as [`project`] would. False when its row is not one that only shows a text.
+pub fn show_words(editor: &Editor, graph: &mut CanvasGraph, to: &InPortRef) -> bool {
+    let doc = editor.doc();
+    let Some(node) = doc.node(editor.scope(), &to.node) else { return false };
+    let Some(spec) = editor.instance_spec(&doc, node) else { return false };
+    let port = spec.inputs.iter().find(|p| p.name == to.port && p.variadic.is_none());
+    let (Some(port), Some(ix)) = (port, graph.find(to.node.as_str())) else { return false };
+    let row = graph.nodes[ix as usize].inputs.iter_mut().find(|r| r.port.name.as_ref() == to.port.as_str());
+    let Some(row) = row.filter(|r| !r.linked && matches!(r.widget, Some(WidgetKind::Prompt | WidgetKind::Text { .. }))) else { return false };
+    let Some(kind) = row.widget.clone() else { return false };
+    let stored = constant(node, &to.port);
+    row.value = pin(&kind, values::value_of(&kind, stored.or(port.default.as_ref())));
+    row.changed = widget_changed(Some(&kind), stored, port.default.as_ref());
+    true
+}
+
 /// The issues of a scope: validation diagnostics that name a node, grouped by node. A required input
 /// with no value or link is a `Missing` issue (a socket ring, never a band) and reads plainly
 /// ("Latent is not connected").
 pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Issue>> {
+    issues_of(editor, scope, editor.with(|s| s.validate()).0)
+}
+
+/// These diagnostics as the issues of their nodes.
+pub fn issues_of(editor: &Editor, scope: &Scope, found: Vec<Diagnostic>) -> HashMap<String, Vec<Issue>> {
     let mut by_node: HashMap<String, Vec<Issue>> = HashMap::new();
     let doc = editor.doc();
     let ports_of = |id: &NodeId| -> Vec<(String, Option<String>)> {
@@ -242,7 +297,7 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
         let spec = node.and_then(|n| editor.instance_spec(&doc, n));
         spec.map(|s| port_ids(&s)).unwrap_or_default()
     };
-    for d in editor.with(|s| s.validate()).0.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
+    for d in found.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
         let Diagnostic { severity, code, message, node, port, fix, download, .. } = d;
         let Some(node) = node else { continue };
         let mut ports = ports_of(&node);
@@ -407,18 +462,7 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
                 (view.dimmed, view.bypassed) = (mode == NodeMode::Muted, mode == NodeMode::Bypass);
             }
             super::wires::named_view(&mut view, n, doc_nodes, editor, &scope);
-            view.issues = issues.get(id.as_str()).cloned().unwrap_or_default();
-            for row in &mut view.inputs {
-                row.missing = view.issues.iter().any(|i| i.kind == IssueKind::Missing && i.port.as_ref() == Some(&row.port.name));
-                let absent = view.issues.iter().find(|i| i.kind == IssueKind::Unavailable && i.port.as_ref() == Some(&row.port.name));
-                row.unavailable = absent.is_some();
-                row.needs = absent.and_then(|i| needs(&i.message));
-                // A file of another family: the card names the node that loads it and puts it there.
-                let model = matches!(row.widget, Some(WidgetKind::Model { .. }));
-                if model && view.issues.iter().any(|i| i.kind == IssueKind::Validation && i.fix.is_some() && i.port.as_ref() == Some(&row.port.name)) {
-                    row.badge = Some("wrong loader".into());
-                }
-            }
+            show_issues(&mut view, issues.get(id.as_str()).cloned().unwrap_or_default());
             view.dimmed |= view.unavailable();
             view.fold_open = folds.contains(id.as_str());
             rows::relayout(&mut view);
@@ -475,6 +519,11 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
     for w in &wires {
         let from = format!("{} · {}", nodes[w.from.0 as usize].title, nodes[w.from.0 as usize].outputs[w.from.1 as usize].label);
         nodes[w.to.0 as usize].inputs[w.to.1 as usize].source = Some(from.into());
+        let note = super::asset_node::sends(&nodes[w.to.0 as usize].inputs[w.to.1 as usize], &nodes[w.from.0 as usize], &doc.assets);
+        if note.is_some() {
+            nodes[w.to.0 as usize].inputs[w.to.1 as usize].note = note;
+            rows::relayout(&mut nodes[w.to.0 as usize]);
+        }
     }
     let mut graph = CanvasGraph::new(nodes, wires, reroutes, frames);
     graph.named = super::wires::named_pairs(&graph, doc_nodes);

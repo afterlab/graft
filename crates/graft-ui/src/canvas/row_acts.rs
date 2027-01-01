@@ -41,6 +41,7 @@ impl CanvasView {
             }
             RowAct::PickModel(key) => self.request_model(key, cx),
             RowAct::PickFile(key) => self.pick_file(key, cx),
+            RowAct::FromAssets(key) => self.from_assets(key, window, cx),
             RowAct::PaintMask(key) => self.request_mask(key, cx),
             RowAct::CurveDown(key, at, clicks) => self.begin_curve(key, at, clicks, window, cx),
             RowAct::CurveChannel(key, channel) => {
@@ -64,6 +65,7 @@ impl CanvasView {
             RowAct::SocketMenu(s) => self.open_socket_menu(s, window, cx),
             RowAct::EditNumber(spot) => self.edit_number(spot, window, cx),
             RowAct::EditFields(key) => self.request_fields(key, cx),
+            RowAct::Name(key, act) => self.name_act(key, act, window, cx),
             RowAct::Refresh => cx.notify(),
         }
     }
