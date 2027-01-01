@@ -257,13 +257,14 @@ fn held_runs_come_back_after_a_restart() {
     assert_eq!(runs[0].place.title, "Portrait");
     std::thread::sleep(Duration::from_millis(200));
     assert!(server.asked().is_empty(), "nothing starts by itself");
-    // A run that has ended is not in the list any more: they wait for the server until it was read.
-    server.status.store(0, Ordering::SeqCst);
+    // A run that has ended is not in the list any more, and one whose answer is in the cache ends at once: none starts
+    // until the seeds were read.
+    engine.pause_queue(false);
     let new = resume(&engine);
     let now: Vec<Seeds> = (new.iter())
         .map(|j| plain_seeds(lock(&engine.runs)[j].seeds.as_deref().unwrap()))
         .collect();
-    server.status.store(200, Ordering::SeqCst);
+    assert!(engine.handle().block_on(engine.resume_queue()).is_none());
     assert!(seeds.iter().all(|s| !s.is_empty()) && now == seeds);
     assert_eq!(wait(&engine, &new), [JobStatus::Succeeded; 5]);
     let paths: BTreeSet<String> = first.into_iter().chain(server.asked()).collect();
