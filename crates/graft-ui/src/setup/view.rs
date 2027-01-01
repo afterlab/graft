@@ -155,6 +155,21 @@ impl SetupScreen {
             )
     }
 
+    /// Which PyTorch build this computer gets, and why.
+    fn build_line(&self) -> Option<Div> {
+        let plan = self.plan.as_ref().filter(|p| !p.is_ready())?;
+        let build = plan.build.clone().filter(|_| self.stage != Stage::Done)?;
+        let glyph = icon(Icon::Info, tk::Size::IconSmall, tk::ColorRole::Faint);
+        let text = div()
+            .flex_1()
+            .min_w_0()
+            .type_role(tk::TypeRole::UiSmall)
+            .text_color(theme::color(tk::ColorRole::Muted))
+            .child(build);
+        let row = div().flex().gap(theme::px_space(tk::Space::S));
+        Some(row.child(div().flex_none().child(glyph)).child(text))
+    }
+
     /// "Downloads 953 MB, uses 5.8 GB on the disk (72 GB free)"; the path is in Details.
     fn disk_line(&self) -> Option<Div> {
         let plan = self.plan.as_ref()?;
@@ -336,7 +351,7 @@ impl SetupScreen {
             Stage::Done => ("Ready".to_string(), tk::ColorRole::Ok),
             Stage::Failed(_) => ("Stopped".to_string(), tk::ColorRole::Error),
         };
-        let line = if self.requests.is_empty() {
+        let line = if self.requests.is_empty() && self.going.is_empty() {
             "Graft installs its own Python. Nothing on your system changes."
         } else {
             "Your workflow needs it. Graft installs its own Python; nothing on your system changes."
@@ -527,6 +542,7 @@ impl SetupScreen {
             .child(self.header())
             .child(steps)
             .children(self.warning_lines())
+            .children(self.build_line())
             .children(self.disk_line())
             .children(self.ffmpeg_offer(cx))
             .children(self.failure_line())

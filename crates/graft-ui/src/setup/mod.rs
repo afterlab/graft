@@ -91,6 +91,9 @@ pub struct SetupScreen {
     pub(crate) open: bool,
     /// Runs waiting for the environment (their approval requests).
     pub(crate) requests: Vec<ApprovalRequest>,
+    /// Runs that the setup going on now was started for, or that came meanwhile: they go when it is done. After a failure
+    /// they wait on, so that Retry is all there is to do.
+    going: Vec<ApprovalRequest>,
     pub(crate) started: Option<Instant>,
     pub(crate) finished: Option<std::time::Duration>,
     pub(crate) last_line: Option<String>,
@@ -153,6 +156,7 @@ impl SetupScreen {
             progress: BTreeMap::new(),
             open: false,
             requests: Vec::new(),
+            going: Vec::new(),
             started: None,
             finished: None,
             last_line: None,
@@ -317,7 +321,7 @@ impl SetupScreen {
     }
 
     /// Start (or retry) the setup: the button is the consent for the downloads the plan listed, and
-    /// answers the runs that were waiting for it.
+    /// the runs that were waiting for it go when it is done.
     pub(crate) fn start(&mut self, cx: &mut Context<Self>) {
         if self.stage == Stage::Running {
             return;
@@ -327,9 +331,7 @@ impl SetupScreen {
         };
         // The environments built on demand that the waiting runs asked for: the plan showed their questions.
         let extra = self.on_demand_asked(&engine);
-        for req in self.requests.drain(..) {
-            engine.resolve_approval(&req.id, ApprovalDecision::Approved { remember: false });
-        }
+        self.going.append(&mut self.requests);
         self.progress.clear();
         self.quiet = false;
         self.stage = Stage::Running;
@@ -351,53 +353,67 @@ impl SetupScreen {
         let job = engine.start_env_setup_with(extra);
         cx.spawn(async move |this, cx| {
             let result = job.await;
-            this.update(cx, |s, cx| {
-                s.ticker = None;
-                s.finished = s.started.map(|t| t.elapsed());
-                match result {
-                    Ok(Ok(_)) => {
-                        // The plan stays: every step it listed now shows done, with what it took.
-                        s.stage = Stage::Done;
-                        s.refresh_env_lines(cx);
-                        s.bridge.update(cx, |b, cx| {
-                            b.note(Severity::Info, "setup", "Python setup finished", cx)
-                        });
-                        if !s.requests.is_empty() {
-                            // A run asked meanwhile for an environment built on demand: its question comes now.
-                            s.refresh_plan(cx);
-                            s.open = true;
-                        } else if s.open && s.auto_opened {
-                            s.close_after_success(cx);
-                        } else if s.quiet && !s.open {
-                            s.say_ready(cx);
-                        }
-                    }
-                    Ok(Err(f)) => {
-                        s.bridge.update(cx, |b, cx| {
-                            b.note(
-                                Severity::Error,
-                                "setup",
-                                failed_words(s.quiet, &f.headline()),
-                                cx,
-                            )
-                        });
-                        s.stage = Stage::Failed(f);
-                        s.open |= !s.quiet;
-                    }
-                    Err(e) => {
-                        s.stage = Stage::Failed(SetupFailure {
-                            kind: graft_core::FailureKind::Other,
-                            title: "Setup stopped".into(),
-                            hint: "Press Retry.".into(),
-                            detail: e.to_string(),
-                        })
-                    }
-                }
-                cx.notify();
-            })
-            .ok();
+            let result = result.unwrap_or_else(|e| {
+                Err(SetupFailure {
+                    kind: graft_core::FailureKind::Other,
+                    title: "Setup stopped".into(),
+                    hint: "Press Retry.".into(),
+                    detail: e.to_string(),
+                })
+            });
+            this.update(cx, |s, cx| s.ended(result, &engine, cx)).ok();
         })
         .detach();
+    }
+
+    /// The setup is over: the runs that wait for it go, or wait on when it failed.
+    fn ended(
+        &mut self,
+        result: Result<Vec<graft_core::EnvInfo>, SetupFailure>,
+        engine: &graft_core::LocalEngine,
+        cx: &mut Context<Self>,
+    ) {
+        let s = self;
+        s.ticker = None;
+        s.finished = s.started.map(|t| t.elapsed());
+        match result {
+            Ok(_) => {
+                // The plan stays: every step it listed now shows done, with what it took.
+                s.stage = Stage::Done;
+                for req in std::mem::take(&mut s.going) {
+                    engine
+                        .resolve_approval(&req.id, ApprovalDecision::Approved { remember: false });
+                }
+                s.refresh_env_lines(cx);
+                s.bridge.update(cx, |b, cx| {
+                    b.note(Severity::Info, "setup", "Python setup finished", cx)
+                });
+                if !s.requests.is_empty() {
+                    // A run asked meanwhile for an environment built on demand: its question comes now.
+                    s.refresh_plan(cx);
+                    s.open = true;
+                } else if s.open && s.auto_opened {
+                    s.close_after_success(cx);
+                } else if s.quiet && !s.open {
+                    s.say_ready(cx);
+                }
+            }
+            Err(f) => {
+                let going = std::mem::take(&mut s.going);
+                s.requests.splice(0..0, going);
+                s.bridge.update(cx, |b, cx| {
+                    b.note(
+                        Severity::Error,
+                        "setup",
+                        failed_words(s.quiet, &f.headline()),
+                        cx,
+                    )
+                });
+                s.stage = Stage::Failed(f);
+                s.open |= !s.quiet;
+            }
+        }
+        cx.notify();
     }
 
     /// Close the screen. Before a start this is "Later": the runs that asked keep waiting and go once
@@ -506,18 +522,13 @@ impl SetupScreen {
                                 s.requests.push(req);
                             }
                             if s.stage == Stage::Running {
-                                // Already setting up: the run may go ahead and wait for it, unless it needs an
-                                // environment built on demand, whose question comes when this setup is done.
+                                // Already setting up: the run goes when that is done, unless it needs an
+                                // environment built on demand, whose question comes then.
                                 let (asks, goes): (Vec<_>, Vec<_>) = s
                                     .requests
                                     .drain(..)
                                     .partition(|r| !on_demand_of(&engine, r).is_empty());
-                                for req in goes {
-                                    engine.resolve_approval(
-                                        &req.id,
-                                        ApprovalDecision::Approved { remember: false },
-                                    );
-                                }
+                                s.going.extend(goes);
                                 s.requests = asks;
                             } else {
                                 s.show_auto(cx);
@@ -532,6 +543,7 @@ impl SetupScreen {
             EngineEvent::ApprovalResolved { id, .. } => {
                 let waiting = self.requests.len();
                 self.requests.retain(|r| r.id != *id);
+                self.going.retain(|r| r.id != *id);
                 // The screen opened for a run that was stopped meanwhile: it has nothing left to ask.
                 if waiting > self.requests.len()
                     && self.requests.is_empty()
@@ -634,8 +646,12 @@ impl SetupScreen {
         let all_finished = entries
             .iter()
             .all(|v| matches!(v.state, StepState::Done | StepState::Skipped));
+        // Nothing goes on after a failure, whatever a step said last.
+        let stopped = matches!(self.stage, Stage::Failed(_));
         let state = if any(StepState::Failed) {
             StepState::Failed
+        } else if any(StepState::Running) && stopped {
+            StepState::Waiting
         } else if any(StepState::Running) {
             StepState::Running
         } else if all_finished
@@ -814,10 +830,87 @@ mod tests {
 
 #[cfg(test)]
 mod start_tests {
-    use super::SetupScreen;
+    use super::{SetupScreen, Stage, StepView};
     use crate::bridge::EngineBridge;
     use gpui_kit::{AppContext as _, TestAppContext};
-    use graft_core::{Config, EngineEvent, LocalEngine, PrepareFileState, PrepareState};
+    use graft_core::{
+        ApprovalDecision, ApprovalKind, ApprovalRequest, Config, EngineEvent, FailureKind,
+        LocalEngine, PrepareFileState, PrepareState, SetupFailure, StepKey, StepState,
+    };
+
+    /// A failed setup took the run that asked for it along, and PyTorch went on "running" at 0 B behind the failure.
+    #[gpui_kit::test]
+    fn a_run_waits_on_when_the_setup_fails_and_goes_when_it_is_done(cx: &mut TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("graft-setup-run-{}", std::process::id()));
+        let config = Config {
+            data_dir: dir.join("data"),
+            outputs_dir: dir.join("out"),
+            ..Config::defaults()
+        };
+        cx.executor().allow_parking();
+        let engine = LocalEngine::start(config, false).unwrap();
+        let req = ApprovalRequest {
+            id: "a1".into(),
+            kind: ApprovalKind::SyncEnvironment { env: "e".into() },
+            summary: "Python".into(),
+            details: serde_json::Value::Null,
+            origin: graft_graph::Origin::Ui,
+        };
+        let asked = (engine.clone(), req.clone());
+        let answer =
+            crate::rt::spawn(async move { asked.0.request_approval_with(asked.1, None).await });
+        let waits = |engine: &LocalEngine| engine.pending_approvals().len();
+        while waits(&engine) == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let bridge = cx.new(|cx| EngineBridge::new(Some(engine.clone()), None, cx));
+        let screen = cx.new(|cx| SetupScreen::new(bridge, cx));
+        let step = |state| StepView {
+            state,
+            done: 0,
+            total: 2_000_000_000,
+            exact: false,
+            current: None,
+        };
+        // As `start` leaves it, without a setup that would download.
+        screen.update(cx, |s, cx| {
+            s.going.push(req);
+            s.stage = Stage::Running;
+            let steps = [
+                (StepKey::Torch, StepState::Running),
+                (StepKey::Packages, StepState::Failed),
+            ];
+            for (key, state) in steps {
+                s.progress.insert((key, Some("e".into())), step(state));
+            }
+            assert_eq!(s.step_view(StepKey::Torch).state, StepState::Running);
+            let failure = SetupFailure {
+                kind: FailureKind::Other,
+                title: "Setup failed".into(),
+                hint: String::new(),
+                detail: String::new(),
+            };
+            s.ended(Err(failure), &engine, cx);
+            assert_eq!(s.step_view(StepKey::Torch).state, StepState::Waiting);
+            assert_eq!(s.requests.len(), 1);
+        });
+        assert_eq!(
+            waits(&engine),
+            1,
+            "the run is not sent into a setup that failed"
+        );
+        // Retry, and it works.
+        screen.update(cx, |s, cx| {
+            let mut requests = std::mem::take(&mut s.requests);
+            s.going.append(&mut requests);
+            s.stage = Stage::Running;
+            s.ended(Ok(Vec::new()), &engine, cx);
+        });
+        let answer = answer.recv_blocking().unwrap().unwrap();
+        assert!(matches!(answer, ApprovalDecision::Approved { .. }));
+        assert_eq!(waits(&engine), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// "Later" was asked again at every start: the setup is offered on Start, in the status bar and by a run.
     #[gpui_kit::test]
