@@ -110,6 +110,12 @@ pub struct JobSpec {
     pub files: Vec<PathBuf>,
     /// What it must not do.
     pub holding: crate::Holding,
+    /// The agent that began it; none: the user.
+    pub by: Option<String>,
+    /// The values it was given in place of those of the workflow; its plan has them in it.
+    pub values: BTreeMap<String, serde_json::Value>,
+    /// Nodes that were added to preview a port, by their paths: what they make is recorded for that node and port.
+    pub shown: BTreeMap<String, (String, String)>,
 }
 
 #[derive(
@@ -177,6 +183,9 @@ pub(crate) struct Inner {
     ended: Mutex<VecDeque<JobId>>,
     /// Those of them that have a manifest, oldest first.
     with_manifest: Mutex<VecDeque<JobId>>,
+    /// Those of them whose log is kept, oldest first.
+    pub with_log: Mutex<VecDeque<JobId>>,
+    pub batches: crate::runs::Batches,
     /// What nodes warned about when they made a result this session: said again when it comes from the cache.
     pub warned: Mutex<HashMap<graft_compile::CacheKey, Vec<String>>>,
     pub queue: Mutex<Vec<Queued>>,
@@ -200,6 +209,7 @@ impl Inner {
     }
 
     pub fn log(&self, level: &str, source: &str, message: String) {
+        self.log_of_worker(source, &message);
         self.events.send(RunEvent::Log {
             level: level.into(),
             source: source.into(),
@@ -270,6 +280,7 @@ impl Inner {
     /// manifest until two hundred have.
     pub(crate) fn retire(&self, state: &JobState) {
         crate::lock(&state.started).clear();
+        self.keep_log(state);
         let mut ended = crate::lock(&self.ended);
         ended.push_back(state.id.clone());
         let mut jobs = crate::lock(&self.jobs);
@@ -466,6 +477,8 @@ impl Runtime {
             jobs: Mutex::default(),
             ended: Mutex::default(),
             with_manifest: Mutex::default(),
+            with_log: Mutex::default(),
+            batches: Default::default(),
             warned: Mutex::default(),
             queue: Mutex::default(),
             queue_wake: Notify::new(),
@@ -612,6 +625,10 @@ impl Runtime {
         let job_batch = job.batch.clone();
         let mut state = JobState::new(id.clone(), job.title.clone(), job.priority);
         state.batch = job.batch.as_ref().map(|b| b.first.clone());
+        state.place.clone_from(&job.batch);
+        state.by.clone_from(&job.by);
+        crate::lock(&state.snap).values.clone_from(&job.values);
+        self.inner.batches.joined(&state);
         let state = Arc::new(state);
         crate::lock(&self.inner.jobs).insert(id.clone(), state.clone());
         let files = job.files.iter().map(PathBuf::as_path);

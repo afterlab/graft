@@ -215,6 +215,9 @@ impl Bench {
             doc: None,
             files: Vec::new(),
             holding,
+            by: None,
+            values: Default::default(),
+            shown: Default::default(),
         });
         let end = tokio::time::timeout(std::time::Duration::from_secs(60), self.rt.wait(&job));
         let end = end.await.expect("the job ends").unwrap();

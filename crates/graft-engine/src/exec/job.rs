@@ -82,6 +82,13 @@ pub(crate) struct JobState {
     pub priority: i32,
     /// The batch it is a run of, by its first job.
     pub batch: Option<JobId>,
+    /// Its place in that batch.
+    pub place: Option<JobBatch>,
+    /// The agent that began it; none: the user.
+    pub by: Option<String>,
+    /// Since when it runs, and how long it ran once it has ended.
+    pub ran: Mutex<(Option<Instant>, Option<u64>)>,
+    pub log: Mutex<crate::runs::JobLog>,
     pub snap: Mutex<JobSnapshot>,
     pub cancel: Cancel,
     /// One-click fix for the failure (out of memory: a more conservative memory mode); set before the
@@ -117,6 +124,10 @@ impl JobState {
             id,
             priority,
             batch: None,
+            place: None,
+            by: None,
+            ran: Mutex::default(),
+            log: Mutex::default(),
             snap: Mutex::new(snap),
             cancel: Cancel::new(),
             fix: Mutex::default(),
@@ -128,7 +139,16 @@ impl JobState {
     }
 
     pub fn snapshot(&self) -> JobSnapshot {
-        crate::lock(&self.snap).clone()
+        JobSnapshot {
+            elapsed_ms: self.elapsed_ms(),
+            ..crate::lock(&self.snap).clone()
+        }
+    }
+
+    /// How long it has run, or ran; none before it starts.
+    pub fn elapsed_ms(&self) -> Option<u64> {
+        let (began, took) = *crate::lock(&self.ran);
+        took.or_else(|| Some(began?.elapsed().as_millis() as u64))
     }
 }
 
@@ -156,6 +176,8 @@ pub(crate) struct JobCtx {
     pub doc: Option<String>,
     /// What it must not do.
     pub holding: crate::Holding,
+    /// The nodes that were added to preview a port, by their paths, and the node and port each stands for.
+    pub shown: BTreeMap<String, (String, String)>,
     /// Write the manifest beside each output too (`[outputs] details_file` when it started).
     pub beside: bool,
     pub graph_json: String,
@@ -347,10 +369,12 @@ impl JobCtx {
     }
 
     pub fn log(&self, level: &str, source: &str, message: impl Into<String>) {
+        let message = message.into();
+        crate::lock(&self.state.log).add(source, &message);
         self.emit(RunEvent::Log {
             level: level.into(),
             source: source.into(),
-            message: message.into(),
+            message,
         });
     }
 
@@ -380,6 +404,7 @@ impl JobCtx {
 
     /// Shows `message` on the node.
     pub(crate) fn warn(&self, path: &str, message: String) {
+        crate::lock(&self.state.log).warn(path, &message);
         self.emit(RunEvent::NodeWarning {
             job: self.id().clone(),
             node: path.to_owned(),
@@ -532,6 +557,7 @@ impl JobCtx {
                         message: message.clone(),
                     },
                 );
+                crate::lock(&self.state.log).error();
                 let fix = crate::lock(&self.state.fix).clone();
                 let mut s = crate::lock(&self.state.snap);
                 if s.error.is_none() {

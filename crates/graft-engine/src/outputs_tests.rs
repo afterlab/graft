@@ -78,6 +78,9 @@ async fn run_held(rt: &Runtime, n: u32, spec: NodeSpec, hold: Hold) -> Vec<Outpu
         doc: None,
         files: Vec::new(),
         holding,
+        by: None,
+        values: Default::default(),
+        shown: Default::default(),
     });
     let end = rt.wait(&job).await.unwrap();
     assert_eq!(end.status, JobStatus::Succeeded, "{:?}", end.error);
