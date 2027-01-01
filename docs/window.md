@@ -128,10 +128,10 @@ say, and holds everything that stops.
   steps its sampler has done, as the status bar says it; click the time for how long it took so far), how many failed, and the node at
   work with its step. The first run after a start reads **Starting Python** while the worker comes up, and **loading** while a model is
   read from disk or moved to the graphics card. The bar is that of the whole batch, or of the run when there is only one.
-- **Stopping.** One run stops at once. With more to come, Stop asks first: **This run** stops the current one and goes on with the
-  next, **All 256 left** ends them all; Esc, the cross or 6 seconds without an answer close the question. Then it reads "Stopping" until
-  the runs have really ended. When others have runs in the queue too, **Every run** stops those as well.
-- **Resume.** The runs that All left stopped are kept, also when Graft is closed or crashes: **Resume 256** goes on with them in the same
+- **Stopping.** One run stops at once. With more to come, Stop [asks first](#questions-before-something-happens): **Stop This Run** ends the current one
+  and goes on with the next, **Stop All 256** ends them all. The runs go on while the question is open, and it counts with them. Then the widget
+  reads "Stopping" until the runs have really ended. When others have runs in the queue too, **Stop Every Run** stops those as well.
+- **Resume.** The runs that Stop All stopped are kept, also when Graft is closed or crashes: **Resume 256** goes on with them in the same
   count and with their seeds. The cross lets them go ([what is kept](workflows.md#pause-resume-and-what-is-kept)).
 - **Pause** lets the run that goes end and starts no other until you press **Resume**. When the disk is short of room Graft pauses by itself
   and says how much is free; a click on that opens the output folder. It also pauses by itself when Python does not start, or when two runs in a
@@ -142,8 +142,8 @@ say, and holds everything that stops.
   their inputs and seeds.
 - **When the workflow cannot run** Run is grey, and **Show** (or a click on Run) selects the node and opens what fixes it.
 
-Drag the widget to another edge or corner, or hide it in the View menu. Ctrl+Enter is Run and Ctrl+. is Stop, wherever the widget is; with
-the question open, Left, Right and Enter answer it. Tab and the arrow keys reach every button. Esc never stops
+Drag the widget to another edge or corner, or hide it in the View menu. Ctrl+Enter is Run and Ctrl+. is Stop, wherever the widget is.
+Tab and the arrow keys reach every button. Esc never stops
 a run. It counts the same runs as the Queue and the status bar; runs you bring back go on where they were stopped.
 
 ## Workflows and Templates
@@ -206,7 +206,7 @@ Keys, after a click in Outputs:
 | F, 1 | Fit the view (or put a model, splat or material back as it was), actual size |
 | M | Next view: the output, the comparisons, its settings, the mask painter |
 | G | Frame guides and scopes |
-| Delete, then Enter or Esc | Move the output, or all chosen ones, to the trash, or not |
+| Delete | Move the output, or all chosen ones, to the trash, after a question that shows them (Enter: yes, Esc: no) |
 | Ctrl+Z | Take back the last mark, deletion or move; while painting a mask, undo a stroke (Ctrl+Shift+Z: redo) |
 | Esc | Leave the choice of several, the comparison, the settings or the mask painter, then the full view |
 
@@ -244,7 +244,8 @@ In the full view Up and Down go to the previous and the next output too, and Pag
   pictures do not hold the window up.
 - **Paint Mask** in the menu paints a mask on any picture: paint or erase, a slider for the brush, undo, redo, invert and clear. A mask you have not saved stays when you select another
   output (its thumbnail says **Mask**) and is there when you come back, until you save or clear it or close Graft.
-- Deleting moves the file and what Graft saved with it to the system's trash. **Undo** in the message, or Ctrl+Z, brings it back (on macOS
+- Deleting asks first, over the window, with the picture and its name (of several, how many and the first few). It moves the file and what Graft saved
+  with it to the system's trash. **Undo** in the message, or Ctrl+Z, brings it back (on macOS
   take it out of the Trash).
 - **Copy Image**, **Copy File Path**, **Save a Copy…** and **Move to Folder…** are in the menu. On Linux, Copy Image needs `wl-copy`
   (Wayland) or `xclip` (X11); without them Graft offers the file path instead.
@@ -370,6 +371,8 @@ inputs and seeds, also after a restart. **Stop Run** stops one run and the batch
 Stopped runs come back with **Resume**, cancelled ones with **Bring Back**. A batch whose rest waits for Resume reads "Stopped at 3 of 12".
 [More about batches](workflows.md#the-queue).
 
+**Clear…** in the history asks first; the list is then gone for good, the files the runs saved stay.
+
 **Log** has the messages of the engine and the nodes. Click a line to read all of it, copy it, or show the run it is about.
 A node with a warning mark ran and has something to say, such as a setting that had no effect: hover it to read it.
 
@@ -380,6 +383,20 @@ and the loaded models; click to keep it open.
 When several runs have ended, it says how many were done and failed and how long they took, until you click it.
 
 Quitting or closing the window while runs wait or go asks first and says how many are kept for the next start and how many end.
+
+## Questions before something happens
+
+When you delete, remove, stop or discard something and Graft asks first, the question stands in the middle of the window with everything else
+dimmed, wherever you began: a side bar, a menu, a card or the full view. In Preferences it stands over the Preferences window.
+
+- The title names what it is about, a line says what happens and whether it can come back, and the button says what it does. The button is red only when
+  something goes for good.
+- **Esc**, Cancel and a click beside the question leave everything as it is. Enter presses the button that is lit: that is Cancel when something would
+  go for good, otherwise the action. Tab goes from button to button.
+- Nothing behind it can be clicked and no key reaches it, but runs, downloads and answers go on. When what it asks about is gone meanwhile, the
+  question closes.
+
+The Assistant asks in the chat, where you see what it wants to do and why. What can be undone at once, such as an edit on the canvas, is not asked about.
 
 ## Preferences
 

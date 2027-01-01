@@ -37,7 +37,7 @@ list, in this order:
 - **Use a model file…** for a language model you have as a file.
 
 Type to search. The arrow keys, Page Up, Page Down, Home and End move, Enter uses the model, Tab goes to its buttons
-(Download among them), Delete asks to move it to the trash,
+(Download among them), Delete moves it to the trash after a question,
 Escape closes the list.
 
 ## Attach pictures and files
@@ -105,8 +105,8 @@ pictures and the nodes you named, and with Claude Agent or Codex each chat keeps
 A chat of another workflow opens that workflow's tab, and the chat in it. A chat whose workflow file is gone, or was never saved, opens
 read-only in the workflow on screen; "Continue in this workflow" makes it a chat of that workflow, and you can go on in it.
 
-The pencil renames a chat in place (Enter keeps the name, Escape leaves it as it was). The bin removes it after one question; a chat that
-answers is stopped first, and the question says so. When the chat on screen is removed, the newest other chat of the workflow comes, or a
+The pencil renames a chat in place (Enter keeps the name, Escape leaves it as it was). The bin removes it for good, after a question over the window; a chat
+that answers is stopped first, and the question says so. When the chat on screen is removed, the newest other chat of the workflow comes, or a
 new empty one. Chats written by Graft 0.1.1 to 0.1.3 are listed and go on as before.
 
 ## Tidy a workflow

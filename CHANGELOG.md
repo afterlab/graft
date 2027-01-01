@@ -18,11 +18,21 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - Enter while an answer comes steers it. Before, it kept the message for after the answer; that is Ctrl+Enter now.
 - Stop puts messages that were not read back into the box.
+- **Questions stand in the middle of the window.** Deleting an output, removing a chat, a model of the Assistant or the history of the Queue, stopping one of many
+  runs, replacing an answer that changed the workflow and removing a socket in use asked in a corner of their own panel, under the picture or in the row. They now ask over the window with
+  the rest dimmed, as everything else does, and name what they are about: an output with its picture, several with their number and the first few
+  ([Questions](docs/window.md#questions-before-something-happens)).
+- A click beside a question cancels it. A button is red only when something goes for good; what the trash or Undo brings back is not.
+- Stop waits for your answer as long as you like. Its question used to close after 6 seconds.
+- Asking whether to delete an output no longer selects it.
 - The Python setup says which PyTorch build your computer gets and why, and when a newer driver would give you a newer build. When no versions of the
   Python packages fit together, it says so in plain words first.
 
 ### Fixed
 
+- Enter that is still held down when a question opens no longer answers it.
+- A message with Undo no longer lies over a question, and Quit no longer asks behind one.
+- A question closes when what it is about is gone.
 - **Python setup works with older NVIDIA drivers and cards.** With a driver from before 580, or a GTX 900, GTX 10 or TITAN V card with any driver,
   it ended with "requirements are unsatisfiable". These computers now get PyTorch for CUDA 12.6, in the same version as everybody else, and RTX 50
   cards with a driver from 570 to 579 get the one for CUDA 12.8 ([which drivers and cards work](docs/getting-started.md#which-drivers-and-cards-work)).
