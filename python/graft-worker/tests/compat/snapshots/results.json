@@ -1103,7 +1103,7 @@
           "removed": {"type": "boolean"}
         }
       },
-      "PauseReason": {"values": ["disk_space", "user", "agent"]},
+      "PauseReason": {"values": ["disk_space", "user", "agent", "fault"]},
       "Platform": {"values": ["windows", "linux", "macos"]},
       "PluginChange": {
         "fields": {
@@ -1245,13 +1245,22 @@
         }
       },
       "PrepareState": {"values": ["downloading", "paused", "finishing", "done", "failed", "cancelled"]},
+      "QueueFault": {
+        "fields": {
+          "job": {"type": "string", "required": true},
+          "worker": {"type": "string | null"},
+          "why": {"type": "string", "required": true},
+          "error": {"type": "string", "required": true}
+        }
+      },
       "QueuePause": {
         "fields": {
           "reason": {"type": "PauseReason", "required": true},
           "message": {"type": "string", "required": true},
           "folder": {"type": "string", "required": true, "default": ""},
           "free": {"type": "integer", "required": true, "min": 0, "default": 0},
-          "needed": {"type": "integer", "required": true, "min": 0, "default": 0}
+          "needed": {"type": "integer", "required": true, "min": 0, "default": 0},
+          "fault": {"type": "QueueFault | null"}
         }
       },
       "RecipeMeta": {
@@ -2931,7 +2940,7 @@
           "unmarked": {"type": "integer", "required": true, "min": 0}
         }
       },
-      "PauseReason": {"values": ["disk_space", "user", "agent"]},
+      "PauseReason": {"values": ["disk_space", "user", "agent", "fault"]},
       "PlacedFrame": {
         "fields": {
           "id": {"type": "string", "required": true},
@@ -3229,13 +3238,22 @@
           "preparation": {"type": "Preparation | null"}
         }
       },
+      "QueueFault": {
+        "fields": {
+          "job": {"type": "string", "required": true},
+          "worker": {"type": "string | null"},
+          "why": {"type": "string", "required": true},
+          "error": {"type": "string", "required": true}
+        }
+      },
       "QueuePause": {
         "fields": {
           "reason": {"type": "PauseReason", "required": true},
           "message": {"type": "string", "required": true},
           "folder": {"type": "string", "required": true, "default": ""},
           "free": {"type": "integer", "required": true, "min": 0, "default": 0},
-          "needed": {"type": "integer", "required": true, "min": 0, "default": 0}
+          "needed": {"type": "integer", "required": true, "min": 0, "default": 0},
+          "fault": {"type": "QueueFault | null"}
         }
       },
       "QueueStatus": {

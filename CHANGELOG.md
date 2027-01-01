@@ -292,7 +292,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
   multiple of 16. The same mistake in the Wan video networks, for a latent with an odd side, is gone too.
 - A saved video with an odd width or height no longer has a black line at its right or bottom edge.
 - The Assistant counted the preview of a saved picture as a second picture ("Made 2 pictures" for one).
-- The Assistant, Codex and Claude could not read a workflow that uses assets ("missing field").
 - **Arranging leaves nothing behind:** frames go with their nodes or are fitted to them, a new stage takes over the old frame of its nodes, and frames left
   empty are removed in the same undo step and named. Nodes no longer end up half in a frame or on top of each other. Tidy Up in the window does the same.
 - **Depth Anything V2 works from its download:** the depth map asked for a config.json that the download does not bring.
