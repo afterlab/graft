@@ -329,8 +329,8 @@ the picture alone.
 
 Graft remembers the workflow, prompt, seeds and models of every output, whatever its kind: Outputs shows them, compares two outputs by
 them and opens the workflow again. It keeps them in its own data folder (`output-records`), so your outputs folder holds only
-outputs. A run takes a few kB there. The details follow an output that you rename, move or copy, in Graft or in your file manager, and
-come back with it from the trash. When another program changes the file, they are no longer shown. They go 30 days after
+outputs. A run takes a few kB there. The details follow an output that you move or copy in Graft, or rename, move or copy in your file
+manager, and come back with it from the trash. When another program changes the file, they are no longer shown. They go 30 days after
 the file is gone; those of files on a disk that is not connected stay.
 
 To have them beside each output as well, turn on **Save a details file beside each output** in Preferences > General. Each saved
