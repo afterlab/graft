@@ -269,6 +269,9 @@ fn runs_that_go_on_by_themselves_have_one_card(cx: &mut TestAppContext) {
     });
     let run = run.expect("the run");
     assert_eq!(run.jobs.len(), 3);
+    // They only show texts: the card promises no picture.
+    assert!(w.cx.debug_bounds("run-live").is_some(), "the card is shown");
+    assert!(w.cx.debug_bounds("picture-to-come").is_none());
     // The chat goes on while they wait, and the card still follows them.
     for _ in 0..3 {
         w.ask("talk");

@@ -123,6 +123,7 @@ pub(in crate::assistant) fn run(
         .flatten();
     // While the user is asked whether it may run, nothing runs.
     let running = running && (alone || panel.asking_request().is_none());
+    let promised = running && nothing && panel.saves_pictures(run, cx);
     let live = running.then(|| live(panel, run, cx));
     div()
         .w_full()
@@ -131,10 +132,15 @@ pub(in crate::assistant) fn run(
         .gap(theme::px_space(tk::Space::Xs))
         .child(panel.tool_line(row, run, cx))
         .children(live.flatten())
-        .when((running || coming) && nothing, |card| {
+        .when((promised || coming) && nothing, |card| {
             // Where the first picture will be.
             let empty = Skeleton::new().size(side);
-            card.child(empty.rounded(theme::px_radius(tk::Radius::Medium)))
+            let empty = empty.rounded(theme::px_radius(tk::Radius::Medium));
+            card.child(
+                div()
+                    .debug_selector(|| "picture-to-come".into())
+                    .child(empty),
+            )
         })
         .children(texts.into_iter().map(|(of, text)| text_result(of, text)))
         .when(!pictures.is_empty(), |card| {
@@ -253,6 +259,7 @@ fn live(panel: &AssistantPanel, run: &ToolUse, cx: &mut Cx) -> Option<Div> {
     let alone = panel.goes_on_alone(run, cx).then(|| run.jobs.clone());
     Some(
         super::frame()
+            .debug_selector(|| "run-live".into())
             .child(
                 div()
                     .w_full()
@@ -343,6 +350,13 @@ impl AssistantPanel {
         let board = self.bridge.read(cx).board();
         let ids = run.jobs.iter().map(|j| JobId(j.clone()));
         ids.filter_map(|id| board.job(&id))
+    }
+
+    /// Its runs put pictures into Outputs, as far as the workflow tells. A test saves nothing.
+    fn saves_pictures(&self, run: &ToolUse, cx: &App) -> bool {
+        let graph = self.graph.read(cx);
+        run.arguments["test"] != true
+            && (self.jobs_of(run, cx)).any(|job| graph.job_saves_pictures(&job.id))
     }
 
     /// How its runs ended: of this session by the board, which has none of an earlier one.

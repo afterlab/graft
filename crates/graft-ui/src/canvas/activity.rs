@@ -8,7 +8,7 @@
 //! through the prefixes of the groups that contain it.
 
 use gpui_kit::*;
-use graft_types::NodeId;
+use graft_types::{NodeId, NodeSpec, Type, TypeExpr, Writes};
 use graft_tokens::activity::ActivityPhase;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -39,6 +39,20 @@ impl Activity {
 
 pub(super) fn join(prefix: &str, id: &str) -> String {
     if prefix.is_empty() { id.to_owned() } else { format!("{prefix}/{id}") }
+}
+
+/// An output node that puts pictures into the user's folder: what a preview shows is not listed in Outputs.
+fn saves_pictures(spec: &NodeSpec) -> bool {
+    fn picture(ty: &Type) -> bool {
+        match ty {
+            Type::Image | Type::Mask => true,
+            Type::List(of) => picture(of),
+            Type::File(mime) => mime.as_str().starts_with("image/"),
+            _ => false,
+        }
+    }
+    let takes = |ty: &TypeExpr| matches!(ty, TypeExpr::Concrete(ty) if picture(ty));
+    spec.output_node && spec.writes != Some(Writes::Session) && spec.inputs.iter().any(|port| takes(&port.ty))
 }
 
 impl CanvasView {
@@ -150,6 +164,16 @@ impl CanvasView {
         self.owners.title(job, path, live)
     }
 
+    /// Whether the workflow job `job` runs saves pictures: an output node that runs takes one.
+    pub fn job_saves_pictures(&self, job: &graft_engine::JobId) -> bool {
+        let Some(doc) = self.tab_of_job(job).and_then(|uid| self.doc_of(uid)) else { return false };
+        let catalog = self.editor.catalog();
+        runpaths::pending_paths(&doc, catalog).iter().any(|path| {
+            let node = runpaths::resolve(&doc, path).map(|(_, _, node)| node);
+            node.and_then(|n| catalog.resolve(&n.ty)).is_some_and(|spec| saves_pictures(&spec))
+        })
+    }
+
     /// Preview images the run logs replaced or dropped: the element releases them from the GPU atlas.
     pub(super) fn take_retired_previews(&mut self) -> Vec<Arc<RenderImage>> {
         let mut retired = self.runs.take_retired();
@@ -192,5 +216,28 @@ impl CanvasView {
         };
         self.activate_workflow(tab, cx);
         self.reveal_node(path, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NodeSpec, saves_pictures};
+    use serde_json::json;
+
+    #[test]
+    fn only_a_node_that_saves_pictures_promises_one() {
+        let node = |output: bool, writes: &str, ty: &str| -> NodeSpec {
+            let spec = json!({"id": "N", "version": "1.0", "title": "", "category": "t", "implementations": [], "output_node": output, "writes": writes,
+                "inputs": [{"name": "name", "ty": "String"}, {"name": "in", "ty": ty}]});
+            serde_json::from_value(spec).expect("a node")
+        };
+        for ty in ["Image", "Mask", "List<Image>", "File<image/svg+xml>"] {
+            assert!(saves_pictures(&node(true, "user", ty)), "{ty}");
+        }
+        for ty in ["String", "Audio", "Video", "File<text/plain>"] {
+            assert!(!saves_pictures(&node(true, "user", ty)), "{ty}");
+        }
+        assert!(!saves_pictures(&node(true, "session", "Image")), "a preview");
+        assert!(!saves_pictures(&node(false, "user", "Image")), "no output");
     }
 }
