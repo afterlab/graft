@@ -280,6 +280,23 @@ fn a_row_follows_its_download(cx: &mut TestAppContext) {
     }
 }
 
+/// The row of a download whose record could not be read has no files, and is listed all the same.
+#[test]
+fn a_lost_download_is_listed_with_its_reason() {
+    let (mut p, _) = demo::downloads(0).swap_remove(4);
+    p.files.clear();
+    p.python = None;
+    p.state = PrepareState::Cancelled;
+    p.problems = vec!["Graft could not read it.".to_owned()];
+    let all = [p];
+    let (open, over) = super::sorted(&all);
+    assert!(open.is_empty() && over.len() == 1);
+    assert_eq!(
+        crate::models::words::standing(over[0]).line,
+        "Graft could not read it."
+    );
+}
+
 struct Buttons(Rc<std::cell::Cell<u32>>);
 
 impl Render for Buttons {

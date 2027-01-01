@@ -75,7 +75,9 @@ pub(crate) fn live(plugin: &str, model: &str, cx: &App) -> Option<Live> {
 
 /// Those that go on or ask for something, and those that are over.
 pub(crate) fn sorted(all: &[Preparation]) -> (Vec<&Preparation>, Vec<&Preparation>) {
-    let listed = all.iter().filter(|p| p.had_work());
+    // A record that could not be read has no files left, only the words that say so.
+    let lost = |p: &Preparation| p.state == PrepareState::Cancelled && !p.problems.is_empty();
+    let listed = all.iter().filter(|p| p.had_work() || lost(p));
     let (over, mut open): (Vec<_>, Vec<_>) = listed.partition(|p| {
         matches!(p.state, PrepareState::Done | PrepareState::Cancelled) && !p.stopping
     });
