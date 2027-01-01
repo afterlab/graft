@@ -38,7 +38,7 @@ pub fn icon(tool: &str) -> Icon {
         "edit_graph" | "own_change" => Icon::Edit,
         "validate_graph" => Icon::Check,
         "set_selection" => Icon::Frame,
-        "list_models" | "download_models" | "prepare_workflow" => Icon::Models,
+        "list_models" | "import_model" | "download_models" | "prepare_workflow" => Icon::Models,
         "run" => Icon::Play,
         "open_template" => Icon::Star,
         "tidy_workflow" => Icon::Grid,
@@ -59,6 +59,7 @@ pub fn line(tool: &ToolUse, names: &dyn Titles, again: bool) -> String {
         return match tool.name.as_str() {
             "prepare_workflow" => "Looked at what the workflow needs".into(),
             "download_models" => "Nothing was downloaded".into(),
+            "import_model" => "The model file was not added".into(),
             "run" => "Did not run".into(),
             "list_assets" => "Did not look at your assets".into(),
             "edit_asset" => "Left the asset as it is".into(),
@@ -160,15 +161,21 @@ fn running(tool: &ToolUse, names: &dyn Titles) -> String {
         "search_nodes" => "Looking for nodes".into(),
         "describe_node" => match arg(tool, "type") {
             "" => "Reading about a node".into(),
+            ty if ty.starts_with(SUBGRAPH) => "Reading about a subgraph".into(),
             ty => format!("Reading about {}", names.kind(ty)),
         },
         "get_graph" => "Reading the workflow".into(),
+        "edit_graph" if undoes(tool) => "Taking an edit back".into(),
+        "edit_graph" if previews(tool) => "Trying a change".into(),
         "edit_graph" => "Changing the workflow".into(),
         "validate_graph" => "Checking it".into(),
         "set_selection" => "Selecting nodes".into(),
         "list_models" => "Looking at your models".into(),
+        "import_model" if starts(tool) => "Adding a model file".into(),
+        "import_model" => "Looking at a model file".into(),
         "download_models" => "Downloading a model".into(),
         "prepare_workflow" => "Looking at what the workflow needs".into(),
+        "run" if tests(tool) => "Testing the workflow".into(),
         "run" => "Running the workflow".into(),
         "open_template" => "Opening a template".into(),
         "tidy_workflow" => "Tidying the workflow".into(),
@@ -185,8 +192,21 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
             "" => "Looked for nodes".into(),
             words => format!("Looked for “{}”", short(words)),
         },
-        "describe_node" => format!("Read about {}", names.kind(arg(tool, "type"))),
+        "describe_node" => match arg(tool, "type") {
+            ty if ty.starts_with(SUBGRAPH) => {
+                format!(
+                    "Read about {}",
+                    quoted(&tool.result).unwrap_or("a subgraph")
+                )
+            }
+            ty => format!("Read about {}", names.kind(ty)),
+        },
         "get_graph" => "Read the workflow".into(),
+        "edit_graph" if undoes(tool) => match tool.result.starts_with("Took ") {
+            true => "Took an edit back".into(),
+            false => "There was nothing to take back".into(),
+        },
+        "edit_graph" if previews(tool) => "Tried a change, nothing is changed".into(),
         "edit_graph" => edited(&ops(tool), names),
         "validate_graph" => match problems(&tool.result) {
             0 => "Checked it: no problems".into(),
@@ -204,6 +224,14 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
             }
         }
         "list_models" => "Looked at your models".into(),
+        "import_model" => {
+            let file = file_name(arg(tool, "path"));
+            match tool.result.as_str() {
+                said if said.starts_with("It is in Graft now") => format!("Added {file}"),
+                _ if tool.preparation.is_some() => format!("Started to copy {file}"),
+                _ => format!("Looked at {file}"),
+            }
+        }
         "download_models" => match arg(tool, "model") {
             // The user wrote something meanwhile, and it goes on.
             model if tool.result.starts_with("The download of") => match model {
@@ -233,6 +261,7 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
 
 fn failed(tool: &ToolUse, names: &dyn Titles) -> String {
     match tool.name.as_str() {
+        "edit_graph" if undoes(tool) => "Could not take the edit back".into(),
         "edit_graph" => {
             let ops = ops(tool);
             // All or nothing: the one step of an edit, or the one the answer is about, says it best.
@@ -252,12 +281,15 @@ fn failed(tool: &ToolUse, names: &dyn Titles) -> String {
         "search_nodes" => "Could not look for nodes".into(),
         "describe_node" => match arg(tool, "type") {
             "" => "Found no such node".into(),
+            ty if ty.starts_with(SUBGRAPH) => "Found no such subgraph".into(),
             ty => format!("Found no node named {ty}"),
         },
         "get_graph" => "Could not read the workflow".into(),
         "validate_graph" => "Could not check it".into(),
         "set_selection" => "Could not select the nodes".into(),
         "list_models" => "Could not look at your models".into(),
+        "import_model" if starts(tool) => "Could not add the model file".into(),
+        "import_model" => "Could not look at the model file".into(),
         "download_models" => "The model was not downloaded".into(),
         "prepare_workflow" => "Could not look at what the workflow needs".into(),
         "run" => "The run did not finish".into(),
@@ -268,6 +300,32 @@ fn failed(tool: &ToolUse, names: &dyn Titles) -> String {
         "edit_asset" => "Could not change the asset".into(),
         other => format!("{} did not work", display::words(other)),
     }
+}
+
+/// The type of a call of a subgraph starts with this.
+const SUBGRAPH: &str = "@sub/";
+
+/// Takes an earlier edit back.
+fn undoes(tool: &ToolUse) -> bool {
+    !arg(tool, "undo").is_empty()
+}
+
+/// Says what an edit would do.
+fn previews(tool: &ToolUse) -> bool {
+    tool.arguments["preview"] == true
+}
+
+/// Brings the file in, not only looks at it.
+fn starts(tool: &ToolUse) -> bool {
+    tool.arguments["start"] == true
+}
+
+/// Runs to see whether it works: nothing is sent or saved.
+fn tests(tool: &ToolUse) -> bool {
+    tool.arguments["test"] == true
+        || tool.arguments["targets"]
+            .as_array()
+            .is_some_and(|t| !t.is_empty())
 }
 
 fn ops(tool: &ToolUse) -> Vec<Value> {
@@ -476,10 +534,16 @@ pub fn count(n: usize, what: &str) -> String {
 }
 
 /// A check answers with one line for each problem.
+/// How many errors a check found: its first line counts them. A chat of v0.1.5 has a line for each.
 fn problems(result: &str) -> usize {
-    match result.trim() {
-        "No problems." => 0,
-        all => all.lines().count(),
+    let first = result.lines().next().unwrap_or_default();
+    if matches!(first, "No problems.") || first.starts_with("None of ") {
+        return 0;
+    }
+    let (many, rest) = first.split_once(' ').unwrap_or_default();
+    match many.parse() {
+        Ok(many) if rest.starts_with("problem") && rest.ends_with(':') => many,
+        _ => result.trim().lines().count(),
     }
 }
 
@@ -630,7 +694,10 @@ fn ran(tool: &ToolUse) -> String {
     let (previews, saved): (Vec<&str>, Vec<&str>) = made(tool).partition(|l| is_preview(l));
     let files = if saved.is_empty() { previews } else { saved };
     let what = match files.len() {
-        0 => return format!("Ran the workflow in {}", seconds(tool.seconds)),
+        0 => {
+            let did = if tests(tool) { "Tested" } else { "Ran" };
+            return format!("{did} the workflow in {}", seconds(tool.seconds));
+        }
         n if files.iter().all(|f| is_picture(f)) => count(n, "picture"),
         n => count(n, "file"),
     };
@@ -679,7 +746,7 @@ pub fn sent(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
     if !tool.title.is_empty() {
         return own_sent(tool);
     }
-    if tool.name == "edit_graph" {
+    if tool.name == "edit_graph" && !undoes(tool) {
         return ops(tool)
             .iter()
             .flat_map(|op| step_rows(op, names))
@@ -1008,6 +1075,69 @@ mod tests {
             ),
             "Checked it: 2 problems"
         );
+        let grouped = "324 problems, 3 warnings:\n310 problems file.missing in sg_0: n_pic0:file";
+        assert_eq!(
+            say("validate_graph", json!({}), grouped),
+            "Checked it: 324 problems"
+        );
+        let warns = "0 problems, 1 warning:\nwarning: n_a: old";
+        assert_eq!(
+            say("validate_graph", json!({}), warns),
+            "Checked it: no problems"
+        );
+        assert_eq!(
+            say(
+                "describe_node",
+                json!({"type": "@sub/sg_1"}),
+                "@sub/sg_1 \"Face\"\ninputs:"
+            ),
+            "Read about Face"
+        );
+        let undo = json!({"undo": "e_abc"});
+        assert_eq!(
+            say("edit_graph", undo.clone(), "Took e_abc back."),
+            "Took an edit back"
+        );
+        assert_eq!(
+            say(
+                "edit_graph",
+                undo.clone(),
+                "There is nothing left of e_abc to take back."
+            ),
+            "There was nothing to take back"
+        );
+        let undo = tool("edit_graph", undo, ToolState::Done, "");
+        assert_eq!(
+            sent(&undo, &Sdxl),
+            [("Undo".to_owned(), "e_abc".to_owned())]
+        );
+        assert_eq!(
+            say(
+                "edit_graph",
+                json!({"ops": [], "preview": true}),
+                "Nothing is changed yet."
+            ),
+            "Tried a change, nothing is changed"
+        );
+        assert_eq!(
+            say(
+                "run",
+                json!({"test": true}),
+                "The run is done.\nHeld back: send"
+            ),
+            "Tested the workflow in 8 s"
+        );
+        let file = json!({"path": "/downloads/ink.safetensors"});
+        assert_eq!(
+            say("import_model", file.clone(), "lora, sdxl, 20 KB."),
+            "Looked at ink.safetensors"
+        );
+        assert_eq!(
+            say("import_model", file.clone(), "It is in Graft now: \"ink\""),
+            "Added ink.safetensors"
+        );
+        let no = tool("import_model", file, ToolState::Failed, "denied: not now");
+        assert_eq!(line(&no, &Sdxl, true), "The model file was not added");
         assert_eq!(
             say("set_selection", json!({"nodes": ["n_base"]}), ""),
             "Selected Sampler"
