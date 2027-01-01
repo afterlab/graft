@@ -1,7 +1,8 @@
 //! The workflow tabs, the header of the middle column: flat document tabs as tall as the row. The active one
 //! has the canvas colour and no line under it, so it opens into the canvas; the others have the colour of the
-//! bar, muted text and the line. Every title has a slot of one width on both sides (the run mark; the unsaved
-//! dot, close or pin), so nothing moves when a mark comes or goes. Back and forward stand at the left end, "+"
+//! bar, muted text and the line. Every title has a slot of one width on both sides (the workflow's or page's
+//! icon, in whose place a run shows; the close cross, the unsaved dot or the pin), so a tab is as far from its
+//! icon as from its last mark and nothing moves when a state changes. Back and forward stand at the left end, "+"
 //! and the list of all tabs (when they do not fit) at the right end. The state is the canvas' (`canvas::tab_book`);
 //! what a press does goes through the shell.
 
@@ -34,7 +35,7 @@ pub struct TabDrag {
     pub uid: u64,
 }
 
-struct TabGhost(String);
+struct TabGhost(String, Icon);
 
 impl Render for TabGhost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -50,6 +51,8 @@ impl Render for TabGhost {
             .bg(theme::color(tk::ColorRole::Canvas))
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
+            .gap(theme::px_space(tk::Space::Xs))
+            .child(icon(self.1, tk::Size::IconSmall, tk::ColorRole::Foreground))
             .child(div().truncate().child(self.0.clone()));
         div().pt(header_height()).child(label)
     }
@@ -160,8 +163,8 @@ fn slot() -> Div {
 }
 
 impl Workspace {
-    /// The right end of a tab: a dot while it has unsaved changes, close on the active tab and under the
-    /// pointer, the pin of a pinned one.
+    /// The right end of a tab: close, or the pin of a pinned one; a dot in their place while it has unsaved
+    /// changes and the pointer is elsewhere.
     fn end_slot(&self, t: &WorkflowInfo, group: &SharedString, cx: &mut Context<Self>) -> Div {
         let uid = t.uid;
         let (glyph, says) = match t.pinned {
@@ -169,7 +172,6 @@ impl Workspace {
             false => (Icon::Close, format!("Close {}", t.title)),
         };
         let pinned = t.pinned;
-        let rests = !t.dirty && (t.active || t.pinned);
         let button = div()
             .id(("wf-end", uid))
             .role(Role::Button)
@@ -181,7 +183,7 @@ impl Workspace {
             .rounded(theme::px_radius(tk::Radius::Small))
             .cursor_pointer()
             .hover(|s| s.bg(theme::hsla(tk::surface(4, tk::State::Hover))))
-            .when(!rests, |b| {
+            .when(t.dirty, |b| {
                 b.invisible().group_hover(group.clone(), |s| s.visible())
             })
             .on_click(cx.listener(move |this, _, window, cx| {
@@ -225,16 +227,25 @@ impl Workspace {
         } else {
             tk::ColorRole::Muted
         };
-        let mark = match t.activity {
-            TabActivity::Idle => None,
-            TabActivity::Queued | TabActivity::Running => Some(Icon::Busy),
-            TabActivity::Paused => Some(Icon::Pause),
-            TabActivity::Failed => Some(Icon::ErrorCircle),
-        };
         let page = PageKind::of(uid);
-        let mark = mark.or(page.map(PageKind::icon));
         // The assistant works on this workflow, whichever tab is on screen.
         let works = crate::assistant::working(cx).is_some_and(|d| t.doc.as_ref() == Some(&d));
+        let still = |glyph| icon(glyph, tk::Size::IconSmall, ink).into_any_element();
+        let mark = match t.activity {
+            TabActivity::Running => {
+                let side = theme::px_size(tk::Size::IconSmall);
+                crate::spinner::spinner(side, theme::color(ink)).into_any_element()
+            }
+            TabActivity::Queued => still(Icon::Clock),
+            TabActivity::Paused => still(Icon::Pause),
+            TabActivity::Failed => still(Icon::ErrorCircle),
+            TabActivity::Idle if works => crate::assistant::pulse(
+                icon(Icon::Chat, tk::Size::IconSmall, tk::ColorRole::Accent),
+                ("wf-assistant", uid),
+            )
+            .into_any_element(),
+            TabActivity::Idle => still(page.map_or(Icon::Workflow, PageKind::icon)),
+        };
         let title = match self.tabs.rename.as_ref().filter(|r| r.uid == uid) {
             Some(rename) => self.rename_field(rename, cx).into_any_element(),
             None => div()
@@ -302,16 +313,14 @@ impl Workspace {
             })
             .child(
                 slot()
-                    .children(mark.map(|glyph| icon(glyph, tk::Size::IconSmall, ink)))
-                    .children((works && mark.is_none()).then(|| {
-                        crate::assistant::pulse(
-                            icon(Icon::Chat, tk::Size::IconSmall, tk::ColorRole::Accent),
-                            ("wf-assistant", uid),
-                        )
-                    })),
+                    .debug_selector(move || format!("tab-icon {uid}"))
+                    .child(mark),
             )
             .child(title)
-            .child(self.end_slot(t, &group, cx))
+            .child(
+                self.end_slot(t, &group, cx)
+                    .debug_selector(move || format!("tab-end {uid}")),
+            )
             .child(line().top_0().bottom_0().right_0().w(edge))
             .when(at_cursor, |d| {
                 d.child(
@@ -375,7 +384,7 @@ impl Workspace {
                         crate::assets_tab::use_in_workflow(drag.0.id.clone(), window, cx);
                     }));
                 d.on_drag(TabDrag { uid }, move |_, _, _, cx| {
-                    cx.new(|_| TabGhost(ghost.clone()))
+                    cx.new(|_| TabGhost(ghost.clone(), Icon::Workflow))
                 })
             })
     }

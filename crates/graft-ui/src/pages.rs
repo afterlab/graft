@@ -51,8 +51,8 @@ impl PageKind {
 
     pub fn icon(self) -> Icon {
         match self {
-            Self::Models => Icon::Library,
-            Self::Assets => Icon::Bookmark,
+            Self::Models => Icon::Models,
+            Self::Assets => Icon::Assets,
         }
     }
 

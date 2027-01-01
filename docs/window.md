@@ -267,7 +267,7 @@ A node without its file says in its field what it needs. Its list offers the dow
 
 ## Assets
 
-Window > Assets (or the bookmark in the status bar) opens a tab with what you use again and again: characters, places, objects, styles,
+Window > Assets (or the cube in the status bar) opens a tab with what you use again and again: characters, places, objects, styles,
 pictures, videos, sounds, texts and other files, for every workflow. An asset has a name, and **@name in any prompt** gives the model its
 files. Your files stay on this PC; Graft sends them nowhere.
 

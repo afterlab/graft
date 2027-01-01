@@ -52,7 +52,7 @@ impl Section {
             Self::Speech => Icon::Chat,
             Self::Upscale => Icon::Fit,
             Self::Control => Icon::Sliders,
-            Self::Models3d => Icon::Cube,
+            Self::Models3d => Icon::Mesh,
             Self::More => Icon::More,
         }
     }

@@ -120,7 +120,7 @@ pub(super) fn plan(
             false => div()
                 .size(theme::px_size(tk::Size::ChatIcon))
                 .flex_none()
-                .child(icon(Icon::Cube, tk::Size::ChatIcon, tk::ColorRole::Muted))
+                .child(icon(Icon::Models, tk::Size::ChatIcon, tk::ColorRole::Muted))
                 .into_any_element(),
         };
         let facts = row_facts(d, &choices);
@@ -288,7 +288,7 @@ pub(super) fn plan(
     let id_no = req.id.clone();
     let plan_now = plan.clone();
     frame()
-        .child(head(Icon::Cube, tk::ColorRole::Muted, title))
+        .child(head(Icon::Models, tk::ColorRole::Muted, title))
         .children(rows)
         .children(python)
         .children(

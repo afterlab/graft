@@ -329,7 +329,7 @@ pub fn foot(typed: &str, write: impl Fn(&str, &mut Window, &mut App) + 'static) 
     let write = Rc::new(write);
     let typed = typed.to_owned();
     vec![
-        Foot::new(Icon::Bookmark, "Open Assets", |window, cx| {
+        Foot::new(Icon::Assets, "Open Assets", |window, cx| {
             window.dispatch_action(Box::new(crate::actions::ShowAssets), cx)
         }),
         Foot::new(Icon::Plus, "Add asset…", move |window, cx| {

@@ -78,7 +78,7 @@ impl Named {
                 .expect("an asset has a row of its own")
                 .group("Assets"),
             Named::Node { title, .. } => pick_list::Item::new(title.clone())
-                .icon(Icon::Tree)
+                .icon(Icon::Grid)
                 .group("Nodes"),
             Named::Picture { name, .. } => pick_list::Item::new(name.clone())
                 .icon(Icon::Image)
@@ -944,7 +944,7 @@ impl AssistantPanel {
             )
         };
         Some(
-            note(Icon::Tree, "Keep the changes?", false)
+            note(Icon::Workflow, "Keep the changes?", false)
                 .id("assistant-keep-changes")
                 .tooltip(|window, cx| {
                     Tooltip::new("The answer you replace changed the workflow").build(window, cx)

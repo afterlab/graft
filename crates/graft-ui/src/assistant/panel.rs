@@ -820,7 +820,7 @@ impl AssistantPanel {
             ]);
         } else {
             all.extend([
-                (Icon::Tree, "Explain this workflow"),
+                (Icon::Workflow, "Explain this workflow"),
                 (Icon::Bolt, "Make it faster"),
             ]);
         }

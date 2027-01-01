@@ -13,6 +13,8 @@ pub(super) struct StatusSeen {
     engine: (bool, bool, bool),
     pub(super) run: Option<runs::RunSegment>,
     live: usize,
+    /// How many of them run: a tab turns its spinner when its run starts.
+    running: usize,
     paused: Option<String>,
     cancelled: (usize, bool),
     failed: bool,
@@ -107,7 +109,7 @@ impl Shell {
             .shown()
             .is_some_and(|p| p.kind == PageKind::Assets);
         let hint = frame::hint("Assets", &actions::ShowAssets);
-        chrome::panel_button("assets-button", Icon::Bookmark, shown)
+        chrome::panel_button("assets-button", Icon::Assets, shown)
             .debug_selector(|| "assets-button".into())
             .aria_label("Assets")
             .aria_toggled(if shown { Toggled::True } else { Toggled::False })
@@ -217,6 +219,10 @@ impl Shell {
             ),
             run,
             live: board.live(),
+            running: board
+                .jobs()
+                .filter(|j| j.status == graft_engine::JobStatus::Running)
+                .count(),
             paused: bridge.queue_pause().map(|p| p.message.clone()),
             cancelled: (bridge.cancelled(), bridge.cancelled_held()),
             failed: last.is_some_and(|j| j.status == graft_engine::JobStatus::Failed),

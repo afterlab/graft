@@ -14,12 +14,27 @@ pub fn icon_button(
     active: bool,
     enabled: bool,
 ) -> Stateful<Div> {
-    let side = theme::px_size(tk::Size::Control);
     let ink = match (enabled, active) {
         (false, _) => tk::ColorRole::Faint,
         (true, true) => tk::ColorRole::Foreground,
         (true, false) => tk::ColorRole::Muted,
     };
+    square(id, active, enabled)
+        .aria_label(crate::icons::spoken(glyph))
+        .child(icon(glyph, tk::Size::Icon, ink))
+}
+
+/// The place of an icon button while what it was asked for is on its way.
+pub fn busy_button(id: impl Into<ElementId>) -> Stateful<Div> {
+    let side = theme::px_size(tk::Size::Icon);
+    square(id, false, true).child(crate::spinner::spinner(
+        side,
+        theme::color(tk::ColorRole::Muted),
+    ))
+}
+
+fn square(id: impl Into<ElementId>, active: bool, enabled: bool) -> Stateful<Div> {
+    let side = theme::px_size(tk::Size::Control);
     let resting = if active {
         theme::hsla(tk::selection_wash())
     } else {
@@ -28,15 +43,13 @@ pub fn icon_button(
     let button = div()
         .id(id)
         .role(Role::Button)
-        .aria_label(crate::icons::spoken(glyph))
         .size(side)
         .flex_none()
         .flex()
         .items_center()
         .justify_center()
         .rounded(theme::px_radius(tk::Radius::Small))
-        .bg(resting)
-        .child(icon(glyph, tk::Size::Icon, ink));
+        .bg(resting);
     if enabled {
         button
             .cursor_pointer()

@@ -54,7 +54,7 @@ impl Kind {
             Kind::Picture => Icon::Image,
             Kind::Sound => Icon::Waveform,
             Kind::Clip => Icon::Play,
-            Kind::Model => Icon::Cube,
+            Kind::Model => Icon::Mesh,
             Kind::Other => Icon::Frame,
         }
     }

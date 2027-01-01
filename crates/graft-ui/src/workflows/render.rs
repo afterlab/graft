@@ -134,12 +134,14 @@ impl WorkflowsPanel {
                 let tip = SharedString::from(path.display().to_string());
                 let into = path.parent().map(Path::to_path_buf).unwrap_or_default();
                 let mut row = match &pick {
-                    Pick::Tree(_) => self.entry_row(ix, &path, name, depth, Icon::Tree, marked, cx),
+                    Pick::Tree(_) => {
+                        self.entry_row(ix, &path, name, depth, Icon::Workflow, marked, cx)
+                    }
                     Pick::Recent(_) => {
                         let (path, pick) = (path.clone(), pick.clone());
                         rows::row(("workflow-row", ix), marked)
                             .pl(indent(depth))
-                            .child(rows::glyph(Icon::Tree))
+                            .child(rows::glyph(Icon::Workflow))
                             .child(rows::name(name))
                             .on_mouse_down(
                                 MouseButton::Right,

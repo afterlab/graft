@@ -86,6 +86,7 @@ mod runs;
 mod setup;
 mod shell;
 mod snack;
+mod spinner;
 mod tab_store;
 mod theme_map;
 mod titlebar;

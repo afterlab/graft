@@ -34,7 +34,6 @@ icons! {
     Back => "arrow-left",
     Forward => "arrow-right",
     Pin => "push-pin",
-    Busy => "circle-notch",
     Undo => "arrow-counter-clockwise",
     OpenExternal => "arrow-square-out",
     CaretDown => "caret-down",
@@ -57,7 +56,12 @@ icons! {
     More => "dots-three",
     MoreVertical => "dots-three-vertical",
     Copy => "copy",
-    Cube => "cube",
+    // What the app is about, one icon per meaning (the tests below hold it).
+    Assets => "cube",
+    Models => "robot",
+    Workflow => "tree-structure",
+    Mesh => "cube-focus",
+    Object => "package",
     Pause => "pause",
     Play => "play",
     PlayFilled => "play-filled",
@@ -67,10 +71,8 @@ icons! {
     Plus => "plus",
     Sliders => "sliders-horizontal",
     Stack => "stack",
-    Library => "book-open",
     Terminal => "terminal-window",
     Trash => "trash-simple",
-    Tree => "tree-structure",
     Warning => "warning",
     ErrorCircle => "warning-circle",
     Close => "x",
@@ -102,7 +104,6 @@ icons! {
     Download => "download-simple",
     Globe => "globe",
     Keyboard => "keyboard",
-    Bookmark => "bookmark-simple",
     Person => "user",
     File => "file",
     Asterisk => "asterisk",
@@ -144,4 +145,47 @@ pub fn icon(icon: Icon, size: tk::Size, color: tk::ColorRole) -> Svg {
         .size(side)
         .flex_none()
         .text_color(theme::color(color))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Icon;
+    use crate::assets_tab::words;
+    use crate::pages::PageKind;
+    use crate::panels::PanelKind;
+    use graft_types::AssetKind;
+
+    #[test]
+    fn one_icon_for_each_meaning() {
+        for (i, a) in Icon::ALL.iter().enumerate() {
+            for b in &Icon::ALL[i + 1..] {
+                assert_ne!(a.path(), b.path(), "{a:?} and {b:?} are one drawing");
+            }
+        }
+        let drawn = |i: Icon| i.path().rsplit('/').next().unwrap_or_default();
+        assert_eq!(drawn(PageKind::Assets.icon()), "cube.svg");
+        assert_eq!(drawn(PageKind::Models.icon()), "robot.svg");
+        assert_eq!(PanelKind::Models.icon(), PageKind::Models.icon());
+        assert_eq!(drawn(PanelKind::Workflows.icon()), "tree-structure.svg");
+        assert_eq!(drawn(words::icon(AssetKind::Object)), "package.svg");
+        assert_eq!(drawn(Icon::Mesh), "cube-focus.svg");
+        // A panel or a page is not drawn as another one.
+        let places: Vec<Icon> = [
+            PanelKind::Workflows,
+            PanelKind::Templates,
+            PanelKind::Queue,
+            PanelKind::Log,
+            PanelKind::Outputs,
+            PanelKind::Models,
+            PanelKind::Assistant,
+            PanelKind::Graph,
+        ]
+        .map(PanelKind::icon)
+        .into_iter()
+        .chain([PageKind::Assets.icon()])
+        .collect();
+        for (i, a) in places.iter().enumerate() {
+            assert!(!places[i + 1..].contains(a), "{a:?} names two places");
+        }
+    }
 }

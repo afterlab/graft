@@ -1379,12 +1379,11 @@ impl AssetDialog {
                 false => format!("What is said in {file}"),
             };
             let eye = is_picture.then(|| {
-                crate::chrome::icon_button(
-                    ("asset-look", key as usize),
-                    if looking { Icon::Busy } else { Icon::Eye },
-                    false,
-                    true,
-                )
+                let id = ("asset-look", key as usize);
+                match looking {
+                    true => crate::chrome::busy_button(id),
+                    false => crate::chrome::icon_button(id, Icon::Eye, false, true),
+                }
                 .aria_label(format!("Suggest what {file} shows"))
                 .tooltip(|window, cx| {
                     popup::tooltip("Suggest, with a model on this PC", window, cx)

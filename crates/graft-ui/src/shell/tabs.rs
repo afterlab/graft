@@ -449,6 +449,9 @@ impl Shell {
                 .aria_label(t.title.clone())
                 .aria_selected(i == s.at)
                 .child(marks)
+                .child(rows::glyph(
+                    PageKind::of(t.uid).map_or(Icon::Workflow, PageKind::icon),
+                ))
                 .child(rows::name(t.title.clone()))
                 .children(folder.map(rows::note))
                 .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, _, cx| {

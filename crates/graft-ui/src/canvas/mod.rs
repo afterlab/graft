@@ -65,6 +65,7 @@ mod file_moves;
 mod find;
 mod finish;
 mod header;
+pub(crate) use activity_paint::clock;
 pub(crate) use header::measure;
 #[cfg(feature = "dev")]
 mod harness;
