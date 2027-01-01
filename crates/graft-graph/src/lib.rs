@@ -72,6 +72,8 @@ mod doc_tests;
 #[cfg(test)]
 mod fitting_tests;
 #[cfg(test)]
+mod groups_tests;
+#[cfg(test)]
 mod history_tests;
 #[cfg(test)]
 mod settings_tests;

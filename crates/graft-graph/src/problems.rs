@@ -45,6 +45,9 @@ pub struct ProblemGroup {
     /// The file or model all of them lack.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// How many different files or models they lack, when those are too many to name.
+    #[serde(default, skip_serializing_if = "none")]
+    pub causes: usize,
     /// The first scopes they are in.
     pub scopes: Vec<Scope>,
     #[serde(default, skip_serializing_if = "none")]

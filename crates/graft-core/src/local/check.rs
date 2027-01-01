@@ -289,13 +289,16 @@ impl LocalEngine {
         let envs = &self.runtime.workers.envs;
         let mut out = Vec::new();
         for env in environments {
-            let state = envs.info(&EnvId(env.clone())).map(|i| i.state);
-            if state.is_some_and(|s| !matches!(s, EnvState::Ready | EnvState::Syncing)) {
+            let Some(info) = envs.info(&EnvId(env.clone())) else {
+                continue;
+            };
+            if !matches!(info.state, EnvState::Ready | EnvState::Syncing) {
+                let group = &info.group;
                 out.push(root_diagnostic(
                     Severity::Warning,
                     "python.not_ready",
                     format!(
-                        "the Python part {env} is not set up: the first run sets it up, which may ask the user and download packages"
+                        "the Python part {group:?} is not set up: the first run sets it up, which may ask the user and download packages"
                     ),
                 ));
             }

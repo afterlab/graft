@@ -3,6 +3,7 @@
 use crate::*;
 use graft_types::{NodeId, NodeTypeRef, SubgraphId};
 use serde_json::Value;
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 
 /// The level from which on a check tells problems of this code.
@@ -183,16 +184,41 @@ pub struct Grouping<'a> {
     pub bytes: Option<usize>,
 }
 
+/// A code with more different files or models than this is one fact: "310 files are missing".
+const CAUSES: usize = 3;
 const EXAMPLES: usize = 3;
 const SCOPES: usize = 3;
+
+struct Group<'a> {
+    severity: Severity,
+    code: &'a str,
+    cause: Option<String>,
+    causes: usize,
+    all: Vec<&'a Diagnostic>,
+}
 
 /// The problems in groups of one code and one cause. They need their ids ([`Diagnostics::give_ids`]).
 pub fn summarize(doc: &GraphDoc, problems: &[Diagnostic], how: Grouping<'_>) -> ProblemSummary {
     let count = |s: Severity| problems.iter().filter(|d| d.severity == s).count();
-    let mut groups: BTreeMap<(Severity, &str, Option<String>), Vec<&Diagnostic>> = BTreeMap::new();
+    let mut by_code: BTreeMap<(Severity, &str), BTreeMap<Option<String>, Vec<&Diagnostic>>> =
+        BTreeMap::new();
     for d in problems {
-        let key = (d.severity, d.code.as_str(), cause_of(doc, d));
-        groups.entry(key).or_default().push(d);
+        let causes = by_code.entry((d.severity, d.code.as_str())).or_default();
+        causes.entry(cause_of(doc, d)).or_default().push(d);
+    }
+    let mut groups: Vec<Group> = Vec::new();
+    for ((severity, code), causes) in by_code {
+        let group = |cause, causes, all| Group {
+            severity,
+            code,
+            cause,
+            causes,
+            all,
+        };
+        match causes.len() {
+            0..=CAUSES => groups.extend(causes.into_iter().map(|(c, all)| group(c, 0, all))),
+            n => groups.push(group(None, n, causes.into_values().flatten().collect())),
+        }
     }
     let near = |d: &Diagnostic| {
         (d.node.as_ref()).is_some_and(|n| how.near.iter().any(|(s, m)| *s == d.scope && m == n))
@@ -200,23 +226,17 @@ pub fn summarize(doc: &GraphDoc, problems: &[Diagnostic], how: Grouping<'_>) -> 
     let fresh = |d: &Diagnostic| d.id.as_ref().is_some_and(|id| how.fresh.contains(id));
     // Smaller is earlier, for a group and for the examples in it.
     let rank = |d: &Diagnostic| (!near(d), !fresh(d));
-    let mut groups: Vec<_> = groups.into_iter().collect();
-    for (_, all) in &mut groups {
-        all.sort_by_key(|d| rank(d));
+    for g in &mut groups {
+        g.all.sort_by_key(|d| rank(d));
     }
-    groups.sort_by_key(|((severity, ..), all)| {
-        (
-            rank(all[0]),
-            std::cmp::Reverse(*severity),
-            std::cmp::Reverse(all.len()),
-        )
-    });
+    groups.sort_by_key(|g| (rank(g.all[0]), Reverse(g.severity), Reverse(g.all.len())));
 
     let calls = call_counts(doc);
     let total = groups.len();
     let mut out = Vec::new();
     let mut left = how.bytes.unwrap_or(usize::MAX);
-    for ((severity, code, cause), all) in groups {
+    for g in groups {
+        let all = g.all;
         let mut scopes: Vec<Scope> = Vec::new();
         for d in &all {
             if !scopes.contains(&d.scope) {
@@ -235,10 +255,11 @@ pub fn summarize(doc: &GraphDoc, problems: &[Diagnostic], how: Grouping<'_>) -> 
             message: d.message.clone(),
         };
         let mut group = ProblemGroup {
-            code: code.to_owned(),
-            severity,
+            code: g.code.to_owned(),
+            severity: g.severity,
             count: all.len(),
-            cause,
+            cause: g.cause,
+            causes: g.causes,
             calls: reached.fold(0, usize::saturating_add),
             more_scopes: scopes.len().saturating_sub(SCOPES),
             scopes: scopes.into_iter().take(SCOPES).collect(),
