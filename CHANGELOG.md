@@ -86,6 +86,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   processor.
 - A run that waits for the Python setup goes on waiting when the setup fails, and goes when **Retry** worked. It used to fail with it.
 - After a failed setup, PyTorch no longer shows a bar as if it went on.
+- A frame that the Assistant or an agent puts round a node without a saved place goes round that node. It went round whatever stood at the canvas's origin.
 
 ## [0.1.5] - 2027-01-01
 

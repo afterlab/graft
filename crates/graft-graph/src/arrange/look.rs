@@ -1,6 +1,6 @@
 //! How a workflow is arranged, for those who cannot see it: where its nodes and frames are, and what is wrong with that.
 
-use super::groups::{Rect, holds, on};
+use super::groups::{Rect, holds, loose, on};
 use super::{Arrange, Tidy, tidy};
 use crate::{EditOp, FrameMode, GraphDoc, Scope};
 use graft_types::{FrameId, NodeId};
@@ -76,9 +76,14 @@ pub fn look(doc: &GraphDoc, scope: &Scope, size: &dyn Fn(&NodeId) -> [f32; 2]) -
     let none = Default::default();
     let layout = doc.scope_layout(scope).unwrap_or(&none);
     let ids = doc.scope_nodes(scope).into_iter().flat_map(|n| n.keys());
+    let ids: BTreeSet<NodeId> = ids.cloned().collect();
+    let loose = loose(&ids, layout, size);
     let nodes: BTreeMap<NodeId, Rect> = ids
+        .iter()
         .map(|id| {
-            let p = layout.nodes.get(id).map_or([0.0, 0.0], |l| l.pos);
+            let p = (layout.nodes.get(id).map(|l| l.pos))
+                .or_else(|| loose.get(id).copied())
+                .unwrap_or_default();
             let s = size(id);
             (id.clone(), [p[0], p[1], s[0], s[1]])
         })

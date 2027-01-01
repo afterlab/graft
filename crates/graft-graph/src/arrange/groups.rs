@@ -6,6 +6,7 @@ use super::{
     column_gap, corner, frame_head, frame_id, frame_pad, order_columns, row_gap, snap, snap_up,
 };
 use crate::{EditOp, Extra, Frame, FrameMode, GraphDoc, Scope, ScopeLayout};
+use graft_tokens::{self as tk, Size};
 use graft_types::{FrameId, InPortRef, NodeId, NoteId, RerouteId, TokenName};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -48,6 +49,28 @@ fn snap_down(v: f32) -> f32 {
 
 fn shifted(r: Rect, d: [f32; 2]) -> Rect {
     [r[0] + d[0], r[1] + d[1], r[2], r[3]]
+}
+
+/// Where the canvas draws the nodes that have no place: in a column right of the others.
+pub(super) fn loose(
+    nodes: &Ids,
+    layout: &ScopeLayout,
+    size: &dyn Fn(&NodeId) -> [f32; 2],
+) -> BTreeMap<NodeId, [f32; 2]> {
+    let placed = nodes.iter().filter_map(|id| {
+        let (p, s) = (layout.nodes.get(id)?.pos, size(id));
+        Some([p[0], p[1], s[0], s[1]])
+    });
+    let mut at = placed.reduce(union).map_or([0.0, 0.0], |r| {
+        [r[0] + r[2] + tk::size(Size::NodeColumnGap), r[1]]
+    });
+    let without = nodes.iter().filter(|id| !layout.nodes.contains_key(*id));
+    let mut out = BTreeMap::new();
+    for id in without {
+        out.insert(id.clone(), at);
+        at[1] += size(id)[1] + tk::size(Size::NodeRowGap);
+    }
+    out
 }
 
 /// The mark of a frame that is a stage, kept in the document: another staging replaces it, and never a frame the user made.
@@ -178,6 +201,8 @@ pub(super) struct Work<'a> {
     pub nodes: Ids,
     /// Why a frame went or stayed.
     pub why: BTreeMap<FrameId, String>,
+    /// Where the canvas drew the nodes that had no place of their own and got one here.
+    drawn: BTreeMap<NodeId, [f32; 2]>,
 }
 
 impl<'a> Work<'a> {
@@ -197,6 +222,17 @@ impl<'a> Work<'a> {
                 .flat_map(|n| n.keys().cloned())
                 .collect(),
             why: BTreeMap::new(),
+            drawn: BTreeMap::new(),
+        }
+    }
+
+    /// Gives those of `ids` that have no place the one where the canvas draws them.
+    pub fn place_as_drawn(&mut self, ids: &[NodeId]) {
+        for (id, at) in loose(&self.nodes, &self.now, self.size) {
+            if ids.contains(&id) {
+                self.put(&id, at);
+                self.drawn.insert(id, at);
+            }
         }
     }
 
@@ -1063,7 +1099,10 @@ impl<'a> Work<'a> {
             if delta.iter().all(|d| d.abs() < 1e-3) && was.is_some() {
                 continue;
             }
-            out.moved.push(id.clone());
+            // A place written down where the node was drawn already is no move.
+            if self.drawn.get(id) != Some(&l.pos) {
+                out.moved.push(id.clone());
+            }
             steps
                 .entry(delta.map(f32::to_bits))
                 .or_default()

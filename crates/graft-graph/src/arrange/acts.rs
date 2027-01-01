@@ -16,6 +16,7 @@ impl Work<'_> {
         let color = a.color.as_deref().map(color).transpose()?;
         if a.act == FrameDo::Add {
             let title = title()?;
+            self.place_as_drawn(&a.nodes);
             let around = a.nodes.iter().map(|n| self.rect(n)).reduce(union);
             let rect = around.ok_or("a new frame names the nodes it goes round (nodes)")?;
             let id = match &a.id {
