@@ -581,6 +581,7 @@ fn marks_from_elsewhere_show(cx: &mut TestAppContext) {
 /// they go through the list. Its thumbnail stands in until then.
 #[gpui_kit::test]
 fn a_large_picture_is_read_as_fine_as_it_is_shown(cx: &mut TestAppContext) {
+    let _alone = crate::viewer::overlay::ONE_TEST.lock().unwrap_or_else(|e| e.into_inner());
     let dir = Dir::new("sharp");
     for (age, name) in ["a.png", "b.png", "c.png", "d.png"].iter().enumerate() {
         dir.picture(name, 3000, 2000, age as u64);

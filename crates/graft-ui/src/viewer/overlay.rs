@@ -26,6 +26,10 @@ pub struct OverlayCtx {
 
 static SHOWN: AtomicBool = AtomicBool::new(false);
 
+/// Held by a test that switches them on, and by one that reads how a picture is shown without them: tests share a process.
+#[cfg(test)]
+pub static ONE_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Whether guides and scopes are switched on, in every viewer pane.
 pub fn shown() -> bool {
     SHOWN.load(Ordering::Relaxed)
