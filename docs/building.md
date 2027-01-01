@@ -41,6 +41,28 @@ uv lock --check --offline --project python/plugins/graft-core-nodes
 - The plugin manifests (`graft-plugin.json`) are generated from the Python declarations and committed;
   `graft plugin reload` rebuilds the ones whose code changed ([Plugins](plugins.md#the-manifest)).
 
+## What runs on a push
+
+GitHub Actions runs the tests on Linux and Windows for every push to a branch and every pull request:
+
+| Workflow | What it does |
+|---|---|
+| `release.yml` | every Rust test on both systems; on a tag, `t/*` and a pull request also the packages ([Releases](#releases)) |
+| `checks.yml` | the Python tests, `graft check` on every pack, the generated files and the freeze check |
+| `caches.yml` | on `main` only: builds the dependencies, which every branch then reads |
+
+- **Flags.** The tests are built without debug information and with Graft's own crates unoptimised (`.github/actions/rust`). To get
+  the same build, set `CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_PROFILE_DEV_OPT_LEVEL=0`, and ask for the whole workspace:
+  `cargo test --workspace --tests`. With `-p` Cargo chooses other features for some dependencies and builds them once more.
+- **Python in shares.** `python tools/run_python_tests.py` runs every test; CI gives each job a share (`--shard 1/3`), and a job after them
+  fails when a test file was run by none of them. A new test file needs no entry anywhere; one that takes more than ten seconds
+  belongs in the table `SECONDS` of that file, so that the shares stay even.
+- **Caches.** A branch reads the cache of `main` and writes one of its own only while `main` has none. The first run after a change of
+  `Cargo.lock` builds what changed.
+- **Only guides and pictures changed.** Then the tests are skipped and the links are checked (`tools/ci_changes.py`). The changes since
+  the last commit that passed count, not those of the last push. The contracts, `docs/nodes.md` and the changelog are read by tests and
+  are not skipped; tags, `main` and `t/*` always run everything.
+
 ## When the freeze check fails
 
 Since 0.1.0 a plugin, a workflow, a script or an agent made for one 0.1.x works with every later one
@@ -163,8 +185,9 @@ Check for Updates, the restart) is in `crates/graft/src/install.rs` and `crates/
 
 ## Releases
 
-`.github/workflows/release.yml` builds, packs and publishes. On pull requests and on pushes to branches other than
-main it builds both platforms and packs them, keeping the packages as workflow artifacts for a week. On a tag
+`.github/workflows/release.yml` builds, packs and publishes. On pull requests, on pushes to `t/*` and
+when started by hand it builds both platforms and packs them, keeping the packages as workflow artifacts for a week; on other branches
+it runs the tests only. On a tag
 `v<version>` it also downloads the newest earlier release (so the packages include a delta), and a last job
 creates the GitHub Release with every package of both platforms and the version's CHANGELOG section as its notes.
 Versions with `-beta` or `-rc` are published as pre-releases, which only copies of a pre-release version are offered; every other
