@@ -209,6 +209,7 @@ graft assets export <name>… -o <file> [--all-versions] | import <file>     .as
                                                  a no to a question of these is exit 3, a name that is not there exit 1
 graft storage status [--json]                    previews and disk cache with their limits, the free space, whether the queue is paused
 graft storage clear previews|cache [-y]          delete the temporary files nothing uses, or empty the disk cache (asks; saved outputs stay)
+graft storage details-files [on|off]             whether runs save <file>.graft-manifest.json beside each output (off unless turned on; config [outputs] details_file)
 graft graph migrate <in> [-o|--output <out>] | graph from-png <png> -o|--output <out>   from-png refuses an existing <out>
 graft graph export <graph|png> <out.zip|folder> [--vendor-plugins] [--assets include|leave-out]   portable bundle: the graph, every input file it names (and the git plugins' sources)
 graft graph import <bundle.zip|folder> [--into DIR]  unpack, print the workflow document's path

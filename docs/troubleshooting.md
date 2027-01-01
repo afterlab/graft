@@ -97,8 +97,9 @@ affected. To restore the values:
   make (Ctrl+H lists them) and save before you go back to the node.
 - You have a PNG saved before the damage: it carries the workflow as it ran. Drop it on the app, or run
   `graft graph from-png old.png -o earlier.graft`, and copy the text from there. Open Workflow on a finished run in the Queue
-  does the same from the pictures that run saved. The `.graft-manifest.json` beside any output holds it too, under
-  `graph`.
+  does the same from the pictures that run saved. Graft also keeps the
+  workflow of each run itself: select any output in Outputs and open its workflow. A `.graft-manifest.json` beside an output holds it
+  under `graph`.
 - Otherwise use a copy from a backup, an exported bundle or version control, or type the line breaks in again. Files in
   the `recovery` folder do not help: they hold the workflow as it was last open, with the damage.
 
@@ -129,6 +130,10 @@ keep_free_gb = 10  # free space Graft leaves on the disk; 0 = not looked at, the
 [cache]
 disk_gb = 20       # results kept for later sessions; 0 = none
 ```
+
+**`.graft-manifest.json` files beside the outputs.** Up to 0.1.5 Graft wrote one beside every output. Now it keeps what made an output in
+its own data folder, and the outputs folder holds only outputs. Preferences > General > **Tidy Up…** moves the old ones to the trash
+([What made an output](workflows.md#what-made-an-output)).
 
 **"Preview no longer kept".** The preview of an older run made room for newer ones. Run the workflow again to make it, or use a
 Save node for pictures you want to keep.

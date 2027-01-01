@@ -5,8 +5,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Tidy up old details files:** Preferences > General says how many older versions left beside your outputs and how large they are, and moves
+  them to the trash once Graft has taken in what they say.
+- `graft storage details-files [on|off]`, and `[outputs] details_file` in the config file.
+
 ### Fixed
 
+- A clip, sound or text shows its settings in Outputs as soon as its run is done. It said that they were missing until Graft was started again.
+- When another program replaced an output, Outputs no longer shows the settings of the file before.
 - **Python setup works with older NVIDIA drivers and cards.** With a driver from before 580, or a GTX 900, GTX 10 or TITAN V card with any driver,
   it ended with "requirements are unsatisfiable". These computers now get PyTorch for CUDA 12.6, in the same version as everybody else, and RTX 50
   cards with a driver from 570 to 579 get the one for CUDA 12.8 ([which drivers and cards work](docs/getting-started.md#which-drivers-and-cards-work)).
@@ -19,6 +27,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Your outputs folder holds only outputs.** Graft no longer writes a `.graft-manifest.json` beside every file it saves, also after an
+  update. It keeps the workflow and settings of each output itself, so Outputs shows, compares and opens them as before, for every kind of
+  file, also after you rename, move or restore it. To have the files again, turn on Preferences > General > **Save a details file beside
+  each output** ([What made an output](docs/workflows.md#what-made-an-output)).
 - The Python setup says which PyTorch build your computer gets and why, and when a newer driver would give you a newer build. When no versions of the
   Python packages fit together, it says so in plain words first.
 
