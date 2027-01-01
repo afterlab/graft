@@ -29,7 +29,7 @@ It is one native app: no browser tab, no server to start, no Python to install, 
 - **Long batches you can leave alone.** Pause and resume them, also after a restart, run only the failed ones again, and go through the results with two keys:
   keep or reject.
 - **Your characters, places and styles by name.** Save them once and write @mira in a prompt.
-- **A calmer window.** The canvas stays smooth while a workflow runs, settings save themselves, and Ctrl+K finds every action.
+- **A calmer window.** Only what moves is drawn again while a workflow runs, settings save themselves, and Ctrl+K finds every action.
 
 Everything else, and the versions before it, is in the [changelog](CHANGELOG.md).
 

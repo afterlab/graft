@@ -238,7 +238,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The description of a node opens from its info icon. Only a node with a problem or something to report opens its card by itself; the card
   never lies over its own node, lets clicks through and closes on any key, press, pan or zoom.
 - The length of a prompt in tokens stands beside the input's name, and a prompt that is longer than its field ends in a fade and three dots.
-- **The canvas is smooth while a workflow runs.** The glow of the running node, a progress bar without a step count and the mark of an agent's
+- **Only what moves is drawn again while a workflow runs.** The glow of the running node, a progress bar without a step count and the mark of an agent's
   edit move at the display's own rate instead of 26 to 28 times a second, also in a window that does not have the focus, and only the moving
   parts are redrawn: the cards, the wires at rest, the minimap and the panels stand still. With nothing moving in view no frame is drawn.
 - Every node that runs glows, not only the one that reported last.
