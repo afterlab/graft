@@ -148,7 +148,10 @@ impl LocalEngine {
     /// A file counts when it is a result of this session, or an output Graft saved in one of its folders.
     fn at_path(&self, path: &Path) -> Result<Known> {
         let real = real(path);
-        let same = |o: &OutputRecord| o.path == path || self::real(&o.path) == real;
+        let same = |o: &OutputRecord| {
+            let name = o.path.file_name() == path.file_name();
+            o.path == path || name && self::real(&o.path) == real
+        };
         for job in self.runs_with_results() {
             if job.outputs.iter().any(same) {
                 let job = self.runtime.snapshot(&job.job).unwrap_or(job);
