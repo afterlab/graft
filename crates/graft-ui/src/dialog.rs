@@ -496,6 +496,7 @@ impl RenderOnce for Dialog {
             })
             .collect();
         let (frame, follow) = (kept.frame.clone(), kept.follow.clone());
+        let scroll = follow.scroll.clone();
         let (by_action, by_key) = (escape.clone(), escape);
         let (by_field, by_frame) = (accept.clone(), accept);
         let width = theme::scaled(match self.width {
@@ -531,6 +532,20 @@ impl RenderOnce for Dialog {
                         if let Some(accept) = &by_frame {
                             accept(&(), window, cx);
                         }
+                        cx.stop_propagation();
+                    }
+                    // A long text has nothing in it for Tab to go to.
+                    key @ ("pageup" | "pagedown" | "home" | "end") => {
+                        let (page, most) = (scroll.bounds().size.height, scroll.max_offset().y);
+                        let at = scroll.offset();
+                        let y = match key {
+                            "pageup" => at.y + page,
+                            "pagedown" => at.y - page,
+                            "home" => px(0.0),
+                            _ => -most,
+                        };
+                        scroll.set_offset(point(at.x, y.clamp(-most, px(0.0))));
+                        window.refresh();
                         cx.stop_propagation();
                     }
                     _ => {}

@@ -65,7 +65,8 @@ pub(super) fn show(cx: &mut App) {
     super::open_page(format!("{TITLE} in Graft {VERSION}"), text, Some(all), cx);
 }
 
-/// The section of `version`: its headings, and each entry in short, as plain words.
+/// The section of `version`: its headings, and each entry that has bold words in short, as plain words. The others are
+/// small things, for All Changes; a version with none that stands out shows them all.
 fn news(changelog: &str, version: &str) -> Option<String> {
     let start = format!("## [{version}]");
     let mut lines = changelog.lines().skip_while(|l| !l.starts_with(&start));
@@ -80,7 +81,15 @@ fn news(changelog: &str, version: &str) -> Option<String> {
             _ => {}
         }
     }
-    let lines: Vec<String> = entries.iter().map(|e| in_short(e)).collect();
+    if entries.iter().any(|e| e.starts_with("- **")) {
+        entries.retain(|e| !e.starts_with("- ") || e.starts_with("- **"));
+    }
+    // A heading with nothing under it says nothing.
+    let heading = |e: Option<&String>| e.is_none_or(|e| e.starts_with('\n'));
+    let lines: Vec<String> = (entries.iter().enumerate())
+        .filter(|(i, e)| !heading(Some(e)) || !heading(entries.get(i + 1)))
+        .map(|(_, e)| in_short(e))
+        .collect();
     Some(lines.join("\n").trim().to_owned())
 }
 
@@ -140,11 +149,16 @@ mod tests {
 
     #[test]
     fn an_entry_is_its_headline_or_first_sentence_in_plain_words() {
-        let log = "# Changelog\n\n## [0.2.0] - unreleased\n\n### Added\n\n- **A page.** Long\n  story.\n- **A page for `x`:** long story.\n- **The list of x** shows\n  more. And more.\n- `x` lists (a. b) what\n  [Docs](docs/a.md#b) say. More.\n\n### Fixed\n\n- One.\n\n## [0.1.0]\n\n- Old.\n";
+        let log = "# Changelog\n\n## [0.2.0] - unreleased\n\n### Added\n\n- **A page.** Long\n  story.\n- **A page for `x`:** long story.\n- **The list of x** shows\n  more. And more.\n- Small.\n\n### Fixed\n\n- One.\n\n## [0.1.0]\n\n### Added\n\n- `x` lists (a. b) what\n  [Docs](docs/a.md#b) say. More.\n";
         let said = news(log, "0.2.0").expect("a section");
         assert_eq!(
             said,
-            "### Added\n- A page.\n- A page for x\n- The list of x shows more.\n- x lists (a. b) what Docs say.\n\n### Fixed\n- One."
+            "### Added\n- A page.\n- A page for x\n- The list of x shows more."
+        );
+        let old = news(log, "0.1.0").expect("a section");
+        assert_eq!(
+            old, "### Added\n- x lists (a. b) what Docs say.",
+            "nothing stands out: all of it"
         );
         assert_eq!(news(log, "9.9.9"), None);
     }

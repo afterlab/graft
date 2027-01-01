@@ -329,4 +329,16 @@ fn the_buttons_stay_in_view_in_a_small_window(cx: &mut TestAppContext) {
             "{b:?} in {dialog:?}"
         );
     }
+    // There is nothing in the text for Tab to go to: the keys of a page move it.
+    let scroll = t.held().0.follow.scroll.clone();
+    let most = scroll.max_offset().y;
+    t.key("pagedown");
+    let first = scroll.offset().y;
+    assert!(first < px(0.0) && first > -most, "{first:?} of {most:?}");
+    t.key("end");
+    assert_eq!(scroll.offset().y, -most);
+    t.key("pagedown");
+    assert_eq!(scroll.offset().y, -most, "no further than the end");
+    t.key("home");
+    assert_eq!(scroll.offset().y, px(0.0));
 }
