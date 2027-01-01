@@ -215,10 +215,115 @@ fn the_card_of_a_run_stays_with_it_after_a_message(cx: &mut TestAppContext) {
     });
     let run = run.expect("the run");
     assert!(super::super::lines::went_on(&run), "{}", run.result);
-    assert!(w.read(|p| p.follows_a_run()));
+    assert!(w.panel.read_with(w.cx, |p, cx| p.follows_a_run(cx)));
     let goes = w.panel.read_with(w.cx, |p, cx| p.goes_on_alone(&run, cx));
     assert!(goes, "its card shows how far it is");
     w.read(|p| p.talk.clone())
         .expect("a chat")
         .stop_runs(run.jobs);
+}
+
+/// Several runs nobody waits for: one card says how many are done, shows what each made with its values, and its Stop ends
+/// them all, while the answer's Stop leaves them.
+#[gpui_kit::test]
+fn runs_that_go_on_by_themselves_have_one_card(cx: &mut TestAppContext) {
+    use graft_core::{JobId, JobStatus, QueueAction, graph::Origin};
+    let words = json!([
+        {"op": "add_node", "id": "words", "type": "StringConcat", "inputs": {"parts.0": {"value": "fox"}, "parts.1": {"value": "!"}}},
+        {"op": "add_node", "id": "see", "type": "PreviewText", "inputs": {"text": {"from": "words:text"}}}]);
+    let sets =
+        json!([{"words:parts.0": "one"}, {"words:parts.0": "two"}, {"words:parts.0": "three"}]);
+    let start = vec![
+        Step::call("edit_graph", json!({"ops": words})),
+        Step::call("run", json!({"sets": sets, "wait": false})),
+        Step::say("They go on."),
+    ];
+    let scripts = vec![
+        script("start", start),
+        script("talk", vec![Step::say("Of course.")]),
+        script(
+            "again",
+            vec![
+                Step::call("queue", json!({"action": "retry"})),
+                Step::say("Started."),
+            ],
+        ),
+    ];
+    let mut w = Window::open("alone", scripts, cx);
+    let engine = w
+        .panel
+        .read_with(w.cx, |p, cx| p.bridge.read(cx).engine().cloned());
+    let engine = engine.expect("an engine");
+    let handle = engine.handle().clone();
+    let queue = |action| {
+        handle
+            .block_on(engine.queue(action, Origin::Ui))
+            .expect("the queue")
+    };
+    queue(QueueAction::Pause);
+    w.ask("start");
+    w.ended();
+    let run = w.last().parts.iter().find_map(|p| match p {
+        Part::Tool(t) if t.name == "run" => Some(t.clone()),
+        _ => None,
+    });
+    let run = run.expect("the run");
+    assert_eq!(run.jobs.len(), 3);
+    // The chat goes on while they wait, and the card still follows them.
+    for _ in 0..3 {
+        w.ask("talk");
+        w.ended();
+    }
+    let alone = |w: &mut Window| {
+        w.panel
+            .read_with(w.cx, |p, cx| (p.goes_on_alone(&run, cx), p.leaves_runs(cx)))
+    };
+    assert_eq!(alone(&mut w), (true, true));
+    let status = |job: &String| {
+        engine
+            .job_snapshot(&JobId(job.clone()))
+            .expect("a run")
+            .status
+    };
+    assert!(run.jobs.iter().all(|j| status(j) == JobStatus::Queued));
+    w.read(|p| p.talk.clone())
+        .expect("a chat")
+        .stop_runs(run.jobs.clone());
+    w.until("all stopped", |_| {
+        run.jobs.iter().all(|j| status(j) == JobStatus::Cancelled)
+    });
+    w.until("the card ends", |_| true);
+    // What was stopped is made again: another card, with the values of each.
+    w.ask("again");
+    w.ended();
+    let again = w.last().parts.iter().find_map(|p| match p {
+        Part::Tool(t) if t.name == "queue" => Some(t.clone()),
+        _ => None,
+    });
+    let again = again.expect("the retry");
+    assert_eq!(again.jobs.len(), 3);
+    let given = w.panel.read_with(w.cx, |p, cx| p.given_to(&again, 1, cx));
+    assert!(given.is_some_and(|g| g.contains("two")));
+    queue(QueueAction::Resume);
+    w.until("all done", |_| {
+        again.jobs.iter().all(|j| status(j) == JobStatus::Succeeded)
+    });
+}
+
+/// What the empty box says is never cut: a shorter sentence takes its place.
+#[gpui_kit::test]
+fn the_hint_in_the_box_fits_it(cx: &mut TestAppContext) {
+    let mut w = Window::open("hint", vec![], cx);
+    let says = |w: &mut Window| {
+        w.cx.run_until_parked();
+        w.act(|_, _, cx| cx.notify());
+        w.cx.run_until_parked();
+        w.read(|p| p.composer.says())
+    };
+    assert_eq!(says(&mut w), "Ask for a change or something new");
+    w.act(|p, _, _| p.composer.set_boxed(px(200.0)));
+    let hint = w.panel.clone().update_in(w.cx, |p, window, _| {
+        (p.hint(false, window), p.hint(true, window))
+    });
+    assert_eq!(hint, ("Ask for a change", "Add something"));
 }

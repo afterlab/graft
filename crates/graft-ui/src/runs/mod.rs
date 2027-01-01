@@ -13,5 +13,5 @@ pub use board::{
     BatchState, BatchTag, Drained, JobRun, Part, Progress, RunBoard, Tally, time_left_words,
 };
 pub use queue::QueuePanel;
-pub(crate) use queue::{back_words, bring_back, pause_words};
+pub(crate) use queue::{back_words, bring_back, pause_words, progress_words};
 pub use status::{RunSegment, packs_missing, running_segment, running_text, running_words};

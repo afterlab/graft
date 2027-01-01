@@ -91,6 +91,8 @@ impl<'a> Window<'a> {
             data_dir: dir.0.clone(),
             network_file: Some(network.clone()),
             outputs_dir: dir.0.join("out"),
+            // Never the folder of whoever runs the tests.
+            workflows_dir: Some(dir.0.join("workflows")),
             ..Config::defaults()
         };
         let engine = LocalEngine::start(config, false).expect("an engine");

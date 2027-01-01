@@ -602,6 +602,17 @@ impl AssistantPanel {
 
     /// The attachments of a message that was sent, or the pictures of a run.
     pub(super) fn shown_pieces(&self, all: Vec<Piece>, of: &str, cx: &mut Cx) -> Div {
+        self.captioned_pieces(all, &[], of, cx)
+    }
+
+    /// The same, each with words under it (none: an empty text).
+    pub(super) fn captioned_pieces(
+        &self,
+        all: Vec<Piece>,
+        captions: &[String],
+        of: &str,
+        cx: &mut Cx,
+    ) -> Div {
         let id = |i: usize| ElementId::Name(format!("piece-{of}-{i}").into());
         let one = (all.len() == 1 && all[0].text.is_none())
             .then(|| self.facts_of(&all[0].path))
@@ -637,8 +648,28 @@ impl AssistantPanel {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.look_at(shown.clone(), i, window, cx)
                     }));
-                crate::assets_tab::from::offer(tile, vec![piece.path.clone()])
-                    .debug_selector(move || format!("chat-piece-{i}"))
+                let tile = crate::assets_tab::from::offer(tile, vec![piece.path.clone()])
+                    .debug_selector(move || format!("chat-piece-{i}"));
+                let Some(words) = captions.get(i).filter(|c| !c.is_empty()) else {
+                    return tile.into_any_element();
+                };
+                div()
+                    .flex()
+                    .flex_col()
+                    .max_w_full()
+                    .when(one.is_none(), |d| {
+                        d.w(theme::px_size(tk::Size::ChatPicture)).flex_none()
+                    })
+                    .gap(theme::px_space(tk::Space::Xxs))
+                    .child(tile)
+                    .child(
+                        div()
+                            .w_full()
+                            .line_clamp(2)
+                            .type_role(tk::TypeRole::UiSmall)
+                            .child(words.clone()),
+                    )
+                    .into_any_element()
             })
             .collect();
         div()

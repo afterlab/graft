@@ -173,9 +173,10 @@ impl QueuePanel {
         // A job taken out of the queue never ran: it leaves the list, and its batch says how many did.
         let ran = run.status != JobStatus::Cancelled || run.started.is_some();
         let past = ran.then(|| {
-            let past = Past::of(run, outputs, self.session, |path| {
+            let mut past = Past::of(run, outputs, self.session, |path| {
                 self.title_of(job, path, cx).to_string()
             });
+            past.values = self.values_of(job, cx);
             self.in_its_batch(past, run)
         });
         let failed = run.status == JobStatus::Failed;
@@ -189,6 +190,25 @@ impl QueuePanel {
         }
         self.write_soon(cx);
         cx.notify();
+    }
+
+    /// The values the engine gave a run of this session in place of those of the workflow.
+    fn values_of(
+        &self,
+        job: &JobId,
+        cx: &App,
+    ) -> std::collections::BTreeMap<String, serde_json::Value> {
+        let engine = self.bridge.read(cx).engine();
+        let snapshot = engine.and_then(|e| e.job_snapshot(job));
+        snapshot.map(|s| s.values).unwrap_or_default()
+    }
+
+    /// The same of any run that is listed, in words.
+    pub(super) fn given_to(&self, job: &JobId, cx: &App) -> Option<String> {
+        match self.history.find(&job.0) {
+            Some(past) => past.given(),
+            None => jobs_queue::given(&self.values_of(job, cx)),
+        }
     }
 
     /// The batches the board knows go into the history: the tag of a run that ended before the app's answer with
@@ -900,6 +920,7 @@ impl QueuePanel {
         let line = || div().flex().items_center().gap(px_space(Space::S));
         let small = |text: String| rows::name(text).text_color(theme::color(ColorRole::Muted));
         let progress = batch.as_ref().map(|(_, p)| progress_words(p).join(" · "));
+        let given = (jobs.len() == 1).then(|| self.given_to(id, cx)).flatten();
         let open = id.clone();
         Some(
             div()
@@ -933,6 +954,7 @@ impl QueuePanel {
                         .children(all),
                 )
                 .children(progress.map(small))
+                .children(given.map(small))
                 .child(line().child(small(text)).children(match left {
                     Some(ms) => Some(muted(format!("~{} left", duration_text(ms)))),
                     None => ran.map(muted),

@@ -53,7 +53,8 @@ impl Cards {
             plans: HashMap::new(),
             remember: Default::default(),
             answered: HashMap::new(),
-            focus: cx.focus_handle().tab_stop(false),
+            // Among its buttons, which Tab goes to from here.
+            focus: cx.focus_handle().tab_index(1).tab_stop(false),
             focused: None,
             refocus: false,
             work: None,
@@ -192,7 +193,13 @@ pub(super) fn button(
         .when(!main, |b| {
             b.hover(|s| s.bg(theme::color(tk::ColorRole::Field)))
         })
-        .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::BorderActive)))
+        .focus_visible(move |s| {
+            // On the blue button the edge of the others is hardly seen.
+            s.border_color(theme::color(match main {
+                true => tk::ColorRole::OnAccent,
+                false => tk::ColorRole::BorderActive,
+            }))
+        })
         .type_role(tk::TypeRole::Ui)
         .child(label)
 }
