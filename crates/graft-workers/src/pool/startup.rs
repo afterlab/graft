@@ -17,6 +17,9 @@ use std::{
 };
 use tokio::sync::mpsc;
 
+/// Where Ultralytics keeps its settings.
+const YOLO_FOLDER: &str = "YOLO_CONFIG_DIR";
+
 impl WorkerLaunch {
     /// The launch for an environment; kinds other than `python` are declared but refused here.
     pub(crate) fn for_env(info: &EnvInfo) -> Result<Self, WorkerError> {
@@ -62,6 +65,10 @@ impl WorkerLaunch {
         // puts the fastest first, so with two cards "the first" could be another card. A value of the user stays.
         if std::env::var_os("CUDA_DEVICE_ORDER").is_none() {
             cmd.env("CUDA_DEVICE_ORDER", "PCI_BUS_ID");
+        }
+        // Ultralytics writes its settings when it is imported, without this into the user's own folder of settings.
+        if std::env::var_os(YOLO_FOLDER).is_none() {
+            cmd.env(YOLO_FOLDER, &config.dirs.cache);
         }
         cmd.envs(
             config
@@ -301,5 +308,27 @@ mod offline_tests {
         assert_eq!(env("HF_HUB_OFFLINE").as_deref(), Some("1"));
         assert_eq!(env("TRANSFORMERS_OFFLINE").as_deref(), Some("1"));
         assert_eq!(env("YOLO_OFFLINE").as_deref(), Some("true"));
+    }
+
+    /// Ultralytics keeps its settings in Graft's own folder, unless the user has chosen one.
+    #[test]
+    fn a_library_writes_its_settings_into_grafts_folder() {
+        let launch = WorkerLaunch::Python {
+            python: std::env::current_exe().unwrap(),
+            env_dir: std::env::temp_dir(),
+        };
+        let config = WorkersConfig::new(WorkerDirs {
+            temp: String::new(),
+            cache: "/graft/worker/cache".into(),
+            outputs: String::new(),
+        });
+        let cmd = launch.command(&config).unwrap();
+        let set = (cmd.get_envs())
+            .find(|(var, _)| *var == YOLO_FOLDER)
+            .and_then(|(_, value)| value);
+        match std::env::var_os(YOLO_FOLDER) {
+            None => assert_eq!(set, Some(std::ffi::OsStr::new("/graft/worker/cache"))),
+            Some(_) => assert_eq!(set, None, "the user's own folder is inherited"),
+        }
     }
 }
