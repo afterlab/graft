@@ -22,6 +22,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   runs, replacing an answer that changed the workflow and removing a socket in use asked in a corner of their own panel, under the picture or in the row. They now ask over the window with
   the rest dimmed, as everything else does, and name what they are about: an output with its picture, several with their number and the first few
   ([Questions](docs/window.md#questions-before-something-happens)).
+- A question with more than three answers, or with answers too long for one line, has them one below the other: the usual one first, Cancel last. Before, the
+  main button could slip to a second line.
 - A click beside a question cancels it. A button is red only when something goes for good; what the trash or Undo brings back is not.
 - Stop waits for your answer as long as you like. Its question used to close after 6 seconds.
 - Asking whether to delete an output no longer selects it.

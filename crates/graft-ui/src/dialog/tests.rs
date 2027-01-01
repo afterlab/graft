@@ -684,3 +684,55 @@ fn no_question_is_built_past_the_dialog(_: &mut TestAppContext) {
         [("Remove this for good?".to_owned(), false)]
     );
 }
+
+/// Where the answers of the question in front stand.
+fn answers(t: &mut Test<'_>, ids: &[&'static str]) -> Vec<gpui_kit::Bounds<gpui_kit::Pixels>> {
+    ids.iter()
+        .map(|id| t.cx.debug_bounds(id).unwrap_or_else(|| panic!("no {id}")))
+        .collect()
+}
+
+fn four() -> Ask {
+    Ask::new("Stop run 1, or all that are left?", "Stop This Run")
+        .or("every", "Stop Every Run", |_, _| {})
+        .or("all", "Stop All 256", |_, _| {})
+}
+
+#[gpui_kit::test]
+fn many_answers_stand_one_below_the_other_with_the_main_one_first(cx: &mut TestAppContext) {
+    let mut t = page(cx);
+    t.ask(four());
+    let at = answers(&mut t, &["ask-main", "ask-all", "ask-every", "ask-cancel"]);
+    for pair in at.windows(2) {
+        assert!(pair[0].bottom() < pair[1].top(), "{at:?}");
+        assert_eq!(
+            (pair[0].left(), pair[0].size.width),
+            (pair[1].left(), pair[1].size.width)
+        );
+    }
+    // Tab goes the way the eye does.
+    t.key("tab");
+    t.key("enter");
+    assert!(!t.open());
+}
+
+#[gpui_kit::test]
+fn a_few_answers_stand_side_by_side_while_they_fit_on_a_line(cx: &mut TestAppContext) {
+    let mut t = page(cx);
+    let ask = || {
+        Ask::new("Replace the answer?", "Replace").or("take-back", "Undo and Replace", |_, _| {})
+    };
+    t.ask(ask());
+    let at = answers(&mut t, &["ask-cancel", "ask-take-back", "ask-main"]);
+    assert!(
+        at.windows(2)
+            .all(|p| p[0].top() == p[1].top() && p[0].right() < p[1].left()),
+        "{at:?}"
+    );
+
+    t.key("escape");
+    t.cx.simulate_resize(size(px(240.0), px(600.0)));
+    t.ask(ask());
+    let at = answers(&mut t, &["ask-main", "ask-take-back", "ask-cancel"]);
+    assert!(at.windows(2).all(|p| p[0].bottom() < p[1].top()), "{at:?}");
+}
