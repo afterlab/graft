@@ -171,7 +171,7 @@ out-of-memory failure: set the FLUX loader's `memory_mode` to `model_offload`).
    (`TextEncodeFlux.max_length`), recorded in `plan.resolved` as well.
    (Asset nodes became loaders before step 4; names of assets in prompts become references after step 7: §11.)
 7. **Constant folding**: `pure` Rust nodes with all-constant inputs run now; links to them become
-   constants. Folding sees resolved seeds, so wildcards fold per run.
+   constants. Folding sees resolved seeds, so wildcards fold per run. A node that an implicit map runs per item is not folded.
 8. **Prune** to nodes reachable backwards from targets (default: every `output_node` and every node with
    an `effect`); lazy inputs of
    `Switch`/`If` with constant selectors prune the unselected side.
@@ -228,7 +228,8 @@ Details (`crates/graft-compile`, one module per step; flow bodies run the same s
   `accept` and adds `attempts`). Bodies compile into `Region { kind, body, bindings }` with node paths
   `n_flow/n_inner` (`n_if/then/n_inner`); `bindings` maps body parameters to outer values. An `If` with a
   constant `cond` compiles only the chosen body and reads only the inputs it uses, so the other branch's
-  exclusive upstream is pruned.
+  exclusive upstream is pruned. An output of a body that no node makes is in `Body.given`: a constant, or a parameter it hands on (one
+  nobody gave a value is left out).
 - **Seeds.** `plan.seeds` is keyed by node path (`path:port` for a node with several seed inputs). The
   JSON seed store (`JsonSeedState`) returns the start value the first time (or after the document's start
   changed) and one past the last committed value afterwards; the engine commits a job's seeds as soon
@@ -416,7 +417,8 @@ queued and nothing about them travels in `ExecHints`. The nodes read them weight
   says what was held and why (the run's own targets first, with "This target did not run."), `not_run` what needed it (`needs <node>`), and
   `node_held` comes as an event. Everything else runs and the job succeeds. Such a run sets up no Python environment and downloads nothing:
   what is missing is an error that names it. It asks for no approval of what it holds, uses up no seed, keeps no result in the
-  cache, and with `files` the nodes get a folder of the session as their outputs folder. Running it again holds the same. The worker refuses what
+  cache, and with `files` the nodes get a folder of the session as their outputs folder and no record or details file is written.
+  `check` with the same `hold` says beforehand what would be held, in `path.held`, and what would not run because of it. Running it again holds the same. The worker refuses what
   a node does beyond its declaration ([worker-protocol.md](worker-protocol.md)). This is a guard against accidents and no sandbox: an installed
   plugin runs with your permissions.
 - **Determinism.** Seeds are resolved and recorded by the core; noise is drawn on the CPU from an

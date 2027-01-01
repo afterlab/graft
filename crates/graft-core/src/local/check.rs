@@ -5,7 +5,7 @@ use super::{
     run::{RunRequestParts, Source, root_diagnostic},
 };
 use crate::{CheckReport, CheckRequest, CoreError, GraphSource, Result, RunTargets, util::other};
-use graft_compile::{Examined, Plan, PlanInput};
+use graft_compile::{Examined, Plan, PlanInput, PlanNode, Region};
 use graft_graph::{CheckLevel, Diagnostic, Diagnostics, GraphDoc, RunPath, Severity, level_of};
 use graft_workers::{EnvId, EnvState};
 use std::{
@@ -231,9 +231,6 @@ impl LocalEngine {
 
     /// See [`EngineApi::check`](crate::EngineApi::check).
     pub(super) async fn check_by_level(&self, req: CheckRequest) -> Result<CheckReport> {
-        if !req.hold.is_none() {
-            return Err(crate::not_built("what a run that holds something would do"));
-        }
         let level = req.level.unwrap_or(CheckLevel::Resource);
         let source = self.source_graph(&req.source)?;
         let graph = source.graph.clone();
@@ -265,13 +262,24 @@ impl LocalEngine {
         let missing = stopping.filter_map(|(d, _)| d.id.clone()).collect();
         let run = found.run.filter(|_| level >= CheckLevel::Execution);
         let (path, unproven) = match run {
-            Some(run) => {
-                let path = RunPath {
-                    runs: run.runs,
-                    not_run: run.not_run,
+            Some(mut run) => {
+                let mut path = RunPath {
                     missing,
                     ..RunPath::default()
                 };
+                if !req.hold.is_none() {
+                    let (nodes, regions) = match &run.plan {
+                        Ok(plan) => (&plan.nodes, &plan.regions),
+                        Err(_) => (&run.stopped.nodes, &run.stopped.regions),
+                    };
+                    let held = self.held_path(&req, nodes, regions).await?;
+                    // What was worked out beforehand did nothing that could be held.
+                    run.runs.truncate(run.worked_out);
+                    run.runs.extend(held.runs);
+                    run.not_run.extend(held.not_run);
+                    path.held = held.held;
+                }
+                (path.runs, path.not_run) = (run.runs, run.not_run);
                 (Some(path), run.unproven)
             }
             None => (None, Vec::new()),
@@ -281,6 +289,19 @@ impl LocalEngine {
             path,
             unproven,
         })
+    }
+
+    /// What a run that holds something does not do of these nodes, and what then does not run either.
+    async fn held_path(
+        &self,
+        req: &CheckRequest,
+        nodes: &[PlanNode],
+        regions: &[Region],
+    ) -> Result<RunPath> {
+        let source = self.source_graph(&req.source)?;
+        let input = self.compile_input(source, &RunRequestParts::plain(&req.targets))?;
+        let holding = self.holding(&input, req.hold).await?;
+        Ok(graft_engine::holding::path_of(nodes, regions, &holding))
     }
 
     /// What this PC still lacks for a run although the workflow is right: Python parts that are not set up, and room for

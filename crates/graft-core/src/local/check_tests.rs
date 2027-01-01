@@ -1,6 +1,6 @@
 use super::*;
-use crate::Config;
-use graft_graph::summarize;
+use crate::{Config, EngineApi as _};
+use graft_graph::{Hold, summarize};
 use serde_json::{Value, json};
 
 struct Home(std::path::PathBuf);
@@ -449,4 +449,110 @@ fn every_problem_of_a_large_workflow_is_told_once() {
     );
     assert!(groups.len() == 5 && text.len() < 2_500, "{groups:?}");
     assert!(took[4].as_secs() < 2, "{took:?}");
+}
+
+/// What a run that holds something would hold, at the root and in a subgraph that is called twice: the held nodes, what
+/// needs them, and the rest runs. It is told beside an error too, and nothing is queued or sent.
+#[test]
+fn a_check_says_what_a_run_would_hold() {
+    let (_home, engine) = engine("hold");
+    let send = json!({"type": "graft.std@1.0/HttpRequest", "inputs": {
+        "url": {"value": "http://127.0.0.1:9"}, "method": {"value": "GET"}, "body": {"value": "none"}}});
+    let text = |from: &str| json!({"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": from}}});
+    let nodes = json!({
+        "n_fox": fox(), "n_save": {"type": "graft.core@1.0/SaveImage", "inputs": {"images": {"from": "n_fox:image"}}},
+        "n_send": send, "n_said": text("n_send:text"), "n_look": show("n_fox:image"),
+        // What the compiler works out holds nothing back, and a node that runs per item is named itself.
+        "n_list": {"type": "graft.std@1.0/MakeList", "inputs": {"items.0": {"from": "n_send:text"}, "items.1": {"value": "b"}}},
+        "n_each": {"type": "graft.std@1.0/StringReplace", "inputs": {"text": {"from": "n_list:list"}, "find": {"value": "a"}, "replace": {"value": "b"}}},
+        "n_all": show("n_each:text"),
+    });
+    let held = |graph: &GraphDoc, hold: (bool, bool), targets: &[&str], level: CheckLevel| {
+        let req = CheckRequest {
+            hold: Hold {
+                requests: hold.0,
+                files: hold.1,
+            },
+            ..asked(graph, Some(level), targets)
+        };
+        engine.handle().block_on(engine.check(req)).unwrap()
+    };
+    let names = |path: &RunPath| -> (Vec<String>, Vec<(String, String)>, Vec<String>) {
+        let held = path.held.iter().map(|h| h.node.clone()).collect();
+        let not = path.not_run.iter().map(|n| (n.node.clone(), n.why.clone()));
+        (held, not.collect(), path.runs.clone())
+    };
+    let s = |all: &[&str]| -> Vec<String> { all.iter().map(ToString::to_string).collect() };
+    let in_part = |inner: &str| [format!("n_a/{inner}"), format!("n_b/{inner}")];
+
+    let mut part = nodes.clone();
+    part["n_bad"] = json!({"type": "graft.core@1.0/ImageScale", "inputs": {}});
+    part["n_bad_show"] = show("n_bad:image");
+    let sub = json!({"sg_part": {"title": "Part", "inputs": [], "outputs": [], "nodes": part}});
+    let call = json!({"type": "@sub/sg_part", "inputs": {}});
+    let root = graph_of(nodes, json!({}));
+    let calls = graph_of(json!({"n_a": call, "n_b": call}), sub);
+
+    let report = held(&root, (true, true), &[], CheckLevel::Execution);
+    let path = report.path.unwrap();
+    let (mut all, mut not, mut runs) = names(&path);
+    (all.sort(), not.sort(), runs.sort());
+    assert_eq!(all, ["n_save", "n_send"]);
+    let needs = |n: &str| (n.to_owned(), "needs n_send".to_owned());
+    assert_eq!(
+        not,
+        [
+            needs("n_all"),
+            needs("n_each"),
+            needs("n_list"),
+            needs("n_said")
+        ]
+    );
+    assert_eq!(runs, ["n_fox", "n_look"]);
+    assert_eq!(
+        path.held.iter().find(|h| h.node == "n_save").unwrap().held,
+        graft_graph::HeldFor::Files
+    );
+
+    // One alone, a target that is held itself, and no hold.
+    let only = |hold, targets: &[&str]| {
+        let path = held(&root, hold, targets, CheckLevel::Resource).path;
+        names(&path.unwrap())
+    };
+    assert_eq!(only((false, true), &[]).0, ["n_save"]);
+    let (all, not, runs) = only((true, false), &["n_said"]);
+    assert_eq!((all, runs), (s(&["n_send"]), Vec::new()));
+    assert!(not.contains(&needs("n_said")), "{not:?}");
+    let other = |n: &(String, String)| n.1 == "no output of this run needs it";
+    assert_eq!(not.iter().filter(|n| !other(n)).count(), 1, "{not:?}");
+    let asked_for = held(&root, (true, true), &["n_save"], CheckLevel::Execution);
+    let why = &asked_for.path.unwrap().held[0].why;
+    assert_eq!(why, "This target did not run. It saves files");
+    let plain = only((false, false), &[]);
+    assert!(plain.0.is_empty() && plain.2.contains(&"n_save".to_owned()));
+    // A level that says nothing of the run says nothing of this either.
+    let low = held(&root, (true, true), &[], CheckLevel::Semantic);
+    assert!(low.path.is_none());
+
+    // In a subgraph, where an empty input stops the run besides.
+    let report = held(&calls, (true, true), &[], CheckLevel::Execution);
+    assert!(report.problems.has_errors());
+    let path = report.path.unwrap();
+    assert!(!path.missing.is_empty());
+    let (held, not, runs) = names(&path);
+    assert_eq!(held.len(), 4, "{held:?}");
+    for path in in_part("n_save").into_iter().chain(in_part("n_send")) {
+        assert!(held.contains(&path), "{path}: {held:?}");
+    }
+    for (call, path) in ["n_a", "n_b"].iter().zip(in_part("n_said")) {
+        assert!(
+            not.contains(&(path, format!("needs {call}/n_send"))),
+            "{not:?}"
+        );
+    }
+    for path in in_part("n_look") {
+        assert!(runs.contains(&path), "{runs:?}");
+    }
+    assert!(runs.iter().all(|r| !held.contains(r)));
+    assert!(engine.runtime().jobs().is_empty());
 }
