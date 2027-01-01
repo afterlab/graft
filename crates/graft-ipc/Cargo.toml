@@ -26,5 +26,9 @@ sha2.workspace = true
 rand.workspace = true
 png.workspace = true
 
+[dev-dependencies]
+# What its tools do with a Graft that is older.
+graft-mcp.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 widestring = "1"

@@ -3918,6 +3918,7 @@ dependencies = [
  "async-trait",
  "graft-core",
  "graft-engine",
+ "graft-mcp",
  "graft-protocol",
  "graft-types",
  "interprocess",
