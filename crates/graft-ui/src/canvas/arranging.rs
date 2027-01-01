@@ -96,7 +96,7 @@ impl CanvasView {
                 b.map_or([0.0, 0.0], |b| [b.size.width, b.size.height])
             };
             let layout = Arrange { nodes: picked, ..Arrange::default() };
-            arrange::tidy(&doc, &scope, &Tidy { moves: Vec::new(), layout: Some(layout), title: None }, &size)
+            arrange::tidy(&doc, &scope, &Tidy { moves: Vec::new(), layout: Some(layout), title: None, frames: Vec::new() }, &size)
         };
         match tidied {
             Ok(t) if t.ops.is_empty() => {

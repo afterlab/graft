@@ -58,6 +58,8 @@ pub use validate::model_archs;
 pub use words::WordsChanged;
 
 #[cfg(test)]
+mod arrange_frame_tests;
+#[cfg(test)]
 mod arrange_tests;
 #[cfg(test)]
 mod doc_tests;

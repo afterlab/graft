@@ -1,17 +1,23 @@
 //! Tidying a workflow's arrangement: nodes moved to a place or by a step, and a graph or a part of it laid out by
 //! stage: each stage a band (the stages top to bottom, or side by side), inside it the data flowing left to right in
-//! columns by link depth, each column ordered to keep links short and uncrossed, a frame round each named stage. Pure: it reads a document and gives the edit, which the caller sends as one transaction
-//! ([`LABEL`]). Only layout ops come out of it (node moves, frames, the title of a workflow with no file yet), so links,
-//! inputs, modes, node titles, the interface and subgraphs stay as they are; a move that would put a node into or out
-//! of a bypassed or muted frame is refused, because the frame would change how it runs. The MCP tool
-//! `tidy_workflow`, the assistant and the programs of other vendors (through the assistant's bridge) all send it.
+//! columns by link depth, each column ordered to keep links short and uncrossed, a frame round each named stage. Pure: it
+//! reads a document and gives the edit, which the caller sends as one transaction ([`LABEL`]). Only layout ops come out of
+//! it (node moves, frames, notes, reroutes, the title of a workflow with no file yet), so links, inputs, modes, node titles,
+//! the interface and subgraphs stay as they are; a move that would put a node into or out of a bypassed or muted frame is
+//! refused, because the frame would change how it runs. The MCP tool `tidy_workflow`, the assistant and the programs of
+//! other vendors (through the assistant's bridge) all send it.
+//!
+//! Frames belong to what they hold (`groups`): one whose nodes all move goes with them, a stage takes over the one that
+//! held most of it, and one that holds nothing any more or would cut through another goes, named in the answer. What is
+//! locked stays where it is, and the rest is laid out clear of it. [`look`] says what is wrong with an arrangement.
 
-use crate::{
-    EditOp, Frame, FrameMode, GraphDoc, GraphMeta, Input, Node, NodeLayout, Parts, Scope,
-    ScopeLayout,
-};
+mod acts;
+mod groups;
+pub mod look;
+
+use crate::{EditOp, GraphDoc, GraphMeta, Input, Node, NodeLayout, Parts, Scope, ScopeLayout};
 use graft_tokens::{self as tk, Size, Space};
-use graft_types::{FrameId, NodeId, NodeSpec, TokenName, Type, WidgetHint, docfile};
+use graft_types::{FrameId, NodeId, NodeSpec, Type, WidgetHint, docfile};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -36,6 +42,53 @@ pub struct Tidy {
     /// file's name: that is renamed by its file, not here.
     #[serde(default)]
     pub title: Option<String>,
+    /// What to do with single frames, in order, after the moves and the layout.
+    #[serde(default)]
+    pub frames: Vec<FrameAct>,
+}
+
+/// One thing done with one frame, as a person does it on the canvas.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FrameAct {
+    #[serde(rename = "do")]
+    pub act: FrameDo,
+    /// The frame, by its id or by its title when only one has it. Of a new one: the id it gets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// For add and rename.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// For add: the nodes it goes round.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nodes: Vec<NodeId>,
+    /// For color, and for add if wanted: `label1` to `label8`, or Red, Orange, Yellow, Green, Teal, Blue, Purple, Pink.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// For move: where its top-left corner goes, or the step it takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<[f32; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<[f32; 2]>,
+}
+
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum FrameDo {
+    /// A new frame round some nodes.
+    #[default]
+    Add,
+    Rename,
+    #[serde(alias = "colour")]
+    Color,
+    /// To the size of what it holds.
+    Fit,
+    /// With everything in it.
+    Move,
+    /// The frame goes, its nodes stay.
+    Remove,
 }
 
 /// Nodes to another place: `to` puts the top-left corner of their group there (one node: that node), `by` moves
@@ -55,11 +108,12 @@ pub struct Move {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Arrange {
-    /// Only these nodes; the others stay. Not with `stages`, whose nodes are the ones laid out.
+    /// Only these nodes; the others stay. Each is laid out inside the frame that holds it. Not with `stages`, whose nodes
+    /// are the ones laid out.
     #[serde(default)]
     pub nodes: Vec<NodeId>,
     /// The stages in order, each with its nodes. Left out, the nodes are one stage, in columns by their distance
-    /// from the sources along the links.
+    /// from the sources along the links; a frame stands in it as one piece, laid out inside in the same way.
     #[serde(default)]
     pub stages: Vec<Stage>,
     /// A frame around each named stage (default on).
@@ -117,10 +171,41 @@ pub struct Tidied {
     pub stages: Vec<Laid>,
     /// Nodes asked to move that are locked: they stay where they are.
     pub locked: Vec<NodeId>,
-    /// Frames that hold exactly a stage but are locked: they stay where they are.
+    /// Locked frames that hold nodes of the layout: they stay where they are, with those nodes.
     pub locked_frames: Vec<FrameId>,
     /// The new title of a workflow with no file.
     pub title: Option<String>,
+    /// Every frame that changed, and those that had a reason to stay.
+    pub frames: Vec<FrameChange>,
+}
+
+/// What became of one frame.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct FrameChange {
+    pub id: FrameId,
+    /// Its title now; of one that is gone the title it had.
+    pub title: String,
+    pub what: FrameWhat,
+    /// The title it had before another was asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub was: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FrameWhat {
+    Added,
+    /// It went with its nodes, its size as it was.
+    Moved,
+    /// It has the size of what it holds now.
+    Fitted,
+    /// Only its title or colour changed.
+    Changed,
+    Removed,
+    /// It stays where it was; `why` says for what reason.
+    Kept,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
@@ -128,7 +213,7 @@ pub struct Laid {
     pub name: String,
     /// In reading order: column by column from the left, each top to bottom.
     pub nodes: Vec<NodeId>,
-    /// Its frame: a new one, or the one that held exactly these nodes.
+    /// Its frame: a new one, or the one that held most of these nodes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<FrameId>,
 }
@@ -289,8 +374,8 @@ pub(crate) fn wrapped_lines(text: &str, per_line: usize) -> usize {
         .sum()
 }
 
-/// The edit that tidies `scope` of `doc` as `t` asks. `size` gives a node card's width and height
-/// ([`estimate_size`]). A refusal is a sentence for the caller.
+/// The edit that tidies `scope` of `doc` as `t` asks. `size` gives a node card's width and height: as the canvas draws it
+/// when it does, else [`estimate_size`]. A refusal is a sentence for the caller.
 pub fn tidy(
     doc: &GraphDoc,
     scope: &Scope,
@@ -318,17 +403,7 @@ pub fn tidy(
         let (free, locked): (Vec<&NodeId>, Vec<&NodeId>) =
             m.ids.iter().partition(|id| !is_locked(id));
         out.locked.extend(locked.into_iter().cloned());
-        let delta = match (m.to, m.by) {
-            (Some(to), None) => {
-                let corner = corner(free.iter().map(|id| pos(id))).unwrap_or(to);
-                [to[0] - corner[0], to[1] - corner[1]]
-            }
-            (None, Some(by)) => by,
-            _ => return Err("a move gives either to (a place) or by (a step), not both".into()),
-        };
-        if delta.iter().any(|d| !d.is_finite()) {
-            return Err("a place is two finite numbers, x and y".into());
-        }
+        let delta = step(m.to, m.by, corner(free.iter().map(|id| pos(id))))?;
         for id in free {
             let p = pos(id);
             if place
@@ -340,8 +415,8 @@ pub fn tidy(
         }
     }
 
-    let mut after = layout.clone();
-    let mut frames = Vec::new();
+    let mut work = groups::Work::new(doc, scope, size);
+    work.follow(&place);
     if let Some(a) = &t.layout {
         let stages = stages_of(doc, scope, a, &layout)?;
         let laid: BTreeSet<&NodeId> = stages.iter().flat_map(|(_, s)| s).collect();
@@ -351,144 +426,19 @@ pub fn tidy(
                 "node {id} is both moved and laid out: name it in one of them"
             ));
         }
-        let held = |f: &Frame| -> BTreeSet<&NodeId> {
-            let at = |id: &&NodeId| layout.nodes.get(*id).is_some_and(|l| f.holds(l.pos));
-            nodes.keys().filter(at).collect()
-        };
-        // The place the nodes had: a selection is laid out where it was.
-        let placed = laid
-            .iter()
-            .filter_map(|id| layout.nodes.get(*id).map(|l| l.pos));
-        let origin = corner(placed).unwrap_or([0.0, 0.0]);
-        let framed = |name: &str| a.frames && !name.is_empty();
-        // Every stage keeps room for a frame when one has it, so the bands line up.
-        let (pad, head) = match stages.iter().any(|(name, _)| framed(name)) {
-            true => (frame_pad(), frame_head()),
-            false => (0.0, 0.0),
-        };
-        for (_, ids) in &stages {
-            out.locked
-                .extend(ids.iter().filter(|id| is_locked(id)).cloned());
-        }
-        let mut columns = columns_of(doc, scope, &stages, &|id| !is_locked(id), size);
-        order_columns(doc, scope, &mut columns);
-        let mut at = [snap(origin[0] + pad), snap(origin[1] + head)];
-        let mut used = BTreeSet::new();
-        let mut colors = (layout.frames.len()..).map(|i| FRAME_COLORS[i % FRAME_COLORS.len()]);
-        for ((name, ids), cols) in stages.iter().zip(&columns) {
-            // The band: its columns left to right, each top to bottom.
-            let (mut x, mut bottom) = (at[0], at[1]);
-            for col in cols {
-                let mut y = at[1];
-                for id in col {
-                    place.insert(id.clone(), [x, y]);
-                    bottom = bottom.max(snap_up(y + size(id)[1]));
-                    y = snap_up(y + size(id)[1] + row_gap());
-                }
-                let width = col.iter().map(|id| size(id)[0]).fold(0.0, f32::max);
-                x = snap_up(x + width + column_gap());
-            }
-            let right = if cols.is_empty() {
-                at[0]
-            } else {
-                x - column_gap()
-            };
-            let mut stage = Laid {
-                name: name.clone(),
-                nodes: cols.iter().flatten().cloned().collect(),
-                frame: None,
-            };
-            if framed(name) && !cols.is_empty() {
-                let rect = [
-                    at[0] - pad,
-                    at[1] - head,
-                    right - at[0] + 2.0 * pad,
-                    bottom - at[1] + head + pad,
-                ];
-                let all: BTreeSet<&NodeId> = ids.iter().collect();
-                let same = layout
-                    .frames
-                    .iter()
-                    .find(|(fid, f)| !used.contains(*fid) && held(f) == all);
-                let fid = match same {
-                    Some((fid, f)) if f.locked => {
-                        out.locked_frames.push(fid.clone());
-                        fid.clone()
-                    }
-                    Some((fid, f)) => {
-                        let frame = Frame {
-                            rect,
-                            title: name.clone(),
-                            ..f.clone()
-                        };
-                        after.frames.insert(fid.clone(), frame.clone());
-                        if frame != *f {
-                            frames.push(EditOp::UpdateFrame {
-                                scope: scope.clone(),
-                                id: fid.clone(),
-                                frame,
-                            });
-                        }
-                        fid.clone()
-                    }
-                    None => {
-                        let fid = frame_id(name, &after);
-                        let frame = Frame {
-                            rect,
-                            title: name.clone(),
-                            color: TokenName::new(colors.next().unwrap_or("label1")),
-                            locked: false,
-                            mode: FrameMode::Active,
-                            extra: Default::default(),
-                        };
-                        after.frames.insert(fid.clone(), frame.clone());
-                        frames.push(EditOp::AddFrame {
-                            scope: scope.clone(),
-                            id: Some(fid.clone()),
-                            frame,
-                        });
-                        fid
-                    }
-                };
-                used.insert(fid.clone());
-                stage.frame = Some(fid);
-            }
-            out.stages.push(stage);
-            // The next band, past this one's frame and a gap.
-            if !cols.is_empty() {
-                match a.stages_as {
-                    StagesAs::Rows => at[1] = snap_up(bottom + pad + column_gap() + head),
-                    StagesAs::Columns => at[0] = snap_up(right + pad + column_gap() + pad),
-                }
-            }
+        out.locked
+            .extend(laid.into_iter().filter(|id| is_locked(id)).cloned());
+        match a.stages.is_empty() {
+            true => work.in_place(&stages[0].1, &mut out),
+            false => work.by_stage(&stages, a, &mut out),
         }
     }
-
-    // The moves, one op for each step, then the frames that come round the nodes.
-    let mut steps: BTreeMap<[u32; 2], Vec<NodeId>> = BTreeMap::new();
-    for (id, to) in &place {
-        let from = pos(id);
-        let delta = [to[0] - from[0], to[1] - from[1]];
-        after.nodes.entry(id.clone()).or_default().pos = *to;
-        if delta.iter().all(|d| d.abs() < 1e-3) && layout.nodes.contains_key(id) {
-            continue;
-        }
-        out.moved.push(id.clone());
-        steps
-            .entry(delta.map(f32::to_bits))
-            .or_default()
-            .push(id.clone());
+    for act in &t.frames {
+        act.nodes.iter().try_for_each(known)?;
+        work.act(act)?;
     }
-    out.ops = steps
-        .into_iter()
-        .map(|(delta, ids)| EditOp::MoveNodes {
-            scope: scope.clone(),
-            ids,
-            delta: delta.map(f32::from_bits),
-        })
-        .chain(frames)
-        .collect();
-    modes_kept(&layout, &after, doc, scope)?;
+    work.finish(t.layout.is_some(), &mut out);
+    modes_kept(&layout, &work.now, doc, scope)?;
 
     if let Some(title) = &t.title {
         let title = title.trim();
@@ -508,6 +458,26 @@ pub fn tidy(
     out.locked.sort();
     out.locked.dedup();
     Ok(out)
+}
+
+/// How far something at `corner` goes to get to a place or by a step.
+fn step(
+    to: Option<[f32; 2]>,
+    by: Option<[f32; 2]>,
+    corner: Option<[f32; 2]>,
+) -> Result<[f32; 2], String> {
+    let delta = match (to, by) {
+        (Some(to), None) => {
+            let corner = corner.unwrap_or(to);
+            [to[0] - corner[0], to[1] - corner[1]]
+        }
+        (None, Some(by)) => by,
+        _ => return Err("a move gives either to (a place) or by (a step), not both".into()),
+    };
+    match delta.iter().all(|d| d.is_finite()) {
+        true => Ok(delta),
+        false => Err("a place is two finite numbers, x and y".into()),
+    }
 }
 
 /// The stages a layout asks for, in order, each with its nodes in the order that breaks ties: the one given, else
@@ -558,43 +528,16 @@ fn stages_of(
     })
 }
 
-/// The columns of each stage: its nodes that move, by their distance from the stage's sources along the links among
-/// them, so every link inside a stage runs left to right; a node with no link in the stage stands in the first, one
-/// that only feeds others before the first of them.
-/// Each column keeps the stage's order.
-fn columns_of(
-    doc: &GraphDoc,
-    scope: &Scope,
-    stages: &[(String, Vec<NodeId>)],
-    moves: &dyn Fn(&NodeId) -> bool,
-    size: &dyn Fn(&NodeId) -> [f32; 2],
-) -> Vec<Vec<Vec<NodeId>>> {
-    stages
-        .iter()
-        .map(|(_, ids)| {
-            let set: BTreeSet<NodeId> = ids.iter().filter(|id| moves(id)).cloned().collect();
-            let rank: BTreeMap<&NodeId, usize> =
-                ids.iter().enumerate().map(|(i, id)| (id, i)).collect();
-            let mut cols = by_links(doc, scope, &set, &|id| size(id)[1] + row_gap());
-            for col in &mut cols {
-                col.sort_by_key(|id| rank[id]);
-            }
-            cols
-        })
-        .collect()
-}
-
 /// The nodes of `set` in columns by their distance from the sources along the links among them (the longest way in).
 /// A node that only feeds others stands just before the first of them, or further left where that column would grow
 /// past the tallest: in the nearest column that does not (the one that grows least when each would). `tall` is how
 /// much of a column a node takes.
 fn by_links(
-    doc: &GraphDoc,
-    scope: &Scope,
+    links: &Links,
     set: &BTreeSet<NodeId>,
     tall: &dyn Fn(&NodeId) -> f32,
 ) -> Vec<Vec<NodeId>> {
-    let (preds, succs) = neighbours(doc, scope, set);
+    let (preds, succs) = neighbours(links, set);
     let mut depth: BTreeMap<&NodeId, usize> = BTreeMap::new();
     let mut waiting: BTreeMap<&NodeId, usize> =
         set.iter().map(|id| (id, preds[id].len())).collect();
@@ -603,7 +546,14 @@ fn by_links(
         .filter(|(_, n)| **n == 0)
         .map(|(id, _)| *id)
         .collect();
-    while let Some(id) = ready.pop() {
+    loop {
+        // Nodes never read each other in a circle, but frames can, each standing in the layout as one piece: the one that
+        // waits for the fewest goes first.
+        let next = ready.pop().or_else(|| {
+            let left = waiting.iter().filter(|(id, _)| !depth.contains_key(*id));
+            left.min_by_key(|(_, n)| **n).map(|(id, _)| *id)
+        });
+        let Some(id) = next else { break };
         let d = preds[id]
             .iter()
             .filter_map(|p| depth.get(p))
@@ -613,16 +563,12 @@ fn by_links(
         depth.insert(id, d);
         for s in &succs[id] {
             if let Some(left) = waiting.get_mut(s) {
-                *left -= 1;
-                if *left == 0 {
+                *left = left.saturating_sub(1);
+                if *left == 0 && !depth.contains_key(s) {
                     ready.push(s);
                 }
             }
         }
-    }
-    // A saved document has no cycle; should one come, each of its nodes still gets a stage.
-    for id in set {
-        depth.entry(id).or_insert(0);
     }
     let feeders: Vec<&NodeId> = set
         .iter()
@@ -666,18 +612,18 @@ fn by_links(
     stages
 }
 
+/// The links of a layout, from the node that gives to the one that reads. A frame that stands in it as one piece goes by one
+/// of its nodes.
+type Links = Vec<(NodeId, NodeId)>;
+
 type Neighbours<'a> = BTreeMap<&'a NodeId, BTreeSet<&'a NodeId>>;
 
 /// What feeds each node of `set` and what it feeds, among the nodes of the set.
-fn neighbours<'a>(
-    doc: &GraphDoc,
-    scope: &Scope,
-    set: &'a BTreeSet<NodeId>,
-) -> (Neighbours<'a>, Neighbours<'a>) {
+fn neighbours<'a>(links: &Links, set: &'a BTreeSet<NodeId>) -> (Neighbours<'a>, Neighbours<'a>) {
     let mut preds: Neighbours = set.iter().map(|id| (id, BTreeSet::new())).collect();
     let mut succs = preds.clone();
-    for (to, from) in doc.links(scope) {
-        let (Some(t), Some(f)) = (set.get(&to.node), set.get(&from.node)) else {
+    for (from, to) in links {
+        let (Some(t), Some(f)) = (set.get(to), set.get(from)) else {
             continue;
         };
         if t != f {
@@ -691,10 +637,10 @@ fn neighbours<'a>(
 /// Orders each column, the columns of all stages taken in turn, by the mean place of the nodes it is linked with in
 /// the columns before it (sweeping forward) or after it (sweeping back), a few sweeps, so links run short and cross
 /// little; the order before breaks ties.
-fn order_columns(doc: &GraphDoc, scope: &Scope, stages: &mut [Vec<Vec<NodeId>>]) {
+fn order_columns(links: &Links, stages: &mut [Vec<Vec<NodeId>>]) {
     let mut cols: Vec<Vec<NodeId>> = stages.iter().flatten().cloned().collect();
     let set: BTreeSet<NodeId> = cols.iter().flatten().cloned().collect();
-    let (preds, succs) = neighbours(doc, scope, &set);
+    let (preds, succs) = neighbours(links, &set);
     let col_of: BTreeMap<NodeId, usize> = cols
         .iter()
         .enumerate()
@@ -762,8 +708,8 @@ fn modes_kept(
     match changed.is_empty() {
         true => Ok(()),
         false => Err(format!(
-            "this would move {} into or out of a bypassed or muted frame, which changes how they run; lay out \
-             the nodes of that frame as one stage, or leave them out",
+            "this would move {} into or out of a bypassed or muted frame, which changes how they run; keep \
+             the nodes of that frame together in one stage, or leave them out",
             changed.join(", ")
         )),
     }
