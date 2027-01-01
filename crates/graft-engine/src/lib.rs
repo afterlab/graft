@@ -4,6 +4,7 @@
 
 mod cache;
 mod exec;
+mod fault;
 mod hold;
 pub mod jobs;
 mod ledger;
@@ -32,8 +33,8 @@ pub use runtime::*;
 pub use sched::RunOrder;
 pub use step::{StepEvent, StepRequest, StepRun, StepStop, StepWriter};
 pub use storage::{
-    OpenDocuments, PauseReason, QueuePause, StorageChange, StorageCleared, StorageLimits,
-    StorageState, StorageUse,
+    OpenDocuments, PauseReason, QueueFault, QueuePause, StorageChange, StorageCleared,
+    StorageLimits, StorageState, StorageUse,
 };
 
 /// Lock a std mutex, recovering the data if a panicking task poisoned it (every critical section

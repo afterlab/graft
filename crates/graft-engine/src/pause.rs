@@ -1,6 +1,6 @@
-//! The pause of the queue. There is one, for whatever reason: the person (or an agent) paused it, or the disk is short of
-//! room (`Inner::make_room`). The run that goes ends as usual, waiting jobs keep their places, and no other starts. A
-//! pause for room ends by itself; one that somebody made lasts until somebody resumes the queue.
+//! The pause of the queue. There is one, for whatever reason: the person (or an agent) paused it, its runs cannot go on
+//! (`fault`), or the disk is short of room (`Inner::make_room`). The run that goes ends as usual, waiting jobs keep their
+//! places, and no other starts. A pause for room ends by itself; the others last until somebody resumes the queue.
 
 use crate::{
     runtime::{Inner, Runtime},
@@ -8,7 +8,7 @@ use crate::{
 };
 
 impl Inner {
-    /// The pause somebody made.
+    /// The pause somebody made, or one for a fault.
     pub(crate) fn paused_by(&self) -> Option<QueuePause> {
         crate::lock(&self.asked_pause).clone()
     }
@@ -32,6 +32,21 @@ impl Inner {
         self.storage.resumed.notify_waiters();
         self.storage_changed(Vec::new());
     }
+
+    /// Pauses for a fault; a pause that is there already stays.
+    pub(crate) fn pause_for(&self, pause: QueuePause) {
+        if self.paused_by().is_none() {
+            self.log("error", "queue", pause.message.clone());
+            self.set_pause(Some(pause));
+        }
+    }
+
+    pub(crate) fn end_pause(&self) {
+        // The next failure is the first one again.
+        *crate::lock(&self.last_failure) = None;
+        self.log("info", "queue", "The queue goes on".into());
+        self.set_pause(None);
+    }
 }
 
 impl Runtime {
@@ -39,7 +54,7 @@ impl Runtime {
     /// pause the person made.
     pub fn pause_queue(&self, agent: bool) -> QueuePause {
         if let Some(pause) = self.inner.paused_by()
-            && (agent || pause.reason == PauseReason::User)
+            && (agent || pause.reason != PauseReason::Agent)
         {
             return pause;
         }
@@ -55,6 +70,7 @@ impl Runtime {
             folder: Default::default(),
             free: 0,
             needed: 0,
+            fault: None,
         };
         self.inner
             .log("info", "queue", "The queue is paused".into());
@@ -62,11 +78,10 @@ impl Runtime {
         pause
     }
 
-    /// Ends the pause somebody made and looks at the disk again; gives the reason when the queue still waits.
+    /// Ends the pause somebody made, or the one for a fault, and looks at the disk again; gives the reason when the queue still waits.
     pub async fn resume_queue(&self) -> Option<QueuePause> {
         if self.inner.paused_by().is_some() {
-            self.inner.log("info", "queue", "The queue goes on".into());
-            self.inner.set_pause(None);
+            self.inner.end_pause();
         }
         let outputs = self.inner.outputs_dir();
         off_thread(&self.inner, move |i| i.make_room(Some(&outputs))).await;

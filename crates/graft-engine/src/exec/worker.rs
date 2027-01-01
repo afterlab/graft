@@ -342,6 +342,8 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             () = job.state.cancel.wait() => return Err(Fail::Cancelled),
         };
         let handle = handle.map_err(|e| {
+            let no_start = crate::fault::NoStart::new(&call.env, &e);
+            crate::lock(&job.state.no_start).get_or_insert(no_start);
             Fail::error(
                 path,
                 "worker_crashed",

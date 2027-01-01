@@ -126,6 +126,7 @@ pub enum CacheMode {
 }
 
 type RustNodes = Arc<dyn Fn(&str) -> Option<&'static RustNode> + Send + Sync>;
+type Mender = Arc<dyn Fn() -> futures::future::BoxFuture<'static, bool> + Send + Sync>;
 
 pub(crate) struct Queued {
     pub spec: JobSpec,
@@ -151,8 +152,10 @@ pub(crate) struct Inner {
     pub disk: DiskCache,
     /// The session's temporary files, the space left on the disk and whether the queue waits for it.
     pub storage: Storage,
-    /// The pause somebody made (`pause`).
+    /// The pause somebody made (`pause`), or one for a fault (`fault`).
     pub asked_pause: Mutex<Option<crate::QueuePause>>,
+    /// How the last run failed, until one ends well.
+    pub last_failure: Mutex<Option<crate::fault::Failure>>,
     pub ledger: EffectsLedger,
     /// Files identical earlier runs saved (`<cache>/saved-outputs.jsonl`).
     pub saved: crate::exec::saved::SavedOutputs,
@@ -174,6 +177,7 @@ pub(crate) struct Inner {
     scheds: Mutex<HashMap<EnvId, Arc<Scheduler>>>,
     live: Mutex<HashMap<EnvId, WorkerHandle>>,
     rust_nodes: Mutex<Option<RustNodes>>,
+    mender: Mutex<Option<Mender>>,
     task_seq: AtomicU64,
     pub job_seq: AtomicU64,
     /// The outputs folder of jobs outside a project (`config.outputs_dir` until it is changed).
@@ -218,7 +222,16 @@ impl Inner {
 
     /// The live worker of an environment, started on demand.
     pub async fn handle(self: &Arc<Self>, env: &EnvId) -> Result<WorkerHandle, WorkerError> {
-        let h = self.pool.ensure(env).await?;
+        let h = match self.pool.ensure(env).await {
+            Err(e) => {
+                let mender = crate::lock(&self.mender).clone();
+                match mender {
+                    Some(mend) if mend().await => self.pool.ensure(env).await?,
+                    _ => return Err(e),
+                }
+            }
+            started => started?,
+        };
         crate::lock(&self.live).insert(env.clone(), h.clone());
         self.scheduler(env).set_handle(Some(h.clone()));
         Ok(h)
@@ -424,6 +437,7 @@ impl Runtime {
             disk,
             storage: Storage::new(config.temp_dir.clone(), limits, config.pause_below),
             asked_pause: Mutex::default(),
+            last_failure: Mutex::default(),
             ledger: EffectsLedger::open(config.ledger_path.clone()),
             saved: crate::exec::saved::SavedOutputs::open(
                 config.cache_dir.join("saved-outputs.jsonl"),
@@ -447,6 +461,7 @@ impl Runtime {
             scheds: Mutex::default(),
             live: Mutex::default(),
             rust_nodes: Mutex::default(),
+            mender: Mutex::default(),
             task_seq: AtomicU64::new(0),
             job_seq: AtomicU64::new(0),
             outputs_dir: Mutex::new(config.outputs_dir.clone()),
@@ -568,6 +583,14 @@ impl Runtime {
         *crate::lock(&self.inner.rust_nodes) = Some(Arc::new(f));
     }
 
+    /// Asked when a worker did not start: whether something was put right, so that it is worth one more try.
+    pub fn set_mender(
+        &self,
+        f: impl Fn() -> futures::future::BoxFuture<'static, bool> + Send + Sync + 'static,
+    ) {
+        *crate::lock(&self.inner.mender) = Some(Arc::new(f));
+    }
+
     pub fn subscribe(&self) -> mpsc::UnboundedReceiver<RunEvent> {
         self.inner.events.subscribe()
     }
@@ -575,7 +598,9 @@ impl Runtime {
     pub fn enqueue(&self, job: JobSpec) -> JobId {
         let id = job.job.clone();
         let job_batch = job.batch.clone();
-        let state = Arc::new(JobState::new(id.clone(), job.title.clone(), job.priority));
+        let mut state = JobState::new(id.clone(), job.title.clone(), job.priority);
+        state.batch = job.batch.as_ref().map(|b| b.first.clone());
+        let state = Arc::new(state);
         crate::lock(&self.inner.jobs).insert(id.clone(), state.clone());
         let files = job.files.iter().map(PathBuf::as_path);
         self.inner.storage.reads(&id, files);
@@ -629,6 +654,7 @@ impl Runtime {
             crate::queue::finish_unstarted(&self.inner, &state, JobStatus::Cancelled, None);
             self.inner.queue_wake.notify_one();
         }
+        self.inner.forget_fault();
     }
 
     pub fn snapshot(&self, job: &JobId) -> Option<JobSnapshot> {

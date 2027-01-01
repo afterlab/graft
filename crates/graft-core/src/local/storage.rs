@@ -68,6 +68,14 @@ impl LocalEngine {
         self.runtime.resume_queue().await
     }
 
+    /// Ends the pause for a fault that was put right; one somebody made stays.
+    pub async fn resume_fault(&self) -> Option<QueuePause> {
+        match self.queue_pause() {
+            Some(pause) if pause.reason != graft_engine::PauseReason::Fault => Some(pause),
+            _ => self.resume_queue().await,
+        }
+    }
+
     /// `owner` (a viewer, a tab) shows these files: they stay until it names others.
     pub fn hold_files(&self, owner: &str, files: &[PathBuf]) {
         self.runtime.hold_files(owner, files);

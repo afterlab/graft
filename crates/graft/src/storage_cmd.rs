@@ -95,6 +95,7 @@ mod tests {
             folder: "/data".into(),
             free: 1,
             needed: 2,
+            fault: None,
         });
         assert!(text(&state).ends_with("Paused: disk space.\n"));
     }

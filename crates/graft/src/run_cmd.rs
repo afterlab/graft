@@ -13,7 +13,12 @@ use graft_core::{
 };
 use graft_engine::RunEvent;
 use graft_types::folder;
-use std::{collections::HashSet, path::Path, sync::Arc, time::Duration};
+use std::{
+    collections::HashSet,
+    path::Path,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 pub async fn run(args: RunArgs) -> CliResult {
     if args.skip_existing && args.each.is_none() && args.watch.is_none() {
@@ -225,7 +230,8 @@ async fn each(
 ) -> CliResult {
     let prefixed = prefix_nodes(session, base).await;
     let (mut code, mut failed) = (exit::OK, 0);
-    for item in &files {
+    for (at, item) in files.iter().enumerate() {
+        let before = machine_fault();
         let c = one(
             session,
             base,
@@ -241,6 +247,13 @@ async fn each(
         }
         code = worst(code, c);
         if code == exit::CANCELLED {
+            break;
+        }
+        let left = files.len() - at - 1;
+        if left > 0 && before.is_some() && before == machine_fault() {
+            eprintln!(
+                "stopped: two files in a row had the same error, and the others would too. {left} files are not run; --skip-existing goes on from here when it is put right"
+            );
             break;
         }
     }
@@ -309,6 +322,13 @@ async fn follow(session: &Session, request: RunRequest, args: &RunArgs) -> CliRe
                     if let EngineEvent::Run { run: RunEvent::JobFinished { job, .. } } = &event {
                         pending.remove(job);
                     }
+                    // Nobody can resume the queue of an engine that ends with this command.
+                    if session.local.is_some() && faulty(&event) {
+                        eprintln!("the {} runs that wait are not run", pending.len());
+                        for job in &pending {
+                            let _ = api.cancel(job.clone()).await;
+                        }
+                    }
                 }
                 Err(_) => return Err(CliError::failed("the engine closed the event stream")),
             },
@@ -343,6 +363,29 @@ async fn follow(session: &Session, request: RunRequest, args: &RunArgs) -> CliRe
     report(&api, &ids, session, args).await
 }
 
+/// The queue paused because its runs cannot go on.
+fn faulty(event: &EngineEvent) -> bool {
+    matches!(event, EngineEvent::Storage { state, .. }
+        if state.paused.as_ref().is_some_and(|p| p.reason == graft_core::PauseReason::Fault))
+}
+
+/// The error of the last run, when it is one that every file would have: Python does not start, or its packages are
+/// not right. `--each` and `--watch` queue one file at a time, so the queue has nothing to keep.
+static MACHINE_FAULT: Mutex<Option<String>> = Mutex::new(None);
+
+fn note_fault(snap: &JobSnapshot) {
+    let error = snap.error.as_ref();
+    let machine =
+        error.filter(|e| ["worker_crashed", "dependency", "protocol"].contains(&e.kind.as_str()));
+    let now = machine.map(|e| e.message.clone());
+    *MACHINE_FAULT.lock().unwrap_or_else(PoisonError::into_inner) = now;
+}
+
+fn machine_fault() -> Option<String> {
+    let fault = MACHINE_FAULT.lock();
+    fault.unwrap_or_else(PoisonError::into_inner).clone()
+}
+
 fn finished(snap: &JobSnapshot) -> bool {
     matches!(
         snap.status,
@@ -362,6 +405,9 @@ async fn report(
     let mut lines = Vec::new();
     for id in ids {
         let snap = api.job_status(id.clone()).await?;
+        if snap.status != JobStatus::Cancelled {
+            note_fault(&snap);
+        }
         match snap.status {
             JobStatus::Failed => {
                 failed = true;

@@ -99,6 +99,22 @@ pub struct QueuePause {
     pub free: u64,
     #[serde(default)]
     pub needed: u64,
+    /// For `fault`: what stopped the runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fault: Option<QueueFault>,
+}
+
+/// A fault that would stop every run that waits.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct QueueFault {
+    /// The run that failed last.
+    pub job: JobId,
+    /// The environment whose Python did not start; none when two runs in a row had the same error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker: Option<String>,
+    /// The cause in plain words, and as it was reported.
+    pub why: String,
+    pub error: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -110,6 +126,8 @@ pub enum PauseReason {
     User,
     /// An agent paused it.
     Agent,
+    /// Python does not start, or two runs in a row had the same error: it goes on when somebody resumes it.
+    Fault,
 }
 
 /// What a Clear did.
@@ -756,6 +774,7 @@ impl Inner {
             folder,
             free,
             needed,
+            fault: None,
         });
         let go = now.is_none();
         *crate::lock(&s.paused) = now.clone();
