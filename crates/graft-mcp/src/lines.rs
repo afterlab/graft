@@ -83,10 +83,25 @@ impl Types {
     }
 }
 
-/// The nodes to write: all, or these and what they are linked to.
+/// A node and the scope it is in: an id is there once in each scope.
+pub type Place = (Scope, NodeId);
+
+/// The nodes to write: all, these and what they are linked to, or only these.
 pub enum Which<'a> {
     All,
-    Near(&'a BTreeSet<String>),
+    Near(&'a BTreeSet<Place>),
+    Only(&'a BTreeSet<Place>),
+}
+
+/// The nodes with these ids, in every scope that has one.
+pub fn places<'a>(doc: &GraphDoc, ids: impl IntoIterator<Item = &'a String>) -> BTreeSet<Place> {
+    let ids: Vec<NodeId> = ids.into_iter().map(|id| NodeId::new(id.as_str())).collect();
+    let of = |scope: Scope| {
+        let here = ids.iter().filter(|id| doc.node(&scope, id).is_some());
+        here.map(|id| (scope.clone(), id.clone()))
+            .collect::<Vec<_>>()
+    };
+    doc.scopes().flat_map(of).collect()
 }
 
 pub fn count(doc: &GraphDoc) -> usize {
@@ -114,14 +129,15 @@ pub fn lines_with(doc: &GraphDoc, types: &Types, which: &Which, beside: &Beside)
         let Some(nodes) = doc.scope_nodes(&scope) else {
             continue;
         };
-        let near = match which {
+        let chosen = match which {
             Which::All => None,
-            Which::Near(ids) => Some(neighbours(nodes.iter(), ids)),
+            Which::Near(places) => Some(neighbours(nodes.iter(), &here(places, &scope))),
+            Which::Only(places) => Some(here(places, &scope)),
         };
         let layout = doc.scope_layout(&scope);
         let mut body = String::new();
         for (id, node) in nodes.iter() {
-            if near.as_ref().is_some_and(|n| !n.contains(id)) {
+            if chosen.as_ref().is_some_and(|n| !n.contains(id)) {
                 continue;
             }
             // A frame's mode wins over the node's own, and is not changed with it.
@@ -176,13 +192,28 @@ fn name_of(mode: impl serde::Serialize) -> Option<String> {
     name.as_str().map(str::to_owned)
 }
 
+/// These nodes and what they are linked to.
+pub fn near(doc: &GraphDoc, of: &BTreeSet<Place>) -> BTreeSet<Place> {
+    let around = |scope: Scope| {
+        let nodes = doc.scope_nodes(&scope).into_iter().flat_map(|n| n.iter());
+        let found = neighbours(nodes, &here(of, &scope));
+        found.into_iter().map(move |id| (scope.clone(), id))
+    };
+    doc.scopes().flat_map(around).collect()
+}
+
+fn here(places: &BTreeSet<Place>, scope: &Scope) -> BTreeSet<NodeId> {
+    let of = places.iter().filter(|(s, _)| s == scope);
+    of.map(|(_, id)| id.clone()).collect()
+}
+
 fn neighbours<'a>(
-    nodes: impl Iterator<Item = (&'a NodeId, &'a Node)> + Clone,
-    ids: &BTreeSet<String>,
+    nodes: impl Iterator<Item = (&'a NodeId, &'a Node)>,
+    ids: &BTreeSet<NodeId>,
 ) -> BTreeSet<NodeId> {
     let mut near = BTreeSet::new();
     for (id, node) in nodes {
-        let own = ids.contains(id.as_str());
+        let own = ids.contains(id);
         if own {
             near.insert(id.clone());
         }
@@ -192,7 +223,7 @@ fn neighbours<'a>(
             };
             if own {
                 near.insert(from.node.clone());
-            } else if ids.contains(from.node.as_str()) {
+            } else if ids.contains(&from.node) {
                 near.insert(id.clone());
             }
         }
@@ -258,7 +289,7 @@ fn line(
 }
 
 /// A model by its name, a seed by its number, anything else as JSON.
-fn short_value(value: &Value) -> String {
+pub fn short_value(value: &Value) -> String {
     let text = |k: &str| value.get(k).and_then(Value::as_str);
     if let (Some(name), Some(_)) = (text("name"), text("kind")) {
         return quoted(name);

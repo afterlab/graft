@@ -359,7 +359,7 @@ async fn runs(engine: &Arc<LocalEngine>, doc: &DocId) -> Result<(), String> {
         .0
         .iter()
         .filter(|d| d.severity == Severity::Error && !picture(d));
-    match errors.map(crate::context::problem).next() {
+    match errors.map(crate::context::problems::problem).next() {
         None => Ok(()),
         Some(problem) => Err(problem),
     }

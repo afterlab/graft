@@ -15,6 +15,9 @@ use graft_core::{
     graph::{Origin, TurnEdits},
     types::{Asset, AssetEdit, AssetKind, FileInput, NewAsset},
 };
+#[path = "outside/changes.rs"]
+mod changes;
+
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
@@ -1563,6 +1566,7 @@ async fn every_tool_works_on_a_workflow_with_assets() {
             "mark_outputs" => json!({"paths": [], "mark": "keep"}),
             "list_assets" => json!({"name": "mira"}),
             "edit_asset" => json!({"do": "set", "name": "mira", "tags": ["TAG_film"]}),
+            "import_model" => json!({"path": "nothing/there.safetensors"}),
             _ => json!({}),
         };
         for name in graft_assistant::agent::TOOLS {
@@ -1571,6 +1575,7 @@ async fn every_tool_works_on_a_workflow_with_assets() {
             let result = &used[0].result;
             assert!(!result.contains("missing field"), "{name}: {result}");
             let refused = [
+                "import_model",
                 "download_models",
                 "prepare_workflow",
                 "run",

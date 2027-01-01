@@ -5,7 +5,7 @@
 use super::{
     calls::Answer,
     lock,
-    turn::{GRACE, Run, with_turn},
+    turn::{GRACE, Run, Told as Knows, with_turn},
 };
 use crate::{
     chats::{Chat, Draft, End, Entry, Failure, Help, Part, SaidState, ToolState, ToolUse},
@@ -53,6 +53,8 @@ pub(super) struct Live {
     chat: String,
     /// The turns it took part in. A chat that has others, or lacks one, gets a new session and is told as text.
     seen: Vec<String>,
+    /// What it has read of the workflow: a message says only what is different. None: nothing yet.
+    knows: Option<Knows>,
 }
 
 impl Live {
@@ -110,6 +112,9 @@ async fn answer(run: &mut Run<'_>, agent: Agent) -> Step<End> {
         mine.map(|at| all.remove(at))
     };
     let live = live.filter(knows);
+    run.now = run
+        .first(live.as_ref().and_then(|l| l.knows.as_ref()))
+        .await;
     let goes_on = with_turn(run.talk, run.id, |t| !t.work().is_empty()).unwrap_or_default();
     let message = match &live {
         // It heard the message already and goes on; or it stopped before it heard it.
@@ -229,6 +234,7 @@ async fn open(run: &Run<'_>, agent: Agent, chat: String) -> Step<Live> {
         agent,
         chat,
         seen: Vec::new(),
+        knows: None,
     })
 }
 
@@ -241,6 +247,8 @@ async fn talk(
 ) -> Step<(End, bool)> {
     run.talk.set_state(super::State::Reading { done: 0, of: 0 });
     live.session.say(message);
+    // It has read that when it does something.
+    let mut reads = run.now.told.clone();
     let mut own = Lines::default();
     // Calls of Graft's tools that came, and the ones the program has told of.
     let mut due: VecDeque<(Ask, Instant)> = VecDeque::new();
@@ -269,7 +277,7 @@ async fn talk(
                 Paused::Ready => {
                     settle(run);
                     told.clear();
-                    again(run, live).await;
+                    reads = again(run, live).await;
                     continue;
                 }
                 // Done at this moment: what was said is the next message.
@@ -291,7 +299,7 @@ async fn talk(
             && let Some((ask, _)) = due.pop_front()
         {
             at.map(|at| told.remove(at));
-            let (to, answer) = tool(run, ask).await;
+            let (to, answer) = tool(run, ask, &mut live.knows).await;
             if run.said.is_set() && !hand.late && !hand.refused {
                 give(run, live, &mut hand).await;
             }
@@ -303,7 +311,11 @@ async fn talk(
         tokio::select! {
             biased;
             () = run.stop.wait() => {}
-            heard = live.session.hear() => match heard {
+            heard = live.session.hear() => {
+                if !matches!(heard, Heard::Stopped | Heard::Failed(_)) && reads.is_some() {
+                    live.knows = reads.take();
+                }
+                match heard {
                 Heard::Text { thinking, text } => run.write(thinking, text),
                 Heard::Calls(name) => told.push(name),
                 Heard::Own(what) => own.show(run, &what),
@@ -322,18 +334,25 @@ async fn talk(
                         answer(yes);
                     }
                 }
-                Heard::Steered(id, became) => hand.became(run, &id, became),
+                Heard::Steered(id, became) => {
+                    if let Some(read) = hand.became(run, &id, became) {
+                        live.knows = Some(read);
+                    }
+                }
                 Heard::Done(well) => {
                     // What it took it has read by now.
                     for id in std::mem::take(&mut hand.taken) {
                         with_turn(run.talk, run.id, |t| t.read(&id, false));
+                        live.knows = hand.words(&id).or(live.knows.take());
                     }
                     return Ok((if well { End::Answered } else { End::Limit }, true));
                 }
                 Heard::Stopped => return Ok((End::Stopped, true)),
                 Heard::Failed(trouble) => return Err(over(agent, trouble)),
+                }
             },
             Some(ask) = live.bridge.asks.recv() => {
+                live.knows = reads.take().or(live.knows.take());
                 due.push_back((ask, Instant::now() + WORDS_FIRST));
             }
             () = run.said.wait(), if can => {}
@@ -349,6 +368,8 @@ struct Hand {
     given: Vec<String>,
     /// Those it has and did not read yet.
     taken: Vec<String>,
+    /// What it knows of the workflow when it has read one of them, by its id.
+    said: Vec<(String, Knows)>,
     /// It takes none while it works.
     refused: bool,
     /// The turn was over when one came: nothing more is given, and what is left is the next message.
@@ -360,20 +381,28 @@ impl Hand {
         self.given.is_empty()
     }
 
-    fn became(&mut self, run: &Run<'_>, id: &str, became: Steered) {
+    /// What was said of the workflow with this message.
+    fn words(&mut self, id: &str) -> Option<Knows> {
+        let at = self.said.iter().position(|(i, _)| i == id)?;
+        Some(self.said.remove(at).1)
+    }
+
+    /// Gives what the program knows now, when it has read the message.
+    fn became(&mut self, run: &Run<'_>, id: &str, became: Steered) -> Option<Knows> {
         let has = |all: &mut Vec<String>| {
             let at = all.iter().position(|i| i == id);
             at.map(|at| all.remove(at)).is_some()
         };
         // An answer to a message of an earlier turn says nothing here.
         if !(has(&mut self.given) | has(&mut self.taken)) {
-            return;
+            return None;
         }
         match became {
             Steered::Taken => self.taken.push(id.to_owned()),
             Steered::Read => {
                 with_turn(run.talk, run.id, |t| t.read(id, false));
                 run.talk.save();
+                return self.words(id);
             }
             Steered::Late | Steered::Refused => {
                 self.late |= became == Steered::Late;
@@ -385,8 +414,10 @@ impl Hand {
                 }
                 t.flag();
                 t.tell(super::Event::Changed);
+                self.words(id);
             }
         }
+        None
     }
 }
 
@@ -394,18 +425,21 @@ impl Hand {
 async fn give(run: &Run<'_>, live: &mut Live, hand: &mut Hand) {
     let new = lock(&run.talk.inner).take_said(run.id, SaidState::Given);
     let (ids, drafts): (Vec<String>, Vec<Draft>) = new.into_iter().unzip();
-    let now = run.now_with(&drafts).await;
+    let now = run.now_with(&drafts, live.knows.as_ref()).await;
     let last = ids.len().saturating_sub(1);
     for (n, (id, draft)) in ids.into_iter().zip(drafts).enumerate() {
         // The workflow as it is now stands with the newest.
         live.session
-            .steer(&id, worded(draft, if n == last { &now } else { "" }));
+            .steer(&id, worded(draft, if n == last { &now.text } else { "" }));
+        if n == last {
+            hand.said.extend(now.told.clone().map(|t| (id.clone(), t)));
+        }
         hand.given.push(id);
     }
 }
 
-/// The same for a program that was stopped for it: it goes on with it.
-async fn again(run: &Run<'_>, live: &mut Live) {
+/// The same for a program that was stopped for it: it goes on with it. Gives what it knows once it has read it.
+async fn again(run: &Run<'_>, live: &mut Live) -> Option<Knows> {
     let new = lock(&run.talk.inner).take_said(run.id, SaidState::Given);
     let mut all = Draft::default();
     for (id, draft) in &new {
@@ -415,9 +449,10 @@ async fn again(run: &Run<'_>, live: &mut Live) {
         all.files.extend_from_slice(&draft.files);
     }
     let drafts: Vec<Draft> = new.into_iter().map(|(_, draft)| draft).collect();
-    let now = run.now_with(&drafts).await;
+    let now = run.now_with(&drafts, live.knows.as_ref()).await;
     run.talk.save();
-    live.session.say(worded(all, &now));
+    live.session.say(worded(all, &now.text));
+    now.told
 }
 
 fn worded(draft: Draft, now: &str) -> Message {
@@ -483,7 +518,13 @@ async fn halt(live: &mut Live) -> bool {
 }
 
 /// One of Graft's tools, as the local model calls it. Gives the answer and who waits for it.
-async fn tool(run: &mut Run<'_>, ask: Ask) -> (oneshot::Sender<Told>, Told) {
+async fn tool(
+    run: &mut Run<'_>,
+    ask: Ask,
+    knows: &mut Option<Knows>,
+) -> (oneshot::Sender<Told>, Told) {
+    let doc = run.talk.doc();
+    let was = run.talk.shared.engine.graph_revision(&doc);
     let at = with_turn(run.talk, run.id, |t| {
         let steps = t.parts.iter().filter_map(|p| match p {
             Part::Tool(u) => Some(u.step + 1),
@@ -506,11 +547,19 @@ async fn tool(run: &mut Run<'_>, ask: Ask) -> (oneshot::Sender<Told>, Told) {
         jobs,
         preparation,
         assets,
+        revision,
         // `call` has seen to these.
         moved: _,
         edited: _,
         undo: _,
     } = answer;
+    // Its own edit is no news for it, when nobody else changed something before it.
+    if let Some(k) = knows.as_mut().filter(|k| k.doc == doc)
+        && k.known.revision == was
+        && revision == Some(was + 1)
+    {
+        k.known.revision = was + 1;
+    }
     let told = Told {
         text: text.clone(),
         failed,
@@ -671,7 +720,7 @@ fn message(run: &Run<'_>, new: bool, goes_on: bool) -> Message {
             draft.pictures.clear();
         }
     }
-    let said = worded(draft, &run.now);
+    let said = worded(draft, &run.now.text);
     text.push_str(&said.text);
     Message {
         text: graft_mcp::assets::without_paths(text.trim()),

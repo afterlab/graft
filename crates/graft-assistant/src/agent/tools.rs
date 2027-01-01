@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 /// The names, in the order the model reads them. Nothing else can be called.
-pub const TOOLS: [&str; 17] = [
+pub const TOOLS: [&str; 18] = [
     "search_nodes",
     "describe_node",
     "get_graph",
@@ -14,6 +14,7 @@ pub const TOOLS: [&str; 17] = [
     "validate_graph",
     "set_selection",
     "list_models",
+    "import_model",
     "download_models",
     "prepare_workflow",
     "run",
@@ -121,19 +122,20 @@ fn edit_graph() -> Value {
             // A subgraph's id; left out it is the top graph. An op may still name its own.
             "scope": text(),
             "ops": {"type": "array", "minItems": 1, "items": {"anyOf": ops}},
+            "preview": {"type": "boolean"},
+            "undo": {"type": "string", "description": "an edit's id, in place of ops"},
         }),
-        &["ops"],
+        &[],
     )
 }
 
-const EDIT_GRAPH: &str = r#"Change the workflow. The ops run in order, all or nothing. You choose the ids of new nodes and can use them in later ops of the same call. An input of add_node is {"value": v} or {"from": "node:port"}; set_input only sets a value, connect makes a link.
-Example, a picture made larger before it is saved:
+const EDIT_GRAPH: &str = r#"Change the workflow. The ops run in order, all or nothing; you choose the ids of new nodes. An input of add_node is {"value": v} or {"from": "node:port"}; set_input sets a value, connect makes a link. preview: says what it would do.
+A picture made larger before it is saved:
 {"ops":[{"op":"add_node","id":"big","type":"ImageScale","inputs":{"image":{"from":"decode:image"}}},{"op":"connect","from":"big:image","to":"save:images"},{"op":"set_input","to":"sampler:steps","value":30}]}
-A wide picture, a size no preset has:
-{"ops":[{"op":"set_input","to":"n_latent:preset","value":"custom"},{"op":"set_input","to":"n_latent:width","value":1400},{"op":"set_input","to":"n_latent:height","value":600}]}
-A model file input: {"value": {"name": "checkpoints/sdxl-base.safetensors", "kind": "checkpoint"}}, with the file name list_models gives, without its quotes, and its kind."#;
+A size no preset has: set_input n_latent:preset "custom", then n_latent:width and n_latent:height.
+A model file: {"value": {"name": "checkpoints/sdxl-base.safetensors", "kind": "checkpoint"}}, the name as list_models gives it."#;
 
-const TIDY: &str = "Arrange the workflow: each stage a band read left to right, the stages as columns (default) or rows, a frame round each named stage, and the tab's name. Only places change. Old frames go along or are removed.";
+const TIDY: &str = "Arrange the workflow: each stage a band, left to right, a frame round each named one, and the tab's name. Only places change.";
 
 fn tidy() -> Value {
     // [x, y]; the tool refuses another number of them.
@@ -166,15 +168,21 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "describe_node",
-            "The inputs and outputs of one node type, with defaults, limits and choices.",
+            "The inputs and outputs of a node type, with defaults, limits, choices. For a subgraph (@sub/id): its sockets and where they lead, what it uses, and its calls with the values they give.",
             object(json!({"type": text()}), &["type"]),
         ),
         tool(
             "get_graph",
-            "The workflow as it is now. The newest message has it already; use this for a large workflow or after many edits.",
+            "The workflow, or a part of it. The newest message has a small one whole; of a large one ask only for what you need.",
             object(
                 json!({
-                    "nodes": {"type": "array", "items": {"type": "string"}, "description": "Only these ids and what they are linked to."},
+                    "scope": {"type": "string", "description": "root or a subgraph id"},
+                    "nodes": {"type": "array", "items": {"type": "string"}, "description": "These and what they are linked to."},
+                    "types": texts(),
+                    "find": {"enum": ["models", "files", "outputs", "effects", "unconnected", "off"]},
+                    "upstream": {"type": "string", "description": "node or node:port: all it reads"},
+                    "downstream": text(),
+                    "since": {"type": "integer", "description": "a revision: what changed after it"},
                     "layout": {"type": "boolean", "description": "Also places and frames."},
                 }),
                 &[],
@@ -189,8 +197,18 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "validate_graph",
-            "Every problem of the workflow. Edits are checked by themselves.",
-            object(json!({}), &[]),
+            "The problems in groups, or those you name (group, scope, node). path: also what a run would do and skip, and what only a run can show. Edits are checked by themselves.",
+            object(
+                json!({
+                    "group": text(),
+                    "scope": text(),
+                    "node": text(),
+                    "path": {"type": "boolean"},
+                    "targets": texts(),
+                    "offset": {"type": "integer"},
+                }),
+                &[],
+            ),
         ),
         tool(
             "set_selection",
@@ -199,15 +217,30 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "list_models",
-            "The model files on this PC, and those that can be downloaded, by kind (checkpoint, diffusion_model, text_encoder, vae, lora, controlnet, upscale, ...), family or words. A download has a plugin and a model id for download_models.",
+            "The model files on this PC and those that can be downloaded, by kind (checkpoint, diffusion_model, text_encoder, vae, lora, controlnet, upscale, ...), family or words.",
             object(
                 json!({"kind": text(), "arch": text(), "query": text()}),
                 &[],
             ),
         ),
         tool(
+            "import_model",
+            "Bring a model file the user names into Graft's folders. Without start: what it is and where it would go. The user is asked.",
+            object(
+                json!({
+                    "path": text(),
+                    "kind": text(),
+                    "folder": text(),
+                    "name": text(),
+                    "how": {"enum": ["copy", "move", "link"]},
+                    "start": {"type": "boolean"},
+                }),
+                &["path"],
+            ),
+        ),
+        tool(
             "download_models",
-            "Download a model that list_models or a problem names with its plugin and model id. The user is asked first.",
+            "Download a model that list_models or a problem names. The user is asked.",
             object(
                 json!({"plugin": text(), "model": text()}),
                 &["plugin", "model"],
@@ -215,7 +248,7 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "prepare_workflow",
-            "Install everything the open workflow is missing: models that fit this PC, Python parts. Asks the user once, downloads in the background and fills the inputs in. A ready workflow the user names: open_template first.",
+            "Install all the open workflow is missing: models that fit this PC, Python parts. Asks once, downloads in the background, fills the inputs in.",
             object(
                 json!({
                     "then_run": {"type": "boolean", "description": "Run it when ready; only if the user said so."},
@@ -226,15 +259,19 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "run",
-            "Run the workflow and wait until it ends. Only when the user wants a result, not to test an edit.",
+            "Run the workflow and wait. Only when the user wants a result. test: only targets, to check an edit: nothing is sent, uploaded or saved.",
             object(
-                json!({"count": {"type": "integer", "minimum": 1, "maximum": 8}}),
+                json!({
+                    "count": {"type": "integer", "minimum": 1, "maximum": 8},
+                    "targets": texts(),
+                    "test": {"type": "boolean"},
+                }),
                 &[],
             ),
         ),
         tool(
             "open_template",
-            "Open one of Graft's ready workflows in a new tab and go on there: the surest start for something new. Words find the closest ones, an exact name opens it.",
+            "Open one of Graft's ready workflows in a new tab and go on there: the surest start for something new. Words find the closest.",
             object(
                 json!({"name": {"type": "string", "description": "e.g. sdxl-text-to-image, or words: upscale photo"}}),
                 &["name"],
@@ -273,8 +310,14 @@ mod tests {
         assert!(all.iter().map(|t| t["name"].as_str().unwrap()).eq(TOOLS));
         let bytes = serde_json::to_string(&all).unwrap().len();
         assert!(
-            bytes < 9_000,
+            bytes < 10_000,
             "{bytes} bytes: the model reads them before every answer"
+        );
+        // The rules stand before them: what was added to one was taken from the other.
+        let rules = crate::context::RULES.trim().len();
+        assert!(
+            bytes + rules <= 12_776,
+            "{bytes} and {rules} bytes of rules"
         );
         let ops = all[3]["parameters"]["properties"]["ops"]["items"]["anyOf"].as_array();
         let ops = ops.unwrap().iter();

@@ -433,8 +433,14 @@ impl Assistant {
 #[cfg(test)]
 mod asset_tests;
 #[cfg(test)]
+mod large;
+#[cfg(test)]
 mod prepare_tests;
+#[cfg(test)]
+mod size_tests;
 #[cfg(test)]
 mod steer_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tool_tests;

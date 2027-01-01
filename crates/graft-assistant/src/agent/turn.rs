@@ -8,20 +8,21 @@ use super::{
 };
 use crate::{
     chats::{Draft, End, Failure, Help, Part, SaidState, ToolState, ToolUse, Turn},
-    context::{self, Now},
+    context::{self, Known, Now, problems::needs_groups},
     models::Picked,
 };
 use graft_core::types::fs_util::card_label;
 use graft_core::{
-    DocId, EngineEvent, ErrorInfo, ErrorKind, GraphSource, JobStatus, LocalEngine, Preparation,
-    PrepareState, StepEvent, StepRequest,
-    graph::{CoalesceKey, Diagnostics, Item},
+    DocId, EngineApi, EngineEvent, ErrorInfo, ErrorKind, GraphSource, JobStatus, LocalEngine,
+    Preparation, PrepareState, StepEvent, StepRequest,
+    graph::{CoalesceKey, Diagnostics, Item, Revision, Severity},
     types::{
         Asset,
         asset_names::{KnownNames, close_name, find_names, unknown_names},
     },
 };
 use graft_mcp::assets::Access;
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -39,6 +40,8 @@ const PREPARE: &str = "graft_core.assistant.step:prepare";
 pub(super) const GRACE: Duration = Duration::from_millis(700);
 /// The same call refused this often ends the turn.
 const REPEATS: u32 = 3;
+/// Changes of so many bytes are never more than the workflow itself.
+const FEW: usize = 500;
 /// How often a chat that does not fit is cut further.
 const CUTS: u32 = 3;
 
@@ -60,8 +63,8 @@ pub(super) struct Run<'a> {
     pub said: Arc<Stop>,
     model: Arc<Picked>,
     tools: Vec<Value>,
-    /// The block about the workflow as it was when the newest message was read: the same for all steps until the next.
-    pub now: String,
+    /// What is said about the workflow as it was when the newest message was read: the same for all steps until the next.
+    pub now: Words,
     /// What this model or program may see of the user's assets, in this chat.
     access: Arc<Access>,
     calls: u32,
@@ -98,8 +101,6 @@ pub(super) async fn run(talk: &Talk, id: &str, stop: &Stop) -> End {
     let outside = model.agent;
     let access = talk.access(outside);
     access.next_message();
-    let first = with_turn(talk, id, |t| t.draft.clone()).unwrap_or_default();
-    let now = now(talk, id, &access, &[first]).await;
     let said = lock(&talk.inner).said.clone();
     let mut run = Run {
         talk,
@@ -108,7 +109,7 @@ pub(super) async fn run(talk: &Talk, id: &str, stop: &Stop) -> End {
         said,
         model,
         tools: definitions(),
-        now,
+        now: Words::default(),
         access,
         calls: 0,
         left: talk.shared.limits.model_time,
@@ -118,8 +119,28 @@ pub(super) async fn run(talk: &Talk, id: &str, stop: &Stop) -> End {
     };
     match outside {
         Some(agent) => outside::run(&mut run, agent).await,
-        None => run.work().await,
+        None => {
+            run.now = run.first(None).await;
+            run.work().await
+        }
     }
+}
+
+/// What is said about the workflow at the end of a message, and what somebody knows then.
+#[derive(Clone, Default)]
+pub(super) struct Words {
+    pub text: String,
+    /// None: the workflow is not open.
+    pub told: Option<Told>,
+}
+
+/// What a program has read of a workflow.
+#[derive(Clone)]
+pub(super) struct Told {
+    pub doc: DocId,
+    pub known: Known,
+    /// The line about the results of the last run.
+    results: Option<String>,
 }
 
 pub(super) fn with_turn<R>(talk: &Talk, id: &str, f: impl FnOnce(&mut Turn) -> R) -> Option<R> {
@@ -129,21 +150,34 @@ pub(super) fn with_turn<R>(talk: &Talk, id: &str, f: impl FnOnce(&mut Turn) -> R
     done
 }
 
-/// The workflow as it is now, for the end of the newest message. `new`: what the user says with it.
-async fn now(talk: &Talk, id: &str, access: &Access, new: &[Draft]) -> String {
+/// The workflow as it is now, for the end of the newest message. `new`: what the user says with it. `told`: what the reader
+/// knows already; only what is different is said then, when that is less.
+async fn now(talk: &Talk, id: &str, access: &Access, new: &[Draft], told: Option<&Told>) -> Words {
     let (engine, api) = (&talk.shared.engine, &talk.shared.api);
     let doc = talk.doc();
-    let Ok((_, graph)) = api.get_graph(doc.clone()).await else {
-        return String::new();
+    let Ok((revision, graph)) = api.get_graph(doc.clone()).await else {
+        return Words::default();
+    };
+    let Some(graph) = without_places(api, access, graph).await else {
+        return Words::default();
     };
     let selected = engine.with_session(&doc, |s| s.selection().items.clone());
     let selected = selected.into_iter().flatten().filter_map(|i| match i {
-        Item::Node(_, id) => Some(id.to_string()),
+        Item::Node(scope, id) => Some((scope, id)),
         _ => None,
     });
     let problems = api.validate(GraphSource::Doc { doc: doc.clone() }).await;
     let Diagnostics(mut problems) = problems.unwrap_or_default();
     graft_mcp::names::problems(access, &mut problems);
+    problems.retain(|d| d.severity >= Severity::Warning);
+    let problems = without_places(api, access, problems).await;
+    let problems = problems.unwrap_or_default();
+    let problem_bytes = engine.config.assistant.problem_bytes;
+    // Which of them are new is only asked when they do not all stand there.
+    let fresh = match needs_groups(&problems, problem_bytes) {
+        true => last_made(&**api, &doc, revision).await,
+        false => Vec::new(),
+    };
     // All the turn is about: its message, and what was said on the way.
     let about = with_turn(talk, id, |t| {
         let said = t.said().filter(|s| s.state != SaidState::Waiting);
@@ -169,18 +203,47 @@ async fn now(talk: &Talk, id: &str, access: &Access, new: &[Draft]) -> String {
     let shown = |p: &&Preparation| !p.state.is_over() || p.state == PrepareState::Failed;
     let block = Now {
         doc: &graph,
+        revision,
         types: &calls::types(engine),
         selected: selected.collect(),
-        failed: last_failure(talk, &graph.meta.title),
+        failed: without_places(api, access, last_failure(talk, &graph.meta.title))
+            .await
+            .flatten(),
         problems: &problems,
+        fresh,
         preparing: preparing.as_ref().filter(shown),
         card,
+        problem_bytes,
     };
-    let mut out = block.block(&named);
+    let told = told.filter(|t| t.doc == doc);
+    let then = told.and_then(|t| engine.with_session(&doc, |s| s.at(t.known.revision))?);
+    let then = match then {
+        Some(then) => without_places(api, access, then).await,
+        None => None,
+    };
+    let changes = told.zip(then);
+    let changes = changes.map(|(t, then)| block.since(&t.known, &then, &named));
+    let whole = || block.block(&named);
+    let mut out = match changes {
+        // A few changes are shorter than any block: it is only made to compare with many.
+        Some(changes) if changes.len() <= FEW => changes,
+        Some(changes) => {
+            let whole = whole();
+            if whole.len() < changes.len() {
+                whole
+            } else {
+                changes
+            }
+        }
+        None => whole(),
+    };
     if let Some(line) = attached(&lock(&talk.inner).chat, new) {
         let _ = write!(out, "\n{line}");
     }
-    if let Some(line) = last_results(&calls::results(engine, &doc)) {
+    let results = last_results(&calls::results(engine, &doc));
+    if let Some(line) = &results
+        && told.is_none_or(|t| t.results != results)
+    {
         let _ = write!(out, "\n{line}");
     }
     let assets = named_assets(engine, &said);
@@ -194,10 +257,42 @@ async fn now(talk: &Talk, id: &str, access: &Access, new: &[Draft]) -> String {
     if !about.is_empty() {
         let _ = write!(out, "\n{}", about.trim_start());
     }
-    match access.leaves() {
-        true => graft_mcp::assets::without_places(api, access, &out).await,
-        false => out,
+    Words {
+        text: match access.leaves() {
+            true => graft_mcp::assets::without_places(api, access, &out).await,
+            false => out,
+        },
+        told: Some(Told {
+            doc,
+            known: block.known(),
+            results,
+        }),
     }
+}
+
+/// Something a message or an answer is made of, without the places of the files of assets: before a text is cut, where half
+/// a path would no longer be known as one. None only when it cannot be written as JSON.
+pub(super) async fn without_places<T: Serialize + DeserializeOwned>(
+    api: &Arc<dyn EngineApi>,
+    access: &Access,
+    of: T,
+) -> Option<T> {
+    if !access.leaves() {
+        return Some(of);
+    }
+    let text = serde_json::to_string(&of).ok()?;
+    let clean = graft_mcp::assets::without_places(api, access, &text).await;
+    serde_json::from_str(&clean).ok()
+}
+
+/// The problems the newest edit made, by their ids.
+async fn last_made(api: &dyn EngineApi, doc: &DocId, revision: Revision) -> Vec<String> {
+    let Some(before) = revision.checked_sub(1) else {
+        return Vec::new();
+    };
+    let since = api.changes_since(doc.clone(), before).await;
+    let new = since.map(|s| s.problems_new).unwrap_or_default();
+    new.into_iter().filter_map(|d| d.id).collect()
 }
 
 /// How edit_asset takes what the last run made. The call is written out: a small model takes "save the last picture as
@@ -344,7 +439,7 @@ impl Run<'_> {
             return false;
         }
         let new: Vec<Draft> = new.into_iter().map(|(_, draft)| draft).collect();
-        self.now = self.now_with(&new).await;
+        self.now = self.now_with(&new, None).await;
         let limits = self.talk.shared.limits;
         (self.calls, self.left) = (0, limits.model_time);
         self.refused.clear();
@@ -353,9 +448,15 @@ impl Run<'_> {
     }
 
     /// The workflow for the end of a new message, which may ask again for what was refused before.
-    pub(super) async fn now_with(&self, new: &[Draft]) -> String {
+    pub(super) async fn now_with(&self, new: &[Draft], told: Option<&Told>) -> Words {
         self.access.next_message();
-        now(self.talk, self.id, &self.access, new).await
+        now(self.talk, self.id, &self.access, new, told).await
+    }
+
+    /// The same for the message the turn began with.
+    pub(super) async fn first(&self, told: Option<&Told>) -> Words {
+        let first = with_turn(self.talk, self.id, |t| t.draft.clone()).unwrap_or_default();
+        now(self.talk, self.id, &self.access, &[first], told).await
     }
 
     /// One step of the model. What it has written of this step before (Continue) is not written again.
@@ -483,7 +584,7 @@ impl Run<'_> {
         let written = u32::try_from(written / context::BYTES_PER_TOKEN).unwrap_or(0);
         let new_tokens = (new_tokens(context) + self.more + written).min(context / 2);
         let room = (room(context, new_tokens, &self.tools) as f64 * self.share) as usize;
-        let messages = context::messages(&chat, Some(&self.now), t.first, room);
+        let messages = context::messages(&chat, Some(&self.now.text), t.first, room);
         if messages.first != t.first {
             t.first = messages.first;
             t.tell(Event::Changed);
