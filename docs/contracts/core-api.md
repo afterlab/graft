@@ -830,6 +830,10 @@ known name counts. A word that is no known name is text.
 Types are in `graft_core` (`api.rs`, `results.rs`, `runs.rs`, `tabs.rs`, `numbers.rs`, `import.rs`) and `graft_graph`; over IPC they are protocol 1.3,
 and an older side is told to restart instead of losing a part without a word. The MCP tools that use them are in [mcp-cli.md](mcp-cli.md).
 
+**Held runs** are in §8. In `held` and `not_run` a member of a held Map has its own name, and a node of a Loop that was held after the first rounds
+stands in both lists. A workflow given by `path` (`GraphSource` with its folder, `dir`) finds the files beside it, and a run of it saves where the opened
+one would.
+
 **Problems and parts.**
 
 - `check(CheckRequest) -> CheckReport`: the problems of a workflow up to a `CheckLevel` (`structural`, `semantic`, `execution`, `resource`), each with an id
@@ -838,7 +842,8 @@ and an older side is told to restart instead of losing a part without a word. Th
 - `read_graph`, `describe_subgraph`: a part of a document; `changes_since(doc, revision)`: revisions go on counting when a document is opened again within one run of the
   app, and a revision from before that is `too_old`.
 - `preview_edit` answers as `edit_graph` would and changes nothing. Every `Applied` has an `edit` id; `edit_changes` tells what it changed;
-  `undo_edit` takes that one edit back as a new step, also after later ones, and keeps what was changed since (`Kept`).
+  `undo_edit` takes that one edit back as a new step, also after later ones, and keeps what was changed since (`Kept`); with the `turn` of an
+  assistant's turn the step joins that turn's one undo.
 - The ops `copy_subgraph` and `change_sockets` give one call a definition of its own and change the sockets of a subgraph; each is one undo step.
 
 **Model files.** `find_models(ModelFind)` can rescan the folders, says how well each file fits a name, and for one left file its trigger words and
