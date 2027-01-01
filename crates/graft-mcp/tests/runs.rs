@@ -311,3 +311,113 @@ async fn a_sweep_is_listed_read_and_told_apart() {
         .await;
     assert!(error && said.to_string().contains("set 2"), "{said}");
 }
+
+fn plain(name: &str, inputs: Value) -> Value {
+    json!({"type": format!("graft.std@1.0/{name}"), "inputs": inputs})
+}
+
+impl Home {
+    async fn ran(&self, args: Value) -> Vec<JobId> {
+        let (error, said) = self.call("run", args).await;
+        assert!(!error, "{said}");
+        let jobs: Vec<String> = serde_json::from_value(said["job_ids"].clone()).unwrap();
+        let jobs: Vec<JobId> = jobs.into_iter().map(JobId).collect();
+        for job in &jobs {
+            let end = timeout(SOON, self.engine.wait_job(job)).await.unwrap();
+            assert_eq!(end.unwrap().status, JobStatus::Succeeded);
+        }
+        jobs
+    }
+}
+
+/// A run without a result says how it stands, in words that are true.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_without_a_result_says_why() {
+    let home = Home::new("why").await;
+    let why = async |of: &str| {
+        let (error, said) = home.call("view_result", json!({"of": [of]})).await;
+        assert!(error, "{said}");
+        said.as_str().unwrap().to_owned()
+    };
+    let mine = home.mine(json!({"count": 2})).await;
+    assert!(
+        why(&mine[0])
+            .await
+            .contains("made nothing yet: it waits in the queue")
+    );
+    home.call("cancel_job", json!({"job_id": mine[0]})).await;
+    assert!(
+        why(&mine[0])
+            .await
+            .contains("made nothing: it was cancelled")
+    );
+    home.engine
+        .queue(QueueAction::Resume, Origin::Ui)
+        .await
+        .unwrap();
+
+    std::fs::write(
+        home.dir.join("tri.obj"),
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
+    )
+    .unwrap();
+    let mesh = plain(
+        "Remesh",
+        json!({"file": {"value": {"path": home.dir.join("tri.obj")}}}),
+    );
+    let word = plain("StringConcat", json!({"parts.0": {"value": "/x"}}));
+    let send = plain(
+        "HttpRequest",
+        json!({"url": {"value": "http://127.0.0.1:9"}, "path": {"from": "word:text"}, "method": {"value": "GET"}, "body": {"value": "none"}}),
+    );
+    let graph = |nodes: Value| json!({"format": "graft.graph", "version": 1, "id": "h", "meta": {"title": "h"}, "nodes": nodes});
+    let hold = json!(["requests", "files"]);
+    let held = home
+        .ran(json!({"graph": graph(json!({"mesh": mesh, "word": word, "send": send})), "hold": hold}))
+        .await;
+    let said = why(&held[0].0).await;
+    assert!(
+        !said.contains("nothing yet") && !said.contains("succeeded"),
+        "{said}"
+    );
+    assert!(
+        said.contains("saving was held, as the run asked (mesh)"),
+        "{said}"
+    );
+    assert!(
+        said.contains("sending was held, as the run asked (send)"),
+        "{said}"
+    );
+    assert!(said.contains("target node:port, here word:text"), "{said}");
+
+    // Another node of it has a preview: the held one still says why it has none.
+    let show = plain("PreviewText", json!({"text": {"from": "word:text"}}));
+    let held = home
+        .ran(json!({"graph": graph(json!({"mesh": mesh, "word": word, "show": show})), "hold": hold}))
+        .await;
+    let said = why(&format!("{}/mesh", held[0].0)).await;
+    assert!(
+        said.contains("saving was held") && said.contains("show"),
+        "{said}"
+    );
+
+    let other = home
+        .ran(json!({"graph": graph(json!({"word": word, "show": show})), "targets": ["word"]}))
+        .await;
+    let said = why(&other[0].0).await;
+    assert!(said.contains("is done and gave no result"), "{said}");
+
+    let missing = plain("Variable", json!({"name": {"value": "NOT_SET_ANYWHERE"}}));
+    let mut send = send.clone();
+    send["inputs"]["key"] = json!({"from": "key:secret"});
+    let args =
+        json!({"graph": graph(json!({"key": missing, "word": word, "send": send})), "hold": hold});
+    let (_, said) = home.call("run", args).await;
+    let job = said["job_ids"][0].as_str().unwrap().to_owned();
+    home.engine.wait_job(&JobId(job.clone())).await.unwrap();
+    let said = why(&job).await;
+    assert!(
+        said.contains("made nothing: it failed") && said.contains("NOT_SET_ANYWHERE"),
+        "{said}"
+    );
+}
