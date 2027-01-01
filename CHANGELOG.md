@@ -13,6 +13,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **A list of messages for after the answer.** Ctrl+Enter keeps a message until the answer is done. What waits stands over the box and can be sent now, edited, moved
   and removed.
 - A message can answer a question in the chat, and a run or a download goes on while the assistant reads what you wrote.
+- **Templates of your own.** Right-click a workflow's tab and choose **Save as Template…**: it is under Yours in Templates and on the Start page, and the
+  Assistant finds it too ([Your own templates](docs/workflows.md#your-own-templates)).
 - **Tidy up old details files:** Preferences > General says how many older versions left beside your outputs and how large they are, and moves
   them to the trash once Graft has taken in what they say.
 - `graft storage details-files [on|off]`, and `[outputs] details_file` in the config file.
