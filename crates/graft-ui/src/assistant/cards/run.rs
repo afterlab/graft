@@ -207,10 +207,11 @@ pub(in crate::assistant) fn live_of(
         Some(now) => {
             let title = titled(&now.job, &now.node).unwrap_or(now.node.clone());
             let step = match now.total {
-                0 => crate::runs::running_words(0, 0, &now.activity),
+                // "step 0 of 1" says nothing.
+                0 | 1 => crate::runs::running_words(0, 0, &now.activity),
                 total => format!("step {} of {total}", now.step),
             };
-            let fraction = (now.total > 0).then(|| now.step as f32 / now.total as f32);
+            let fraction = (now.total > 1).then(|| now.step as f32 / now.total as f32);
             (
                 title,
                 step,
@@ -495,6 +496,19 @@ mod tests {
         });
         let starts = live_of(board.job(&id).expect("running"), titled);
         assert_eq!(starts.step, "Starting Python");
+        // One step of one is no step to speak of.
+        board.apply(&RunEvent::NodeState {
+            job: id.clone(),
+            node: "n_base".into(),
+            state: NodeRunState::Running {
+                step: 0,
+                total: 1,
+                activity: "waiting for an answer".into(),
+            },
+        });
+        let one = live_of(board.job(&id).expect("running"), titled);
+        assert_eq!(one.step, "waiting for an answer");
+        assert_eq!(one.fraction, None);
         // A node that is not named on the canvas goes by its path.
         let other = live_of(board.job(&id).expect("running"), |_, _| None);
         assert_eq!(other.title, "n_base");
