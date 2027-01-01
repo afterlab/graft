@@ -266,7 +266,7 @@ fn a_deleted_output_comes_back_and_the_question_names_it(cx: &mut TestAppContext
     settle(cx);
     let (title, text) = asked(cx).expect("a question");
     assert_eq!(title, "Delete b.png?");
-    assert!(text[0].starts_with("It goes to the trash."), "{text:?}");
+    assert!(text[0].starts_with("It goes to the trash with the files saved with it."), "its details file: {text:?}");
     let (ask, window) = (place("ask".into(), cx), cx.update(|window, _| window.viewport_size()));
     assert!((ask.center().x - window.width / 2.0).abs() < px(1.0) && (ask.center().y - window.height / 2.0).abs() < px(1.0), "{ask:?} in {window:?}");
     let b = id_of(&panel, "b.png", cx);
@@ -293,11 +293,23 @@ fn a_deleted_output_comes_back_and_the_question_names_it(cx: &mut TestAppContext
     assert_eq!(selected(&panel, cx).as_deref(), Some("b.png"));
     assert!(item::sidecar_of(&dir.0.join("b.png")).exists());
 
-    cx.simulate_keystrokes("delete enter");
+    cx.simulate_keystrokes("delete");
     settle(cx);
+    answer("enter", cx);
+    assert_eq!(names(&panel, cx).len(), 2);
     cx.simulate_keystrokes("ctrl-z");
     settle(cx);
     assert_eq!(names(&panel, cx).len(), 3, "Ctrl+Z too");
+
+    // One that nothing lies beside: the question speaks of no other files.
+    let c = id_of(&panel, "c.png", cx);
+    panel.update(cx, |p, cx| p.select_a(c, cx));
+    settle(cx);
+    cx.simulate_keystrokes("delete");
+    settle(cx);
+    let (title, text) = asked(cx).expect("a question");
+    assert!(title == "Delete c.png?" && text[0].starts_with("It goes to the trash. "), "{text:?}");
+    answer("escape", cx);
 }
 
 #[gpui_kit::test]

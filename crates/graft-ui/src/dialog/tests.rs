@@ -497,6 +497,7 @@ const ELSEWHERE: &[(&str, &[&str])] = &[
             "Answer with {agent}?",
             "Rename “{}” to “{}”?",
             "Move {title} to the trash?",
+            "{yes} {name} into Graft's model folders?",
             "Delete @{name}?",
             "Remove {what} from @{name}?",
             "Replace {what} of @{name}?",
