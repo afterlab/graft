@@ -29,8 +29,15 @@ pub(super) struct Pixels {
 
 /// Reads the picture at `path`.
 pub(super) fn open(path: &Path) -> Result<Pixels, String> {
+    fits(path)?;
     let file = std::fs::File::open(path).map_err(|e| format!("it cannot be read: {e}"))?;
-    let bytes = file.metadata().map_or(0, |m| m.len());
+    decode(BufReader::new(file))
+}
+
+/// Whether the file is there and not too large to be read.
+pub(super) fn fits(path: &Path) -> Result<(), String> {
+    let about = std::fs::metadata(path).map_err(|e| format!("it cannot be read: {e}"))?;
+    let bytes = about.len();
     if bytes > MOST_BYTES {
         return Err(format!(
             "the file has {}; pictures up to {} are shown",
@@ -38,7 +45,7 @@ pub(super) fn open(path: &Path) -> Result<Pixels, String> {
             size_label(MOST_BYTES)
         ));
     }
-    decode(BufReader::new(file))
+    Ok(())
 }
 
 pub(super) fn decode(from: impl BufRead + Seek) -> Result<Pixels, String> {

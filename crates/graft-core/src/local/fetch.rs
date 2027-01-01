@@ -169,6 +169,13 @@ impl Transfers {
         }
     }
 
+    /// Whether every download that runs was told to stop.
+    #[cfg(test)]
+    pub fn stopping(&self) -> bool {
+        let running = lock(&self.running);
+        running.values().all(|t| t.stop.load(Ordering::Relaxed))
+    }
+
     /// One less wants it. Whether it was the last.
     fn leave(&self, t: &Transfer, stop: &Arc<AtomicBool>) -> bool {
         let _running = lock(&self.running);

@@ -1090,7 +1090,7 @@ fn plain(v: &Value) -> bool {
 /// The same from the edits themselves, for a chat of an earlier session.
 pub fn changed_by<'a>(tools: impl Iterator<Item = &'a ToolUse>, names: &dyn Titles) -> String {
     let all: Vec<Value> = tools
-        .filter(|t| t.name == "edit_graph" && t.state == ToolState::Done)
+        .filter(|t| changes_nodes(t) && t.state == ToolState::Done)
         .flat_map(ops)
         .collect();
     match all.is_empty() {
@@ -1103,6 +1103,10 @@ pub fn changed_by<'a>(tools: impl Iterator<Item = &'a ToolUse>, names: &dyn Titl
 fn asset(tool: &ToolUse) -> &str {
     let all = tool.result.lines().next().unwrap_or_default();
     all.split(". ").next().unwrap_or(all).trim_end_matches('.')
+}
+
+fn changes_nodes(tool: &ToolUse) -> bool {
+    matches!(tool.name.as_str(), "edit_graph" | "edit_more") && !previews(tool)
 }
 
 /// What a turn did, for the line with its Undo. `workflow`: what it changed there, empty when nothing can be said of it.
@@ -1123,13 +1127,23 @@ pub fn did<'a>(changes: u32, workflow: &str, tools: impl Iterator<Item = &'a Too
     }
 }
 
-/// The nodes a turn added or changed, by id, for Show.
+/// The nodes a turn added or changed and left there, by id, for Show. A group leaves the node that calls it.
 pub fn nodes_of<'a>(tools: impl Iterator<Item = &'a ToolUse>) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     for op in tools
-        .filter(|t| t.name == "edit_graph" && t.state == ToolState::Done)
+        .filter(|t| changes_nodes(t) && t.state == ToolState::Done)
         .flat_map(ops)
     {
+        let what = op["op"].as_str().unwrap_or_default();
+        // Their ids are of frames, notes, turns of a link and subgraphs.
+        let others = ["_frame", "_note", "_reroute", "_subgraph", "_interface"];
+        let of_others = others
+            .iter()
+            .any(|o| what.trim_end_matches('s').ends_with(o));
+        let leaves_a_call = ["collapse_to_subgraph", "copy_subgraph"].contains(&what);
+        if what == "change_sockets" || (of_others && !leaves_a_call) {
+            continue;
+        }
         let one = op["to"].as_str().or(op["id"].as_str());
         let one = one.map(|of| of.split(':').next().unwrap_or(of));
         let many = op["ids"]
@@ -1137,6 +1151,18 @@ pub fn nodes_of<'a>(tools: impl Iterator<Item = &'a ToolUse>) -> Vec<String> {
             .into_iter()
             .flatten()
             .filter_map(Value::as_str);
+        if ["remove_nodes", "dissolve_nodes", "collapse_to_subgraph"].contains(&what) {
+            let gone: Vec<&str> = many.collect();
+            ids.retain(|id| !gone.contains(&id.as_str()));
+            ids.extend(op["call"].as_str().map(ToOwned::to_owned));
+            continue;
+        }
+        if what == "expand_subgraph_call" {
+            ids.retain(|id| Some(id.as_str()) != one);
+            let inside = op["ids"].as_object().into_iter().flat_map(|o| o.values());
+            ids.extend(inside.filter_map(Value::as_str).map(ToOwned::to_owned));
+            continue;
+        }
         for id in one.into_iter().chain(many) {
             if !ids.iter().any(|i| i == id) {
                 ids.push(id.to_owned());
@@ -1184,6 +1210,30 @@ mod tests {
             seconds: 8.2,
             ..ToolUse::default()
         }
+    }
+
+    /// What is gone and what is no node is not shown; a group is, by the node that calls it.
+    #[test]
+    fn show_goes_to_the_nodes_a_turn_left() {
+        let nodes = |ops: Value| {
+            let edit = |name| tool(name, json!({"ops": ops}), ToolState::Done, "");
+            let all = ["edit_graph", "edit_more"].map(|name| nodes_of([edit(name)].iter()));
+            assert_eq!(all[0], all[1]);
+            all[0].clone()
+        };
+        let add = |id: &str| json!({"op": "add_node", "id": id, "type": "String"});
+        assert_eq!(nodes(json!([add("a"), add("b")])), ["a", "b"]);
+        let group = json!({"op": "collapse_to_subgraph", "ids": ["a", "b"], "call": "both"});
+        let copy = json!({"op": "copy_subgraph", "id": "both"});
+        let frame = json!({"op": "add_frame", "id": "f_one", "frame": {}});
+        assert_eq!(
+            nodes(json!([add("a"), add("c"), group, copy, frame])),
+            ["c", "both"]
+        );
+        let back = json!({"op": "expand_subgraph_call", "id": "both", "ids": {"x": "a"}});
+        assert_eq!(nodes(json!([group, back])), ["a"]);
+        let gone = json!({"op": "remove_nodes", "ids": ["a"]});
+        assert!(nodes(json!([add("a"), gone, frame])).is_empty());
     }
 
     fn edit(ops: Value, state: ToolState) -> String {

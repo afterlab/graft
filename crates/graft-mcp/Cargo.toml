@@ -13,6 +13,8 @@ workspace = true
 [dependencies]
 graft-core.workspace = true
 graft-engine.workspace = true
+# Results that are an SVG are drawn (`look`).
+graft-std.workspace = true
 rmcp.workspace = true
 tokio.workspace = true
 serde.workspace = true

@@ -180,8 +180,9 @@ impl QueuePanel {
             self.in_its_batch(past, run)
         });
         let failed = run.status == JobStatus::Failed;
-        if let Some(past) = past {
-            self.history.record(past);
+        match past {
+            Some(past) => self.history.record(past),
+            None => self.history.stopped(job),
         }
         self.batches_changed(cx);
         self.tell_outputs(cx);
@@ -400,6 +401,8 @@ impl QueuePanel {
             let listed = |p: &Arc<Past>| p.batch.as_ref().map(|b| &b.key) == key;
             if started || key.is_none() || !self.history.items().iter().any(listed) {
                 self.history.record(past);
+            } else {
+                self.history.stopped(&JobId(past.id));
             }
         }
         if let Some(state) = self.history.unwritten() {
@@ -437,6 +440,11 @@ impl QueuePanel {
     /// Selects a run, from elsewhere in the app.
     pub(crate) fn show(&mut self, job: JobId, cx: &mut Context<Self>) {
         self.select(job, cx);
+    }
+
+    /// How these runs ended, also in an earlier session.
+    pub(crate) fn ends_of(&self, jobs: &[String]) -> Tally {
+        self.history.ends_of(jobs)
     }
 
     /// What these failed runs need to run again, those that kept it, with the workflow's name.

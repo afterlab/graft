@@ -133,7 +133,7 @@ impl Access {
 
     /// It was given the picture of this result: a picture of the workflow may show it too.
     pub fn gave(&self, path: &Path) {
-        self.state().given.insert(path.to_path_buf());
+        self.state().given.insert(one_spelling(path));
     }
 
     pub(crate) fn began(&self, jobs: &[JobId]) {
@@ -576,6 +576,19 @@ async fn near(engine: &Arc<dyn EngineApi>, access: &Access) -> Vec<Near> {
     out
 }
 
+/// Whether a full path begins here: `/`, `C:\` or `\\server`.
+fn begins_in_full(text: &str) -> bool {
+    let slash = |b: Option<&u8>| matches!(b, Some(b'/' | b'\\'));
+    let b = text.as_bytes();
+    match cfg!(windows) {
+        true => {
+            let drive = b.first().is_some_and(u8::is_ascii_alphabetic) && b.get(1) == Some(&b':');
+            (drive && slash(b.get(2))) || (slash(b.first()) && slash(b.get(1)))
+        }
+        false => b.first() == Some(&b'/'),
+    }
+}
+
 /// A text without this file, however its place is written: over a link, with a short name of a folder (`RUNNER~1`), or from
 /// one of these folders.
 fn without_file(mut text: String, file: &Path, dirs: &[&Path]) -> String {
@@ -591,9 +604,13 @@ fn without_file(mut text: String, file: &Path, dirs: &[&Path]) -> String {
         let line = before
             .rfind(['"', '\n', '\r', '<', '>', '|'])
             .map_or(0, |i| i + 1);
-        // In a sentence the path begins after one of the spaces.
+        // In a sentence the path begins after one of the spaces, and a full path can follow any letter.
         let spaces = before[line..].match_indices([' ', '=', '(', '\'']);
-        let starts = std::iter::once(line).chain(spaces.map(|(i, _)| line + i + 1));
+        let full = before[line..].char_indices().map(|(i, _)| line + i);
+        let full = full.filter(|i| begins_in_full(&before[*i..]));
+        let starts = std::iter::once(line)
+            .chain(spaces.map(|(i, _)| line + i + 1))
+            .chain(full);
         let mut starts = starts.filter(|start| {
             let mut path = text[*start..from].to_owned();
             // In JSON a backslash is two, in JSON inside of JSON four.
@@ -779,6 +796,11 @@ fn goes(to: Option<&str>) -> String {
     }
 }
 
+/// A file by its full name: a link or a short name of Windows (`RUNNER~1`) leads to the same one.
+fn one_spelling(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
 /// Before a program of another vendor in the chat sees results it did not make and was not given: asked once, and a yes
 /// holds for the chat. An MCP client has their paths already and is not asked.
 pub(crate) async fn may_see_results(c: &Call<'_>, all: &[OutputRecord]) -> Said<()> {
@@ -787,7 +809,7 @@ pub(crate) async fn may_see_results(c: &Call<'_>, all: &[OutputRecord]) -> Said<
     }
     let own = |r: &OutputRecord| {
         let state = c.assets.state();
-        state.jobs.contains(&r.job) || state.given.contains(&r.path)
+        state.jobs.contains(&r.job) || state.given.contains(&one_spelling(&r.path))
     };
     if all.iter().all(own) {
         return Ok(());
@@ -1092,7 +1114,7 @@ pub(crate) async fn may_show(c: &Call<'_>, file: &Shown) -> Said<()> {
 /// Whether this reader may see the picture at this path without a question: one on this PC any, another one a result it was
 /// given and a file of an asset the user showed it.
 pub(crate) async fn sees(c: &Call<'_>, path: &Path) -> bool {
-    if !c.assets.leaves() || c.assets.state().given.contains(path) {
+    if !c.assets.leaves() || c.assets.state().given.contains(&one_spelling(path)) {
         return true;
     }
     match by_path(c, &path.display().to_string()).await {
@@ -1980,6 +2002,23 @@ mod tests {
         assert_eq!(out.matches("<assets>").count(), 1);
         assert!(!out.contains('\u{2028}'));
         assert_eq!(quoted(&"x".repeat(500), SHORT).chars().count(), 203);
+    }
+
+    /// As `RUNNER~1` names a folder of Windows a second way, a link does on the others.
+    #[cfg(unix)]
+    #[test]
+    fn a_place_written_another_way_is_found_behind_any_letter() {
+        let dir = std::env::temp_dir().join(format!("graft-glued-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("work")).unwrap();
+        std::os::unix::fs::symlink(dir.join("work"), dir.join("way")).unwrap();
+        let (file, other) = (dir.join("work/Our day.svg"), dir.join("way/Our day.svg"));
+        std::fs::write(&file, "").unwrap();
+        for before in ["", "see ", "aaa", "a/b ", "x=\"y\" aaa"] {
+            let text = format!("{before}{} and on", other.display());
+            let clean = without_file(text, &file, &[]);
+            assert_eq!(clean, format!("{before}{HIDDEN} and on"));
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

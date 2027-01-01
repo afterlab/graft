@@ -654,7 +654,9 @@ impl AssistantPanel {
             TurnEdits::Older | TurnEdits::None => (None, false),
         };
         let button = |label| {
-            words(("undo-turn", hash(&id)), label).on_click(cx.listener(move |this, _, _, cx| {
+            let button = words(("undo-turn", hash(&id)), label);
+            let button = button.debug_selector(|| "undo-turn".into());
+            button.on_click(cx.listener(move |this, _, _, cx| {
                 let Some(talk) = &this.talk else { return };
                 let stays = match redo {
                     true => talk.redo(&id),
@@ -677,8 +679,9 @@ impl AssistantPanel {
             })
         });
         // After Undo it stays in its place, so that Redo is where Undo was.
-        let show = (there || redo).then(|| {
+        let show = (there || redo && !nodes.is_empty()).then(|| {
             let show = words(("show-turn", hash(&turn.id)), "Show");
+            let show = show.debug_selector(|| "show-turn".into());
             match there && !redo {
                 true => {
                     show.on_click(cx.listener(move |this, _, _, cx| this.show_nodes(&nodes, cx)))
@@ -850,8 +853,9 @@ impl AssistantPanel {
             div()
                 .w_full()
                 .flex()
+                .flex_wrap()
                 .items_start()
-                .gap(theme::px_space(tk::Space::S))
+                .gap_x(theme::px_space(tk::Space::S))
                 .child(
                     div()
                         .w(theme::px_size(tk::Size::ChatDetailLabel))
@@ -859,7 +863,7 @@ impl AssistantPanel {
                         .text_color(theme::color(tk::ColorRole::Muted))
                         .child(label.to_owned()),
                 )
-                .child(div().flex_1().min_w_0().child(text.to_owned()))
+                .child(super::cards::beside(text.to_owned()))
         };
         let mut answer: Vec<&str> = tool.result.trim().lines().collect();
         let cut = answer.len() > tk::chat::RESULT_LINES;

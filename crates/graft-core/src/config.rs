@@ -9,7 +9,7 @@
 //! falls back to the defaults.
 
 use graft_registry::{ModelRoot, RootLayout};
-use graft_types::folder;
+use graft_types::{folder, test_run};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -431,6 +431,7 @@ impl Layers {
             .collect();
         let user_file = match portable_root() {
             Some(root) => Some(root.join("config.toml")),
+            None if let Some(home) = test_run::home() => Some(home.join("config.toml")),
             None => directories::ProjectDirs::from("", "", "graft")
                 .map(|d| d.config_dir().join("config.toml")),
         };
@@ -446,12 +447,21 @@ impl Layers {
     }
 }
 
+/// `Graft Workflows` in the documents of the person at this computer.
+fn in_the_documents() -> Option<PathBuf> {
+    let user = directories::UserDirs::new()?;
+    let dir = user.document_dir().map(Path::to_path_buf);
+    let dir = dir.unwrap_or_else(|| user.home_dir().join("Documents"));
+    Some(dir.join("Graft Workflows"))
+}
+
 impl Config {
     /// The built-in defaults (a per-user data folder; outputs inside it).
     pub fn defaults() -> Self {
         // Windows: the local (non-roaming) AppData, since environments, caches and outputs run to many GB.
         // Portable mode: everything lives in `data` next to the executable.
-        let data_dir = portable_root().map(|r| r.join("data")).unwrap_or_else(|| {
+        let beside = portable_root().or_else(|| test_run::home().map(Path::to_path_buf));
+        let data_dir = beside.map(|r| r.join("data")).unwrap_or_else(|| {
             directories::ProjectDirs::from("", "", "graft")
                 .map(|d| {
                     (if cfg!(windows) {
@@ -628,17 +638,15 @@ impl Config {
     }
 
     /// The folder workflows are saved in unless another one is chosen: `workflows_dir`, else `Graft Workflows` in
-    /// the user's documents (in portable mode beside the data). Made at the first save, not here.
+    /// the user's documents (in portable mode beside the data, in a test inside the data). Made at the first save, not here.
     pub fn workflows_folder(&self) -> PathBuf {
-        let documents = || {
-            let user = directories::UserDirs::new()?;
-            let dir = user.document_dir().map(Path::to_path_buf);
-            Some(dir.unwrap_or_else(|| user.home_dir().join("Documents")))
-        };
         self.workflows_dir
             .clone()
             .or_else(|| portable_root().map(|r| r.join("workflows")))
-            .or_else(|| documents().map(|d| d.join("Graft Workflows")))
+            .or_else(|| match test_run::home() {
+                None => in_the_documents(),
+                Some(_) => None,
+            })
             .unwrap_or_else(|| self.data_dir.join("workflows"))
     }
 
@@ -746,8 +754,24 @@ mod tests {
     fn the_workflows_folder_can_be_set() {
         let config = load("workflows", "workflows_dir = \"/shots\"\n");
         assert_eq!(config.workflows_folder(), PathBuf::from("/shots"));
-        let own = load("no-workflows", "").workflows_folder();
+        let own = in_the_documents().expect("the documents of a person");
         assert!(own.ends_with("Graft Workflows"), "{}", own.display());
+    }
+
+    #[test]
+    fn a_test_cannot_reach_the_folders_of_the_person_who_runs_it() {
+        let own = test_run::home().expect("this is a test");
+        let config = Config::defaults();
+        assert!(config.data_dir.starts_with(own) && config.outputs_dir.starts_with(own));
+        assert!(config.workflows_folder().starts_with(own));
+        let settings = Layers::discover(Path::new(".")).user_file;
+        assert_eq!(settings, Some(own.join("config.toml")));
+        let data_dir = own.join("another");
+        let config = Config {
+            data_dir: data_dir.clone(),
+            ..config
+        };
+        assert_eq!(config.workflows_folder(), data_dir.join("workflows"));
     }
 
     #[test]

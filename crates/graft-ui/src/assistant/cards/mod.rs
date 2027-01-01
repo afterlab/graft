@@ -110,8 +110,9 @@ pub(super) fn fact(label: &str, value: impl Into<SharedString>) -> Div {
     div()
         .w_full()
         .flex()
+        .flex_wrap()
         .items_start()
-        .gap(theme::px_space(tk::Space::S))
+        .gap_x(theme::px_space(tk::Space::S))
         .pl(theme::px_space(tk::Space::Gutter))
         .child(
             div()
@@ -120,7 +121,15 @@ pub(super) fn fact(label: &str, value: impl Into<SharedString>) -> Div {
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(label.to_owned()),
         )
-        .child(div().flex_1().min_w_0().child(value.into()))
+        .child(beside(value))
+}
+
+/// What stands beside a label; under it where a word or two would fill the line (a narrow panel at 200 %).
+pub(in crate::assistant) fn beside(value: impl Into<SharedString>) -> Div {
+    div()
+        .flex_1()
+        .min_w(theme::px_size(tk::Size::ChatDetailLabel))
+        .child(value.into())
 }
 
 /// A sentence under a card's title, muted.

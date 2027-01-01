@@ -292,7 +292,24 @@ fn runs_that_go_on_by_themselves_have_one_card(cx: &mut TestAppContext) {
     w.until("all stopped", |_| {
         run.jobs.iter().all(|j| status(j) == JobStatus::Cancelled)
     });
-    w.until("the card ends", |_| true);
+    // Its card says so once the window has heard of each, and still does after a restart.
+    let stopped = |ends: crate::runs::Tally| (ends.ok, ends.failed, ends.cancelled);
+    let since = Instant::now();
+    loop {
+        w.until("what there is to hear", |_| true);
+        w.cx.run_until_parked();
+        let ends = w.panel.read_with(w.cx, |p, cx| p.ends_of(&run, cx));
+        if stopped(ends) == (0, 0, 3) {
+            break;
+        }
+        assert!(since.elapsed().as_secs() < 20, "the card says {ends:?}");
+        std::thread::sleep(Duration::from_millis(4));
+    }
+    w.shell
+        .clone()
+        .update_in(w.cx, |s, _, cx| s.write_history(cx));
+    let next = crate::queue::History::load(Some(&w.dir.0));
+    assert_eq!(stopped(next.ends_of(&run.jobs)), (0, 0, 3));
     // What was stopped is made again: another card, with the values of each.
     w.ask("again");
     w.ended();

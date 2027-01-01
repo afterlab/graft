@@ -1996,13 +1996,17 @@ async fn a_run_goes_on_while_the_program_reads_the_message() {
             let app = app_with(&format!("steer-run{way}"), agent, args, Vec::new(), true).await;
             let talk = app.talk();
             ask(&talk, &request(&url)).await;
-            talk.send("tool run {}\nsay The end".into());
+            // One that takes no message while it works is stopped for it, and needs to be at work still: what comes at its
+            // very end is the next message.
+            let then = ["say The end", "slow 200\nsay The end"][way];
+            talk.send(format!("tool run {{}}\n{then}").as_str().into());
             answer(&talk, true, false).await;
             let mut open = server.accept().await.unwrap();
             talk.steer("say how long?".into());
             let s = ended(&talk).await;
             assert_eq!(last(&s).end, Some(End::Answered));
-            let run = tools(&s)[0];
+            let run = tools(&s).first().copied();
+            let run = run.unwrap_or_else(|| panic!("the message became a turn of its own: {s:?}"));
             assert!(run.result.starts_with(graft_assistant::GOES_ON), "{run:?}");
             assert_eq!(said(last(&s))[0].1, SaidState::Read);
             assert!(text(&s).contains("how long?"), "{}", text(&s));

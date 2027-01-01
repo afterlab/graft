@@ -18,6 +18,7 @@ use graft_core::{
     FoundResult, JobId, MOST_RESULTS, NO_LONGER_KEPT, OutputKind, OutputRecord, PromptFact,
     ResultFind, ResultRef, SourceResult, graph::EditOp,
 };
+use graft_std::svg::Svg;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use sheet::{Face, Tile};
@@ -35,6 +36,8 @@ const PROMPT: usize = 300;
 const PAGE: usize = 20_000;
 const WORDS_PAGE: usize = 6_000;
 const MOST_TEXT: u64 = 16 << 20;
+/// The longer side an SVG is drawn at, when its own is smaller.
+const DRAWN: u32 = 1_024;
 
 /// The picture is the image block after it; there is none when every result is a text.
 #[derive(Serialize, schemars::JsonSchema)]
@@ -256,7 +259,9 @@ pub async fn look(
         let sheet = sheet::draw(tiles, how.side)?;
         for (i, scales) in of.into_iter().zip(sheet.scales) {
             let scale = scales.into_iter().flatten().next();
-            told.results[i].scale = scale.map(|s| (s * 1000.0).round() / 1000.0);
+            // A drawing was made larger before.
+            let before = told.results[i].scale.unwrap_or(1.0);
+            told.results[i].scale = scale.map(|s| (s * before * 1000.0).round() / 1000.0);
         }
         told.size = Some([sheet.picture.width(), sheet.picture.height()]);
         Ok(Look {
@@ -299,7 +304,7 @@ fn sort(mime: &str) -> Sort {
         // It can move.
         "image/gif" => Sort::Film,
         // Written in words.
-        "image/svg+xml" | "application/json" => Sort::Text,
+        "image/svg+xml" | "application/json" | "application/vnd.graft.value+json" => Sort::Text,
         _ => match mime.split('/').next().unwrap_or_default() {
             "image" => Sort::Picture,
             "video" => Sort::Film,
@@ -388,7 +393,18 @@ fn see(
     let one = |face| vec![Tile { label: None, face }];
     match sort {
         Sort::Picture => {
-            let picture = pixels::open(&o.path)?;
+            let picture = match o.mime.as_str() {
+                "image/png" | "image/jpeg" | "image/webp" => pixels::open(&o.path)?,
+                // AVIF, TIFF and what else a node saves.
+                _ => {
+                    let ffmpeg = how.ffmpeg.as_deref().ok_or(
+                        "a picture of this kind is shown with ffmpeg, which is not on this computer (Preferences > Python and Media)",
+                    )?;
+                    pixels::fits(&o.path)?;
+                    film::picture(ffmpeg, &o.path, 0.0)
+                        .map_err(|_| "it cannot be read as a picture")?
+                }
+            };
             [told.width, told.height] = picture.full.map(Some);
             told.see_through = picture.clear;
             Ok(one(Face::Picture(picture.crop(how.crop).at_most(how.side))))
@@ -452,10 +468,40 @@ fn see(
                 None => read(&o.path)?,
             };
             told.text = Some(page(&text, how.offset, how.page)?);
-            Ok(Vec::new())
+            if o.mime != "image/svg+xml" || how.offset > 0 {
+                return Ok(Vec::new());
+            }
+            // A drawing is a picture as well as its text.
+            match drawing(&o.path, how.side) {
+                Ok((picture, size, scale)) => {
+                    [told.width, told.height] = size.map(Some);
+                    told.scale = Some(scale);
+                    told.see_through = picture.clear;
+                    Ok(one(Face::Picture(picture.crop(how.crop).at_most(how.side))))
+                }
+                Err(why) => {
+                    told.not_shown = Some(format!("it cannot be drawn: {why}"));
+                    Ok(Vec::new())
+                }
+            }
         }
         Sort::Other => Err("only facts of this kind of file are told: open its path".into()),
     }
+}
+
+/// An SVG as a picture, its own size, and how much larger it is drawn: a small one large enough to see its lines.
+fn drawing(path: &Path, side: u32) -> Result<(pixels::Pixels, [u32; 2], f64), String> {
+    let svg = Svg::load(path)?;
+    let (w, h) = svg.raster_size(0, 0)?;
+    let large = side.min(DRAWN);
+    let (width, height) = match w.max(h) >= large {
+        true => (w, h),
+        false if w >= h => svg.raster_size(large, 0)?,
+        false => svg.raster_size(0, large)?,
+    };
+    let (png, ..) = svg.to_png(width, height, None)?;
+    let picture = pixels::decode(std::io::Cursor::new(png))?;
+    Ok((picture, [w, h], f64::from(width) / f64::from(w)))
 }
 
 fn read(path: &Path) -> Result<String, String> {

@@ -241,7 +241,7 @@ fn quit_asks_while_runs_go_and_says_how_many(cx: &mut TestAppContext) {
     let dir = Dir::new("batch-quit");
     let mut s = open(&dir, cx);
     let closes = |s: &mut Stage| s.act(|s, window, cx| s.window_should_close(window, cx));
-    s.run(4);
+    let jobs: Vec<String> = s.run(4).into_iter().map(|j| j.0).collect();
     assert!(!closes(&mut s), "the window stays");
     let asked = s.act(|s, _, _| s.unsaved.as_ref().map(|u| (u.titles().len(), u.runs())));
     assert_eq!(asked, Some((0, 4)));
@@ -253,6 +253,9 @@ fn quit_asks_while_runs_go_and_says_how_many(cx: &mut TestAppContext) {
     // One is listed, the one that went; the batch counts all.
     assert_eq!(file.matches("\"status\":\"cancelled\"").count(), 1);
     assert!(file.contains("\"cancelled\":4"), "{file}");
+    // A chat that started them can tell of all four.
+    let next = crate::queue::History::load(Some(&dir.0));
+    assert_eq!(next.ends_of(&jobs).cancelled, 4);
     // The runs go on while the question is open, and it counts with them.
     assert!(!closes(&mut s), "it asks again");
     s.answer.store(200, Ordering::SeqCst);

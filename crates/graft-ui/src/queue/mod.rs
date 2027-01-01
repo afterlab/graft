@@ -382,6 +382,8 @@ struct Stored {
     batches: Vec<Batch>,
     #[serde(default)]
     summary: Option<Summary>,
+    #[serde(default)]
+    stopped: Vec<String>,
 }
 
 /// The same, written from what the history holds.
@@ -390,6 +392,8 @@ struct Writing<'a> {
     runs: Vec<&'a Past>,
     batches: &'a [Batch],
     summary: &'a Option<Summary>,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    stopped: &'a [String],
 }
 
 #[derive(Debug, Default)]
@@ -398,6 +402,9 @@ pub(crate) struct History {
     items: Vec<Arc<Past>>,
     batches: Vec<Batch>,
     summary: Option<Summary>,
+    /// Runs that were stopped before they began, the newest last: they are not listed, and a chat that started them says
+    /// what became of them.
+    stopped: Vec<String>,
     /// Counts the changes; and the one the file has, which also keeps two writings apart.
     changes: u64,
     written: Arc<Mutex<u64>>,
@@ -409,6 +416,7 @@ pub(crate) struct Snapshot {
     items: Vec<Arc<Past>>,
     batches: Vec<Batch>,
     summary: Option<Summary>,
+    stopped: Vec<String>,
     change: u64,
     written: Arc<Mutex<u64>>,
 }
@@ -424,6 +432,7 @@ impl Snapshot {
             runs: self.items.iter().map(|p| &**p).collect(),
             batches: &self.batches,
             summary: &self.summary,
+            stopped: &self.stopped,
         };
         let write = || -> std::io::Result<()> {
             std::fs::create_dir_all(self.path.parent().unwrap_or(Path::new(".")))?;
@@ -458,6 +467,7 @@ impl History {
             items: stored.runs.into_iter().map(Arc::new).collect(),
             batches: stored.batches,
             summary: stored.summary,
+            stopped: stored.stopped,
             ..Default::default()
         }
     }
@@ -480,6 +490,7 @@ impl History {
                 items: self.items.clone(),
                 batches: self.batches.clone(),
                 summary: self.summary.clone(),
+                stopped: self.stopped.clone(),
                 change: self.changes,
                 written: self.written.clone(),
             })
@@ -618,6 +629,7 @@ impl History {
     pub(crate) fn remove(&mut self, ids: &[JobId]) {
         let back: HashSet<&str> = ids.iter().map(|id| id.0.as_str()).collect();
         self.items.retain(|p| !back.contains(p.id.as_str()));
+        self.stopped.retain(|id| !back.contains(id.as_str()));
         if let Some(summary) = &mut self.summary {
             let left = summary.tally.cancelled.saturating_sub(back.len() as u32);
             summary.tally.cancelled = left;
@@ -647,8 +659,33 @@ impl History {
     pub(crate) fn clear(&mut self) {
         self.items.clear();
         self.batches.clear();
+        self.stopped.clear();
         self.summary = None;
         self.changes += 1;
+    }
+
+    /// A run was stopped before it began.
+    pub(crate) fn stopped(&mut self, id: &JobId) {
+        self.stopped.push(id.0.clone());
+        let over = self.stopped.len().saturating_sub(KEEP_PAST);
+        self.stopped.drain(..over);
+        self.changes += 1;
+    }
+
+    /// How many of these runs failed and how many were stopped, as far as it is known.
+    pub(crate) fn ends_of(&self, jobs: &[String]) -> Tally {
+        let of: HashSet<&str> = jobs.iter().map(String::as_str).collect();
+        let mut tally = Tally::default();
+        for past in self.items.iter().filter(|p| of.contains(p.id.as_str())) {
+            tally.add(match past.status.as_str() {
+                "failed" => JobStatus::Failed,
+                "cancelled" => JobStatus::Cancelled,
+                _ => JobStatus::Succeeded,
+            });
+        }
+        let stopped = self.stopped.iter().filter(|id| of.contains(id.as_str()));
+        tally.cancelled += stopped.count() as u32;
+        tally
     }
 
     pub(crate) fn find(&self, id: &str) -> Option<&Past> {

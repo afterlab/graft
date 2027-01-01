@@ -15,7 +15,7 @@ use crate::assistant::panel::AssistantPanel;
 use crate::assistant::rows::Row;
 use crate::assistant::{attach, lines, transcript};
 use crate::icons::{Icon, icon};
-use crate::runs::JobRun;
+use crate::runs::{JobRun, Tally};
 use crate::theme::{self, StyledExt as _};
 use crate::widgets::progress_bar;
 
@@ -119,7 +119,7 @@ pub(in crate::assistant) fn run(
     };
     // The line of runs that went on by themselves says only that they began.
     let unmade = (lines::went_on(run) && !alone)
-        .then(|| unmade(panel.jobs_of(run, cx).map(|j| j.status)))
+        .then(|| unmade(panel.ends_of(run, cx)))
         .flatten();
     // While the user is asked whether it may run, nothing runs.
     let running = running && (alone || panel.asking_request().is_none());
@@ -175,17 +175,9 @@ fn note(words: String) -> Div {
 }
 
 /// What became of runs that ended and made nothing: "5 stopped", "1 failed, 2 stopped".
-pub(in crate::assistant) fn unmade(ends: impl Iterator<Item = JobStatus>) -> Option<String> {
-    let (mut failed, mut stopped) = (0, 0);
-    for end in ends {
-        match end {
-            JobStatus::Failed => failed += 1,
-            JobStatus::Cancelled => stopped += 1,
-            _ => {}
-        }
-    }
-    let of = |n: usize, what: &str| (n > 0).then(|| format!("{n} {what}"));
-    let said: Vec<String> = [of(failed, "failed"), of(stopped, "stopped")]
+pub(in crate::assistant) fn unmade(ends: Tally) -> Option<String> {
+    let of = |n: u32, what: &str| (n > 0).then(|| format!("{n} {what}"));
+    let said: Vec<String> = [of(ends.failed, "failed"), of(ends.cancelled, "stopped")]
         .into_iter()
         .flatten()
         .collect();
@@ -215,10 +207,12 @@ pub(in crate::assistant) fn live_of(
         Some(now) => {
             let title = titled(&now.job, &now.node).unwrap_or(now.node.clone());
             let step = match now.total {
-                0 => crate::runs::running_words(0, 0, &now.activity),
+                // "step 0 of 1" and "running" say nothing, and take room from the name.
+                0 | 1 if now.activity.is_empty() => String::new(),
+                0 | 1 => crate::runs::running_words(0, 0, &now.activity),
                 total => format!("step {} of {total}", now.step),
             };
-            let fraction = (now.total > 0).then(|| now.step as f32 / now.total as f32);
+            let fraction = (now.total > 1).then(|| now.step as f32 / now.total as f32);
             (
                 title,
                 step,
@@ -351,6 +345,19 @@ impl AssistantPanel {
         ids.filter_map(|id| board.job(&id))
     }
 
+    /// How its runs ended: of this session by the board, which has none of an earlier one.
+    pub(in crate::assistant) fn ends_of(&self, run: &ToolUse, cx: &App) -> Tally {
+        let mut tally = Tally::default();
+        let mut known = self.jobs_of(run, cx).peekable();
+        if let (None, Some(queue)) = (known.peek(), &self.queue) {
+            return queue.read(cx).ends_of(&run.jobs);
+        }
+        known
+            .filter(|j| !j.live())
+            .for_each(|j| tally.add(j.status));
+        tally
+    }
+
     /// The run a card tells of: the one that runs, else the next one, else the last.
     fn job_of(&self, run: &ToolUse, cx: &App) -> Option<JobRun> {
         let of = |status| self.jobs_of(run, cx).find(move |j| j.status == status);
@@ -447,7 +454,7 @@ impl AssistantPanel {
 #[cfg(test)]
 mod tests {
     use super::{Kind, live_of, unmade};
-    use crate::runs::RunBoard;
+    use crate::runs::{RunBoard, Tally};
     use graft_engine::{JobId, JobStatus, NodeRunState, RunEvent};
 
     #[test]
@@ -490,6 +497,19 @@ mod tests {
         });
         let starts = live_of(board.job(&id).expect("running"), titled);
         assert_eq!(starts.step, "Starting Python");
+        // One step of one is no step to speak of.
+        board.apply(&RunEvent::NodeState {
+            job: id.clone(),
+            node: "n_base".into(),
+            state: NodeRunState::Running {
+                step: 0,
+                total: 1,
+                activity: "waiting for an answer".into(),
+            },
+        });
+        let one = live_of(board.job(&id).expect("running"), titled);
+        assert_eq!(one.step, "waiting for an answer");
+        assert_eq!(one.fraction, None);
         // A node that is not named on the canvas goes by its path.
         let other = live_of(board.job(&id).expect("running"), |_, _| None);
         assert_eq!(other.title, "n_base");
@@ -498,7 +518,11 @@ mod tests {
     #[test]
     fn runs_that_made_nothing_are_counted() {
         use JobStatus::{Cancelled, Failed, Succeeded};
-        let said = |ends: &[JobStatus]| unmade(ends.iter().copied());
+        let said = |ends: &[JobStatus]| {
+            let mut tally = Tally::default();
+            ends.iter().for_each(|end| tally.add(*end));
+            unmade(tally)
+        };
         assert_eq!(said(&[Succeeded, Succeeded]), None);
         assert_eq!(
             said(&[Succeeded, Cancelled, Cancelled]).as_deref(),

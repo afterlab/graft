@@ -31,6 +31,7 @@ use crate::canvas::assist::Names;
 use crate::canvas::{CanvasEvent, CanvasView};
 use crate::icons::{Icon, icon};
 use crate::panels::PanelKind;
+use crate::runs::QueuePanel;
 use crate::theme::{self, StyledExt as _};
 use crate::viewer::OutputsPanel;
 
@@ -48,6 +49,8 @@ pub struct AssistantPanel {
     pub(super) bridge: Entity<EngineBridge>,
     pub(super) graph: Entity<CanvasView>,
     pub(super) outputs: Entity<OutputsPanel>,
+    /// What became of the runs of earlier sessions.
+    pub(crate) queue: Option<Entity<QueuePanel>>,
     pub(super) assistant: Option<Assistant>,
     /// The chat on screen: one of the workflow on screen.
     pub(super) talk: Option<Talk>,
@@ -159,6 +162,7 @@ impl AssistantPanel {
             bridge,
             graph,
             outputs,
+            queue: None,
             assistant,
             talk: None,
             listen: None,

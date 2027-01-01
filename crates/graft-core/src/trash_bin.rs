@@ -27,7 +27,9 @@ impl Bin {
     pub fn delete(&self, paths: &[PathBuf]) -> Result<(), String> {
         match self {
             Self::System => {
-                paths.iter().try_for_each(|p| own_trash(p))?;
+                if system::of_a_test().is_none() {
+                    paths.iter().try_for_each(|p| own_trash(p))?;
+                }
                 system::delete(paths)
             }
             Self::Folder(dir) => {
@@ -113,10 +115,22 @@ fn own_trash(_: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The system's own trash. In a test it is a folder, so that none fills the trash of the person who runs it; the one test
+/// that is about the real one sets `GRAFT_TRASH_TEST`.
 pub mod system {
+    use super::Bin;
     use std::path::{Path, PathBuf};
 
+    pub(super) fn of_a_test() -> Option<Bin> {
+        let home = graft_types::test_run::home()?;
+        let real = std::env::var_os("GRAFT_TRASH_TEST").is_some();
+        (!real).then(|| Bin::Folder(home.join("trash")))
+    }
+
     pub fn delete(paths: &[PathBuf]) -> Result<(), String> {
+        if let Some(bin) = of_a_test() {
+            return bin.delete(paths);
+        }
         trash::delete_all(paths).map_err(|e| e.to_string())
     }
 
@@ -129,6 +143,9 @@ pub mod system {
 
     #[cfg(not(target_os = "macos"))]
     pub fn restore(groups: &[Vec<PathBuf>], since: i64) -> Result<(), String> {
+        if let Some(bin) = of_a_test() {
+            return bin.restore(groups, since);
+        }
         let list = trash::os_limited::list().map_err(|e| e.to_string())?;
         let mut places: std::collections::HashMap<PathBuf, (usize, usize)> = Default::default();
         for (group, files) in groups.iter().enumerate() {
@@ -172,6 +189,9 @@ pub mod system {
         if files.is_empty() {
             return Vec::new();
         }
+        if let Some(bin) = of_a_test() {
+            return bin.holds(files);
+        }
         let list = trash::os_limited::list().unwrap_or_default();
         let has = |path: &Path, since: i64| {
             let real = real(path);
@@ -187,5 +207,26 @@ pub mod system {
     #[cfg(target_os = "macos")]
     pub fn holds(files: &[(&Path, i64)]) -> Vec<bool> {
         vec![false; files.len()]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_test_has_a_trash_of_its_own() {
+        let home = graft_types::test_run::home().expect("this is a test");
+        let file = home.join("deleted.txt");
+        std::fs::create_dir_all(home).unwrap();
+        std::fs::write(&file, "x").unwrap();
+        let (group, since) = (vec![file.clone()], now());
+        Bin::System.delete(&group).unwrap();
+        assert!(!file.exists());
+        assert_eq!(std::fs::read_dir(home.join("trash")).unwrap().count(), 1);
+        assert_eq!(Bin::System.holds(&[(&file, since)]), [true]);
+        Bin::System.restore(&[group], since).unwrap();
+        assert!(file.exists());
+        std::fs::remove_file(&file).unwrap();
     }
 }
