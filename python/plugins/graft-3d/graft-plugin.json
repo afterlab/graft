@@ -3546,6 +3546,7 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "keywords": [
         "3dgs",
         "gaussian splat",
@@ -7247,6 +7248,6 @@
       "template": "sharp-image-to-splat"
     }
   ],
-  "manifest_hash": "d07682bc469b7bb308436a70f8730d22352e179dc962361a67512cc0d9a5c9c1",
-  "code_hash": "b941636442f030f75b7fafcf1a49a56dddf9f68c7186c0db52db84bc51e01ba9"
+  "manifest_hash": "bb7d6f4c108b9f649593669a317bf2295fde103c99ff70252ab7c2cda4d043ca",
+  "code_hash": "7b1ca035ff92e9f198eb5b981158271cecc8dc8df8afb0ffd130b22cd57938f7"
 }

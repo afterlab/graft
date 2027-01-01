@@ -13978,6 +13978,7 @@
         "outputs": [],
         "widgets": []
       },
+      "writes": "session",
       "keywords": [
         "PreviewImage",
         "show image",
@@ -33397,6 +33398,6 @@
       "template": "dust-text-to-3d"
     }
   ],
-  "manifest_hash": "6007125234933a59d6acfdad515c34d94623a6049d9e66faddb76659f2b7f8ef",
-  "code_hash": "64b1169b03330c623ffc95f6715255f34fb6ae3538980a412be69b7a5fdd27cd"
+  "manifest_hash": "13007d18bb0cd3a8860b235f61ba93898b6e428c8619d24eb8d2ae25430fc841",
+  "code_hash": "efca69dfa8d50b40d0255111a5b2e017980d3a3e1cc74fd5cc52264ddbdd3d53"
 }

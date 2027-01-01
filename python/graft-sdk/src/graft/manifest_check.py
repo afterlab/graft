@@ -119,6 +119,11 @@ def _check_node(node: dict[str, Any]) -> list[str]:
                 out.append(f"{nid}: output {p['name']!r} depends on {port} being {unknown[0]!r}, which is not one of its choices")
             elif not values:
                 out.append(f"{nid}: output {p['name']!r} depends on {port!r} and names no value, so the node never gives it")
+    if (writes := node.get("writes")) is not None:
+        if writes != "session":
+            out.append(f"{nid}: writes is {writes!r}; the one word there is is 'session' (only the session's temporary files)")
+        elif not node.get("output_node"):
+            out.append(f"{nid}: writes is for an output node, and this is none")
     for group in node.get("require_any", []):
         for port in (p for p in group if p not in names):
             out.append(f"{nid}: require_any names {port!r}, which is not an input")

@@ -360,6 +360,14 @@ pub struct NodeSpec {
     /// A default compile target (save, preview).
     #[serde(default)]
     pub output_node: bool,
+    /// Output nodes: where its files go. Absent: to folders of the user, so a run that holds files does not run it.
+    /// A place this Graft does not know reads as absent. Added in 0.1.6.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_writes"
+    )]
+    pub writes: Option<Writes>,
     #[serde(default)]
     pub deprecated: Option<String>,
     #[serde(default)]
@@ -402,6 +410,14 @@ pub struct NodeSpec {
     /// in 0.1.5.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub names_in: Option<Vec<PortName>>,
+}
+
+/// Where an output node writes ([`NodeSpec::writes`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Writes {
+    /// Only the session's temporary files, or nothing: a preview.
+    Session,
 }
 
 /// How a node takes reference files ([`NodeSpec::references`]). Which fields count depends on the shape.
@@ -1143,6 +1159,35 @@ pub enum CompareMedia {
 }
 
 /// A view this build does not know falls back to the default display instead of refusing the manifest.
+fn lenient_writes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Writes>, D::Error> {
+    let raw: Option<serde_json::Value> = Deserialize::deserialize(d)?;
+    Ok(raw.and_then(|v| serde_json::from_value(v).ok()))
+}
+
+#[cfg(test)]
+mod writes_tests {
+    use super::*;
+
+    /// A manifest of 0.1.5 has no `writes`, and a word a later Graft adds is as good as none: the node is held.
+    #[test]
+    fn a_node_says_that_it_only_writes_for_the_session() {
+        let read = |more: &str| {
+            let text = format!(
+                r#"{{"id": "A", "version": "1.0", "title": "A", "category": "t", "inputs": [], "outputs": [], "implementations": []{more}}}"#
+            );
+            serde_json::from_str::<NodeSpec>(&text).unwrap()
+        };
+        assert_eq!(
+            read(r#", "writes": "session""#).writes,
+            Some(Writes::Session)
+        );
+        assert_eq!(read(r#", "writes": "elsewhere""#).writes, None);
+        let old = read("");
+        assert_eq!(old.writes, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("writes"));
+    }
+}
+
 fn lenient_view<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<NodeView>, D::Error> {
     let raw: Option<serde_json::Value> = Deserialize::deserialize(d)?;
     Ok(raw.and_then(|v| serde_json::from_value(v).ok()))

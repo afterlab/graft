@@ -1080,6 +1080,7 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "view": {
         "compare": {
           "a": "a",
@@ -1159,6 +1160,7 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "view": {
         "compare": {
           "a": "a",
@@ -1272,6 +1274,7 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "view": {
         "compare": {
           "a": "a",
@@ -4468,6 +4471,7 @@
       "deprecated": "use Preview audio, which takes the sound itself",
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "keywords": [
         "listen",
         "play audio"
@@ -4513,6 +4517,7 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "keywords": [
         "listen",
         "play audio value"
@@ -4568,6 +4573,7 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "keywords": [
         "LatentPreview",
         "show latent"
@@ -4646,6 +4652,7 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "keywords": [
         "MaskPreview",
         "show mask",
@@ -4692,6 +4699,7 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "keywords": [
         "material ball",
         "pbr viewer",
@@ -4739,6 +4747,7 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "keywords": [
         "show svg",
         "vector viewer",
@@ -4801,6 +4810,7 @@
       "deprecated": "use Video from frames, then Preview video",
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "keywords": [
         "play video",
         "video preview"
@@ -4846,6 +4856,7 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "keywords": [
         "play video value",
         "video preview"
@@ -7677,6 +7688,6 @@
       "description": "FILM frame interpolation"
     }
   ],
-  "manifest_hash": "94ef0d6a878e4a02cb334e27fc2ea1c84a1674b68190abb3502b86d8ab8792b8",
-  "code_hash": "bf6cf5b2baa2c45e81c01ba20c824726425f7028bb752acd8366534b60b6d0d6"
+  "manifest_hash": "84f200f8a17c60674ec3841a0cc1460eabcf6a1337cea459e483377c0fbd79a2",
+  "code_hash": "766e03c116990ef1b21751e062cc07a9728fb08fd070f7d08a840d3085048536"
 }

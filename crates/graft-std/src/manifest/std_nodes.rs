@@ -97,6 +97,7 @@ fn preview(
     );
     n["pure"] = json!(false);
     n["output_node"] = json!(true);
+    n["writes"] = json!("session");
     if generic {
         n["type_params"] = json!([type_var(None)]);
     }

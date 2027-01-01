@@ -47,6 +47,8 @@ fn sender(mut n: Value) -> Value {
     n["pure"] = json!(false);
     n["cache"] = json!("none");
     n["output_node"] = json!(true);
+    // An answer that is a file goes to the session's folder.
+    n["writes"] = json!("session");
     n["effect"] = json!({"kind": "network", "requires_approval": true});
     n
 }

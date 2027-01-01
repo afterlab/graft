@@ -150,6 +150,7 @@ def save_splat(ctx: g.Context, *, splat: Splat, filename_prefix, folder="", form
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
 )
 def preview_splat(ctx: g.Context, *, splat: Splat) -> dict:
     if splat.count == 0:

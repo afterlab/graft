@@ -189,6 +189,7 @@ def load_material(ctx: g.Context, *, file) -> dict:
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
 )
 def preview_material(ctx: g.Context, *, material: Material) -> dict:
     target = ctx.temp_path("")

@@ -95,6 +95,7 @@ def save_audio_clip(ctx: g.Context, *, audio, filename_prefix, folder="", format
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
 )
 def preview_audio_clip(ctx: g.Context, *, audio) -> dict:
     path = _audio_file(ctx, audio)
@@ -224,6 +225,7 @@ def save_video_clip(ctx: g.Context, *, video, fps, filename_prefix, folder="", f
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
 )
 def preview_video_clip(ctx: g.Context, *, video) -> dict:
     batch, reader = _streamed(ctx, video)

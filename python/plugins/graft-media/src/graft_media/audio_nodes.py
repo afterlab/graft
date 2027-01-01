@@ -105,6 +105,7 @@ def save_audio(ctx: g.Context, *, audio, filename_prefix, folder="", format, qua
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
 )
 def preview_audio(ctx: g.Context, *, audio) -> dict:
     src = Path(audio.path)

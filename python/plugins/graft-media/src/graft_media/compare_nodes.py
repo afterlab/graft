@@ -32,6 +32,7 @@ def png_file(ctx: g.Context, frame, role: str) -> g.FileValue:
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
 )
 def compare_images(ctx: g.Context, *, a, b, mode) -> dict:
     fa, fb = common.frames_of(a, "a").cpu(), common.frames_of(b, "b").cpu()
@@ -64,6 +65,7 @@ def compare_images(ctx: g.Context, *, a, b, mode) -> dict:
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
 )
 def compare_videos(ctx: g.Context, *, a, b, fps, fps_b, audio_a, audio_b, mode) -> dict:
     fa, fb = common.frames_of(a, "a"), common.frames_of(b, "b")
