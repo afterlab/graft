@@ -468,6 +468,67 @@ fn four_files_are_one_asset(cx: &mut TestAppContext) {
     lib.until("it is gone", |v| v.names() == ["tom"]);
 }
 
+/// Files from outside, by the ways a user has: dropped on the list, chosen in the system's dialog, dropped on the dialog.
+#[gpui_kit::test]
+fn files_come_in_by_dropping_and_by_choosing(cx: &mut TestAppContext) {
+    let dir = Dir::new("asset-outside");
+    let mut lib = Lib::start(&dir, &["tom"], cx);
+    let files = ["ines_face", "ines_body", "ines_side"].map(|name| {
+        let file = lib.dir.join(format!("{name}.png"));
+        let picture = image::RgbImage::from_pixel(40, 30, image::Rgb([20, 90, 160]));
+        picture.save(&file).expect("a picture");
+        file
+    });
+    let drop_at = |lib: &mut Lib, position, file: &PathBuf| {
+        let paths = gpui_kit::ExternalPaths(vec![file.clone()].into());
+        lib.cx
+            .simulate_event(gpui_kit::FileDropEvent::Entered { position, paths });
+        lib.cx
+            .simulate_event(gpui_kit::FileDropEvent::Pending { position });
+        lib.cx
+            .simulate_event(gpui_kit::FileDropEvent::Submit { position });
+        lib.cx.run_until_parked();
+    };
+    let rows = |s: &mut Lib| {
+        let view = s.cx.update(|window, cx| dialog::top(window, cx));
+        view.map_or(0, |v| v.read_with(s.cx, |d, _| d.draft.rows.len()))
+    };
+    // On the list: the dialog opens with it.
+    drop_at(&mut lib, gpui_kit::point(px(900.0), px(600.0)), &files[0]);
+    lib.wait("the dropped one", |s| rows(s) == 1);
+    // "Add files…" opens the system's dialog.
+    let row = lib.cx.debug_bounds("asset-add-files").expect("the button");
+    lib.cx
+        .simulate_click(row.center(), gpui_kit::Modifiers::none());
+    lib.cx.run_until_parked();
+    assert!(lib.cx.did_prompt_for_paths(), "the system's dialog");
+    let chosen = files[1].clone();
+    lib.cx.simulate_path_prompt_response(move |asked| {
+        assert!(asked.multiple && asked.files);
+        Some(vec![chosen])
+    });
+    lib.wait("the chosen one", |s| rows(s) == 2);
+    // On the dialog, wherever it lands.
+    drop_at(&mut lib, gpui_kit::point(px(800.0), px(500.0)), &files[2]);
+    lib.wait("the one dropped on the dialog", |s| rows(s) == 3);
+    let view = lib.cx.update(|window, cx| dialog::top(window, cx));
+    let view = view.expect("the dialog");
+    view.update_in(lib.cx, |d, window, cx| d.save(window, cx));
+    lib.until_said("Saved. Write @ines in any prompt.");
+    let asset = lib.named("ines");
+    let now = asset.now().expect("a version");
+    let labels: Vec<&str> = now.files.iter().map(|f| f.label.as_str()).collect();
+    assert_eq!(labels, ["face", "body", "side"]);
+    // Graft keeps copies: the files of the user may go.
+    for file in &files {
+        std::fs::remove_file(file).expect("gone");
+    }
+    for file in &now.files {
+        let state = lib.engine.asset_library().file_state(file);
+        assert!(matches!(state, graft_types::FileState::Ready { path } if path.is_file()));
+    }
+}
+
 /// A tag for several at once, taken back at once; what a file holds comes in under another name beside what is here.
 #[gpui_kit::test]
 fn tags_and_a_file_of_assets(cx: &mut TestAppContext) {

@@ -1571,6 +1571,7 @@ impl AssetDialog {
             Icon::Plus,
             tk::ColorRole::Foreground,
         )
+        .debug_selector(|| "asset-add-files".into())
         .on_click(cx.listener(|this, _, window, cx| this.choose_files(window, cx)));
         let head = div()
             .flex()
@@ -2130,6 +2131,10 @@ impl Render for AssetDialog {
             .dirty(self.draft.dirty())
             .busy(self.busy)
             .first(first)
+            // Files dropped anywhere while it is open are for it.
+            .on_files(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                this.take(paths.paths().to_vec(), false, window, cx);
+            }))
             .children(one_or_many)
             .children(name)
             .child(files)
@@ -2144,14 +2149,6 @@ impl Render for AssetDialog {
                 self.looking == 0,
                 cx.listener(|this, _: &(), window, cx| this.save(window, cx)),
             );
-        div()
-            .id("asset-dialog")
-            .size_full()
-            // Files dropped anywhere while it is open are for it.
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
-                cx.stop_propagation();
-                this.take(paths.paths().to_vec(), false, window, cx);
-            }))
-            .child(dialog)
+        div().id("asset-dialog").size_full().child(dialog)
     }
 }
