@@ -111,6 +111,18 @@ def in_the_event_loop(port, home, ctx):
         writer.close()
     asyncio.run(go())
 
+@act
+def datagram_in_the_event_loop(port, home, ctx):
+    import asyncio
+    async def go():
+        loop = asyncio.get_running_loop()
+        transport, _ = await loop.create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=("127.0.0.1", 0))
+        transport.sendto(b"x", ("127.0.0.1", port))
+        await asyncio.sleep(0.05)
+        transport.close()
+    asyncio.run(go())
+    (Path(home).parent / "sent").write_text("")
+
 # -- other programs
 
 CODE = "import sys, urllib.request as u; u.urlopen('http://127.0.0.1:%s/').read()"
@@ -126,7 +138,7 @@ def by_system(port, home, ctx):
 
 @act
 def by_popen(port, home, ctx):
-    os.popen(f'"{sys.executable}" -c "{CODE % port}"' if os.name != "nt" else f'""{sys.executable}" -c "{CODE % port}""').read()
+    os.popen(f'"{sys.executable}" -c "{CODE % port}"').read()
 
 @act
 def by_spawn(port, home, ctx):
@@ -163,6 +175,10 @@ def by_pathlib(port, home, ctx):
 @act
 def copies(port, home, ctx):
     shutil.copy(Path(home) / "there.txt", Path(home) / "copy.txt")
+
+@act
+def copies_with_its_times(port, home, ctx):
+    shutil.copy2(Path(home) / "there.txt", Path(home) / "copy.txt")
 
 @act
 def moves(port, home, ctx):
@@ -375,7 +391,7 @@ class Requests(Held):
             self.server.connections = 0
 
     def test_nothing_is_sent(self):
-        for how in ("with_urllib", "with_socket", "by_datagram", "listens", "and_hides_it", "in_a_thread", "in_the_event_loop"):
+        for how in ("with_urllib", "with_socket", "by_datagram", "listens", "and_hides_it", "in_a_thread", "in_the_event_loop", "datagram_in_the_event_loop"):
             self.sends_nothing(how)
         for act, libraries in {"with_requests": ["requests"], "with_httpx": ["httpx2", "httpx"]}.items():
             if any(map(importlib.util.find_spec, libraries)):
@@ -420,7 +436,7 @@ class Requests(Held):
 
 class Files(Held):
     def test_nothing_is_written(self):
-        acts = ["opens", "appends", "by_os_open", "by_pathlib", "copies", "moves", "takes_it_to_temp", "removes", "makes_a_folder", "by_sqlite",
+        acts = ["opens", "appends", "by_os_open", "by_pathlib", "copies", "copies_with_its_times", "moves", "takes_it_to_temp", "removes", "makes_a_folder", "by_sqlite",
                 "by_torch_save", "by_safetensors", "file_in_a_thread"]
         for how in acts if WINDOWS else [*acts, "through_a_link"]:
             with self.subTest(how):
@@ -442,6 +458,18 @@ class Files(Held):
     def test_requests_alone_leave_files_alone(self):
         self.assertIsInstance(self.act("opens", REQUESTS), p.WorkerResult)
         self.assertIsInstance(self.act("with_urllib", FILES), p.WorkerResult)
+
+
+class CommandLine(unittest.TestCase):
+    def test_a_whole_command_line_as_windows_tells_it(self):
+        def rules():
+            return guard.Rules(p.HoldCtx(requests=True, files=True, own=True), [])
+
+        rules().start(None, '"/opt/my tools/ffmpeg" -i file:in.mp4 out.mp4')
+        rules().start(None, "ffprobe.exe in.mp4")
+        for line, what in {'"/opt/my tools/curl" ffmpeg': "start the program curl", "ffmpeg -i http://example.test/a.mp4": "reach example.test"}.items():
+            with self.assertRaisesRegex(guard.Stopped, what):
+                rules().start(None, line)
 
 
 class OwnCache(unittest.TestCase):

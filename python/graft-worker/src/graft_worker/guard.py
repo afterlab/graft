@@ -28,6 +28,7 @@ from graft_worker import _protocol as p
 
 WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 URL = re.compile(r"(\w+)://(?:[^/@\s]*@)?([^/:\s'\"]*)")  # its kind and its host
+FIRST = re.compile(r'\s*(?:"([^"]+)"|(\S+))')  # the program of a command line
 TELL = {"uname", "ldconfig"}  # they only say what this computer is and has; Python's own modules start them
 TOOLS = ("ffmpeg", "ffprobe", "bwrap")  # what Graft's own nodes work with, besides this Python; some builds have their version in the name
 
@@ -67,6 +68,8 @@ class Rules:
         words = [args] if isinstance(args, (str, bytes, os.PathLike)) else list(args or ())
         words = [os.fsdecode(w) for w in words if isinstance(w, (str, bytes, os.PathLike))]
         name = os.fsdecode(program) if program else words[0] if words else ""
+        if not program and isinstance(args, str) and (first := FIRST.match(args)):  # Windows tells the whole command line
+            name = first[1] or first[2]
         if self.hold.own and _is_tool(name):
             if url := next((u for w in words for u in URL.finditer(w) if u[1] != "file"), None):
                 self.reach(url[2])
@@ -154,8 +157,9 @@ _CHECKS: dict[str, Callable[..., None]] = {
     "os.spawn": lambda r, _mode, program, *_: r.start(program),
     "os.startfile": lambda r, path, *_: r.start(path),
     "pty.spawn": lambda r, args: r.start("", args),
-    "_winapi.CreateProcess": lambda r, program, command, *_: r.started(program or str(command or "").split(" ")[0].strip('"')),
+    "_winapi.CreateProcess": lambda r, program, command, *_: r.started(program, command or ""),
     "graft.program": lambda r, program: r.start(program),
+    "graft.reach": lambda r, host: r.reach(host),
     "open": Rules.open,
     "os.mkdir": Rules.mkdir,
     "os.rename": Rules.move,
@@ -207,7 +211,7 @@ def _tells(owner: Any, name: str, event: str, *, at: int, mode: tuple[Any, ...] 
 
     @functools.wraps(inner)
     def told(*args: Any, **kwargs: Any) -> Any:
-        given = args[at] if len(args) > at else next((v for k, v in kwargs.items() if k in ("name", "filename")), None)
+        given = args[at] if len(args) > at else next((v for k, v in kwargs.items() if k in ("name", "filename", "addr")), None)
         given = given[0] if isinstance(given, (list, tuple)) and given else given
         if isinstance(given, (str, bytes, os.PathLike)):
             sys.audit(event, given, *mode)
@@ -238,6 +242,15 @@ def _install() -> None:
         # `subprocess` has its own event; `multiprocessing` and `os.spawn*` have none.
         _tells(_posixsubprocess, "fork_exec", "graft.program", at=0)
         _tells(os, "_spawnvef", "graft.program", at=1)
+    else:
+        import _winapi
+        from asyncio import windows_events
+
+        # The event loop of Windows connects and sends past `socket`; `shutil.copy2` and `move` copy past `open`.
+        _tells(windows_events.IocpProactor, "connect", "graft.reach", at=2)
+        _tells(windows_events.IocpProactor, "sendto", "graft.reach", at=4)
+        if hasattr(_winapi, "CopyFile2"):
+            _tells(_winapi, "CopyFile2", "open", at=1, mode=write)
     sys.addaudithook(_hook)
 
 
