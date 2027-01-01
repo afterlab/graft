@@ -1,7 +1,7 @@
 //! What the window says after a change of the library, each with its way back: "Saved as version 4. 2 open workflows use
 //! version 3." with Update Them and Undo, "Deleted @mira." with Undo. And the question before assets go that workflows use.
 
-use gpui_kit::{App, Window};
+use gpui_kit::{App, Global, Window};
 use graft_core::AssetsExt as _;
 use graft_types::{Asset, AssetChange, AssetId, AssetUndo, AssetUse};
 
@@ -23,13 +23,35 @@ fn names(changes: &[AssetChange]) -> String {
     words::names(changes.iter().map(|c| c.asset.name.as_str()))
 }
 
+/// What Undo takes back: the change that was said last.
+#[derive(Default)]
+struct Last(Vec<AssetUndo>);
+
+impl Global for Last {}
+
 /// The button that takes `changes` back; none when nothing was changed.
-fn undo(changes: &[AssetChange]) -> Option<Action> {
+fn undo(changes: &[AssetChange], cx: &mut App) -> Option<Action> {
     let back: Vec<AssetUndo> = changes.iter().filter_map(|c| c.undo.clone()).collect();
-    (!back.is_empty()).then(|| Action::new("Undo", move |_, cx| take_back(back.clone(), cx)))
+    if back.is_empty() {
+        return None;
+    }
+    cx.default_global::<Last>().0 = back.clone();
+    Some(Action::new("Undo", move |_, cx| take_back(back.clone(), cx)))
+}
+
+/// Ctrl+Z in the tab, also when the message has gone; false when there is nothing to take back.
+pub fn undo_last(cx: &mut App) -> bool {
+    let back = cx.default_global::<Last>().0.clone();
+    if back.is_empty() {
+        return false;
+    }
+    snack::hide(cx);
+    take_back(back, cx);
+    true
 }
 
 fn take_back(back: Vec<AssetUndo>, cx: &mut App) {
+    cx.default_global::<Last>().0.clear();
     let Some(engine) = super::engine(cx) else {
         return;
     };
@@ -42,12 +64,8 @@ fn take_back(back: Vec<AssetUndo>, cx: &mut App) {
 
 /// Says `text` about changes that were made, with Undo.
 pub fn done(text: impl Into<String>, changes: &[AssetChange], cx: &mut App) {
-    snack::show(
-        Severity::Info,
-        text.into(),
-        undo(changes).into_iter().collect(),
-        cx,
-    );
+    let back = undo(changes, cx);
+    snack::show(Severity::Info, text.into(), back.into_iter().collect(), cx);
 }
 
 /// New assets were saved.
@@ -99,7 +117,7 @@ pub fn edited(changes: &[AssetChange], cx: &mut App) {
         };
         actions.push(Action::new(label, move |_, cx| update(&asset, cx)));
     }
-    actions.extend(undo(changes));
+    actions.extend(undo(changes, cx));
     snack::show(Severity::Info, text, actions, cx);
 }
 

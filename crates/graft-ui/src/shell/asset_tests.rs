@@ -229,7 +229,10 @@ impl<'a> Lib<'a> {
 fn every_action_has_a_key(cx: &mut TestAppContext) {
     let dir = Dir::new("asset-keys");
     let mut lib = Lib::start(&dir, &["tom", "mira", "harbour", "lamp"], cx);
-    lib.on_the_first();
+    // The tab has come up and has the keyboard: an arrow goes to the cards.
+    lib.view.update_in(lib.cx, |v, window, cx| window.focus(&v.focus, cx));
+    lib.keys("down");
+    lib.view.update_in(lib.cx, |v, window, cx| assert!(v.on_a_card(window, cx)));
     let first = lib.at();
     lib.keys("right");
     let second = lib.at();
@@ -297,6 +300,30 @@ fn what_is_deleted_comes_back(cx: &mut TestAppContext) {
     lib.menu("Restore");
     lib.until_said("Restored @mira.");
     assert!(lib.there("mira"));
+}
+
+/// What the Edit menu has for the canvas works here too: Ctrl+Z takes the last change back, also when its message has gone,
+/// and Ctrl+V adds a copied picture.
+#[gpui_kit::test]
+fn undo_and_paste_have_their_keys(cx: &mut TestAppContext) {
+    let dir = Dir::new("asset-undo-keys");
+    let mut lib = Lib::start(&dir, &["tom", "mira"], cx);
+    lib.on_the_first();
+    lib.keys("m delete");
+    lib.until_said("Deleted @mira.");
+    lib.until("it is gone", |v| v.names() == ["tom"]);
+    lib.cx.update(|_, cx| snack::hide(cx));
+    lib.keys("ctrl-z");
+    lib.until("it is back", |v| v.names().len() == 2);
+    // Once: there is nothing more to take back.
+    lib.keys("ctrl-z");
+    assert!(lib.there("mira") && lib.there("tom"));
+
+    let png = include_bytes!("../../../../assets/icon.png").to_vec();
+    let image = gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, png);
+    lib.cx.write_to_clipboard(gpui_kit::ClipboardItem::new_image(&image));
+    lib.keys("ctrl-v");
+    lib.wait("the picture in the dialog", |s| s.cx.debug_bounds("asset-row-0").is_some());
 }
 
 /// The question names the workflows; an open one takes the newer version in one undo step.

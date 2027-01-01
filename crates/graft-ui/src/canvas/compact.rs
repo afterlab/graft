@@ -379,7 +379,13 @@ fn names(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, names: 
             Part::Meant => names.meant.as_ref().map(|m| m.label()).unwrap_or_default(),
             Part::Gets => GETS.into(),
         };
-        line(window, cx, button, tk::canvas::CHIP_BUTTON_TYPE, ColorRole::Foreground, left + tk::space(Space::M), middle, right - pad);
+        let mut from = left + tk::space(Space::M);
+        if part == Part::Gets {
+            let wide = tk::size(Size::IconSmall);
+            glyph(window, cx, crate::icons::Icon::Eye, point(from + wide / 2.0, middle), wide, theme::color(ColorRole::Muted), pen);
+            from += wide + tk::space(Space::Xs);
+        }
+        line(window, cx, button, tk::canvas::CHIP_BUTTON_TYPE, ColorRole::Foreground, from, middle, right - pad);
     }
 }
 

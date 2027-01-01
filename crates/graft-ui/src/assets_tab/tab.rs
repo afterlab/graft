@@ -394,6 +394,12 @@ impl AssetsView {
                     return;
                 }
             }
+            // The tab has just come up: the first arrow goes to the cards.
+            "left" | "right" | "up" | "down" | "home"
+                if !m.modified() && !self.place.is_page() && self.focus.is_focused(window) =>
+            {
+                self.go_to_first(window, cx)
+            }
             _ => return,
         }
         cx.stop_propagation();
@@ -1584,7 +1590,6 @@ impl AssetsView {
             .child(box_)
     }
 
-    #[cfg(test)]
     pub(crate) fn go_to_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = self.order.first() {
             self.grid.go(id.as_str().to_owned().into(), window, cx);
@@ -1699,6 +1704,11 @@ impl Render for AssetsView {
             .on_action(
                 cx.listener(|this, _: &crate::actions::Paste, window, cx| this.paste(window, cx)),
             )
+            .on_action(cx.listener(|_, _: &crate::actions::Undo, _, cx| {
+                if !super::after::undo_last(cx) {
+                    cx.propagate();
+                }
+            }))
             .on_action(
                 cx.listener(|this, _: &crate::actions::WorkflowBack, window, cx| {
                     if !this.back(window, cx) {

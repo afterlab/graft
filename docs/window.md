@@ -297,6 +297,8 @@ files. Your files stay on this PC; Graft sends them nowhere. [Assets](assets.md)
 | Space, Ctrl+A | Select one or all, to tag, export or delete them together |
 | Menu key, Shift+F10 | Everything else that can be done with it |
 | Delete | Delete, with Undo |
+| Ctrl+Z | Take the last change back, also after its message has gone |
+| Ctrl+V | Add a copied picture or file |
 | /, Ctrl+F | Search |
 
 In the dialog, Alt+Up and Alt+Down move a file. Under reduced motion no film starts by itself; its play button does it.

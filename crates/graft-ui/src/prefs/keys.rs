@@ -17,6 +17,7 @@ fn place(context: Option<&str>) -> &'static str {
         None | Some(ctx::SHELL) => "Anywhere in the window",
         Some(ctx::CANVAS) => "On the canvas",
         Some(ctx::CANVAS_KEYS) => "On the canvas, outside text fields",
+        Some(ctx::ASSETS_KEYS) => "In Assets",
         Some(_) => "In a panel",
     }
 }
