@@ -174,6 +174,8 @@ pub(crate) struct Edit {
     pub node: NodeId,
     pub port: PortName,
     pub value: serde_json::Value,
+    /// The input of a call around it that holds the value, when it is not its own.
+    pub place: Option<(Scope, InPortRef)>,
 }
 
 #[derive(Default)]

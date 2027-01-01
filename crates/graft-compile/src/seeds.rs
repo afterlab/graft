@@ -7,6 +7,7 @@ use crate::check::Typed;
 use crate::flat::{FIn, Flat, Idx};
 use crate::interp::conform;
 use crate::{Ctx, Edit, NodePath, State};
+use graft_graph::{Scope, value_place};
 use graft_types::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,7 +62,13 @@ fn seeds_of(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat, t: &Typed, i: Idx) {
             flat.varying.insert(i);
         }
         let fixed = json!({"mode": "fixed", "value": v});
-        record(st, flat, i, port, &fixed);
+        let node = &flat.nodes[i];
+        let own = |(scope, to): &(Scope, InPortRef)| {
+            *scope == node.origin.scope && to.node == node.origin.node && to.port == **port
+        };
+        let place = value_place(&cx.doc, cx.specs, &node.path.0, port);
+        let place = place.filter(|p| !own(p));
+        record(st, flat, i, port, &fixed, place);
         st.seeds.insert(key, v);
     }
 }
@@ -73,8 +80,16 @@ fn os_random() -> u64 {
         .unwrap_or_else(|_| rand::random())
 }
 
-/// Writes a resolved constant into the flat node and, for nodes of the user document, the resolved graph.
-fn record(st: &mut State, flat: &mut Flat, i: Idx, port: &PortName, value: &Value) {
+/// Writes a resolved constant into the flat node and, for nodes of the user document, the resolved graph. `place`: the
+/// input of a call it is read from.
+fn record(
+    st: &mut State,
+    flat: &mut Flat,
+    i: Idx,
+    port: &PortName,
+    value: &Value,
+    place: Option<(Scope, InPortRef)>,
+) {
     let node = &mut flat.nodes[i];
     node.inputs.insert(port.clone(), FIn::Const(value.clone()));
     if node.origin.exact {
@@ -83,6 +98,7 @@ fn record(st: &mut State, flat: &mut Flat, i: Idx, port: &PortName, value: &Valu
             node: node.origin.node.clone(),
             port: port.clone(),
             value: value.clone(),
+            place,
         });
     }
 }
@@ -112,7 +128,7 @@ fn autos_of(
             continue;
         };
         let value = conform(t.input_type(i, &p.name), &value);
-        record(st, flat, i, &p.name, &value);
+        record(st, flat, i, &p.name, &value, None);
     }
 }
 
