@@ -346,7 +346,7 @@ impl Picker {
             .justify_center()
             .gap(theme::px_space(tk::Space::S))
             .child(icon(
-                Icon::Bookmark,
+                Icon::Assets,
                 tk::Size::IconLarge,
                 tk::ColorRole::Muted,
             ))

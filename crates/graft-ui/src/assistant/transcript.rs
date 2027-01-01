@@ -513,7 +513,7 @@ impl AssistantPanel {
                 false,
             ),
             State::Loading { done, of } => (
-                Icon::Cube,
+                Icon::Models,
                 format!("Loading {model}{}", percent(*done, *of)),
                 true,
             ),
@@ -588,7 +588,11 @@ impl AssistantPanel {
             }
         });
         card()
-            .child(icon(Icon::Tree, tk::Size::ChatIcon, tk::ColorRole::Muted))
+            .child(icon(
+                Icon::Workflow,
+                tk::Size::ChatIcon,
+                tk::ColorRole::Muted,
+            ))
             .child(card_text(text))
             .child(
                 // Together beside the sentence, or together under it.

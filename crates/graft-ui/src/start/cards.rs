@@ -210,7 +210,7 @@ impl StartScreen {
                 move |window, cx| gpui_kit::component::tooltip::Tooltip::new(path.clone()).build(window, cx)
             })
             .on_click(cx.listener(move |this, _, _, cx| this.open_path(path.clone(), cx)))
-            .child(div().h(theme::scaled(tk::start::RECENT_PICTURE)).flex_none().child(self.face(shows, alt, Icon::Tree, cx)))
+            .child(div().h(theme::scaled(tk::start::RECENT_PICTURE)).flex_none().child(self.face(shows, alt, Icon::Workflow, cx)))
             .child(
                 div()
                     .p(theme::px_space(tk::Space::M))
@@ -246,7 +246,7 @@ impl StartScreen {
             }
             None => {
                 let outline = self.outlines.get(&t.name).cloned().unwrap_or_default();
-                div().h(place.height).child(self.drawn(outline, Icon::Tree))
+                div().h(place.height).child(self.drawn(outline, Icon::Workflow))
             }
         };
         let mut said = format!("{}. {about}", t.title);

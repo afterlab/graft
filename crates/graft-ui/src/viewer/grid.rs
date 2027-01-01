@@ -112,7 +112,7 @@ fn face(item: &OutputItem) -> AnyElement {
                 (_, Group::Images) => Icon::Image,
                 (_, Group::Video) => Icon::Play,
                 (_, Group::Audio) => Icon::Waveform,
-                (_, Group::Mesh) => Icon::Cube,
+                (_, Group::Mesh) => Icon::Mesh,
                 (_, Group::Other) => Icon::List,
             };
             let extension = item.path.extension();

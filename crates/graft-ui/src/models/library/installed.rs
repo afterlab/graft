@@ -1577,7 +1577,7 @@ pub(crate) fn kind_icon(kind: &str) -> Icon {
         "clip_vision" | "image_encoder" => Icon::Eye,
         "tts" | "stt" | "audio_encoder" => Icon::Waveform,
         "lut" => Icon::Swap,
-        _ => Icon::Cube,
+        _ => Icon::Models,
     }
 }
 

@@ -50,7 +50,7 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
                 facts.push(("Licence", license.clone()));
             }
             Asked {
-                glyph: Icon::Cube,
+                glyph: Icon::Models,
                 title: match &what {
                     Some(what) => format!("Download {what}?"),
                     None => "Download files?".to_owned(),

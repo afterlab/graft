@@ -732,7 +732,7 @@ fn file(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
             .justify_center()
             .cursor_pointer()
             .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-            .child(icon_rem(Icon::Bookmark, Size::IconSmall, ColorRole::Muted))
+            .child(icon_rem(Icon::Assets, Size::IconSmall, ColorRole::Muted))
             .on_click(move |_, window, cx| act(RowAct::FromAssets(key), window, cx))
     });
     field(is_focused).child(div().flex_1().min_w_0().child(text)).children(assets).child(browse).into_any_element()

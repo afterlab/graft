@@ -49,7 +49,7 @@ pub fn icon(k: AssetKind) -> Icon {
     match k {
         AssetKind::Character => Icon::Person,
         AssetKind::Place => Icon::Image,
-        AssetKind::Object => Icon::Cube,
+        AssetKind::Object => Icon::Object,
         AssetKind::Style => Icon::Edit,
         AssetKind::Picture => Icon::Gallery,
         AssetKind::Video => Icon::Play,

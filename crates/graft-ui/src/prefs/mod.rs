@@ -101,8 +101,8 @@ impl Page {
         match self {
             Page::General => Icon::Settings,
             Page::Appearance => Icon::Eye,
-            Page::Canvas => Icon::Tree,
-            Page::Models => Icon::Cube,
+            Page::Canvas => Icon::Grid,
+            Page::Models => Icon::Models,
             Page::Storage => Icon::Stack,
             Page::Performance => Icon::Bolt,
             Page::Python => Icon::Terminal,

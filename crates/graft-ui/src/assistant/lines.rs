@@ -38,7 +38,7 @@ pub fn icon(tool: &str) -> Icon {
         "edit_graph" | "own_change" => Icon::Edit,
         "validate_graph" => Icon::Check,
         "set_selection" => Icon::Frame,
-        "list_models" | "download_models" | "prepare_workflow" => Icon::Cube,
+        "list_models" | "download_models" | "prepare_workflow" => Icon::Models,
         "run" => Icon::Play,
         "open_template" => Icon::Star,
         "tidy_workflow" => Icon::Grid,

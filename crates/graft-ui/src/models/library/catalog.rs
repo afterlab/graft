@@ -82,7 +82,7 @@ pub const SECTIONS: [Section; 9] = [
         id: "3d",
         name: "3D",
         heading: "3D",
-        icon: Icon::Cube,
+        icon: Icon::Mesh,
         words: "mesh model scene",
     },
     Section {

@@ -107,12 +107,12 @@ impl PanelKind {
 
     pub fn icon(self) -> Icon {
         match self {
-            PanelKind::Workflows => Icon::Tree,
+            PanelKind::Workflows => Icon::Workflow,
             PanelKind::Templates => Icon::Star,
             PanelKind::Queue => Icon::Stack,
             PanelKind::Log => Icon::Terminal,
             PanelKind::Outputs => Icon::Image,
-            PanelKind::Models => Icon::Cube,
+            PanelKind::Models => Icon::Models,
             PanelKind::Assistant => Icon::Chat,
             PanelKind::Graph => Icon::Grid,
         }

@@ -700,10 +700,9 @@ impl AssistantPanel {
             .when(current, |row| row.bg(theme::color(tk::ColorRole::Field)))
             .on_click(cx.listener(move |this, _, _, cx| this.open_from_history(&open, cx)))
             .when(answering, |row| {
-                let mark = icon(Icon::Busy, tk::Size::ChatIcon, tk::ColorRole::Accent);
-                row.child(crate::assistant::pulse(
-                    mark,
-                    ("chat-answering", hash(&head.id)),
+                row.child(crate::spinner::spinner(
+                    theme::px_size(tk::Size::ChatIcon),
+                    theme::color(tk::ColorRole::Accent),
                 ))
             })
             .child(

@@ -64,6 +64,12 @@ pub struct Scene {
 pub type Stamp = (Viewport, u64, u64, u64, u64, bool);
 
 impl CanvasView {
+    /// How often each still layer was drawn.
+    #[cfg(test)]
+    pub(crate) fn drawn_layers(&self) -> [usize; 4] {
+        self.drawn
+    }
+
     /// Brings everything the layers draw up to date, once per frame: the first layer that is drawn does it.
     fn begin_frame(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::replace(&mut self.frame_begun, true) {

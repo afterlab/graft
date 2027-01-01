@@ -37,6 +37,16 @@ pub fn phase_role(phase: ActivityPhase) -> ColorRole {
 
 /// One full pulse of the running node's glow.
 pub const PULSE_PERIOD: Duration = Duration::from_millis(1400);
+
+/// The spinner: one turn, the time from one picture of it to the next (about 60 a second, at most about 70 on a
+/// faster display), and its shape as shares of its box and of a turn.
+pub const SPIN_PERIOD: Duration = Duration::from_millis(1000);
+pub const SPIN_PACE: Duration = Duration::from_millis(12);
+pub const SPIN_RADIUS: f32 = 0.375;
+pub const SPIN_STROKE: f32 = 0.125;
+pub const SPIN_ARC: f32 = 0.28;
+pub const SPIN_TRACK: f32 = 0.25;
+pub const SPIN_STEPS: f32 = 48.0;
 /// The running node's outline, and the thinner outline of every other phase.
 pub const ACTIVE_EDGE: f32 = 3.0;
 pub const STATE_EDGE: f32 = 1.5;

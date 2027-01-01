@@ -903,8 +903,7 @@ impl AssetsView {
     /// The places of the list at the left: those that hold something.
     fn items(&self) -> Vec<side::Item> {
         let counts = &self.list.counts;
-        let mut items =
-            vec![side::Item::new("all", Icon::Bookmark, "All assets").count(counts.all)];
+        let mut items = vec![side::Item::new("all", Icon::Assets, "All assets").count(counts.all)];
         for k in AssetKind::ALL {
             if let Some(n) = counts.kinds.get(&k).filter(|n| **n > 0) {
                 let item = side::Item::new(k.as_str(), words::icon(k), words::kinds(k));
@@ -1328,7 +1327,7 @@ impl AssetsView {
                 "What you delete waits here for 30 days and can be restored.",
             ),
             _ => (
-                Icon::Bookmark,
+                Icon::Assets,
                 format!("Nothing in {} any more", self.title()),
                 "The other assets are under All assets.",
             ),
