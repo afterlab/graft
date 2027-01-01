@@ -127,7 +127,7 @@ impl Test<'_> {
     }
 
     fn close(&mut self) {
-        self.cx.update(|window, cx| dialog::close(window, cx));
+        self.cx.update(dialog::close);
         self.draw();
         self.draw();
     }
