@@ -61,11 +61,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Windows 1/2, os: windows-latest, set: windows, shard: 1/2, checks: true }
-          - { name: Windows 2/2, os: windows-latest, set: windows, shard: 2/2 }
-          - { name: Linux, os: ubuntu-22.04, set: linux, shard: 1/1, checks: true }
+          - { name: Windows 1/2, os: windows-latest, set: windows, shard: 1/2, processes: 3, checks: true }
+          - { name: Windows 2/2, os: windows-latest, set: windows, shard: 2/2, processes: 4 }
+          - { name: Linux, os: ubuntu-22.04, set: linux, shard: 1/1, processes: 4, checks: true }
           # RTX 50 cards with a driver from before 580 get the last PyTorch of the CUDA 12.8 set, which is older than the lock's.
-          - { name: "Linux, PyTorch of CUDA 12.8", os: ubuntu-22.04, torch: cu128, set: cu128, shard: 1/1, checks: true }
+          - { name: "Linux, PyTorch of CUDA 12.8", os: ubuntu-22.04, torch: cu128, set: cu128, shard: 1/1, processes: 3, checks: true }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -105,7 +105,7 @@ jobs:
 
       # Two at a time: the networks are tiny, and a process alone leaves half of the four processors idle.
       - name: Tests
-        run: python tools/run_python_tests.py --shard ${{ matrix.shard }} --processes 2 --ran python-ran-${{ strategy.job-index }}.json
+        run: python tools/run_python_tests.py --shard ${{ matrix.shard }} --processes ${{ matrix.processes }} --ran python-ran-${{ strategy.job-index }}.json
 
       - uses: actions/upload-artifact@v7
         with:
@@ -201,7 +201,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shares: ["1 and 4", "2 and 3"]
+        # Not the two that take most memory (4: 11 GB, 3: 8 GB) in one job, which has 16.
+        shares: ["1 and 3", "2 and 4"]
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     defaults:
