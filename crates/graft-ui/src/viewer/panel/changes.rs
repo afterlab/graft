@@ -3,12 +3,15 @@
 
 use gpui_kit::*;
 use graft_core::OutputMark;
+use graft_tokens as tk;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
 use super::{After, OutputsPanel, ViewMode};
 use crate::bridge::Severity;
+use crate::dialog::{self, Ask};
 use crate::snack::{self, Action};
+use crate::viewer::grid::face;
 use crate::viewer::item::{ItemId, OutputItem, Thumb};
 use crate::viewer::transfer::{self, Outcome, Sent};
 use crate::viewer::trash;
@@ -17,6 +20,8 @@ use crate::viewer::trash;
 const REMEMBERED: usize = 1000;
 /// Failures named in one message.
 const NAMED: usize = 3;
+/// Outputs a question about several shows.
+const PICTURED: usize = 5;
 
 pub(in crate::viewer) enum Change {
     Trashed { trashed: trash::Trashed, items: Vec<OutputItem> },
@@ -147,7 +152,7 @@ impl OutputsPanel {
     /// Keep, Reject or neither (keys K, X and U): of everything chosen, else of the output shown, and then the next one
     /// shows. The same key again changes nothing, so a key held down or pressed twice does no harm.
     pub(in crate::viewer) fn mark(&mut self, mark: Option<OutputMark>, cx: &mut Context<Self>) {
-        if self.mode == ViewMode::Mask || self.asks() {
+        if self.mode == ViewMode::Mask {
             return;
         }
         let (ids, many) = (self.targets(), !self.chosen.is_empty());
@@ -213,61 +218,131 @@ impl OutputsPanel {
 
     // ---- the trash -----------------------------------------------------------------------------
 
-    /// Whether a question waits for its answer.
-    pub(in crate::viewer) fn asks(&self) -> bool {
-        self.confirm_delete.is_some() || !self.confirm_many.is_empty()
+    /// Delete was chosen for an output: asks first. One of a selection stands for all of it.
+    pub(in crate::viewer) fn ask_delete(&mut self, id: ItemId, window: &mut Window, cx: &mut Context<Self>) {
+        let ids = if self.chosen.contains(&id) { self.targets() } else { vec![id] };
+        self.ask_delete_many(ids, window, cx);
     }
 
-    /// Delete was chosen for an output: select it, so the question is under the picture it is about, and ask. One of a
-    /// selection stands for all of it.
-    pub(in crate::viewer) fn ask_delete(&mut self, id: ItemId, cx: &mut Context<Self>) {
-        if self.chosen.contains(&id) {
-            let ids = self.targets();
-            return self.ask_delete_many(ids, cx);
+    pub(in crate::viewer) fn ask_delete_many(&mut self, ids: Vec<ItemId>, window: &mut Window, cx: &mut Context<Self>) {
+        for id in ids.iter().take(PICTURED).rev() {
+            self.thumb_first(*id, cx);
         }
-        if self.a != Some(id) && self.b != Some(id) {
-            self.select_a(id, cx);
-        }
-        self.confirm_many.clear();
-        self.confirm_delete = Some(id);
-        cx.notify();
-    }
-
-    pub(in crate::viewer) fn ask_delete_many(&mut self, ids: Vec<ItemId>, cx: &mut Context<Self>) {
-        self.confirm_delete = None;
-        self.confirm_many = ids;
-        cx.notify();
+        let me = cx.entity();
+        let panel = me.downgrade();
+        dialog::confirm_about(&me, window, cx, move |this, _| this.delete_question(&ids, &panel));
     }
 
     /// Every rejected output the filters show.
-    pub(in crate::viewer) fn ask_delete_rejected(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::viewer) fn ask_delete_rejected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ids = self.visible().filter(|(_, i)| i.mark == Some(OutputMark::Reject)).map(|(_, i)| i.id).collect();
-        self.ask_delete_many(ids, cx);
+        self.ask_delete_many(ids, window, cx);
     }
 
-    /// The answer is no.
-    pub(in crate::viewer) fn keep_all(&mut self, cx: &mut Context<Self>) {
-        self.confirm_delete = None;
-        self.confirm_many.clear();
-        cx.notify();
-    }
-
-    /// Enter: yes to the question. False when there is none.
-    pub(in crate::viewer) fn confirm_it(&mut self, cx: &mut Context<Self>) -> bool {
-        let ids = match self.confirm_delete {
-            Some(id) => vec![id],
-            None => std::mem::take(&mut self.confirm_many),
+    /// What is asked before these outputs go: about those that are still there, none when none is.
+    fn delete_question(&self, ids: &[ItemId], me: &WeakEntity<Self>) -> Option<Ask> {
+        let items: Vec<&OutputItem> = ids.iter().filter_map(|id| self.item(*id)).collect();
+        let there: Vec<ItemId> = items.iter().map(|i| i.id).collect();
+        let delete = |ids: Vec<ItemId>| {
+            let me = me.clone();
+            move |_: &mut Window, cx: &mut App| {
+                me.update(cx, |p, cx| p.delete(ids.clone(), cx)).ok();
+            }
         };
-        let asked = !ids.is_empty();
-        if asked {
-            self.delete(ids, cx);
-        }
-        asked
+        let pictures = {
+            let (me, ids) = (me.clone(), there.clone());
+            move |_: &mut Window, cx: &mut App| match me.upgrade() {
+                Some(me) => me.read(cx).pictures(&ids).into_any_element(),
+                None => Empty.into_any_element(),
+            }
+        };
+        let back = |one: bool| match (trash::UNDO, one) {
+            (true, true) => "Undo brings it back.",
+            (true, false) => "Undo brings them back.",
+            (false, true) => "You can take it out of there again.",
+            (false, false) => "You can take them out of there again.",
+        };
+        let ask = match items.as_slice() {
+            [] => return None,
+            [one] => {
+                // What Graft wrote beside it (its settings, a mesh's poster, a material's maps) goes too.
+                let with = if one.manifest().is_some() { " with the files saved with it" } else { "" };
+                let ask = Ask::new(format!("Delete {}?", one.name), "Delete").text(format!("It goes to the trash{with}. {}", back(true)));
+                match self.a.zip(self.b) {
+                    Some((a, b)) if one.id == a || one.id == b => {
+                        let other = if one.id == a { b } else { a };
+                        let other = self.item(other).map(|i| i.name.clone()).unwrap_or_default();
+                        ask.text(format!("You compare it with {other}.")).or("both", "Delete Both", delete(vec![a, b]))
+                    }
+                    _ => ask,
+                }
+            }
+            many => {
+                let n = many.len();
+                let ask = Ask::new(format!("Delete {n} outputs?"), format!("Delete {n}"));
+                let ask = ask.text(format!("They go to the trash with the files saved with them. {}", back(false)));
+                let kept = many.iter().filter(|i| i.mark == Some(OutputMark::Keep)).count();
+                let shown: HashSet<ItemId> = self.visible().map(|(_, i)| i.id).collect();
+                let hidden = there.iter().filter(|id| !shown.contains(id)).count();
+                let ask = if kept > 0 { ask.text(format!("You marked {kept} of them Keep.")) } else { ask };
+                if hidden > 0 { ask.text(format!("The filter hides {hidden} of them.")) } else { ask }
+            }
+        };
+        Some(ask.show(pictures).does(delete(there)))
     }
 
-    /// Moves outputs to the system's trash with what was saved beside them, after the confirmation.
+    /// The outputs a question is about: one as large as there is room, of several the first few and how many more.
+    fn pictures(&self, ids: &[ItemId]) -> Div {
+        let scaled = crate::theme::scaled;
+        // One has the width of the question, each of several a square.
+        let (height, width) = match ids {
+            [_] => (scaled(tk::dialog::PICTURE), scaled(tk::dialog::SMALL) - crate::theme::px_space(tk::Space::L) * 2.0),
+            _ => (scaled(tk::dialog::PICTURE_SMALL), scaled(tk::dialog::PICTURE_SMALL)),
+        };
+        let more = ids.len().saturating_sub(PICTURED);
+        let tiles = ids.iter().take(PICTURED).filter_map(|id| self.item(*id)).map(|item| {
+            let picture = match &item.thumb {
+                // The whole picture: a percentage of the tile would be cut off, as an image keeps its own shape.
+                Thumb::Ready(image) => {
+                    let (w, h) = (image.size(0).width.0.max(1) as f32, image.size(0).height.0.max(1) as f32);
+                    let fit = (width / w).min(height / h);
+                    img(image.clone()).w(fit * w).h(fit * h).into_any_element()
+                }
+                _ => face(item),
+            };
+            div()
+                .id(("asked-output", item.id))
+                .debug_selector({
+                    let id = item.id;
+                    move || format!("asked-output-{id}")
+                })
+                .role(Role::Image)
+                .aria_label(item.name.clone())
+                .flex_none()
+                .h(height)
+                .w(width)
+                .max_w_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .overflow_hidden()
+                .rounded(crate::theme::px_radius(tk::Radius::Medium))
+                .bg(crate::theme::color(tk::ColorRole::Canvas))
+                .child(picture)
+        });
+        div()
+            .debug_selector(|| "asked-outputs".into())
+            .w_full()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(crate::theme::px_space(tk::Space::S))
+            .children(tiles)
+            .children((more > 0).then(|| div().text_color(crate::theme::color(tk::ColorRole::Muted)).child(format!("and {more} more"))))
+    }
+
+    /// Moves outputs to the system's trash with what was saved beside them, after the question.
     pub(in crate::viewer) fn delete(&mut self, ids: Vec<ItemId>, cx: &mut Context<Self>) {
-        self.keep_all(cx);
         let paths = self.paths_of(&ids);
         if paths.is_empty() {
             return;

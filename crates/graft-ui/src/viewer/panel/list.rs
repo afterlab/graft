@@ -88,7 +88,6 @@ impl OutputsPanel {
         if self.chosen.len() < 2 {
             self.chosen.clear();
         }
-        self.confirm_many.retain(|id| !going.contains(id));
         self.anchor = self.anchor.filter(|id| !going.contains(id));
         self.new_output = self.new_output.filter(|id| !going.contains(id));
         if let Some(b) = self.b.filter(|b| going.contains(b)) {
@@ -103,7 +102,6 @@ impl OutputsPanel {
             Some(None) => {
                 self.a = None;
                 self.mode = ViewMode::Single;
-                self.confirm_delete = None;
                 self.sync_media(cx);
             }
         }

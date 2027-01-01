@@ -186,10 +186,6 @@ pub struct OutputsPanel {
     pub(super) split_at: Option<f32>,
     /// The two sides together, from the last paint.
     pub(super) split_area: Rc<Cell<Bounds<Pixels>>>,
-    /// The output Delete was asked for, until it is confirmed or cancelled.
-    pub(super) confirm_delete: Option<ItemId>,
-    /// The same question about several.
-    pub(super) confirm_many: Vec<ItemId>,
     /// What was done to the outputs, newest last: Undo takes it back.
     changes: Vec<(u64, changes::Change)>,
     change_id: u64,
@@ -304,8 +300,6 @@ impl OutputsPanel {
             split: cx.new(|_| ResizableState::default()),
             split_at: None,
             split_area: Rc::new(Cell::new(Bounds::default())),
-            confirm_delete: None,
-            confirm_many: Vec::new(),
             changes: Vec::new(),
             change_id: 0,
             working: None,
@@ -506,13 +500,12 @@ impl OutputsPanel {
     }
 
     /// Whether the person is doing something in the view that a new output would take away: comparing, painting, reading
-    /// the settings, zoomed or turned, playing, or asked whether to delete.
+    /// the settings, zoomed or turned, or playing.
     fn busy(&self, cx: &App) -> bool {
         self.mode != ViewMode::Single
             || self.b.is_some()
             || self.xform != Xform::default()
             || self.drag.is_some()
-            || self.asks()
             || !self.chosen.is_empty()
             || self.media.read(cx).busy(cx)
     }
@@ -635,7 +628,6 @@ impl OutputsPanel {
             };
             if self.mode != view {
                 self.mode = view;
-                self.confirm_delete = None;
                 self.media_key = self.media_key.map(|(a, b, _)| (a, b, view));
                 cx.notify();
             }
@@ -708,7 +700,6 @@ impl OutputsPanel {
     /// Chooses one output, and nothing else but the one it is compared with.
     pub(super) fn select_a(&mut self, id: ItemId, cx: &mut Context<Self>) {
         self.chosen.clear();
-        self.confirm_many.clear();
         self.anchor = Some(id);
         self.show(id, cx);
     }
@@ -725,7 +716,6 @@ impl OutputsPanel {
         self.drag = None;
         self.follow = self.items.first().is_some_and(|i| i.id == id);
         self.new_output = self.new_output.filter(|new| *new != id);
-        self.confirm_delete = None;
         self.settle_mode();
         self.xform = Xform::default();
         self.trim_pixels(cx);
@@ -757,7 +747,6 @@ impl OutputsPanel {
         }
         self.b = if self.b == Some(id) { None } else { Some(id) };
         self.chosen.clear();
-        self.keep_all(cx);
         // Picking B is asking to compare.
         if self.b.is_some() && self.mode == ViewMode::Single {
             self.mode = ViewMode::Wipe;
@@ -781,7 +770,6 @@ impl OutputsPanel {
         }
         self.mode = mode;
         self.drag = None;
-        self.confirm_delete = None;
         match mode {
             ViewMode::Difference => self.recompute_diff(cx),
             ViewMode::Mask => self.start_mask(cx),
@@ -797,12 +785,10 @@ impl OutputsPanel {
         self.set_mode(modes[(at + 1) % modes.len()], cx);
     }
 
-    /// Esc: the question whether to delete goes first, then the choice of several, what the view shows besides the output,
+    /// Esc: the choice of several goes first, then what the view shows besides the output,
     /// and the full view. False when there is none of them.
     pub(super) fn escape(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.asks() {
-            self.keep_all(cx);
-        } else if !self.chosen.is_empty() {
+        if !self.chosen.is_empty() {
             self.choose_none(cx);
         } else if self.mode != ViewMode::Single || self.b.is_some() {
             self.back_to_single(cx);
