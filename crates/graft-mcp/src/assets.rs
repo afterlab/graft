@@ -138,6 +138,11 @@ impl Access {
         self.state().jobs.extend_from_slice(jobs);
     }
 
+    /// Whether this reader began the run.
+    pub(crate) fn has_begun(&self, job: &JobId) -> bool {
+        self.state().jobs.contains(job)
+    }
+
     /// The assets the user names in a message to this reader, one line each between marks; empty without any. A program of
     /// another vendor gets name, type, labels and description with the message, and nothing more.
     pub fn named(&self, assets: &[Asset]) -> String {

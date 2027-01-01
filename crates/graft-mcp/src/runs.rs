@@ -5,7 +5,7 @@ use crate::{
     call::Call,
     reply::{Reply, ToolResult, bad_args},
 };
-use graft_core::{JobId, QueueAction, RunQuery, RunsAction, RunsControl};
+use graft_core::{JobId, QueueAction, RunQuery, RunsAction, RunsChanged, RunsControl};
 use serde_json::{Map, Value};
 
 pub async fn queue(c: &Call<'_>, a: Option<Map<String, Value>>) -> ToolResult {
@@ -45,7 +45,20 @@ pub async fn queue(c: &Call<'_>, a: Option<Map<String, Value>>) -> ToolResult {
         state: a.state,
         origin: c.origin(),
     };
-    Ok(Reply::json(&c.engine.control_runs(req).await?))
+    let done = steer(c, req).await??;
+    c.assets.began(&done.new);
+    Ok(Reply::json(&done))
+}
+
+/// Given up by its caller while the user is asked, the call ends with its question and nothing is done.
+pub(crate) async fn steer(
+    c: &Call<'_>,
+    req: RunsControl,
+) -> Result<graft_core::Result<RunsChanged>, Reply> {
+    tokio::select! {
+        done = c.engine.control_runs(req) => Ok(done),
+        () = c.caller.cancelled() => Err(Reply::error("cancelled before anything was done")),
+    }
 }
 
 /// `job_status` with `log`.

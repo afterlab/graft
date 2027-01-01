@@ -61,6 +61,14 @@ impl App {
             outputs_dir: dir.join("outputs"),
             ..Config::defaults()
         };
+        // Many runs with one call are a question; "Agent actions: allow" is the answer here.
+        let config = Config {
+            approvals: graft_core::ApprovalsSection {
+                agent_actions: graft_core::ApprovalMode::Allow,
+                ..config.approvals
+            },
+            ..config
+        };
         let local = LocalEngine::start(config, true).unwrap();
         Self {
             engine: local.clone(),

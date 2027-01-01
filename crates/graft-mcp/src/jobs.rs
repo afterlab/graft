@@ -10,8 +10,8 @@ use crate::{
 use graft_core::graph::{HeldFor, HeldNode, Hold};
 use graft_core::types::PortName;
 use graft_core::{
-    CacheMode, EngineEvent, GraphSource, JobId, JobStatus, RunRef, RunRequest, RunTargets,
-    ValueSets,
+    CacheMode, CoreError, EngineEvent, GraphSource, JobId, JobStatus, RunRef, RunRequest,
+    RunTargets, RunsAction, RunsControl, ValueSets,
 };
 use serde_json::{Map, Value};
 use std::time::Duration;
@@ -199,7 +199,21 @@ async fn keep_back(c: &Call<'_>, jobs: &mut [graft_core::JobSnapshot]) {
 
 pub(crate) async fn cancel_job(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::CancelJob = parse("cancel_job", a)?;
-    c.engine.cancel(JobId(a.job_id)).await?;
+    let job = JobId(a.job_id);
+    let req = RunsControl {
+        action: RunsAction::Cancel,
+        jobs: vec![RunRef::Job(job.clone())],
+        state: None,
+        origin: c.origin(),
+    };
+    match crate::runs::steer(c, req).await? {
+        Err(CoreError::Other { message }) if message == graft_core::OLDER_GRAFT => {
+            c.engine.cancel(job).await?;
+        }
+        done => {
+            done?;
+        }
+    }
     Ok(Reply::json(&Nothing {}))
 }
 

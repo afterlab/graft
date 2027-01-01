@@ -223,7 +223,7 @@ impl IpcEngine {
         // Known once the connection is up: after a reconnect it may be another Graft that answers.
         if self.inner.server_minor.load(Ordering::SeqCst) < call.since() {
             return Err(CoreError::Other {
-                message: "the running Graft is older than this command: restart it".into(),
+                message: graft_core::OLDER_GRAFT.into(),
             });
         }
         let (reply, answer) = oneshot::channel();

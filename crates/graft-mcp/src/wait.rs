@@ -183,7 +183,7 @@ async fn poll(call: &Call<'_>, jobs: &[JobId]) -> Result<Vec<JobSnapshot>, Reply
 }
 
 /// Waits until every job ended, `timeout` passed, the queue was paused by somebody and none of the jobs runs, or the client cancelled the request (which cancels
-/// the jobs). `events` must have been subscribed before the jobs were queued.
+/// those of the jobs it began). `events` must have been subscribed before the jobs were queued.
 pub async fn wait_for(
     call: &Call<'_>,
     events: EventStream,
@@ -212,12 +212,18 @@ pub async fn wait_for(
         let mut recheck = false;
         tokio::select! {
             () = call.caller.cancelled() => {
-                for s in snapshots.iter().filter(|s| !is_terminal(s.status)) {
+                let open = snapshots.iter().filter(|s| !is_terminal(s.status));
+                // A run it only looked at, one of the user perhaps, goes on.
+                let (mine, others): (Vec<_>, Vec<_>) = open.partition(|s| call.assets.has_begun(&s.job));
+                for s in mine {
                     if let Err(e) = call.engine.cancel(s.job.clone()).await {
                         tracing::debug!("cancel after client cancellation: {}", crate::reply::code(e));
                     }
                 }
-                return Err(Reply::error("the request was cancelled by the client; its jobs were cancelled"));
+                return Err(Reply::error(match others.is_empty() {
+                    true => "the request was cancelled by the client; its jobs were cancelled",
+                    false => "the request was cancelled by the client; runs it did not begin go on",
+                }));
             }
             _ = sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => {
                 timed_out = true;
