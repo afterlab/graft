@@ -3,8 +3,10 @@
 An asset is a name with files behind it: a character with a face, a body, a side view and a voice; a place; an object; a style; a song; a text
 you use in many prompts. You make it once. After that **@name in a prompt** gives the model its files, in every workflow.
 
-Assets stay on this PC. Graft sends them nowhere by itself; what an outside program may see is asked first
+Assets stay on this PC, and their names are not written to the log. Graft sends them nowhere by itself; what an outside program may see is asked first
 ([what goes to it](outside-agents.md#what-of-your-assets-goes-to-it)).
+
+A workflow from someone else that sends to a site asks before its first run, and names an asset of yours that goes there.
 
 - [Make your first one](#make-your-first-one)
 - [Use it in a prompt](#use-it-in-a-prompt)

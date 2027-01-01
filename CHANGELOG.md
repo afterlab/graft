@@ -64,6 +64,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   of an asset". Dropping an asset on "References" of MiniMax H3's prompt node, or From Assets… in that socket's menu, puts that node in between.
 - A workflow keeps the version of an asset it was made with, in the new table `assets`; only names in it are assets, so an "@word" in an older workflow stays the text it was.
   Exporting a workflow with assets asks whether their files go along. The run manifest lists the assets a run used and the texts as the model got them.
+- The log file has no names of assets in it ("@…"), and the question before a workflow from someone else sends to a site names an asset of yours that goes there.
 - Plugins say how a node takes reference files with `g.node(references=g.refs.slots(...))`, `text_through` and `names_in` (provisional,
   [contract](docs/contracts/plugin-manifest.md#32-references-provisional)).
 - **A batch is one thing in the Queue:** its card and its row say how many runs are done, failed and cancelled, the time so far and

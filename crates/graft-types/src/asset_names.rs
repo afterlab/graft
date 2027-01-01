@@ -7,7 +7,7 @@
 //! * [`find_names`]: every mention of a known name in a text. A word that is no known name is text and is not reported;
 //!   [`unknown_names`] lists those, for "Did you mean @mira?" ([`close_name`]).
 
-use std::{collections::HashMap, ops::Range};
+use std::{borrow::Cow, collections::HashMap, ops::Range};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 /// Characters of a name or a label at most.
@@ -197,6 +197,32 @@ pub fn find_names(text: &str, known: &KnownNames) -> Vec<NameUse> {
         });
     }
     out
+}
+
+/// `text` with "@…" for everything that may be the name of an asset or of one of its files, for a place where names have
+/// no business: the log file, which people send along with a report.
+pub fn hide_names(text: &str) -> Cow<'_, str> {
+    let mut out = String::new();
+    let mut done = 0;
+    for at in starts(text) {
+        // Writing without spaces: a start inside a word that is hidden already.
+        if at < done {
+            continue;
+        }
+        let mut end = at + 1 + run(&text[at + 1..]).len();
+        let file = text[end..].strip_prefix('.').map(run).unwrap_or_default();
+        if !file.is_empty() {
+            end += 1 + file.len();
+        }
+        out.push_str(&text[done..at]);
+        out.push_str("@…");
+        done = end;
+    }
+    if done == 0 {
+        return Cow::Borrowed(text);
+    }
+    out.push_str(&text[done..]);
+    Cow::Owned(out)
 }
 
 /// The words after an @ that are no known name, with the bytes they take (the @ included).
