@@ -340,6 +340,29 @@ fn no_undo_makes_a_loop() {
     nobody(&d);
 }
 
+#[test]
+fn the_app_hears_of_it_as_of_any_edit() {
+    let d = desk("events");
+    let id = edit(&d, json!([set("n_a:value", "x")]));
+    let events = d.engine.subscribe();
+    back(&d, &id);
+    let mut told = Vec::new();
+    while let Ok(e) = events.try_recv() {
+        if let EngineEvent::DocChanged {
+            revision,
+            origin,
+            label,
+            ..
+        } = e
+        {
+            told.push((revision, origin, label.unwrap()));
+        }
+    }
+    assert_eq!(told.len(), 1, "once, and not for the preview: {told:?}");
+    assert_eq!((told[0].0, &told[0].1), (d.revision(), &me()));
+    assert!(told[0].2.starts_with("Undo"), "{told:?}");
+}
+
 /// The parts of a list move up when one goes: they go back together or not at all.
 #[test]
 fn a_list_goes_back_as_one() {

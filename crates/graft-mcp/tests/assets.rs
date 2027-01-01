@@ -937,7 +937,47 @@ async fn a_saved_workflow_keeps_the_files_of_assets_to_itself() {
         ("list_documents", json!({})),
         ("export_workflow", json!({"path": c.dir.join("out")})),
         ("edit_graph", json!({"undo": moved})),
+        ("list_outputs", json!({})),
+        ("queue", json!({})),
+        ("list_assets", json!({})),
+        ("search_nodes", json!({"query": "svg"})),
+        ("list_templates", json!({})),
+        ("list_models", json!({})),
+        ("list_model_cards", json!({})),
+        ("list_declared_models", json!({})),
+        ("installed_models", json!({})),
+        ("list_downloads", json!({})),
+        ("list_variables", json!({})),
+        ("list_plugins", json!({})),
+        ("set_selection", json!({"op": "set", "items": []})),
+        ("tidy_workflow", json!({"layout": {}})),
+        ("save_graph", json!({})),
+        ("open_graph", json!({"path": file})),
+        ("set_active_document", json!({"doc": doc})),
     ];
+    // A tool that is new has to be looked at here: it reads, or it is one of these.
+    let others = [
+        "cancel_job",
+        "close_document",
+        "download_models",
+        "edit_asset",
+        "import_model",
+        "install_plugin",
+        "mark_outputs",
+        "open_template",
+        "plugin_capabilities",
+        "plugin_gc",
+        "plugin_versions",
+        "reload_plugins",
+        "run",
+        "sync_plugins",
+    ];
+    let list = c.ask("tools/list", json!({})).await;
+    for tool in list["tools"].as_array().unwrap() {
+        let name = tool["name"].as_str().unwrap();
+        let known = others.contains(&name) || reads.iter().any(|(read, _)| *read == name);
+        assert!(known, "does {name} tell of files?");
+    }
     for (tool, args) in reads.clone() {
         let text = c.ok(tool, args.clone()).await;
         let secret = ["Holiday of", "Letter to", &shas[0], &shas[1]];
