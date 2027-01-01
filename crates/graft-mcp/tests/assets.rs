@@ -780,7 +780,7 @@ async fn no_tool_tells_of_the_files_of_assets_in_either_part() {
             "edit_graph" => {
                 vec![json!({"ops": [{"op": "set_node_title", "id": "load", "title": "Words"}]})]
             }
-            "validate_graph" => vec![json!({})],
+            "validate_graph" => vec![json!({}), json!({"level": "execution", "limit": 9})],
             "set_selection" => vec![json!({"op": "all", "items": "root"})],
             "job_status" => vec![
                 json!({"job_id": job}),
@@ -813,6 +813,17 @@ async fn no_tool_tells_of_the_files_of_assets_in_either_part() {
         }
     }
     assert!(structured > 25, "{structured}");
+    // The linked file is gone: the problem, its group and its cause name no place and no file.
+    std::fs::remove_file(&place).unwrap();
+    let gone = c.ok("validate_graph", json!({})).await;
+    let gone: Value = serde_json::from_str(&gone).unwrap();
+    let groups = gone["summary"]["groups"].as_array().unwrap();
+    assert!(
+        groups
+            .iter()
+            .any(|g| g["code"] == "file.missing" && g["cause"].is_string()),
+        "{gone}"
+    );
     c.never(&[
         "My holiday",
         "secret_lora",

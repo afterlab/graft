@@ -537,7 +537,7 @@ pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
         GraphSource::Doc { doc } => (c.engine.get_graph(doc.clone()).await.ok()).map(|(_, g)| g),
         GraphSource::Recipe { .. } => None,
     };
-    let summary = doc.map(|doc| {
+    let mut summary = doc.map(|doc| {
         let near: Vec<(Scope, NodeId)> = (found.problems.0.iter())
             .filter(|d| a.node.is_some() && a.lists(d))
             .filter_map(|d| Some((d.scope.clone(), d.node.clone()?)))
@@ -549,6 +549,7 @@ pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
         };
         summarize(&doc, &found.problems.0, how)
     });
+    assets::hide_linked(c, &mut found.problems.0, summary.as_mut()).await;
     found.problems.0.retain(|d| a.lists(d));
     let past = a.offset.min(found.problems.0.len());
     found.problems.0.drain(..past);

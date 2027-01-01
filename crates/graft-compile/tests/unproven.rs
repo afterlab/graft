@@ -203,7 +203,7 @@ fn targets_are_judged_alone() {
     assert_eq!(good.runs, ["n_zero", "n_show"]);
     assert_eq!(why(&good, "n_broken"), "no output of this run needs it");
     let codes = |e: Examined| -> Vec<String> {
-        let found = e.plan.err().expect("it is refused");
+        let found = e.plan.expect_err("it is refused");
         found.0.into_iter().map(|d| d.code).collect()
     };
     assert_eq!(codes(of("n_broken")), ["file.missing"]);
@@ -220,7 +220,7 @@ fn a_problem_of_one_call_names_it() {
         |file: &str| json!({"type": "@sub/sg_p", "inputs": {"file": {"value": {"path": file}}}});
     let nodes = json!({"n_a": call(FOX), "n_b": call("input/not-there.png"), "n_x": show("n_a:out"), "n_y": show("n_b:out")});
     let e = examined(nodes, sub, Targets::AllOutputs);
-    let found = e.plan.err().expect("it is refused").0;
+    let found = e.plan.expect_err("it is refused").0;
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].hint.as_deref(), Some("Only in the call n_b"));
 }

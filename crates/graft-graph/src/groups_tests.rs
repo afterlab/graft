@@ -8,7 +8,7 @@ fn doc() -> GraphDoc {
     let nested = json!({"type": "@sub/sg_b", "inputs": {}});
     let doc = json!({
         "format": "graft.graph", "version": 1, "id": "d", "meta": {"title": "One"},
-        "nodes": {"n_a": call, "n_b": call, "n_c": load("in/x.png"), "n_d": load("else/x.png"), "n_e": load("y.png"),
+        "nodes": {"n_a": call, "n_b": call, "n_c": load("in/x.png"), "n_d": load("in/x.png"), "n_e": load("y.png"),
             "n_map": {"type": "graft.flow@1.0/Map", "inputs": {}, "props": {"body": "sg_b", "over": ["x"]}}},
         "subgraphs": {
             "sg_a": {"title": "A", "inputs": [], "nodes": {"n_in": nested, "n_x": load("z.png")}, "outputs": []},
@@ -112,7 +112,7 @@ fn problems_with_one_cause_are_one_group() {
     let groups: Vec<_> = told.groups.iter().map(of).collect();
     assert_eq!(
         groups[..2],
-        [file("x.png", 2, 0), file("z.png", 2, 5)],
+        [file("in/x.png", 2, 0), file("z.png", 2, 5)],
         "A twice; B in each A and in the Map"
     );
     assert_eq!(

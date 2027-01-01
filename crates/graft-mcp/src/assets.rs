@@ -16,6 +16,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use graft_core::{
     ApprovalDecision, ApprovalKind, ApprovalRequest, AssetAction, AssetsExt, CoreError, EngineApi,
     JobId, OutputKind, OutputRecord,
+    graph::{Diagnostic, ProblemSummary},
     types::{
         Asset, AssetBinding, AssetChange, AssetEdit, AssetError, AssetFile, AssetId, AssetKind,
         AssetQuery, AssetThumb, AssetUndo, AssetVersion, FileInput, FileKind, FileState, NewAsset,
@@ -462,6 +463,44 @@ async fn own_files(engine: &Arc<dyn EngineApi>, access: &Access) -> Vec<OwnFiles
         out.push(own);
     }
     out
+}
+
+/// Problems with the files of a workflow, for a program that is not on this PC: a saved workflow names a file beside it
+/// without its folder, so [`without_places`] does not find it. One that an asset is linked to is not named.
+pub(crate) async fn hide_linked(
+    c: &Call<'_>,
+    problems: &mut [Diagnostic],
+    groups: Option<&mut ProblemSummary>,
+) {
+    let of_files = |code: &str| code.starts_with("file.");
+    if !c.assets.leaves() || !problems.iter().any(|d| of_files(&d.code)) {
+        return;
+    }
+    let own = own_files(c.engine, c.assets).await;
+    let links = own.iter().flat_map(|f| &f.links);
+    let names: BTreeSet<&str> = links
+        .filter_map(|l| Path::new(l).file_name()?.to_str())
+        .collect();
+    let hide = |text: &mut String| {
+        for name in names.iter().filter(|n| !n.is_empty()) {
+            if text.contains(name) {
+                *text = text.replace(name, HIDDEN);
+            }
+        }
+    };
+    for d in problems.iter_mut().filter(|d| of_files(&d.code)) {
+        hide(&mut d.message);
+        // What would put it right names it too.
+        d.fix = d.fix.take().filter(|fix| {
+            let text = serde_json::to_string(fix).unwrap_or_default();
+            !names.iter().any(|n| text.contains(n))
+        });
+    }
+    let groups = groups.into_iter().flat_map(|s| &mut s.groups);
+    for g in groups.filter(|g| of_files(&g.code)) {
+        g.cause.iter_mut().for_each(hide);
+        g.examples.iter_mut().for_each(|e| hide(&mut e.message));
+    }
 }
 
 const HIDDEN: &str = "(a file of an asset)";

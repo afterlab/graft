@@ -51,7 +51,6 @@ pub fn calls_of(node: &Node, doc: &GraphDoc) -> Vec<SubgraphId> {
 /// How often the top graph calls each subgraph, through others too.
 fn call_counts(doc: &GraphDoc) -> BTreeMap<SubgraphId, usize> {
     fn walk(
-        doc: &GraphDoc,
         id: &SubgraphId,
         callers: &BTreeMap<SubgraphId, Vec<Scope>>,
         known: &mut BTreeMap<SubgraphId, usize>,
@@ -63,7 +62,7 @@ fn call_counts(doc: &GraphDoc) -> BTreeMap<SubgraphId, usize> {
         known.insert(id.clone(), 0);
         let of = |scope: &Scope, known: &mut _| match scope {
             Scope::Root => 1,
-            Scope::Subgraph(by) => walk(doc, by, callers, known),
+            Scope::Subgraph(by) => walk(by, callers, known),
         };
         let all = callers.get(id).into_iter().flatten();
         let n = all.fold(0usize, |n, scope| n.saturating_add(of(scope, known)));
@@ -80,12 +79,12 @@ fn call_counts(doc: &GraphDoc) -> BTreeMap<SubgraphId, usize> {
     }
     let mut known = BTreeMap::new();
     for id in doc.subgraphs.keys() {
-        walk(doc, id, &callers, &mut known);
+        walk(id, &callers, &mut known);
     }
     known
 }
 
-/// The file or model a problem is about: its name, without the folder, which changes when a workflow is saved.
+/// The file or model a problem is about, as the workflow writes it.
 fn cause_of(doc: &GraphDoc, d: &Diagnostic) -> Option<String> {
     if !d.code.starts_with("model.") && !d.code.starts_with("file.") {
         return None;
@@ -97,26 +96,31 @@ fn cause_of(doc: &GraphDoc, d: &Diagnostic) -> Option<String> {
     let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
     let name = |v: &Value| {
         if let Some(path) = text(v, "path") {
-            return path.rsplit(['/', '\\']).next().map(str::to_owned);
+            return Some(path);
         }
         // An open slot of a template names what would fit it.
         let name = text(v, "name")?;
-        match name.contains('*') {
-            true => Some(format!(
+        Some(match name.contains('*') {
+            true => format!(
                 "any {} {}",
                 text(v, "arch").unwrap_or_default(),
                 text(v, "kind")?
-            )),
-            false => Some(name),
-        }
+            ),
+            false => name,
+        })
     };
     match value {
-        Value::Array(items) => items
-            .iter()
-            .filter_map(name)
-            .find(|n| d.message.contains(n)),
+        Value::Array(items) => {
+            let mut names = items.iter().filter_map(name);
+            names.find(|n| d.message.contains(n.as_str()))
+        }
         one => name(one),
     }
+}
+
+/// A cause without its folder, which changes when a workflow is saved.
+fn name_of(cause: &str) -> &str {
+    cause.rsplit(['/', '\\']).next().unwrap_or(cause)
 }
 
 /// Eight letters and digits for some words.
@@ -148,10 +152,8 @@ impl Diagnostics {
                 false => "",
             };
             let scope = d.scope.to_string();
-            let id = format!(
-                "p_{}",
-                short_hash(&[&d.code, &scope, node, port, &cause, words])
-            );
+            let parts = [&d.code, &scope, node, port, name_of(&cause), words];
+            let id = format!("p_{}", short_hash(&parts));
             let n = had.entry(id.clone()).or_default();
             *n += 1;
             d.id = Some(match *n {
@@ -189,6 +191,8 @@ const CAUSES: usize = 3;
 const EXAMPLES: usize = 3;
 const SCOPES: usize = 3;
 
+type Causes<'a> = BTreeMap<Option<String>, Vec<&'a Diagnostic>>;
+
 struct Group<'a> {
     severity: Severity,
     code: &'a str,
@@ -200,8 +204,7 @@ struct Group<'a> {
 /// The problems in groups of one code and one cause. They need their ids ([`Diagnostics::give_ids`]).
 pub fn summarize(doc: &GraphDoc, problems: &[Diagnostic], how: Grouping<'_>) -> ProblemSummary {
     let count = |s: Severity| problems.iter().filter(|d| d.severity == s).count();
-    let mut by_code: BTreeMap<(Severity, &str), BTreeMap<Option<String>, Vec<&Diagnostic>>> =
-        BTreeMap::new();
+    let mut by_code: BTreeMap<(Severity, &str), Causes> = BTreeMap::new();
     for d in problems {
         let causes = by_code.entry((d.severity, d.code.as_str())).or_default();
         causes.entry(cause_of(doc, d)).or_default().push(d);
