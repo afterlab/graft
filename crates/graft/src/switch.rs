@@ -341,6 +341,9 @@ impl EngineApi for SwitchEngine {
     async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf> {
         self.engine().rename_document(self.doc(doc), name).await
     }
+    fn templates_folder(&self) -> Option<PathBuf> {
+        self.engine().templates_folder()
+    }
     async fn check(&self, mut req: graft_core::CheckRequest) -> Result<graft_core::CheckReport> {
         req.source = self.source(req.source);
         self.engine().check(req).await
