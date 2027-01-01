@@ -52,7 +52,7 @@ pub(super) struct State {
     /// The index was written under older detection rules: detect every file again on the next scan.
     redetect: bool,
     /// Detection rules of the loaded plugins ([`ModelRegistry::set_plugin_rules`]).
-    rules: Arc<Vec<PluginModelRule>>,
+    pub(super) rules: Arc<Vec<PluginModelRule>>,
     /// Fingerprint of the plugin rules (and declared models) `entries` were detected under.
     detected_rules: String,
     /// Models the loaded plugins declare ([`ModelRegistry::set_declared`]).
