@@ -1,0 +1,45 @@
+# Caches: what every branch may read. GitHub lets a branch read its own caches and those of main, and nothing else runs the Rust build on
+# main (release.yml); so main builds the tests' dependencies here when they changed, and the branches start from them
+# (.github/actions/rust). With the cache in place this takes two minutes.
+name: Caches
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: caches-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  tests:
+    name: Dependencies of the tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/rust
+        id: rust
+        with:
+          cache: dev
+
+      # The same command as in release.yml: the same features, so the same dependencies.
+      - name: Build
+        if: steps.rust.outputs.cache-hit != 'true'
+        run: cargo test --locked --workspace --tests --no-run
