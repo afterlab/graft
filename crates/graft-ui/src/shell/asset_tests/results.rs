@@ -10,6 +10,7 @@ use super::{Dir, Lib};
 use crate::{
     actions,
     assets_tab::{dialog, picker},
+    icons::Icon,
 };
 
 impl Lib<'_> {
@@ -113,12 +114,24 @@ fn text_of(lib: &Lib, name: &str, file: usize) -> String {
 fn a_temporary_preview_is_saved_whole(cx: &mut TestAppContext) {
     let dir = Dir::new("asset-preview");
     let mut lib = Lib::start(&dir, &["tom"], cx);
+    lib.cx.simulate_accessibility_activation();
     let other = lib.preview("nothing holds this one");
     let shown = lib.preview("a harbour at dusk");
     lib.show_in_outputs(&shown.path);
     lib.keys("menu");
+    let icons = lib.cx.update(|_, cx| {
+        ["Save as Asset…", "Add to Asset"].map(|row| crate::popup::icon_of(row, cx))
+    });
+    assert_eq!(
+        icons,
+        [
+            Some(crate::pages::PageKind::Assets.icon()),
+            Some(Icon::Plus)
+        ]
+    );
     lib.menu("Save as Asset…");
     lib.the_dialog();
+    assert!(lib.hears("Save as Asset"), "its title says what it does");
     lib.clear_temporary();
     assert!(!other.path.exists(), "the clean-up ran");
     assert!(shown.path.exists(), "the dialog holds its file");

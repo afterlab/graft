@@ -143,6 +143,14 @@ pub(super) fn buttons() -> Div {
         .pt(theme::px_space(tk::Space::Xxs))
 }
 
+/// The answer the card is for, when it takes something away.
+pub(super) fn danger(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+    button(id, label, false)
+        .bg(theme::color(tk::ColorRole::SurfaceRaised))
+        .border_color(theme::color(tk::ColorRole::Error))
+        .text_color(theme::color(tk::ColorRole::Error))
+}
+
 /// A button with words of any length. `main`: the answer the card is for.
 pub(super) fn button(
     id: impl Into<ElementId>,

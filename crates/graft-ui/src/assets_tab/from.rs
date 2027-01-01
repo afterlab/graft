@@ -16,6 +16,8 @@ use graft_types::asset_names::free_name;
 use graft_types::{AssetId, AssetQuery, AssetSort, FileKind, FileState};
 
 use super::{after, dialog, guess, picker};
+use crate::icons::Icon;
+use crate::pages::PageKind;
 use crate::popup::{self, Item};
 
 /// The name under which the files of an open dialog are held.
@@ -115,6 +117,7 @@ pub fn save_then(
         must_copy: true,
         name,
         made_by: None,
+        results: true,
     };
     dialog::add(start, window, cx, move |changes, _, cx| {
         after::added(changes, cx);
@@ -189,8 +192,9 @@ pub fn menu(files: Vec<PathBuf>, cx: &App) -> Vec<Item> {
     vec![
         Item::new(save_label(files.len()), move |window, cx| {
             save(save_files.clone(), window, cx)
-        }),
-        Item::submenu("Add to Asset", to),
+        })
+        .icon(PageKind::Assets.icon()),
+        Item::submenu("Add to Asset", to).icon(Icon::Plus),
     ]
 }
 

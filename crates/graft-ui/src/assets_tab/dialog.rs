@@ -46,6 +46,8 @@ pub struct Start {
     pub offer: Option<String>,
     /// Who made it, when it was not the user by hand.
     pub made_by: Option<String>,
+    /// The files are results: the dialog is "Save as Asset", and not "Add asset".
+    pub results: bool,
 }
 
 impl Start {
@@ -76,10 +78,12 @@ pub fn add(
         draft.named = true;
     }
     let (offer, paths, must_copy) = (start.offer, start.files, start.must_copy);
+    let results = start.results;
     let view = dialog::open(window, cx, |held, window, cx| {
         AssetDialog::new(engine, draft, held, Rc::new(then), window, cx)
     });
     view.update(cx, |this, cx| {
+        this.results = results;
         this.offer = offer.filter(|o| !o.trim().is_empty());
         this.take(paths, must_copy, window, cx);
     });
@@ -120,7 +124,10 @@ pub fn add_files_to(
                     let view = dialog::open(window, cx, |held, window, cx| {
                         AssetDialog::new(engine, draft, held, Rc::new(then), window, cx)
                     });
-                    view.update(cx, |this, cx| this.take(paths, must_copy, window, cx));
+                    view.update(cx, |this, cx| {
+                        this.results = !paths.is_empty();
+                        this.take(paths, must_copy, window, cx)
+                    });
                 }
                 Ok(None) => after::failed("It is not in the library any more", cx),
                 Err(e) => after::failed(words::failure(&e), cx),
@@ -185,6 +192,8 @@ pub struct AssetDialog {
     /// Tags of the library, the ones used most first.
     known_tags: Vec<String>,
     offer: Option<String>,
+    /// It was opened with results, to keep them.
+    results: bool,
     /// Files on their way into the dialog.
     looking: usize,
     /// Files that could not be taken.
@@ -314,6 +323,7 @@ impl AssetDialog {
             used: 0,
             known_tags: Vec::new(),
             offer: None,
+            results: false,
             looking: 0,
             refused: Vec::new(),
             tried: false,
@@ -1250,21 +1260,26 @@ impl AssetDialog {
             act("Move Up", |this, key, window, cx| {
                 this.shift(key, false, window, cx)
             })
+            .icon(Icon::CaretUp)
             .enabled(ix > 0)
             .keys("Alt+Up"),
             act("Move Down", |this, key, window, cx| {
                 this.shift(key, true, window, cx)
             })
+            .icon(Icon::CaretDown)
             .enabled(ix + 1 < self.draft.rows.len())
             .keys("Alt+Down"),
             popup::Item::separator(),
         ];
         if row.file.kind == FileKind::Picture {
-            items.push(act("Suggest a Description", |this, key, window, cx| {
-                this.suggest(About::Picture(key), window, cx)
-            }));
+            items.push(
+                act("Suggest a Description", |this, key, window, cx| {
+                    this.suggest(About::Picture(key), window, cx)
+                })
+                .icon(Icon::Eye),
+            );
         }
-        items.push(act("Replace File…", Self::replace));
+        items.push(act("Replace File…", Self::replace).icon(Icon::Swap));
         if row.path.is_some() {
             let stays = act("Keep Where It Is", |this, key, _, cx| {
                 if let Some(row) = this.draft.row_mut(key) {
@@ -1275,7 +1290,7 @@ impl AssetDialog {
             items.push(stays.checked(row.link).enabled(!row.must_copy));
         }
         items.push(popup::Item::separator());
-        items.push(act("Remove", Self::remove).keys("Delete"));
+        items.push(act("Remove", Self::remove).icon(Icon::Trash).keys("Delete"));
         popup::open(items, at, window, cx);
     }
 
@@ -2049,9 +2064,12 @@ impl Render for AssetDialog {
                 .child(a.flex_1().min_w_0())
                 .child(b.flex_1().min_w_0())
         };
-        let title: SharedString = match &self.draft.was {
-            Some(a) => format!("Edit @{}", a.name).into(),
-            None => "Add asset".into(),
+        let title: SharedString = match (&self.draft.was, self.results) {
+            (Some(a), true) => format!("Add to Asset: @{}", a.name).into(),
+            (Some(a), false) => format!("Edit @{}", a.name).into(),
+            (None, true) if parts => "Save as Assets".into(),
+            (None, true) => "Save as Asset".into(),
+            (None, false) => "Add asset".into(),
         };
         let error = self.error.clone().map(|e| {
             let me = cx.entity().downgrade();

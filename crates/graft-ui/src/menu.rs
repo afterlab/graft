@@ -22,9 +22,10 @@ pub trait Entry: Copy + PartialEq {
     }
 }
 
-/// What a row shows left of its label: a check, a colour swatch, or nothing.
+/// What a row shows left of its label: a check, a colour swatch, an icon, or nothing.
 pub enum Mark {
     None,
+    Icon(Icon),
     Check(bool),
     Swatch(Option<u8>),
 }
@@ -429,6 +430,7 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
         .justify_center();
     let lead = match spec.mark {
         Mark::None => lead,
+        Mark::Icon(glyph) => lead.child(icon(glyph, Size::Icon, ink)),
         Mark::Check(on) => lead.when(on, |d| {
             d.child(icon(Icon::Check, Size::Icon, ColorRole::Foreground))
         }),

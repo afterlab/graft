@@ -282,7 +282,7 @@ impl OutputsPanel {
             let both = self.paths_of(&[a, b]);
             items.push(Item::new("Save Both as Assets…", move |window, cx| {
                 crate::assets_tab::from::save(both.clone(), window, cx)
-            }));
+            }).icon(crate::pages::PageKind::Assets.icon()));
         }
         items
     }

@@ -123,22 +123,24 @@ impl MediaHost {
                 .flex()
                 .items_center()
                 .gap(side)
-                .py(side)
+                .p(side)
                 .child(div().flex_1().min_w_0().overflow_hidden().child(ui_text(name, role).whitespace_nowrap().text_ellipsis_start()))
                 .child(
                     button("choose-file", false)
+                        .px(side)
                         .child(ui_text("Choose file", tk::ColorRole::Foreground))
                         .on_click(cx.listener(|this, _, _, cx| this.pick(cx))),
                 )
                 .child(
                     button("from-assets", false)
+                        .px(side)
                         .debug_selector(|| "loader-from-assets".into())
                         .child(ui_text("From Assets…", tk::ColorRole::Foreground))
                         .on_click(cx.listener(|this, _, window, cx| this.pick_asset(window, cx))),
                 ),
         );
         if let Some(text) = loader.range.as_ref().filter(|_| loader.path.is_some()).and_then(|r| r.label()) {
-            column = column.child(ui_text(text, tk::ColorRole::Muted));
+            column = column.child(ui_text(text, tk::ColorRole::Muted).px(side));
         }
         column
     }
