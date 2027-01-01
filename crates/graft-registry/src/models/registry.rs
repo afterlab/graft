@@ -41,6 +41,8 @@ pub(super) struct Inner {
     index_path: PathBuf,
     pub(super) state: RwLock<State>,
     save_lock: Mutex<()>,
+    /// One scan at a time: one that looked at the folders earlier must not have the last word.
+    scanning: Mutex<()>,
     /// Set by [`ModelRegistry::close`]: the index is not written any more.
     closed: AtomicBool,
     hashing: Background,
@@ -103,6 +105,7 @@ impl ModelRegistry {
                 index_path,
                 state: RwLock::new(state),
                 save_lock: Mutex::new(()),
+                scanning: Mutex::new(()),
                 closed: AtomicBool::new(false),
                 hashing: Background::default(),
             }),
@@ -133,6 +136,7 @@ impl ModelRegistry {
     /// Rescans the roots: reads headers of new or changed files (cheap), reuses everything else,
     /// persists the index. Hashing is separate ([`Self::start_hashing`], [`Self::hash_pending`]).
     pub fn scan(&self) -> Result<ScanReport, io::Error> {
+        let _alone = self.inner.scanning.lock().expect("model scan");
         let roots = self.roots();
         let (old, redetect, rules, declared) = {
             let s = self.inner.state.read().expect("registry state");
@@ -836,6 +840,38 @@ mod tests {
             ["tts/en_core_web_sm"]
         );
         assert!(found[0].detected.unsupported.is_none());
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_file(&index);
+    }
+
+    /// A scan that began before a file was there, and ends after the one that found it, does not take it out again.
+    #[test]
+    fn an_older_scan_does_not_have_the_last_word() {
+        let root = std::env::temp_dir().join(format!("graft-registry-two-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("loras")).unwrap();
+        let (reg, index) = scanned(&root, &[]);
+        let stop = Arc::new(AtomicBool::new(false));
+        let others: Vec<_> = (0..3)
+            .map(|_| {
+                let (reg, stop) = (reg.clone(), stop.clone());
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        reg.scan().unwrap();
+                    }
+                })
+            })
+            .collect();
+        for n in 1..=60 {
+            std::fs::write(root.join(format!("loras/{n}.safetensors")), b"lora").unwrap();
+            reg.scan().unwrap();
+            for _ in 0..20 {
+                assert_eq!(reg.list(&ModelQuery::default()).len(), n);
+                std::thread::yield_now();
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        others.into_iter().for_each(|t| t.join().unwrap());
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_file(&index);
     }
