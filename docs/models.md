@@ -28,7 +28,7 @@ The arrow keys go from card to card, Enter opens a page, Esc and Alt+Left go bac
 **Installed** in the library lists what is on this PC, one line for each model with all its files, and your own files below: what it makes, its size,
 when a run last used it, which workflows use it and where it lies.
 
-![Installed: the models on this PC with size, last use, workflows and folder](images/installed-models.jpg)
+![Installed: the models on this PC with their size, when a run last used them and which workflows use them](images/installed-models.jpg)
 
 - Search, pick a type, and sort by last use, size or name. A click opens the model's page; that of a file of your own has its picture (one beside the file, or one
   you choose), trigger words, notes and the start values it sets when you pick it.

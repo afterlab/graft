@@ -7,7 +7,7 @@ window, and a double click there maximizes it. The Preferences window has the sa
 The canvas is in the middle. Around it are three areas that stay closed until you need them.
 
 <p align="center">
-  <img src="images/canvas.jpg" alt="The window: Workflows on the left, the canvas with a finished workflow, the Run widget and the minimap, Outputs on the right">
+  <img src="images/canvas.jpg" alt="The window: Workflows on the left, the canvas with a finished workflow and the Run widget, Outputs on the right">
 </p>
 
 | Where | Tabs at first | Open or close |
@@ -212,6 +212,10 @@ Keys, after a click in Outputs:
 
 In the full view Up and Down go to the previous and the next output too, and Page Up and Page Down go ten further.
 
+<p align="center">
+  <img src="images/outputs.jpg" alt="The full view of Outputs: one picture of 28, Reject and Keep with their keys under it, a strip of the others with their marks, and how many are kept, rejected and still to go">
+</p>
+
 - A sound shows its waveform. Drag on the ruler to select a region, drag its edges to change it, Ctrl+wheel to zoom and Shift+wheel to
   move while zoomed; the tools row has the spectrogram and the region's peak, RMS and loudness. A sound that is still being made plays
   as it arrives.
@@ -257,7 +261,7 @@ In the full view Up and Down go to the previous and the next output too, and Pag
 - The small pictures of the list are kept in Graft's cache folder (`thumbs`, at most 200 MB), so the next start shows them at once.
 
 <p align="center">
-  <img src="images/photo-to-3d.jpg" alt="The window with a 3D model of a scooter selected in Outputs on the right: the model, the button that puts it back, its number of triangles, its name, size, date and seed, and the thumbnails under it">
+  <img src="images/photo-to-3d.jpg" alt="The window after a photo became a 3D model: the photo of a scooter and the steps on the canvas, and the model selected in Outputs on the right, with the button that puts it back, its number of vertices and triangles, its name, size, date and seed, and the thumbnails under it">
 </p>
 
 ## Models
@@ -278,6 +282,10 @@ under every such list:
 Window > Assets (or the cube in the status bar) opens a tab with what you use again and again: characters, places, objects, styles,
 pictures, videos, sounds, texts and other files, for every workflow. An asset has a name, and **@name in any prompt** gives the model its
 files. Your files stay on this PC; Graft sends them nowhere. [Assets](assets.md) shows it step by step, with what each model does with them.
+
+<p align="center">
+  <img src="images/assets.jpg" alt="The Assets page: the types and tags on the left, and a card with picture, name, type and tags for each asset, such as @driver, @tanker and @night_crossing">
+</p>
 
 - **Adding:** press **Add asset**, drop files on the tab, or paste a picture. All files of a character dropped together become one asset, with its name and
   the labels (face, body, side, voice) taken from the file names; change any of them, or choose one asset for each file. The

@@ -551,5 +551,5 @@ Their templates are `trellis2-image-to-3d`, `pixal3d-image-to-3d`, `direct3d-v3-
 background is already transparent.
 
 <p align="center">
-  <img src="images/template-3d.jpg" alt="The TRELLIS.2 template on the canvas: a photo of a leather boot, background removal, the structure, shape and texture steps, the decoders, the textured mesh and Save 3D model">
+  <img src="images/template-3d.jpg" alt="The TRELLIS.2 template on the canvas, its nodes moved closer together and the ones that load models folded: a photo of an old lorry, background removal, the structure, shape and texture steps, the decoders, the textured mesh and Save 3D model">
 </p>
