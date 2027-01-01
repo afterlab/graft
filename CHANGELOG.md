@@ -3,6 +3,25 @@
 All notable changes to Graft are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Python setup works with older NVIDIA drivers and cards.** With a driver from before 580, or a GTX 900, GTX 10 or TITAN V card with any driver,
+  it ended with "requirements are unsatisfiable". These computers now get PyTorch for CUDA 12.6, in the same version as everybody else, and RTX 50
+  cards with a driver from 570 to 579 get the one for CUDA 12.8 ([which drivers and cards work](docs/getting-started.md#which-drivers-and-cards-work)).
+  A setup that works is not built again.
+- The setup for computers without an NVIDIA card installs the PyTorch that Graft is tested with. It took the newest one there was.
+- Pose and face models on onnxruntime use the card with the CUDA 12 builds too. Where onnxruntime cannot use the card, the log says that they run on the
+  processor.
+- A run that waits for the Python setup goes on waiting when the setup fails, and goes when **Retry** worked. It used to fail with it.
+- After a failed setup, PyTorch no longer shows a bar as if it went on.
+
+### Changed
+
+- The Python setup says which PyTorch build your computer gets and why, and when a newer driver would give you a newer build. When no versions of the
+  Python packages fit together, it says so in plain words first.
+
 ## [0.1.5] - 2027-01-01
 
 ### Added
