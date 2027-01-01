@@ -407,7 +407,8 @@ jobs:
       # - the app's windows: GPUI's test platform lays them out and drives them in memory, so no display, GPU,
       #   audio device or font of the runner is used.
       - name: Every test
-        run: cargo test --locked --workspace --tests
+        # All of them, also after one that failed: a run shows every fault of this system, not only the first.
+        run: cargo test --locked --workspace --tests --no-fail-fast
       - name: No test wrote into the runner's documents, settings, data or trash
         if: success() || failure()
         run: python tools/left_behind.py after "$RUNNER_TEMP/found.json"
