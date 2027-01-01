@@ -363,7 +363,9 @@ jobs:
       # from the crates that are asked for, and another choice of them builds it, and all that uses it, again.
       - name: The stand-in nvidia-smi
         if: matrix.workers
-        run: cargo build --locked ${{ matrix.crates }} --example fake_nvidia_smi
+        run: |
+          cargo build --locked ${{ matrix.crates }} --example fake_nvidia_smi -v 2> build.log || { cat build.log; exit 1; }
+          grep Dirty build.log | grep -v 'Dirty graft' | cut -c1-500 | head -20 || true
 
       - name: Build
         run: cargo test --locked ${{ matrix.crates }} --tests --no-run --timings

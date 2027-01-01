@@ -67,11 +67,13 @@ runs:
         save-if: ${{ steps.write.outputs.write }}
 
     # Two build scripts ask to run again when a folder is newer than what they wrote: the sources of aws-lc-sys, which every run unpacks
-    # anew, and the system's libraries (fontconfig), which were installed above. With them everything that uses TLS or draws is built
-    # again. What they wrote is in the cache of these very versions, so it is made the newer one.
-    - name: What the cache holds is up to date
+    # anew, and the system's libraries (fontconfig), some of which were installed above. Everything that uses TLS or draws would be built
+    # again with them, so these folders get an old date.
+    - name: Sources older than the cache
       shell: bash
       run: |
         cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
-        mkdir -p target
-        find target \( -path '*/build/aws-lc-sys/*/run/stdout' -o -path '*/build/yeslogic-fontconfig-sys/*/run/stdout' \) -exec touch {} + -print
+        find "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/aws-lc-sys-* -exec touch -d 2020-01-01 {} +
+        if [ "$RUNNER_OS" = Linux ]; then
+          sudo find "$(pkg-config --variable=libdir fontconfig)" -exec touch -h -d 2020-01-01 {} +
+        fi
