@@ -480,6 +480,7 @@ impl Shell {
         if self.panel_shown(PanelKind::Outputs, cx) {
             self.outputs_waiting = false;
         }
+        self.queue_says_it(cx);
         cx.notify();
     }
 

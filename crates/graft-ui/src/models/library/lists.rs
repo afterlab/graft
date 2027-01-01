@@ -131,7 +131,7 @@ impl LibraryView {
             .flex_col()
             .items_center()
             .gap(theme::px_space(tk::Space::M))
-            .child(sign(Icon::Stack))
+            .child(sign(crate::pages::PageKind::Models.icon()))
             .child(
                 div()
                     .type_role(tk::TypeRole::PageTitle)

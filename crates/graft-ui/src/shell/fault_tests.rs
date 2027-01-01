@@ -5,6 +5,7 @@ use graft_core::EngineEvent;
 use graft_engine::{JobId, PauseReason, QueueFault, QueuePause, RunEvent, StorageState};
 
 use super::layout_tests::{Dir, open};
+use crate::panels::PanelKind;
 use crate::snack;
 
 fn pause(worker: Option<&str>) -> QueuePause {
@@ -26,7 +27,7 @@ fn pause(worker: Option<&str>) -> QueuePause {
 #[gpui_kit::test]
 fn a_fault_is_said_once_with_what_to_do(cx: &mut TestAppContext) {
     let dir = Dir::new("fault");
-    let (_shell, events, cx) = open(&dir.0, cx);
+    let (shell, events, cx) = open(&dir.0, cx);
     let send = |event, cx: &mut VisualTestContext| {
         events.try_send(event).expect("the bridge listens");
         cx.run_until_parked();
@@ -61,4 +62,11 @@ fn a_fault_is_said_once_with_what_to_do(cx: &mut TestAppContext) {
     send(paused(Some(pause(None))), cx);
     let (_, buttons) = cx.update(|_, cx| snack::shown(cx)).expect("said again");
     assert_eq!(buttons, ["Resume", "Show Details"]);
+    // The Queue says it with the same buttons: opened, it takes the message away, and while it is open none comes.
+    cx.update(|window, cx| shell.update(cx, |s, cx| s.show_panel(PanelKind::Queue, window, cx)));
+    cx.run_until_parked();
+    assert!(cx.update(|_, cx| snack::shown(cx)).is_none());
+    send(paused(None), cx);
+    send(paused(Some(pause(Some("graft-main")))), cx);
+    assert!(cx.update(|_, cx| snack::shown(cx)).is_none());
 }

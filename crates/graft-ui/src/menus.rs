@@ -417,6 +417,25 @@ mod tests {
         assert_eq!(keys, sorted);
     }
 
+    /// Every panel and page has its own icon in the Window menu, so its column has no holes.
+    #[test]
+    fn every_panel_of_the_window_menu_has_its_icon() {
+        use crate::{pages::PageKind, panels::PanelKind};
+        let window = named("Window");
+        let mut rows = Vec::new();
+        for item in &window.items {
+            if let MenuItem::Action { name, action, .. } = item {
+                let page = PageKind::opened_by(action.as_ref()).map(|p| p.title());
+                let panel = PanelKind::opened_by(action.as_ref()).map(PanelKind::title);
+                if let Some(title) = page.or(panel) {
+                    assert_eq!(name.as_ref(), title);
+                    rows.push(title);
+                }
+            }
+        }
+        assert_eq!(rows.len(), PanelKind::ALL.len() + PageKind::ALL.len());
+    }
+
     /// Every row that opens something more ends in "…", never in three dots, and no row spells its state.
     #[test]
     fn the_rows_are_written_alike() {

@@ -7,12 +7,17 @@ use graft_engine::{PauseReason, QueueFault, QueuePause};
 use crate::actions;
 use crate::bridge::Severity;
 use crate::dialog::{self, Ask};
+use crate::panels::PanelKind;
 use crate::rt;
 use crate::shell::Shell;
 use crate::snack::{self, Action as Press};
 
 /// The one name for it, wherever it is said.
 pub(crate) const PARTS_MISSING: &str = "Graft's own parts are missing";
+
+/// How the message about a fault begins.
+const NO_PYTHON: &str = "Python could not start";
+const SAME_ERROR: &str = "Two runs in a row stopped with the same error";
 
 /// What was said already: a fault is told once.
 #[derive(Default)]
@@ -24,7 +29,7 @@ pub(crate) struct Told {
 /// "Python could not start", or that two runs had the same error.
 pub(crate) fn title(fault: &QueueFault) -> &'static str {
     match fault.worker {
-        Some(_) => "Python could not start",
+        Some(_) => NO_PYTHON,
         None => "The same error twice",
     }
 }
@@ -79,13 +84,17 @@ impl Shell {
         let Some(fault) = fault.filter(|f| was.fault.as_ref() != Some(f)) else {
             return;
         };
+        // The open Queue says it already, with the same buttons.
+        if self.panel_shown(PanelKind::Queue, cx) {
+            return;
+        }
         let wait = match waiting {
             1 => "1 run waits".to_owned(),
             n => format!("{n} runs wait"),
         };
         let text = match fault.worker {
-            Some(_) => format!("Python could not start: {}. {wait}.", fault.why),
-            None => format!("Two runs in a row stopped with the same error. {wait}."),
+            Some(_) => format!("{NO_PYTHON}: {}. {wait}.", fault.why),
+            None => format!("{SAME_ERROR}. {wait}."),
         };
         let mut actions = vec![press("Resume", actions::ResumeQueue)];
         if fault.worker.is_some() {
@@ -93,6 +102,15 @@ impl Shell {
         }
         actions.push(press("Show Details", actions::ShowRun { job: fault.job }));
         snack::show(Severity::Error, text, actions, cx);
+    }
+
+    /// The Queue came on screen: what it says about the pause needs no second message over it.
+    pub(crate) fn queue_says_it(&self, cx: &mut App) {
+        if self.panel_shown(PanelKind::Queue, cx)
+            && [NO_PYTHON, SAME_ERROR].iter().any(|t| snack::says(t, cx))
+        {
+            snack::hide(cx);
+        }
     }
 
     /// Repair: puts Graft's own files back, reads the nodes again and tries Python. When it starts, the runs that wait go

@@ -118,6 +118,13 @@ impl PanelKind {
         }
     }
 
+    /// The panel an action shows, for the lists of actions to show its icon.
+    pub fn opened_by(action: &dyn Action) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.show_action().partial_eq(action))
+    }
+
     /// The region the first layout (and Reset Layout) puts this panel in; where it is now is the window's
     /// [`Arrangement`](crate::arrangement::Arrangement). The graph is the workspace in the middle.
     pub fn home(self) -> Option<DockPlacement> {
