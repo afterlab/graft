@@ -615,6 +615,11 @@ impl Printer {
                     eprintln!("{t}{node}: warning: {message}");
                 }
             }
+            RunEvent::NodeHeld { job, held } => {
+                if let Some(t) = self.tag(job) {
+                    eprintln!("{t}{}: held. {}", held.node, held.why);
+                }
+            }
             RunEvent::NodeState { job, node, state } => {
                 let Some(t) = self.tag(job) else { return };
                 match state {
@@ -650,6 +655,7 @@ impl Printer {
                 | RunEvent::NodeState { job, .. }
                 | RunEvent::NodeProgress { job, .. }
                 | RunEvent::NodeWarning { job, .. }
+                | RunEvent::NodeHeld { job, .. }
                 | RunEvent::NodeOutputs { job, .. }
                 | RunEvent::JobFinished { job, .. } => self.ids.contains(job),
             },

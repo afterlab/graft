@@ -103,6 +103,8 @@ pub struct JobSpec {
     pub doc: Option<String>,
     /// Temporary files its graph names, which stay until it has ended.
     pub files: Vec<PathBuf>,
+    /// What it must not do.
+    pub holding: crate::Holding,
 }
 
 #[derive(

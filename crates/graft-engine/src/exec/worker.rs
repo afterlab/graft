@@ -164,7 +164,7 @@ fn sink(
         return Ok(None);
     }
     let job = &inst.job;
-    let dir = if n.spec.id.starts_with("Preview") {
+    let dir = if n.spec.id.starts_with("Preview") || job.holding.hold.files {
         job.temp_dir()
     } else {
         let fail = |message| Fail::error(path, "invalid_input", message);
@@ -378,12 +378,17 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                 oom_retry: retried,
                 ..Default::default()
             },
-            outputs_dir: Some(job.outputs_dir.to_string_lossy().into_owned()),
+            outputs_dir: Some(job.outputs_root().to_string_lossy().into_owned()),
             model_roots: rt.model_roots(),
             sink: sink(inst, n, path, &call.inputs)?,
             effect: call.idem.clone().map(|k| EffectCtx {
                 idempotency_key: k,
                 approved: true,
+            }),
+            hold: (!job.holding.is_none()).then(|| HoldCtx {
+                requests: job.holding.hold.requests,
+                files: job.holding.hold.files,
+                own: job.holding.is_own(n),
             }),
         };
         // A cancel that came in while the worker started or the inputs moved: the task never starts.
@@ -398,7 +403,7 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
         drop(lease);
         match outcome {
             Ok(TaskOutcome::Done { outputs, stats }) => {
-                if let Some(key) = call.key {
+                if let Some(key) = call.key.filter(|_| job.holding.is_none()) {
                     let mut known = crate::lock(&rt.warned);
                     if warned.is_empty() {
                         known.remove(&key);

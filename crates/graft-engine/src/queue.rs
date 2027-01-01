@@ -164,7 +164,9 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
             }
         }
         // Committed now, so the next job compiled (possibly before this one starts) sees them.
+        // A run that holds something is a test: the next real run draws the same seeds as without it.
         if !plan.seeds_given
+            && spec.holding.is_none()
             && let Some(seeds) = crate::lock(&inner.seeds).clone()
         {
             seeds.commit(&plan.graph_id, &plan.seeds);
@@ -188,6 +190,7 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
             input_dir: spec.input_dir,
             outputs_dir: spec.outputs_dir,
             doc: spec.doc,
+            holding: spec.holding,
         };
         tokio::spawn(start_job(inner.clone(), state, plan, bits, seq, turn));
     }
@@ -253,6 +256,7 @@ pub(crate) struct Bits {
     input_dir: Option<std::path::PathBuf>,
     outputs_dir: Option<std::path::PathBuf>,
     doc: Option<String>,
+    holding: crate::Holding,
 }
 
 fn walk<'a>(
@@ -349,6 +353,7 @@ async fn run_job(
         input_dir: bits.input_dir,
         outputs_dir: bits.outputs_dir.unwrap_or_else(|| inner.outputs_dir()),
         doc: bits.doc,
+        holding: bits.holding,
         graph_json: serde_json::to_string(&plan.resolved).unwrap_or_default(),
         names: graft_graph::assets::known(&plan.resolved.assets),
         said: Mutex::default(),
@@ -379,6 +384,9 @@ async fn run_job(
         }),
     );
     let result = root.run_body().await;
+    for path in job.unread(&root.body) {
+        job.not_run(&path, "nothing that ran reads it".into());
+    }
     let background: Vec<_> = std::mem::take(&mut *crate::lock(&job.background));
     for t in background {
         let _ = t.await;
@@ -443,6 +451,7 @@ async fn run_job(
     {
         let mut s = crate::lock(&state.snap);
         s.outputs = records.clone();
+        job.holding.targets_first(&mut s.held);
         s.current = None;
         s.eta_ms = None;
     }

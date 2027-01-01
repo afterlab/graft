@@ -80,14 +80,20 @@ const RULES: &[Rule] = &[
         note: "node code can send and fetch data over the network",
         needles: &[
             "import requests",
+            "from requests",
             "import httpx",
+            "from httpx",
             "import aiohttp",
+            "from aiohttp",
             "import urllib",
             "from urllib",
             "import socket",
+            "from socket",
             "http.client",
             "urlopen(",
             "import websocket",
+            "from websocket",
+            "huggingface_hub",
             "import ftplib",
             "import smtplib",
         ],
@@ -117,24 +123,100 @@ const RULES: &[Rule] = &[
 const MAX_FILES: usize = 4000;
 const MAX_FILE_BYTES: u64 = 2 << 20;
 
-fn python_files(root: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let Ok(ty) = entry.file_type() else { continue };
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if ty.is_dir() {
-            if !matches!(
-                name.as_str(),
-                ".git" | "__pycache__" | ".venv" | "node_modules"
-            ) {
-                python_files(&entry.path(), out);
+/// The code of a plugin folder.
+#[derive(Default)]
+struct Code {
+    python: Vec<PathBuf>,
+    /// Compiled modules and libraries it brings along.
+    native: Vec<PathBuf>,
+    /// Something in it cannot be looked at: a folder that does not open, a link, a file past the limits.
+    unread: bool,
+}
+
+impl Code {
+    fn of(root: &Path) -> Self {
+        let mut code = Self::default();
+        code.walk(root);
+        code
+    }
+
+    fn walk(&mut self, root: &Path) {
+        let Ok(entries) = std::fs::read_dir(root) else {
+            self.unread = true;
+            return;
+        };
+        for entry in entries {
+            let Ok((entry, ty)) = entry.and_then(|e| e.file_type().map(|ty| (e, ty))) else {
+                self.unread = true;
+                continue;
+            };
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let ends = |endings: &[&str]| endings.iter().any(|e| name.ends_with(e));
+            if ty.is_dir() {
+                if !matches!(
+                    name.as_str(),
+                    ".git" | "__pycache__" | ".venv" | "node_modules"
+                ) {
+                    self.walk(&entry.path());
+                }
+            } else if ty.is_symlink() {
+                self.unread = true;
+            } else if ends(&[".py"]) {
+                match self.python.len() < MAX_FILES {
+                    true => self.python.push(entry.path()),
+                    false => self.unread = true,
+                }
+            } else if ends(&[".so", ".pyd", ".dll", ".dylib"]) {
+                self.native.push(entry.path());
             }
-        } else if ty.is_file() && name.ends_with(".py") && out.len() < MAX_FILES {
-            out.push(entry.path());
         }
     }
+
+    /// The text of each Python file that can be read, with its path in the plugin.
+    fn texts(&mut self, root: &Path) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for file in &self.python {
+            let small = std::fs::metadata(file).is_ok_and(|m| m.len() <= MAX_FILE_BYTES);
+            match small.then(|| std::fs::read_to_string(file)) {
+                Some(Ok(text)) => out.push((within(root, file), text)),
+                _ => self.unread = true,
+            }
+        }
+        out
+    }
+}
+
+fn within(root: &Path, file: &Path) -> String {
+    let rel = file.strip_prefix(root).unwrap_or(file);
+    rel.display().to_string()
+}
+
+/// The first line of `text` that shows what `rule` looks for, from 1.
+fn shows(rule: &Rule, text: &str) -> Option<usize> {
+    let found = |l: &str| rule.needles.iter().any(|needle| in_code(l, needle));
+    text.lines().position(found).map(|n| n + 1)
+}
+
+/// Why the nodes of the plugin in `root` may send something or start something that does: for a run that holds
+/// requests. None: nothing in its code shows it.
+pub(crate) fn may_reach(root: &Path) -> Option<String> {
+    let mut code = Code::of(root);
+    let texts = code.texts(root);
+    for (id, what) in [
+        ("network", "can reach the network"),
+        ("subprocess", "can start other programs"),
+        ("native_code", "can call compiled code"),
+    ] {
+        let rule = RULES.iter().find(|r| r.id == id)?;
+        if let Some((rel, line)) = (texts.iter()).find_map(|(rel, t)| Some((rel, shows(rule, t)?)))
+        {
+            return Some(format!("{what} ({rel}:{line})"));
+        }
+    }
+    if let Some(file) = code.native.first() {
+        return Some(format!("brings compiled code ({})", within(root, file)));
+    }
+    (code.unread || texts.is_empty()).then(|| "has code that Graft could not look at".to_owned())
 }
 
 /// True when the needle stands in code (not a line comment).
@@ -177,29 +259,14 @@ pub(crate) fn scan_plugin(root: &Path, commit: Option<&str>) -> Result<PluginCap
         });
     }
 
-    let mut files = Vec::new();
-    python_files(root, &mut files);
+    let mut code = Code::of(root);
     let mut hits: Vec<(usize, Vec<String>)> = RULES.iter().map(|_| (0, Vec::new())).collect();
-    for file in &files {
-        if std::fs::metadata(file).is_ok_and(|m| m.len() > MAX_FILE_BYTES) {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(file) else {
-            continue;
-        };
-        let rel = file
-            .strip_prefix(root)
-            .unwrap_or(file)
-            .display()
-            .to_string();
+    for (rel, text) in code.texts(root) {
         for (i, rule) in RULES.iter().enumerate() {
-            if let Some(n) = text
-                .lines()
-                .position(|l| rule.needles.iter().any(|needle| in_code(l, needle)))
-            {
+            if let Some(line) = shows(rule, &text) {
                 hits[i].0 += 1;
                 if hits[i].1.len() < 2 {
-                    hits[i].1.push(format!("{rel}:{}", n + 1));
+                    hits[i].1.push(format!("{rel}:{line}"));
                 }
             }
         }
@@ -260,6 +327,70 @@ pub(crate) fn scan_plugin(root: &Path, commit: Option<&str>) -> Result<PluginCap
         version: manifest.version.to_string(),
         commit: commit.map(str::to_owned),
         capabilities,
-        files_read: files.len(),
+        files_read: code.python.len(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn why(files: &[(&str, &str)]) -> Option<String> {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("graft-caps-{}-{n}", std::process::id()));
+        for (path, text) in files {
+            let path = dir.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let why = may_reach(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        why
+    }
+
+    #[test]
+    fn what_a_plugin_may_reach_is_told_with_its_place() {
+        let of = |code| why(&[("src/a/__init__.py", ""), ("src/a/nodes.py", code)]);
+        for (code, says) in [
+            ("import graft\nimport requests\n", "network"),
+            ("from httpx import get\n", "network"),
+            ("def run():\n    import socket\n", "network"),
+            ("from huggingface_hub import hf_hub_download\n", "network"),
+            ("x = 1\nimport subprocess\n", "other programs"),
+            ("import os\nos.system('x')\n", "other programs"),
+            ("import ctypes\n", "compiled code"),
+        ] {
+            let why = of(code).unwrap_or_else(|| panic!("{code}"));
+            assert!(why.contains(says) && why.contains("nodes.py:"), "{why}");
+        }
+        assert_eq!(of("import graft\nimport torch\n# import requests\n"), None);
+    }
+
+    #[test]
+    fn a_plugin_that_cannot_be_looked_at_is_not_trusted() {
+        let plain = ("nodes.py", "import graft\n");
+        assert!(
+            why(&[plain, ("lib/fast.so", "")])
+                .unwrap()
+                .contains("fast.so")
+        );
+        let could_not = "could not look at";
+        assert!(
+            why(&[("readme.md", "")]).unwrap().contains(could_not),
+            "no Python code"
+        );
+        let long = "x = 1\n".repeat(400_000);
+        assert!(
+            why(&[plain, ("big.py", &long)])
+                .unwrap()
+                .contains(could_not)
+        );
+        assert!(
+            may_reach(Path::new("/nowhere/at/all"))
+                .unwrap()
+                .contains(could_not)
+        );
+        assert_eq!(why(&[plain]), None);
+    }
 }

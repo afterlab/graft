@@ -39,6 +39,10 @@ pub(crate) enum Fail {
     /// A node whose input a region did not produce (an output fed by a side effect that did not
     /// run): the node does not run.
     Skipped,
+    /// The run holds this node (`Holding`): what needs it does not run either, and that is no failure.
+    Held {
+        node: String,
+    },
 }
 
 impl Fail {

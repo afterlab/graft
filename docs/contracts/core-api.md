@@ -408,6 +408,17 @@ queued and nothing about them travels in `ExecHints`. The nodes read them weight
   rejected attempts never run it, and `accept` may not depend on an effect node (`effect.in_accept`). In
   `Map` and `Loop` bodies it runs per element or iteration once that element's other outputs exist. No built-in node is a side-effect
   node; `SaveImage` is an ordinary output.
+- **Held runs** (since 0.1.6). `RunRequest.hold {requests, files}` makes a run that leaves out what acts outside Graft: for a test, or a check of
+  somebody else's workflow. `requests` holds nodes with an `effect`, and all nodes of a plugin that is not part of Graft when its code shows network
+  use, other programs or compiled code, or cannot be looked at. `files` holds output nodes that do not declare `writes: "session"`
+  ([plugin-manifest.md §3](plugin-manifest.md)). It is decided before a node starts and before its cached result is looked up, also in the bodies
+  of Map, Loop, Retry and If. What a held node reads is still made. The held node and the nodes that need it end `skipped`; `JobSnapshot.held`
+  says what was held and why (the run's own targets first, with "This target did not run."), `not_run` what needed it (`needs <node>`), and
+  `node_held` comes as an event. Everything else runs and the job succeeds. Such a run sets up no Python environment and downloads nothing:
+  what is missing is an error that names it. It asks for no approval of what it holds, uses up no seed, keeps no result in the
+  cache, and with `files` the nodes get a folder of the session as their outputs folder. Running it again holds the same. The worker refuses what
+  a node does beyond its declaration ([worker-protocol.md](worker-protocol.md)). This is a guard against accidents and no sandbox: an installed
+  plugin runs with your permissions.
 - **Determinism.** Seeds are resolved and recorded by the core; noise is drawn on the CPU from an
   explicit generator (worker protocol §Noise), so a seed gives the same composition on any GPU.
 

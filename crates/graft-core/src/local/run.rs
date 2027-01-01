@@ -15,14 +15,14 @@ use crate::{
 use graft_compile::{
     CompileOptions, JsonSeedState, Plan, PlanNode, Region, RegionKind, Targets, compile_with,
 };
-use graft_engine::{JobId, JobSpec};
+use graft_engine::{Holding, JobId, JobSpec};
 use graft_graph::{
     AssetReport, Diagnostic, Diagnostics, GraphDoc, Migrated, Scope, Severity,
     assets::{NODE_NAME, is_asset_node},
     current_input, migrate_document, raise_given,
 };
 use graft_std::{BankSource, StdFolder};
-use graft_types::{InPortRef, PortName};
+use graft_types::{InPortRef, PluginName, PortName};
 use graft_workers::{EnvId, EnvState};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -59,14 +59,15 @@ struct Facts {
 }
 
 impl Facts {
-    fn of(plan: &Plan) -> Self {
+    /// Of the nodes the run performs.
+    fn of(plan: &Plan, holding: &Holding) -> Self {
         let mut facts = Self::default();
-        facts.nodes(&plan.nodes, &plan.regions);
+        facts.nodes(&plan.nodes, &plan.regions, holding);
         facts
     }
 
-    fn nodes(&mut self, nodes: &[PlanNode], regions: &[Region]) {
-        for n in nodes {
+    fn nodes(&mut self, nodes: &[PlanNode], regions: &[Region], holding: &Holding) {
+        for n in nodes.iter().filter(|n| holding.of(n).is_none()) {
             if let Some(effect) = &n.spec.effect {
                 self.effects.insert(
                     n.ty.to_string(),
@@ -78,9 +79,9 @@ impl Facts {
             }
         }
         for r in regions {
-            self.nodes(&r.body.nodes, &r.body.regions);
+            self.nodes(&r.body.nodes, &r.body.regions, holding);
             if let RegionKind::If { otherwise, .. } = &r.kind {
-                self.nodes(&otherwise.nodes, &otherwise.regions);
+                self.nodes(&otherwise.nodes, &otherwise.regions, holding);
             }
         }
     }
@@ -319,7 +320,8 @@ impl LocalEngine {
         if matches!(parts.targets, Targets::Interface) {
             // The interface outputs are written by nodes added for them; the run targets those.
             let (graph, targets) =
-                super::iface::sinks(&input.graph, &plan, &self.nodes.get()).map_err(other)?;
+                super::iface::sinks(&input.graph, &plan, &self.nodes.get(), req.hold.files)
+                    .map_err(other)?;
             input = Arc::new(CompileInput {
                 graph,
                 migrated: input.migrated.clone(),
@@ -334,7 +336,8 @@ impl LocalEngine {
             origin: req.origin.clone(),
             grants: req.approvals.clone(),
         };
-        self.approve_plan(&plan, &consent).await?;
+        let holding = self.holding(&input, req.hold).await?;
+        self.approve_plan(&plan, &consent, &holding).await?;
         let doc = match &req.source {
             GraphSource::Doc { doc } => Some(doc.0.clone()),
             _ => None,
@@ -347,9 +350,69 @@ impl LocalEngine {
         };
         let mut request = Request::new(input, consent, title, req.priority, req.cache);
         (request.doc, request.files, request.place) = (doc, files, place);
+        request.holding = holding;
         let request = Arc::new(request);
         let runs = (0..req.count).map(|_| (request.clone(), None));
         Ok(self.enqueue_batch(runs.collect()))
+    }
+
+    /// What a run of this input with this `hold` must not do: looks through the code of the plugins it uses that are not
+    /// part of Graft.
+    pub(super) async fn holding(
+        &self,
+        input: &CompileInput,
+        hold: graft_graph::Hold,
+    ) -> Result<Holding> {
+        if hold.is_none() {
+            return Ok(Holding::default());
+        }
+        let asked = match &input.targets {
+            Targets::Nodes(paths) => paths.iter().map(|p| p.0.clone()).collect(),
+            _ => BTreeSet::new(),
+        };
+        let used = super::requires::used_plugins(&input.graph);
+        let nodes = self.nodes.get();
+        tokio::task::spawn_blocking(move || {
+            let packs = crate::builtin_pack_roots();
+            let is_own = |root: Option<&PathBuf>| match root {
+                // Compiled into Graft.
+                None => true,
+                Some(root) => packs.iter().any(|p| inside(root, p)),
+            };
+            let mut holding = Holding {
+                hold,
+                asked,
+                ..Holding::default()
+            };
+            for plugin in nodes.plugins() {
+                let name = &plugin.manifest.name;
+                if is_own(plugin.root.as_ref()) {
+                    holding.own.insert(name.clone());
+                } else if hold.requests && used.contains(name.as_str()) {
+                    // What it requires runs as its code too.
+                    let needs = plugin.manifest.requires.keys();
+                    let needed = needs.filter_map(|n| nodes.plugin(&PluginName::new(n)));
+                    let roots = std::iter::once(plugin).chain(needed);
+                    let mut theirs = roots
+                        .filter_map(|p| p.root.as_ref())
+                        .filter(|root| !is_own(Some(root)));
+                    if let Some(why) = theirs.find_map(|r| crate::plugin_caps::may_reach(r)) {
+                        holding.reach.insert(name.clone(), why);
+                    }
+                }
+            }
+            holding
+        })
+        .await
+        .map_err(|e| other(format!("the plugins could not be looked at: {e}")))
+    }
+
+    /// What a run of this plan would do and what it would hold: the path part of a check.
+    pub async fn run_path(&self, req: &RunRequest, plan: &Plan) -> Result<graft_graph::RunPath> {
+        let source = self.source_graph(&req.source)?;
+        let input = self.compile_input(source, &RunRequestParts::of(req))?;
+        let holding = self.holding(&input, req.hold).await?;
+        Ok(graft_engine::holding::path(plan, &holding))
     }
 
     /// Queues these runs. Several are one batch: every client (the app's Queue, MCP's event stream) can group it.
@@ -395,11 +458,17 @@ impl LocalEngine {
         crate::util::lock(&self.runs).insert(job.clone(), run);
         let (weak, input) = (self.me.clone(), request.input.clone());
         let id = job.clone();
+        let held = !request.holding.is_none();
+        // No run that holds something commits its seeds, so its place in the batch says how far they are.
+        let ahead = match &batch {
+            Some(b) if held => b.index - 1,
+            _ => 0,
+        };
         let compile_for_job = Box::new(move || match weak.upgrade() {
             Some(engine) => {
                 let (plan, assets) =
-                    engine.compile_plan(&input, seeds.as_deref().unwrap_or(&engine.seeds), 0);
-                if plan.is_ok() {
+                    engine.compile_plan(&input, seeds.as_deref().unwrap_or(&engine.seeds), ahead);
+                if plan.is_ok() && !held {
                     engine.assets_used(&assets.used());
                 }
                 // From now on the run has its seeds, whether it is cancelled or fails.
@@ -430,6 +499,7 @@ impl LocalEngine {
             batch,
             doc: request.doc.clone(),
             files: request.files.clone(),
+            holding: request.holding.clone(),
         });
     }
 
@@ -451,8 +521,15 @@ impl LocalEngine {
     /// line); a run an agent asked for over MCP (or any other origin) asks first, which the agents row
     /// of Preferences > Agents and Approvals answers. Environment builds ask on every origin; an approved build
     /// may download. Model files, pickle formats included, need no approval.
-    pub(super) async fn approve_plan(&self, plan: &Plan, consent: &RunConsent) -> Result<()> {
-        let facts = Facts::of(plan);
+    ///
+    /// A run that holds something asks for no build: an environment that is not there is an error that names it.
+    pub(super) async fn approve_plan(
+        &self,
+        plan: &Plan,
+        consent: &RunConsent,
+        holding: &Holding,
+    ) -> Result<()> {
+        let facts = Facts::of(plan, holding);
         if !matches!(
             consent.origin,
             graft_graph::Origin::Ui | graft_graph::Origin::Cli
@@ -490,6 +567,16 @@ impl LocalEngine {
                 info = now;
             }
             let settled = |state: &EnvState| matches!(state, EnvState::Ready | EnvState::Syncing);
+            if !holding.is_none() && !settled(&info.state) {
+                return Err(other(format!(
+                    "The Python environment {env} (for {}) is not set up, and a run that holds requests or files sets up nothing. prepare_workflow sets it up",
+                    info.plugins
+                        .iter()
+                        .map(|p| p.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )));
+            }
             // No question for what Graft can put right itself: its own files went missing under it.
             if !settled(&info.state)
                 && self.mend().await
@@ -595,6 +682,16 @@ fn targets_of(targets: &RunTargets) -> Targets {
     }
 }
 
+/// Whether `root` is `folder` or in it, also when one of them is written through a link.
+fn inside(root: &std::path::Path, folder: &std::path::Path) -> bool {
+    let real = |p: &std::path::Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    real(root).starts_with(real(folder))
+}
+
 #[cfg(test)]
 #[path = "run_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "held_tests.rs"]
+mod held_tests;

@@ -86,6 +86,7 @@ async fn a_job_that_ended_before_anybody_waited_is_not_waited_for() {
         batch: None,
         doc: None,
         files: Vec::new(),
+        holding: Default::default(),
     });
     while rt.snapshot(&job).unwrap().status != JobStatus::Failed {
         tokio::time::sleep(Duration::from_millis(1)).await;
@@ -266,6 +267,7 @@ fn job_of(dir: &Path, doc: serde_json::Value, std: graft_types::PluginManifest) 
         batch: None,
         doc: None,
         files: Vec::new(),
+        holding: Default::default(),
     }
 }
 

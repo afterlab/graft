@@ -11,7 +11,10 @@ use crate::value::{Value, run_ident, sub_ident};
 use futures::FutureExt;
 use graft_compile::{Exhausted, PlanInput, PlanNode};
 use graft_types::*;
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 fn int(ins: &BTreeMap<PortName, Value>, port: &str, default: i64) -> i64 {
     match ins.get(&PortName::new(port)).and_then(Value::as_const) {
@@ -206,6 +209,7 @@ impl Cx<'_> {
             .n
             .output_types
             .keys()
+            .filter(|port| per.iter().all(|o| !self.lacks(o, port)))
             .map(|port| {
                 let items = per.iter().filter_map(|o| o.get(port).cloned()).collect();
                 (port.clone(), self.list(port, items))
@@ -213,11 +217,24 @@ impl Cx<'_> {
             .collect())
     }
 
+    /// A held run made no value for this output: whoever reads it does not run, rather than run with a shorter list or
+    /// with the value of an earlier round.
+    fn lacks(&self, outs: &BTreeMap<PortName, Value>, port: &PortName) -> bool {
+        !self.inst.job.holding.is_none() && !outs.contains_key(port)
+    }
+
     async fn repeat(&self, count: u64, mut state: BTreeMap<PortName, Value>) -> Result<Outs, Fail> {
         let mut collected: BTreeMap<PortName, Vec<Value>> = BTreeMap::new();
+        let mut held: BTreeSet<PortName> = BTreeSet::new();
         for k in 0..count {
             let outs =
                 run_child(&self.child(&self.r.body, state.clone(), k, &format!("[{k}]"))).await?;
+            for o in self.r.body.outputs.iter().filter_map(|o| o.name.as_ref()) {
+                if self.lacks(&outs, o) {
+                    state.remove(o);
+                    held.insert(o.clone());
+                }
+            }
             for (name, v) in outs {
                 if name.as_str().starts_with("state_") {
                     state.insert(name, v);
@@ -230,6 +247,7 @@ impl Cx<'_> {
             .n
             .output_types
             .keys()
+            .filter(|port| !held.contains(*port))
             .filter_map(|port| {
                 if port.as_str().starts_with("collect_") {
                     Some((
