@@ -2,9 +2,24 @@
 //! in 0.1.6.
 
 use crate::DocId;
-use graft_graph::{Changes, Revision};
+use graft_graph::{Changes, GraphDoc, Revision};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc};
+
+/// A workflow of another program as a graph of ours.
+#[derive(Clone, Debug)]
+pub struct Imported {
+    pub graph: GraphDoc,
+    /// What could not be taken over, a line each.
+    pub left_out: Vec<String>,
+}
+
+/// Reads a file of another program: `None` when it is none this one knows, `Err` why it cannot be taken over.
+pub type Importer = Arc<
+    dyn Fn(PathBuf) -> Pin<Box<dyn Future<Output = Option<Result<Imported, String>>> + Send>>
+        + Send
+        + Sync,
+>;
 
 /// A workflow file that was opened.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

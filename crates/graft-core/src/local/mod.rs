@@ -129,6 +129,8 @@ pub struct LocalEngine {
     owned: Mutex<Option<tokio::runtime::Runtime>>,
     /// Who renames a workflow's file when an agent asks (the app's tabs), else the engine itself.
     pub(crate) renamer: Mutex<Option<Renamer>>,
+    /// Who reads the workflows of other programs (the app's windows).
+    pub(crate) importer: Mutex<Option<crate::Importer>>,
     /// The cards of each scope as a window drew them last, with the workflow they were drawn from.
     pub(crate) drawn: Mutex<HashMap<(DocId, graft_graph::Scope), docs::Drawn>>,
 }
@@ -251,6 +253,7 @@ impl LocalEngine {
             agents: Arc::new(crate::AgentPresence::new(config.agents.allow_attach)),
             owned: Mutex::new(owned.0.take()),
             renamer: Mutex::default(),
+            importer: Mutex::default(),
             drawn: Mutex::default(),
             headless,
             handle: handle.clone(),

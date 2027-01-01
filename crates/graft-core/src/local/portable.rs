@@ -10,8 +10,8 @@ use crate::{
     util::{io_err, other},
 };
 use graft_graph::{
-    Applied, Diagnostic, FileSite, GraphDoc, Origin, Scope, Severity, Transaction, file_sites,
-    rewrite_ops,
+    Applied, Diagnostic, EditOp, FileSite, GraphDoc, Origin, Scope, Severity, Transaction,
+    file_sites, rewrite_ops,
 };
 use graft_types::{FileRef, InPortRef, Sha256};
 use serde::{Deserialize, Serialize};
@@ -173,15 +173,34 @@ impl LocalEngine {
     }
 
     /// Files of assets that the workflow brings along (`graft_types::BoundFile::path`) go with it into another folder, to
-    /// the same place there.
+    /// the same place there. Those a copy names in full ([`graft_graph::name_inputs_in_full`]) are put into the input store
+    /// beside it: the edits that name them there.
     pub(crate) fn take_assets_along(
         &self,
         doc: &GraphDoc,
         doc_dir: &Path,
         old_dir: Option<&Path>,
-    ) -> Result<()> {
+    ) -> Result<Vec<EditOp>> {
+        let mut named = Vec::new();
+        for (name, binding) in &doc.assets {
+            let mut new = binding.clone();
+            for path in new.files.iter_mut().filter_map(|f| f.path.as_mut()) {
+                let src = PathBuf::from(&*path);
+                if src.is_absolute() && src.is_file() {
+                    *path = self.store_input(&src, doc_dir)?.path;
+                }
+            }
+            if new != *binding {
+                named.push(EditOp::BindAsset {
+                    name: name.clone(),
+                    id: new.id.clone(),
+                    version: new.version,
+                    asset: Some(new),
+                });
+            }
+        }
         let Some(old_dir) = old_dir.filter(|d| *d != doc_dir) else {
-            return Ok(());
+            return Ok(named);
         };
         let files = doc.assets.values().flat_map(|a| &a.files);
         for path in files.filter_map(|f| f.path.as_ref()) {
@@ -197,7 +216,7 @@ impl LocalEngine {
                 copy_whole(&src, &dest)?;
             }
         }
-        Ok(())
+        Ok(named)
     }
 
     /// A copy of the file a missing input names, in the document's input store: by hash (its store
