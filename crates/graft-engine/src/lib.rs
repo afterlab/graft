@@ -4,6 +4,7 @@
 
 mod cache;
 mod exec;
+pub mod facts;
 mod fault;
 mod hold;
 pub mod holding;

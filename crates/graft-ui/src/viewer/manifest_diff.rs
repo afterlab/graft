@@ -3,6 +3,7 @@
 //! Output file hashes always differ between two outputs and are left out.
 
 use graft_engine::RunManifest;
+pub use graft_engine::facts::prompt;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -144,35 +145,6 @@ fn flatten_inputs(graph: &Value) -> Flat {
     out
 }
 
-/// Input names that hold what a picture was asked for, the surest first.
-const PROMPTS: [&str; 6] = ["prompt", "positive", "positive_prompt", "caption", "instruction", "text"];
-
-/// The prompt of a run: the longest text in an input of its graph that is named like one, typed there or in the text
-/// node linked to it. Never a negative one.
-pub fn prompt(graph: &Value) -> Option<String> {
-    let nodes = graph.get("nodes")?.as_object()?;
-    let inputs = |node: &Value| node.get("inputs").and_then(Value::as_object).cloned().unwrap_or_default();
-    let source = |input: &Value| Some(input.get("from")?.as_str()?.split(':').next()?.to_owned());
-    // What goes into a negative input, directly or through a text encoder, is no prompt.
-    let negative: std::collections::HashSet<String> = nodes
-        .values()
-        .flat_map(inputs)
-        .filter(|(name, _)| name.contains("negative"))
-        .filter_map(|(_, input)| source(&input))
-        .collect();
-    let text = |input: &Value| -> Option<String> {
-        let typed = |input: &Value| input.get("value").and_then(Value::as_str).filter(|t| !t.trim().is_empty()).map(str::to_owned);
-        typed(input).or_else(|| {
-            let from = source(input).filter(|id| !negative.contains(id))?;
-            inputs(nodes.get(&from)?).into_iter().filter(|(name, _)| matches!(name.as_str(), "value" | "text" | "string")).find_map(|(_, i)| typed(&i))
-        })
-    };
-    PROMPTS.iter().find_map(|wanted| {
-        let named = nodes.iter().filter(|(id, _)| !negative.contains(*id)).filter_map(|(_, node)| text(inputs(node).get(*wanted)?));
-        named.max_by_key(String::len)
-    })
-}
-
 fn flatten(manifest: &RunManifest) -> Vec<(Section, Flat)> {
     let seeds: Flat = manifest.seeds.iter().map(|(k, v)| (k.clone(), v.to_string())).collect();
     let models: Flat = manifest
@@ -268,27 +240,5 @@ mod name_tests {
         assert_eq!(named_label("app os", &names), "app os");
         assert_eq!(named_value("from n_mine:text", &names), "from Scene:text");
         assert_eq!(named_value("from the sea: a gull", &names), "from the sea: a gull");
-    }
-}
-
-#[cfg(test)]
-mod prompt_tests {
-    use super::prompt;
-    use serde_json::json;
-
-    #[test]
-    fn the_prompt_is_the_one_asked_for_never_the_negative() {
-        let graph = json!({"nodes": {
-            "n_1": {"type": "Encode", "inputs": {"text": {"value": "a lighthouse at dusk"}}},
-            "n_2": {"type": "Encode", "inputs": {"text": {"value": "blurry, low quality, watermark, extra fingers"}}},
-            "n_3": {"type": "Sampler", "inputs": {"positive": {"from": "n_1:out"}, "negative": {"from": "n_2:out"}}}
-        }});
-        assert_eq!(prompt(&graph).as_deref(), Some("a lighthouse at dusk"));
-        let linked = json!({"nodes": {
-            "n_1": {"type": "Text", "inputs": {"value": {"value": "two cats"}}},
-            "n_2": {"type": "Generate", "inputs": {"prompt": {"from": "n_1:text"}, "steps": {"value": 4}}}
-        }});
-        assert_eq!(prompt(&linked).as_deref(), Some("two cats"));
-        assert_eq!(prompt(&json!({"nodes": {"n_1": {"type": "Upscale", "inputs": {"scale": {"value": 2}}}}})), None);
     }
 }

@@ -48,9 +48,11 @@ pub async fn withheld(c: &Call<'_>, records: &[OutputRecord]) -> BTreeMap<usize,
     out
 }
 
-/// The workflow of a run, from the record beside its result.
-fn ran(manifest: &std::path::Path) -> Option<GraphDoc> {
-    let text = graft_core::records::named_by_record(manifest)?;
+/// The workflow of a run, from the record of its result. A picture can hold its own: then it is named as its record.
+pub(crate) fn ran(manifest: &std::path::Path) -> Option<GraphDoc> {
+    use graft_core::records::{details, named_by_record};
+    let inside = || Some(details(None, manifest).ok()??.text);
+    let text = named_by_record(manifest).or_else(inside)?;
     let mut all: Value = serde_json::from_str(&text).ok()?;
     let graph = all.get_mut("graph")?.take();
     GraphDoc::load(&graph.to_string()).ok()

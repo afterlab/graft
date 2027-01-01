@@ -599,6 +599,15 @@ impl Records {
             .flatten()
     }
 
+    /// The files of a run that are still where it saved them.
+    pub fn files_of(&self, job: &str) -> Vec<PathBuf> {
+        let book = self.book();
+        let of_run = book.live().filter(|e| e.r == job && e.gone.is_none());
+        let named = of_run.filter(|e| book.at(&e.p).is_some_and(|now| now.h == e.h));
+        let paths = named.map(|e| PathBuf::from(&e.p));
+        paths.filter(|p| p.is_file()).collect()
+    }
+
     fn pack(&self, run: &str, text: &str) -> io::Result<()> {
         let mut gz = GzEncoder::new(Vec::new(), Compression::default());
         gz.write_all(text.as_bytes())?;
@@ -628,7 +637,7 @@ impl Records {
     }
 
     /// The plain manifest of the run that made `path`, when that is known without reading the file.
-    pub(crate) fn plain_of(&self, path: &Path) -> Option<PathBuf> {
+    pub fn plain_of(&self, path: &Path) -> Option<PathBuf> {
         let about = fs::metadata(path).ok()?;
         let book = self.book();
         let e = book.at(&self.named(path))?;

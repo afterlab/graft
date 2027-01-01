@@ -4164,10 +4164,12 @@
           "duration_ms": {"type": "integer | null", "min": 0},
           "at": {"type": "list<number>"},
           "scale": {"type": "number | null"},
+          "see_through": {"type": "boolean"},
           "not_shown": {"type": "string | null"},
           "text": {"type": "TextPage | null"},
           "sound": {"type": "object"},
           "run_ms": {"type": "integer | null", "min": 0},
+          "workflow": {"type": "string"},
           "prompts": {"type": "list<PromptFact>"},
           "seeds": {"type": "map<integer>"},
           "models": {"type": "list<string>"},
@@ -4182,7 +4184,8 @@
       "ViewedResults": {
         "fields": {
           "results": {"type": "list<ViewedResult>", "required": true},
-          "size": {"type": "[integer, integer] | null"}
+          "size": {"type": "[integer, integer] | null"},
+          "more": {"type": "integer", "min": 0}
         }
       },
       "Viewport": {

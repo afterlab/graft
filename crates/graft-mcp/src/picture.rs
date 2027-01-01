@@ -226,7 +226,7 @@ fn picture_of(path: &std::path::Path) -> Option<usvg::ImageKind> {
     }
 }
 
-fn rasterize(
+pub(crate) fn rasterize(
     svg: &str,
     size: [u32; 2],
     pictures: HashMap<String, usvg::ImageKind>,
@@ -251,12 +251,12 @@ fn rasterize(
     out.encode_png().map_err(|e| e.to_string())
 }
 
-fn hex(c: Rgba) -> String {
+pub(crate) fn hex(c: Rgba) -> String {
     let of = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     format!("#{:02x}{:02x}{:02x}", of(c.r), of(c.g), of(c.b))
 }
 
-fn escaped(text: &str) -> String {
+pub(crate) fn escaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

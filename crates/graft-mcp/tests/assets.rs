@@ -622,18 +622,21 @@ async fn a_result_that_is_an_asset_is_asked_about() {
         let got = json!({"job_id": job["job_ids"][0]});
         let status = c.ok("job_status", got.clone()).await;
         let outputs = c.ok("get_outputs", got).await;
+        let looked = c
+            .ok("view_result", json!({"of": [job["job_ids"][0]]}))
+            .await;
         let asked = c.questions();
         assert!(
             matches!(&asked[0].kind, ApprovalKind::AssetRead { name: Some(n), files, .. } if n == "mira" && files == &["story"]),
             "{asked:?}"
         );
-        for text in [&ran, &status, &outputs] {
+        for text in [&ran, &status, &outputs, &looked] {
             assert_eq!(text.contains("She only drives at night."), yes, "{text}");
-            let kept = "not shown: it shows @mira (story), and the user did not allow that";
+            let kept = "it shows @mira (story), and the user did not allow that";
             assert_eq!(text.contains(kept), !yes, "{text}");
         }
         // After a yes no other question; a no counts for the answer it was given to.
-        assert_eq!(asked.len(), if yes { 1 } else { 3 });
+        assert_eq!(asked.len(), if yes { 1 } else { 4 });
         if !yes {
             c.never(&["drives at night"]);
         }
@@ -787,6 +790,7 @@ async fn no_tool_tells_of_the_files_of_assets_in_either_part() {
                 json!({"job_id": job, "brief": true}),
             ],
             "get_outputs" | "cancel_job" => vec![json!({"job_id": job})],
+            "view_result" => vec![json!({"of": [job], "details": true})],
             "import_model" => vec![json!({"path": place})],
             "tidy_workflow" => vec![json!({"layout": {}})],
             "export_workflow" => vec![json!({"path": c.dir.join("out")})],
@@ -931,6 +935,7 @@ async fn a_saved_workflow_keeps_the_files_of_assets_to_itself() {
         ("job_status", json!({"job_id": job})),
         ("job_status", json!({"job_id": job, "brief": true})),
         ("get_outputs", json!({"job_id": job})),
+        ("view_result", json!({"of": [job], "details": true})),
         ("view_workflow", json!({})),
         ("prepare_workflow", json!({})),
         ("check_plugins", json!({})),
@@ -972,7 +977,6 @@ async fn a_saved_workflow_keeps_the_files_of_assets_to_itself() {
         "reload_plugins",
         "run",
         "sync_plugins",
-        "view_result",
     ];
     let list = c.ask("tools/list", json!({})).await;
     for tool in list["tools"].as_array().unwrap() {

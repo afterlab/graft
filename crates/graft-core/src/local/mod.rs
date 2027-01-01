@@ -44,6 +44,7 @@ mod storage;
 mod tabs;
 
 pub use again::KeptRun;
+pub use assets::ffmpeg;
 pub use check::RunCheck;
 pub use details::{OldDetails, TidiedDetails};
 pub use docs::Renamer;
@@ -96,6 +97,8 @@ pub struct LocalEngine {
     pub(crate) marks: Arc<crate::OutputMarks>,
     pub(crate) pending: Mutex<HashMap<String, Pending>>,
     pub(crate) consents: Arc<Mutex<HashMap<JobId, RunConsent>>>,
+    /// Which agent began each run.
+    pub(crate) makers: results::Makers,
     /// What the jobs that did not succeed were made of, to make them again.
     runs: again::Runs,
     /// The person's runs that have not ended, also for the next session.
@@ -230,6 +233,7 @@ impl LocalEngine {
             marks: Arc::new(crate::OutputMarks::open(&config.ui_folder())),
             recipes: Arc::new(recipes::RecipeBook::new(config.recipes_folder())),
             consents: Arc::default(),
+            makers: Default::default(),
             runs: Arc::default(),
             journal: Arc::new(match headless {
                 true => journal::Journal::none(),

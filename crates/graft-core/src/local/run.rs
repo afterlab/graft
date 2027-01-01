@@ -467,6 +467,7 @@ impl LocalEngine {
         let request = run.request.clone();
         let (batch, seeds) = (run.batch.clone(), run.seeds.clone());
         crate::util::lock(&self.consents).insert(job.clone(), request.consent.clone());
+        self.makers.began(&job, &request.consent.origin);
         crate::util::lock(&self.runs).insert(job.clone(), run);
         let (weak, input) = (self.me.clone(), request.input.clone());
         let id = job.clone();
