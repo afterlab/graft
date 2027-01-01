@@ -28,6 +28,12 @@ pub struct FoundModel {
     /// With [`ModelFind::resolve`].
     #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
     pub fits: Option<ModelMatch>,
+    /// The words that call a LoRA up. Told when one file is left of the search. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trigger_words: Vec<String>,
+    /// The settings its files recommend; as `trigger_words`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defaults: Option<crate::ModelDefaults>,
 }
 
 /// How a model file gets into the folder.

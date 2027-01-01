@@ -22,6 +22,7 @@ pub mod library_art;
 pub mod local;
 pub mod marks;
 pub mod models;
+pub mod numbers;
 pub mod plugin_caps;
 pub mod plugin_git;
 pub mod plugin_roots;
@@ -32,8 +33,11 @@ pub mod program_folder;
 pub mod project;
 pub mod publish_trust;
 pub mod remembered;
+pub mod results;
+pub mod runs;
 pub mod save_folders;
 pub mod sources;
+pub mod tabs;
 pub mod templates;
 pub mod trash_bin;
 mod util;
@@ -58,6 +62,7 @@ pub use installed::*;
 pub use local::*;
 pub use marks::OutputMarks;
 pub use models::*;
+pub use numbers::*;
 pub use plugin_caps::*;
 pub use plugin_git::*;
 pub(crate) use plugin_roots::builtin_pack_roots;
@@ -67,6 +72,9 @@ pub(crate) use policy::headless_decision;
 pub use prepare::*;
 pub use publish_trust::PublishTrust;
 pub use remembered::subject_hash;
+pub use results::*;
+pub use runs::*;
+pub use tabs::*;
 pub use variables::{VariableError, VariableInfo, VariableName, Variables};
 
 pub use graft_engine::records;
@@ -78,6 +86,7 @@ pub use graft_engine::{
 };
 pub use graft_graph as graph;
 pub use graft_protocol::{ErrorInfo, ErrorKind, FreeMode, Residency, Tier};
+pub use graft_registry::models::sidecar::ModelDefaults;
 pub use graft_registry::{
     ASSISTANT_FOLDERS, HashState, LanguageModel, ModelEntry, ModelQuery, NodeQuery, NodeSummary,
     language_model,

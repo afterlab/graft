@@ -313,6 +313,9 @@ impl LocalEngine {
                 ),
             });
         }
+        if !req.values.is_none() || req.targets.has_ports() {
+            return self.run_with_values(req).await;
+        }
         let source = self.source_graph(&req.source)?;
         // The queue names a job the same way wherever it starts: the graph's title, else its document's file name.
         let doc_path = match &req.source {

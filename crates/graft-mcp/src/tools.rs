@@ -56,7 +56,7 @@ layout: each stage a band, inside it the data flows left to right (a node right 
 frames: one {"do"} each: add (title, nodes, color), rename (id, title), color, fit, move (to or by, with its contents), remove (its nodes stay). id may be the title.
 name: what the tab shows. No file yet: the title, in the same step. Saved: the file is renamed in its folder after the user is asked (not in Undo); shipped examples keep theirs.
 Example: {"layout": {"stages": [{"name": "Models", "nodes": ["ckpt"]}, {"name": "Sampling", "nodes": ["pos", "sampler"]}, {"name": "Output", "nodes": ["decode", "save"]}]}, "name": "Portrait"}
-Returns revision, moved, stages, what stayed (locked, locked_frames), what became of each frame (frames), title, renamed or not_renamed (why), and arrangement as in get_graph: mend its issues."#;
+Returns revision, moved, stages, frames, what stayed (locked, locked_frames), title, renamed or not_renamed (why), and arrangement as in get_graph: mend its issues."#;
 
 fn tidy_schema() -> Value {
     let ids = json!({"type": "array", "items": {"type": "string"}});
@@ -126,7 +126,24 @@ fn edit_arguments() -> Value {
     )
 }
 
+/// A client gets the one form of an item in place of the four.
 fn set_selection_schema() -> Value {
+    let id = json!({"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2});
+    let kinds = json!({"enum": ["node", "reroute", "frame", "link"]});
+    let item = object(json!({"kind": kinds, "id": id}), &["kind", "id"]);
+    let ops = json!({"enum": ["set", "add", "remove", "toggle", "clear", "all"]});
+    let items = json!({
+        "description": "id is [scope, id], of a link [scope, \"node:port\" it ends at]. For all: the scope instead.",
+        "anyOf": [{"type": "array", "items": item}, {"type": "string"}],
+    });
+    object(
+        json!({"doc": {"type": "string"}, "op": ops, "items": items}),
+        &["op"],
+    )
+}
+
+/// `set_selection` with every form it takes written out: what 0.1.x promises (`tools/freeze.py`).
+pub fn whole_set_selection_schema() -> Value {
     let mut defs = Map::new();
     let item = schema_of::<Item>(&mut defs);
     let mut s = object(
@@ -186,17 +203,21 @@ pub fn static_tools() -> Vec<Tool> {
         tool(
             "list_documents",
             "The open documents: id, title, path, revision, dirty, and which one the user has active.",
-            object(json!({}), &[]),
+            object(
+                json!({"saved": {"type": "boolean", "description": "The files of the workflows folder instead."}}),
+                &[],
+            ),
             true,
         ),
         tool(
             "open_graph",
-            "Open a workflow file (path), the graph in a Graft PNG (png), or an empty one (new_title). Give one. Returns doc.",
+            "Open a workflow file (path, also one of ComfyUI), the graph in a Graft PNG (png), an empty one (new_title), or a copy of an open document in a tab beside it (copy: its id). Give one. Returns doc.",
             object(
                 json!({
                     "path": {"type": "string"},
                     "new_title": {"type": "string"},
                     "png": {"type": "string"},
+                    "copy": {"type": "string"},
                 }),
                 &[],
             ),
@@ -245,6 +266,9 @@ pub fn static_tools() -> Vec<Tool> {
                         "values": {"type": "boolean", "description": "Also the defaults."},
                         "since": {"type": "integer", "description": "Only what changed after this revision."},
                         "edit": {"type": "string", "description": "Only what this edit changed."},
+                        "against": {"type": "string", "description": "Only what differs from another open document, a file, or saved (its own file)."},
+                        "text": {"type": "string", "description": "node:port: this one text whole, in pages; offset: the next of the page before."},
+                        "offset": {"type": "integer", "minimum": 0},
                     }),
                     &[],
                 ),
@@ -348,10 +372,12 @@ pub fn static_tools() -> Vec<Tool> {
                         "path": {"type": "string"},
                         "graph": {"type": "object"},
                         "inputs": {"type": "object", "description": "Interface inputs by name."},
-                        "targets": {"description": "Node ids to compute, or \"interface\" for the interface outputs. Default: every output node.", "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "string", "enum": ["interface", "all_outputs"]}]},
+                        "targets": {"description": "Node ids to compute; node:port: a preview of what it gives, nothing saved; \"interface\": the interface outputs. Default: every output node.", "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "string", "enum": ["interface", "all_outputs"]}]},
                         "count": {"type": "integer", "minimum": 1, "maximum": 9999, "default": 1},
                         "wait": {"type": "boolean", "default": false},
                         "hold": {"type": "array", "items": {"enum": ["requests", "files"]}, "description": "The engine does not send or upload (requests), saves nothing outside its temporary previews (files). Held nodes and what needs them are skipped and named in held."},
+                        "sets": {"type": "array", "items": {"type": "object"}, "maxItems": 64, "description": "One run per set of other values, e.g. [{\"sampler:steps\": 20}, {\"sampler:steps\": 30}]; in a subgraph \"sg_1/sampler:steps\". The document stays as it is."},
+                        "seed": {"enum": ["same", "each"], "description": "same (default): all sets share one."},
                     }),
                     &[],
                 ),
@@ -375,6 +401,7 @@ pub fn static_tools() -> Vec<Tool> {
                         "wait": {"type": "boolean", "default": false},
                         "timeout_s": {"type": "number", "minimum": 0},
                         "brief": {"type": "boolean", "description": "Only status, failed or held nodes, error, outputs."},
+                        "log": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Instead: the first cause, warnings and up to so many log lines."},
                     }),
                     &["job_id"],
                 ),
@@ -392,7 +419,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "cancel_job",
-            "Cancel a queued or running job. Produced values stay cached.",
+            "Cancel a queued or running job; one of the user's only after their yes. Produced values stay cached.",
             object(
                 json!({
                     "job_id": {"type": "string"},
@@ -403,10 +430,13 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "queue",
-            "How many runs go and wait, and why none starts. pause: only when the user asks. resume: not a pause the user made.",
+            "status: how many runs go and wait, and why none starts. list: batches and runs with state, step, error and time left. retry: failed or cancelled ones again, same seeds and values. first: before all others. cancel. The user is asked before anything happens to runs of theirs. pause: only when the user asks. resume: not a pause the user made.",
             object(
                 json!({
-                    "action": {"type": "string", "enum": ["status", "pause", "resume"], "default": "status"},
+                    "action": {"type": "string", "enum": ["status", "list", "retry", "first", "cancel", "pause", "resume"], "default": "status"},
+                    "jobs": {"type": "array", "items": {"type": "string"}, "description": "Job ids, or batch:<id>. Default: list all; else those you began."},
+                    "state": {"enum": ["queued", "running", "succeeded", "failed", "cancelled"]},
+                    "limit": {"type": "integer", "minimum": 1, "default": 20},
                 }),
                 &[],
             ),
@@ -425,6 +455,22 @@ pub fn static_tools() -> Vec<Tool> {
             ),
             true,
         ),
+        tool(
+            "view_result",
+            "Look at results: pictures, moments of a film, a sound as a curve, texts; 2 to 9 side by side, numbered, in one picture. For each: size, run time, prompts, seeds, models, and the values its run was given, with the edits that take them over (take_over).",
+            object(
+                json!({
+                    "of": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 9, "description": "output:1 (the newest), a job, job/node, job/node:port, or a path of list_outputs."},
+                    "crop": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "[x, y, width, height] from 0 to 1: the same part of each, at full size."},
+                    "at": {"type": "number", "description": "Seconds into a film; default: 6 moments."},
+                    "details": {"type": "boolean", "description": "Also changed settings, whole prompts, node times, source files."},
+                    "offset": {"type": "integer", "minimum": 0, "description": "Where a long text goes on."},
+                    "max_side": {"type": "integer", "minimum": 64, "maximum": 4096, "default": 1568},
+                }),
+                &["of"],
+            ),
+            true,
+        ),
         tool(list, &list_words, list_schema, true),
         tool(edit, &edit_words, edit_schema, false),
         tool(
@@ -434,6 +480,8 @@ pub fn static_tools() -> Vec<Tool> {
                 json!({
                     "mark": {"enum": ["keep", "reject", "unmarked"]},
                     "limit": {"type": "integer", "default": 50},
+                    "query": {"type": "string", "description": "Words of the file name or the workflow."},
+                    "offset": {"type": "integer", "minimum": 0},
                 }),
                 &[],
             ),
@@ -453,7 +501,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "close_document",
-            "Close an open document without saving it (save_graph first keeps its changes).",
+            "Close an open document without saving it. Unsaved changes are kept for Graft's next start.",
             object(
                 json!({
                     "doc": {"type": "string"},
@@ -580,7 +628,7 @@ pub fn static_tools() -> Vec<Tool> {
         answers(
             tool(
                 "list_models",
-                "The model files and folders on this PC: name, kind, arch, prediction, dtype, size, sha256. As a node input: {\"value\": {\"name\": name, \"kind\": kind}}, with \"folder\": true for a ModelDir port.",
+                "The model files and folders on this PC: name, kind, arch, prediction, dtype, size, sha256; when one is left, also its trigger_words and defaults. As a node input: {\"value\": {\"name\": name, \"kind\": kind}}, with \"folder\": true for a ModelDir port.",
                 object(
                     json!({
                         "kind": {"type": "string"},
@@ -708,6 +756,17 @@ pub fn static_tools() -> Vec<Tool> {
             "Every model download: id, state, files, problems, how much is here, time left. Pause, resume or cancel: prepare_workflow (id, action).",
             object(json!({}), &[]),
             true,
+        ),
+        tool(
+            "memory",
+            "The card, RAM and free disk space now, the loaded models and the kept results. free gives memory back: never what runs now, and the user is asked when runs of theirs wait.",
+            object(
+                json!({
+                    "free": {"type": "array", "items": {"type": "string"}, "description": "Names of loaded models, all, or results."},
+                }),
+                &[],
+            ),
+            false,
         ),
     ]
 }

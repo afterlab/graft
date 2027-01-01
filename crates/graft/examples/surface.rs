@@ -121,10 +121,16 @@ fn main() {
         .into_iter()
         .map(|t| (t.name.to_string(), json!(*t.input_schema)))
         // What it takes is the promise; a client is told the rare edits in words.
-        .chain([(
-            "edit_graph".to_owned(),
-            graft_mcp::tools::whole_edit_graph_schema(),
-        )])
+        .chain([
+            (
+                "edit_graph".to_owned(),
+                graft_mcp::tools::whole_edit_graph_schema(),
+            ),
+            (
+                "set_selection".to_owned(),
+                graft_mcp::tools::whole_set_selection_schema(),
+            ),
+        ])
         .collect();
     let versions = json!({
         "graph": graft_core::graph::GraphDoc::new("").version,

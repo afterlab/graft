@@ -91,6 +91,7 @@ fn run(nodes: Value, subgraphs: Value, hold: Hold) -> RunRequest {
         approvals: Vec::new(),
         cache: Default::default(),
         hold,
+        values: Default::default(),
         origin: Origin::Mcp {
             client: "test".into(),
         },

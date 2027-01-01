@@ -28,6 +28,7 @@ impl Lib<'_> {
             approvals: Vec::new(),
             cache: Default::default(),
             hold: Default::default(),
+            values: Default::default(),
             origin: graft_core::graph::Origin::Cli,
         };
         let engine = self.engine.clone();

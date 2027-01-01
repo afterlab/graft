@@ -22,13 +22,23 @@ pub struct DescribeNode {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct ListDocuments {
+    /// The files of the workflows folder, in place of the open documents.
+    #[serde(default)]
+    pub saved: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct OpenGraph {
     pub path: Option<PathBuf>,
     pub new_title: Option<String>,
     pub png: Option<PathBuf>,
+    /// The id of an open document.
+    pub copy: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GetGraph {
     pub doc: Option<String>,
@@ -51,6 +61,11 @@ pub struct GetGraph {
     pub values: bool,
     pub since: Option<Revision>,
     pub edit: Option<String>,
+    /// Another open document, a file, or `saved`.
+    pub against: Option<String>,
+    /// `node:port`: this one text, from `offset` on.
+    pub text: Option<String>,
+    pub offset: Option<usize>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Deserialize)]
@@ -210,12 +225,17 @@ pub struct Run {
     pub wait: bool,
     #[serde(default)]
     pub hold: Vec<HeldFor>,
+    #[serde(default)]
+    pub sets: Vec<graft_core::ValueSet>,
+    pub seed: Option<graft_core::SetSeed>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JobStatus {
     pub job_id: String,
+    /// Up to so many lines of its log.
+    pub log: Option<u32>,
     #[serde(default)]
     pub brief: bool,
     #[serde(default)]
@@ -232,14 +252,49 @@ pub(crate) struct CancelJob {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Queue {
-    #[serde(default = "Queue::status")]
-    pub action: graft_core::QueueAction,
+    #[serde(default)]
+    pub action: QueueDo,
+    #[serde(default)]
+    pub jobs: Vec<graft_core::RunRef>,
+    pub state: Option<graft_core::JobStatus>,
+    pub limit: Option<u32>,
 }
 
-impl Queue {
-    fn status() -> graft_core::QueueAction {
-        graft_core::QueueAction::Status
-    }
+/// `action` of `queue`.
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum QueueDo {
+    #[default]
+    Status,
+    Pause,
+    Resume,
+    List,
+    Retry,
+    First,
+    Cancel,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ViewResult {
+    pub of: Vec<graft_core::ResultRef>,
+    /// x, y, width and height, from 0 to 1.
+    pub crop: Option<[f64; 4]>,
+    /// Seconds into a film.
+    pub at: Option<f64>,
+    #[serde(default)]
+    pub details: bool,
+    #[serde(default)]
+    pub offset: usize,
+    pub max_side: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Memory {
+    /// Names of loaded models, `all` or `results`.
+    #[serde(default)]
+    pub free: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -255,6 +310,9 @@ pub(crate) struct GetOutputs {
 pub(crate) struct ListOutputs {
     pub mark: Option<graft_core::MarkFilter>,
     pub limit: Option<u32>,
+    pub query: Option<String>,
+    #[serde(default)]
+    pub offset: u32,
 }
 
 /// `mark` of `mark_outputs`.

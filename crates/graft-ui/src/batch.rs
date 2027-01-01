@@ -268,6 +268,7 @@ impl Shell {
             approvals: Vec::new(),
             cache: Default::default(),
             hold: Default::default(),
+            values: Default::default(),
             origin: Origin::Ui,
         };
         let asked = Asked {

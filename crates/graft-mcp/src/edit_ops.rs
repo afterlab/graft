@@ -228,6 +228,8 @@ const EXAMPLES: &[&str] = &[
     r#"{"op":"remove_notes","scope":"root","ids":["sn_why"]}"#,
     r#"{"op":"collapse_to_subgraph","scope":"root","ids":["latent"],"subgraph":"sg_size","call":"size","title":"Size"}"#,
     r#"{"op":"set_subgraph_interface","id":"sg_size","inputs":[{"name":"width","type":"Int","default":1024}],"outputs":[{"name":"empty","type":"Latent<sdxl>","from":"latent:latent"}],"renamed_outputs":{"latent":"empty"}}"#,
+    r#"{"op":"change_sockets","id":"sg_size","add_inputs":[{"name":"height","to":"latent:height"}],"rename_outputs":{"empty":"latent"}}"#,
+    r#"{"op":"copy_subgraph","scope":"root","id":"size","subgraph":"sg_size_2"}"#,
     r#"{"op":"expand_subgraph_call","scope":"root","id":"size","ids":{"latent":"latent"}}"#,
     r#"{"op":"remove_subgraph","id":"sg_size"}"#,
     r#"{"op":"unexpose_input","name":"steps"}"#,

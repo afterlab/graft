@@ -315,6 +315,7 @@ async fn a_preview_stays_while_it_is_shown_or_asked_for_and_is_named_when_it_wen
             approvals: Vec::new(),
             cache: Default::default(),
             hold: Default::default(),
+            values: Default::default(),
             origin: Origin::Cli,
         };
         async {

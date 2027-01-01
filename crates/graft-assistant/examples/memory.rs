@@ -101,6 +101,7 @@ async fn run(
         approvals: vec![],
         cache: CacheMode::Off,
         hold: Default::default(),
+        values: Default::default(),
         origin: graft_core::graph::Origin::Ui,
     };
     let jobs = engine.run(request).await.map_err(|e| e.to_string())?;

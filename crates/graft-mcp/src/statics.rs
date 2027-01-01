@@ -10,6 +10,7 @@ use crate::{
     names,
     reply::{Reply, ToolResult, bad_args, type_key},
     results::*,
+    texts, workflows,
 };
 use graft_core::{
     CheckReport, CheckRequest, CoreError, DocId, DocSource, GraphSource, ModelFind, ModelQuery,
@@ -126,25 +127,32 @@ fn placeholder(ty: &TypeExpr, link_only: bool) -> Value {
 }
 
 pub async fn list_documents(c: &Call<'_>, a: Args) -> ToolResult {
-    let _: args::NoArgs = parse("list_documents", a)?;
+    let a: args::ListDocuments = parse("list_documents", a)?;
+    if a.saved {
+        return workflows::saved(c).await;
+    }
     Ok(Reply::json(&c.engine.list_documents().await?))
 }
 
 pub async fn open_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::OpenGraph = parse("open_graph", a)?;
-    let src = match (a.path, a.new_title, a.png) {
-        (Some(path), None, None) => DocSource::Path { path },
-        (None, Some(title), None) => DocSource::New { title },
-        (None, None, Some(path)) => DocSource::Png { path },
+    let src = match (a.path, a.new_title, a.png, a.copy) {
+        (Some(path), None, None, None) => return workflows::open_file(c, path).await,
+        (None, Some(title), None, None) => DocSource::New { title },
+        (None, None, Some(path), None) => DocSource::Png { path },
+        (None, None, None, Some(doc)) => return workflows::copy(c, doc).await,
         _ => {
             return Err(bad_args(
                 "open_graph",
-                "give exactly one of path, new_title or png",
+                "give exactly one of path, new_title, png or copy",
             ));
         }
     };
     let doc = c.engine.open_document(src).await?;
-    Ok(Reply::json(&Opened { doc }))
+    Ok(Reply::json(&Opened {
+        doc,
+        left_out: Vec::new(),
+    }))
 }
 
 #[derive(Deserialize)]
@@ -201,27 +209,34 @@ pub async fn open_template(c: &Call<'_>, a: Args) -> ToolResult {
     // The engine fills its model inputs with the installed files, as for every document it opens.
     let graph = template.new_document();
     let doc = c.engine.open_document(DocSource::Json { graph }).await?;
-    Ok(Reply::json(&Opened { doc }))
+    Ok(Reply::json(&Opened {
+        doc,
+        left_out: Vec::new(),
+    }))
 }
 
 pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::GetGraph = parse("get_graph", a)?;
+    if a.text.is_some() || a.offset.is_some() {
+        return texts::page(c, a).await;
+    }
     let part = a.part()?;
     let lines = a.form == args::GraphForm::Lines;
     if [
         a.since.is_some(),
         a.edit.is_some(),
+        a.against.is_some(),
         part.is_some() || lines || a.include_layout,
     ]
     .iter()
     .filter(|asked| **asked)
     .count()
         > 1
-        && (a.since.is_some() || a.edit.is_some())
+        && (a.since.is_some() || a.edit.is_some() || a.against.is_some())
     {
         return Err(bad_args(
             "get_graph",
-            "since and edit answer with changes: give one of them, without what chooses a part of the graph",
+            "since, edit and against answer with changes: give one of them, without what chooses a part of the graph",
         ));
     }
     let doc = c.doc(a.doc).await?;
@@ -233,6 +248,9 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
     if let Some(edit) = a.edit {
         let edit = c.engine.edit_changes(doc.clone(), edit).await?;
         return Ok(Reply::json(&EditAnswer { doc, edit }));
+    }
+    if let Some(other) = a.against {
+        return workflows::against(c, doc, other).await;
     }
     let (mut cut, mut places, mut values) = Default::default();
     // Of a part: the workflow it is from, for the Sets and Gets that are not in the part.
@@ -482,6 +500,7 @@ async fn edited(
 /// Ops without a scope field: every other op is given `"scope": "root"` when it names none.
 const UNSCOPED: &[&str] = &[
     "set_subgraph_interface",
+    "change_sockets",
     "remove_subgraph",
     "expose_input",
     "unexpose_input",
@@ -614,8 +633,7 @@ pub(crate) async fn save_graph(c: &Call<'_>, a: Args) -> ToolResult {
 pub async fn close_document(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::DocOnly = parse("close_document", a)?;
     let doc = c.doc(a.doc).await?;
-    c.engine.close_document(doc.clone()).await?;
-    Ok(Reply::json(&Closed { closed: doc }))
+    workflows::close(c, doc).await
 }
 
 pub async fn set_active_document(c: &Call<'_>, a: Args) -> ToolResult {

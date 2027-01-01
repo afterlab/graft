@@ -78,8 +78,16 @@ impl GraphSource {
 pub enum RunTargets {
     #[default]
     AllOutputs,
+    /// Nodes by their paths; `node:port` is a preview of what the port gives, nothing is saved for it (since 0.1.6).
     Nodes(Vec<String>),
     Interface,
+}
+
+impl RunTargets {
+    /// Whether a port is among them, which a Graft before 0.1.6 does not know.
+    pub fn has_ports(&self) -> bool {
+        matches!(self, Self::Nodes(all) if all.iter().any(|t| t.contains(':')))
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -108,6 +116,9 @@ pub struct RunRequest {
     /// What the run must not do: a test run of an agent sends and saves nothing. Added in 0.1.6.
     #[serde(default, skip_serializing_if = "Hold::is_none")]
     pub hold: Hold,
+    /// Runs with other values, which leave the workflow as it is. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "crate::ValueSets::is_none")]
+    pub values: crate::ValueSets,
     pub origin: Origin,
 }
 
@@ -221,6 +232,16 @@ pub struct OutputQuery {
     pub mark: Option<MarkFilter>,
     /// At most so many, the newest (1 to [`Self::MOST`]).
     pub limit: u32,
+    /// Words of the file's name or of its workflow's title. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+    /// How many of the newest to pass over. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "no_offset")]
+    pub offset: u32,
+}
+
+fn no_offset(n: &u32) -> bool {
+    *n == 0
 }
 
 impl OutputQuery {
@@ -232,6 +253,8 @@ impl Default for OutputQuery {
         Self {
             mark: None,
             limit: 50,
+            query: None,
+            offset: 0,
         }
     }
 }
@@ -535,6 +558,32 @@ pub trait EngineApi: Send + Sync {
     async fn find_models(&self, req: crate::ModelFind) -> Result<Vec<crate::FoundModel>>;
     /// Looks at a model file of the user's and, with `start`, asks the user and brings it into Graft's folders.
     async fn import_model(&self, req: crate::ImportModel) -> Result<crate::ImportReport>;
+
+    // Results, runs, memory and workflows beside each other (contract: core-api.md §12). Added in 0.1.6.
+
+    /// Results by name, with what made them. No other file can be reached this way.
+    async fn find_results(&self, req: crate::ResultFind) -> Result<Vec<crate::FoundResult>>;
+    /// The runs of this session, batches in one line each.
+    async fn list_runs(&self, q: crate::RunQuery) -> Result<crate::RunsPage>;
+    /// Runs again, puts first or cancels runs. An agent does nothing to runs of the user without their yes.
+    async fn control_runs(&self, req: crate::RunsControl) -> Result<crate::RunsChanged>;
+    /// What a run wrote to the log, at most `lines` lines; kept for the newest runs.
+    async fn run_log(&self, job: JobId, lines: u32) -> Result<crate::RunLog>;
+    /// What memory and disks hold; frees what `req` names. What runs now is never touched.
+    async fn memory(&self, req: crate::MemoryAsk) -> Result<crate::MemoryReport>;
+    /// Opens a workflow file, also one of ComfyUI, which only the app can read.
+    async fn open_workflow(&self, path: PathBuf) -> Result<crate::OpenedFile>;
+    /// A copy of an open document as a new one, unsaved, with its files named in full.
+    async fn copy_document(&self, doc: DocId) -> Result<DocId>;
+    async fn compare_document(
+        &self,
+        doc: DocId,
+        with: crate::CompareWith,
+    ) -> Result<crate::Compared>;
+    /// The files of the workflows folder, the newest first.
+    async fn list_workflows(&self) -> Result<Vec<crate::SavedWorkflow>>;
+    /// Closes a document as [`Self::close_document`] does, but keeps its unsaved changes for the next start.
+    async fn put_away(&self, doc: DocId) -> Result<crate::PutAway>;
 }
 
 /// Runs the steps of the assistant (contract: core-api.md §8a). [`LocalEngine`](crate::LocalEngine) runs them with the

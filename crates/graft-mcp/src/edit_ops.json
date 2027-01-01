@@ -267,7 +267,7 @@
    },
    {
     "type": "object",
-    "description": "The rest, with their fields (? may be left out; pos and delta are [x, y], rect [x, y, width, height], colors label1..label8): insert_on_link(link, id?, type, pos); set_node_props(id, props); change_node_version(id, to); add_variadic_port(id, port); remove_variadic_port(to); move_nodes(ids, delta); set_node_color(ids, color?); set_node_locked(ids, locked); dissolve_nodes(ids); set_node_layout(id, layout?); add_reroute(id?, pos); move_reroutes(ids, delta); remove_reroutes(ids); set_route(to, via); add_frame(id?, frame); update_frame(id, frame); remove_frames(ids); add_note(id?, note); update_note(id, note); remove_notes(ids); collapse_to_subgraph(ids, subgraph?, call?, title); expand_subgraph_call(id, ids?); set_subgraph_interface(id, inputs, outputs, renamed_inputs?, renamed_outputs?); remove_subgraph(id); unexpose_input(name); unexpose_output(name); set_meta(meta); set_bank(name, bank?); bind_asset(name, id?, version?). frame {rect, title, color, mode?}; note {rect, text, color}; layout {pos, width?, height?, collapsed?, color?, locked?}; sockets {name, type, label?, default?, from?}; renamed_inputs and renamed_outputs {old: new}; meta {title?, description?, tags?, recipe?: {slug, description?, publish?}}; bank {entries: [...]} or {name, sha256?}, left out to remove it. A refusal gives the exact fields and an example.",
+    "description": "The rest, with their fields (? may be left out; pos and delta are [x, y], rect [x, y, width, height], colors label1..label8): insert_on_link(link, id?, type, pos); set_node_props(id, props); change_node_version(id, to); add_variadic_port(id, port); remove_variadic_port(to); move_nodes(ids, delta); set_node_color(ids, color?); set_node_locked(ids, locked); dissolve_nodes(ids); set_node_layout(id, layout?); add_reroute(id?, pos); move_reroutes(ids, delta); remove_reroutes(ids); set_route(to, via); add_frame(id?, frame); update_frame(id, frame); remove_frames(ids); add_note(id?, note); update_note(id, note); remove_notes(ids); collapse_to_subgraph(ids, subgraph?, call?, title); expand_subgraph_call(id, ids?); set_subgraph_interface(id, inputs, outputs, renamed_inputs?, renamed_outputs?); change_sockets(id, add_inputs?, add_outputs?, rename_inputs?, rename_outputs?, remove_inputs?, remove_outputs?, order_inputs?, order_outputs?); copy_subgraph(id, subgraph?); remove_subgraph(id); unexpose_input(name); unexpose_output(name); set_meta(meta); set_bank(name, bank?); bind_asset(name, id?, version?). frame {rect, title, color, mode?}; note {rect, text, color}; layout {pos, width?, height?, collapsed?, color?, locked?}; sockets {name, type, label?, default?, from?}; renamed_ and rename_ {old: new}; add_inputs [{name, to}], add_outputs [{name, from}] with a node:port inside; meta {title?, description?, tags?, recipe?: {slug, description?, publish?}}; bank {entries: [...]} or {name, sha256?}, left out to remove it. A refusal gives the exact fields and an example.",
     "properties": {
      "op": {
       "enum": [
@@ -294,6 +294,8 @@
        "collapse_to_subgraph",
        "expand_subgraph_call",
        "set_subgraph_interface",
+       "change_sockets",
+       "copy_subgraph",
        "remove_subgraph",
        "unexpose_input",
        "unexpose_output",

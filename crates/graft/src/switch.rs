@@ -387,6 +387,48 @@ impl EngineApi for SwitchEngine {
     async fn import_model(&self, req: graft_core::ImportModel) -> Result<graft_core::ImportReport> {
         self.engine().import_model(req).await
     }
+    async fn find_results(
+        &self,
+        req: graft_core::ResultFind,
+    ) -> Result<Vec<graft_core::FoundResult>> {
+        self.engine().find_results(req).await
+    }
+    async fn list_runs(&self, q: graft_core::RunQuery) -> Result<graft_core::RunsPage> {
+        self.engine().list_runs(q).await
+    }
+    async fn control_runs(&self, req: graft_core::RunsControl) -> Result<graft_core::RunsChanged> {
+        self.engine().control_runs(req).await
+    }
+    async fn run_log(&self, job: JobId, lines: u32) -> Result<graft_core::RunLog> {
+        self.engine().run_log(job, lines).await
+    }
+    async fn memory(&self, req: graft_core::MemoryAsk) -> Result<graft_core::MemoryReport> {
+        self.engine().memory(req).await
+    }
+    async fn open_workflow(&self, path: PathBuf) -> Result<graft_core::OpenedFile> {
+        self.engine().open_workflow(path).await
+    }
+    async fn copy_document(&self, doc: DocId) -> Result<DocId> {
+        self.engine().copy_document(self.doc(doc)).await
+    }
+    async fn compare_document(
+        &self,
+        doc: DocId,
+        with: graft_core::CompareWith,
+    ) -> Result<graft_core::Compared> {
+        use graft_core::CompareWith;
+        let with = match with {
+            CompareWith::Doc { doc } => CompareWith::Doc { doc: self.doc(doc) },
+            other => other,
+        };
+        self.engine().compare_document(self.doc(doc), with).await
+    }
+    async fn list_workflows(&self) -> Result<Vec<graft_core::SavedWorkflow>> {
+        self.engine().list_workflows().await
+    }
+    async fn put_away(&self, doc: DocId) -> Result<graft_core::PutAway> {
+        self.engine().put_away(self.doc(doc)).await
+    }
     fn subscribe(&self) -> EventStream {
         let (tx, rx): (Sender<EngineEvent>, Receiver<EngineEvent>) = async_channel::unbounded();
         self.subscribers.lock().expect("subscribers lock").push(tx);

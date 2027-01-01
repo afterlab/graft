@@ -57,6 +57,7 @@ fn request(hold: Hold) -> RunRequest {
         approvals: Vec::new(),
         cache: Default::default(),
         hold,
+        values: Default::default(),
         origin: Origin::Cli,
     }
 }
@@ -79,6 +80,40 @@ async fn new_calls(e: &IpcEngine) -> Vec<(&'static str, Option<String>)> {
         how: ImportHow::Move,
         start: true,
         origin: Origin::Cli,
+    };
+    let other = |targets: &[&str], sets: bool| RunRequest {
+        targets: RunTargets::Nodes(targets.iter().map(|t| (*t).to_owned()).collect()),
+        values: ValueSets {
+            sets: sets.then(Default::default).into_iter().collect(),
+            ..ValueSets::default()
+        },
+        ..request(Hold::default())
+    };
+    let runs = |action| RunsControl {
+        action,
+        jobs: vec![RunRef::Batch(JobId("j".into()))],
+        state: None,
+        origin: Origin::Cli,
+    };
+    let edits = |op: serde_json::Value| Transaction {
+        ops: vec![serde_json::from_value(op).unwrap()],
+        ..Transaction::default()
+    };
+    let copy = edits(serde_json::json!({"op": "copy_subgraph", "scope": "root", "id": "n"}));
+    let sockets = edits(serde_json::json!({"op": "change_sockets", "id": "sg"}));
+    let results = ResultFind {
+        of: vec![ResultRef::Newest(1)],
+        details: false,
+        origin: Origin::Cli,
+    };
+    let memory = MemoryAsk {
+        free: vec!["all".into()],
+        origin: Origin::Cli,
+    };
+    let page = |query: Option<&str>, offset| OutputQuery {
+        query: query.map(str::to_owned),
+        offset,
+        ..OutputQuery::default()
     };
     let edit = || "e_1".to_owned();
     fn why<T>(r: Result<T>) -> Option<String> {
@@ -117,6 +152,44 @@ async fn new_calls(e: &IpcEngine) -> Vec<(&'static str, Option<String>)> {
         ("import_model", why(e.import_model(import).await)),
         ("details_files", why(e.details_files(None).await)),
         ("details_files", why(e.details_files(Some(true)).await)),
+        ("run", why(e.run(other(&["n"], true)).await)),
+        ("run", why(e.run(other(&["n", "n:image"], false)).await)),
+        (
+            "edit_graph",
+            why(e.edit_graph(doc(), copy, None, Origin::Cli).await),
+        ),
+        (
+            "edit_graph",
+            why(e.edit_graph(doc(), sockets, None, Origin::Cli).await),
+        ),
+        (
+            "list_outputs",
+            why(e.list_outputs(page(Some("fox"), 0)).await),
+        ),
+        ("list_outputs", why(e.list_outputs(page(None, 5)).await)),
+        ("find_results", why(e.find_results(results).await)),
+        ("list_runs", why(e.list_runs(RunQuery::default()).await)),
+        (
+            "control_runs",
+            why(e.control_runs(runs(RunsAction::Retry)).await),
+        ),
+        (
+            "control_runs",
+            why(e.control_runs(runs(RunsAction::Cancel)).await),
+        ),
+        ("run_log", why(e.run_log(JobId("j".into()), 20).await)),
+        ("memory", why(e.memory(memory).await)),
+        (
+            "open_workflow",
+            why(e.open_workflow("/a.json".into()).await),
+        ),
+        ("copy_document", why(e.copy_document(doc()).await)),
+        (
+            "compare_document",
+            why(e.compare_document(doc(), CompareWith::Saved).await),
+        ),
+        ("list_workflows", why(e.list_workflows().await)),
+        ("put_away", why(e.put_away(doc()).await)),
     ]
 }
 
@@ -154,7 +227,10 @@ async fn a_graft_of_today_is_asked_everything() {
 #[test]
 fn a_plain_run_says_nothing_of_holding() {
     let json = serde_json::to_value(request(Hold::default())).unwrap();
-    assert!(json.get("hold").is_none(), "{json}");
+    assert!(
+        json.get("hold").is_none() && json.get("values").is_none(),
+        "{json}"
+    );
     let back: RunRequest = serde_json::from_value(json).unwrap();
     assert!(back.hold.is_none());
 }

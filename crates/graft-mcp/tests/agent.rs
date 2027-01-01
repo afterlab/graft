@@ -167,6 +167,8 @@ async fn two_questions_at_once_are_refused() {
         json!({"since": 0, "nodes": ["a"]}),
         json!({"edit": "e_1", "include_layout": true}),
         json!({"since": 0, "as": "lines"}),
+        json!({"against": "saved", "edit": "e_1"}),
+        json!({"against": "saved", "nodes": ["a"]}),
     ] {
         let (error, said) = agent.call("get_graph", args).await;
         assert!(
@@ -179,12 +181,47 @@ async fn two_questions_at_once_are_refused() {
         ("validate_graph", json!({"levels": "all"})),
         ("run", json!({"hold": ["everything"]})),
         ("job_status", json!({"job_id": "a", "short": true})),
+        (
+            "job_status",
+            json!({"job_id": "a", "log": 20, "brief": true}),
+        ),
+        ("get_graph", json!({"text": "a:b", "nodes": ["a"]})),
+        ("get_graph", json!({"text": "a:b", "since": 0})),
+        ("get_graph", json!({"offset": 6000})),
+        ("open_graph", json!({"new_title": "a", "copy": "b"})),
+        ("run", json!({"seed": "each"})),
+        ("run", json!({"sets": [["a:b", 1]]})),
+        ("queue", json!({"jobs": ["j1"]})),
+        ("queue", json!({"action": "resume", "state": "failed"})),
+        ("queue", json!({"action": "cancel", "limit": 3})),
+        ("queue", json!({"action": "cancel", "jobs": ["batch:"]})),
+        ("view_result", json!({"of": []})),
+        ("memory", json!({"free": "all"})),
     ] {
         let (error, said) = agent.call(tool, args).await;
         assert!(
             error && said[0].as_str().unwrap().starts_with("invalid arguments"),
             "{said:?}"
         );
+    }
+}
+
+/// Several runs of one call have one name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_that_queues_several_runs_names_them_as_one() {
+    let mut agent = Agent::connect("batch-name").await;
+    agent.ok("open_graph", json!({"new_title": "words"})).await;
+    let ops = json!([
+        {"op": "add_node", "id": "words", "type": "graft.std@1.0/String", "inputs": {"value": {"value": "hello"}}},
+        {"op": "add_node", "id": "show", "type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": "words:value"}}}
+    ]);
+    agent.ok("edit_graph", json!({"ops": ops})).await;
+    let one = agent.ok("run", json!({"wait": true})).await;
+    assert!(one.get("batch").is_none(), "{one}");
+    for wait in [false, true] {
+        let three = agent.ok("run", json!({"count": 3, "wait": wait})).await;
+        let first = three["job_ids"][0].as_str().unwrap();
+        assert_eq!(three["batch"], format!("batch:{first}"));
     }
 }
 
@@ -453,6 +490,8 @@ async fn the_node_type_is_called_type_everywhere() {
         ("prepare_workflow", json!({"start": true, "wait": true})),
         ("prepare_workflow", json!({"id": "no.such"})),
         ("list_downloads", json!({})),
+        ("view_result", json!({"of": ["/no/such.png"]})),
+        ("memory", json!({"free": ["no.such"]})),
         ("prepare_workflow", json!({"skip": ["no.such"]})),
         ("set_active_document", json!({})),
     ];
@@ -677,7 +716,7 @@ async fn the_tool_list_stays_short() {
         tools.len(),
         size(edit)
     );
-    assert!(total < 36_000, "{total} bytes");
+    assert!(total < 37_500, "{total} bytes");
     // What is left out of the schema is left out whole: every definition it names is there.
     let text = edit["inputSchema"].to_string();
     for name in text

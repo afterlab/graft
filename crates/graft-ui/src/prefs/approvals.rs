@@ -32,6 +32,9 @@ fn kind_text(kind: ApprovalKindTag) -> &'static str {
         ApprovalKindTag::ImportModel => "Import of a model",
         ApprovalKindTag::AssetChange => "Change of an asset",
         ApprovalKindTag::AssetRead => "Reading assets",
+        ApprovalKindTag::Runs => "Many runs",
+        ApprovalKindTag::UserRuns => "Your runs",
+        ApprovalKindTag::ResultRead => "Seeing results",
     }
 }
 

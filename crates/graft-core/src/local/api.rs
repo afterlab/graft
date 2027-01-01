@@ -404,6 +404,50 @@ impl EngineApi for LocalEngine {
         self.bring_in(req).await
     }
 
+    async fn find_results(&self, req: crate::ResultFind) -> Result<Vec<crate::FoundResult>> {
+        self.results_of(req).await
+    }
+
+    async fn list_runs(&self, q: crate::RunQuery) -> Result<crate::RunsPage> {
+        self.page_of_runs(q).await
+    }
+
+    async fn control_runs(&self, req: crate::RunsControl) -> Result<crate::RunsChanged> {
+        self.steer_runs(req).await
+    }
+
+    async fn run_log(&self, job: JobId, lines: u32) -> Result<crate::RunLog> {
+        self.log_of(job, lines).await
+    }
+
+    async fn memory(&self, req: crate::MemoryAsk) -> Result<crate::MemoryReport> {
+        self.numbers(req).await
+    }
+
+    async fn open_workflow(&self, path: PathBuf) -> Result<crate::OpenedFile> {
+        self.open_file(path).await
+    }
+
+    async fn copy_document(&self, doc: DocId) -> Result<DocId> {
+        self.copied(doc).await
+    }
+
+    async fn compare_document(
+        &self,
+        doc: DocId,
+        with: crate::CompareWith,
+    ) -> Result<crate::Compared> {
+        self.compare(doc, with).await
+    }
+
+    async fn list_workflows(&self) -> Result<Vec<crate::SavedWorkflow>> {
+        self.saved_workflows().await
+    }
+
+    async fn put_away(&self, doc: DocId) -> Result<crate::PutAway> {
+        self.close_and_keep(doc).await
+    }
+
     fn subscribe(&self) -> EventStream {
         self.stream()
     }

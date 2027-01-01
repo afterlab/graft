@@ -964,6 +964,7 @@ async fn a_saved_workflow_keeps_the_files_of_assets_to_itself() {
         "import_model",
         "install_plugin",
         "mark_outputs",
+        "memory",
         "open_template",
         "plugin_capabilities",
         "plugin_gc",
@@ -971,6 +972,7 @@ async fn a_saved_workflow_keeps_the_files_of_assets_to_itself() {
         "reload_plugins",
         "run",
         "sync_plugins",
+        "view_result",
     ];
     let list = c.ask("tools/list", json!({})).await;
     for tool in list["tools"].as_array().unwrap() {

@@ -1,7 +1,7 @@
 //! What a question of the chat says: its title, the facts under it, the two buttons, and what is left behind once
 //! it is answered. Pure, so the words are tested without a window.
 
-use graft_core::{ApprovalKind, ApprovalRequest, AssetAction, ImportHow};
+use graft_core::{ApprovalKind, ApprovalRequest, AssetAction, ImportHow, RunsQuestion};
 use graft_graph::{GraphDoc, Input};
 use graft_types::NodeTypeRef;
 use graft_types::fs_util::size_label;
@@ -284,6 +284,72 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
                 remember: false,
             }
         }
+        ApprovalKind::Runs {
+            action,
+            count,
+            workflow,
+        } => {
+            let (note, yes) = text::about_runs(*action);
+            let yours = match count {
+                1 => "your run".to_owned(),
+                n => format!("{n} of your runs"),
+            };
+            let (title, allowed, refused) = match action {
+                RunsQuestion::Start => (
+                    format!("Start {count} runs?"),
+                    format!("You allowed {count} runs"),
+                    "The runs were not started".to_owned(),
+                ),
+                RunsQuestion::Cancel => (
+                    format!("Cancel {yours}?"),
+                    format!("You allowed cancelling {yours}"),
+                    "Your runs go on".to_owned(),
+                ),
+                RunsQuestion::First => (
+                    format!("Put other runs before {yours}?"),
+                    "You let other runs go first".to_owned(),
+                    "Your runs keep their place".to_owned(),
+                ),
+                RunsQuestion::FreeMemory => (
+                    "Free memory while your runs wait?".to_owned(),
+                    "You allowed freeing memory".to_owned(),
+                    "The memory stays as it is".to_owned(),
+                ),
+            };
+            Asked {
+                glyph: match action {
+                    RunsQuestion::Cancel => Icon::Warning,
+                    _ => Icon::Play,
+                },
+                title,
+                facts: vec![
+                    ("Workflow", workflow.clone()),
+                    (text::whose_runs(*action), count.to_string()),
+                ],
+                note: Some(note.into()),
+                page: None,
+                yes,
+                no: "Not now",
+                allowed,
+                refused,
+                remember: false,
+            }
+        }
+        ApprovalKind::ResultRead { agent, goes_to } => {
+            let to = goes_to.clone().unwrap_or_else(|| "that program".into());
+            Asked {
+                glyph: Icon::Eye,
+                title: format!("{agent} wants to see results it did not make"),
+                facts: vec![("What", text::RESULTS.to_owned())],
+                note: Some(format!("They go to {to}. A yes lasts for this chat.")),
+                page: None,
+                yes: "Allow",
+                no: "Not now",
+                allowed: format!("You let {agent} see your results"),
+                refused: format!("{agent} did not get your results"),
+                remember: false,
+            }
+        }
     }
 }
 
@@ -494,6 +560,80 @@ mod tests {
         let (_, dialog) = ask(ImportHow::Copy, false);
         assert_eq!(dialog.note, Some("The file also stays where it is."));
         assert!(dialog.risks.is_empty(), "{:?}", dialog.risks);
+    }
+
+    #[test]
+    fn a_question_about_runs_says_whose_they_are_and_what_happens() {
+        for (action, count, title, yes, whose) in [
+            (
+                RunsQuestion::Start,
+                24,
+                "Start 24 runs?",
+                "Start",
+                "New runs",
+            ),
+            (
+                RunsQuestion::Cancel,
+                1,
+                "Cancel your run?",
+                "Cancel runs",
+                "Your runs",
+            ),
+            (
+                RunsQuestion::First,
+                3,
+                "Put other runs before 3 of your runs?",
+                "Put first",
+                "Your runs",
+            ),
+            (
+                RunsQuestion::FreeMemory,
+                2,
+                "Free memory while your runs wait?",
+                "Free memory",
+                "Your runs",
+            ),
+        ] {
+            let kind = ApprovalKind::Runs {
+                action,
+                count,
+                workflow: "Fox".into(),
+            };
+            let req = request(kind, "");
+            let (card, dialog) = (asked(&req, None), crate::approvals::text::describe(&req));
+            assert_eq!(card.title, title);
+            assert_eq!((card.yes, dialog.approve_label), (yes, yes));
+            for fact in [("Workflow", "Fox".to_owned()), (whose, count.to_string())] {
+                assert!(card.facts.contains(&fact) && dialog.lines.contains(&fact));
+            }
+            assert!(!card.remember && !dialog.remember);
+            // Only a cancelled run is gone: its button is the red one, and the dialog warns.
+            let gone = action == RunsQuestion::Cancel;
+            assert_eq!(crate::approvals::text::takes_away(&req.kind), gone);
+            assert_eq!(
+                (dialog.note.is_none(), dialog.risks.len()),
+                (gone, gone.into())
+            );
+        }
+    }
+
+    #[test]
+    fn a_question_about_results_says_where_they_go_and_for_how_long() {
+        let kind = |goes_to: Option<&str>| ApprovalKind::ResultRead {
+            agent: "Codex".into(),
+            goes_to: goes_to.map(str::to_owned),
+        };
+        let req = request(kind(Some("OpenAI")), "");
+        let (card, dialog) = (asked(&req, None), crate::approvals::text::describe(&req));
+        assert_eq!(card.title, "Codex wants to see results it did not make");
+        assert_eq!(
+            card.note.as_deref(),
+            Some("They go to OpenAI. A yes lasts for this chat.")
+        );
+        assert!(dialog.lines.contains(&("Goes to", "OpenAI".to_owned())));
+        assert!(dialog.risks.len() == 1 && !card.remember && !dialog.remember);
+        let unknown = asked(&request(kind(None), ""), None);
+        assert!(unknown.note.unwrap().contains("that program"));
     }
 
     #[test]

@@ -676,6 +676,36 @@ impl EngineApi for IpcEngine {
     async fn import_model(&self, req: graft_core::ImportModel) -> Result<ImportReport> {
         self.rpc(ApiCall::ImportModel { req }).await
     }
+    async fn find_results(&self, req: ResultFind) -> Result<Vec<FoundResult>> {
+        self.rpc(ApiCall::FindResults { req }).await
+    }
+    async fn list_runs(&self, q: RunQuery) -> Result<RunsPage> {
+        self.rpc(ApiCall::ListRuns { q }).await
+    }
+    async fn control_runs(&self, req: RunsControl) -> Result<RunsChanged> {
+        self.rpc(ApiCall::ControlRuns { req }).await
+    }
+    async fn run_log(&self, job: JobId, lines: u32) -> Result<RunLog> {
+        self.rpc(ApiCall::RunLog { job, lines }).await
+    }
+    async fn memory(&self, req: MemoryAsk) -> Result<MemoryReport> {
+        self.rpc(ApiCall::Memory { req }).await
+    }
+    async fn open_workflow(&self, path: PathBuf) -> Result<OpenedFile> {
+        self.rpc(ApiCall::OpenWorkflow { path }).await
+    }
+    async fn copy_document(&self, doc: DocId) -> Result<DocId> {
+        self.rpc(ApiCall::CopyDocument { doc }).await
+    }
+    async fn compare_document(&self, doc: DocId, with: CompareWith) -> Result<Compared> {
+        self.rpc(ApiCall::CompareDocument { doc, with }).await
+    }
+    async fn list_workflows(&self) -> Result<Vec<SavedWorkflow>> {
+        self.rpc(ApiCall::ListWorkflows).await
+    }
+    async fn put_away(&self, doc: DocId) -> Result<PutAway> {
+        self.rpc(ApiCall::PutAway { doc }).await
+    }
     fn subscribe(&self) -> EventStream {
         let (tx, rx) = async_channel::unbounded();
         self.inner.subscribers.lock().expect("subscribers").push(tx);

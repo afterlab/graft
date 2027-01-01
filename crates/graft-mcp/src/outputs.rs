@@ -107,6 +107,8 @@ pub(crate) async fn list_outputs(c: &Call<'_>, a: Option<Map<String, Value>>) ->
     let q = OutputQuery {
         mark: a.mark,
         limit: a.limit.unwrap_or(all.limit),
+        query: a.query,
+        offset: a.offset,
     };
     Ok(Reply::json(&c.engine.list_outputs(q).await?))
 }

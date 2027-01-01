@@ -476,6 +476,8 @@ impl EngineApi for StubEngine {
                     paused: None,
                     held: vec![],
                     not_run: vec![],
+                    values: Default::default(),
+                    elapsed_ms: None,
                 };
                 st.jobs.insert(job.clone(), snap);
                 job
@@ -711,6 +713,36 @@ impl EngineApi for StubEngine {
     }
     async fn import_model(&self, _req: ImportModel) -> Result<ImportReport> {
         Err(unsupported("import_model"))
+    }
+    async fn find_results(&self, _req: ResultFind) -> Result<Vec<FoundResult>> {
+        Err(unsupported("find_results"))
+    }
+    async fn list_runs(&self, _q: RunQuery) -> Result<RunsPage> {
+        Err(unsupported("list_runs"))
+    }
+    async fn control_runs(&self, _req: RunsControl) -> Result<RunsChanged> {
+        Err(unsupported("control_runs"))
+    }
+    async fn run_log(&self, _job: JobId, _lines: u32) -> Result<RunLog> {
+        Err(unsupported("run_log"))
+    }
+    async fn memory(&self, _req: MemoryAsk) -> Result<MemoryReport> {
+        Err(unsupported("memory"))
+    }
+    async fn open_workflow(&self, _path: PathBuf) -> Result<OpenedFile> {
+        Err(unsupported("open_workflow"))
+    }
+    async fn copy_document(&self, _doc: DocId) -> Result<DocId> {
+        Err(unsupported("copy_document"))
+    }
+    async fn compare_document(&self, _doc: DocId, _with: CompareWith) -> Result<Compared> {
+        Err(unsupported("compare_document"))
+    }
+    async fn list_workflows(&self) -> Result<Vec<SavedWorkflow>> {
+        Err(unsupported("list_workflows"))
+    }
+    async fn put_away(&self, _doc: DocId) -> Result<PutAway> {
+        Err(unsupported("put_away"))
     }
     fn subscribe(&self) -> EventStream {
         let (tx, rx) = async_channel::unbounded();

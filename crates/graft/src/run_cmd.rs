@@ -49,6 +49,7 @@ pub async fn run(args: RunArgs) -> CliResult {
         approvals: args.grants(),
         cache: graph_io::cache_mode(&args.cache)?,
         hold: Default::default(),
+        values: Default::default(),
         origin: Origin::Cli,
     };
     let mut config = engine::load_config()?;

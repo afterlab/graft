@@ -10,6 +10,8 @@
 //! - [`tidy`], [`picture`]: how a workflow is arranged, and a picture of it.
 //! - [`edit_ops`]: the ops of `edit_graph`, in full, as a client gets them, and as a refusal explains them.
 //! - [`lines`]: a workflow in short lines.
+//! - [`look`]: results as a picture. [`runs`]: the queue. [`texts`]: long texts in pages. [`workflows`]: copies, files and
+//!   comparing. [`memory`]: memory and disks.
 //! - [`recipes`]: dynamic recipe tools and the `tools/list_changed` watcher.
 
 mod args;
@@ -20,6 +22,8 @@ mod edit_ops;
 mod handler;
 pub mod jobs;
 pub mod lines;
+pub mod look;
+pub mod memory;
 pub mod models;
 pub mod names;
 pub mod outputs;
@@ -29,11 +33,14 @@ pub mod prepare;
 pub mod recipes;
 pub mod reply;
 pub mod results;
+pub mod runs;
 pub mod shown;
 pub mod statics;
+pub mod texts;
 pub mod tidy;
 pub mod tools;
 pub mod wait;
+pub mod workflows;
 
 use call::Call;
 use graft_core::EngineApi;
@@ -61,6 +68,7 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "cancel_job",
     "queue",
     "get_outputs",
+    "view_result",
     "list_assets",
     "edit_asset",
     "list_outputs",
@@ -85,6 +93,7 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "download_models",
     "prepare_workflow",
     "list_downloads",
+    "memory",
 ];
 
 #[derive(Default)]
@@ -164,7 +173,9 @@ async fn route(
         "run" => jobs::run(c, args).await,
         "job_status" => jobs::job_status(c, args).await,
         "cancel_job" => jobs::cancel_job(c, args).await,
-        "queue" => jobs::queue(c, args).await,
+        "queue" => runs::queue(c, args).await,
+        "view_result" => look::view_result(c, args).await,
+        "memory" => memory::memory(c, args).await,
         "get_outputs" => outputs::get_outputs(c, args).await,
         "list_assets" => assets::list_assets(c, args).await,
         "edit_asset" => assets::edit_asset(c, args).await,

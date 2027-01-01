@@ -161,6 +161,7 @@ async fn attach(data_dir: &std::path::Path) -> std::io::Result<()> {
         approvals: vec![],
         cache: CacheMode::default(),
         hold: Default::default(),
+        values: Default::default(),
         origin: origin.clone(),
     };
     let jobs = engine.run(req).await.expect("run");
@@ -249,6 +250,7 @@ async fn start_run(data_dir: &std::path::Path) -> std::io::Result<()> {
         approvals: vec![],
         cache: CacheMode::default(),
         hold: Default::default(),
+        values: Default::default(),
         origin: Origin::Cli,
     };
     say(

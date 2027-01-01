@@ -318,10 +318,12 @@ async fn on_event(
             false
         }
         EngineEvent::ApprovalRequested { req } => {
-            // Another agent's question is not this call's, and one about an asset is no run's.
+            // Another agent's question is not this call's, and one about an asset or about seeing results is no run's.
             let asset = matches!(
                 req.kind.tag(),
-                ApprovalKindTag::AssetChange | ApprovalKindTag::AssetRead
+                ApprovalKindTag::AssetChange
+                    | ApprovalKindTag::AssetRead
+                    | ApprovalKindTag::ResultRead
             );
             if asset || req.origin != call.origin() {
                 return false;

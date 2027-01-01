@@ -161,6 +161,9 @@ impl LocalEngine {
     }
 
     pub(crate) async fn page_of_outputs(&self, q: OutputQuery) -> Result<OutputsPage> {
+        if q.query.is_some() || q.offset > 0 {
+            return Err(crate::not_built("list_outputs with query or offset"));
+        }
         let (dirs, marks) = (self.output_dirs(), self.marks.clone());
         let records = self.records().clone();
         let list = move || {
@@ -311,7 +314,13 @@ mod tests {
             assert_eq!(paths(&all), [new.clone(), old.clone()], "newest first");
             let mark = Some(OutputMark::Keep);
             engine.mark_outputs(vec![old.clone()], mark).await.unwrap();
-            let of = |mark, limit| engine.list_outputs(OutputQuery { mark, limit });
+            let of = |mark, limit| {
+                engine.list_outputs(OutputQuery {
+                    mark,
+                    limit,
+                    ..OutputQuery::default()
+                })
+            };
             let kept = of(Some(MarkFilter::Keep), 50).await.unwrap();
             assert_eq!(
                 (paths(&kept), kept.kept, kept.unmarked),

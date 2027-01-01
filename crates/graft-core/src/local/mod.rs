@@ -24,6 +24,7 @@ mod installed;
 mod journal;
 #[cfg(windows)]
 mod junction;
+mod numbers;
 mod own_parts;
 mod plugins;
 mod portable;
@@ -34,10 +35,13 @@ mod recipes;
 mod recovery;
 mod requires;
 mod resolver;
+mod results;
 mod run;
+mod runs;
 mod setup;
 mod step;
 mod storage;
+mod tabs;
 
 pub use again::KeptRun;
 pub use check::RunCheck;

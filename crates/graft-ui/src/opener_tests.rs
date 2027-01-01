@@ -216,6 +216,7 @@ fn a_preview_open_in_another_app_survives_the_clean_up(cx: &mut TestAppContext) 
             approvals: Vec::new(),
             cache: Default::default(),
             hold: Default::default(),
+            values: Default::default(),
             origin: graft_core::graph::Origin::Cli,
         };
         let job = engine.handle().block_on(engine.run(request)).unwrap()[0].clone();

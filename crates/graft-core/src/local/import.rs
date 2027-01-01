@@ -112,7 +112,12 @@ impl LocalEngine {
         if req.rescan {
             self.scan_models().await?;
         }
-        let found = |model, fits| FoundModel { model, fits };
+        let found = |model, fits| FoundModel {
+            model,
+            fits,
+            trigger_words: Vec::new(),
+            defaults: None,
+        };
         Ok(match &req.resolve {
             Some(name) => {
                 let all = self.models.find(name, &req.query).into_iter();

@@ -3,10 +3,11 @@
 
 use graft_core::{
     ApprovalKind, CoreError, DeclaredModelInfo, DocId, DocInfo, Fit, FoundModel, ImportFolder,
-    ImportFound, ImportReport, InstalledModels, JobId, JobSnapshot, JobStatus, ModelCardInfo,
-    ModelDownloadReport, ModelEntry, ModelMatch, NodeRunState, NodeSummary, OutputKind,
-    OutputRecord, PluginCapabilities, PluginCheck, PluginGcReport, PluginInfo, PluginVersions,
-    Preparation, PreparePlan, ReloadReport, ResolvedPlugin, SyncReport, TrashReport, VariableName,
+    ImportFound, ImportReport, InstalledModels, JobId, JobSnapshot, JobStatus, MemoryReport,
+    ModelCardInfo, ModelDefaults, ModelDownloadReport, ModelEntry, ModelMatch, NodeRunState,
+    NodeSummary, OutputKind, OutputRecord, PluginCapabilities, PluginCheck, PluginGcReport,
+    PluginInfo, PluginVersions, Preparation, PreparePlan, ReloadReport, ResolvedPlugin, RunLog,
+    RunRef, RunsChanged, RunsPage, SavedWorkflow, SyncReport, TrashReport, VariableName,
     graph::{
         ChangeSet, ChangesSince, CutLink, Diagnostic, Diagnostics, EditChanges, EditSummary,
         Fitting, GraphDoc, HeldNode, InputValue, Kept, NotRun, ProblemSummary, Revision, RunPath,
@@ -55,6 +56,9 @@ pub struct NodeDescription {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Opened {
     pub doc: DocId,
+    /// Of a ComfyUI workflow: what could not be taken over.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -269,6 +273,9 @@ pub struct Saved {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Closed {
     pub closed: DocId,
+    /// It had unsaved changes: Graft keeps them and offers them at its next start.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub kept: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -280,6 +287,9 @@ pub struct Activated {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct RunAnswer {
     pub job_ids: Vec<JobId>,
+    /// Several runs by one name, for `queue`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub batch: Option<RunRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<JobStatus>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -501,12 +511,20 @@ pub struct ModelRow {
     /// With `resolve`: how sure it is that this is the file.
     #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
     pub fits: Option<ModelMatch>,
+    /// Told when one file is left of the search.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub trigger_words: Vec<String>,
+    /// The settings its files recommend; as `trigger_words`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub defaults: Option<ModelDefaults>,
 }
 
 impl From<FoundModel> for ModelRow {
     fn from(m: FoundModel) -> Self {
         Self {
             fits: m.fits,
+            trigger_words: m.trigger_words,
+            defaults: m.defaults,
             ..m.model.into()
         }
     }
@@ -565,6 +583,8 @@ impl From<ModelEntry> for ModelRow {
             sha256: m.sha256,
             path: m.path,
             fits: None,
+            trigger_words: Vec::new(),
+            defaults: None,
         }
     }
 }
@@ -838,6 +858,7 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("describe_node", schema::<NodeDescription>()),
         ("describe_node @sub", schema::<SubgraphAbout>()),
         ("list_documents", schema::<Vec<DocInfo>>()),
+        ("list_documents saved", schema::<Vec<SavedWorkflow>>()),
         ("open_graph", schema::<Opened>()),
         ("list_templates", schema::<Vec<TemplateRow>>()),
         ("open_template", schema::<Opened>()),
@@ -845,6 +866,11 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("get_graph lines", schema::<GraphLines>()),
         ("get_graph since", schema::<SinceAnswer>()),
         ("get_graph edit", schema::<EditAnswer>()),
+        ("get_graph text", schema::<crate::texts::TextPage>()),
+        (
+            "get_graph against",
+            schema::<crate::workflows::AgainstAnswer>(),
+        ),
         ("edit_graph", schema::<Edited>()),
         ("tidy_workflow", schema::<Tidied>()),
         ("view_workflow", schema::<Viewed>()),
@@ -854,8 +880,14 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("run", schema::<RunAnswer>()),
         ("job_status", schema::<JobAnswer>()),
         ("job_status brief", schema::<JobBrief>()),
+        ("job_status log", schema::<RunLog>()),
         ("cancel_job", schema::<Nothing>()),
         ("queue", schema::<graft_core::QueueStatus>()),
+        ("queue list", schema::<RunsPage>()),
+        // Also of first and cancel.
+        ("queue retry", schema::<RunsChanged>()),
+        ("view_result", schema::<crate::look::ViewedResults>()),
+        ("memory", schema::<MemoryReport>()),
         ("get_outputs", schema::<Outputs>()),
         // Words, a line for each asset between marks.
         ("list_assets", schema::<String>()),

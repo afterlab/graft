@@ -144,4 +144,41 @@ mod tests {
         assert!(!ApprovalsSection::default().allows(gone.tag(), &from(ASSISTANT)));
         assert!(gone.keeps(true) && !gone.keeps(false));
     }
+
+    #[test]
+    fn a_setting_allows_many_runs_but_nothing_to_runs_of_the_user() {
+        use crate::RunsQuestion::*;
+        let assistant = Origin::Mcp {
+            client: ASSISTANT.into(),
+        };
+        let open = ApprovalsSection {
+            agent_actions: ApprovalMode::Allow,
+            ..Default::default()
+        };
+        let runs = |action| ApprovalKind::Runs {
+            action,
+            count: 9,
+            workflow: "Fox".into(),
+        };
+        assert!(open.allows(runs(Start).tag(), &assistant));
+        assert!(!ApprovalsSection::default().allows(runs(Start).tag(), &assistant));
+        for action in [Cancel, First, FreeMemory] {
+            let tag = runs(action).tag();
+            assert!(tag.only_the_user() && !open.allows(tag, &assistant));
+        }
+        let results = ApprovalKind::ResultRead {
+            agent: "Codex".into(),
+            goes_to: Some("OpenAI".into()),
+        };
+        assert!(!open.allows(results.tag(), &assistant));
+        for kind in [runs(Start), runs(Cancel), results] {
+            assert!(!kind.keeps(true), "{kind:?} is asked anew");
+            assert!(
+                kind.tag()
+                    .as_str()
+                    .parse::<crate::ApprovalKindTag>()
+                    .is_err()
+            );
+        }
+    }
 }

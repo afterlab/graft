@@ -1,6 +1,6 @@
 //! The words of an approval dialog: what is asked, who asks, what could go wrong.
 
-use graft_core::{ApprovalKind, ApprovalRequest, AssetAction, ImportHow};
+use graft_core::{ApprovalKind, ApprovalRequest, AssetAction, ImportHow, RunsQuestion};
 use graft_graph::Origin;
 
 /// Said of a pickle file, which Graft does not open to look at it.
@@ -213,11 +213,40 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
                 }
             }
         }
+        ApprovalKind::Runs {
+            action,
+            count,
+            workflow,
+        } => {
+            lines.push(("Workflow", workflow.clone()));
+            lines.push((whose_runs(*action), count.to_string()));
+            let (note, yes) = about_runs(*action);
+            let title = match action {
+                RunsQuestion::Start => "Start many runs",
+                RunsQuestion::Cancel => "Cancel your runs",
+                RunsQuestion::First => "Put other runs before yours",
+                RunsQuestion::FreeMemory => "Free memory while your runs wait",
+            };
+            (title, note, yes)
+        }
+        ApprovalKind::ResultRead { goes_to, .. } => {
+            let to = goes_to.clone().unwrap_or_else(|| "that program".into());
+            lines.push(("Goes to", to));
+            lines.push(("What", RESULTS.into()));
+            (
+                "Let a program see results it did not make",
+                "What it looks at leaves this computer. A yes lasts until the chat is closed.",
+                "Allow",
+            )
+        }
     };
-    // Of a download and an import the lines above say all of it.
+    // Of these the lines above say all of it.
     let said = matches!(
         req.kind,
-        ApprovalKind::Download { .. } | ApprovalKind::ImportModel { .. }
+        ApprovalKind::Download { .. }
+            | ApprovalKind::ImportModel { .. }
+            | ApprovalKind::Runs { .. }
+            | ApprovalKind::ResultRead { .. }
     );
     if !said {
         lines.push(("Summary", req.summary.clone()));
@@ -234,6 +263,11 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
             };
             (note, moved.into_iter().chain(code).collect())
         }
+        // Runs can be stopped, and freed memory fills again: nothing is lost.
+        ApprovalKind::Runs {
+            action: RunsQuestion::Start | RunsQuestion::First | RunsQuestion::FreeMemory,
+            ..
+        } => (Some(risk), Vec::new()),
         _ => (None, vec![risk.to_owned()]),
     };
     ApprovalText {
@@ -244,6 +278,33 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
         approve_label,
         link,
         remember: req.kind.keeps(true),
+    }
+}
+
+/// What a yes to results lets a program see.
+pub const RESULTS: &str = "Pictures, films, sounds and texts, with their prompts and settings";
+
+/// Whose runs the number in a question about runs counts.
+pub fn whose_runs(action: RunsQuestion) -> &'static str {
+    match action {
+        RunsQuestion::Start => "New runs",
+        _ => "Your runs",
+    }
+}
+
+/// What to know before a yes about runs, and its button.
+pub fn about_runs(action: RunsQuestion) -> (&'static str, &'static str) {
+    match action {
+        RunsQuestion::Start => (
+            "They wait in the queue one after the other. You can stop them there.",
+            "Start",
+        ),
+        RunsQuestion::Cancel => ("What they have saved so far stays.", "Cancel runs"),
+        RunsQuestion::First => ("Yours stay in the queue and run after them.", "Put first"),
+        RunsQuestion::FreeMemory => (
+            "Your next run may start later, because its models are loaded again.",
+            "Free memory",
+        ),
     }
 }
 
@@ -276,6 +337,10 @@ pub fn takes_away(kind: &ApprovalKind) -> bool {
     matches!(
         kind,
         ApprovalKind::TrashModels { .. }
+            | ApprovalKind::Runs {
+                action: RunsQuestion::Cancel,
+                ..
+            }
             | ApprovalKind::AssetChange {
                 action: AssetAction::Delete | AssetAction::RemoveFiles,
                 ..

@@ -22,6 +22,12 @@
 //!
 //! 7. **Model files brought in by an agent** (`ImportModel`): only the user's own answer in the app counts, every time.
 //!
+//! 8. **Runs** (`Runs`, since 0.1.6): the Assistant asks before it starts many runs at once (`MANY_RUNS`), which "Agent
+//!    actions" can allow. An agent that cancels runs of the user, puts its own before them or frees memory they wait for
+//!    asks every time, and only the user's own answer in the app counts.
+//! 9. **Results an agent did not make** (`ResultRead`, since 0.1.6): a program of another vendor in the assistant's chat
+//!    asks once per chat; only the user's own answer counts and it is never kept. An MCP client is not asked.
+//!
 //! Origins are what the client says it is; they are policy for well-behaved clients, not a security
 //! boundary (any process of the user can run `graft` itself).
 
@@ -132,6 +138,48 @@ pub enum ApprovalKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         files: Vec<String>,
     },
+    /// An agent starts many runs, or does something to runs of the user. Added in 0.1.6.
+    Runs {
+        action: RunsQuestion,
+        /// How many runs: those it starts, or those of the user it is about.
+        count: u32,
+        /// The title of their workflow; of the first when there are several.
+        workflow: String,
+    },
+    /// A program of another vendor in the assistant's chat wants to see results it did not make. A yes holds for the chat.
+    /// Added in 0.1.6.
+    ResultRead {
+        /// `Claude Agent`.
+        agent: String,
+        /// Where it goes (`Anthropic`); none when Graft does not know.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        goes_to: Option<String>,
+    },
+}
+
+/// What an agent does with runs that is asked about first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RunsQuestion {
+    /// Starts more runs with one call than [`crate::MANY_RUNS`].
+    Start,
+    /// Cancels runs of the user.
+    Cancel,
+    /// Puts its own runs before waiting ones of the user.
+    First,
+    /// Frees memory while runs of the user wait, which may load their models again.
+    FreeMemory,
+}
+
+impl RunsQuestion {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Cancel => "cancel",
+            Self::First => "first",
+            Self::FreeMemory => "free_memory",
+        }
+    }
 }
 
 /// What an agent does to an asset that is asked about first.
@@ -180,16 +228,25 @@ pub enum ApprovalKindTag {
     ImportModel,
     AssetChange,
     AssetRead,
+    /// Many runs of an agent's own.
+    Runs,
+    /// Something an agent does to runs of the user.
+    UserRuns,
+    ResultRead,
 }
 
 impl ApprovalKindTag {
-    /// A question about a program of another vendor in the assistant's chat, or about a file that leaves its place: only
+    /// A question about a program of another vendor in the assistant's chat, a file that leaves its place or the user's runs: only
     /// the user's own answer counts, never a setting, a grant of the command line or (but for the account) an earlier
     /// answer.
     pub fn only_the_user(self) -> bool {
         matches!(
             self,
-            Self::AgentTool | Self::AgentAccount | Self::ImportModel
+            Self::AgentTool
+                | Self::AgentAccount
+                | Self::ImportModel
+                | Self::UserRuns
+                | Self::ResultRead
         )
     }
 
@@ -206,6 +263,9 @@ impl ApprovalKindTag {
             Self::ImportModel => "import_model",
             Self::AssetChange => "asset_change",
             Self::AssetRead => "asset_read",
+            Self::Runs => "runs",
+            Self::UserRuns => "user_runs",
+            Self::ResultRead => "result_read",
         }
     }
 }
@@ -245,6 +305,12 @@ impl ApprovalKind {
             Self::ImportModel { .. } => ApprovalKindTag::ImportModel,
             Self::AssetChange { .. } => ApprovalKindTag::AssetChange,
             Self::AssetRead { .. } => ApprovalKindTag::AssetRead,
+            Self::Runs {
+                action: RunsQuestion::Start,
+                ..
+            } => ApprovalKindTag::Runs,
+            Self::Runs { .. } => ApprovalKindTag::UserRuns,
+            Self::ResultRead { .. } => ApprovalKindTag::ResultRead,
         }
     }
 
@@ -254,7 +320,10 @@ impl ApprovalKind {
             ApprovalKindTag::AgentTool
             | ApprovalKindTag::TrashModels
             | ApprovalKindTag::ImportModel
-            | ApprovalKindTag::AssetRead => false,
+            | ApprovalKindTag::AssetRead
+            | ApprovalKindTag::Runs
+            | ApprovalKindTag::UserRuns
+            | ApprovalKindTag::ResultRead => false,
             ApprovalKindTag::AgentAccount => true,
             _ => asked,
         }
@@ -282,6 +351,10 @@ impl ApprovalKind {
             Self::AssetRead { agent, name, .. } => {
                 format!("{agent}:{}", name.as_deref().unwrap_or("*"))
             }
+            Self::Runs {
+                action, workflow, ..
+            } => format!("{}:{workflow}", action.as_str()),
+            Self::ResultRead { agent, .. } => agent.clone(),
         }
     }
 }

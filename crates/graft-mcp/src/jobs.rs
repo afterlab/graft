@@ -9,7 +9,10 @@ use crate::{
 };
 use graft_core::graph::{HeldFor, HeldNode, Hold};
 use graft_core::types::PortName;
-use graft_core::{CacheMode, EngineEvent, GraphSource, JobId, JobStatus, RunRequest, RunTargets};
+use graft_core::{
+    CacheMode, EngineEvent, GraphSource, JobId, JobStatus, RunRef, RunRequest, RunTargets,
+    ValueSets,
+};
 use serde_json::{Map, Value};
 use std::time::Duration;
 
@@ -58,6 +61,7 @@ pub(crate) fn mcp_request(
         approvals: vec![],
         cache: CacheMode::default(),
         hold: Default::default(),
+        values: Default::default(),
         origin: c.origin(),
     }
 }
@@ -101,12 +105,18 @@ pub(crate) async fn start(c: &Call<'_>, req: RunRequest) -> Result<Vec<JobId>, R
     }
 }
 
+/// The runs of one call are a batch, named by its first job.
+fn batch_of(jobs: &[JobId]) -> Option<RunRef> {
+    (jobs.len() > 1).then(|| RunRef::Batch(jobs[0].clone()))
+}
+
 /// Queues the request; with `wait` waits for the jobs and returns the final report.
 pub(crate) async fn queue_and_report(c: &Call<'_>, req: RunRequest, wait: bool) -> ToolResult {
     let events = c.engine.subscribe();
     let jobs = start(c, req).await?;
     if !wait {
         return Ok(Reply::json(&RunAnswer {
+            batch: batch_of(&jobs),
             job_ids: jobs,
             status: None,
             jobs: None,
@@ -130,12 +140,28 @@ pub async fn run(c: &Call<'_>, a: Args) -> ToolResult {
         a.count.unwrap_or(1),
     );
     req.hold = hold(&a.hold);
+    if a.seed.is_some() && a.sets.is_empty() {
+        return Err(bad_args(
+            "run",
+            "seed says which seeds the sets get: it goes with sets",
+        ));
+    }
+    req.values = ValueSets {
+        sets: a.sets,
+        seed: a.seed.unwrap_or_default(),
+    };
     queue_and_report(c, req, a.wait).await
 }
 
 pub async fn job_status(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::JobStatus = parse("job_status", a)?;
     let job = JobId(a.job_id);
+    if let Some(lines) = a.log {
+        if a.wait || a.brief {
+            return Err(bad_args("job_status", "log goes without wait and brief"));
+        }
+        return crate::runs::log(c, job, lines).await;
+    }
     let events = c.engine.subscribe();
     let mut snap = c.engine.job_status(job.clone()).await?;
     if !a.wait || is_terminal(snap.status) {
@@ -175,11 +201,6 @@ pub(crate) async fn cancel_job(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::CancelJob = parse("cancel_job", a)?;
     c.engine.cancel(JobId(a.job_id)).await?;
     Ok(Reply::json(&Nothing {}))
-}
-
-pub(crate) async fn queue(c: &Call<'_>, a: Args) -> ToolResult {
-    let a: args::Queue = parse("queue", a)?;
-    Ok(Reply::json(&c.engine.queue(a.action, c.origin()).await?))
 }
 
 fn single(
@@ -222,6 +243,7 @@ pub fn report(jobs: &[JobId], o: &WaitOutcome) -> Reply {
         }
     }
     Reply::json(&RunAnswer {
+        batch: batch_of(jobs),
         job_ids: jobs.to_vec(),
         status: Some(status),
         jobs: Some(o.snapshots.clone()),
