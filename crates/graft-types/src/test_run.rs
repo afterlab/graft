@@ -9,12 +9,17 @@ use std::{
 };
 
 /// A folder in place of the person's own, when this process is a test or an example that Cargo built; none in Graft
-/// itself. The same for the whole process, and not made here.
+/// itself. The same for the whole process, and not made here. `GRAFT_TEST_HOME` names one that stays, for an example that
+/// is started again with its settings.
 pub fn home() -> Option<&'static Path> {
     static HOME: OnceLock<Option<PathBuf>> = OnceLock::new();
     let home = HOME.get_or_init(|| {
         let exe = std::env::current_exe().ok()?;
         built_for_a_test(&exe).then(|| {
+            let named = std::env::var_os("GRAFT_TEST_HOME").map(PathBuf::from);
+            if let Some(named) = named.filter(|p| p.is_absolute()) {
+                return named;
+            }
             let now = SystemTime::now().duration_since(UNIX_EPOCH);
             let now = now.map_or(0, |d| d.as_nanos());
             std::env::temp_dir().join(format!("graft-test-home-{}-{now}", std::process::id()))
