@@ -50,7 +50,7 @@ pub async fn withheld(c: &Call<'_>, records: &[OutputRecord]) -> BTreeMap<usize,
 
 /// The workflow of a run, from the record beside its result.
 fn ran(manifest: &std::path::Path) -> Option<GraphDoc> {
-    let text = std::fs::read_to_string(manifest).ok()?;
+    let text = graft_core::records::named_by_record(manifest)?;
     let mut all: Value = serde_json::from_str(&text).ok()?;
     let graph = all.get_mut("graph")?.take();
     GraphDoc::load(&graph.to_string()).ok()
@@ -172,4 +172,40 @@ async fn made_by_a_model(
     });
     known.insert(key, is);
     is
+}
+
+#[cfg(test)]
+mod tests {
+    use graft_core::records::{Kept, Records};
+    use serde_json::json;
+
+    /// An older run's plain manifest made room for newer ones: the answer names a file that is there, and what the run was
+    /// made of is still known.
+    #[test]
+    fn the_manifest_an_answer_names_is_there() {
+        let dir = std::env::temp_dir().join(format!("graft-mcp-records-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let film = dir.join("film.mp4");
+        std::fs::write(&film, "film").unwrap();
+        let graph = json!({"format": "graft.graph", "version": 1, "id": "g", "nodes": {}});
+        let text = json!({"format": "graft.manifest", "job": "j1", "graph": graph}).to_string();
+        let kept = [Kept {
+            path: &film,
+            sha256: "00",
+        }];
+        let records = Records::open(dir.join("records"), false);
+        records.keep("j1", &text, &kept).unwrap();
+        let plain = dir.join("records/open/j1.json");
+        std::fs::remove_file(&plain).unwrap();
+        assert!(super::ran(&plain).is_some());
+        let record: graft_core::OutputRecord = serde_json::from_value(json!({
+            "job": "j1", "node": "n_1", "port": "video", "index": 0, "kind": "saved", "path": film, "mime": "video/mp4",
+            "bytes": 4, "width": null, "height": null, "duration_ms": null, "manifest": plain
+        }))
+        .unwrap();
+        let said = crate::results::Output::from(&record);
+        assert_eq!(said.manifest, plain);
+        assert_eq!(std::fs::read_to_string(said.manifest).unwrap(), text);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

@@ -304,7 +304,7 @@ impl From<&OutputRecord> for Output {
             index: o.index,
             kind: o.kind,
             path: o.path.clone(),
-            manifest: o.manifest.clone(),
+            manifest: graft_core::records::present(&o.manifest),
             mime: o.mime.clone(),
             bytes: o.bytes,
             text: o.text.clone(),

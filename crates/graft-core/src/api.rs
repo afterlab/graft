@@ -306,6 +306,9 @@ pub trait EngineApi: Send + Sync {
     async fn storage(&self) -> Result<StorageState>;
     /// Deletes the temporary files nothing uses, or empties the disk cache. Saved outputs are never touched.
     async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared>;
+    /// Whether runs write a details file (the manifest) beside each output; `set`: from the next run on. The config file
+    /// is the caller's to write. Added in 0.1.6.
+    async fn details_files(&self, set: Option<bool>) -> Result<bool>;
     /// The queue: how many runs go and wait, and its pause. `origin`: who asks.
     async fn queue(&self, action: QueueAction, origin: Origin) -> Result<QueueStatus>;
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>>;

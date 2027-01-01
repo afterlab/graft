@@ -1,7 +1,7 @@
-//! `graft storage status | clear`: what the running Graft (or none) holds on the disk.
+//! `graft storage status | clear | details-files`: what the running Graft (or none) holds on the disk, and what it saves.
 
 use crate::{
-    cli::{ClearWhat, StorageCmd},
+    cli::{ClearWhat, OnOff, StorageCmd},
     engine::{self, Mode},
     exit::{self, CliResult},
     json_out,
@@ -21,6 +21,7 @@ pub async fn run(cmd: StorageCmd) -> CliResult {
             }
         }),
         StorageCmd::Clear { what, yes } => clear(&*session.api, what, yes).await,
+        StorageCmd::DetailsFiles { set } => details_files(&*session.api, set).await,
     };
     session.close().await;
     result?;
@@ -53,6 +54,32 @@ async fn clear(
         let cleared = api.clear_storage(part).await?;
         println!("removed {}", size_label(cleared.bytes));
     }
+    Ok(())
+}
+
+/// Kept in the config file first: an engine that hears of it follows from its next run on.
+async fn details_files(
+    api: &dyn graft_core::EngineApi,
+    set: Option<OnOff>,
+) -> graft_core::Result<()> {
+    let set = set.map(|s| s == OnOff::On);
+    if let Some(on) = set {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let file = graft_core::Layers::discover(&cwd).user_file;
+        let kept = match file {
+            Some(file) => graft_core::config_file::update(&file, |doc| {
+                let on = graft_core::config_file::value(on);
+                graft_core::config_file::set(doc, "outputs", "details_file", on);
+            }),
+            None => Err("this system names no config folder".into()),
+        };
+        kept.map_err(|message| graft_core::CoreError::Other { message })?;
+    }
+    let on = api.details_files(set).await?;
+    println!(
+        "details files beside outputs: {}",
+        if on { "on" } else { "off" }
+    );
     Ok(())
 }
 

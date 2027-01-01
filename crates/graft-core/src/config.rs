@@ -48,6 +48,8 @@ pub struct Config {
     #[serde(default)]
     pub storage: StorageSection,
     #[serde(default)]
+    pub outputs: OutputsSection,
+    #[serde(default)]
     pub recovery: RecoverySection,
     #[serde(default)]
     pub media: MediaSection,
@@ -340,6 +342,15 @@ impl StorageSection {
     }
 }
 
+/// `[outputs]`: what a run saves besides its outputs.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OutputsSection {
+    /// Write `<file>.graft-manifest.json` beside each saved output: the workflow and the settings that made it, for
+    /// sharing the file and for other programs. Graft keeps the same in its own data folder either way.
+    pub details_file: bool,
+}
+
 /// A negative number counts as 0.
 fn bytes(gb: f64) -> u64 {
     (gb * 1e9) as u64
@@ -462,6 +473,7 @@ impl Config {
             preview: PreviewSection::default(),
             cache: CacheSection::default(),
             storage: StorageSection::default(),
+            outputs: OutputsSection::default(),
             recovery: RecoverySection::default(),
             media: MediaSection::default(),
             approvals: crate::ApprovalsSection::default(),
@@ -714,6 +726,17 @@ mod tests {
         let none = load("storage-none", "[storage]\ntemp_gb = -1\n").storage;
         let bytes = (none.temp_bytes(), none.keep_free_bytes());
         assert_eq!(bytes, (0, 10_000_000_000));
+    }
+
+    #[test]
+    fn a_details_file_beside_each_output_is_asked_for() {
+        assert!(
+            !load("no-details", "outputs_dir = \"/out\"\n")
+                .outputs
+                .details_file
+        );
+        let on = load("details", "[outputs]\ndetails_file = true\n");
+        assert!(on.outputs.details_file);
     }
 
     #[test]

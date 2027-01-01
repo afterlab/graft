@@ -5,12 +5,14 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub(crate) const IPC_PROTOCOL: &str = "graft-ipc";
-pub(crate) const IPC_VERSION: (u16, u16) = (1, 2);
+pub(crate) const IPC_VERSION: (u16, u16) = (1, 3);
 /// The minor since which `asset_call`, `asset_report` and the event `assets_changed` exist: an older side cannot read them.
 pub(crate) const ASSETS_SINCE: u16 = 2;
 /// The minor since which `storage`, `clear_storage`, `queue`, `list_outputs`, `mark_outputs` and the events `storage` and
 /// `outputs_marked` exist: an older side cannot read them.
 pub(crate) const STORAGE_SINCE: u16 = 2;
+/// The minor since which `details_files` exists.
+pub(crate) const DETAILS_SINCE: u16 = 3;
 
 /// Largest frame either side accepts after the handshake.
 pub(crate) const MAX_FRAME: u32 = 64 * 1024 * 1024;
@@ -140,6 +142,9 @@ pub(crate) enum ApiCall {
     Storage,
     ClearStorage {
         part: StoragePart,
+    },
+    DetailsFiles {
+        set: Option<bool>,
     },
     Queue {
         action: QueueAction,
@@ -275,6 +280,7 @@ impl ApiCall {
             Self::MarkOutputs { .. } => "mark_outputs",
             Self::Storage => "storage",
             Self::ClearStorage { .. } => "clear_storage",
+            Self::DetailsFiles { .. } => "details_files",
             Self::Queue { .. } => "queue",
             Self::ListModels { .. } => "list_models",
             Self::ListRecipes => "list_recipes",
@@ -354,6 +360,7 @@ pub(crate) async fn call_engine(
         ApiCall::MarkOutputs { paths, mark } => value(engine.mark_outputs(paths, mark).await?),
         ApiCall::Storage => value(engine.storage().await?),
         ApiCall::ClearStorage { part } => value(engine.clear_storage(part).await?),
+        ApiCall::DetailsFiles { set } => value(engine.details_files(set).await?),
         ApiCall::Queue { action, origin } => value(engine.queue(action, origin).await?),
         ApiCall::ListModels { q } => value(engine.list_models(q).await?),
         ApiCall::ListRecipes => value(engine.list_recipes().await?),
