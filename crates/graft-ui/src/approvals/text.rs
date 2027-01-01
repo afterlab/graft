@@ -10,8 +10,10 @@ pub struct ApprovalText {
     pub title: String,
     /// The exact action, one fact per line.
     pub lines: Vec<(&'static str, String)>,
-    /// The risk in one sentence.
-    pub risk: &'static str,
+    /// What else there is to know, and no risk.
+    pub note: Option<&'static str>,
+    /// What needs care, a sentence each.
+    pub risks: Vec<String>,
     pub approve_label: &'static str,
     /// A page to open before deciding (a model's licence and terms).
     pub link: Option<String>,
@@ -151,9 +153,6 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
             lines.push(("File", from.clone()));
             lines.push(("Goes to", to.clone()));
             lines.push(("Size", graft_types::fs_util::size_label(*bytes)));
-            if *can_run_code {
-                lines.push(("Careful", CAN_RUN_CODE.into()));
-            }
             match how {
                 ImportHow::Copy => (
                     "Copy a model into Graft's folders",
@@ -223,10 +222,25 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
     if !said {
         lines.push(("Summary", req.summary.clone()));
     }
+    // A file that stays needs no care; one that leaves its place does, and one that can run code.
+    let (note, risks) = match &req.kind {
+        ApprovalKind::ImportModel {
+            how, can_run_code, ..
+        } => {
+            let code = can_run_code.then(|| format!("{CAN_RUN_CODE}."));
+            let (note, moved) = match how {
+                ImportHow::Move => (None, Some(risk.to_owned())),
+                ImportHow::Copy | ImportHow::Link => (Some(risk), None),
+            };
+            (note, moved.into_iter().chain(code).collect())
+        }
+        _ => (None, vec![risk.to_owned()]),
+    };
     ApprovalText {
         title: title.to_owned(),
         lines,
-        risk,
+        note,
+        risks,
         approve_label,
         link,
         remember: req.kind.keeps(true),

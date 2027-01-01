@@ -26,22 +26,31 @@ impl ApprovalCenter {
         // Enter downloads what a plugin or an agent asked for (the dialog shows its size, source and licence);
         // everything else starts on Deny.
         let cautious = !matches!(request.kind, ApprovalKind::Download { .. });
-        let risk = div()
-            .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::S))
-            .child(div().flex_none().child(icon(
-                Icon::Warning,
-                tk::Size::Icon,
-                tk::ColorRole::Warn,
-            )))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .text_color(theme::color(tk::ColorRole::Warn))
-                    .child(text.risk),
-            );
+        let note = text.note.map(|note| {
+            div()
+                .debug_selector(|| "approval-note".into())
+                .text_color(theme::color(tk::ColorRole::Muted))
+                .child(note)
+        });
+        let risks = text.risks.into_iter().map(|risk| {
+            div()
+                .debug_selector(|| "approval-risk".into())
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::S))
+                .child(div().flex_none().child(icon(
+                    Icon::Warning,
+                    tk::Size::Icon,
+                    tk::ColorRole::Warn,
+                )))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(theme::color(tk::ColorRole::Warn))
+                        .child(risk),
+                )
+        });
         let view = cx.entity();
         let remember = || {
             div()
@@ -89,7 +98,8 @@ impl ApprovalCenter {
                     .map(|(label, value)| key_value(label, value)),
             )
             .children(link)
-            .child(risk)
+            .children(note)
+            .children(risks)
             .children(text.remember.then(remember))
             .cautious(cautious)
             .cancel(

@@ -482,11 +482,18 @@ mod tests {
             }
             let warned = |w: &str| w.contains("can run code");
             assert!(card.note.as_deref().is_some_and(warned));
-            assert!(dialog.lines.iter().any(|(_, w)| warned(w)));
+            assert!(dialog.risks.iter().any(|w| warned(w)));
+            // Only a move and the code need care: that the file stays is a plain note.
+            let moves = how == ImportHow::Move;
+            assert_eq!(dialog.risks.len(), 1 + usize::from(moves));
+            assert_eq!(dialog.note.is_some(), !moves);
         }
         let (card, dialog) = ask(ImportHow::Move, false);
-        assert!(card.note.is_none() && dialog.risk.contains("leaves the place"));
-        assert!(!dialog.lines.iter().any(|(name, _)| *name == "Careful"));
+        assert!(card.note.is_none() && dialog.note.is_none());
+        assert!(dialog.risks.len() == 1 && dialog.risks[0].contains("leaves the place"));
+        let (_, dialog) = ask(ImportHow::Copy, false);
+        assert_eq!(dialog.note, Some("The file also stays where it is."));
+        assert!(dialog.risks.is_empty(), "{:?}", dialog.risks);
     }
 
     #[test]
