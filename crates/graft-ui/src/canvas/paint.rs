@@ -1,6 +1,8 @@
 //! Painted parts of the canvas: grid, frames, node cards below the full level of detail, sockets
 //! and reroute dots. Everything is placed from token geometry through the viewport.
 
+use std::ops::Range;
+
 use gpui_kit::*;
 use graft_tokens::canvas::socket;
 use graft_tokens::{self as tk, ColorRole, Radius, Size, SocketShape, Space, TypeRole};
@@ -32,6 +34,34 @@ fn shape(window: &mut Window, s: &SharedString, role: TypeRole, size: Pixels, in
     let font = Font { weight: FontWeight(f32::from(f.weight)), ..gpui_kit::font(f.family) };
     let run = TextRun { len: s.len(), font, color: ink, background_color: None, underline: None, strikethrough: None };
     window.text_system().shape_line(s.clone(), size, &[run], None)
+}
+
+/// A line of a text whose `marks` have their own colour and line under them, from `origin` on (not cut).
+#[allow(clippy::too_many_arguments)]
+pub fn text_marked(window: &mut Window, cx: &mut App, s: &SharedString, marks: &[(Range<usize>, HighlightStyle)], role: TypeRole, size: Pixels, origin: Point<Pixels>, ink: Hsla) {
+    if size < px(tk::canvas::MIN_TEXT_PX) || s.is_empty() {
+        return;
+    }
+    let f = tk::font(role);
+    let font = Font { weight: FontWeight(f32::from(f.weight)), ..gpui_kit::font(f.family) };
+    let line = window.text_system().shape_line(s.clone(), size, &runs(s.len(), &font, ink, marks), None);
+    let line_height = size * (f.line_height / f.size);
+    line.paint(point(origin.x, origin.y - line_height / 2.0), line_height, TextAlign::Left, None, window, cx).ok();
+}
+
+/// The runs of a line of `len` bytes: `marks`, in order, and what is between them in `ink`.
+fn runs(len: usize, font: &Font, ink: Hsla, marks: &[(Range<usize>, HighlightStyle)]) -> Vec<TextRun> {
+    let run = |len: usize, mark: HighlightStyle| TextRun { len, font: font.clone(), color: mark.color.unwrap_or(ink), background_color: None, underline: mark.underline, strikethrough: None };
+    let mut out = Vec::new();
+    let mut at = 0;
+    for (range, mark) in marks {
+        out.push(run(range.start - at, HighlightStyle::default()));
+        out.push(run(range.len(), *mark));
+        at = range.end;
+    }
+    out.push(run(len - at, HighlightStyle::default()));
+    out.retain(|r| r.len > 0);
+    out
 }
 
 /// `text`, cut with an ellipsis to at most `max` wide (the way a live card truncates its text), so a
@@ -403,8 +433,17 @@ pub fn reroute(window: &mut Window, r: &Reroute, vp: &Viewport, canvas: Bounds<P
 
 #[cfg(test)]
 mod tests {
-    use super::wrap;
-    use gpui_kit::{TestAppContext, px};
+    use super::{runs, wrap};
+    use gpui_kit::{HighlightStyle, TestAppContext, blue, px, red};
+
+    #[test]
+    fn a_marked_line_keeps_every_byte_and_colours_the_marks() {
+        let mark = HighlightStyle { color: Some(blue()), ..HighlightStyle::default() };
+        let of = |len, marks: &[_]| -> Vec<_> { runs(len, &gpui_kit::font("x"), red(), marks).iter().map(|r| (r.len, r.color == blue())).collect() };
+        assert_eq!(of(20, &[(0..5, mark), (15..19, mark)]), [(5, true), (10, false), (4, true), (1, false)]);
+        assert_eq!(of(4, &[(0..4, mark)]), [(4, true)]);
+        assert_eq!(of(7, &[]), [(7, false)]);
+    }
 
     #[gpui_kit::test]
     fn a_far_title_wraps_to_its_card_and_keeps_every_word(cx: &mut TestAppContext) {

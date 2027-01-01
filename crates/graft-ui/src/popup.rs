@@ -8,6 +8,7 @@ use graft_tokens as tk;
 use std::rc::Rc;
 
 use crate::actions::CloseOverlay;
+use crate::icons::Icon;
 use crate::menu::{self, Entry, Hover, Level, Mark, Nav, Spec, Stack};
 use crate::theme;
 
@@ -18,6 +19,7 @@ type Read = Rc<dyn Fn() -> bool>;
 #[derive(Clone)]
 pub struct Item {
     label: SharedString,
+    icon: Option<Icon>,
     shortcut: Option<String>,
     check: Option<bool>,
     /// A toggle: its state is read at every draw, and pressing it leaves the menu open.
@@ -35,6 +37,7 @@ impl Item {
     ) -> Self {
         Self {
             label: label.into(),
+            icon: None,
             shortcut: None,
             check: None,
             toggle: None,
@@ -69,6 +72,7 @@ impl Item {
     pub fn separator() -> Self {
         Self {
             label: SharedString::default(),
+            icon: None,
             shortcut: None,
             check: None,
             toggle: None,
@@ -88,6 +92,12 @@ impl Item {
         self
     }
 
+    /// An icon before the label; a row with a check shows the check.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
     /// The keys shown at the right of the row, as the panel binds them.
     pub fn keys(mut self, keys: impl Into<String>) -> Self {
         self.shortcut = Some(keys.into());
@@ -97,6 +107,11 @@ impl Item {
     #[cfg(test)]
     pub(crate) fn label(&self) -> &str {
         &self.label
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shown_icon(&self) -> Option<Icon> {
+        self.icon
     }
 
     #[cfg(test)]
@@ -121,7 +136,9 @@ impl Item {
                 .as_ref()
                 .map(|on| on())
                 .or(self.check)
-                .map_or(Mark::None, Mark::Check),
+                .map(Mark::Check)
+                .or(self.icon.map(Mark::Icon))
+                .unwrap_or(Mark::None),
             submenu: !self.sub.is_empty(),
             separator: false,
             enabled: self.enabled,
@@ -225,6 +242,14 @@ pub fn press(label: &str, window: &mut Window, cx: &mut App) -> bool {
         find(&p.read(cx).items, label)
     });
     run.map(|run| run(window, cx)).is_some()
+}
+
+/// The icon of the row called `label` of the open menu.
+#[cfg(test)]
+pub fn icon_of(label: &str, cx: &App) -> Option<Icon> {
+    let menu = overlay(cx)?;
+    let items = &menu.read(cx).items;
+    items.iter().find(|i| i.label == label)?.icon
 }
 
 /// Which menu is open: what opened one can tell its own from the next.

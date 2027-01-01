@@ -264,3 +264,19 @@ fn the_name_being_written() {
         assert_eq!(at(text), want, "{text}");
     }
 }
+
+#[test]
+fn a_log_has_no_names_in_it() {
+    for (text, hidden) in [
+        ("Deleted @mira.", "Deleted @…."),
+        ("@mira.face, @tom and \\@harbour", "@…, @… and \\@…"),
+        (
+            "ann@example.com uses graft.core@1.0/Sampler",
+            "ann@example.com uses graft.core@1.0/Sampler",
+        ),
+        ("雨の中で@美咲が走る", "雨の中で@…"),
+        ("no name, @ alone", "no name, @ alone"),
+    ] {
+        assert_eq!(hide_names(text), hidden);
+    }
+}

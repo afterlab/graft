@@ -117,6 +117,8 @@ pub struct Chip {
     pub id: AssetId,
     pub version: u32,
     pub kind: AssetKind,
+    /// The names of its files, as in `@mira.face`.
+    pub labels: Vec<SharedString>,
     pub face: Option<Face>,
     /// "3 pictures, voice · Picture 1 to 3, Audio 1".
     pub line: SharedString,
@@ -166,6 +168,12 @@ impl Names {
 
     pub fn is_empty(&self) -> bool {
         self.chips.is_empty() && self.meant.is_none()
+    }
+
+    /// Where the names stand in `line`, a part of the text, and how they look.
+    pub fn highlights(&self, line: &str) -> Vec<(std::ops::Range<usize>, gpui_kit::HighlightStyle)> {
+        let known = KnownNames::new(self.chips.iter().map(|c| (c.name.as_ref(), c.labels.iter().map(|l| l.as_ref()))));
+        super::prompt::name_highlights(line, &known, &self.wrong())
     }
 }
 
@@ -228,6 +236,7 @@ pub fn names_of(text: &str, scope: &Scope, at: &InPortRef, from: &Source, before
             id: b.id.clone(),
             version: b.version,
             kind: b.kind,
+            labels: b.files.iter().map(|f| f.label.clone().into()).collect(),
             face: face.map(|f| Face::of(f, from.folder)),
             line: line.into(),
             sign,

@@ -1,6 +1,7 @@
 //! A log file with a size cap: a full one becomes `<name>.earlier.log`, in place of the one before it, and a new one
 //! goes on, so a session keeps its last lines and never more than twice the cap.
 
+use crate::asset_names::hide_names;
 use std::{
     fs::{File, OpenOptions},
     io::{self, Write},
@@ -49,8 +50,11 @@ impl LogFile {
         &self.path
     }
 
-    /// Appends whole lines.
+    /// Appends whole lines, without the names of assets.
     pub fn append(&self, text: &[u8]) -> io::Result<()> {
+        let words = String::from_utf8_lossy(text);
+        let text = hide_names(&words);
+        let text = text.as_bytes();
         let mut log = self.open.lock().unwrap_or_else(|e| e.into_inner());
         let size = text.len() as u64;
         if log.bytes > 0 && log.bytes + size > self.cap {
@@ -110,6 +114,8 @@ mod tests {
         assert!(all, "no line is lost or cut in between");
         log.append(&[b'x'; 5000]).unwrap(); // a line over the cap is written whole
         assert_eq!(std::fs::metadata(&path).unwrap().len(), 5000);
+        log.append(b"Deleted @mira.\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "Deleted @….\n");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -151,6 +151,7 @@ mod tests {
     use super::*;
     use graft_graph::Scope;
     use crate::editor::{Catalog, Editor};
+    use gpui_kit::Bounds;
     use std::collections::{HashMap, HashSet};
     use std::path::Path;
 
@@ -244,6 +245,50 @@ mod tests {
         assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
     }
 
+
+    /// The workflows Start offers open clean: a gap between the cards, and no wire that runs on behind a card it does not
+    /// belong to.
+    #[test]
+    fn what_start_offers_has_room_between_its_cards() {
+        let (files, packs) = shipped();
+        let (catalog, problem) = Catalog::open(Vec::new(), &packs, None);
+        assert!(problem.is_none(), "{problem:?}");
+        let catalog = std::sync::Arc::new(catalog);
+        let mut offered: Vec<String> = vec!["sdxl-text-to-image".into()];
+        for pack in &packs {
+            let manifest = Catalog::read_manifest(&pack.join("graft-plugin.json")).expect("a manifest");
+            let picks = manifest.cards.iter().filter(|c| c.pick);
+            offered.extend(picks.filter_map(|c| c.template.clone()));
+        }
+        let gap = tk::size(Size::NodeRowGap);
+        let (mut bad, mut seen) = (Vec::new(), 0);
+        for file in files.iter().filter(|f| f.parent().is_some_and(|p| p.ends_with("templates")) && offered.iter().any(|o| f.file_stem().is_some_and(|s| s == o.as_str()))) {
+            seen += 1;
+            each_scope(file, &catalog, |name, scope, _, graph| {
+                if *scope != Scope::Root {
+                    return;
+                }
+                let bounds: Vec<Bounds<f32>> = graph.nodes.iter().map(geometry::node_bounds).collect();
+                for (i, a) in bounds.iter().enumerate() {
+                    for (k, b) in bounds.iter().enumerate().skip(i + 1) {
+                        if a.dilate(gap - 0.5).intersects(b) {
+                            bad.push(format!("{name}: {} and {} touch", graph.nodes[i].id, graph.nodes[k].id));
+                        }
+                    }
+                }
+                for w in &graph.wires {
+                    let line = super::super::wires::sample(&super::super::wires::points(graph, w), super::super::wires::Shape { style: Default::default(), simple: false });
+                    for (i, b) in bounds.iter().enumerate().filter(|(i, _)| ![w.from.0, w.to.0].contains(&(*i as u32))) {
+                        if line.iter().any(|p| b.dilate(-2.0).contains(p)) {
+                            bad.push(format!("{name}: {} to {} runs behind {}", graph.nodes[w.from.0 as usize].id, graph.nodes[w.to.0 as usize].id, graph.nodes[i].id));
+                        }
+                    }
+                }
+            });
+        }
+        assert!(seen > 8, "only {seen} of {offered:?}");
+        assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
+    }
 
     /// A template on the canvas, with the cards' real sizes: the 23 nodes of h3-regenerate-2k in three named stages, as rows and as columns. Every link inside a stage runs from its source's right edge
     /// to a node further right, no card is on another, each frame wraps exactly its stage, and as rows each stage is a

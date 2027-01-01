@@ -82,19 +82,27 @@ impl CanvasView {
         self.add_asset(asset, at, None, cx)
     }
 
-    /// The same at a place of the graph; `wire`: the input its output of that name goes to.
+    /// The same at a place of the graph; `wire`: the input its output of that name goes to, through a node in between
+    /// when one is given.
     pub(super) fn add_asset(
         &mut self,
         asset: &Asset,
         at: Option<Point<f32>>,
-        wire: Option<(InPortRef, &str)>,
+        wire: Option<(InPortRef, &str, Option<&super::asset_link::Between>)>,
         cx: &mut Context<Self>,
     ) -> Result<NodeId, String> {
         let plugin = PluginName::new("graft.std");
         let newest = self.editor.catalog().versions(&plugin, "Asset").pop();
         let version = newest.ok_or("this Graft has no Asset node")?.version;
         let ty: NodeTypeRef = format!("{plugin}@{version}/Asset").parse()?;
-        let mut at = match at {
+        let scope = self.editor.scope().clone();
+        let doc = self.editor.doc();
+        let id = doc.fresh_node_id(&scope);
+        let placed = match &wire {
+            Some((to, _, Some(between))) => Some(self.place_between(between, to, Some(&id)).ok_or("its node is gone")?),
+            _ => None,
+        };
+        let mut at = match placed.as_ref().map(|p| p.left).or(at) {
             Some(at) => at,
             None => {
                 // Its middle in the middle, not its corner.
@@ -103,8 +111,6 @@ impl CanvasView {
                 point(middle.x - half, middle.y - half)
             }
         };
-        let scope = self.editor.scope().clone();
-        let doc = self.editor.doc();
         // Two at the same place would look like one.
         let step = graft_tokens::assets::NODE_STEP;
         let layout = doc.scope_layout(&scope);
@@ -119,7 +125,6 @@ impl CanvasView {
             at = point(at.x + step, at.y + step);
         }
         let name = name_in(&doc, asset);
-        let id = doc.fresh_node_id(&scope);
         let value = serde_json::Value::String(name.clone());
         let inputs = BTreeMap::from([(PortName::new("asset"), Input::Const { value })]);
         let mut ops = Vec::new();
@@ -136,7 +141,14 @@ impl CanvasView {
             title: None,
             props: Default::default(),
         });
-        if let Some((to, port)) = wire {
+        if let Some((to, port, _)) = wire {
+            let to = match placed {
+                Some(placed) => {
+                    ops.extend(placed.ops);
+                    placed.asset
+                }
+                None => to,
+            };
             let from = OutPortRef {
                 node: id.clone(),
                 port: PortName::new(port),
@@ -159,14 +171,14 @@ impl CanvasView {
     }
 
     /// An Asset node for `asset` left of the node at `target`, wired into its input, in one undo step.
-    pub(super) fn wire_asset(&mut self, target: &super::events::InputTarget, asset: &Asset, output: &str, cx: &mut Context<Self>) {
+    pub(super) fn wire_asset(&mut self, target: &super::events::InputTarget, asset: &Asset, output: &str, between: Option<&super::asset_link::Between>, cx: &mut Context<Self>) {
         let at = {
             let graph = self.shared.graph.borrow();
             let node = graph.find(&target.node).map(|ix| graph.nodes[ix as usize].pos);
             node.map(|p| point(p.x - graft_tokens::size(graft_tokens::Size::NodeCardWidth) - graft_tokens::size(graft_tokens::Size::NodeColumnGap), p.y))
         };
         let to = InPortRef { node: NodeId::new(target.node.as_ref()), port: PortName::new(target.port.as_ref()) };
-        if let Err(e) = self.add_asset(asset, at, Some((to, output)), cx) {
+        if let Err(e) = self.add_asset(asset, at, Some((to, output, between)), cx) {
             crate::assets_tab::after::failed(format!("The asset was not added: {e}"), cx);
         }
     }

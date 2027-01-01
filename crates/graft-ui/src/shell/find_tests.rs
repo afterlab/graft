@@ -56,6 +56,17 @@ fn the_keyboard_finds_and_runs_a_menu_item(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_new_asset_is_found(cx: &mut TestAppContext) {
+    let dir = Dir::new("find-asset");
+    let mut lib = super::asset_tests::Lib::start(&dir, &["tom"], cx);
+    lib.cx.simulate_accessibility_activation();
+    typed("add asset", lib.cx);
+    assert_eq!(lit(&lib.shell, lib.cx).as_deref(), Some("Add Asset…"));
+    lib.cx.simulate_keystrokes("enter");
+    lib.wait("the dialog", |s| s.hears("Add asset"));
+}
+
+#[gpui_kit::test]
 fn a_choice_is_named_after_its_submenu_and_what_cannot_be_used_is_not_chosen(
     cx: &mut TestAppContext,
 ) {

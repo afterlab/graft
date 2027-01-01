@@ -325,6 +325,15 @@ impl Shell {
     }
 
     /// The assets, at one of their places.
+    /// Add asset, over the Assets tab, where the new one is seen after Save.
+    pub(crate) fn add_asset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_assets(None, window, cx);
+        let page = self.pages.get(PageKind::Assets);
+        if let Some(view) = page.and_then(|p| p.view.clone().downcast::<AssetsView>().ok()) {
+            view.update(cx, |view, cx| view.add_files(Vec::new(), false, window, cx));
+        }
+    }
+
     pub(crate) fn show_assets(
         &mut self,
         place: Option<assets_tab::Place>,

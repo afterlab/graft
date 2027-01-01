@@ -246,10 +246,15 @@ pub(crate) fn open_files(
 ) -> Task<Option<Vec<PathBuf>>> {
     let (dir, window) = (dir.to_path_buf(), cx.active_window());
     cx.spawn(async move |cx| {
+        // A test answers the plain one; it never opens a dialog on the desktop it runs on.
         #[cfg(any(target_os = "linux", windows))]
-        match native::open(purpose, multiple, &dir, window, cx).await {
-            Ok(paths) => return paths,
-            Err(e) => tracing::info!("no file dialog with filters ({e:#}); using the plain one"),
+        if !cfg!(test) {
+            match native::open(purpose, multiple, &dir, window, cx).await {
+                Ok(paths) => return paths,
+                Err(e) => {
+                    tracing::info!("no file dialog with filters ({e:#}); using the plain one")
+                }
+            }
         }
         let options = PathPromptOptions {
             files: true,
@@ -280,9 +285,13 @@ pub(crate) fn save_file(
     let (dir, name, window) = (dir.to_path_buf(), name.to_owned(), cx.active_window());
     cx.spawn(async move |cx| {
         #[cfg(any(target_os = "linux", windows))]
-        match native::save(purpose, &dir, &name, window, cx).await {
-            Ok(path) => return path.map(|p| with_extension(p, purpose)),
-            Err(e) => tracing::info!("no file dialog with filters ({e:#}); using the plain one"),
+        if !cfg!(test) {
+            match native::save(purpose, &dir, &name, window, cx).await {
+                Ok(path) => return path.map(|p| with_extension(p, purpose)),
+                Err(e) => {
+                    tracing::info!("no file dialog with filters ({e:#}); using the plain one")
+                }
+            }
         }
         match cx
             .update(|cx| cx.prompt_for_new_path(&dir, Some(&name)))

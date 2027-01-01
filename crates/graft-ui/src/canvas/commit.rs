@@ -366,6 +366,16 @@ impl CanvasView {
                 project::show_issues(&mut graph.nodes[ix as usize], issues.get(id).cloned().unwrap_or_default());
             }
         }
+        project::show_coming(&mut graph, self.coming);
+    }
+
+    /// The models this workflow misses are being downloaded, or are not any more.
+    pub(crate) fn set_coming(&mut self, coming: bool, cx: &mut Context<Self>) {
+        if self.coming != coming {
+            self.coming = coming;
+            project::show_coming(&mut self.shared.graph.borrow_mut(), coming);
+            cx.notify();
+        }
     }
 
     /// Takes the issues of the diagnostics `was` away and puts those of `is` in their place.
@@ -418,6 +428,7 @@ impl CanvasView {
         show_save_folder(&mut graph, self.engine.as_deref(), &self.editor);
         self.show_run_seeds(&mut graph);
         self.name_rows(&mut graph, cx);
+        project::show_coming(&mut graph, self.coming);
         super::clearance::keep_clear(&mut graph);
         let mut remap: HashMap<Key, Key> = HashMap::new();
         for (oi, (id, ports)) in old.iter().enumerate() {

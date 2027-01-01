@@ -938,6 +938,8 @@ impl CanvasView {
             Command::WireStyle(w) => Mark::Check(w == self.settings.wire_style),
             Command::Minimap => Mark::Check(self.map_shown()),
             Command::Snap => Mark::Check(self.settings.snap_to_grid),
+            Command::SaveResult(_) | Command::SaveResults(..) | Command::AssetFor(..) | Command::FromAssets(..) => Mark::Icon(crate::pages::PageKind::Assets.icon()),
+            Command::AddResult(_) => Mark::Icon(crate::icons::Icon::Plus),
             _ => Mark::None,
         }
     }

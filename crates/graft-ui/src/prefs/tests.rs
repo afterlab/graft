@@ -69,6 +69,19 @@ fn prefs<'a>(dir: &Path, engine: Option<Arc<LocalEngine>>, layers: Layers, cx: &
     (prefs.unwrap(), cx)
 }
 
+/// A PC without a keychain: the rows say it, and the Log does not open for it, for nothing was asked that failed.
+#[gpui_kit::test]
+fn a_look_at_the_keychain_is_no_error_in_the_log(cx: &mut TestAppContext) {
+    let dir = Dir::new("keychain");
+    let (view, cx) = prefs(&dir.0, None, Layers::default(), cx);
+    view.update(cx, |p, cx| p.keychain_is_silent(cx));
+    let errors = view.read_with(cx, |p, cx| {
+        let b = p.bridge.read(cx);
+        (0..b.log_len()).filter_map(|i| b.log_line(i)).filter(|l| l.source == "models").map(|l| l.severity).collect::<Vec<_>>()
+    });
+    assert!(!errors.is_empty() && !errors.contains(&crate::bridge::Severity::Error), "{errors:?}");
+}
+
 #[gpui_kit::test]
 fn one_window_that_goes_with_the_main_one(cx: &mut TestAppContext) {
     let dir = Dir::new("window");

@@ -35,10 +35,10 @@ const PICKS: usize = 8;
 /// What the user chose on the start screen.
 #[derive(Clone, Debug)]
 pub enum StartEvent {
+    /// The workflow of the first picture: its tab when it is open, else a new one. `write`: with the cursor in the prompt.
+    First { graph: Arc<GraphDoc>, write: bool },
     /// Open this graph as a new document (`source` is its file when it came from one).
     Open { graph: Arc<GraphDoc>, source: Option<PathBuf> },
-    /// The same for a template, with the cursor in its prompt.
-    Write { graph: Arc<GraphDoc> },
     /// A workflow bundle or a PNG with a workflow: the shell opens it as File > Open does.
     OpenFile { path: PathBuf },
     /// The screen was closed without a choice.

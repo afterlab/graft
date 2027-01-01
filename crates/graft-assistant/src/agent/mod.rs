@@ -23,7 +23,7 @@ use crate::{
 use graft_core::{DocId, EngineApi, LocalEngine, StepRunner};
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak},
     time::Duration,
 };
 
@@ -139,7 +139,23 @@ fn script(choice: &Choice, _: &Pc) -> Result<Arc<Picked>, String> {
 
 /// The assistant of the app. Cheap to clone.
 #[derive(Clone)]
-pub struct Assistant(Arc<Shared>);
+pub struct Assistant(Arc<Shared>, #[allow(dead_code)] Arc<LastOne>);
+
+/// Goes with the last [`Assistant`]: the talks hold what they are kept in, so they are let go here.
+struct LastOne(Weak<Shared>);
+
+impl Drop for LastOne {
+    fn drop(&mut self) {
+        let Some(shared) = self.0.upgrade() else {
+            return;
+        };
+        // A program that waited for the next message ends; its goodbye needs the runtime.
+        let _inside = shared.engine.handle().enter();
+        lock(&shared.live).clear();
+        let talks = std::mem::take(&mut *lock(&shared.talks));
+        drop(talks);
+    }
+}
 
 impl Assistant {
     /// With the models on this PC, in Graft's own worker. `choice`: from the config (`Choice::from(&config.assistant)`).
@@ -200,7 +216,7 @@ impl Assistant {
         limits: Limits,
         outside: Agents,
     ) -> Self {
-        Self(Arc::new(Shared {
+        let shared = Arc::new(Shared {
             api: engine.clone(),
             chats: Chats::new(&engine.config.data_dir),
             engine,
@@ -216,7 +232,9 @@ impl Assistant {
             preparing: Mutex::default(),
             outside,
             live: Mutex::default(),
-        }))
+        });
+        let last = Arc::new(LastOne(Arc::downgrade(&shared)));
+        Self(shared, last)
     }
 
     /// The chat an open workflow shows: the one shown last, else its newest. The same one until another is opened

@@ -86,6 +86,20 @@ impl App {
     }
 }
 
+/// The chats of an assistant that is gone keep neither it nor the engine.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_stays_of_an_assistant_that_is_gone() {
+    let app = app("gone", Vec::new()).await;
+    let before = Arc::strong_count(&app.engine);
+    let other = Assistant::scripted(app.engine.clone(), app.fake.clone());
+    let clone = other.clone();
+    let talk = other.talk(&app.doc).unwrap();
+    drop((other, talk));
+    assert!(clone.talk(&app.doc).is_some(), "one handle is left");
+    drop(clone);
+    assert_eq!(Arc::strong_count(&app.engine), before);
+}
+
 /// Waits for a state; fails after 20 s.
 pub(super) async fn until(
     talk: &Talk,

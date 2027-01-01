@@ -186,23 +186,57 @@ fn workflow(id: &str, cx: &App) -> Option<GraphDoc> {
 impl Shell {
     /// The workflow of a finished preparation: its tab when it is open still, else a new one.
     pub(crate) fn open_prepared(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let mut all = self.bridge.read(cx).downloads().iter();
-        let Some(of) = all.find(|p| p.id == id).map(|p| p.graph.clone()) else {
-            return;
-        };
-        let canvas = self.panels.graph().read(cx);
-        let mut tabs = self.all_tabs(cx).into_iter();
-        let open = tabs.find(|t| {
-            let doc = canvas.doc_of(t.uid);
-            doc.is_some_and(|d| d.id.to_string() == of)
-        });
-        if let Some(tab) = open {
-            return self.show_workflow(tab.uid, window, cx);
+        if let Some(uid) = self.prepared_tab(id, cx) {
+            return self.show_workflow(uid, window, cx);
         }
         if let Some(graph) = workflow(id, cx) {
             self.focus_canvas(window, cx);
             self.open_graph(Arc::new(graph), None, cx);
         }
+    }
+
+    /// The open tab of a preparation's workflow.
+    fn prepared_tab(&self, id: &str, cx: &App) -> Option<u64> {
+        let p = self
+            .bridge
+            .read(cx)
+            .downloads()
+            .iter()
+            .find(|p| p.id == id)?;
+        let canvas = self.panels.graph().read(cx);
+        let same = |uid: &u64| {
+            canvas
+                .doc_of(*uid)
+                .is_some_and(|d| d.id.to_string() == p.graph)
+        };
+        let mut tabs = self.all_tabs(cx).into_iter().map(|t| t.uid);
+        tabs.find(same)
+            .or_else(|| self.tab_like(&workflow(id, cx)?, cx))
+    }
+
+    /// The open tab of a shipped workflow that was opened before: no file, and the same nodes under the same title,
+    /// whatever is set or written in them. The one in front comes first.
+    pub(crate) fn tab_like(&self, graph: &GraphDoc, cx: &App) -> Option<u64> {
+        let canvas = self.panels.graph().read(cx);
+        let same = |doc: &GraphDoc| {
+            doc.meta.title == graph.meta.title
+                && doc.nodes.len() == graph.nodes.len()
+                && (graph.nodes.iter())
+                    .all(|(id, n)| doc.nodes.get(id).is_some_and(|d| d.ty == n.ty))
+        };
+        let mut tabs = self.all_tabs(cx);
+        tabs.sort_by_key(|t| !t.active);
+        let mut tabs = tabs.into_iter().filter(|t| t.path.is_none());
+        tabs.find(|t| canvas.doc_of(t.uid).is_some_and(|d| same(&d)))
+            .map(|t| t.uid)
+    }
+
+    /// The cards say so while the models they miss are being downloaded.
+    pub(crate) fn follow_models(&mut self, cx: &mut Context<Self>) {
+        let coming = downloads::coming(self.bridge.read(cx), cx).is_some();
+        self.panels
+            .graph()
+            .update(cx, |c, cx| c.set_coming(coming, cx));
     }
 
     /// The files of something tried are here: its workflow opens. Somebody who went on with another one is told
@@ -229,11 +263,15 @@ impl Shell {
                     window.dispatch_action(Box::new(open), cx)
                 }),
                 false => {
+                    // Nothing to open when it is what one looks at.
+                    let active = self.panels.graph().read(cx).active_uid();
+                    let front = !self.start_open && self.prepared_tab(&open.id, cx) == Some(active);
                     let action = crate::snack::Action::new("Open", move |window, cx| {
                         window.dispatch_action(Box::new(open.clone()), cx)
                     });
+                    let actions = if front { Vec::new() } else { vec![action] };
                     let text = format!("“{title}” is ready");
-                    crate::snack::show(Severity::Info, text, vec![action], cx);
+                    crate::snack::show(Severity::Info, text, actions, cx);
                 }
             }
         }

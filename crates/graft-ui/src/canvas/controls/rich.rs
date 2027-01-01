@@ -790,23 +790,26 @@ fn mask(row: &RowCtx) -> AnyElement {
 fn model_trigger(row: &RowCtx) -> AnyElement {
     let name = text_of(row.value);
     let (key, act) = (row.key, row.actions.act.clone());
+    let coming = row.row.coming;
+    let lacks = if coming { ColorRole::Muted } else { ColorRole::Warn };
     let label = if name.is_empty() {
         div().flex_1().min_w_0().truncate().text_color(theme::color(ColorRole::Faint)).child("Choose a model")
-    } else if let Some(needs) = &row.row.needs {
-        div().flex_1().min_w_0().truncate().text_color(theme::color(ColorRole::Warn)).child(needs.clone())
+    } else if let Some(waits) = row.row.waits() {
+        div().flex_1().min_w_0().truncate().text_color(theme::color(lacks)).child(waits)
     } else {
         // A model that is not installed keeps its name (the hover card has Locate too).
-        let ink = if row.row.unavailable { ColorRole::Warn } else { ColorRole::Foreground };
+        let ink = if row.row.unavailable { lacks } else { ColorRole::Foreground };
         file_name(model_name(&name)).flex_1().text_color(theme::color(ink))
     };
     // "needs ..." says that the file is missing: the field's whole width names what it is.
     let note = match (&row.row.needs, row.row.unavailable) {
         (Some(_), _) => None,
-        (None, true) => Some("missing".into()),
+        (None, true) => Some(if coming { "on its way" } else { "missing" }.into()),
         (None, false) => row.row.badge.clone(),
     };
     let absent = !name.is_empty() && (row.row.needs.is_some() || row.row.unavailable);
-    let download = row.download.map(|n| {
+    let sign = if coming { Icon::Download } else { Icon::Warning };
+    let download = row.download.filter(|_| !coming).map(|n| {
         let act = act.clone();
         div()
             .id(id("model-download", key))
@@ -834,7 +837,7 @@ fn model_trigger(row: &RowCtx) -> AnyElement {
         .cursor_pointer()
         .hover(|s| s.border_color(theme::color(ColorRole::BorderHover)))
         .type_role_rem(TypeRole::Value)
-        .children(absent.then(|| icon_rem(Icon::Warning, Size::IconSmall, ColorRole::Warn)))
+        .children(absent.then(|| icon_rem(sign, Size::IconSmall, lacks)))
         .child(label)
         .children(note.map(chip))
         .children(download)

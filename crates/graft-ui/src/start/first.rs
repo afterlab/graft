@@ -130,6 +130,17 @@ impl StartScreen {
         self.recent.is_empty() || self.first_card().is_some_and(|c| self.getting(c, cx).is_some())
     }
 
+    /// The card is on the page with Python still to come: its button gets it, or it is on its way.
+    pub fn sets_up_python(&self, cx: &App) -> bool {
+        let Some(card) = self.first_card().filter(|_| self.first_shown(cx)) else { return false };
+        let steps = match (self.getting(card, cx), &self.first.plan) {
+            (Some(p), _) => Some(Steps::of(&p)),
+            (None, Some((key, Ok(plan)))) if *key == key_of(card) => Some(Steps::of_plan(plan)),
+            _ => None,
+        };
+        steps.is_some_and(|s| !matches!(s.python, Step::Done | Step::Stopped))
+    }
+
     pub(super) fn first_card(&self) -> Option<&ModelCardInfo> {
         let choices = self.first_choices();
         let chosen = self.first.chosen.as_deref();
@@ -218,7 +229,7 @@ impl StartScreen {
     fn open_first(&mut self, write: bool, cx: &mut Context<Self>) {
         let name = self.first_card().and_then(template_of);
         if let Some(graph) = name.and_then(|name| self.from_template(name, cx)) {
-            cx.emit(if write { StartEvent::Write { graph } } else { StartEvent::Open { graph, source: None } });
+            cx.emit(StartEvent::First { graph, write });
         }
     }
 
@@ -285,6 +296,11 @@ impl StartScreen {
                 .child(div().flex_1().min_w_0().child(text))
                 .child(div().flex_none().type_role(tk::TypeRole::Value).text_color(theme::color(state.1)).child(state.0))
         };
+        // The size is that of the version for this PC.
+        let parts = match card.versions.len() > 1 {
+            true => format!("{} ({}) and its parts", card.title, version.label),
+            false => format!("{} and its parts", card.title),
+        };
         let list = div()
             .id("first-steps")
             .role(Role::List)
@@ -292,7 +308,7 @@ impl StartScreen {
             .flex()
             .flex_col()
             .child(line(1, "Python for Graft".into(), steps.as_ref().map(|s| &s.python)))
-            .child(line(2, format!("{} and its parts", card.title), steps.as_ref().map(|s| &s.model)))
+            .child(line(2, parts, steps.as_ref().map(|s| &s.model)))
             .child(line(3, "Write what you want to see and press Run".into(), None));
         let open = |label: &'static str, kind, cx: &mut Context<Self>| {
             button("first-open", label, kind, true).on_click(cx.listener(move |this, _, _, cx| this.open_first(ready, cx)))
@@ -307,7 +323,9 @@ impl StartScreen {
             }
             _ if ready => actions.child(open("Write what you want to see", ButtonKind::Primary, cx)),
             (None, Some(Ok(plan))) => {
-                let label = format!("Get it ready ({})", size_label(plan.download_bytes));
+                // The rows over it say the same two sizes one by one.
+                let python = if plan.python.is_some() { " with Python" } else { "" };
+                let label = format!("Get it ready ({}{python})", size_label(plan.download_bytes));
                 actions.child(
                     button("first-get", label, ButtonKind::Primary, true)
                         .on_click(cx.listener(|this, _, window, cx| this.get_ready(window, cx))),
@@ -378,8 +396,7 @@ impl StartScreen {
         let python = self.python_left(cx);
         let items = choices.iter().map(|c| {
             let version = c.versions.get(c.recommended);
-            let left = version.map_or(0, |v| v.download_bytes);
-            let size = if c.ready { "Installed".to_owned() } else { words::size_and_python(left, python) };
+            let size = if c.ready { "Installed".to_owned() } else { words::card_size(c, python) };
             let fit = version.map(|v| v.fit).filter(|fit| *fit != Fit::Fits);
             let detail = match fit {
                 Some(fit) => format!("{size}, {}", lower_first(words::fit(fit))),

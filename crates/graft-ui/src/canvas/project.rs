@@ -256,6 +256,16 @@ pub fn show_issues(view: &mut CanvasNode, issues: Vec<Issue>) {
     }
 }
 
+/// Marks the model inputs whose files are on their way (`coming`), so that no card asks for what is being downloaded.
+pub fn show_coming(graph: &mut CanvasGraph, coming: bool) {
+    for node in &mut graph.nodes {
+        let of = |i: &Issue, row: &InputRow| i.kind == IssueKind::Unavailable && i.download.is_some() && i.port.as_ref() == Some(&row.port.name);
+        for row in &mut node.inputs {
+            row.coming = coming && node.issues.iter().any(|i| of(i, row));
+        }
+    }
+}
+
 /// Shows the words an input has now, as [`project`] would. False when its row is not one that only shows a text.
 pub fn show_words(editor: &Editor, graph: &mut CanvasGraph, to: &InPortRef) -> bool {
     let doc = editor.doc();
@@ -540,5 +550,23 @@ mod tests {
         assert_eq!(says(&open.not_installed()).as_deref(), Some("needs the Qwen3-VL 8B text encoder"));
         let named = slot(serde_json::json!({"name": "a.safetensors", "kind": "text_encoder"}));
         assert_eq!(says(&named.not_installed()), None);
+    }
+
+    /// While it is downloaded the field does not go on asking for it.
+    #[test]
+    fn a_model_on_its_way_is_not_asked_for() {
+        use super::super::model::{CanvasGraph, CanvasNode, InputRow, Issue, IssueKind, Value};
+        let issue = |port: &str, download| Issue { error: true, message: format!("needs {port}: no installed file fits").into(), port: Some(port.to_owned().into()), fix: None, kind: IssueKind::Unavailable, locate: None, download, install: false };
+        let known = Some(("graft-core".into(), "qwen".into()));
+        let row = |name: &str| InputRow::new(super::port(&graft_types::PortName::new(name), None, &graft_types::TypeExpr::Var("T".into()), None, false), None, Value::Int(0));
+        let mut node = CanvasNode { inputs: vec![row("clip"), row("own")], ..Default::default() };
+        super::show_issues(&mut node, vec![issue("clip", known), issue("own", None)]);
+        let mut graph = CanvasGraph::new(vec![node], Vec::new(), Vec::new(), Vec::new());
+        let says = |g: &CanvasGraph| g.nodes[0].inputs.iter().map(|r| r.waits().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(says(&graph), ["needs clip", "needs own"]);
+        super::show_coming(&mut graph, true);
+        assert_eq!(says(&graph), ["getting clip", "needs own"], "one that no download brings is still asked for");
+        super::show_coming(&mut graph, false);
+        assert_eq!(says(&graph), ["needs clip", "needs own"]);
     }
 }

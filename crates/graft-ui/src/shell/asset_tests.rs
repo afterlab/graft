@@ -46,6 +46,32 @@ pub(super) fn spoken(cx: &mut VisualTestContext) -> Vec<String> {
     nodes.map(line).collect()
 }
 
+/// Nothing of the window keeps the engine once the app is gone: neither a page, nor a chat, nor a task.
+#[test]
+fn the_engine_goes_with_the_app() {
+    let dir = Dir::new("engine-goes");
+    let mut cx = TestAppContext::single();
+    let engine = {
+        let lib = Lib::start(&dir, &["tom"], &mut cx);
+        lib.cx.dispatch_action(actions::ShowAssistant);
+        lib.cx.run_until_parked();
+        Arc::downgrade(&lib.engine)
+    };
+    // What was asked of the engine meanwhile is answered: an answer nobody takes any more stays with its task.
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(50));
+        cx.run_until_parked();
+    }
+    cx.quit();
+    drop(cx);
+    let began = Instant::now();
+    while engine.strong_count() > 0 {
+        let held = engine.strong_count();
+        assert!(began.elapsed().as_secs() < 30, "{held} still hold it");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 impl<'a> Lib<'a> {
     pub fn start(dir: &Dir, names: &[&str], cx: &'a mut TestAppContext) -> Self {
         Self::start_with(dir, names, Vec::new(), cx)
@@ -203,7 +229,12 @@ impl<'a> Lib<'a> {
 fn every_action_has_a_key(cx: &mut TestAppContext) {
     let dir = Dir::new("asset-keys");
     let mut lib = Lib::start(&dir, &["tom", "mira", "harbour", "lamp"], cx);
-    lib.on_the_first();
+    // The tab has come up and has the keyboard: an arrow goes to the cards.
+    lib.view
+        .update_in(lib.cx, |v, window, cx| window.focus(&v.focus, cx));
+    lib.keys("down");
+    lib.view
+        .update_in(lib.cx, |v, window, cx| assert!(v.on_a_card(window, cx)));
     let first = lib.at();
     lib.keys("right");
     let second = lib.at();
@@ -271,6 +302,33 @@ fn what_is_deleted_comes_back(cx: &mut TestAppContext) {
     lib.menu("Restore");
     lib.until_said("Restored @mira.");
     assert!(lib.there("mira"));
+}
+
+/// What the Edit menu has for the canvas works here too: Ctrl+Z takes the last change back, also when its message has gone,
+/// and Ctrl+V adds a copied picture.
+#[gpui_kit::test]
+fn undo_and_paste_have_their_keys(cx: &mut TestAppContext) {
+    let dir = Dir::new("asset-undo-keys");
+    let mut lib = Lib::start(&dir, &["tom", "mira"], cx);
+    lib.on_the_first();
+    lib.keys("m delete");
+    lib.until_said("Deleted @mira.");
+    lib.until("it is gone", |v| v.names() == ["tom"]);
+    lib.cx.update(|_, cx| snack::hide(cx));
+    lib.keys("ctrl-z");
+    lib.until("it is back", |v| v.names().len() == 2);
+    // Once: there is nothing more to take back.
+    lib.keys("ctrl-z");
+    assert!(lib.there("mira") && lib.there("tom"));
+
+    let png = include_bytes!("../../../../assets/icon.png").to_vec();
+    let image = gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, png);
+    lib.cx
+        .write_to_clipboard(gpui_kit::ClipboardItem::new_image(&image));
+    lib.keys("ctrl-v");
+    lib.wait("the picture in the dialog", |s| {
+        s.cx.debug_bounds("asset-row-0").is_some()
+    });
 }
 
 /// The question names the workflows; an open one takes the newer version in one undo step.
@@ -442,6 +500,67 @@ fn four_files_are_one_asset(cx: &mut TestAppContext) {
     lib.until("it is gone", |v| v.names() == ["tom"]);
 }
 
+/// Files from outside, by the ways a user has: dropped on the list, chosen in the system's dialog, dropped on the dialog.
+#[gpui_kit::test]
+fn files_come_in_by_dropping_and_by_choosing(cx: &mut TestAppContext) {
+    let dir = Dir::new("asset-outside");
+    let mut lib = Lib::start(&dir, &["tom"], cx);
+    let files = ["ines_face", "ines_body", "ines_side"].map(|name| {
+        let file = lib.dir.join(format!("{name}.png"));
+        let picture = image::RgbImage::from_pixel(40, 30, image::Rgb([20, 90, 160]));
+        picture.save(&file).expect("a picture");
+        file
+    });
+    let drop_at = |lib: &mut Lib, position, file: &PathBuf| {
+        let paths = gpui_kit::ExternalPaths(vec![file.clone()].into());
+        lib.cx
+            .simulate_event(gpui_kit::FileDropEvent::Entered { position, paths });
+        lib.cx
+            .simulate_event(gpui_kit::FileDropEvent::Pending { position });
+        lib.cx
+            .simulate_event(gpui_kit::FileDropEvent::Submit { position });
+        lib.cx.run_until_parked();
+    };
+    let rows = |s: &mut Lib| {
+        let view = s.cx.update(|window, cx| dialog::top(window, cx));
+        view.map_or(0, |v| v.read_with(s.cx, |d, _| d.draft.rows.len()))
+    };
+    // On the list: the dialog opens with it.
+    drop_at(&mut lib, gpui_kit::point(px(900.0), px(600.0)), &files[0]);
+    lib.wait("the dropped one", |s| rows(s) == 1);
+    // "Add files…" opens the system's dialog.
+    let row = lib.cx.debug_bounds("asset-add-files").expect("the button");
+    lib.cx
+        .simulate_click(row.center(), gpui_kit::Modifiers::none());
+    lib.cx.run_until_parked();
+    assert!(lib.cx.did_prompt_for_paths(), "the system's dialog");
+    let chosen = files[1].clone();
+    lib.cx.simulate_path_prompt_response(move |asked| {
+        assert!(asked.multiple && asked.files);
+        Some(vec![chosen])
+    });
+    lib.wait("the chosen one", |s| rows(s) == 2);
+    // On the dialog, wherever it lands.
+    drop_at(&mut lib, gpui_kit::point(px(800.0), px(500.0)), &files[2]);
+    lib.wait("the one dropped on the dialog", |s| rows(s) == 3);
+    let view = lib.cx.update(|window, cx| dialog::top(window, cx));
+    let view = view.expect("the dialog");
+    view.update_in(lib.cx, |d, window, cx| d.save(window, cx));
+    lib.until_said("Saved. Write @ines in any prompt.");
+    let asset = lib.named("ines");
+    let now = asset.now().expect("a version");
+    let labels: Vec<&str> = now.files.iter().map(|f| f.label.as_str()).collect();
+    assert_eq!(labels, ["face", "body", "side"]);
+    // Graft keeps copies: the files of the user may go.
+    for file in &files {
+        std::fs::remove_file(file).expect("gone");
+    }
+    for file in &now.files {
+        let state = lib.engine.asset_library().file_state(file);
+        assert!(matches!(state, graft_types::FileState::Ready { path } if path.is_file()));
+    }
+}
+
 /// A tag for several at once, taken back at once; what a file holds comes in under another name beside what is here.
 #[gpui_kit::test]
 fn tags_and_a_file_of_assets(cx: &mut TestAppContext) {
@@ -544,6 +663,34 @@ fn the_picker_gives_the_first_that_was_found(cx: &mut TestAppContext) {
     lib.keys("enter");
     lib.wait("the answer", |_| got.borrow().is_some());
     assert_eq!(*got.borrow(), Some(lib.named("mira").id));
+
+    // And from there to the tab, where one is made.
+    let shown = |cx: &mut VisualTestContext, shell: &Entity<Shell>| {
+        shell.read_with(cx, |s, _| s.pages.shown().is_some())
+    };
+    let away = lib
+        .cx
+        .debug_bounds("assets-button")
+        .expect("the button")
+        .center();
+    lib.cx.simulate_click(away, Default::default());
+    lib.cx.run_until_parked();
+    assert!(!shown(lib.cx, &lib.shell));
+    lib.cx
+        .update(|window, cx| picker::choose("Choose a text", None, window, cx, |_, _, _| {}));
+    lib.cx.run_until_parked();
+    let button = lib
+        .cx
+        .debug_bounds("pick-asset-open")
+        .expect("Open Assets")
+        .center();
+    lib.cx.simulate_click(button, Default::default());
+    lib.cx.run_until_parked();
+    assert!(shown(lib.cx, &lib.shell));
+    assert!(
+        !lib.cx
+            .update(|window, cx| crate::dialog::is_open(window, cx))
+    );
 }
 
 /// A file that stays where it is and was moved away: the page says so and finds it again.

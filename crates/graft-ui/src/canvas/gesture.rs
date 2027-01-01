@@ -434,7 +434,11 @@ impl CanvasView {
         if let Some(r) = w.ranks.borrow().get(&s) {
             return *r;
         }
-        let rank = self.connectable(w.fixed, s).map_or(3, |c| c.rank());
+        let rank = match self.connectable(w.fixed, s).map_or(3, |c| c.rank()) {
+            // A whole asset goes into a list of references through a node in between.
+            3 if s.side != w.fixed.side && s.node != w.fixed.node && self.between_wired(w.fixed, s).is_some() => 2,
+            rank => rank,
+        };
         w.ranks.borrow_mut().insert(s, rank);
         rank
     }

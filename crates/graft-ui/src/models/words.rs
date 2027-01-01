@@ -2,7 +2,8 @@
 //! Every place takes its words from here.
 
 use graft_core::{
-    Fit, Preparation, PrepareAction, PrepareFile, PrepareFileState, PrepareHelp, PrepareState,
+    Fit, ModelCardInfo, Preparation, PrepareAction, PrepareFile, PrepareFileState, PrepareHelp,
+    PrepareState,
 };
 use graft_tokens as tk;
 use graft_types::{LicenseInfo, LicenseTerms, fs_util::size_label};
@@ -31,6 +32,19 @@ pub(crate) fn size_and_python(bytes: u64, python: bool) -> String {
         format!("{size} and Python")
     } else {
         size
+    }
+}
+
+/// What the version of a model that is best for this PC brings: "int8, 14.6 GB". Another PC gets another version with
+/// another size, so a card with several says which one it counts.
+pub(crate) fn card_size(card: &ModelCardInfo, python: bool) -> String {
+    let Some(best) = card.versions.get(card.recommended) else {
+        return String::new();
+    };
+    let size = size_and_python(best.download_bytes, python);
+    match card.versions.len() > 1 {
+        true => format!("{}, {size}", best.label),
+        false => size,
     }
 }
 

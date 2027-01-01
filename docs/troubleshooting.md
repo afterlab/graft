@@ -13,6 +13,7 @@ Open. The model folders are on the Models page, and Open Logs is under Python an
 | Config file | `~/.config/graft/config.toml` | `%APPDATA%\graft\config\config.toml` |
 | Data folder (environments, index, caches, plugins) | `~/.local/share/graft` | `%LOCALAPPDATA%\graft\data` |
 | Outputs | `~/.local/share/graft/outputs` | `%LOCALAPPDATA%\graft\data\outputs` |
+| Your [assets](assets.md) | `~/.local/share/graft/assets` | `%LOCALAPPDATA%\graft\data\assets` |
 | Graft's own model folder | `~/.local/share/graft/models` | `%LOCALAPPDATA%\graft\data\models` |
 | Wildcard bank files | `~/.local/share/graft/wildcards` | `%LOCALAPPDATA%\graft\data\wildcards` |
 | Logs (`graft.log`; the part before it in a long session is `graft.earlier.log`, at most 5 MB each; the session before is `graft.previous.log`) | `~/.local/share/graft/logs` | `%LOCALAPPDATA%\graft\data\logs` |
@@ -131,6 +132,13 @@ disk_gb = 20       # results kept for later sessions; 0 = none
 
 **"Preview no longer kept".** The preview of an older run made room for newer ones. Run the workflow again to make it, or use a
 Save node for pictures you want to keep.
+
+**"@mira is not on this PC", or a file of an asset is gone.** The workflow names an asset your library does not have, or the file it points to was moved.
+Press the chip under the prompt: **Import…** takes an `.assets.zip`, **Choose another…** puts one of yours in its place, and **Write as plain words** leaves the
+word as it is. For a file that was moved, **Find file…** is on the asset's page ([Assets](assets.md#another-pc-and-sharing)).
+
+**The model does not look at my asset.** Look at the chip under the prompt. "Reads words only" means that this model takes no pictures, so it gets the
+description; a LoRA of the asset, or a model with references, does more ([what each model does](assets.md#what-each-model-does-with-it)).
 
 **Video or audio nodes say ffmpeg is missing.** Install ffmpeg, or set its path in Edit > Preferences… > Python and Media (or
 `[media] ffmpeg = "/path/to/ffmpeg"` in the config, or `GRAFT_FFMPEG`).

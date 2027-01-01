@@ -394,6 +394,12 @@ impl AssetsView {
                     return;
                 }
             }
+            // The tab has just come up: the first arrow goes to the cards.
+            "left" | "right" | "up" | "down" | "home"
+                if !m.modified() && !self.place.is_page() && self.focus.is_focused(window) =>
+            {
+                self.go_to_first(window, cx)
+            }
             _ => return,
         }
         cx.stop_propagation();
@@ -720,46 +726,68 @@ impl AssetsView {
         let many = ids.len() > 1;
         let mut items = Vec::new();
         if deleted {
-            items.push(act("Restore", |this, ids, _, cx| this.restore(ids, cx)));
+            items.push(act("Restore", |this, ids, _, cx| this.restore(ids, cx)).icon(Icon::Undo));
         } else {
             if !many {
-                items.push(act("Use", |_, ids, window, cx| {
-                    super::use_in_workflow(ids[0].clone(), window, cx)
-                }));
+                items.push(
+                    act("Use", |_, ids, window, cx| {
+                        super::use_in_workflow(ids[0].clone(), window, cx)
+                    })
+                    .icon(Icon::Plus),
+                );
                 if !self.place.is_page() {
                     items.push(
                         act("Open", |this, ids, window, cx| {
                             this.go(Place::Asset(ids[0].clone(), None), window, cx)
                         })
+                        .icon(crate::pages::PageKind::Assets.icon())
                         .keys("Enter"),
                     );
                 }
-                items.push(act("Edit…", |_, ids, window, cx| {
-                    dialog::edit(ids[0].clone(), window, cx, |_, _, _| {})
-                }));
+                items.push(
+                    act("Edit…", |_, ids, window, cx| {
+                        dialog::edit(ids[0].clone(), window, cx, |_, _, _| {})
+                    })
+                    .icon(Icon::Edit),
+                );
                 items.push(popup::Item::separator());
             }
-            items.push(act("Add Tag…", |this, ids, window, cx| {
-                this.add_tag(ids, window, cx)
-            }));
+            items.push(
+                act("Add Tag…", |this, ids, window, cx| {
+                    this.add_tag(ids, window, cx)
+                })
+                .icon(Icon::Asterisk),
+            );
             if !many {
-                items.push(act("Duplicate", |this, ids, _, cx| {
-                    this.duplicate(ids[0].clone(), cx)
-                }));
+                items.push(
+                    act("Duplicate", |this, ids, _, cx| {
+                        this.duplicate(ids[0].clone(), cx)
+                    })
+                    .icon(Icon::Copy),
+                );
             }
-            items.push(act("Export…", |this, ids, window, cx| {
-                let which = this.named(&ids);
-                export::open(which, window, cx)
-            }));
+            items.push(
+                act("Export…", |this, ids, window, cx| {
+                    let which = this.named(&ids);
+                    export::open(which, window, cx)
+                })
+                .icon(Icon::Send),
+            );
             if !many {
-                items.push(act("Show in Folder", |this, ids, _, cx| {
-                    this.show_in_folder(ids[0].clone(), cx)
-                }));
+                items.push(
+                    act("Show in Folder", |this, ids, _, cx| {
+                        this.show_in_folder(ids[0].clone(), cx)
+                    })
+                    .icon(Icon::FolderOpen),
+                );
             }
             if self.place.is_page() && self.earlier() > 0 {
-                items.push(act("Remove Earlier Versions…", |this, _, window, cx| {
-                    this.remove_earlier(window, cx)
-                }));
+                items.push(
+                    act("Remove Earlier Versions…", |this, _, window, cx| {
+                        this.remove_earlier(window, cx)
+                    })
+                    .icon(Icon::Clock),
+                );
             }
             items.push(popup::Item::separator());
             items.push(
@@ -767,6 +795,7 @@ impl AssetsView {
                     if many { "Delete Them" } else { "Delete" },
                     |this, ids, window, cx| this.delete_all(ids, window, cx),
                 )
+                .icon(Icon::Trash)
                 .keys("Delete"),
             );
         }
@@ -1560,7 +1589,6 @@ impl AssetsView {
             .child(box_)
     }
 
-    #[cfg(test)]
     pub(crate) fn go_to_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = self.order.first() {
             self.grid.go(id.as_str().to_owned().into(), window, cx);
@@ -1675,6 +1703,11 @@ impl Render for AssetsView {
             .on_action(
                 cx.listener(|this, _: &crate::actions::Paste, window, cx| this.paste(window, cx)),
             )
+            .on_action(cx.listener(|_, _: &crate::actions::Undo, _, cx| {
+                if !super::after::undo_last(cx) {
+                    cx.propagate();
+                }
+            }))
             .on_action(
                 cx.listener(|this, _: &crate::actions::WorkflowBack, window, cx| {
                     if !this.back(window, cx) {

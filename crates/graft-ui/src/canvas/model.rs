@@ -350,6 +350,8 @@ pub struct InputRow {
     pub unavailable: bool,
     /// What an open slot waits for ("needs Qwen3-VL-8B text encoder"), shown instead of its pattern.
     pub needs: Option<SharedString>,
+    /// The model it misses is being downloaded.
+    pub coming: bool,
     /// A flow node's body prop (`then`, `else`, `body`) shown as a select of the document's subgraphs:
     /// no socket, and a pick sets the prop. Holds the subgraph id of each option ("" for None).
     pub body: Option<Rc<[SharedString]>>,
@@ -371,13 +373,22 @@ pub struct InputRow {
 }
 
 impl InputRow {
+    /// What an open model slot says in place of its value: "needs ...", and "getting ..." while it is downloaded.
+    pub fn waits(&self) -> Option<SharedString> {
+        let needs = self.needs.clone()?;
+        match (self.coming, needs.strip_prefix("needs ")) {
+            (true, Some(what)) => Some(format!("getting {what}").into()),
+            _ => Some(needs),
+        }
+    }
+
     /// The names in its text that something is wrong with.
     pub fn wrong_names(&self) -> Vec<SharedString> {
         self.named.as_ref().map(|n| n.wrong()).unwrap_or_default()
     }
 
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, needs: None, body: None, empty: false, grown: false, picks: None, names: false, bare: false, note: None, named: None }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, needs: None, coming: false, body: None, empty: false, grown: false, picks: None, names: false, bare: false, note: None, named: None }
     }
 }
 

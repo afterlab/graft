@@ -216,6 +216,18 @@ pub fn asset_change(action: AssetAction) -> (&'static str, &'static str, &'stati
     }
 }
 
+/// Whether a yes takes something away: its button is the red one.
+pub fn takes_away(kind: &ApprovalKind) -> bool {
+    matches!(
+        kind,
+        ApprovalKind::TrashModels { .. }
+            | ApprovalKind::AssetChange {
+                action: AssetAction::Delete | AssetAction::RemoveFiles,
+                ..
+            }
+    )
+}
+
 /// The titles of the workflows that use the asset, in one line.
 pub fn used_by(details: &serde_json::Value) -> Option<String> {
     let titles = details["used_by"].as_array().into_iter().flatten();

@@ -58,7 +58,7 @@ says so before you send.
 
 ## Your assets
 
-The Assistant knows the pictures, voices and texts you keep under a name. Write the name in a message or in a prompt: "put @mira on the
+The Assistant knows the pictures, voices and texts you keep under a name ([Assets](assets.md)). Write the name in a message or in a prompt: "put @mira on the
 beach". Or let it work for you: "which of my characters has a green coat?", "save the last picture as harbour", "the attached file is
 the voice of @mira", "call her Mira Holm". Making, renaming and describing happen at once, and Undo of the message takes them back, unless you
 changed the asset since. Before it deletes an asset, or removes or replaces a file of one, it asks. A model that cannot see pictures reads their descriptions instead,

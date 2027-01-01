@@ -37,6 +37,7 @@ use crate::follow::Follow;
 use crate::theme::{self, StyledExt};
 use crate::widgets::{ButtonKind, button};
 
+type FilesDropped = Box<dyn Fn(&ExternalPaths, &mut Window, &mut App)>;
 type Act = Rc<dyn Fn(&(), &mut Window, &mut App)>;
 
 /// What an open dialog keeps between two draws: its place in the focus order, what had the keyboard before, and whether
@@ -201,6 +202,7 @@ pub struct Dialog {
     dirty: bool,
     first: Option<FocusHandle>,
     beside: Option<Bounds<Pixels>>,
+    files: Option<FilesDropped>,
 }
 
 impl Dialog {
@@ -222,6 +224,7 @@ impl Dialog {
             dirty: false,
             first: None,
             beside: None,
+            files: None,
         }
     }
 
@@ -332,6 +335,16 @@ impl Dialog {
     /// Without a place the dialog stands in the middle as usual.
     pub fn beside(mut self, target: Option<Bounds<Pixels>>) -> Self {
         self.beside = target;
+        self
+    }
+
+    /// Takes files dropped anywhere on the window while it is open. The dialog lies over what is around it, so an element
+    /// that holds it hears of no drop.
+    pub fn on_files(
+        mut self,
+        take: impl Fn(&ExternalPaths, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.files = Some(Box::new(take));
         self
     }
 
@@ -602,7 +615,8 @@ impl RenderOnce for Dialog {
             .id(SharedString::from(format!("{}-scrim", self.id)))
             .absolute()
             .inset_0()
-            .occlude();
+            .occlude()
+            .when_some(self.files, |d, take| d.on_drop(take));
         let Some(target) = self.beside else {
             return scrim
                 .p(theme::px_space(tk::Space::L))

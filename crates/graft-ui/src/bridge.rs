@@ -206,10 +206,10 @@ impl EngineBridge {
         };
         let memory_poll = match &engine {
             Some(engine) => {
-                let engine = engine.clone();
+                // It sleeps most of the time; the engine is not kept by that.
+                let engine = Arc::downgrade(engine);
                 cx.spawn(async move |this, cx| {
-                    loop {
-                        let asked = engine.clone();
+                    while let Some(asked) = engine.upgrade() {
                         if let Ok(Ok(state)) =
                             crate::rt::spawn(async move { asked.model_state().await })
                                 .recv()

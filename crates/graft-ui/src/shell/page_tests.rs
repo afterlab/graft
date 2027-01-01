@@ -35,6 +35,44 @@ fn the_library_opens_in_a_tab_over_the_canvas(cx: &mut TestAppContext) {
     assert!(place.size.width > px(100.0));
 }
 
+/// Start's first picture opens its workflow while it downloads and again when it is ready: that is one tab.
+#[gpui_kit::test]
+fn the_first_picture_has_one_tab(cx: &mut TestAppContext) {
+    use crate::start::StartEvent;
+    let dir = Dir::new("page-first");
+    let (shell, cx) = start(&dir, cx);
+    let start = shell.read_with(cx, |s, _| s.start.clone());
+    let graph = || {
+        let all = graft_core::templates::templates();
+        let t = all
+            .iter()
+            .find(|t| t.name == "zimage-turbo")
+            .expect("the template");
+        std::sync::Arc::new(t.new_document())
+    };
+    let first = |write, cx: &mut VisualTestContext| {
+        let graph = graph();
+        start.update(cx, |_, cx| cx.emit(StartEvent::First { graph, write }));
+        cx.run_until_parked();
+    };
+    first(false, cx);
+    let once = row(&shell, cx);
+    assert!(once.contains("[Z-Image Turbo text to image]"), "{once}");
+    shell.update(cx, |s, cx| s.set_start(true, cx));
+    first(true, cx);
+    assert_eq!(row(&shell, cx), once, "the open tab, no second one");
+    // A template that is opened on purpose is a new one.
+    let graph = graph();
+    start.update(cx, |_, cx| {
+        cx.emit(StartEvent::Open {
+            graph,
+            source: None,
+        })
+    });
+    cx.run_until_parked();
+    assert_ne!(row(&shell, cx), once);
+}
+
 /// The library with a few cards, at a place.
 fn library<'a>(
     dir: &Dir,

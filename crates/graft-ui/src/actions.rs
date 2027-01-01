@@ -25,6 +25,8 @@ pub mod ctx {
     /// The same while no button of the panel has the keyboard: for Enter and Space, which press a button.
     pub const OUTPUTS_FREE: &str = "Outputs && !Input && !OutputsButton";
     pub const OUTPUTS_BUTTON: &str = "OutputsButton";
+    /// The Assets tab while none of its text fields has focus.
+    pub const ASSETS_KEYS: &str = "Assets && !Input";
     pub const QUEUE: &str = "Queue";
     pub const MODELS: &str = "Models";
     pub const LOG: &str = "Log";
@@ -91,8 +93,9 @@ actions!(
         ShowModels,
         // The Model library, a tab beside the workflows.
         ShowModelLibrary,
-        // The user's own files under a name, a tab too.
+        // The user's own files under a name, a tab too; and a new one.
         ShowAssets,
+        AddAsset,
         // The Assistant panel, with the cursor in its box; from there it closes the panel.
         ShowAssistant,
         ShowPlugins,
@@ -486,6 +489,8 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-alt-p", Some(ctx::SHELL), "Plugins", ShowPlugins),
     shortcut!("secondary-shift-r", Some(ctx::SHELL), "Reload plugins", ReloadPlugins),
     shortcut!("secondary-z", Some(ctx::CANVAS), "Undo", Undo),
+    shortcut!("secondary-z", Some(ctx::ASSETS_KEYS), "Undo the last change of an asset", Undo),
+    shortcut!("secondary-v", Some(ctx::ASSETS_KEYS), "Add what was copied as an asset", Paste),
     shortcut!("secondary-shift-z", Some(ctx::CANVAS), "Redo", Redo),
     shortcut!("secondary-y", Some(ctx::CANVAS), "Redo", Redo),
     shortcut!("secondary-x", Some(ctx::CANVAS), "Cut", Cut),

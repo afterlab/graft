@@ -24,6 +24,8 @@ pub struct NodeEntry {
     pub state: NodeRunState,
     /// When the node first reported running (timeline offset), and how long it took once done.
     pub started: Option<Instant>,
+    /// When its last step was done: its pace is that of whole steps, and the time left goes down between them.
+    stepped: Option<Instant>,
     pub ms: Option<u64>,
     /// When it was done: a quick node can end without having reported that it runs.
     pub ended: Option<Instant>,
@@ -36,6 +38,13 @@ impl NodeEntry {
         let waits = |s: &NodeRunState| matches!(s, NodeRunState::Running { activity, .. } if matches!(activity.as_str(), "start" | "load" | "place"));
         if waits(&self.state) && matches!(state, NodeRunState::Running { .. }) && !waits(&state) {
             self.started = Some(Instant::now());
+        }
+        let step = |s: &NodeRunState| match s {
+            NodeRunState::Running { step, .. } => *step,
+            _ => 0,
+        };
+        if step(&state) != step(&self.state) {
+            self.stepped = Some(Instant::now());
         }
         self.state = state;
     }
@@ -197,8 +206,10 @@ impl JobRun {
             .started
             .filter(|_| *step > 0 && total > step)
             .map(|start| {
-                let spent = start.elapsed().as_millis() as u64;
-                spent * u64::from(total - step) / u64::from(*step)
+                let last = entry.stepped.unwrap_or_else(Instant::now).max(start);
+                let spent = last.duration_since(start).as_millis() as u64;
+                let left = spent * u64::from(total - step) / u64::from(*step);
+                left.saturating_sub(last.elapsed().as_millis() as u64)
             });
         Some(Running {
             job: self.id.clone(),
@@ -218,6 +229,7 @@ impl JobRun {
                     node: node.to_owned(),
                     state: NodeRunState::Queued,
                     started: None,
+                    stepped: None,
                     ms: None,
                     ended: None,
                 });
@@ -251,7 +263,8 @@ pub fn time_left_words(
         true => running?.eta_ms,
         false => batch_left_ms,
     };
-    ms.map(crate::run_widget::left)
+    // What takes longer than it was thought to has no time left that is worth a word.
+    ms.filter(|ms| *ms > 0).map(crate::run_widget::left)
 }
 
 /// How the runs of a batch ended so far.
@@ -924,6 +937,33 @@ mod tests {
         say(&mut board, 1, 10, "sample");
         let eta = board.job(&job).unwrap().running().unwrap().eta_ms.unwrap();
         assert!(eta < 2000, "{eta} ms");
+    }
+
+    #[test]
+    fn the_time_left_goes_down_between_two_steps() {
+        let mut board = RunBoard::default();
+        let job = JobId("j".into());
+        let mut say = |step| {
+            board.apply(&RunEvent::NodeProgress {
+                job: job.clone(),
+                node: "sampler".into(),
+                step,
+                total: 4,
+                activity: "sample".into(),
+                message: None,
+            });
+            board.job(&job).unwrap().running().unwrap()
+        };
+        say(0);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let first = say(1).eta_ms.unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let eta = |board: &RunBoard| board.job(&job).unwrap().running().unwrap();
+        let later = eta(&board).eta_ms.unwrap();
+        assert!(later + 90 <= first, "{first} ms, then {later} ms");
+        // A step that takes far longer than the others: no number that stands still.
+        std::thread::sleep(std::time::Duration::from_millis(first));
+        assert_eq!(time_left_words(true, None, Some(&eta(&board))), None);
     }
 
     #[test]

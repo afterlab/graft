@@ -25,10 +25,10 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft env plan` | The Python setup screen lists what it downloads (Python, PyTorch, plugin packages) with sizes and the disk check before Set up. |
 | `graft env sync` | Window > Python Setup… (Ctrl+Shift+P), Preferences > Python and Media > Run Setup… and Rebuild…; a Run that needs Python opens the setup screen. |
 | `graft env gc` | Preferences > Python and Media > Old environments > Remove…. |
-| `graft assets list`, `show`, `add`, `edit`, `delete`, `export`, `import` | The Assets tab. |
+| `graft assets list`, `show`, `add`, `edit`, `delete`, `export`, `import` | Window > Assets: the search and the types at the left, a card's page, Add asset, Edit, Delete, Export… and Import…; Save as Asset… on a result. |
 | `graft storage status`, `clear` | Preferences > Storage: the sizes, their limits, the free space Graft leaves, and Clear…. A pause for disk space shows in the status bar, the Run widget and the Queue, there with a button to this page. |
 | `graft graph migrate` | Opening a workflow upgrades its node versions and layout; File > Save writes the current format. |
-| `graft graph export` | File > Export Workflow… (Ctrl+Shift+E) and File > Export Workflow with Plugin Sources…. |
+| `graft graph export` | File > Export Workflow… (Ctrl+Shift+E) and File > Export Workflow with Plugin Sources…; `--assets` is the question which assets go along. |
 | `graft graph import` | File > Open… accepts workflow bundles (`.zip`), as does dropping one on the window. |
 | `graft graph from-png` | File > Import… (Ctrl+Shift+I); File > Open… and a drop accept such PNGs too. |
 | `graft plugin new` | None: it scaffolds a folder of plugin source code for developers, who work in an editor and a terminal (docs/plugins.md). |
@@ -65,7 +65,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `get_outputs` | The Outputs panel (Window > Outputs) and the image in Save and Preview nodes. |
 | `list_outputs` | The Outputs panel, with its filters by kind and by mark. |
 | `mark_outputs` | Keep (K) and Reject (X) in the Outputs panel and its full view; U takes a mark away. |
-| `list_assets`, `edit_asset` | The Assets tab. |
+| `list_assets`, `edit_asset` | Window > Assets, and Save as Asset… and Add to Asset on a result; the "@" list in a prompt. |
 | `close_document` | The tab's close button, File > Close Workflow (Ctrl+W); several at once with File > Close Several or a tab's menu. |
 | `set_active_document` | Clicking a tab, Ctrl+Tab (last used first), Ctrl+PageDown and Ctrl+PageUp, Alt+1 to Alt+9. |
 | `export_workflow` | File > Export Workflow… and Export Workflow with Plugin Sources…. |

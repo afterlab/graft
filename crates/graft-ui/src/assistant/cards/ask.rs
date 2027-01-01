@@ -449,6 +449,10 @@ mod tests {
             details: json!({"used_by": ["Film", "Poster"]}),
             ..request(kind, "")
         };
+        assert!(
+            crate::approvals::text::takes_away(&req.kind),
+            "a red button"
+        );
         let asked = asked(&req, None);
         assert_eq!(
             (asked.title.as_str(), asked.yes),

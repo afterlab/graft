@@ -92,6 +92,10 @@ pub struct Draft {
     /// The name and the type were typed or chosen, so files that come later do not change them.
     pub named: bool,
     pub typed: bool,
+    /// The rows it was opened with: files that came with a menu row, not by hand.
+    pub given: Vec<FileInput>,
+    /// The name it was opened with.
+    pub given_name: String,
 }
 
 impl Draft {
@@ -396,13 +400,29 @@ impl Draft {
         (edit != AssetEdit::default()).then_some(edit)
     }
 
+    /// The files as they would be saved.
+    pub fn inputs(&self) -> Vec<FileInput> {
+        self.rows.iter().map(Row::input).collect()
+    }
+
     /// Whether closing the dialog loses something typed or chosen.
     pub fn dirty(&self) -> bool {
+        let untouched = !self.given.is_empty() && self.inputs() == self.given;
         match &self.was {
+            Some(_) if untouched => {
+                let mut without = self.clone();
+                without.rows.retain(|r| r.path.is_none());
+                without.edit().is_some()
+            }
             Some(_) => self.edit().is_some(),
             None => {
-                !self.rows.is_empty()
-                    || [&self.name, &self.called, &self.description]
+                let name = match untouched && (!self.named || self.name == self.given_name) {
+                    true => "",
+                    false => &self.name,
+                };
+                !(self.rows.is_empty() || untouched)
+                    || (untouched && self.typed)
+                    || [name, &self.called, &self.description]
                         .iter()
                         .any(|t| !t.trim().is_empty())
                     || !self.tags.is_empty()
@@ -504,6 +524,12 @@ mod tests {
             found("pavel_take3.wav", "sound", 5),
         ]);
         assert!(d.dirty() && d.problems(&none()).is_empty());
+        // The same files brought by a menu row: nothing of the user's is lost until something is changed.
+        let mut menu = d.clone();
+        menu.given = menu.inputs();
+        assert!(!menu.dirty());
+        menu.rows[0].label = "front".into();
+        assert!(menu.dirty());
         let all = d.new_assets();
         assert_eq!(all.len(), 1);
         assert_eq!(

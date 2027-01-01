@@ -113,7 +113,7 @@ fn base_color(role: ColorRole) -> Rgba {
         AccentPressed => 0x0863a6,
         Ok => 0x3fbf6b,
         Warn => 0xe6a23c,
-        Error => 0xe0554e,
+        Error => 0xec6a63,
         ViewerCheckerLight => 0x3a3a3a,
         ViewerCheckerDark => 0x2a2a2a,
         CanvasBlack => 0x000000,
@@ -165,6 +165,16 @@ pub fn surface(level: usize, state: State) -> Rgba {
 /// one step brighter still). The top of the surface ladder is too close to the menu's own fill to see.
 pub fn menu_highlight(open: bool) -> Rgba {
     color(ColorRole::Field).mix(color(ColorRole::Foreground), if open { 0.14 } else { 0.09 })
+}
+
+/// The second line, the detail and the shortcut of a row: `Muted`, lighter on the row that has [`menu_highlight`].
+pub fn row_detail(lit: bool) -> Rgba {
+    let muted = color(ColorRole::Muted);
+    if lit {
+        muted.mix(color(ColorRole::Foreground), 0.3)
+    } else {
+        muted
+    }
 }
 
 /// Accent wash over a surface for selected rows and node headers.
@@ -299,5 +309,47 @@ pub fn socket_for_expr(expr: &TypeExpr) -> (SocketRole, SocketShape) {
         TypeExpr::ArchVar { ctor, .. } => socket_for(&ctor.apply(ArchId::new("any"))),
         TypeExpr::List(e) => (socket_for_expr(e).0, SocketShape::Ring),
         TypeExpr::Var(_) => (SocketRole::Opaque, SocketShape::Circle),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// WCAG contrast of two opaque colours.
+    fn contrast(a: Rgba, b: Rgba) -> f32 {
+        let light = |c: Rgba| {
+            let part = |v: f32| {
+                if v <= 0.03928 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * part(c.r) + 0.7152 * part(c.g) + 0.0722 * part(c.b) + 0.05
+        };
+        let (a, b) = (light(a), light(b));
+        a.max(b) / a.min(b)
+    }
+
+    #[test]
+    fn text_can_be_read_on_every_surface() {
+        for high in [false, true] {
+            set_high_contrast(high);
+            for surface in SURFACE_LADDER {
+                for ink in [
+                    ColorRole::Foreground,
+                    ColorRole::Muted,
+                    ColorRole::Warn,
+                    ColorRole::Error,
+                ] {
+                    let is = contrast(color(ink), color(surface));
+                    assert!(is >= 4.5, "{ink:?} on {surface:?}: {is:.2}");
+                }
+            }
+            let is = contrast(row_detail(true), menu_highlight(false));
+            assert!(is >= 4.5, "the detail of the chosen row: {is:.2}");
+        }
+        set_high_contrast(false);
     }
 }

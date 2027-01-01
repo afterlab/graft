@@ -204,15 +204,25 @@ impl PrefsWindow {
         let store = self.keychain(cx);
         crate::rt::call(cx, async move { store.get(secret.account) }, move |this, got, cx| {
             let state = got.map(|t| t.is_some_and(|t| !t.trim().is_empty())).map_err(|e| e.to_string());
-            // Logged once per new error, not on every read.
-            if let Err(e) = &state
-                && this.secrets.get(secret.row) != Some(&state)
-            {
-                this.log_keychain(secret, "cannot read the keychain", e, cx);
-            }
-            this.secrets.insert(secret.row, state);
-            cx.notify();
+            this.know_secret(secret, state, cx);
         });
+    }
+
+    fn know_secret(&mut self, secret: Secret, state: Result<bool, String>, cx: &mut Context<Self>) {
+        // Logged once per new error, not on every read.
+        if let Err(e) = &state
+            && self.secrets.get(secret.row) != Some(&state)
+        {
+            // Only looked at, nothing was asked of it: the row says it, and the Log does not open for it.
+            self.log_keychain(Severity::Warn, secret, "cannot read the keychain", e, cx);
+        }
+        self.secrets.insert(secret.row, state);
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub(super) fn keychain_is_silent(&mut self, cx: &mut Context<Self>) {
+        self.know_secret(HF_TOKEN, Err("no Secret Service".into()), cx);
     }
 
     pub(super) fn ask_secret(&mut self, secret: Secret, window: &mut Window, cx: &mut Context<Self>) {
@@ -250,7 +260,7 @@ impl PrefsWindow {
             match done {
                 Ok(()) => this.said.remove(secret.row),
                 Err(e) => {
-                    this.log_keychain(secret, "cannot change the keychain", &e.to_string(), cx);
+                    this.log_keychain(Severity::Error, secret, "cannot change the keychain", &e.to_string(), cx);
                     this.said.insert(secret.row.into(), ("It could not be removed from the keychain. The Log has the reason.".into(), tk::ColorRole::Error))
                 }
             };
@@ -258,8 +268,8 @@ impl PrefsWindow {
         });
     }
 
-    fn log_keychain(&self, secret: Secret, what: &str, error: &str, cx: &mut Context<Self>) {
+    fn log_keychain(&self, severity: Severity, secret: Secret, what: &str, error: &str, cx: &mut Context<Self>) {
         let line = format!("{}: {what}: {error}", secret.name);
-        self.bridge.update(cx, |b, cx| b.note(Severity::Error, "models", line, cx));
+        self.bridge.update(cx, |b, cx| b.note(severity, "models", line, cx));
     }
 }

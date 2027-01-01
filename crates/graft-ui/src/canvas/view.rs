@@ -143,6 +143,8 @@ pub struct CanvasView {
     pub(super) gesture_seq: u64,
     /// Wire style and minimap, kept between sessions.
     pub(super) settings: CanvasSettings,
+    /// The models the workflow on screen misses are being downloaded.
+    pub(super) coming: bool,
     /// The floating Run widget the shell made; the canvas places it in its dock.
     pub(super) run_widget: Option<super::run_dock::RunSlot>,
     /// The minimap card, and what it keeps here.
@@ -400,6 +402,7 @@ impl CanvasView {
             coalesce: None,
             gesture_seq: 0,
             settings,
+            coming: false,
             snap_bypass: false,
             flows: super::workflows::Workflows::single(),
             rename: None,

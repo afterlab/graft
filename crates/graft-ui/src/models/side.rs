@@ -494,7 +494,7 @@ impl ModelsPanel {
         let press = try_it::Press::of(e, e.best())?;
         let place = Place::Card(e.key.clone());
         let what = section(&e.info.section).name;
-        let size = words::size_and_python(e.best().download_bytes, python);
+        let size = words::card_size(&e.info, python);
         let about = format!("{what} · {size}");
         let (entry, at) = (e.clone(), e.info.recommended);
         let id = SharedString::from(format!("new-{}", e.key));
@@ -587,7 +587,7 @@ impl ModelsPanel {
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
                     .child(icon(
-                        Icon::Stack,
+                        crate::pages::PageKind::Models.icon(),
                         tk::Size::IconLarge,
                         tk::ColorRole::Muted,
                     ))

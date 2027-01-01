@@ -224,7 +224,7 @@ class Public:
         self.named = {id(v): v for v in [*self.promised.values(), *self.provisional.values()]}
 
     def held_back(self, module: str, name: str) -> frozenset[str]:
-        """The members of a promised class that are provisional: `FamilySpec.lora`."""
+        """The members of a promised class and the arguments of a promised function that are provisional: `FamilySpec.lora`, `node.references`."""
         return frozenset(key.partition(".")[2] for key in provisional(self.modules[module]) if key.startswith(name + "."))
 
     def roots(self) -> list[tuple[Any, frozenset[str]]]:
@@ -232,7 +232,7 @@ class Public:
 
 
 def without(shape: dict[str, Any], names: frozenset[str]) -> dict[str, Any]:
-    return {part: {k: v for k, v in has.items() if k not in names} if part in ("new", "members") else has for part, has in shape.items()} if names else shape
+    return {part: {k: v for k, v in has.items() if k not in names} if part in ("def", "new", "members") else has for part, has in shape.items()} if names else shape
 
 
 def surface(api: Public | None = None) -> dict[str, dict[str, Any]]:
@@ -245,7 +245,8 @@ def surface(api: Public | None = None) -> dict[str, dict[str, Any]]:
 
 
 def provisional_surface(api: Public | None = None) -> dict[str, dict[str, Any]]:
-    """The same for what is provisional; a member of a promised class is there as `Class.member`."""
+    """The same for what is provisional; a member of a promised class is there as `Class.member`, an argument of a promised function as
+    `function.argument`."""
     api = api or Public()
     out: dict[str, dict[str, Any]] = {name: {} for name in api.modules}
     for name, module in api.modules.items():
@@ -253,7 +254,8 @@ def provisional_surface(api: Public | None = None) -> dict[str, dict[str, Any]]:
             cls, _, member = key.partition(".")
             if member:
                 whole = shape(getattr(module, cls))
-                out[name][key] = {"type": whole["new"][member]} if member in whole.get("new", {}) else whole["members"][member]
+                given = whole.get("def") or whole.get("new", {})
+                out[name][key] = {"type": given[member]} if member in given else whole["members"][member]
             else:
                 out[name][key] = shape(getattr(module, key))
     everything = [(v, frozenset()) for v in api.named.values()]
@@ -334,7 +336,7 @@ def public(module: types.ModuleType) -> list[str]:
 
 
 def provisional(module: types.ModuleType) -> list[str]:
-    """The names that work and may change in any release; `Class.member` is one of a promised class."""
+    """The names that work and may change in any release; `Class.member` is one of a promised class, `function.argument` of a function."""
     return sorted(getattr(module, "PROVISIONAL", ()))
 
 

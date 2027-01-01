@@ -230,8 +230,8 @@ impl MapCard {
     // ----- drags -----
 
     fn drag_move(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
-        let units = match &self.drag {
-            Some(Drag::View { .. }) => self.shown(cx).and_then(|s| s.plan).map(|p| p.units()),
+        let plan = match &self.drag {
+            Some(Drag::View { .. }) => self.shown(cx).and_then(|s| s.plan),
             _ => None,
         };
         let corner = self.canvas.read_with(cx, |c, _| c.minimap_place()).unwrap_or_default();
@@ -239,8 +239,8 @@ impl MapCard {
             Some(Drag::View { from, centre, moved, .. }) => {
                 let d = at - *from;
                 *moved |= f32::from(d.x).hypot(f32::from(d.y)) >= tk::size(Size::DragThreshold);
-                if let (true, Some(units)) = (*moved, units) {
-                    let to = point(centre.x + f32::from(d.x) * units, centre.y + f32::from(d.y) * units);
+                if let (true, Some(plan)) = (*moved, plan) {
+                    let to = plan.moved(*centre, point(f32::from(d.x), f32::from(d.y)));
                     self.canvas.update(cx, |c, cx| c.centre_on(to, cx)).ok();
                 }
             }

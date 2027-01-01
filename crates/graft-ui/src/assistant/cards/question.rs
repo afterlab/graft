@@ -9,11 +9,13 @@ use graft_core::{ApprovalRequest, PreparePlan};
 use graft_tokens as tk;
 
 use super::ask::{self, Asked};
-use super::{button, buttons, fact, frame, head, note, plan};
+use super::{button, buttons, danger, fact, frame, head, note, plan};
+use crate::approvals::text::takes_away;
 use crate::assistant::panel::AssistantPanel;
 use crate::assistant::transcript;
 use crate::icons::Icon;
 use crate::theme;
+use crate::widgets::with_icon;
 
 type Cx<'a> = Context<'a, AssistantPanel>;
 
@@ -59,6 +61,18 @@ fn hash(of: &str) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     of.hash(&mut h);
     h.finish()
+}
+
+/// The answer the card asks for; red with its sign when it takes something away.
+fn yes(label: &'static str, takes_away: bool) -> Stateful<Div> {
+    match takes_away {
+        true => with_icon(
+            danger("question-yes", label),
+            Icon::Trash,
+            tk::ColorRole::Error,
+        ),
+        false => button("question-yes", label, true),
+    }
 }
 
 fn generic(
@@ -125,7 +139,7 @@ fn generic(
                     }),
                 )
                 .child(
-                    button("question-yes", asked.yes, true).on_click(move |_, _, cx| {
+                    yes(asked.yes, takes_away(&req.kind)).on_click(move |_, _, cx| {
                         yes_me.update(cx, |this, cx| {
                             let remember = this.cards.remember.contains(&id_yes);
                             this.answer(&id_yes, true, remember, &allowed, cx)

@@ -141,10 +141,14 @@ impl Shell {
                 .text_color(theme::color(tk::ColorRole::Foreground))
                 .child(s.clone())
         });
+        let yours = graft_core::publish_trust::assets_sent(&ask.doc);
+        let yours =
+            (!yours.is_empty()).then(|| format!("It sends your asset {}.", yours.join("; ")));
         Some(
             Dialog::new("publish-ask", format!("{} will send to these sites", ask.title), &held)
                 .text("This workflow came from outside this computer and sends pictures or data over the network. It will contact:")
                 .child(div().flex().flex_col().gap(theme::px_space(tk::Space::Xxs)).pl(theme::px_space(tk::Space::S)).children(sites))
+                .children(yours.map(|y| div().id("publish-assets").role(Role::Paragraph).aria_label(y.clone()).child(y)))
                 .text("A key from Preferences > Variables goes only to the sites its \"Only send to\" names. You are asked once for this workflow, until its addresses change.")
                 .cautious(true)
                 .cancel("Cancel", cx.listener(|this, _: &(), window, cx| {

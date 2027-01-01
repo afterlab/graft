@@ -5,6 +5,7 @@
 //! added. A workflow made, copied or saved here never asks.
 
 use graft_graph::{GraphDoc, Input};
+use graft_types::PortName;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -82,6 +83,53 @@ pub fn sites_of(doc: &GraphDoc, plain: &dyn Fn(&str) -> Option<String>) -> Vec<S
                     _ => "an address chosen while it runs".to_owned(),
                 },
                 None => host_of(""),
+            });
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// What goes to those sites straight from an Asset node, as "@mira, face" (the file its node names, or the first
+/// one that fits).
+pub fn assets_sent(doc: &GraphDoc) -> Vec<String> {
+    let scopes = std::iter::once(&doc.nodes).chain(doc.subgraphs.values().map(|s| &s.nodes));
+    let mut out = BTreeSet::new();
+    for nodes in scopes {
+        let sending = nodes.values().filter(|n| {
+            let ty = n.ty.to_string();
+            ty.ends_with("/HttpRequest") || ty.ends_with("/UploadObjectStorage")
+        });
+        for input in sending.flat_map(|n| n.inputs.values()) {
+            let Input::Link { from } = input else {
+                continue;
+            };
+            let Some(asset) = nodes
+                .get(&from.node)
+                .filter(|n| n.ty.to_string().ends_with("/Asset"))
+            else {
+                continue;
+            };
+            let text = |port: &str| match asset.inputs.get(&PortName::new(port)) {
+                Some(Input::Const { value }) => value
+                    .as_str()
+                    .unwrap_or_default()
+                    .trim_start_matches('@')
+                    .to_owned(),
+                _ => String::new(),
+            };
+            let (name, port) = (text(graft_graph::assets::NODE_NAME), from.port.as_str());
+            if name.is_empty() {
+                continue;
+            }
+            let bound = doc.assets.get(&name).into_iter().flat_map(|b| &b.files);
+            let mut fits = bound.filter(|f| port == "file" || f.kind.as_str() == port);
+            let label = match text(port) {
+                chosen if !chosen.is_empty() => Some(chosen),
+                _ => fits.next().map(|f| f.label.clone()),
+            };
+            out.insert(match label {
+                Some(label) => format!("@{name}, {label}"),
+                None => format!("@{name}"),
             });
         }
     }
@@ -233,6 +281,29 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("graft-trust-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         PublishTrust::new(&dir)
+    }
+
+    #[test]
+    fn a_file_straight_from_an_asset_is_named() {
+        let file = |label: &str, kind: &str| serde_json::json!({"label": label, "kind": kind, "sha256": "a".repeat(64)});
+        let text = serde_json::json!({
+            "format": "graft.graph", "version": 1, "id": "wf-assets",
+            "assets": {"mira": {"id": format!("as_{}", "1".repeat(32)), "version": 1, "kind": "character",
+                "files": [file("face", "picture"), file("side", "picture"), file("voice", "sound")]}},
+            "nodes": {
+                "a": {"type": "graft.std@1.0/Asset", "inputs": {"asset": {"value": "mira"}}},
+                "b": {"type": "graft.std@1.0/Asset", "inputs": {"asset": {"value": "mira"}, "picture": {"value": "side"}}},
+                "n1": {"type": "graft.std@1.0/HttpRequest", "inputs": {"image": {"from": "a:picture"}, "file": {"from": "a:sound"}}},
+                "n2": {"type": "graft.std@1.0/UploadObjectStorage", "inputs": {"file": {"from": "b:picture"}}},
+                "n3": {"type": "graft.std@1.0/Preview", "inputs": {"value": {"from": "a:text"}}}
+            }
+        });
+        let doc = GraphDoc::from_json(&text.to_string()).expect("a graph");
+        assert_eq!(
+            assets_sent(&doc),
+            ["@mira, face", "@mira, side", "@mira, voice"]
+        );
+        assert!(assets_sent(&self::doc("wf", "https://a.example")).is_empty());
     }
 
     #[test]

@@ -157,11 +157,24 @@ fn chip(chip: &Chip, actions: &RowActions, window: &mut Window, cx: &mut App) ->
         .children(sign)
 }
 
+/// The same picture for a card that is painted from afar.
+pub(crate) fn picture(chip: &Chip, window: &mut Window, cx: &mut App) -> Option<std::sync::Arc<RenderImage>> {
+    let face = chip.face.as_ref().filter(|_| chip.sign != Sign::Stops)?;
+    let Some(thumbs::Small::Picture(path)) = thumbs::of(&chip.id, face, window, cx) else { return None };
+    let whole = px(tk::canvas::CHIP_PICTURE * 2.0);
+    pictures::part_of(&path, pictures::Part::Upper, size(whole, whole), window, cx)
+}
+
+/// The sign in place of a picture.
+pub(crate) fn sign_of(chip: &Chip) -> Icon {
+    if chip.sign == Sign::Stops { Icon::ErrorCircle } else { words::icon(chip.kind) }
+}
+
 /// The small picture of the asset; a sign where there is none.
 fn face(chip: &Chip, actions: &RowActions, window: &mut Window, cx: &mut App) -> AnyElement {
     let zoom = actions.zoom.get();
     let side = px(tk::canvas::CHIP_PICTURE * zoom);
-    let glyph = if chip.sign == Sign::Stops { Icon::ErrorCircle } else { words::icon(chip.kind) };
+    let glyph = sign_of(chip);
     let small = chip.face.as_ref().filter(|_| chip.sign != Sign::Stops).and_then(|f| thumbs::of(&chip.id, f, window, cx));
     let corners = Corners::all(px(tk::radius(Radius::Small) * zoom));
     match &small {

@@ -485,8 +485,12 @@ impl RunFeed {
             return;
         }
         let asked = work.clone();
+        let engine = Arc::downgrade(&engine);
         let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(QUIET).await;
+            let Some(engine) = engine.upgrade() else {
+                return;
+            };
             let Ok(source) = this.read_with(cx, |this, cx| {
                 let canvas = this.canvas.read(cx);
                 (canvas.active_uid() == uid)
@@ -626,10 +630,6 @@ impl RunFeed {
     }
 
     fn block_phase(&self, block: &RunBlock, cx: &App) -> Phase {
-        let more = match block.details.len() {
-            0 | 1 => String::new(),
-            n => format!(" and {} more", n - 1),
-        };
         let line = block
             .details
             .first()
@@ -637,21 +637,23 @@ impl RunFeed {
         // The line of the node the message is about; the status bar's text has its count at the end.
         let said = block.text.split(" (+").next().unwrap_or(line);
         let (node, what) = said.split_once(": ").unwrap_or(("", said));
-        let title = match &block.action {
+        let others = block.details.len().saturating_sub(1);
+        let (title, others) = match &block.action {
             Some(BlockAction::Model { .. }) => {
                 let bridge = self.bridge.read(cx);
                 let missing = crate::models::status(bridge, cx).missing;
                 if let Some(p) = crate::models::coming(bridge, cx) {
                     return coming_phase(missing, &p);
                 }
-                match missing {
-                    0 | 1 => "A model is missing".to_owned(),
-                    n => format!("{n} models are missing"),
-                }
+                missing_models(missing)
             }
-            Some(BlockAction::Install) => "A plugin is missing".to_owned(),
-            Some(BlockAction::Repair) => crate::repair::PARTS_MISSING.to_owned(),
-            None => what.to_owned(),
+            Some(BlockAction::Install) => ("A plugin is missing".to_owned(), others),
+            Some(BlockAction::Repair) => (crate::repair::PARTS_MISSING.to_owned(), 0),
+            None => (what.to_owned(), others),
+        };
+        let more = match others {
+            0 => String::new(),
+            n => format!(" and {n} more"),
         };
         let repair = matches!(block.action, Some(BlockAction::Repair));
         // One message at a time: the one with Repair and Show Details is on screen.
@@ -772,6 +774,22 @@ impl RunFeed {
             behind: session.going() == 0 && done == 0 && board.running().is_some(),
             last: session.until && !until,
         })
+    }
+}
+
+#[cfg(test)]
+#[core::prelude::v1::test]
+fn only_models_count_as_missing_models() {
+    // Whatever else the run was refused for, "4 models are missing" has three more.
+    assert_eq!(missing_models(4), ("4 models are missing".to_owned(), 3));
+    assert_eq!(missing_models(1), ("A model is missing".to_owned(), 0));
+}
+
+/// "4 models are missing", and how many there are beside the one that is named: models alone, whatever else is wrong.
+fn missing_models(missing: usize) -> (String, usize) {
+    match missing {
+        0 | 1 => ("A model is missing".to_owned(), 0),
+        n => (format!("{n} models are missing"), n - 1),
     }
 }
 

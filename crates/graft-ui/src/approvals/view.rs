@@ -5,7 +5,7 @@ use graft_core::ApprovalKind;
 use graft_tokens as tk;
 
 use super::center::ApprovalCenter;
-use super::text::describe;
+use super::text::{describe, takes_away};
 use crate::dialog::{Dialog, Width};
 use crate::icons::{Icon, icon};
 use crate::theme;
@@ -99,6 +99,10 @@ impl ApprovalCenter {
                 true,
                 cx.listener(|this, _: &(), _, cx| this.answer(true, cx)),
             );
+        let dialog = match takes_away(&request.kind) {
+            true => dialog.danger(),
+            false => dialog,
+        };
         Some(match more {
             Some(more) => dialog.aside(more),
             None => dialog,

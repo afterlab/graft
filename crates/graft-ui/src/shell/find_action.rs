@@ -50,6 +50,14 @@ impl Shell {
         for menu in menus {
             self.add_menu(menu, None, &mut entries, cx);
         }
+        let add = crate::actions::AddAsset;
+        entries.push(Entry {
+            label: "Add Asset…".into(),
+            detail: vec!["Assets".into()],
+            words: "new asset character style person place object picture sound @".into(),
+            enabled: self.bridge.read(cx).engine().is_some(),
+            goal: Goal::Do(Box::new(add)),
+        });
         entries.extend(Page::LIST.map(|page| Entry {
             label: format!("Preferences: {}", page.title()),
             detail: vec!["Preferences".into()],
