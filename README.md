@@ -33,8 +33,11 @@ It is one native app: no browser tab, no server to start, no Python to install, 
 - **A clean outputs folder.** Only what you made is in it. Graft remembers the workflow and settings of each file elsewhere, and can tidy up the small files
   that older versions left there.
 - **Questions you cannot miss.** Before something is deleted or stopped, Graft asks in the middle of the window and shows what it is about.
+- **An Assistant that looks and keeps going.** It looks at the pictures, clips and sounds it made, starts long work and answers while it runs, and tries other
+  values side by side without changing your workflow.
 - **More for AI agents.** They can test a workflow without sending or saving anything, see what an edit would do before it is made, take back a single
-  edit, read only the part of a large workflow they need, and bring a model file you have into Graft after you say yes.
+  edit, read only the part of a large workflow they need, and bring a model file you have into Graft after you say yes. Before they cancel a run of yours, they ask.
+- **Templates of your own.** Right-click a workflow's tab to save it as one.
 
 Everything else, and the versions before it, is in the [changelog](CHANGELOG.md).
 
@@ -46,7 +49,7 @@ one Undo. It runs on your own graphics card and sends nothing anywhere, or it ca
 |---|---|
 | **154 templates** | ready workflows, grouped by 55 model families; with the examples there are 352 |
 | **[560 nodes](docs/nodes.md)** in 17 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
-| **[42 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
+| **[44 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
 | **[45 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
 
 ## What else it does
@@ -273,6 +276,7 @@ Do you have models already? [Show Graft the folder](docs/getting-started.md#tell
 - **No macOS version.**
 - **Windows** was tested by automated tests only, a first start and an update among them. Nobody has used this release there by hand.
 - **The setups for older drivers and cards** install, but nobody has run them on such a computer yet.
+- **A test run that holds back sending and saving** guards against accidents. It is no sandbox: a plugin you installed runs with your permissions.
 - **The 8 and 12 GB figures** come from a 24 GB card with a limit, not from real small cards.
 - **Licences:** the models have their own, and some do not allow commercial use or leave out some countries.
 - What the models do less well is under [known limits](docs/models.md#known-limits).
