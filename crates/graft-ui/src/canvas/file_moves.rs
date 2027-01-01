@@ -115,6 +115,9 @@ impl CanvasView {
             return Err(format!("{} is there already.", to.display()));
         }
         rename_or_copy(&from, to)?;
+        if self.is_template(&from) {
+            graft_core::templates::own::renamed(&from, to);
+        }
         let moved = Move { from, to: docfile::canonical(to) };
         let specs: Arc<Catalog> = self.editor.catalog().clone();
         self.mend_disk(&moved, specs.clone(), cx);

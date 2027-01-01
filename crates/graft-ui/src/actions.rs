@@ -50,6 +50,8 @@ actions!(
         OpenFolder,
         SaveDocument,
         SaveDocumentAs,
+        // The workflow on screen as a template of the user's own.
+        SaveAsTemplate,
         ImportWorkflow,
         ExportWorkflow,
         ExportWorkflowWithPlugins,
@@ -318,6 +320,13 @@ pub struct OpenRecent {
     pub path: std::path::PathBuf,
 }
 
+/// Save the workflow in this file as a template: what its tab holds when it is open.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct SaveFileAsTemplate {
+    pub path: std::path::PathBuf,
+}
+
 /// Add the node that loads this model file to the workflow on screen.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = graft, no_json)]
@@ -418,6 +427,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("", Some(ctx::SHELL), "Open folder", OpenFolder),
     shortcut!("secondary-s", Some(ctx::SHELL), "Save", SaveDocument),
     shortcut!("secondary-shift-s", Some(ctx::SHELL), "Save as", SaveDocumentAs),
+    shortcut!("", Some(ctx::SHELL), "Save as template", SaveAsTemplate),
     shortcut!("secondary-j", Some(ctx::SHELL), "Bottom panel", ToggleBottomPanel),
     shortcut!("secondary-b", Some(ctx::SHELL), "Left sidebar", ToggleLeftSidebar),
     shortcut!("secondary-alt-b", Some(ctx::SHELL), "Right sidebar", ToggleRightSidebar),

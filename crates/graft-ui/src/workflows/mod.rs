@@ -26,3 +26,4 @@ pub(crate) use folds::Folds;
 pub use panel::WorkflowsPanel;
 pub(crate) use scan::walk;
 pub use templates::TemplatesPanel;
+pub(crate) use watch::Watch;

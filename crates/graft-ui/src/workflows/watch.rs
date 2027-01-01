@@ -5,7 +5,7 @@
 use notify::event::ModifyKind;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::scan::Found;
 
@@ -43,6 +43,18 @@ impl Watch {
             }),
             Err(e) => {
                 tracing::warn!("the workflow folders are not watched: {e}");
+                None
+            }
+        }
+    }
+
+    /// Watches one folder, and not what is in the folders inside it.
+    pub fn of_folder(dir: &Path, changed: impl Fn() + Send + 'static) -> Option<Self> {
+        let mut watch = Self::new(changed)?;
+        match watch.watcher.watch(dir, RecursiveMode::NonRecursive) {
+            Ok(()) => Some(watch),
+            Err(e) => {
+                tracing::warn!("{} is not watched: {e}", dir.display());
                 None
             }
         }
