@@ -7,7 +7,7 @@ use graft_engine::{
 };
 use graft_graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, Transaction};
 use graft_registry::{ModelEntry, ModelQuery, NodeQuery, NodeSummary};
-use graft_types::{NodeSpec, NodeTypeRef, PortName};
+use graft_types::{FrameId, NodeId, NodeSpec, NodeTypeRef, PortName};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf};
 
@@ -234,6 +234,37 @@ pub struct QueueStatus {
     pub waiting: u32,
 }
 
+/// The cards of a workflow as its window draws them, by scope (`root` or a subgraph's id) and node.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct CardViews(pub BTreeMap<String, ScopeView>);
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ScopeView {
+    #[serde(default)]
+    pub nodes: BTreeMap<NodeId, CardView>,
+    /// How much taller than saved a frame is drawn, for the cards in it that grew. Empty once the arrangement changed.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub frames: BTreeMap<FrameId, f32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct CardView {
+    /// Width and height in graph units: with its texts as they wrap, its preview and the names under its prompts. `None`:
+    /// the node changed since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<[f32; 2]>,
+    /// How much lower than its saved place it is drawn, because a card above it grew; 0 once the arrangement changed.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub down: f32,
+    /// The file of the picture it shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<PathBuf>,
+}
+
+fn is_zero(n: &f32) -> bool {
+    *n == 0.0
+}
+
 /// Async stream of engine events.
 pub type EventStream = async_channel::Receiver<EngineEvent>;
 
@@ -395,6 +426,12 @@ pub trait EngineApi: Send + Sync {
     /// title is its name: `SetMeta`), for a shipped example and for a name no file can have. The caller asked the user
     /// first (`ApprovalKind::RenameFile`). Returns the new path.
     async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf>;
+
+    /// The cards of a workflow as its window drew them last; empty without a window. A node that changed since then has
+    /// no size here ([`graft_graph::arrange::estimate_size`] says what it takes then).
+    async fn card_views(&self, _doc: DocId) -> Result<CardViews> {
+        Ok(CardViews::default())
+    }
 
     /// What the names of assets in a workflow become in a run: for each prompt the text and the numbered files the model
     /// gets, and what is left out and why. Queues nothing; also when the run would be refused (contract: core-api.md §11).

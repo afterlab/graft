@@ -104,6 +104,10 @@ impl CanvasView {
                 self.show_all(cx);
             }
             Ok(t) => {
+                let gone: Vec<String> = t.frames.iter().filter(|f| f.what == arrange::FrameWhat::Removed).map(|f| format!("“{}”", f.title)).collect();
+                if !gone.is_empty() {
+                    self.notice(format!("Removed {} left without a use: {}", plural(gone.len(), "frame"), gone.join(", ")));
+                }
                 self.transact(Transaction { ops: t.ops, label: Some("Tidy up".into()), coalesce: None }, cx);
                 self.show_all(cx);
             }

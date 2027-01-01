@@ -12,12 +12,15 @@
 //! locked stays where it is, and the rest is laid out clear of it. [`look`] says what is wrong with an arrangement.
 
 mod acts;
+mod card;
 mod groups;
 pub mod look;
 
-use crate::{EditOp, GraphDoc, GraphMeta, Input, Node, NodeLayout, Parts, Scope, ScopeLayout};
-use graft_tokens::{self as tk, Size, Space};
-use graft_types::{FrameId, NodeId, NodeSpec, Type, WidgetHint, docfile};
+pub use card::{Card, CardRow, asset_card, card, estimate_size};
+
+use crate::{EditOp, GraphDoc, GraphMeta, Scope, ScopeLayout};
+use graft_tokens::{self as tk, Size};
+use graft_types::{FrameId, NodeId, docfile};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -216,141 +219,6 @@ pub struct Laid {
     /// Its frame: a new one, or the one that held most of these nodes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<FrameId>,
-}
-
-/// A node card's size in graph units, without the canvas to measure it, by the canvas's own rules (`graft-ui`
-/// `canvas/rows.rs` and its controls), rounded up where a rule depends on what only the canvas knows: the hand-set
-/// width and height, else the card's width, a row for each output, for each input not folded under "Advanced" its
-/// row (a linked input, or one without a control) or its caption and control (a prompt, lyrics, a caption form, a
-/// score, a curve or a table as tall as their text), the fold, and the smallest picture area for a node that shows
-/// media. A node whose type is not known gets a row for each input it holds.
-pub fn estimate_size(
-    node: Option<&Node>,
-    layout: Option<&NodeLayout>,
-    spec: Option<&NodeSpec>,
-) -> [f32; 2] {
-    let width = snap_up(
-        layout
-            .and_then(|l| l.width)
-            .unwrap_or_else(|| tk::size(Size::NodeCardWidth)),
-    );
-    let title = tk::size(Size::NodeTitleBand);
-    if layout.is_some_and(|l| l.collapsed) {
-        return [width, title];
-    }
-    let row = tk::size(Size::NodeRow);
-    let hand_set = layout.and_then(|l| l.height).unwrap_or(0.0);
-    let top = title + tk::canvas::NODE_BODY_PAD;
-    let Some(spec) = spec else {
-        let held = node.map_or(4, |n| n.inputs.len());
-        return [
-            width,
-            snap_up((top + (held + 2) as f32 * row).max(hand_set)),
-        ];
-    };
-    let xs = tk::space(Space::Xs);
-    let label = tk::font(tk::canvas::NODE_LABEL_TYPE);
-    let small = tk::font(tk::TypeRole::UiSmall).line_height;
-    let caption = tk::size(Size::NodeCaption);
-    let per_line = {
-        let inner = width - 2.0 * tk::space(Space::M) - 2.0 * xs;
-        (inner / (label.size * tk::canvas::PROSE_ADVANCE))
-            .floor()
-            .max(1.0) as usize
-    };
-    let lines = |text: &str, most: usize| {
-        wrapped_lines(text, per_line).clamp(tk::canvas::PROMPT_MIN_LINES, most)
-    };
-    let control = |hint: Option<&WidgetHint>, text: &str| match hint {
-        Some(WidgetHint::Prompt {}) => {
-            lines(text, tk::canvas::PROMPT_MAX_LINES) as f32 * label.line_height + 2.0 * xs
-        }
-        Some(WidgetHint::Lyrics { .. }) => {
-            tk::size(Size::NodeControl)
-                + 4.0 * xs
-                + lines(text, 40) as f32 * label.line_height
-                + 2.0 * small
-        }
-        // Six rows of fields, the composed text and a line for a problem.
-        Some(WidgetHint::StructuredCaption {}) => {
-            6.0 * (small + tk::size(Size::NodeControl) + xs)
-                + 4.0 * xs
-                + (text.lines().count().clamp(1, 15) + 1) as f32 * small
-        }
-        Some(WidgetHint::RepeatRows { .. }) => {
-            (text.lines().count() + 2) as f32 * label.line_height + tk::size(Size::NodeControl)
-        }
-        Some(WidgetHint::Curve { .. }) => tk::size(Size::NodeCurveHeight),
-        Some(WidgetHint::AbcScore {}) => tk::size(Size::NodePreviewMax),
-        _ => tk::size(Size::NodeControl),
-    };
-    let mut height = top + spec.outputs.len() as f32 * row;
-    let (mut folded, mut media) = (false, spec.output_node || spec.view.is_some());
-    for p in &spec.inputs {
-        // A list input shows a row for each part it shows, then the "+" row while another part fits.
-        let parts: Vec<(Option<&Input>, bool)> = match (node, &p.variadic) {
-            (Some(n), Some(_)) => match Parts::of(n, p) {
-                Some(parts) => parts
-                    .shown()
-                    .into_iter()
-                    .map(|i| (n.inputs.get(&parts.port(i)), false))
-                    .chain(parts.next().map(|_| (None, true)))
-                    .collect(),
-                None => vec![(None, false)],
-            },
-            (None, Some(_)) => vec![(None, false), (None, true)],
-            (_, None) => vec![(node.and_then(|n| n.inputs.get(&p.name)), false)],
-        };
-        for (input, adds) in parts {
-            let linked = matches!(input, Some(Input::Link { .. }));
-            if adds {
-                match p.advanced {
-                    true => folded = true,
-                    false => height += row,
-                }
-                continue;
-            }
-            if p.advanced && !linked {
-                folded = true;
-                continue;
-            }
-            let ty = p.ty.concrete();
-            let constant = p.widget.is_some() || ty.is_some_and(Type::is_constant_capable);
-            if linked || p.link_only || !constant {
-                height += row;
-                continue;
-            }
-            let text = match input {
-                Some(Input::Const { value }) => value.as_str().unwrap_or_default(),
-                _ => "",
-            };
-            let hint = p.widget.as_ref();
-            let multiline = hint.is_none() && p.constraints.multiline;
-            let hint = if multiline {
-                Some(&WidgetHint::Prompt {})
-            } else {
-                hint
-            };
-            height += caption + control(hint, text) + xs;
-            media |= matches!(
-                hint,
-                Some(
-                    WidgetHint::Image {}
-                        | WidgetHint::Video {}
-                        | WidgetHint::Audio {}
-                        | WidgetHint::TextFile { .. }
-                        | WidgetHint::File { .. }
-                )
-            ) || (hint.is_none() && matches!(ty, Some(Type::File(_))));
-        }
-    }
-    if folded {
-        height += row;
-    }
-    if media {
-        height += tk::size(Size::NodePreviewMin) + 2.0 * xs;
-    }
-    [width, snap_up((height + tk::space(Space::S)).max(hand_set))]
 }
 
 /// The lines a text takes, broken at spaces (and inside a word longer than a line) and at its own line breaks.

@@ -329,6 +329,9 @@ impl EngineApi for SwitchEngine {
             .export_workflow_with(self.doc(doc), target, opts)
             .await
     }
+    async fn card_views(&self, doc: DocId) -> Result<graft_core::CardViews> {
+        self.engine().card_views(self.doc(doc)).await
+    }
     async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf> {
         self.engine().rename_document(self.doc(doc), name).await
     }

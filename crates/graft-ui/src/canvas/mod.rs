@@ -47,6 +47,7 @@ mod work;
 mod activity_edge;
 mod activity_paint;
 mod card;
+mod card_views;
 mod clearance;
 mod commands;
 mod compact;
