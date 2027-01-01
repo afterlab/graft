@@ -276,6 +276,9 @@ impl LocalEngine {
 }
 
 #[cfg(test)]
+#[path = "socket_op_tests.rs"]
+mod socket_op_tests;
+#[cfg(test)]
 #[path = "take_back_tests.rs"]
 mod take_back_tests;
 #[cfg(test)]
