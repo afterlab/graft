@@ -544,12 +544,13 @@ pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let plain = a.is_plain();
     // What the run would do is long: it is told to who asks how far a run would get.
     let path = a.targets.is_some()
+        || !a.hold.is_empty()
         || a.level.is_some_and(|l| l >= CheckLevel::Execution);
     let req = CheckRequest {
         source: src.clone(),
         level: a.level,
         targets: jobs::targets("validate_graph", a.targets.take())?,
-        hold: graft_core::graph::Hold::default(),
+        hold: jobs::hold(&a.hold),
     };
     let mut found = match c.engine.check(req).await {
         // The app that is running may be from before 0.1.6.

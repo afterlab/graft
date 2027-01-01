@@ -30,6 +30,13 @@ pub(crate) fn targets(tool: &str, v: Option<Value>) -> Result<RunTargets, Reply>
     }
 }
 
+pub(crate) fn hold(of: &[HeldFor]) -> Hold {
+    Hold {
+        requests: of.contains(&HeldFor::Requests),
+        files: of.contains(&HeldFor::Files),
+    }
+}
+
 /// Builds the request an agent may make: origin MCP and never any approval grants.
 pub(crate) fn mcp_request(
     c: &Call<'_>,
@@ -122,10 +129,7 @@ pub async fn run(c: &Call<'_>, a: Args) -> ToolResult {
         targets("run", a.targets)?,
         a.count.unwrap_or(1),
     );
-    req.hold = Hold {
-        requests: a.hold.contains(&HeldFor::Requests),
-        files: a.hold.contains(&HeldFor::Files),
-    };
+    req.hold = hold(&a.hold);
     queue_and_report(c, req, a.wait).await
 }
 

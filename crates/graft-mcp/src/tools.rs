@@ -304,6 +304,7 @@ pub fn static_tools() -> Vec<Tool> {
                         "graph": {"type": "object"},
                         "level": {"enum": ["structural", "semantic", "execution", "resource"], "description": "Up to this level; default: all."},
                         "targets": {"type": "array", "items": {"type": "string"}, "description": "Judge a run of these nodes only."},
+                        "hold": {"type": "array", "items": {"enum": ["requests", "files"]}, "description": "Judge a run with this hold."},
                         "severity": {"enum": ["error", "warning", "info"]},
                         "code": {"type": "string"},
                         "scope": {"type": "string"},

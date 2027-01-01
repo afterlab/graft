@@ -114,6 +114,8 @@ pub struct Validate {
     pub level: Option<CheckLevel>,
     /// As in `run`.
     pub targets: Option<Value>,
+    #[serde(default)]
+    pub hold: Vec<HeldFor>,
     // Which problems are listed.
     pub severity: Option<Severity>,
     pub code: Option<String>,
@@ -131,6 +133,7 @@ impl Validate {
     pub(crate) fn is_plain(&self) -> bool {
         self.level.is_none()
             && self.targets.is_none()
+            && self.hold.is_empty()
             && self.severity.is_none()
             && self.code.is_none()
             && self.scope.is_none()

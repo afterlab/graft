@@ -146,3 +146,71 @@ async fn the_run_goes_past_a_branch_it_does_not_take() {
     let stops = found["path"]["missing"].as_array().unwrap();
     assert_eq!((&found["ok"], stops.len()), (&json!(false), 1), "{found}");
 }
+
+/// A file that lies beside the workflow is found from the workflow's folder, whatever folder Graft runs in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_workflow_file_finds_what_lies_beside_it() {
+    let mut agent = Agent::connect("check-beside").await;
+    let home = agent.dir.join("work");
+    std::fs::create_dir_all(home.join("drawings")).unwrap();
+    std::fs::write(
+        home.join("drawings/a.svg"),
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#,
+    )
+    .unwrap();
+    let mut nodes = Map::new();
+    let drawing = json!({"file": {"value": {"path": "drawings/a.svg"}}});
+    nodes.insert(
+        "n_draw".into(),
+        json!({"type": "graft.std@1.0/SvgToPng", "inputs": drawing}),
+    );
+    nodes.insert("n_show".into(), show("n_draw:image"));
+    let file = home.join("fox.graft");
+    std::fs::write(&file, graph(nodes).to_string()).unwrap();
+    let found = agent.ok("validate_graph", json!({"path": file})).await;
+    assert_eq!(
+        (&found["ok"], listed(&found).len()),
+        (&json!(true), 0),
+        "{found}"
+    );
+    let ran = agent.ok("run", json!({"path": file, "wait": true})).await;
+    assert_eq!(ran["status"], "succeeded", "{ran}");
+    std::fs::remove_file(home.join("drawings/a.svg")).unwrap();
+    let found = agent.ok("validate_graph", json!({"path": file})).await;
+    assert_eq!(listed(&found)[0]["code"], "file.missing", "{found}");
+}
+
+/// A check says what the same run with the same hold does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_check_can_hold_what_the_run_will_hold() {
+    let mut agent = Agent::connect("check-hold").await;
+    let mut nodes = Map::new();
+    let inputs = json!({"url": {"value": "http://127.0.0.1:9"}, "body": {"value": "none"}, "method": {"value": "GET"}});
+    nodes.insert(
+        "n_send".into(),
+        json!({"type": "graft.std@1.0/HttpRequest", "inputs": inputs}),
+    );
+    nodes.insert("n_show".into(), show("n_send:text"));
+    nodes.insert("n_text".into(), text("a fox"));
+    nodes.insert("n_see".into(), show("n_text:text"));
+    let doc = graph(nodes);
+    let ask = |hold: Value| json!({"graph": doc, "hold": hold});
+    let found = agent
+        .ok("validate_graph", ask(json!(["requests", "files"])))
+        .await;
+    let path = &found["path"];
+    assert_eq!(path["held"][0]["node"], "n_send", "{found}");
+    assert_eq!(
+        path["not_run"][0],
+        json!({"node": "n_show", "why": "needs n_send"})
+    );
+    let ran = agent
+        .ok(
+            "run",
+            json!({"graph": doc, "hold": ["requests", "files"], "wait": true}),
+        )
+        .await;
+    assert_eq!(ran["held"], path["held"], "{ran}");
+    let found = agent.ok("validate_graph", ask(json!([]))).await;
+    assert!(found.get("path").is_none(), "{found}");
+}
