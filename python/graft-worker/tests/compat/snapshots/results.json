@@ -2543,6 +2543,8 @@
           "folders": {"type": "list<ImportFolder>", "required": true},
           "same": {"type": "list<ModelRow>"},
           "name": {"type": "string", "required": true},
+          "taken": {"type": "string | null"},
+          "note": {"type": "string | null"},
           "model": {"type": "ModelRow | null"},
           "preparation": {"type": "string | null"}
         }
