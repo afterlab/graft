@@ -57,6 +57,8 @@ class EveryBlockWaits(unittest.TestCase):
     maxDiff = None
 
     def test_every_family_gives_the_whole_models_result(self):
+        import resource  # Windows has none, and this does not run there
+
         for name in streamed.harnesses():
             if not mine(name):
                 continue
@@ -66,8 +68,6 @@ class EveryBlockWaits(unittest.TestCase):
                 self.assertEqual(streamed.problems(name, seen=seen), [])
                 self.assertTrue(seen, "nothing was streamed")
             # What a slow runner spends it on, and the most memory so far: two shares side by side have 16 GB.
-            import resource  # not on Windows, where this does not run
-
             most = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1 << 20)
             print(f"  {name}: {time.monotonic() - started:.0f} s, {most:.1f} GB at most", file=sys.stderr, flush=True)
         if MINE is None:  # with shares, the job after them looks at what all of them ran

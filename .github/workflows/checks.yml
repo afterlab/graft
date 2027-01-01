@@ -61,11 +61,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Windows 1/2, os: windows-latest, set: windows, shard: 1/2, processes: 3, checks: true }
-          - { name: Windows 2/2, os: windows-latest, set: windows, shard: 2/2, processes: 4 }
-          - { name: Linux, os: ubuntu-22.04, set: linux, shard: 1/1, processes: 4, checks: true }
+          - { name: Windows 1/2, os: windows-latest, set: windows, shard: 1/2, checks: true }
+          - { name: Windows 2/2, os: windows-latest, set: windows, shard: 2/2 }
+          - { name: Linux, os: ubuntu-22.04, set: linux, shard: 1/1, checks: true }
           # RTX 50 cards with a driver from before 580 get the last PyTorch of the CUDA 12.8 set, which is older than the lock's.
-          - { name: "Linux, PyTorch of CUDA 12.8", os: ubuntu-22.04, torch: cu128, set: cu128, shard: 1/1, processes: 3, checks: true }
+          - { name: "Linux, PyTorch of CUDA 12.8", os: ubuntu-22.04, torch: cu128, set: cu128, shard: 1/1, checks: true }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -103,9 +103,9 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then powershell -NoProfile -Command "(Get-CimInstance Win32_Processor).Name"; else lscpu | grep -E "Model name|^CPU\(s\)"; fi
           python -c "import os, torch; print(os.cpu_count(), 'processors, PyTorch uses', torch.backends.cpu.get_cpu_capability())"
 
-      # Two at a time: the networks are tiny, and a process alone leaves half of the four processors idle.
+      # One process for each of the four processors: the networks are tiny, so one process hardly uses more than one.
       - name: Tests
-        run: python tools/run_python_tests.py --shard ${{ matrix.shard }} --processes ${{ matrix.processes }} --ran python-ran-${{ strategy.job-index }}.json
+        run: python tools/run_python_tests.py --shard ${{ matrix.shard }} --processes 4 --ran python-ran-${{ strategy.job-index }}.json
 
       - uses: actions/upload-artifact@v7
         with:

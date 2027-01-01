@@ -34,21 +34,20 @@ import ci_python  # noqa: E402
 ROOT = ci_python.ROOT
 FOLDER = "--folder"  # this file again, in the process of one folder
 
-# Seconds on the slowest runner of the CI (Windows, 4 processors), to share the work among jobs. A folder that is named here is run as a
-# whole; the files of SPLIT are shared one by one, and one without a number counts 2.
+# Seconds on a slow runner of the CI (4 processors) with four processes at a time, to share the work among jobs and processes. A folder that
+# is named here is run as a whole; the files of SPLIT are shared one by one, and one without a number counts 3.
 SPLIT = ("python/graft-worker/tests", "python/plugins/graft-core-nodes/tests")
 SECONDS = {
-    "python/graft-sdk/tests": 26, "python/plugins/graft-ltx/tests": 20, "python/plugins/graft-restore/tests": 64,
-    "python/plugins/graft-tts/tests": 15, "examples/plugins/toy-diffusion/tests": 13,
-    "test_encoder_kinds.py": 73, "test_kandinsky_vsr.py": 35, "test_oom_retry.py": 18, "test_odd_sizes.py": 27, "test_splat_training.py": 56,
-    "test_sharp.py": 49, "test_relayvsr_parts.py": 22, "test_guard.py": 21, "test_calls.py": 12, "test_direct3d.py": 11, "test_flito.py": 11,
-    "test_plugins.py": 10, "test_programs.py": 10, "test_taomate.py": 10, "test_restore.py": 8, "test_outputs_by_setting.py": 7,
-    "test_freeze.py": 7,
-    "test_assistant.py": 235, "test_settings_matrix.py": 225, "test_one_sampling_path.py": 76, "test_unread_inputs.py": 71, "test_tatami_nodes.py": 20,
-    "test_plugin_samplers.py": 12, "test_streamed_families.py": 7, "test_owners.py": 9, "test_family_values.py": 9, "test_language_models.py": 8,
-    "test_qwen4.py": 7, "test_toolkit.py": 7, "test_dust.py": 5,
+    "python/graft-sdk/tests": 35, "python/plugins/graft-ltx/tests": 30, "python/plugins/graft-restore/tests": 130,
+    "python/plugins/graft-tts/tests": 25, "examples/plugins/toy-diffusion/tests": 20,
+    "test_sharp.py": 110, "test_splat_training.py": 100, "test_kandinsky_vsr.py": 80, "test_encoder_kinds.py": 75, "test_odd_sizes.py": 65,
+    "test_relayvsr_parts.py": 36, "test_guard.py": 28, "test_flito.py": 25, "test_direct3d.py": 24, "test_oom_retry.py": 20, "test_taomate.py": 20,
+    "test_restore.py": 17, "test_calls.py": 16, "test_plugins.py": 14, "test_programs.py": 12, "test_freeze.py": 11, "test_outputs_by_setting.py": 10,
+    "test_assistant.py": 420, "test_settings_matrix.py": 330, "test_one_sampling_path.py": 150, "test_unread_inputs.py": 105,
+    "test_tatami_nodes.py": 28, "test_plugin_samplers.py": 17, "test_language_models.py": 17, "test_family_values.py": 13, "test_owners.py": 12,
+    "test_qwen4.py": 11, "test_toolkit.py": 11, "test_streamed_families.py": 10, "test_dust.py": 8,
 }
-OTHER_CHECKS = 110  # what the first share's job does beside the tests (`graft check` on every pack; .github/workflows/checks.yml)
+OTHER_CHECKS = 110  # what the first share's job does after the tests (`graft check` on every pack; .github/workflows/checks.yml)
 
 
 Unit = tuple[int, str, list[str]]  # seconds, folder, files: what is not divided further
@@ -117,7 +116,7 @@ def all_units() -> list[Unit]:
     for path in test_folders():
         folder, files = path.relative_to(ROOT).as_posix(), test_files(path)
         if folder in SPLIT:
-            units += [(SECONDS.get(name, 2), folder, [name]) for name in files]
+            units += [(SECONDS.get(name, 3), folder, [name]) for name in files]
         else:
             units.append((SECONDS.get(folder, 5), folder, files))
     return units
@@ -174,7 +173,7 @@ def main(args: list[str]) -> int:
     if given.processes > 1:
         env["OMP_NUM_THREADS"] = str(max(1, (os.cpu_count() or 1) // given.processes))
     index, count = (int(n) for n in given.shard.split("/"))
-    units = share(all_units(), index, count, first=OTHER_CHECKS if count > 1 else 0)
+    units = share(all_units(), index, count, first=OTHER_CHECKS * given.processes if count > 1 else 0)
     units = [u for u in units if not given.folder or any(a in u[1] for a in given.folder)]
     failed: list[str] = []
     tests: dict[str, list[str]] = {}
