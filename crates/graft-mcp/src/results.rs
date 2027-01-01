@@ -865,3 +865,42 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("error", schema::<CoreError>()),
     ])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A run of which one node failed and one was held, in short: what went wrong and how to mend it, what was held, and
+    /// what did not run because of them, each once; no trace, and no node that is fine.
+    #[test]
+    fn a_job_in_short_names_what_did_not_work() {
+        let job: JobSnapshot = serde_json::from_value(json!({
+            "job": "j1", "status": "failed", "graph_title": "fox", "current": null, "eta_ms": null, "outputs": [],
+            "nodes": {
+                "load": {"state": "done", "ms": 3}, "words": {"state": "cached"},
+                "sampler": {"state": "failed", "message": "out of memory"},
+                "save": {"state": "skipped"}, "send": {"state": "skipped"}, "after": {"state": "skipped"},
+            },
+            "error": {"node": "sampler", "kind": "out_of_memory", "message": "out of memory", "detail": "Traceback ...",
+                "fix": {"ops": [{"op": "set_input", "scope": "root", "to": "load:memory_mode", "value": "model_offload"}]}},
+            "held": [{"node": "send", "held": "requests", "why": "It would send a request."}],
+            "not_run": [{"node": "after", "why": "needs send"}],
+        }))
+        .unwrap();
+        let brief = serde_json::to_value(JobBrief::new(&job, &[], false)).unwrap();
+        assert_eq!(brief["status"], "failed");
+        assert_eq!(brief["error"]["node"], "sampler");
+        assert_eq!(brief["error"]["fix"]["ops"][0]["to"], "load:memory_mode");
+        assert_eq!(
+            brief["failed"],
+            json!([{"node": "sampler", "why": "out of memory"}])
+        );
+        assert_eq!(brief["held"][0]["node"], "send");
+        assert_eq!(brief["skipped"], json!(["after", "save"]));
+        let text = brief.to_string();
+        for gone in ["Traceback", "words", "fox", "running"] {
+            assert!(!text.contains(gone), "{gone} in {text}");
+        }
+    }
+}

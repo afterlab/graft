@@ -514,7 +514,13 @@ async fn the_node_type_is_called_type_everywhere() {
     let brief = json!({"job_id": job, "brief": true});
     let brief = agent.ok("job_status", brief).await;
     let twice = agent.structured.take();
-    the_same_twice(&tools, "job_status", false, &[brief.clone()], twice);
+    the_same_twice(
+        &tools,
+        "job_status",
+        false,
+        std::slice::from_ref(&brief),
+        twice,
+    );
     declared("job_status brief", false, std::slice::from_ref(&brief));
     assert_eq!(brief["status"], "succeeded");
     assert!(brief.get("nodes").is_none() && brief["outputs"][0]["path"].is_string());

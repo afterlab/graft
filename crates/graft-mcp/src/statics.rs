@@ -409,7 +409,7 @@ fn with_form(mut refusal: Reply, op: &str) -> Reply {
     if let Some(form) = edit_ops::form(op)
         && let Some(ContentBlock::Text(t)) = refusal.content.first_mut()
     {
-        t.text.push_str("\n");
+        t.text.push('\n');
         t.text.push_str(&form);
     }
     refusal
