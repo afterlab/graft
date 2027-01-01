@@ -106,8 +106,13 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then powershell -NoProfile -Command "(Get-CimInstance Win32_Processor).Name"; else lscpu | grep -E "Model name|^CPU\(s\)"; fi
           python -c "import os, torch; print(os.cpu_count(), 'processors, PyTorch uses', torch.backends.cpu.get_cpu_capability())"
 
+      - name: What is in the runner's own folders
+        run: python tools/left_behind.py before "$RUNNER_TEMP/found.json"
       - name: Tests
         run: python tools/run_python_tests.py --shard ${{ matrix.shard }} --ran python-ran-${{ strategy.job-index }}.json
+      - name: No test wrote into the runner's documents, settings, data or trash
+        if: success() || failure()
+        run: python tools/left_behind.py after "$RUNNER_TEMP/found.json"
 
       - uses: actions/upload-artifact@v7
         with:
