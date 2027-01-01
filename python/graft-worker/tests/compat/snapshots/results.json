@@ -1672,7 +1672,8 @@
       "set_selection": "Selected",
       "sync_plugins": "SyncReport",
       "tidy_workflow": "Tidied",
-      "validate_graph": "Validated"
+      "validate_graph": "Validated",
+      "view_workflow": "Viewed"
     },
     "types": {
       "Activated": {
@@ -1743,6 +1744,15 @@
         "fields": {
           "input": {"type": "string", "required": true},
           "archs": {"type": "map<string>", "required": true}
+        }
+      },
+      "Arrangement": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "nodes": {"type": "map<[number, number, number, number]>", "required": true},
+          "frames": {"type": "list<PlacedFrame>", "required": true},
+          "issues": {"type": "list<Issue>", "required": true},
+          "more_issues": {"type": "integer", "min": 0}
         }
       },
       "AssetAction": {"values": ["delete", "remove_files", "replace_files"]},
@@ -2348,6 +2358,15 @@
           "mode": {"type": "FrameMode"}
         }
       },
+      "FrameChange": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "what": {"type": "FrameWhat", "required": true},
+          "was": {"type": "string | null"},
+          "why": {"type": "string | null"}
+        }
+      },
       "FrameMode": {"values": ["active", "bypass", "mute"]},
       "FrameState": {
         "fields": {
@@ -2358,11 +2377,13 @@
           "nodes": {"type": "list<string>", "required": true}
         }
       },
+      "FrameWhat": {"values": ["added", "removed", "moved", "fitted", "changed", "kept"]},
       "GraphAnswer": {
         "fields": {
           "doc": {"type": "string", "required": true},
           "revision": {"type": "integer", "required": true, "min": 0},
-          "graph": {"type": "GraphView", "required": true}
+          "graph": {"type": "GraphView", "required": true},
+          "arrangement": {"type": "list<Arrangement>"}
         }
       },
       "GraphMeta": {
@@ -2501,6 +2522,13 @@
           "aliases": {"type": "list<string>"}
         }
       },
+      "Issue": {
+        "fields": {
+          "kind": {"type": "IssueKind", "required": true},
+          "what": {"type": "string", "required": true}
+        }
+      },
+      "IssueKind": {"values": ["empty_frame", "long_wire", "nodes_overlap", "frames_overlap", "half_in_frame"]},
       "Item": {
         "variants": {
           "node": {
@@ -2904,6 +2932,17 @@
         }
       },
       "PauseReason": {"values": ["disk_space", "user", "agent"]},
+      "PlacedFrame": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "rect": {"type": "[number, number, number, number]", "required": true},
+          "color": {"type": "string", "required": true},
+          "nodes": {"type": "list<string>", "required": true},
+          "locked": {"type": "boolean"},
+          "mode": {"type": "FrameMode"}
+        }
+      },
       "Platform": {"values": ["windows", "linux", "macos"]},
       "PluginCapabilities": {
         "fields": {
@@ -3433,7 +3472,9 @@
           "locked_frames": {"type": "list<string>"},
           "title": {"type": "string | null"},
           "renamed": {"type": "string | null"},
-          "not_renamed": {"type": "string | null"}
+          "not_renamed": {"type": "string | null"},
+          "frames": {"type": "list<FrameChange>"},
+          "arrangement": {"type": "Arrangement", "required": true}
         }
       },
       "Transaction": {
@@ -3491,6 +3532,18 @@
         "fields": {
           "min": {"type": "integer", "required": true, "min": 0},
           "max": {"type": "integer | null", "required": true, "min": 0}
+        }
+      },
+      "Viewed": {
+        "fields": {
+          "doc": {"type": "string", "required": true},
+          "revision": {"type": "integer", "required": true, "min": 0},
+          "scope": {"type": "string", "required": true},
+          "shows": {"type": "[number, number, number, number]", "required": true},
+          "size": {"type": "[integer, integer]", "required": true},
+          "issues": {"type": "list<Issue>", "required": true},
+          "more_issues": {"type": "integer", "required": true, "min": 0},
+          "blank": {"type": "list<string>"}
         }
       },
       "Viewport": {

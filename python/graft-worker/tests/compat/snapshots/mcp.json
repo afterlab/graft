@@ -170,6 +170,9 @@
     "scope": {"type": "string"},
     "moves": {"type": "list<{ids: list<string>, to?: [number, number], by?: [number, number]}>"},
     "layout": {"type": "{nodes?: list<string>, stages?: list<{name?: string, nodes: list<string>}>, frames?: boolean, stages_as?: \"rows\" | \"columns\"}"},
+    "frames": {
+      "type": "list<{do: \"add\" | \"rename\" | \"color\" | \"fit\" | \"move\" | \"remove\", id?: string, title?: string, nodes?: list<string>, color?: string, to?: [number, number], by?: [number, number]}>"
+    },
     "name": {"type": "string"},
     "label": {"type": "string"},
     "base_revision": {"type": "integer", "min": 0}
@@ -178,5 +181,11 @@
     "doc": {"type": "string"},
     "path": {"type": "string"},
     "graph": {"type": "object"}
+  },
+  "view_workflow": {
+    "doc": {"type": "string"},
+    "scope": {"type": "string"},
+    "nodes": {"type": "list<string>"},
+    "max_side": {"type": "integer", "min": 256, "max": 4096, "default": 1568}
   }
 }

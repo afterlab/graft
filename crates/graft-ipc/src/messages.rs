@@ -241,6 +241,9 @@ pub(crate) enum ApiCall {
         doc: DocId,
         name: String,
     },
+    CardViews {
+        doc: DocId,
+    },
     AssetReport {
         req: RunRequest,
     },
@@ -306,6 +309,7 @@ impl ApiCall {
             Self::SyncPlugins { .. } => "sync_plugins",
             Self::ExportWorkflowWith { .. } => "export_workflow_with",
             Self::RenameDocument { .. } => "rename_document",
+            Self::CardViews { .. } => "card_views",
             Self::AssetReport { .. } => "asset_report",
             Self::AssetCall { .. } => "asset_call",
         }
@@ -397,6 +401,7 @@ pub(crate) async fn call_engine(
             value(engine.export_workflow_with(doc, target, opts).await?)
         }
         ApiCall::RenameDocument { doc, name } => value(engine.rename_document(doc, name).await?),
+        ApiCall::CardViews { doc } => value(engine.card_views(doc).await?),
         ApiCall::AssetReport { req } => value(engine.asset_report(req).await?),
         ApiCall::AssetCall { asset } => value(engine.asset_call(*asset).await?),
     }

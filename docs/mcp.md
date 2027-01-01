@@ -40,7 +40,7 @@ hands over to it. `--headless` never attaches; `--attach-only` fails when no app
 | Area | Tools |
 |---|---|
 | Node catalog | `search_nodes` (by text, category, accepted or produced type), `describe_node` (ports, types, defaults, constraints) |
-| Documents | `list_documents`, `open_graph` (a file, a Graft PNG, or a new empty graph), `list_templates` and `open_template` (the workflows Graft ships with), `get_graph`, `edit_graph`, `tidy_workflow` (move nodes, lay out by stage with a frame per named stage, name the tab), `set_selection`, `validate_graph`, `save_graph`, `close_document`, `set_active_document`, `export_workflow` |
+| Documents | `list_documents`, `open_graph` (a file, a Graft PNG, or a new empty graph), `list_templates` and `open_template` (the workflows Graft ships with), `get_graph`, `edit_graph`, `tidy_workflow` (move nodes, lay out by stage with a frame per named stage, work on frames, name the tab), `view_workflow` (a picture of the canvas), `set_selection`, `validate_graph`, `save_graph`, `close_document`, `set_active_document`, `export_workflow` |
 | Running | `run` (`count`: 1 to 9999 runs; random seeds change per run, increment seeds go up by one), `job_status`, `cancel_job`, `queue` (how many run and wait; pause and resume, except a pause you made yourself: only you end that one), `get_outputs` (image outputs come back as downscaled PNG images the agent can look at, plus paths and run manifests), `list_outputs` and `mark_outputs` (every saved result, newest first, and the Keep and Reject marks of the Outputs panel: an agent can sort a night's results for you, but only you delete them) |
 | Assets | `list_assets` (find one by name, type, tag or words; look at its pictures), `edit_asset` (make one of a result or a file, add and remove files, rename, describe, delete, undo) |
 | Models | `list_models`, `list_declared_models`, `list_model_cards` (the Model library: what each model is good for, the version for this PC and its size, so an agent can suggest one, open its workflow and get its files), `installed_models` (what is on this PC: size, last use, the workflows that use each model, copies; it moves models to the trash after a question, and brings them back), `download_models`, `prepare_workflow` (everything a workflow is missing: first the list with sizes, sources and licences, then one question in the app, the downloads, and the inputs filled in), `list_downloads` (every download, whoever asked for it) |
@@ -63,6 +63,17 @@ stages side by side left to right or, with `stages_as: "rows"`, top to bottom; a
 Links, inputs, modes, node titles, the interface and subgraphs are never touched; locked nodes and frames stay and the answer names
 them. For a saved workflow the name renames its file in its folder, as the tab's Rename does, after the approval in the app (the
 "Agent actions" row decides it like any agent request; headless it is denied unless that row allows it). A shipped example keeps its file.
+
+Frames belong to what they hold. A frame whose nodes move goes with them; a stage takes over the old frame that held most of its nodes, with its
+color; a frame left without nodes, an earlier stage, and one that would cut through another are removed in the same step. A group inside a stage stays. With
+`frames` an agent adds, renames, colors, fits, moves and removes frames itself; removing one keeps its nodes. A locked, bypassed or muted frame is
+never changed silently. The answer names every frame that changed.
+
+An agent sees how a workflow is arranged in two ways. `get_graph` with `include_layout`, and every answer of `tidy_workflow`, has `arrangement`:
+the nodes with the sizes of their cards as the window draws them (estimated where no window did), the frames, and `issues`, a short list of what is
+wrong: nodes or frames that overlap, nodes half in a frame, empty frames, long wires that are hard to follow. It is empty when the workflow is tidy.
+`view_workflow` gives a picture of the canvas, also when the window is hidden, shows another tab, or there is none. A result, or a picture of your
+assets, is left blank in it unless that agent was shown it before; looking at the canvas never asks you anything.
 
 The full list of tools, inputs and results is in
 [contracts/mcp-cli.md](contracts/mcp-cli.md#2-mcp-server-graft-mcp-rmcp-313-over-stdio).

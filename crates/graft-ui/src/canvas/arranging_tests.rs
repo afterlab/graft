@@ -1,20 +1,26 @@
 //! Tidy Up, Align, naming what was just made and the larger prompt editor, on a shipped template.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, point, px, size};
+use graft_core::{Config, EngineApi as _, LocalEngine};
 use graft_graph::{Item, Scope, SelectOp};
-use graft_types::NodeId;
+use graft_types::{FrameId, NodeId};
 use serde_json::json;
 
 use super::controls::WidgetSet;
 use super::geometry;
-use super::untouched_tests::{constant, doc, frames, look};
+use super::untouched_tests::{Dir, constant, doc, frames, look};
 use super::view::{CanvasOptions, CanvasView};
 use crate::actions::AlignHow;
 
 fn canvas(cx: &mut TestAppContext) -> (Entity<CanvasView>, &mut VisualTestContext) {
+    with(None, cx)
+}
+
+fn with(engine: Option<Arc<LocalEngine>>, cx: &mut TestAppContext) -> (Entity<CanvasView>, &mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::apply(cx);
@@ -26,7 +32,7 @@ fn canvas(cx: &mut TestAppContext) -> (Entity<CanvasView>, &mut VisualTestContex
     let mut canvas = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
         let options = CanvasOptions { graph: Some(graph), plugins, zoom: Some(1.0), widgets: WidgetSet::Rem, ..CanvasOptions::default() };
-        let view = cx.new(|cx| CanvasView::with_engine(options, None, cx));
+        let view = cx.new(|cx| CanvasView::with_engine(options, engine, cx));
         canvas = Some(view.clone());
         Root::new(view, window, cx)
     });
@@ -183,4 +189,63 @@ fn a_menu_shows_the_shortcut_the_user_chose() {
     let now = Command::NodeHelp.shortcut();
     crate::prefs::keymap::set_in_memory(help, help.keys);
     assert_eq!((was.as_deref(), now.as_deref()), (Some("F1"), Some("F9")));
+}
+
+/// Tidy Up takes frames along: one without nodes goes, in the same step, and the status names it.
+#[gpui_kit::test]
+fn tidy_up_leaves_no_empty_frame_behind(cx: &mut TestAppContext) {
+    let (canvas, cx) = canvas(cx);
+    canvas.update(cx, |v, cx| {
+        let frame = serde_json::from_value(json!({"rect": [4000, 4000, 300, 300], "title": "Old", "color": "label1"})).unwrap();
+        let op = graft_graph::EditOp::AddFrame { scope: Scope::Root, id: Some(FrameId::new("f_old")), frame };
+        v.transact(graft_graph::Transaction { ops: vec![op], label: None, coalesce: None }, cx);
+    });
+    let before = doc(&canvas, cx);
+    cx.dispatch_action(crate::actions::TidyUp);
+    frames(&canvas, cx);
+    let has = |d: &graft_graph::GraphDoc| d.scope_layout(&Scope::Root).unwrap().frames.contains_key(&FrameId::new("f_old"));
+    assert!(has(&before) && !has(&doc(&canvas, cx)));
+    let said = canvas.read_with(cx, |v, _| v.notice.as_ref().map(|n| n.to_string())).unwrap_or_default();
+    assert!(said.contains("“Old”"), "{said}");
+    cx.simulate_keystrokes("ctrl-z");
+    frames(&canvas, cx);
+    assert!(has(&doc(&canvas, cx)), "one step");
+}
+
+/// The engine, and with it the Assistant, knows the cards at the sizes they are drawn at, also after an edit.
+#[gpui_kit::test]
+fn the_engine_knows_the_cards_as_drawn(cx: &mut TestAppContext) {
+    let dir = Dir::new("card-views");
+    let config = Config { data_dir: dir.0.clone(), outputs_dir: dir.0.join("out"), ..Config::defaults() };
+    let engine = LocalEngine::start(config, true).expect("an engine");
+    cx.executor().allow_parking();
+    let (canvas, cx) = with(Some(engine.clone()), cx);
+    let check = |cx: &mut VisualTestContext| {
+        let (id, drawn) = canvas.read_with(cx, |v, _| {
+            let graph = v.shared.graph.borrow();
+            let size = |n: &super::model::CanvasNode| {
+                let s = geometry::node_bounds(n).size;
+                (n.id.to_string(), [s.width, s.height])
+            };
+            (v.editor.doc_id().expect("a document").clone(), graph.nodes.iter().map(size).collect::<Vec<_>>())
+        });
+        let engine = engine.clone();
+        let views = crate::rt::spawn(async move { engine.card_views(id).await }).recv_blocking().expect("an answer").expect("views");
+        let root = &views.0["root"];
+        assert!(!drawn.is_empty());
+        for (id, size) in drawn {
+            assert_eq!(root.nodes[&NodeId::new(id.as_str())].size, Some(size), "{id}");
+        }
+    };
+    check(cx);
+    let tall = |v: &CanvasView| geometry::node_bounds(&v.shared.graph.borrow().nodes[v.shared.graph.borrow().find("n_pos").unwrap() as usize]).size.height;
+    let was = canvas.read_with(cx, |v, _| tall(v));
+    canvas.update(cx, |v, cx| {
+        let long = "a wooden ferry in the morning fog ".repeat(30);
+        let op = serde_json::from_value(json!({"op": "set_input", "scope": "root", "to": "n_pos:text", "value": long})).unwrap();
+        v.transact(graft_graph::Transaction { ops: vec![op], label: None, coalesce: None }, cx);
+    });
+    frames(&canvas, cx);
+    assert_ne!(canvas.read_with(cx, |v, _| tall(v)), was);
+    check(cx);
 }

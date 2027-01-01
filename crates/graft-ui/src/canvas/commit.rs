@@ -459,6 +459,7 @@ impl CanvasView {
         self.shared.wires = Rc::new(wire_index);
         self.shared.wire_bounds = Rc::new(bounds);
         self.shared.generation.set(self.shared.generation.get() + 1);
+        self.tell_cards();
     }
 
     // ----- widget values -----

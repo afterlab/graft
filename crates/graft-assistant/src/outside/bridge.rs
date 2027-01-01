@@ -35,6 +35,8 @@ pub const ENDPOINT: &str = "GRAFT_CHAT";
 pub const KEY: &str = "GRAFT_CHAT_KEY";
 /// The longer side of a result picture the program is shown.
 const PICTURE: u32 = 1_024;
+/// Of a picture of the workflow: its texts are small.
+const VIEW: u32 = 1_568;
 const CLOSED: &str = "No message of the user is being answered in Graft now, so nothing was done. Wait for the next message.";
 
 /// What the program starts to reach the tools.
@@ -146,6 +148,10 @@ impl ServerHandler for Tools {
         if !self.open.load(Ordering::SeqCst) {
             return Ok(CallToolResponse::Complete(refused()));
         }
+        let side = match &*request.name {
+            "view_workflow" => VIEW,
+            _ => PICTURE,
+        };
         let (answer, told) = oneshot::channel();
         let ask = Ask {
             name: request.name.into_owned(),
@@ -162,7 +168,7 @@ impl ServerHandler for Tools {
             Ok(told) => {
                 let mut content = vec![ContentBlock::text(told.text)];
                 for path in told.pictures {
-                    let small = move || graft_mcp::outputs::thumbnail(&path, PICTURE);
+                    let small = move || graft_mcp::outputs::thumbnail(&path, side);
                     if let Ok(Ok(png)) = tokio::task::spawn_blocking(small).await {
                         content.push(ContentBlock::image(STANDARD.encode(png), "image/png"));
                     }

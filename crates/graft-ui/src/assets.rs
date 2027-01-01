@@ -4,6 +4,7 @@
 
 use anyhow::Result;
 use gpui_kit::{App, AssetSource, SharedString};
+use graft_tokens::fonts;
 use std::borrow::Cow;
 
 use crate::icons::Icon;
@@ -11,11 +12,11 @@ use crate::icons::Icon;
 /// Inter (three static faces, and the italic of preview tabs) and Geist Mono. The platform fonts never reach the
 /// UI.
 const FONTS: [&[u8]; 5] = [
-    include_bytes!("../../../assets/fonts/Inter-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/Inter-Medium.ttf"),
-    include_bytes!("../../../assets/fonts/Inter-MediumItalic.ttf"),
-    include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf"),
-    include_bytes!("../../../assets/fonts/GeistMono-Variable.ttf"),
+    fonts::INTER_REGULAR,
+    fonts::INTER_MEDIUM,
+    fonts::INTER_MEDIUM_ITALIC,
+    fonts::INTER_SEMIBOLD,
+    fonts::GEIST_MONO,
 ];
 
 /// Register the vendored fonts with the text system. Call before the first window opens.

@@ -213,7 +213,7 @@ mod tests {
                     let spec = node.and_then(|n| catalog.resolve(&n.ty));
                     arrange::estimate_size(node, doc.scope_layout(&scope).and_then(|l| l.nodes.get(id)), spec.as_deref())
                 };
-                let ask = Tidy { moves: Vec::new(), layout: Some(Arrange { stages_as: how, ..Arrange::default() }), title: None };
+                let ask = Tidy { moves: Vec::new(), layout: Some(Arrange { stages_as: how, ..Arrange::default() }), title: None, frames: Vec::new() };
                 // A layout that would change what a bypassed or muted frame holds is refused; nothing to look at.
                 let Ok(tidied) = arrange::tidy(&doc, &scope, &ask, &size) else { continue };
                 let mut editor = Editor::new(doc.clone(), catalog.clone());
@@ -270,7 +270,7 @@ mod tests {
             st("Refine and save", &["n_avae", "n_refine", "n_split", "n_decode", "n_adecode", "n_clip", "n_save"]),
         ];
         for how in [StagesAs::Rows, StagesAs::Columns] {
-            let ask = Tidy { moves: Vec::new(), layout: Some(Arrange { stages: stages.clone(), stages_as: how, ..Arrange::default() }), title: None };
+            let ask = Tidy { moves: Vec::new(), layout: Some(Arrange { stages: stages.clone(), stages_as: how, ..Arrange::default() }), title: None, frames: Vec::new() };
             let t = arrange::tidy(&doc, &scope, &ask, &size).unwrap();
             let mut editor = Editor::new(doc.clone(), catalog.clone());
             editor.apply(graft_graph::Transaction { ops: t.ops, label: None, coalesce: None }).unwrap();

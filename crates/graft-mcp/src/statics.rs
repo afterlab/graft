@@ -2,6 +2,7 @@
 
 use crate::{
     args::{self, parse},
+    arranged::Cards,
     assets,
     call::Call,
     names,
@@ -201,7 +202,16 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
     } else {
         frame_modes(&graph)
     };
+    let arrangement = match a.include_layout {
+        true => {
+            let scopes: Vec<_> = graph.scopes().collect();
+            let cards = Cards::of(c, &doc, &graph, &scopes).await;
+            scopes.iter().map(|s| cards.look(&graph, s)).collect()
+        }
+        false => Vec::new(),
+    };
     let answer = GraphAnswer {
+        arrangement,
         doc,
         revision,
         graph: GraphView {

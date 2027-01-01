@@ -116,8 +116,20 @@ impl Chats {
         self.write(&chat)
     }
 
+    /// The pictures of workflows that were looked at in it go too.
     pub fn delete(&self, id: &str) -> io::Result<()> {
-        std::fs::remove_file(self.path(id)?)
+        let chat = self.load(id).ok();
+        std::fs::remove_file(self.path(id)?)?;
+        let views = self.dir.with_file_name("views");
+        let parts = chat.iter().flat_map(Chat::turns).flat_map(|t| &t.parts);
+        let pictures = parts.filter_map(|p| match p {
+            super::Part::Tool(u) if u.name == "view_workflow" => Some(&u.pictures),
+            _ => None,
+        });
+        for picture in pictures.flatten().filter(|p| p.parent() == Some(&views)) {
+            let _ = std::fs::remove_file(picture);
+        }
+        Ok(())
     }
 
     fn write(&self, chat: &Chat) -> io::Result<()> {

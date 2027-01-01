@@ -51,12 +51,13 @@ Examples:
 {"op":"expose_input","input":{"name":"prompt","type":"String","bind":["pos:text"]}}
 {"op":"expose_output","output":{"name":"image","from":"decode:image"}}"#;
 
-const TIDY_WORKFLOW: &str = r#"Tidy a document's arrangement in one undoable step; links, inputs, modes, titles, interface and subgraphs never change. Locked nodes and frames stay (the answer names them).
+const TIDY_WORKFLOW: &str = r#"Tidy a document's arrangement in one undoable step; links, inputs, modes, titles, interface and subgraphs never change. Locked nodes and frames stay. A frame goes with its nodes; one left empty, or that would cut through another, is removed.
 moves: {"ids": [...], "to": [x, y]} puts the group's top-left corner there; "by": [dx, dy] moves each by a step.
-layout: each stage a band, inside it the data flows left to right (a node right of every node of its stage it reads from, columns ordered to keep links short). stages: ordered {"name", "nodes"}; without them all is one stage. stages_as: "columns" (default, stages side by side) or "rows" (top to bottom). nodes: only these, laid out where they were. Each named stage gets a frame with its title (one holding exactly that stage is moved instead); frames: false for none.
+layout: each stage a band, inside it the data flows left to right (a node right of every node of its stage it reads from). stages: ordered {"name", "nodes"}; without them all is one stage. stages_as: "columns" (default, side by side) or "rows". nodes: only these, where they were. Each named stage gets a frame with its title (the old one that held most of it, with its color); frames: false for none.
+frames: one {"do"} each: add (title, nodes, color), rename (id, title), color, fit, move (to or by, with its contents), remove (its nodes stay). id may be the title.
 name: what the tab shows. No file yet: the title, in the same step. Saved: the file is renamed in its folder after the user is asked (not in Undo); shipped examples keep theirs.
 Example: {"layout": {"stages": [{"name": "Models", "nodes": ["ckpt"]}, {"name": "Sampling", "nodes": ["pos", "sampler"]}, {"name": "Output", "nodes": ["decode", "save"]}]}, "name": "Portrait"}
-Returns revision, moved, stages (name, nodes, frame), locked, locked_frames, title or renamed or not_renamed (why)."#;
+Returns revision, moved, stages, what stayed (locked, locked_frames), what became of each frame (frames), title, renamed or not_renamed (why), and arrangement as in get_graph: mend its issues."#;
 
 fn tidy_schema() -> Value {
     let ids = json!({"type": "array", "items": {"type": "string"}});
@@ -75,6 +76,13 @@ fn tidy_schema() -> Value {
                 }),
                 &[],
             ),
+            "frames": {"type": "array", "items": object(
+                json!({
+                    "do": {"type": "string", "enum": ["add", "rename", "color", "fit", "move", "remove"]},
+                    "id": {"type": "string"}, "title": {"type": "string"}, "nodes": ids, "color": {"type": "string", "description": "label1..label8"}, "to": point, "by": point,
+                }),
+                &["do"],
+            )},
             "name": {"type": "string"},
             "label": {"type": "string", "description": "The undo step's name"},
             "base_revision": {"type": "integer", "minimum": 0},
@@ -164,6 +172,22 @@ fn shorten(defs: &mut Map<String, Value>) {
         "/Constraints/properties/arch_choices",
         "/Constraints/properties/plugin_choices",
         "/Constraints/properties/choice_aliases",
+        // What the names and the values say already.
+        "/Bank/anyOf/1/properties/sources",
+        "/Frame/properties/locked",
+        "/Frame/properties/mode",
+        "/FrameMode",
+        "/FrameMode/oneOf/1",
+        "/FrameMode/oneOf/2",
+        "/Input",
+        "/ModelSource/oneOf/2",
+        "/NodeLayout/properties/height",
+        "/NodeLayout/properties/rows",
+        "/NodeLayout/properties/locked",
+        "/GraphMeta/properties/recipe",
+        "/SubgraphOutput/properties/from",
+        "/Note",
+        "/Note/properties/rect",
     ] {
         let name = at[1..].split('/').next().unwrap_or_default();
         let rest = &at[1 + name.len()..];
@@ -300,7 +324,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "get_graph",
-            "The document's graph and revision. include_layout adds node positions, and bypassed and muted frames as frame_modes with their nodes (a frame's mode overrides its nodes' own). Named wires (graft.std Set and Get) are listed as named_wires (scope, name, sets, gets): each Get's value is what feeds its Set's value, as if linked.",
+            "The document's graph and revision. include_layout adds node positions and arrangement (per scope: nodes [x, y, width, height] as drawn, frames, issues: overlaps, empty frames, nodes half in one, long wires; empty when tidy); without it, bypassed and muted frames as frame_modes with their nodes (a frame's mode overrides its nodes' own). Named wires (graft.std Set and Get) are listed as named_wires (scope, name, sets, gets): each Get's value is what feeds its Set's value, as if linked.",
             object(
                 json!({"doc": {"type": "string", "description": DOC}, "include_layout": {"type": "boolean", "default": false}}),
                 &[],
@@ -309,6 +333,15 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool("edit_graph", EDIT_GRAPH, edit_graph_schema(), false),
         tool("tidy_workflow", TIDY_WORKFLOW, tidy_schema(), false),
+        tool(
+            "view_workflow",
+            "The document's canvas as a picture, with the issues of its arrangement. Results and asset pictures you were not shown are blank. nodes: only around these, larger.",
+            object(
+                json!({"doc": {"type": "string"}, "scope": {"type": "string"}, "nodes": {"type": "array", "items": {"type": "string"}}, "max_side": {"type": "integer", "minimum": 256, "maximum": 4096, "default": 1568}}),
+                &[],
+            ),
+            true,
+        ),
         tool(
             "set_selection",
             "Select nodes, reroutes, frames or links in the editor to point the user at something. Not an edit: not recorded in undo history.",

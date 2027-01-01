@@ -306,6 +306,10 @@ impl EngineApi for LocalEngine {
         self.rename_doc(&doc, &name).await
     }
 
+    async fn card_views(&self, doc: DocId) -> Result<crate::CardViews> {
+        self.cards_of(&doc)
+    }
+
     async fn asset_report(&self, req: RunRequest) -> Result<graft_graph::AssetReport> {
         self.report_assets(&req).await
     }

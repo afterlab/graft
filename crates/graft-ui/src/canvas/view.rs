@@ -217,6 +217,8 @@ pub struct CanvasView {
     pub(super) pulse: Option<super::blocked::Pulse>,
     /// The media slots of the nodes on screen (previews, compares, loader files).
     pub(super) media_slots: super::media_slots::MediaSlots,
+    /// How the cards are drawn, as the engine was told.
+    pub(super) told: super::card_views::Told,
     /// The still layers, bottom first, and the moving parts between them.
     layers: [Entity<super::layers::Layer>; 4],
     pub(super) live: Entity<super::motion::Moving>,
@@ -434,6 +436,7 @@ impl CanvasView {
             pressed_live: None,
             passed_on: None,
             media_slots: Default::default(),
+            told: Default::default(),
             layers: super::layers::Layer::stack(&cx.entity(), cx),
             live: cx.new(|cx| super::motion::Moving::new(weak_self, cx)),
             frame_begun: false,

@@ -1,9 +1,11 @@
 //! `tidy_workflow`: moves nodes, lays a graph or a part of it out by stage and renames the workflow's tab, as one undo
 //! step. The edit is built by [`graft_core::graph::arrange`], so the MCP server, the assistant and the programs of other
-//! vendors (through the assistant's bridge) send the same one. Only the arrangement changes.
+//! vendors (through the assistant's bridge) send the same one. Only the arrangement changes. The answer says how it is
+//! arranged now and what is still wrong with it.
 
 use crate::{
     args::parse,
+    arranged::Cards,
     call::Call,
     reply::{Reply, ToolResult},
     results::Tidied,
@@ -12,14 +14,13 @@ use graft_core::{
     ApprovalDecision, ApprovalKind, ApprovalRequest, DocId,
     graph::{
         Scope, Transaction,
-        arrange::{self, Arrange, Move, Tidy},
+        arrange::{self, Arrange, FrameAct, Move, Tidy},
     },
     templates,
-    types::{NodeSpec, NodeTypeRef, docfile},
+    types::{NodeId, docfile},
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use std::{collections::BTreeMap, sync::Arc};
 
 type Args = Option<Map<String, Value>>;
 
@@ -33,6 +34,8 @@ struct TidyArgs {
     moves: Vec<Move>,
     #[serde(default)]
     layout: Option<Arrange>,
+    #[serde(default)]
+    frames: Vec<FrameAct>,
     /// The name the workflow's tab shows.
     #[serde(default)]
     name: Option<String>,
@@ -42,8 +45,11 @@ struct TidyArgs {
 
 pub async fn tidy_workflow(c: &Call<'_>, a: Args) -> ToolResult {
     let a: TidyArgs = parse("tidy_workflow", a)?;
-    if a.moves.is_empty() && a.layout.is_none() && a.name.is_none() {
-        return Err(Reply::error("nothing to tidy: give moves, layout or name"));
+    let nothing = a.moves.is_empty() && a.frames.is_empty() && a.layout.is_none();
+    if nothing && a.name.is_none() {
+        return Err(Reply::error(
+            "nothing to tidy: give moves, layout, frames or name",
+        ));
     }
     let doc = c.doc(a.doc).await?;
     let scope: Scope = a
@@ -72,27 +78,26 @@ pub async fn tidy_workflow(c: &Call<'_>, a: Args) -> ToolResult {
         }
         _ => None,
     };
-    let specs = specs_of(c, &graph, &scope).await;
-    let layout = graph.scope_layout(&scope);
-    let size = |id: &graft_core::types::NodeId| {
-        let node = graph.node(&scope, id);
-        let spec = node.and_then(|n| specs.get(&n.ty)).map(Arc::as_ref);
-        arrange::estimate_size(node, layout.and_then(|l| l.nodes.get(id)), spec)
-    };
+    let cards = Cards::of(c, &doc, &graph, std::slice::from_ref(&scope)).await;
+    // It starts from what the user sees.
+    let (seen, mut ops) = cards.settled(&graph, &scope, false);
+    let size = |id: &NodeId| cards.card(&graph, &scope, id).size;
     let ask = Tidy {
         moves: a.moves,
         layout: a.layout,
+        frames: a.frames,
         title: a.name.clone().filter(|_| path.is_none()),
     };
-    let tidied = arrange::tidy(&graph, &scope, &ask, &size).map_err(Reply::error)?;
+    let tidied = arrange::tidy(&seen, &scope, &ask, &size).map_err(Reply::error)?;
     let not_renamed = match &rename {
         Some((_, from, to)) => asked(c, &doc, from, to).await?,
         None => None,
     };
     let mut revision = revision;
     if !tidied.ops.is_empty() {
+        ops.extend(tidied.ops.iter().cloned());
         let tx = Transaction {
-            ops: tidied.ops.clone(),
+            ops,
             label: Some(a.label.unwrap_or_else(|| arrange::LABEL.into())),
             coalesce: c.turn.clone(),
         };
@@ -109,6 +114,9 @@ pub async fn tidy_workflow(c: &Call<'_>, a: Args) -> ToolResult {
         }
         _ => None,
     };
+    let (_, after) = c.engine.get_graph(doc.clone()).await?;
+    let cards = Cards::of(c, &doc, &after, std::slice::from_ref(&scope)).await;
+    let arrangement = cards.look(&after, &scope);
     Ok(Reply::json(&Tidied {
         doc,
         revision,
@@ -123,31 +131,9 @@ pub async fn tidy_workflow(c: &Call<'_>, a: Args) -> ToolResult {
         title: tidied.title,
         renamed,
         not_renamed,
+        frames: tidied.frames,
+        arrangement,
     }))
-}
-
-/// The node specs of the scope's types, for the sizes of their cards. A type the engine does not know gets the plain
-/// estimate.
-async fn specs_of(
-    c: &Call<'_>,
-    graph: &graft_core::graph::GraphDoc,
-    scope: &Scope,
-) -> BTreeMap<NodeTypeRef, Arc<NodeSpec>> {
-    let mut specs = BTreeMap::new();
-    let types = graph
-        .scope_nodes(scope)
-        .into_iter()
-        .flat_map(|n| n.values())
-        .map(|n| &n.ty);
-    for ty in types {
-        if specs.contains_key(ty) || !matches!(ty, NodeTypeRef::Plugin { .. }) {
-            continue;
-        }
-        if let Ok(spec) = c.engine.describe_node(ty.clone()).await {
-            specs.insert(ty.clone(), Arc::new(spec));
-        }
-    }
-    specs
 }
 
 /// Asks the user before a saved workflow's file is renamed: in the assistant's chat for the assistant, in the app

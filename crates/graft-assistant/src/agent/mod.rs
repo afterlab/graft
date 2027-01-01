@@ -8,6 +8,7 @@ mod stop;
 mod talk;
 mod tools;
 mod turn;
+mod views;
 
 pub use describe::{Describing, NoWords, Words};
 pub use talk::{Event, Snapshot, State, Talk};

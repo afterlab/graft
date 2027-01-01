@@ -14,7 +14,7 @@ impl Frame {
         p[0] >= x && p[0] <= x + w && p[1] >= y && p[1] <= y + h
     }
 
-    fn area(&self) -> f32 {
+    pub(crate) fn area(&self) -> f32 {
         self.rect[2].max(0.0) * self.rect[3].max(0.0)
     }
 }

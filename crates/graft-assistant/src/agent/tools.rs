@@ -4,12 +4,13 @@
 use serde_json::{Value, json};
 
 /// The names, in the order the model reads them. Nothing else can be called.
-pub const TOOLS: [&str; 16] = [
+pub const TOOLS: [&str; 17] = [
     "search_nodes",
     "describe_node",
     "get_graph",
     "edit_graph",
     "tidy_workflow",
+    "view_workflow",
     "validate_graph",
     "set_selection",
     "list_models",
@@ -60,8 +61,6 @@ fn port(example: &str) -> Value {
 /// One op: its name, and its fields.
 fn op(name: &str, mut fields: Value, required: &[&str]) -> Value {
     fields["op"] = json!({"const": name});
-    // A subgraph's id; left out it is the top graph.
-    fields["scope"] = text();
     let required: Vec<&str> = ["op"].iter().chain(required).copied().collect();
     object(fields, &required)
 }
@@ -119,29 +118,33 @@ fn edit_graph() -> Value {
     object(
         json!({
             "label": text(),
+            // A subgraph's id; left out it is the top graph. An op may still name its own.
+            "scope": text(),
             "ops": {"type": "array", "minItems": 1, "items": {"anyOf": ops}},
         }),
         &["ops"],
     )
 }
 
-const EDIT_GRAPH: &str = r#"Change the workflow. The ops run in order, all or nothing. You choose the ids of new nodes and can use them in later ops of the same call. An input of add_node is {"value": v} or {"from": "node:port"}; set_input only sets a value, connect makes a link. Read describe_node before you add a type you do not know. The answer names every new problem: repair it with another edit.
+const EDIT_GRAPH: &str = r#"Change the workflow. The ops run in order, all or nothing. You choose the ids of new nodes and can use them in later ops of the same call. An input of add_node is {"value": v} or {"from": "node:port"}; set_input only sets a value, connect makes a link.
 Example, a picture made larger before it is saved:
 {"ops":[{"op":"add_node","id":"big","type":"ImageScale","inputs":{"image":{"from":"decode:image"}}},{"op":"connect","from":"big:image","to":"save:images"},{"op":"set_input","to":"sampler:steps","value":30}]}
 A wide picture, a size no preset has:
 {"ops":[{"op":"set_input","to":"n_latent:preset","value":"custom"},{"op":"set_input","to":"n_latent:width","value":1400},{"op":"set_input","to":"n_latent:height","value":600}]}
 A model file input: {"value": {"name": "checkpoints/sdxl-base.safetensors", "kind": "checkpoint"}}, with the file name list_models gives, without its quotes, and its kind."#;
 
-const TIDY: &str = "Arrange the workflow: each stage a band read left to right, the stages as columns (default) or rows, a frame round each named stage, and the tab's name. Only places change, never links or settings.";
+const TIDY: &str = "Arrange the workflow: each stage a band read left to right, the stages as columns (default) or rows, a frame round each named stage, and the tab's name. Only places change. Old frames go along or are removed.";
 
 fn tidy() -> Value {
-    let point = json!({"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2});
+    // [x, y]; the tool refuses another number of them.
+    let point = json!({"type": "array", "items": {"type": "number"}});
     object(
         json!({
             "stages": {"type": "array", "description": "In order, each node once.", "items": object(json!({"name": text(), "nodes": texts()}), &["name", "nodes"])},
-            "stages_as": {"type": "string", "enum": ["rows", "columns"]},
+            "stages_as": {"enum": ["rows", "columns"]},
             "nodes": {"type": "array", "items": {"type": "string"}, "description": "Only these, where they are."},
             "moves": {"type": "array", "items": object(json!({"ids": texts(), "to": point, "by": point}), &["ids"])},
+            "frames": {"type": "array", "items": object(json!({"do": {"enum": ["add", "rename", "color", "fit", "move", "remove"]}, "id": {"type": "string", "description": "or title"}, "title": text(), "nodes": texts(), "color": {"type": "string", "description": "label1..label8"}, "by": point}), &["do"])},
             "name": text(),
             "scope": text(),
         }),
@@ -170,12 +173,20 @@ pub fn definitions() -> Vec<Value> {
             "get_graph",
             "The workflow as it is now. The newest message has it already; use this for a large workflow or after many edits.",
             object(
-                json!({"nodes": {"type": "array", "items": {"type": "string"}, "description": "Only these ids and what they are linked to."}}),
+                json!({
+                    "nodes": {"type": "array", "items": {"type": "string"}, "description": "Only these ids and what they are linked to."},
+                    "layout": {"type": "boolean", "description": "Also places and frames."},
+                }),
                 &[],
             ),
         ),
         tool("edit_graph", EDIT_GRAPH, edit_graph()),
         tool("tidy_workflow", TIDY, tidy()),
+        tool(
+            "view_workflow",
+            "A picture of the canvas, and what is wrong in it. nodes: only round these.",
+            object(json!({"nodes": texts()}), &[]),
+        ),
         tool(
             "validate_graph",
             "Every problem of the workflow. Edits are checked by themselves.",
@@ -188,7 +199,7 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "list_models",
-            "The model files on this PC, and those that can be downloaded, by kind (checkpoint, diffusion_model, text_encoder, vae, lora, controlnet, upscale, ...), family or words. A file on this PC is shown in quotes: that name, without them, goes into a model input. A download has a plugin and a model id for download_models.",
+            "The model files on this PC, and those that can be downloaded, by kind (checkpoint, diffusion_model, text_encoder, vae, lora, controlnet, upscale, ...), family or words. A download has a plugin and a model id for download_models.",
             object(
                 json!({"kind": text(), "arch": text(), "query": text()}),
                 &[],

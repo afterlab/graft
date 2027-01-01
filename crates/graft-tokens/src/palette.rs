@@ -1,7 +1,7 @@
 //! Colours: roles, surface ladder, state recipes, socket palette.
 
 use crate::Rgba;
-use graft_types::Type;
+use graft_types::{ArchId, Type, TypeExpr};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -289,5 +289,15 @@ pub fn socket_for(ty: &Type) -> (SocketRole, SocketShape) {
         Type::ModelDir(_) => (S::ModelFile, Square),
         Type::Audio => (S::Audio, Circle),
         Type::Video => (S::Video, Circle),
+    }
+}
+
+/// The same for a port whose type a node leaves open: `Model<A>` is a model of any architecture.
+pub fn socket_for_expr(expr: &TypeExpr) -> (SocketRole, SocketShape) {
+    match expr {
+        TypeExpr::Concrete(t) => socket_for(t),
+        TypeExpr::ArchVar { ctor, .. } => socket_for(&ctor.apply(ArchId::new("any"))),
+        TypeExpr::List(e) => (socket_for_expr(e).0, SocketShape::Ring),
+        TypeExpr::Var(_) => (SocketRole::Opaque, SocketShape::Circle),
     }
 }

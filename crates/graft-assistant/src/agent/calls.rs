@@ -1,7 +1,7 @@
 //! One tool call: the model's arguments to the tool, the tool's answer to short text. The tools themselves are Graft's MCP
 //! ones ([`graft_mcp::call_tool`]); their refusals reach the model word for word.
 
-use super::{OPS, TOOLS, stop::Stop};
+use super::{OPS, TOOLS, stop::Stop, views};
 use crate::chats::AssetTouch;
 use crate::context::prepare;
 use crate::context::{
@@ -151,6 +151,7 @@ impl Tools<'_> {
             "get_graph" => self.graph(args).await,
             "edit_graph" => self.edit(args).await,
             "tidy_workflow" => self.tidy(args).await,
+            "view_workflow" => self.view(args).await,
             "validate_graph" => self.validate().await,
             "set_selection" => self.select(args).await,
             "list_models" => self.models(args).await,
@@ -219,15 +220,19 @@ impl Tools<'_> {
 
     /// The tool's answer as text, and whether it is a refusal.
     async fn raw(&self, name: &str, args: Value) -> (bool, Vec<String>) {
+        let (refused, blocks) = self.blocks(name, args).await;
+        let text = |b: &Value| b["text"].as_str().map(str::to_owned);
+        (refused, blocks.iter().filter_map(text).collect())
+    }
+
+    async fn blocks(&self, name: &str, args: Value) -> (bool, Vec<Value>) {
         let call = self.context();
         let Some(reply) = graft_mcp::call_tool(&call, name, args.as_object().cloned()).await else {
-            return (true, vec![format!("there is no tool {name:?}")]);
+            let why = format!("there is no tool {name:?}");
+            return (true, vec![json!({"text": why})]);
         };
         let reply = reply.unwrap_or_else(|refusal| refusal);
-        let blocks = reply.content.iter().filter_map(|b| {
-            let block = serde_json::to_value(b).ok()?;
-            block["text"].as_str().map(str::to_owned)
-        });
+        let blocks = reply.content.iter().map(|b| json!(b));
         (reply.is_error, blocks.collect())
     }
 
@@ -251,10 +256,10 @@ impl Tools<'_> {
     }
 
     async fn document(&self) -> Result<GraphDoc, String> {
-        let mut v = self
-            .json("get_graph", json!({"include_layout": true}))
-            .await?;
-        serde_json::from_value(v["graph"].take()).map_err(|e| e.to_string())
+        // As it is: what get_graph answers leaves out what a program of another vendor is not told of the assets, and is no
+        // workflow any more. [`Self::call`] keeps their places out of the words that are made of it.
+        let got = self.api.get_graph(self.doc.clone()).await;
+        got.map(|(_, graph)| graph).map_err(|e| e.to_string())
     }
 
     async fn search(&self, args: &Value) -> Result<Answer, String> {
@@ -311,6 +316,14 @@ impl Tools<'_> {
         if let Some(used) = open.and_then(|g| assets::used_line(&g.assets)) {
             let _ = writeln!(lines, "assets it uses: {used}");
         }
+        if args["layout"] == true && !lines.is_empty() {
+            let all = self
+                .json("get_graph", json!({"include_layout": true}))
+                .await?;
+            for scope in all["arrangement"].as_array().into_iter().flatten() {
+                lines.push_str(&arranged(scope, &ids));
+            }
+        }
         Ok(match lines.is_empty() {
             true if ids.is_empty() => Answer::ok("The workflow is empty."),
             true => Answer::failed("None of these nodes is in the workflow."),
@@ -341,6 +354,9 @@ impl Tools<'_> {
             return Err("ops is empty: there is nothing to change".into());
         }
         for (i, op) in ops.iter_mut().enumerate() {
+            if let (Some(op), Some(scope)) = (op.as_object_mut(), args["scope"].as_str()) {
+                op.entry("scope").or_insert(json!(scope));
+            }
             let name = str(&op["op"]);
             if !OPS.contains(&name) {
                 return Err(format!(
@@ -415,12 +431,17 @@ impl Tools<'_> {
 
     /// Graft's own tidy: the layout when the model asks for stages, nodes or nothing else, the moves and the tab's name.
     async fn tidy(&self, args: &Value) -> Result<Answer, String> {
-        let mut asked = only(args, &["moves", "name", "scope"]);
+        let mut asked = only(args, &["moves", "name", "scope", "frames"]);
         let laid = only(args, &["stages", "nodes", "stages_as"]);
-        let nothing_else = asked.get("moves").is_none() && asked.get("name").is_none();
+        let nothing_else = ["moves", "name", "frames"]
+            .iter()
+            .all(|k| asked.get(k).is_none());
         if laid.as_object().is_some_and(|l| !l.is_empty()) || nothing_else {
             asked["layout"] = laid;
         }
+        let only_name = ["layout", "moves", "frames"]
+            .iter()
+            .all(|k| asked.get(k).is_none());
         let done = self.json("tidy_workflow", asked).await?;
         let stages = done["stages"].as_array().map_or(&[][..], Vec::as_slice);
         let moved = done["moved"].as_u64().unwrap_or(0);
@@ -462,6 +483,34 @@ impl Tools<'_> {
                 frames.join(", ")
             );
         }
+        let mut edited = moved > 0 || done["title"].is_string();
+        for f in done["frames"].as_array().into_iter().flatten() {
+            let what = str(&f["what"]);
+            edited |= what != "kept";
+            // The stages above say it.
+            if what == "added" && stages.iter().any(|s| s["frame"] == f["id"]) {
+                continue;
+            }
+            let _ = write!(
+                out,
+                "\nFrame {} {} {what}",
+                str(&f["id"]),
+                graph::quoted(str(&f["title"]))
+            );
+            if let Some(was) = f["was"].as_str() {
+                let _ = write!(out, " (was {})", graph::quoted(was));
+            }
+            if let Some(why) = f["why"].as_str() {
+                let _ = write!(out, ": {why}");
+            }
+            out.push('.');
+        }
+        if !only_name {
+            if out.is_empty() {
+                out.push_str("Nothing changed place.");
+            }
+            let _ = write!(out, "\n{}", wrong(&done["arrangement"]));
+        }
         let tab = match (done["title"].as_str(), done["renamed"].as_str()) {
             (Some(title), _) => Some(title.to_owned()),
             (_, Some(file)) => graft_core::types::docfile::stem(file),
@@ -478,7 +527,40 @@ impl Tools<'_> {
             said => said.to_owned(),
         };
         Ok(Answer {
-            edited: moved > 0 || done["title"].is_string(),
+            edited,
+            ..Answer::ok(out)
+        })
+    }
+
+    /// The picture of the workflow for a model that sees, and the list of what is wrong for every one.
+    async fn view(&self, args: &Value) -> Result<Answer, String> {
+        let asked = only(args, &["nodes", "scope"]);
+        let (refused, blocks) = self.blocks("view_workflow", asked).await;
+        let first = blocks.first().map_or("", |b| str(&b["text"]));
+        if refused {
+            return Err(first.to_owned());
+        }
+        let about: Value = serde_json::from_str(first).map_err(|e| e.to_string())?;
+        let mut out = wrong(&about);
+        if !self.sees {
+            out.push_str(
+                "\nYou cannot see pictures: get_graph with layout says where everything is.",
+            );
+            return Ok(Answer::ok(out));
+        }
+        let blank = strings(&about["blank"]);
+        if !blank.is_empty() {
+            let _ = write!(
+                out,
+                "\nLeft blank, the user's own pictures: {}.",
+                blank.join(", ")
+            );
+        }
+        let data = blocks.iter().find_map(|b| b["data"].as_str());
+        let path = data.map(|d| views::keep(&self.engine.config.data_dir, d));
+        let path = path.ok_or("there is no picture")?;
+        Ok(Answer {
+            pictures: vec![path.map_err(|e| format!("the picture was not written: {e}"))?],
             ..Answer::ok(out)
         })
     }
@@ -713,6 +795,7 @@ impl Tools<'_> {
             out.push('\n');
             let picture = str(&o["mime"]).starts_with("image/");
             if self.sees && picture && answer.pictures.len() < SHOWN {
+                self.access.gave(&path);
                 answer.pictures.push(path);
             }
         }
@@ -742,6 +825,54 @@ impl Tools<'_> {
             ..Answer::ok(out.trim_end())
         })
     }
+}
+
+/// Where the nodes and frames of a scope are, and what is wrong; with `ids` only these nodes.
+fn arranged(scope: &Value, ids: &BTreeSet<String>) -> String {
+    let numbers = |v: &Value| {
+        let all = v.as_array().into_iter().flatten();
+        let all = all.map(|n| n.as_f64().unwrap_or(0.0).round().to_string());
+        all.collect::<Vec<_>>().join(" ")
+    };
+    let mut out = format!("places in {} (x y width height):\n", str(&scope["scope"]));
+    for (id, rect) in scope["nodes"].as_object().into_iter().flatten() {
+        if ids.is_empty() || ids.contains(id) {
+            let _ = writeln!(out, "{id}: {}", numbers(rect));
+        }
+    }
+    for f in scope["frames"].as_array().into_iter().flatten() {
+        let _ = write!(
+            out,
+            "frame {} {} {}: {}; holds {}",
+            str(&f["id"]),
+            graph::quoted(str(&f["title"])),
+            str(&f["color"]),
+            numbers(&f["rect"]),
+            strings(&f["nodes"]).join(", ")
+        );
+        if f["locked"] == true {
+            out.push_str("; locked");
+        }
+        if let Some(mode) = f["mode"].as_str() {
+            let _ = write!(out, "; {mode}");
+        }
+        out.push('\n');
+    }
+    out + &wrong(scope) + "\n"
+}
+
+/// What is wrong with an arrangement, in words.
+fn wrong(of: &Value) -> String {
+    let issues = of["issues"].as_array().map_or(&[][..], Vec::as_slice);
+    if issues.is_empty() {
+        return "Nothing overlaps, no frame is empty.".into();
+    }
+    let all: Vec<&str> = issues.iter().map(|i| str(&i["what"])).collect();
+    let mut out = format!("Wrong with the arrangement:\n* {}", all.join("\n* "));
+    if let Some(more) = of["more_issues"].as_u64().filter(|n| *n > 0) {
+        let _ = write!(out, "\n* and {more} more");
+    }
+    out
 }
 
 pub(super) fn types(engine: &LocalEngine) -> Types {

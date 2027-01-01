@@ -610,6 +610,9 @@ impl EngineApi for IpcEngine {
         self.rpc(ApiCall::ExportWorkflowWith { doc, target, opts })
             .await
     }
+    async fn card_views(&self, doc: DocId) -> Result<graft_core::CardViews> {
+        self.rpc(ApiCall::CardViews { doc }).await
+    }
     async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf> {
         self.rpc(ApiCall::RenameDocument { doc, name }).await
     }
