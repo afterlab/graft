@@ -17,10 +17,12 @@
 //! installed Graft takes them back.
 //!
 //! On Linux an AppImage is one file and its updater replaces only that. But the Python side and the examples are
-//! copied to a folder per version, and there [`leave_version`] does the same before the old one is removed.
+//! copied to a folder per build (`copies`), and there [`leave_version`] does the same before an old one is removed.
 //!
 //! A file only ever moves by a rename on its disk, never over another file. In doubt it is the user's.
 
+#[cfg(target_os = "linux")]
+mod copies;
 mod known;
 mod moves;
 mod settings;
@@ -28,6 +30,10 @@ mod settings;
 mod tests;
 
 use crate::config::{Layers, PORTABLE_MARKER};
+#[cfg(target_os = "linux")]
+pub(crate) use copies::ours;
+#[cfg(target_os = "linux")]
+pub use copies::{hold_copy, put_back};
 pub use known::FILE_LIST;
 use known::Known;
 use moves::{Plan, Step, there};

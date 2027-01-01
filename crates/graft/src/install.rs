@@ -36,52 +36,18 @@ pub fn startup() {
 }
 
 /// Linux AppImage: the program runs from a mount that moves on every start, but a Python environment installs
-/// the SDK and the worker from a path that has to stay put. The bundled `python/` and `examples/` are copied once
-/// per version to `~/.local/share/graft-app/<version>/` and used from there (`GRAFT_PYTHON_ROOT`); copies of
-/// other versions are removed, after what the user saved in them has moved out. Any failure leaves the bundled folders in use.
+/// the SDK and the worker from a path that has to stay put. The bundled `python/` and `examples/` are used from a copy
+/// in `~/.local/share/graft-app` that is this build's own (`GRAFT_PYTHON_ROOT`, [`program_folder::hold_copy`]). Any
+/// failure leaves the bundled folders in use.
 #[cfg(target_os = "linux")]
 fn stable_runtime() {
-    use graft_core::program_folder::FILE_LIST;
     use std::path::{Path, PathBuf};
-
-    fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
-        std::fs::create_dir_all(to)?;
-        for entry in std::fs::read_dir(from)? {
-            let entry = entry?;
-            let target = to.join(entry.file_name());
-            if entry.file_type()?.is_dir() {
-                copy_dir(&entry.path(), &target)?;
-            } else {
-                std::fs::copy(entry.path(), &target)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Relative path and size of every file: a rebuilt package of the same version is copied again.
-    fn fingerprint(dir: &Path, rel: &Path, out: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        let mut entries: Vec<_> = entries.flatten().collect();
-        entries.sort_by_key(|e| e.file_name());
-        for entry in entries {
-            let rel = rel.join(entry.file_name());
-            match entry.metadata() {
-                Ok(m) if m.is_dir() => fingerprint(&entry.path(), &rel, out),
-                Ok(m) => out.push(format!("{} {}", rel.display(), m.len())),
-                Err(_) => {}
-            }
-        }
-    }
 
     if std::env::var_os("APPIMAGE").is_none() {
         return;
     }
-    let Some(bundle) = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(Path::to_path_buf))
-    else {
+    let exe = std::env::current_exe().ok();
+    let Some(bundle) = exe.as_deref().and_then(Path::parent) else {
         return;
     };
     if !bundle.join("python/graft-worker").is_dir() {
@@ -98,47 +64,15 @@ fn stable_runtime() {
     if std::env::var_os("GRAFT_PYTHON_ROOT").is_some_and(|root| chosen_by_user(&root, &base)) {
         return;
     }
-    let version = env!("CARGO_PKG_VERSION");
-    let dest = base.join(version);
-    let mut files = Vec::new();
-    for part in ["python", "examples"] {
-        fingerprint(&bundle.join(part), Path::new(part), &mut files);
-    }
-    let print = files.join("\n");
-    let stamp = dest.join(".bundle");
-    if std::fs::read_to_string(&stamp).ok().as_deref() != Some(print.as_str()) {
-        let tmp = base.join(format!(".{version}-{}", std::process::id()));
-        let copied = ["python", "examples"]
-            .iter()
-            .filter(|part| bundle.join(part).is_dir())
-            .try_for_each(|part| copy_dir(&bundle.join(part), &tmp.join(part)))
-            // The list of these files: by it the next version knows what is the user's.
-            .and_then(|()| match bundle.join(FILE_LIST) {
-                list if list.is_file() => std::fs::copy(list, tmp.join(FILE_LIST)).map(|_| ()),
-                _ => Ok(()),
-            })
-            .and_then(|()| std::fs::write(tmp.join(".bundle"), &print))
-            .and_then(|()| {
-                if dest.exists() && !program_folder::leave_version(&dest, &share) {
-                    return Err(std::io::Error::other("the old copy is still there"));
-                }
-                std::fs::rename(&tmp, &dest)
-            });
-        if copied.is_err() {
-            let _ = std::fs::remove_dir_all(&tmp);
-            return;
+    match program_folder::hold_copy(bundle, &share, env!("CARGO_PKG_VERSION")) {
+        // SAFETY: this runs first in `main`, before any thread exists that could read the environment.
+        Ok(copy) => unsafe { std::env::set_var("GRAFT_PYTHON_ROOT", copy.join("python")) },
+        Err(e) => {
+            eprintln!("graft: {}: {e}", base.display());
+            // Not the copy of the Graft that started this one.
+            unsafe { std::env::remove_var("GRAFT_PYTHON_ROOT") };
         }
     }
-    if let Ok(entries) = std::fs::read_dir(&base) {
-        for entry in entries.flatten() {
-            // Only what is a copy: whatever else is in here is not Graft's.
-            if entry.file_name() != version && entry.path().join(".bundle").is_file() {
-                program_folder::leave_version(&entry.path(), &share);
-            }
-        }
-    }
-    // SAFETY: this runs first in `main`, before any thread exists that could read the environment.
-    unsafe { std::env::set_var("GRAFT_PYTHON_ROOT", dest.join("python")) };
 }
 
 /// Whether `GRAFT_PYTHON_ROOT` is the user's. A folder under `base` was set by [`stable_runtime`] of the Graft that
@@ -158,6 +92,7 @@ mod tests {
         let base = Path::new("/data/graft-app");
         let chosen = |root: &str| chosen_by_user(root.as_ref(), base);
         assert!(!chosen("/data/graft-app/0.1.0-alpha.7/python"));
+        assert!(!chosen("/data/graft-app/0.1.5-0a1b2c3d/python"));
         assert!(!chosen(""));
         assert!(chosen("/src/graft/python"));
     }
