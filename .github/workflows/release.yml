@@ -363,9 +363,7 @@ jobs:
       # from the crates that are asked for, and another choice of them builds it, and all that uses it, again.
       - name: The stand-in nvidia-smi
         if: matrix.workers
-        run: |
-          CARGO_LOG=cargo::core::compiler::fingerprint=info cargo build --locked ${{ matrix.crates }} --example fake_nvidia_smi 2> build.log || { cat build.log; exit 1; }
-          grep aws-lc-sys build.log | grep -vE 'Compiling' | cut -c1-700 | head -20 || true
+        run: cargo build --locked ${{ matrix.crates }} --example fake_nvidia_smi
 
       - name: Build
         run: cargo test --locked ${{ matrix.crates }} --tests --no-run --timings
