@@ -62,7 +62,8 @@ impl Lib<'_> {
             let view =
                 s.cx.update(|window, cx| dialog::top(window, cx))
                     .expect("open");
-            view.read_with(s.cx, |d, _| !d.draft.rows.is_empty())
+            // A dialog of an asset has its own rows before the new file is read.
+            view.read_with(s.cx, |d, _| d.settled() && !d.draft.rows.is_empty())
         });
         self.cx
             .update(|window, cx| dialog::top(window, cx))

@@ -926,6 +926,12 @@ impl AssetDialog {
         all
     }
 
+    /// Every file that was given is in.
+    #[cfg(test)]
+    pub(crate) fn settled(&self) -> bool {
+        self.looking == 0 && !self.busy
+    }
+
     pub(crate) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.busy || self.looking > 0 {
             return;
