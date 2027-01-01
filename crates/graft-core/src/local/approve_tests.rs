@@ -86,6 +86,28 @@ async fn only_the_user_allows_what_an_outside_program_does() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An agent brings a model file in only when the user says so, each time: no setting answers, and no earlier answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_imports_a_model_only_when_the_user_says_so_each_time() {
+    let dir = std::env::temp_dir().join(format!("graft-approve-import-{}", std::process::id()));
+    let import = || ApprovalKind::ImportModel {
+        from: "/a/one.safetensors".into(),
+        to: "/models/one.safetensors".into(),
+        bytes: 1,
+        how: crate::ImportHow::Move,
+        can_run_code: false,
+    };
+    let app = engine(&dir.join("app"), false);
+    assert!(decide(&app, import()).await.0);
+    assert!(decide(&app, import()).await.0);
+    assert!(!app.remembers(&import()));
+    let headless = engine(&dir.join("headless"), true);
+    let (_, answer) = decide(&headless, import()).await;
+    assert!(matches!(answer, ApprovalDecision::Denied { .. }));
+    drop((app, headless));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Building the Sand3D environment (bpy, GPL-3.0) is always a question, whatever the settings allow or an answer remembered,
 /// and the first-run setup leaves it out until a run asks for it.
 #[tokio::test(flavor = "multi_thread")]

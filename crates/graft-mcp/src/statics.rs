@@ -223,7 +223,8 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
     }
     let doc = c.doc(a.doc).await?;
     if let Some(since) = a.since {
-        let since = c.engine.changes_since(doc.clone(), since).await?;
+        let mut since = c.engine.changes_since(doc.clone(), since).await?;
+        names::problems(c.assets, &mut since.problems_new);
         return Ok(Reply::json(&SinceAnswer { doc, since }));
     }
     if let Some(edit) = a.edit {
