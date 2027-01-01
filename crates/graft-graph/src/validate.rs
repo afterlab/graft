@@ -223,15 +223,16 @@ fn check_node(
     mode: NodeMode,
 ) {
     let Some(spec) = typer.instance_spec(node) else {
+        let (message, hint) = typer.doc.requires.unknown_node(&node.ty);
         out.push(
             Severity::Error,
             "node.unknown",
-            format!("node type {} is not installed", node.ty),
+            message,
             scope,
             Some(id),
             None,
         )
-        .hint = Some("install the plugin that provides it, or replace the node".to_owned());
+        .hint = Some(hint);
         check_links(out, typer, scope, id, node, None);
         return;
     };
