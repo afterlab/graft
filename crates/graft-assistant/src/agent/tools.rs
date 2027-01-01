@@ -271,7 +271,7 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "open_template",
-            "Open one of Graft's ready workflows in a new tab and go on there: the surest start for something new. Words find the closest.",
+            "Open one of Graft's ready workflows or the user's own templates in a new tab and go on there: the surest start for something new. Words find the closest.",
             object(
                 json!({"name": {"type": "string", "description": "e.g. sdxl-text-to-image, or words: upscale photo"}}),
                 &["name"],

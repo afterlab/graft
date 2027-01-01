@@ -657,6 +657,32 @@ async fn the_chat_goes_with_a_template_it_opens() {
     assert!(!app.nodes(&s.doc).await.contains(&"extra".to_owned()));
 }
 
+/// Words find the user's own templates too: the answer says whose they are and nothing of where they lie.
+#[tokio::test(flavor = "multi_thread")]
+async fn words_find_a_template_of_the_users_own() {
+    use graft_core::{templates::own, trash_bin::Bin};
+    let steps = vec![
+        Step::call("open_template", json!({"name": "winter fair"})),
+        Step::call("open_template", json!({"name": "yours/Kiosk signs"})),
+        Step::say("Here it is."),
+    ];
+    let app = app("own-template", steps).await;
+    let folder = app.engine.templates_folder().unwrap();
+    let mut graph = graft_core::graph::GraphDoc::new("x");
+    graph.meta.description = "for the winter fair".into();
+    let bin = Bin::Folder(folder.join("trash"));
+    own::save(&folder, "Kiosk signs", &graph, None, false, &bin).unwrap();
+    let s = ask(&app.talk(), "Open my template for the fair").await;
+    let calls = tools(&s);
+    let found = &calls[0].result;
+    assert!(
+        found.contains("yours/Kiosk signs (the user's own)") && !found.contains(".graft"),
+        "{found}"
+    );
+    assert_eq!(calls[1].state, ToolState::Done, "{}", calls[1].result);
+    assert_ne!(s.doc, app.doc);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failure_says_what_helps_and_try_again_goes_on() {
     let fails = |fails| Step {
