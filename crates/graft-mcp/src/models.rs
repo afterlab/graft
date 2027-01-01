@@ -7,14 +7,32 @@ use crate::{
     args::parse,
     call::Call,
     reply::{Reply, ToolResult},
-    results::{DeclaredModelRow, ImportAnswer, InstalledAnswer, ModelCardRow},
+    results::{DeclaredModelRow, ImportAnswer, InstalledAnswer, ModelCardRow, ModelRow},
 };
-use graft_core::{EngineEvent, ImportModel, ModelDownloadRequest, TrashModels};
+use graft_core::{
+    CoreError, EngineEvent, ImportModel, ModelDownloadRequest, ModelFind, ModelQuery, TrashModels,
+};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 
 type Args = Option<Map<String, Value>>;
+
+/// The rows of `list_models`. One file left of the search also tells its trigger words and defaults; an older Graft
+/// tells neither.
+pub(crate) async fn rows(c: &Call<'_>, query: ModelQuery) -> Result<Vec<ModelRow>, CoreError> {
+    let found = c.engine.list_models(query.clone()).await?;
+    if found.len() == 1 {
+        let one = ModelFind {
+            query,
+            ..Default::default()
+        };
+        if let Ok(told) = c.engine.find_models(one).await {
+            return Ok(told.into_iter().map(ModelRow::from).collect());
+        }
+    }
+    Ok(found.into_iter().map(ModelRow::from).collect())
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -704,10 +704,7 @@ pub async fn list_models(c: &Call<'_>, a: Args) -> ToolResult {
             let found = c.engine.find_models(req).await?;
             found.into_iter().map(ModelRow::from).collect()
         }
-        false => {
-            let found = c.engine.list_models(query).await?;
-            found.into_iter().map(ModelRow::from).collect()
-        }
+        false => crate::models::rows(c, query).await?,
     };
     rows.truncate(a.limit.unwrap_or(usize::MAX));
     Ok(Reply::named("models", &rows))

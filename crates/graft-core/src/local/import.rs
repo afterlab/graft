@@ -13,6 +13,7 @@ use graft_registry::{
     download::{free_bytes, same_drive},
     format_of, hash_file,
     import::{self, FileStamp, ImportError},
+    models::sidecar,
 };
 use graft_types::{docfile::canonical, folder, fs_util};
 use std::{
@@ -107,6 +108,19 @@ fn root_of<'a>(roots: &'a [(ModelRoot, PathBuf)], path: &Path) -> Option<&'a Mod
     inner.map(|(root, _)| root)
 }
 
+/// What the files beside a model, and its header, say about using it.
+fn say_recommended(found: &mut FoundModel) {
+    let info = sidecar::read_cached(&found.model.path);
+    found.trigger_words = info.trigger_words();
+    let mut defaults = info
+        .defaults
+        .clone()
+        .current(found.model.detected.arch.as_ref());
+    // How the file counts is Graft's own business; the numbers are the ones of now.
+    defaults.cfg_from_1 = false;
+    found.defaults = (!defaults.is_empty()).then_some(defaults);
+}
+
 impl LocalEngine {
     pub(super) async fn find_model_files(&self, req: ModelFind) -> Result<Vec<FoundModel>> {
         if req.rescan {
@@ -118,7 +132,7 @@ impl LocalEngine {
             trigger_words: Vec::new(),
             defaults: None,
         };
-        Ok(match &req.resolve {
+        let mut all: Vec<FoundModel> = match &req.resolve {
             Some(name) => {
                 let all = self.models.find(name, &req.query).into_iter();
                 all.map(|(m, fits)| found(m, Some(fits))).collect()
@@ -127,7 +141,11 @@ impl LocalEngine {
                 let all = self.models.list(&req.query).into_iter();
                 all.map(|m| found(m, None)).collect()
             }
-        })
+        };
+        if let [one] = all.as_mut_slice() {
+            say_recommended(one);
+        }
+        Ok(all)
     }
 
     /// What the file is and where it can go; with `start` the question, and after a yes the work.

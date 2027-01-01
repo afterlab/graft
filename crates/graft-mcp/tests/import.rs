@@ -97,3 +97,34 @@ async fn list_models_resolves_a_name_and_looks_again() {
     let all = c.ok("list_models", json!({})).await;
     assert!(all[0].get("match").is_none());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_model_left_tells_its_trigger_words_and_defaults() {
+    let mut c = Agent::connect("words").await;
+    let loras = c.dir.join("data/models/loras");
+    lora(&loras.join("film.safetensors"), 1);
+    lora(&loras.join("ink.safetensors"), 2);
+    // As the app saves them, Windows line ends included.
+    let said = "{\r\n\"activation text\": \"ink wash, brush\",\r\n\"graft\": {\"defaults\": {\"steps\": 24, \"cfg\": 4.5, \"cfg_from_1\": true}}}\r\n";
+    std::fs::write(loras.join("ink.json"), said).unwrap();
+    c.ok("list_models", json!({"rescan": true})).await;
+
+    for ask in [
+        json!({"query": "ink"}),
+        json!({"resolve": "loras/ink.safetensors"}),
+    ] {
+        let one = c.ok("list_models", ask).await;
+        assert_eq!(one.as_array().unwrap().len(), 1, "{one}");
+        assert_eq!(one[0]["trigger_words"], json!(["ink wash", "brush"]));
+        assert_eq!(one[0]["defaults"], json!({"steps": 24, "cfg": 4.5}));
+    }
+    // Several left, also when the limit shows one: neither is told.
+    for ask in [json!({"kind": "lora"}), json!({"kind": "lora", "limit": 1})] {
+        let rows = c.ok("list_models", ask).await;
+        let mut rows = rows.as_array().unwrap().iter();
+        assert!(rows.all(|r| r.get("trigger_words").is_none() && r.get("defaults").is_none()));
+    }
+    // A file that says nothing has neither field.
+    let bare = c.ok("list_models", json!({"query": "film"})).await;
+    assert!(bare[0].get("trigger_words").is_none() && bare[0].get("defaults").is_none());
+}
