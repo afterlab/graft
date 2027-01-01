@@ -692,7 +692,7 @@ impl WorkflowsPanel {
         let gone = path.clone();
         let done = cx
             .background_executor()
-            .spawn(async move { trash::delete(&gone).map_err(|e| e.to_string()) });
+            .spawn(async move { crate::viewer::trash::to_trash(&[gone]) });
         cx.spawn(async move |this, cx| {
             let done = done.await;
             this.update(cx, |this, cx| {

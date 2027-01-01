@@ -220,13 +220,13 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// The system's own trash, there and back. On Linux in a process of its own with a data folder of its own, so the
+    /// The system's own trash, there and back, in a process of its own: on Linux with a data folder of its own, so the
     /// person's trash stays as it is.
     #[cfg(any(target_os = "linux", windows))]
     #[test]
     fn the_systems_trash_gives_back_what_it_took() {
         const NAME: &str = "viewer::trash::tests::the_systems_trash_gives_back_what_it_took";
-        if cfg!(target_os = "linux") && std::env::var_os("GRAFT_TRASH_TEST").is_none() {
+        if std::env::var_os("GRAFT_TRASH_TEST").is_none() {
             let data = dir("data");
             let run = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", NAME, "--nocapture"])
@@ -235,7 +235,9 @@ mod tests {
                 .output()
                 .unwrap();
             assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stdout));
-            assert!(data.join("Trash").exists(), "it went to the trash of that data folder");
+            if cfg!(target_os = "linux") {
+                assert!(data.join("Trash").exists(), "it went to the trash of that data folder");
+            }
             std::fs::remove_dir_all(&data).unwrap();
             return;
         }

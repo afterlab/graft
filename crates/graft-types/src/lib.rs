@@ -20,6 +20,7 @@ mod manifest_hash;
 pub mod models;
 pub mod process;
 pub mod spec;
+pub mod test_run;
 pub mod types;
 pub mod typing;
 pub mod value;
