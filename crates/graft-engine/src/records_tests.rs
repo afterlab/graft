@@ -171,7 +171,7 @@ fn a_replaced_file_does_not_show_the_details_of_the_one_before() {
     assert_eq!(home.job(&b), None);
     // A program that only touched it leaves it what it is.
     fs::write(&a, "one").unwrap();
-    at(&a, later());
+    at(&a, later() + Duration::from_secs(1));
     assert_eq!(home.job(&a).as_deref(), Some("j1"));
 }
 
