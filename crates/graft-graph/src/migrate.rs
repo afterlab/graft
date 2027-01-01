@@ -50,6 +50,7 @@ impl Migrated {
             hint: None,
             fix: None,
             download: None,
+            id: None,
         }
     }
 }

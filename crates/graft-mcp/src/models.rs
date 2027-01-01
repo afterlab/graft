@@ -7,9 +7,9 @@ use crate::{
     args::parse,
     call::Call,
     reply::{Reply, ToolResult},
-    results::{DeclaredModelRow, InstalledAnswer, ModelCardRow},
+    results::{DeclaredModelRow, ImportAnswer, InstalledAnswer, ModelCardRow},
 };
-use graft_core::{EngineEvent, ModelDownloadRequest, TrashModels};
+use graft_core::{EngineEvent, ImportModel, ModelDownloadRequest, TrashModels};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
@@ -23,18 +23,65 @@ struct Download {
     model: Option<String>,
 }
 
-/// Every declared model with its state, sizes, source and licence.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Declared {
+    kind: Option<String>,
+    arch: Option<String>,
+    query: Option<String>,
+    /// Only what is not installed.
+    #[serde(default)]
+    missing: bool,
+    limit: Option<usize>,
+}
+
+impl Declared {
+    fn takes(&self, m: &DeclaredModelRow) -> bool {
+        let is = |asked: &Option<String>, has: Option<&str>| {
+            asked
+                .as_deref()
+                .is_none_or(|a| has.is_some_and(|h| h.eq_ignore_ascii_case(a)))
+        };
+        let text = format!("{} {} {} {}", m.plugin, m.model, m.title, m.name).to_lowercase();
+        let words = self.query.as_deref().unwrap_or_default().to_lowercase();
+        is(&self.kind, Some(m.kind.as_str()))
+            && is(&self.arch, m.arch.as_ref().map(|a| a.as_str()))
+            && words.split_whitespace().all(|w| text.contains(w))
+            && !(self.missing && m.installed)
+    }
+}
+
+/// The declared models with their state, sizes, source and licence: all, or those that are asked for.
 pub async fn list_declared_models(c: &Call<'_>, a: Args) -> ToolResult {
-    let _: crate::args::NoArgs = parse("list_declared_models", a)?;
+    let a: Declared = parse("list_declared_models", a)?;
     let models = c.engine.list_declared_models().await?;
-    let rows: Vec<DeclaredModelRow> = models.into_iter().map(DeclaredModelRow::from).collect();
+    let rows = models.into_iter().map(DeclaredModelRow::from);
+    let rows = rows.filter(|m| a.takes(m));
+    let rows: Vec<DeclaredModelRow> = rows.take(a.limit.unwrap_or(usize::MAX)).collect();
     Ok(Reply::json(&rows))
+}
+
+/// Looks at a model file of the user's, and with `start` brings it in once the user said yes.
+pub(crate) async fn import_model(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: crate::args::ImportModel = parse("import_model", a)?;
+    let req = ImportModel {
+        path: a.path,
+        kind: a.kind,
+        folder: a.folder,
+        name: a.name,
+        how: a.how,
+        start: a.start,
+        origin: c.origin(),
+    };
+    let report = c.engine.import_model(req).await?;
+    Ok(Reply::json(&ImportAnswer::from(report)))
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Cards {
     section: Option<String>,
+    limit: Option<usize>,
 }
 
 /// The model library: what there is to try, first choices first.
@@ -44,6 +91,7 @@ pub async fn list_model_cards(c: &Call<'_>, a: Args) -> ToolResult {
     let rows = cards.filter(|m| a.section.as_ref().is_none_or(|s| *s == m.section));
     let mut rows: Vec<ModelCardRow> = rows.filter_map(ModelCardRow::new).collect();
     rows.sort_by_key(|m| !m.pick);
+    rows.truncate(a.limit.unwrap_or(usize::MAX));
     Ok(Reply::json(&rows))
 }
 

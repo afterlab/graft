@@ -3897,6 +3897,7 @@ dependencies = [
 name = "graft-graph"
 version = "0.1.5"
 dependencies = [
+ "blake3",
  "graft-tokens",
  "graft-types",
  "imbl",
@@ -3950,6 +3951,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

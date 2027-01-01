@@ -500,7 +500,7 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
                         if node.origin.exact
                             && let Some(d) = diags.0.last_mut()
                         {
-                            d.fix = Some(other.fix(&node.origin.scope, &node.origin.node));
+                            d.diag.fix = Some(other.fix(&node.origin.scope, &node.origin.node));
                         }
                     }
                 }

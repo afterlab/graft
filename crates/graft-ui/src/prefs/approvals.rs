@@ -29,6 +29,7 @@ fn kind_text(kind: ApprovalKindTag) -> &'static str {
         ApprovalKindTag::AgentAccount => "Messages to an agent",
         ApprovalKindTag::RenameFile => "Workflow rename",
         ApprovalKindTag::TrashModels => "Models to the trash",
+        ApprovalKindTag::ImportModel => "Import of a model",
         ApprovalKindTag::AssetChange => "Change of an asset",
         ApprovalKindTag::AssetRead => "Reading assets",
     }

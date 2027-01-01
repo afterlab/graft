@@ -1,6 +1,12 @@
 //! Tool arguments. Unknown fields are refused so a misspelt option is reported instead of ignored.
 
-use graft_core::{PrepareAction, graph::GraphDoc};
+use crate::reply::{Reply, bad_args};
+use graft_core::{
+    PrepareAction,
+    graph::{
+        CheckLevel, Diagnostic, Find, GraphDoc, GraphQuery, HeldFor, Revision, Scope, Severity,
+    },
+};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::BTreeMap, path::PathBuf};
@@ -10,6 +16,8 @@ use std::{collections::BTreeMap, path::PathBuf};
 pub struct DescribeNode {
     #[serde(rename = "type", alias = "ty")]
     pub ty: String,
+    /// The document of an `@sub/...` type.
+    pub doc: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -26,6 +34,53 @@ pub struct GetGraph {
     pub doc: Option<String>,
     #[serde(default)]
     pub include_layout: bool,
+    #[serde(default, rename = "as")]
+    pub form: GraphForm,
+    pub scope: Option<String>,
+    pub depth: Option<u32>,
+    #[serde(default)]
+    pub nodes: Vec<String>,
+    #[serde(default)]
+    pub types: Vec<String>,
+    pub find: Option<Find>,
+    pub upstream: Option<String>,
+    pub downstream: Option<String>,
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default)]
+    pub values: bool,
+    pub since: Option<Revision>,
+    pub edit: Option<String>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GraphForm {
+    #[default]
+    Json,
+    Lines,
+}
+
+impl GetGraph {
+    /// The part that is asked for; none for the whole document.
+    pub(crate) fn part(&self) -> Result<Option<GraphQuery>, Reply> {
+        let scope = match &self.scope {
+            Some(s) => Some(s.parse::<Scope>().map_err(|e| bad_args("get_graph", e))?),
+            None => None,
+        };
+        let query = GraphQuery {
+            scope,
+            depth: self.depth,
+            nodes: self.nodes.clone(),
+            types: self.types.clone(),
+            find: self.find,
+            upstream: self.upstream.clone(),
+            downstream: self.downstream.clone(),
+            active: self.active,
+            values: self.values,
+        };
+        Ok((query != GraphQuery::default()).then_some(query))
+    }
 }
 
 #[derive(Deserialize)]
@@ -34,7 +89,11 @@ pub struct EditGraph {
     pub doc: Option<String>,
     pub base_revision: Option<u64>,
     pub label: Option<String>,
-    pub ops: Vec<Value>,
+    pub ops: Option<Vec<Value>>,
+    #[serde(default)]
+    pub preview: bool,
+    /// The id of the edit to take back, in place of `ops`.
+    pub undo: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -52,6 +111,48 @@ pub struct Validate {
     pub doc: Option<String>,
     pub path: Option<PathBuf>,
     pub graph: Option<GraphDoc>,
+    pub level: Option<CheckLevel>,
+    /// As in `run`.
+    pub targets: Option<Value>,
+    // Which problems are listed.
+    pub severity: Option<Severity>,
+    pub code: Option<String>,
+    pub scope: Option<String>,
+    pub node: Option<String>,
+    #[serde(default)]
+    pub ids: Vec<String>,
+    #[serde(default)]
+    pub offset: usize,
+    pub limit: Option<usize>,
+}
+
+impl Validate {
+    /// Whether it asks for more than every version answers.
+    pub(crate) fn is_plain(&self) -> bool {
+        self.level.is_none()
+            && self.targets.is_none()
+            && self.severity.is_none()
+            && self.code.is_none()
+            && self.scope.is_none()
+            && self.node.is_none()
+            && self.ids.is_empty()
+            && self.offset == 0
+            && self.limit.is_none()
+    }
+
+    /// Whether this problem is one of those asked for.
+    pub(crate) fn lists(&self, d: &Diagnostic) -> bool {
+        fn is<T: ToString>(asked: &Option<String>, has: Option<&T>) -> bool {
+            asked
+                .as_ref()
+                .is_none_or(|a| has.is_some_and(|h| h.to_string() == *a))
+        }
+        self.severity.is_none_or(|s| s == d.severity)
+            && is(&self.code, Some(&d.code))
+            && is(&self.scope, Some(&d.scope))
+            && is(&self.node, d.node.as_ref())
+            && (self.ids.is_empty() || d.id.as_ref().is_some_and(|id| self.ids.contains(id)))
+    }
 }
 
 #[derive(Deserialize)]
@@ -104,12 +205,16 @@ pub struct Run {
     pub count: Option<u32>,
     #[serde(default)]
     pub wait: bool,
+    #[serde(default)]
+    pub hold: Vec<HeldFor>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JobStatus {
     pub job_id: String,
+    #[serde(default)]
+    pub brief: bool,
     #[serde(default)]
     pub wait: bool,
     pub timeout_s: Option<f64>,
@@ -187,6 +292,33 @@ pub struct Prepare {
     /// A preparation that began earlier: how far it is, or `action` for it.
     pub id: Option<String>,
     pub action: Option<PrepareAction>,
+}
+
+/// `list_models`: a `ModelQuery`, and how to look.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ListModels {
+    pub kind: Option<String>,
+    pub arch: Option<String>,
+    pub query: Option<String>,
+    pub folder: Option<bool>,
+    pub resolve: Option<String>,
+    #[serde(default)]
+    pub rescan: bool,
+    pub limit: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ImportModel {
+    pub path: PathBuf,
+    pub kind: Option<String>,
+    pub folder: Option<PathBuf>,
+    pub name: Option<String>,
+    #[serde(default)]
+    pub how: graft_core::ImportHow,
+    #[serde(default)]
+    pub start: bool,
 }
 
 /// Tools that take no arguments.

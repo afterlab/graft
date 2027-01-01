@@ -5,12 +5,17 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub(crate) const IPC_PROTOCOL: &str = "graft-ipc";
-pub(crate) const IPC_VERSION: (u16, u16) = (1, 2);
+pub(crate) const IPC_VERSION: (u16, u16) = (1, 3);
 /// The minor since which `asset_call`, `asset_report` and the event `assets_changed` exist: an older side cannot read them.
 pub(crate) const ASSETS_SINCE: u16 = 2;
 /// The minor since which `storage`, `clear_storage`, `queue`, `list_outputs`, `mark_outputs` and the events `storage` and
 /// `outputs_marked` exist: an older side cannot read them.
 pub(crate) const STORAGE_SINCE: u16 = 2;
+
+/// The minor since which a run can hold requests and files, and `check`, `read_graph`, `describe_subgraph`, `changes_since`,
+/// `preview_edit`, `edit_changes`, `undo_edit`, `find_models`, `import_model` and its question exist: an older side cannot
+/// read them, or would run what it was asked to hold.
+pub(crate) const PARTS_SINCE: u16 = 3;
 
 /// Largest frame either side accepts after the handshake.
 pub(crate) const MAX_FRAME: u32 = 64 * 1024 * 1024;
@@ -250,6 +255,44 @@ pub(crate) enum ApiCall {
     AssetCall {
         asset: Box<types::AssetCall>,
     },
+    Check {
+        req: CheckRequest,
+    },
+    ReadGraph {
+        doc: DocId,
+        query: graph::GraphQuery,
+    },
+    DescribeSubgraph {
+        doc: DocId,
+        id: String,
+    },
+    ChangesSince {
+        doc: DocId,
+        since: graph::Revision,
+    },
+    PreviewEdit {
+        doc: DocId,
+        tx: graph::Transaction,
+        base: Option<graph::Revision>,
+        origin: graph::Origin,
+    },
+    EditChanges {
+        doc: DocId,
+        edit: String,
+    },
+    UndoEdit {
+        doc: DocId,
+        edit: String,
+        base: Option<graph::Revision>,
+        origin: graph::Origin,
+        preview: bool,
+    },
+    FindModels {
+        req: ModelFind,
+    },
+    ImportModel {
+        req: graft_core::ImportModel,
+    },
 }
 
 impl ApiCall {
@@ -312,6 +355,39 @@ impl ApiCall {
             Self::CardViews { .. } => "card_views",
             Self::AssetReport { .. } => "asset_report",
             Self::AssetCall { .. } => "asset_call",
+            Self::Check { .. } => "check",
+            Self::ReadGraph { .. } => "read_graph",
+            Self::DescribeSubgraph { .. } => "describe_subgraph",
+            Self::ChangesSince { .. } => "changes_since",
+            Self::PreviewEdit { .. } => "preview_edit",
+            Self::EditChanges { .. } => "edit_changes",
+            Self::UndoEdit { .. } => "undo_edit",
+            Self::FindModels { .. } => "find_models",
+            Self::ImportModel { .. } => "import_model",
+        }
+    }
+
+    /// The protocol minor the other side must have: with a lower one it cannot read the call, or would leave out a part
+    /// of it without a word.
+    pub(crate) fn since(&self) -> u16 {
+        match self {
+            Self::AssetReport { .. } | Self::AssetCall { .. } => ASSETS_SINCE,
+            Self::ListOutputs { .. }
+            | Self::MarkOutputs { .. }
+            | Self::Storage
+            | Self::ClearStorage { .. }
+            | Self::Queue { .. } => STORAGE_SINCE,
+            Self::Run { req } if !req.hold.is_none() => PARTS_SINCE,
+            Self::Check { .. }
+            | Self::ReadGraph { .. }
+            | Self::DescribeSubgraph { .. }
+            | Self::ChangesSince { .. }
+            | Self::PreviewEdit { .. }
+            | Self::EditChanges { .. }
+            | Self::UndoEdit { .. }
+            | Self::FindModels { .. }
+            | Self::ImportModel { .. } => PARTS_SINCE,
+            _ => 0,
         }
     }
 }
@@ -404,6 +480,26 @@ pub(crate) async fn call_engine(
         ApiCall::CardViews { doc } => value(engine.card_views(doc).await?),
         ApiCall::AssetReport { req } => value(engine.asset_report(req).await?),
         ApiCall::AssetCall { asset } => value(engine.asset_call(*asset).await?),
+        ApiCall::Check { req } => value(engine.check(req).await?),
+        ApiCall::ReadGraph { doc, query } => value(engine.read_graph(doc, query).await?),
+        ApiCall::DescribeSubgraph { doc, id } => value(engine.describe_subgraph(doc, id).await?),
+        ApiCall::ChangesSince { doc, since } => value(engine.changes_since(doc, since).await?),
+        ApiCall::PreviewEdit {
+            doc,
+            tx,
+            base,
+            origin,
+        } => value(engine.preview_edit(doc, tx, base, origin).await?),
+        ApiCall::EditChanges { doc, edit } => value(engine.edit_changes(doc, edit).await?),
+        ApiCall::UndoEdit {
+            doc,
+            edit,
+            base,
+            origin,
+            preview,
+        } => value(engine.undo_edit(doc, edit, base, origin, preview).await?),
+        ApiCall::FindModels { req } => value(engine.find_models(req).await?),
+        ApiCall::ImportModel { req } => value(engine.import_model(req).await?),
     }
 }
 

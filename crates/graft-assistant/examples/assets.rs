@@ -82,6 +82,7 @@ async fn main() -> Fails<()> {
         priority: 0,
         approvals: Vec::new(),
         cache: Default::default(),
+        hold: Default::default(),
         origin: Origin::Ui,
     };
     let jobs = engine.run(request).await.map_err(text)?;

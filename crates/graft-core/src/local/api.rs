@@ -1,19 +1,23 @@
 //! `EngineApi` for the in-process engine: each method calls the module that owns the work.
 
-use super::{LocalEngine, run::Source};
+use super::LocalEngine;
 use crate::{
     ApprovalDecision, ApprovalRequest, BundleReport, CoreError, DocId, DocInfo, DocSource,
     EngineApi, EventStream, FileTarget, GraphSource, ModelEntry, ModelQuery, NodeQuery,
     NodeSummary, Preparation, PrepareAction, PreparePlan, PrepareRequest, RecipeInfo, Result,
     RunRequest, StoragePart, util::other,
 };
-use crate::{QueueAction, QueueStatus};
+use crate::{
+    CheckReport, CheckRequest, FoundModel, ImportModel, ImportReport, ModelFind, QueueAction,
+    QueueStatus, not_built,
+};
 use graft_engine::{
     JobId, JobSnapshot, JobStatus, OutputRecord, PauseReason, QueuePause, StorageCleared,
     StorageState,
 };
 use graft_graph::{
-    Applied, Diagnostics, GraphDoc, Origin, Revision, SelectOp, Selection, Transaction,
+    Applied, ChangesSince, Diagnostics, EditChanges, GraphDoc, GraphPart, GraphQuery, Origin,
+    Revision, SelectOp, Selection, SubgraphAbout, Transaction, Undone,
 };
 use graft_types::{NodeSpec, NodeTypeRef};
 use std::path::PathBuf;
@@ -80,18 +84,15 @@ impl EngineApi for LocalEngine {
     /// validates is not refused by `run`), one diagnostic per code and place at its highest severity.
     async fn validate(&self, src: GraphSource) -> Result<Diagnostics> {
         let source = self.source_graph(&src)?;
-        let graph = source.graph.clone();
-        let session = match &src {
-            GraphSource::Doc { doc } => self
-                .with_session(doc, |s| s.validation())
-                .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?(
-            ),
-            _ => self.new_session(graph).1.diagnostics,
-        };
-        self.check(source, session).await
+        let session = self.document_problems(&src, &source)?;
+        self.problems(source, session).await
     }
 
     async fn run(&self, req: RunRequest) -> Result<Vec<JobId>> {
+        // Never run as if nothing had been asked.
+        if !req.hold.is_none() {
+            return Err(not_built("a run that holds requests or files"));
+        }
         self.run_jobs(req).await
     }
 
@@ -343,27 +344,57 @@ impl EngineApi for LocalEngine {
         Ok(self.preparations())
     }
 
+    async fn check(&self, req: CheckRequest) -> Result<CheckReport> {
+        self.check_by_level(req).await
+    }
+
+    async fn read_graph(&self, _doc: DocId, _query: GraphQuery) -> Result<GraphPart> {
+        Err(not_built("a part of a workflow"))
+    }
+
+    async fn describe_subgraph(&self, _doc: DocId, _id: String) -> Result<SubgraphAbout> {
+        Err(not_built("the description of a subgraph"))
+    }
+
+    async fn changes_since(&self, _doc: DocId, _since: Revision) -> Result<ChangesSince> {
+        Err(not_built("what changed since a revision"))
+    }
+
+    async fn preview_edit(
+        &self,
+        _doc: DocId,
+        _tx: Transaction,
+        _base: Option<Revision>,
+        _origin: Origin,
+    ) -> Result<Applied> {
+        Err(not_built("the preview of an edit"))
+    }
+
+    async fn edit_changes(&self, _doc: DocId, _edit: String) -> Result<EditChanges> {
+        Err(not_built("what one edit changed"))
+    }
+
+    async fn undo_edit(
+        &self,
+        _doc: DocId,
+        _edit: String,
+        _base: Option<Revision>,
+        _origin: Origin,
+        _preview: bool,
+    ) -> Result<Undone> {
+        Err(not_built("taking back one edit"))
+    }
+
+    async fn find_models(&self, _req: ModelFind) -> Result<Vec<FoundModel>> {
+        Err(not_built("resolve and rescan of models"))
+    }
+
+    async fn import_model(&self, _req: ImportModel) -> Result<ImportReport> {
+        Err(not_built("the import of models"))
+    }
+
     fn subscribe(&self) -> EventStream {
         self.stream()
-    }
-}
-
-impl LocalEngine {
-    /// The second half of `validate`: `all` is what the document check found.
-    pub(super) async fn check(&self, source: Source, mut all: Diagnostics) -> Result<Diagnostics> {
-        let graph = source.graph.clone();
-        all.0
-            .extend(self.file_diagnostics(&graph, source.dir.as_deref()));
-        all.0.extend(self.preflight(source).await?.0);
-        let mut d = Diagnostics(Vec::with_capacity(all.0.len()));
-        for x in all.0 {
-            match d.0.iter_mut().find(|k| same_problem(k, &x)) {
-                Some(kept) => kept.severity = kept.severity.max(x.severity),
-                None => d.0.push(x),
-            }
-        }
-        d.label_ports(&graph, &*self.specs());
-        Ok(d)
     }
 }
 
@@ -404,20 +435,5 @@ impl LocalEngine {
             true => Ok(()),
             false => Err(other(format!("no worker of environment {env} is running"))),
         }
-    }
-}
-
-/// Whether the document check and the compile found the same problem: same code and place. The compile
-/// reports a node inlined from a plugin's subgraph node (`FaceDetailer`) on the calling node without
-/// a port, its message naming the inner node: it repeats the document check's line for that port.
-fn same_problem(a: &graft_graph::Diagnostic, b: &graft_graph::Diagnostic) -> bool {
-    if (&a.code, &a.scope, &a.node) != (&b.code, &b.scope, &b.node) {
-        return false;
-    }
-    match (&a.port, &b.port) {
-        (Some(p), Some(q)) => p == q,
-        (None, Some(_)) => a.message.contains(&b.message),
-        (Some(_), None) => b.message.contains(&a.message),
-        (None, None) => a.message.contains(&b.message) || b.message.contains(&a.message),
     }
 }

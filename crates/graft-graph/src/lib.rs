@@ -18,6 +18,7 @@ pub mod fitting;
 pub mod flow;
 pub mod fragment;
 pub mod frames;
+mod groups;
 pub mod history;
 pub mod loaders;
 pub mod migrate;
@@ -25,6 +26,8 @@ pub mod named;
 pub mod ops;
 pub mod options;
 pub mod parts;
+pub mod problems;
+pub mod reading;
 pub mod selection;
 pub mod session;
 pub mod size;
@@ -45,11 +48,14 @@ pub use files::{FileSite, file_sites, name_inputs_in_full, rewrite_in_place, rew
 pub use fitting::{Fitting, SamplingValues, model_settings};
 pub use flow::{FlowKind, flow_body, flow_ports};
 pub use fragment::*;
+pub use groups::*;
 pub use history::*;
 use migrate::migrate_layout;
 pub use migrate::{Migrated, current_input, current_type, migrate_document, migrate_node_document};
 pub use ops::*;
 pub use parts::Parts;
+pub use problems::*;
+pub use reading::*;
 pub use selection::*;
 pub use session::*;
 pub use sources::*;
@@ -65,6 +71,8 @@ mod arrange_tests;
 mod doc_tests;
 #[cfg(test)]
 mod fitting_tests;
+#[cfg(test)]
+mod groups_tests;
 #[cfg(test)]
 mod history_tests;
 #[cfg(test)]

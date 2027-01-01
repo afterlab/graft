@@ -389,6 +389,8 @@ impl EngineApi for StubEngine {
                 changes: ChangeSet::default(),
                 diagnostics: vec![],
                 fitting: vec![],
+                edit: None,
+                summary: None,
             })
         })??;
         self.emit(EngineEvent::DocChanged {
@@ -472,6 +474,8 @@ impl EngineApi for StubEngine {
                     outputs: vec![],
                     info: Default::default(),
                     paused: None,
+                    held: vec![],
+                    not_run: vec![],
                 };
                 st.jobs.insert(job.clone(), snap);
                 job
@@ -663,6 +667,46 @@ impl EngineApi for StubEngine {
     }
     async fn rename_document(&self, _doc: DocId, _name: String) -> Result<PathBuf> {
         Err(unsupported("rename_document"))
+    }
+    async fn check(&self, _req: CheckRequest) -> Result<CheckReport> {
+        Err(unsupported("check"))
+    }
+    async fn read_graph(&self, _doc: DocId, _query: graph::GraphQuery) -> Result<graph::GraphPart> {
+        Err(unsupported("read_graph"))
+    }
+    async fn describe_subgraph(&self, _doc: DocId, _id: String) -> Result<graph::SubgraphAbout> {
+        Err(unsupported("describe_subgraph"))
+    }
+    async fn changes_since(&self, _doc: DocId, _since: Revision) -> Result<graph::ChangesSince> {
+        Err(unsupported("changes_since"))
+    }
+    async fn preview_edit(
+        &self,
+        _doc: DocId,
+        _tx: Transaction,
+        _base: Option<Revision>,
+        _origin: Origin,
+    ) -> Result<Applied> {
+        Err(unsupported("preview_edit"))
+    }
+    async fn edit_changes(&self, _doc: DocId, _edit: String) -> Result<graph::EditChanges> {
+        Err(unsupported("edit_changes"))
+    }
+    async fn undo_edit(
+        &self,
+        _doc: DocId,
+        _edit: String,
+        _base: Option<Revision>,
+        _origin: Origin,
+        _preview: bool,
+    ) -> Result<graph::Undone> {
+        Err(unsupported("undo_edit"))
+    }
+    async fn find_models(&self, _req: ModelFind) -> Result<Vec<FoundModel>> {
+        Err(unsupported("find_models"))
+    }
+    async fn import_model(&self, _req: ImportModel) -> Result<ImportReport> {
+        Err(unsupported("import_model"))
     }
     fn subscribe(&self) -> EventStream {
         let (tx, rx) = async_channel::unbounded();

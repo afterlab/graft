@@ -214,7 +214,7 @@ pub async fn wait_for(
             () = call.caller.cancelled() => {
                 for s in snapshots.iter().filter(|s| !is_terminal(s.status)) {
                     if let Err(e) = call.engine.cancel(s.job.clone()).await {
-                        tracing::debug!("cancel after client cancellation: {e}");
+                        tracing::debug!("cancel after client cancellation: {}", crate::reply::code(e));
                     }
                 }
                 return Err(Reply::error("the request was cancelled by the client; its jobs were cancelled"));

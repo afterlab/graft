@@ -57,6 +57,9 @@ fn seeds_of(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat, t: &Typed, i: Idx) {
             }
             SeedMode::Random => os_random() % SEED_LIMIT,
         });
+        if seed.mode != SeedMode::Fixed && again.is_none() {
+            flat.varying.insert(i);
+        }
         let fixed = json!({"mode": "fixed", "value": v});
         record(st, flat, i, port, &fixed);
         st.seeds.insert(key, v);

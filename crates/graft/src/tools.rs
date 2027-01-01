@@ -50,6 +50,7 @@ fn request(source: GraphSource) -> RunRequest {
         priority: 0,
         approvals: Vec::new(),
         cache: Default::default(),
+        hold: Default::default(),
         origin: Origin::Cli,
     }
 }

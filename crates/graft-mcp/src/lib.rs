@@ -8,12 +8,14 @@
 //! - [`assets`]: the user's library, and what of it a caller may see; [`names`]: what "@name" in a workflow became;
 //!   [`shown`]: results that are an asset as it is.
 //! - [`tidy`], [`picture`]: how a workflow is arranged, and a picture of it.
+//! - [`edit_ops`]: the ops of `edit_graph`, in full, as a client gets them, and as a refusal explains them.
 //! - [`recipes`]: dynamic recipe tools and the `tools/list_changed` watcher.
 
 mod args;
 mod arranged;
 pub mod assets;
 pub mod call;
+mod edit_ops;
 mod handler;
 pub mod jobs;
 pub mod models;
@@ -73,6 +75,7 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "install_plugin",
     "sync_plugins",
     "list_models",
+    "import_model",
     "list_variables",
     "list_declared_models",
     "list_model_cards",
@@ -163,6 +166,7 @@ async fn route(
         "list_outputs" => outputs::list_outputs(c, args).await,
         "mark_outputs" => outputs::mark_outputs(c, args).await,
         "list_models" => statics::list_models(c, args).await,
+        "import_model" => models::import_model(c, args).await,
         "list_variables" => statics::list_variables(c, args).await,
         "close_document" => statics::close_document(c, args).await,
         "set_active_document" => statics::set_active_document(c, args).await,

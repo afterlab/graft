@@ -1,0 +1,396 @@
+{
+ "EditOp": {
+  "anyOf": [
+   {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "add_node"
+     },
+     "scope": {
+      "type": "string"
+     },
+     "id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "type": {
+      "type": "string"
+     },
+     "inputs": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/$defs/Input"
+      }
+     },
+     "pos": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "title": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "props": {
+      "type": "object",
+      "additionalProperties": true
+     }
+    },
+    "required": [
+     "op",
+     "scope",
+     "type"
+    ]
+   },
+   {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "remove_nodes"
+     },
+     "scope": {
+      "type": "string"
+     },
+     "ids": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reconnect": {
+      "type": "boolean",
+      "default": false
+     }
+    },
+    "required": [
+     "op",
+     "scope",
+     "ids"
+    ]
+   },
+   {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "connect"
+     },
+     "scope": {
+      "type": "string"
+     },
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "op",
+     "scope",
+     "from",
+     "to"
+    ]
+   },
+   {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "disconnect"
+     },
+     "scope": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "op",
+     "scope",
+     "to"
+    ]
+   },
+   {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "set_input"
+     },
+     "scope": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "value": true
+    },
+    "required": [
+     "op",
+     "scope",
+     "to",
+     "value"
+    ]
+   },
+   {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "reset_input"
+     },
+     "scope": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "op",
+     "scope",
+     "to"
+    ]
+   },
+   {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "set_node_mode"
+     },
+     "scope": {
+      "type": "string"
+     },
+     "ids": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "mode": {
+      "$ref": "#/$defs/NodeMode"
+     }
+    },
+    "required": [
+     "op",
+     "scope",
+     "ids",
+     "mode"
+    ]
+   },
+   {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "set_node_title"
+     },
+     "scope": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "title": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "op",
+     "scope",
+     "id"
+    ]
+   },
+   {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "replace_node"
+     },
+     "scope": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "op",
+     "scope",
+     "id",
+     "type"
+    ]
+   },
+   {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "expose_input"
+     },
+     "input": {
+      "$ref": "#/$defs/InterfaceInput"
+     }
+    },
+    "required": [
+     "op",
+     "input"
+    ]
+   },
+   {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "expose_output"
+     },
+     "output": {
+      "$ref": "#/$defs/InterfaceOutput"
+     }
+    },
+    "required": [
+     "op",
+     "output"
+    ]
+   },
+   {
+    "type": "object",
+    "description": "The rest, with their fields (? may be left out; pos and delta are [x, y], rect [x, y, width, height], colors label1..label8): insert_on_link(link, id?, type, pos); set_node_props(id, props); change_node_version(id, to); add_variadic_port(id, port); remove_variadic_port(to); move_nodes(ids, delta); set_node_color(ids, color?); set_node_locked(ids, locked); dissolve_nodes(ids); set_node_layout(id, layout?); add_reroute(id?, pos); move_reroutes(ids, delta); remove_reroutes(ids); set_route(to, via); add_frame(id?, frame); update_frame(id, frame); remove_frames(ids); add_note(id?, note); update_note(id, note); remove_notes(ids); collapse_to_subgraph(ids, subgraph?, call?, title); expand_subgraph_call(id, ids?); set_subgraph_interface(id, inputs, outputs, renamed_inputs?, renamed_outputs?); remove_subgraph(id); unexpose_input(name); unexpose_output(name); set_meta(meta); set_bank(name, bank?); bind_asset(name, id?, version?). frame {rect, title, color, mode?}; note {rect, text, color}; layout {pos, width?, height?, collapsed?, color?, locked?}; sockets {name, type, label?, default?, from?}; renamed_inputs and renamed_outputs {old: new}; meta {title?, description?, tags?, recipe?: {slug, description?, publish?}}; bank {entries: [...]} or {name, sha256?}, left out to remove it. A refusal gives the exact fields and an example.",
+    "properties": {
+     "op": {
+      "enum": [
+       "insert_on_link",
+       "set_node_props",
+       "change_node_version",
+       "add_variadic_port",
+       "remove_variadic_port",
+       "move_nodes",
+       "set_node_color",
+       "set_node_locked",
+       "dissolve_nodes",
+       "set_node_layout",
+       "add_reroute",
+       "move_reroutes",
+       "remove_reroutes",
+       "set_route",
+       "add_frame",
+       "update_frame",
+       "remove_frames",
+       "add_note",
+       "update_note",
+       "remove_notes",
+       "collapse_to_subgraph",
+       "expand_subgraph_call",
+       "set_subgraph_interface",
+       "remove_subgraph",
+       "unexpose_input",
+       "unexpose_output",
+       "set_meta",
+       "set_bank",
+       "bind_asset"
+      ]
+     },
+     "scope": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "op"
+    ]
+   }
+  ]
+ },
+ "Input": {
+  "anyOf": [
+   {
+    "type": "object",
+    "properties": {
+     "from": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "from"
+    ]
+   },
+   {
+    "type": "object",
+    "properties": {
+     "value": true
+    },
+    "required": [
+     "value"
+    ]
+   }
+  ]
+ },
+ "NodeMode": {
+  "enum": [
+   "active",
+   "bypass",
+   "muted"
+  ]
+ },
+ "InterfaceInput": {
+  "type": "object",
+  "properties": {
+   "name": {
+    "type": "string"
+   },
+   "type": {
+    "type": "string"
+   },
+   "label": {
+    "type": "string"
+   },
+   "default": {},
+   "group": {
+    "type": "string"
+   },
+   "constraints": {
+    "type": "object"
+   },
+   "bind": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   }
+  },
+  "required": [
+   "name",
+   "type",
+   "bind"
+  ]
+ },
+ "InterfaceOutput": {
+  "type": "object",
+  "properties": {
+   "name": {
+    "type": "string"
+   },
+   "from": {
+    "type": "string"
+   },
+   "label": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "name",
+   "from"
+  ]
+ }
+}

@@ -87,6 +87,17 @@ pub(crate) struct FNode {
     pub alive: bool,
 }
 
+impl FNode {
+    /// The node in a sentence: its id, which is the same in every call of its subgraph; a node inside a plugin's subgraph
+    /// has none the document knows.
+    pub fn name(&self) -> &str {
+        match self.origin.exact {
+            true => self.origin.node.as_str(),
+            false => &self.path.0,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Flat {
     pub nodes: Vec<FNode>,
@@ -104,8 +115,60 @@ pub(crate) struct Flat {
     /// Diagnostics found while inlining, held until pruning knows which nodes a target needs
     /// (`prune::report_needed`): a branch no output uses reports nothing.
     pub deferred: Vec<Deferred>,
-    /// Links that read a node that could not be inlined: (reading node's path, that node's path).
-    pub dangling: Vec<(NodePath, NodePath)>,
+    /// Links that read a node that could not be inlined.
+    pub dangling: Vec<Dangling>,
+    /// The nodes that could not be inlined and that a target needs.
+    pub failed: Vec<Failed>,
+    /// The calls of subgraphs that were inlined.
+    pub sites: Vec<(NodePath, Origin)>,
+    /// The muted, bypassed or removed node an input was linked to (`settle`): the input is empty now, or reads past it.
+    pub past: BTreeMap<(Idx, PortName), Idx>,
+    /// What the inputs held that a constant leaves unread (`choices`).
+    pub unread: BTreeMap<(Idx, PortName), FIn>,
+    /// Nodes that read only some of their inputs, because a constant chooses.
+    pub choices: BTreeMap<Idx, Choice>,
+    /// Nodes whose value is drawn anew in each run although it is a constant in this one.
+    pub varying: BTreeSet<Idx>,
+    /// Nodes that do not run, and why.
+    pub off: BTreeMap<Idx, String>,
+}
+
+/// A node that could not be inlined (unknown type, cycle, flow interface).
+pub(crate) struct Failed {
+    pub path: NodePath,
+    /// It is needed by itself, not because another node reads it.
+    pub own: bool,
+    pub place: Option<(Scope, NodeId)>,
+}
+
+/// A link from a node that could not be inlined.
+pub(crate) struct Dangling {
+    pub by: NodePath,
+    /// `None`: the whole node reads it.
+    pub port: Option<PortName>,
+    pub of: NodePath,
+}
+
+/// What a constant leaves of a node's inputs.
+pub(crate) struct Choice {
+    /// The inputs it chooses among, by their base names; `None`: all but the one that chooses.
+    pub among: Option<BTreeSet<String>>,
+    pub keep: BTreeSet<PortName>,
+    /// "n_switch takes values.0".
+    pub what: String,
+    /// The constant is another one in the next run.
+    pub drawn: bool,
+}
+
+impl Choice {
+    /// Whether this input is not read.
+    pub fn leaves(&self, port: &PortName) -> bool {
+        let among = match &self.among {
+            Some(bases) => bases.contains(port.base()),
+            None => port.as_str() != "cond",
+        };
+        among && !self.keep.contains(port)
+    }
 }
 
 /// An inlining diagnostic on the node (or call) at `path`.
@@ -136,12 +199,25 @@ impl Flat {
     /// Rewrites a node's inputs through [`Self::chase`] and drops links to removed nodes.
     pub fn settle(&mut self, i: Idx) {
         let inputs = std::mem::take(&mut self.nodes[i].inputs);
-        let settled = inputs
-            .into_iter()
-            .map(|(p, v)| (p, self.chase(&v)))
-            .filter(|(_, v)| !matches!(v, FIn::Link(j, _) if !self.nodes[*j].alive))
-            .collect();
+        let mut settled = BTreeMap::new();
+        for (p, was) in inputs {
+            let v = self.chase(&was);
+            let gone = matches!(&v, FIn::Link(j, _) if !self.nodes[*j].alive);
+            if let FIn::Link(j, _) = was
+                && (gone || self.nodes[j].mode == NodeMode::Bypass)
+            {
+                self.past.entry((i, p.clone())).or_insert(j);
+            }
+            if !gone {
+                settled.insert(p, v);
+            }
+        }
         self.nodes[i].inputs = settled;
+    }
+
+    /// Whether a constant keeps the node from reading this input.
+    pub fn leaves(&self, i: Idx, port: &PortName) -> bool {
+        self.choices.get(&i).is_some_and(|c| c.leaves(port))
     }
 
     /// Link sources of a node (after aliases), alive ones only.

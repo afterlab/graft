@@ -155,6 +155,7 @@ impl CanvasView {
                     priority: 0,
                     approvals: Vec::new(),
                     cache: CacheMode::default(),
+                    hold: Default::default(),
                     origin: Origin::Ui,
                 };
                 let answer = crate::rt::spawn(async move { engine.asset_report(request).await });

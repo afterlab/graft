@@ -10,7 +10,7 @@
   "close_document": {
     "doc": {"type": "string"}
   },
-  "describe_node": {"type": {"type": "string", "required": true}},
+  "describe_node": {"type": {"type": "string", "required": true}, "doc": {"type": "string"}},
   "download_models": {
     "plugin": {"type": "string", "required": true},
     "model": {"type": "string"}
@@ -29,7 +29,9 @@
     "doc": {"type": "string"},
     "base_revision": {"type": "integer", "min": 0},
     "label": {"type": "string"},
-    "ops": {"type": "list<EditOp>", "required": true}
+    "ops": {"type": "list<EditOp>", "required": true},
+    "preview": {"type": "boolean"},
+    "undo": {"type": "string"}
   },
   "export_workflow": {
     "doc": {"type": "string"},
@@ -38,12 +40,32 @@
   },
   "get_graph": {
     "doc": {"type": "string"},
-    "include_layout": {"type": "boolean", "default": false}
+    "include_layout": {"type": "boolean", "default": false},
+    "as": {"type": "\"json\" | \"lines\""},
+    "scope": {"type": "string"},
+    "depth": {"type": "integer", "min": 0},
+    "nodes": {"type": "list<string>"},
+    "types": {"type": "list<string>"},
+    "find": {"type": "\"models\" | \"files\" | \"outputs\" | \"effects\" | \"unconnected\" | \"off\""},
+    "upstream": {"type": "string"},
+    "downstream": {"type": "string"},
+    "active": {"type": "boolean"},
+    "values": {"type": "boolean"},
+    "since": {"type": "integer"},
+    "edit": {"type": "string"}
   },
   "get_outputs": {
     "job_id": {"type": "string", "required": true},
     "thumbnails": {"type": "boolean", "default": true},
     "max_side": {"type": "integer", "min": 16, "max": 2048, "default": 512}
+  },
+  "import_model": {
+    "path": {"type": "string", "required": true},
+    "kind": {"type": "string"},
+    "folder": {"type": "string"},
+    "name": {"type": "string"},
+    "how": {"type": "\"copy\" | \"move\" | \"link\"", "default": "copy"},
+    "start": {"type": "boolean", "default": false}
   },
   "install_plugin": {
     "source": {"type": "string", "required": true},
@@ -58,7 +80,8 @@
   "job_status": {
     "job_id": {"type": "string", "required": true},
     "wait": {"type": "boolean", "default": false},
-    "timeout_s": {"type": "number", "min": 0}
+    "timeout_s": {"type": "number", "min": 0},
+    "brief": {"type": "boolean"}
   },
   "list_assets": {
     "query": {"type": "string"},
@@ -67,17 +90,27 @@
     "name": {"type": "string"},
     "look": {"type": "boolean"}
   },
-  "list_declared_models": {},
+  "list_declared_models": {
+    "kind": {"type": "string"},
+    "arch": {"type": "string"},
+    "query": {"type": "string"},
+    "missing": {"type": "boolean"},
+    "limit": {"type": "integer", "min": 1}
+  },
   "list_documents": {},
   "list_downloads": {},
   "list_model_cards": {
-    "section": {"type": "string"}
+    "section": {"type": "string"},
+    "limit": {"type": "integer", "min": 1}
   },
   "list_models": {
     "kind": {"type": "string"},
     "arch": {"type": "string"},
     "query": {"type": "string"},
-    "folder": {"type": "boolean"}
+    "folder": {"type": "boolean"},
+    "resolve": {"type": "string"},
+    "rescan": {"type": "boolean"},
+    "limit": {"type": "integer", "min": 1}
   },
   "list_outputs": {
     "mark": {"type": "\"keep\" | \"reject\" | \"unmarked\""},
@@ -137,7 +170,8 @@
     "inputs": {"type": "object"},
     "targets": {"type": "list<string> | \"interface\" | \"all_outputs\""},
     "count": {"type": "integer", "min": 1, "max": 9999, "default": 1},
-    "wait": {"type": "boolean", "default": false}
+    "wait": {"type": "boolean", "default": false},
+    "hold": {"type": "list<\"requests\" | \"files\">"}
   },
   "save_graph": {
     "doc": {"type": "string"},
@@ -180,7 +214,16 @@
   "validate_graph": {
     "doc": {"type": "string"},
     "path": {"type": "string"},
-    "graph": {"type": "object"}
+    "graph": {"type": "object"},
+    "level": {"type": "\"structural\" | \"semantic\" | \"execution\" | \"resource\""},
+    "targets": {"type": "list<string>"},
+    "severity": {"type": "\"error\" | \"warning\" | \"info\""},
+    "code": {"type": "string"},
+    "scope": {"type": "string"},
+    "node": {"type": "string"},
+    "ids": {"type": "list<string>"},
+    "offset": {"type": "integer", "min": 0},
+    "limit": {"type": "integer", "min": 0}
   },
   "view_workflow": {
     "doc": {"type": "string"},

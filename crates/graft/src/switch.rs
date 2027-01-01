@@ -8,7 +8,10 @@ use graft_core::{
     EngineApi, EngineEvent, EventStream, FileTarget, GraphSource, JobId, JobSnapshot, ModelEntry,
     ModelQuery, NodeQuery, NodeSummary, OutputRecord, PluginAction, PluginInfo, RecipeInfo,
     ReloadOptions, ReloadReport, Result, RunRequest,
-    graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, SelectOp, Selection, Transaction},
+    graph::{
+        Applied, ChangesSince, Diagnostics, EditChanges, GraphDoc, GraphPart, GraphQuery, Origin,
+        Revision, SelectOp, Selection, SubgraphAbout, Transaction, Undone,
+    },
     types::{NodeSpec, NodeTypeRef},
 };
 use std::{
@@ -334,6 +337,51 @@ impl EngineApi for SwitchEngine {
     }
     async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf> {
         self.engine().rename_document(self.doc(doc), name).await
+    }
+    async fn check(&self, mut req: graft_core::CheckRequest) -> Result<graft_core::CheckReport> {
+        req.source = self.source(req.source);
+        self.engine().check(req).await
+    }
+    async fn read_graph(&self, doc: DocId, query: GraphQuery) -> Result<GraphPart> {
+        self.engine().read_graph(self.doc(doc), query).await
+    }
+    async fn describe_subgraph(&self, doc: DocId, id: String) -> Result<SubgraphAbout> {
+        self.engine().describe_subgraph(self.doc(doc), id).await
+    }
+    async fn changes_since(&self, doc: DocId, since: Revision) -> Result<ChangesSince> {
+        self.engine().changes_since(self.doc(doc), since).await
+    }
+    async fn preview_edit(
+        &self,
+        doc: DocId,
+        tx: Transaction,
+        base: Option<Revision>,
+        origin: Origin,
+    ) -> Result<Applied> {
+        self.engine()
+            .preview_edit(self.doc(doc), tx, base, origin)
+            .await
+    }
+    async fn edit_changes(&self, doc: DocId, edit: String) -> Result<EditChanges> {
+        self.engine().edit_changes(self.doc(doc), edit).await
+    }
+    async fn undo_edit(
+        &self,
+        doc: DocId,
+        edit: String,
+        base: Option<Revision>,
+        origin: Origin,
+        preview: bool,
+    ) -> Result<Undone> {
+        self.engine()
+            .undo_edit(self.doc(doc), edit, base, origin, preview)
+            .await
+    }
+    async fn find_models(&self, req: graft_core::ModelFind) -> Result<Vec<graft_core::FoundModel>> {
+        self.engine().find_models(req).await
+    }
+    async fn import_model(&self, req: graft_core::ImportModel) -> Result<graft_core::ImportReport> {
+        self.engine().import_model(req).await
     }
     fn subscribe(&self) -> EventStream {
         let (tx, rx): (Sender<EngineEvent>, Receiver<EngineEvent>) = async_channel::unbounded();

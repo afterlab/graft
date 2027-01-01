@@ -657,7 +657,7 @@ impl LocalEngine {
             dir: dir.map(PathBuf::from),
             migrated: Vec::new(),
         };
-        let found = self.check(source, session).await?;
+        let found = self.problems(source, session).await?;
         let listed = |d: &Diagnostic| {
             let at = |scope: &Scope, node: &NodeId, port: &PortName| {
                 *scope == d.scope && Some(node) == d.node.as_ref() && Some(port) == d.port.as_ref()

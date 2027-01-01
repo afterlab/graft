@@ -32,6 +32,7 @@ impl Out {
             hint: None,
             fix: None,
             download: None,
+            id: None,
         });
         self.0.last_mut().expect("just pushed")
     }
@@ -115,6 +116,7 @@ pub(crate) fn validate(
     check_interface(&mut out, &typer);
     let mut diagnostics = Diagnostics(out.0);
     diagnostics.label_ports(doc, specs);
+    diagnostics.give_ids(doc);
     diagnostics
 }
 
@@ -134,6 +136,7 @@ pub(crate) fn problems_of(
     }
     let mut diagnostics = Diagnostics(out.0);
     diagnostics.label_ports(typer.doc, specs);
+    diagnostics.give_ids(typer.doc);
     diagnostics.0
 }
 
