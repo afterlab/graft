@@ -84,6 +84,7 @@ pub fn add(
     });
     view.update(cx, |this, cx| {
         this.results = results;
+        this.opening = !paths.is_empty();
         this.offer = offer.filter(|o| !o.trim().is_empty());
         this.take(paths, must_copy, window, cx);
     });
@@ -126,6 +127,7 @@ pub fn add_files_to(
                     });
                     view.update(cx, |this, cx| {
                         this.results = !paths.is_empty();
+                        this.opening = this.results;
                         this.take(paths, must_copy, window, cx)
                     });
                 }
@@ -194,6 +196,8 @@ pub struct AssetDialog {
     offer: Option<String>,
     /// It was opened with results, to keep them.
     results: bool,
+    /// The files on their way are those it was opened with.
+    opening: bool,
     /// Files on their way into the dialog.
     looking: usize,
     /// Files that could not be taken.
@@ -324,6 +328,7 @@ impl AssetDialog {
             known_tags: Vec::new(),
             offer: None,
             results: false,
+            opening: false,
             looking: 0,
             refused: Vec::new(),
             tried: false,
@@ -446,6 +451,10 @@ impl AssetDialog {
                     .unzip();
                 let before: HashSet<u64> = this.draft.rows.iter().map(|r| r.key).collect();
                 then(this, found, window, cx);
+                if std::mem::take(&mut this.opening) {
+                    this.draft.given = this.draft.inputs();
+                    this.draft.given_name = this.draft.name.clone();
+                }
                 let new = this.draft.rows.iter().skip(from);
                 let new = new.filter(|r| !before.contains(&r.key)).map(|r| r.key);
                 for (key, thumb) in new.zip(thumbs) {

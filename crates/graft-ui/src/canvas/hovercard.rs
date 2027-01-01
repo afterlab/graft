@@ -72,6 +72,7 @@ impl CanvasView {
     /// shows the card once the delay has passed.
     pub(super) fn track_dwell(&mut self, cx: &mut Context<Self>) {
         let quiet = matches!(self.gesture, Gesture::Idle)
+            && !cx.has_active_drag()
             && self.menu.is_none()
             && self.context.is_none()
             && self.palette.is_none()
@@ -133,7 +134,7 @@ impl CanvasView {
     }
 
     /// Whether a card shows (or will in a moment).
-    pub(super) fn has_card(&self) -> bool {
+    pub(crate) fn has_card(&self) -> bool {
         self.dwell.is_some()
     }
 

@@ -285,6 +285,13 @@ fn a_dragged_card_marks_the_prompt(cx: &mut TestAppContext) {
         lib.cx.debug_bounds("drag-mark").is_some(),
         "the prompt is marked"
     );
+    // A required socket under the drag does not open its own card over the mark.
+    let socket = canvas.read_with(lib.cx, |c, _| c.point_of("s", "images", true));
+    lib.cx.simulate_mouse_move(socket, left, none);
+    lib.cx.run_until_parked();
+    assert!(!canvas.read_with(lib.cx, |c, _| c.has_card()));
+    lib.cx.simulate_mouse_move(at, left, none);
+    lib.cx.run_until_parked();
     lib.cx.simulate_mouse_up(at, left, none);
     lib.cx.run_until_parked();
     assert_eq!(

@@ -130,8 +130,16 @@ fn a_temporary_preview_is_saved_whole(cx: &mut TestAppContext) {
         ]
     );
     lib.menu("Save as Asset…");
-    lib.the_dialog();
+    let dialog = lib.the_dialog();
     assert!(lib.hears("Save as Asset"), "its title says what it does");
+    lib.wait("its file", |s| {
+        dialog.read_with(s.cx, |d, _| d.draft.rows.len() == 1)
+    });
+    assert!(
+        !dialog.read_with(lib.cx, |d, _| { d.draft.dirty() }),
+        "Cancel asks nothing"
+    );
+    drop(dialog);
     lib.clear_temporary();
     assert!(!other.path.exists(), "the clean-up ran");
     assert!(shown.path.exists(), "the dialog holds its file");
