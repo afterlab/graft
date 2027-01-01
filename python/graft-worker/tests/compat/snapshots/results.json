@@ -4039,7 +4039,8 @@
           "title": {"type": "string", "required": true},
           "description": {"type": "string", "required": true},
           "tags": {"type": "list<string>", "required": true},
-          "models": {"type": "list<string>", "required": true}
+          "models": {"type": "list<string>", "required": true},
+          "yours": {"type": "boolean"}
         }
       },
       "TextPage": {
@@ -4175,6 +4176,7 @@
           "models": {"type": "list<string>"},
           "values": {"type": "object"},
           "take_over": {"type": "list<EditOp>"},
+          "not_taken": {"type": "list<string>"},
           "settings": {"type": "object"},
           "node_ms": {"type": "map<integer>"},
           "cached": {"type": "list<string>"},
