@@ -326,6 +326,11 @@ impl LibraryView {
         engine.is_some_and(|e| e.needs_env_setup())
     }
 
+    /// Whether Python would come with this version: a file without a workflow is downloaded alone.
+    pub(super) fn python_with(&self, version: &CardVersionInfo, cx: &App) -> bool {
+        version.template.is_some() && self.python_missing(cx)
+    }
+
     /// Asks once what Try it of the chosen version would fetch.
     fn ask_needs(&mut self, e: &Arc<Entry>, cx: &mut Context<Self>) {
         let (at, version) = self.chosen(e);

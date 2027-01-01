@@ -18,6 +18,19 @@ pub struct Group {
     pub bounds: Bounds<Pixels>,
 }
 
+impl Group {
+    /// The bar with its first button alone, in its `corner`.
+    pub fn one_button(self, corner: RunDock) -> Self {
+        let wide = scaled(mm::BUTTON_NARROW + 2.0 * (pill::PAD + pill::HAIRLINE));
+        let shrink = |r: Bounds<Pixels>| {
+            let less = self.bounds.size.width - wide;
+            let x = if corner.anchor().0 > 0 { r.left() + less } else { r.left() };
+            Bounds::new(point(x, r.top()), size(r.size.width - less, r.size.height))
+        };
+        Self { minimap: None, controls: self.controls.map(shrink), bounds: shrink(self.bounds) }
+    }
+}
+
 /// The bar with its line to the map and the card's own lines (design px): what the card is higher than its map.
 pub fn bar_height() -> f32 {
     pill::ROW + 3.0 * pill::HAIRLINE

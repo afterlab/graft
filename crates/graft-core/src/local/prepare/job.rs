@@ -28,7 +28,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     task::{Context, Poll, Waker},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::OwnedMutexGuard;
 
@@ -38,6 +38,8 @@ pub(super) type Turn = Pin<Box<dyn Future<Output = OwnedMutexGuard<()>> + Send>>
 const FILE: &str = "prepare.json";
 /// Finished ones the list keeps over a restart.
 const KEEP_DONE: usize = 30;
+/// A copy of the list as it was, when some of it could not be read.
+const UNREAD: &str = "prepare.unread.json";
 
 /// What is kept over a restart.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -243,10 +245,16 @@ impl LocalEngine {
         let Ok(text) = std::fs::read(self.config.data_dir.join(FILE)) else {
             return;
         };
-        let kept: Vec<Kept> = serde_json::from_slice(&text).unwrap_or_else(|e| {
-            tracing::warn!("{FILE}: {e}");
-            Vec::new()
-        });
+        let (kept, lost) = readable(&text);
+        let damaged = !lost.is_empty();
+        if damaged {
+            tracing::warn!("{FILE}: could not read {}", lost.join(", "));
+            // The next save writes only what was read.
+            let _ = std::fs::write(self.config.data_dir.join(UNREAD), &text);
+        }
+        for title in lost {
+            lock(&self.preparing.jobs).push(Job::new(unread(title), Vec::new()));
+        }
         let mut ids = Vec::new();
         let done = |k: &&Kept| k.shown.state == PrepareState::Done && k.shown.had_work();
         let old = kept.iter().filter(done).count().saturating_sub(KEEP_DONE);
@@ -279,6 +287,9 @@ impl LocalEngine {
         }
         for id in ids {
             self.go(&id);
+        }
+        if damaged {
+            self.save_preparations();
         }
     }
 
@@ -899,16 +910,27 @@ impl LocalEngine {
         let setup = manager.setup(Some(&envs));
         tokio::pin!(setup);
         let mut steps: BTreeMap<StepKey, SetupProgress> = BTreeMap::new();
+        let mut began = None;
         let result = loop {
             tokio::select! {
                 r = &mut setup => break r,
                 Some(p) = progress.recv() => {
-                    let note = p.current.clone();
+                    let note = Some(python_note(&p));
                     steps.insert(p.step, p);
                     let done: u64 = steps.values().map(|s| s.done).sum();
-                    on(false, &|p| {
-                        p.done_bytes = done.min(p.bytes);
-                        p.note = note.clone();
+                    let (since, first) = *began.get_or_insert((Instant::now(), done));
+                    let secs = since.elapsed().as_secs_f64();
+                    let arrives = steps.values().any(|s| s.done < s.total) && secs >= 4.0;
+                    let rate = if arrives { ((done - first.min(done)) as f64 / secs) as u64 } else { 0 };
+                    self.change(id, false, |k| {
+                        // While models arrive the speed is theirs.
+                        if k.shown.files.iter().all(|f| f.state == PrepareFileState::Done) {
+                            k.shown.bytes_per_sec = rate;
+                        }
+                        if let Some(p) = &mut k.shown.python {
+                            p.done_bytes = done.min(p.bytes);
+                            p.note = note.clone();
+                        }
                     });
                 }
                 () = tokio::time::sleep(Duration::from_millis(250)) => {
@@ -949,11 +971,84 @@ impl Job {
     }
 }
 
+/// The downloads of a kept list that can be read, and the titles of those that cannot: another version wrote them, or the
+/// file is damaged.
+fn readable(text: &[u8]) -> (Vec<Kept>, Vec<String>) {
+    let all: Vec<serde_json::Value> = match serde_json::from_slice(text) {
+        Ok(all) => all,
+        Err(_) => return (Vec::new(), vec!["Earlier downloads".into()]),
+    };
+    let mut lost = Vec::new();
+    let read = |one: serde_json::Value| {
+        let title = one["shown"]["title"].as_str().unwrap_or("A download");
+        let title = title.to_owned();
+        serde_json::from_value(one)
+            .map_err(|_| lost.push(title))
+            .ok()
+    };
+    let kept = all.into_iter().filter_map(read).collect();
+    (kept, lost)
+}
+
+/// The row that says once that a download is lost; the start after next no longer has it.
+fn unread(title: String) -> Kept {
+    let shown = Preparation {
+        id: short_id('p'),
+        graph: String::new(),
+        doc: None,
+        title,
+        state: PrepareState::Cancelled,
+        files: Vec::new(),
+        python: None,
+        done_bytes: 0,
+        total_bytes: 0,
+        bytes_per_sec: 0,
+        seconds_left: None,
+        ready: false,
+        problems: vec![
+            "Graft could not read what it kept of this. Start it again if you still want it."
+                .into(),
+        ],
+        then_run: false,
+        jobs: Vec::new(),
+        origin: graft_graph::Origin::System,
+        turn: None,
+        card: None,
+        ended_ms: None,
+        stopping: false,
+        removed_bytes: 0,
+    };
+    Kept {
+        shown,
+        choices: Vec::new(),
+        given: Vec::new(),
+        envs: Vec::new(),
+        source: None,
+        links: Vec::new(),
+        line: None,
+        folder: None,
+    }
+}
+
 fn retry(message: String) -> PrepareProblem {
     PrepareProblem {
         help: PrepareHelp::Retry,
         message,
     }
+}
+
+/// What the setup does now, for somebody who never heard of a package: the names are in Preferences > Python.
+pub(super) fn python_note(p: &SetupProgress) -> String {
+    let lost = p
+        .current
+        .as_deref()
+        .map(plain_note)
+        .filter(|n| n.starts_with("Connection lost"));
+    lost.unwrap_or_else(|| match p.step {
+        StepKey::Uv | StepKey::Python => "Getting Python".into(),
+        StepKey::Torch | StepKey::Packages => "Getting the Python parts".into(),
+        StepKey::Install => "Setting up Python".into(),
+    })
 }
 
 /// Nothing is fetched now: files that had begun wait again.
@@ -990,9 +1085,12 @@ fn on_progress(k: &mut Kept, at: usize, before: u64, p: &DownloadProgress) {
     }
 }
 
-/// "connection lost, retrying in 4 s (attempt 2 of 6); …" without its second half, as a sentence.
+/// "connection lost, retrying in 4 s (attempt 2 of 6); …" as a sentence that stays true while the seconds pass.
 fn plain_note(note: &str) -> String {
     let short = note.split([';', '(']).next().unwrap_or(note).trim();
+    if short.to_lowercase().starts_with("connection lost") {
+        return "Connection lost, trying again".into();
+    }
     let mut letters = short.chars();
     match letters.next() {
         Some(first) => first.to_uppercase().chain(letters).collect(),

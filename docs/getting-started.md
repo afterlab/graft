@@ -53,8 +53,8 @@ The rest of this page is the same by hand, with a model of your choice.
 
 Open the **Models** tab on the right of the window (Ctrl+5). There are two ways:
 
-- **Download a model.** Under "Available to download", each one shows its size and licence. Stable Diffusion 1.5 is
-  the smallest (2.1 GB); SDXL (6.9 GB) makes larger pictures.
+- **Download a model.** **Open model library** shows each one with a picture, its size and its licence. Stable Diffusion 1.5 is
+  the smallest for pictures (2.1 GB); SDXL (6.9 GB) makes larger ones.
 - **Use files you already have**, as the next section says.
 
 [Models](models.md) lists everything that works out of the box.
@@ -71,7 +71,7 @@ and never moves or copies them. A file it cannot run is listed with the reason.
 
 ## Make your first picture
 
-1. Open the **Templates** tab on the left. Templates are grouped by model.
+1. Open the Start page (Help > Start Page). Its list on the left shows the templates by kind, and the search finds them by model.
 2. Pick one for the model you have, for example **SDXL text to image**. Graft fills in the installed model by itself.
 3. Change the prompt if you like.
 4. Press **Run** on the canvas, or Ctrl+Enter.
@@ -129,7 +129,8 @@ set a prompt or a model for one run.
 An installed copy looks for a newer version after it starts and every 12 hours, and downloads it in the background. The status
 bar then shows **Update … · Restart**. Click it, or use Help > Check for Updates. Graft waits for running jobs and asks about
 unsaved work first, and it never deletes your models, outputs, plugins, settings or workflows. Updates can be turned off in Preferences >
-General. A copy built from source does not update itself.
+General. A copy built from source does not update itself. The new version says once that it is there; **What's New** (also in the Help menu)
+shows what it brings.
 
 The Python packages are checked after an update. When up to 50 MB of new ones are needed, Graft fetches them by itself and the
 status bar says so. Without internet it says that they were not updated, and Graft goes on. For more it offers

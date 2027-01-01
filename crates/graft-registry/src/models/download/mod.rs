@@ -464,7 +464,10 @@ fn fetch_all(
         })?;
         let base = before;
         let last = std::cell::Cell::new(Instant::now() - Duration::from_secs(1));
+        // What is here of it, also while the connection is lost.
+        let here = std::cell::Cell::new(base + fp.partial);
         let on_bytes = |n: u64| {
+            here.set(base + n);
             if last.get().elapsed() < Duration::from_millis(250) && n < f.size {
                 return;
             }
@@ -485,7 +488,7 @@ fn fetch_all(
                 DownloadState::Downloading,
                 Some(f.path.clone()),
                 i,
-                base,
+                here.get(),
                 0,
                 Some(m),
             )

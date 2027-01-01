@@ -11,7 +11,9 @@ use crate::{
 };
 use graft_registry::{
     DeclaredEntry,
-    download::{self, DISK_MARGIN, DownloadError, DownloadProgress, ErrorKind, free_bytes},
+    download::{
+        self, DISK_MARGIN, DownloadError, DownloadProgress, DownloadState, ErrorKind, free_bytes,
+    },
 };
 use graft_types::Sha256;
 use std::{
@@ -206,6 +208,19 @@ async fn ended(t: &Transfer) -> Result<(), DownloadError> {
     })
 }
 
+/// No byte came for this long: whoever watches is told that Graft waits, not the speed of before.
+const QUIET: Duration = Duration::from_millis(if cfg!(test) { 300 } else { 5000 });
+
+/// What is said of a download nothing arrives for, unless it says something itself.
+fn silent(p: &DownloadProgress) -> Option<DownloadProgress> {
+    let going = p.state == DownloadState::Downloading && p.message.is_none() && p.bytes_per_sec > 0;
+    going.then(|| DownloadProgress {
+        bytes_per_sec: 0,
+        message: Some("waiting for the connection".into()),
+        ..p.clone()
+    })
+}
+
 impl LocalEngine {
     /// Fetches `unit`, or joins the download of it that runs already, and lists it once it is here. `stop`: this caller
     /// does not want it any more; the download goes on when somebody else does. `tell` hears how far it is.
@@ -244,6 +259,7 @@ impl LocalEngine {
         progress.mark_changed();
         let end = ended(&transfer);
         tokio::pin!(end);
+        let mut quiet = false;
         loop {
             tokio::select! {
                 result = &mut end => {
@@ -253,6 +269,13 @@ impl LocalEngine {
                 Ok(()) = progress.changed() => {
                     let now = progress.borrow_and_update().clone();
                     now.iter().for_each(&tell);
+                    quiet = false;
+                }
+                // The downloader itself waits much longer before it asks again.
+                () = tokio::time::sleep(QUIET), if !quiet => {
+                    quiet = true;
+                    let now = progress.borrow().clone();
+                    now.as_ref().and_then(silent).iter().for_each(&tell);
                 }
                 () = until_stopped(stop) => {
                     if self.transfers.leave(&transfer, stop) {

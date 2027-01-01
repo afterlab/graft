@@ -186,6 +186,8 @@ pub struct CanvasView {
     pub(super) harness: super::harness::HarnessState,
     /// The node a press armed for editing at the compact level of detail (it gets a live card).
     pub(super) pressed_live: Option<u32>,
+    /// That press, until the live card is there to take it, with its release when that came before.
+    pub(super) passed_on: Option<(MouseDownEvent, Option<MouseUpEvent>)>,
     /// The node the pointer rests on and since when (the hover card appears after a delay).
     pub(super) dwell: Option<super::hovercard::Dwell>,
     /// The inputs folder of a test.
@@ -430,6 +432,7 @@ impl CanvasView {
             question: None,
             control: None,
             pressed_live: None,
+            passed_on: None,
             media_slots: Default::default(),
             layers: super::layers::Layer::stack(&cx.entity(), cx),
             live: cx.new(|cx| super::motion::Moving::new(weak_self, cx)),
@@ -570,6 +573,7 @@ impl CanvasView {
         self.widgets.begin_frame();
         let cards = ids.into_iter().map(|ix| (ix, RemZoom::new(self.viewport.zoom, card::card(&ctx, ix, &mut self.widgets, window, cx)))).collect();
         self.widgets.evict(window, cx);
+        self.press_on(window, cx);
         #[cfg(feature = "dev")]
         {
             self.shared.stats.borrow_mut().entities = (self.widgets.len(), self.widgets.evicted());

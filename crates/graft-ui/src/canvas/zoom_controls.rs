@@ -2,7 +2,7 @@
 //! where the card stands, what the map shows (`minimap`), and when the card has to be drawn again.
 
 use gpui_kit::*;
-use graft_tokens::{self as tk, canvas::minimap as mm, zoom};
+use graft_tokens::{self as tk, canvas::minimap as mm, canvas::run_pill, zoom};
 use std::rc::Rc;
 
 use super::minimap::{Look, Made, Plan};
@@ -65,11 +65,27 @@ impl CanvasView {
     /// The card where it stands while nothing was asked for: the map too when it is on, the workflow has something to
     /// show, and there is room for it beside the Run widget; else the bar alone.
     pub(super) fn group_geometry(&self, canvas: Bounds<Pixels>) -> Option<widgets::Group> {
-        let bar = || self.group_with(canvas, None);
+        let bar = || {
+            let bar = self.group_with(canvas, None)?;
+            Some(if self.bar_is_short(canvas) { bar.one_button(self.settings.minimap_place) } else { bar })
+        };
         if !self.settings.minimap || self.is_empty() {
             return bar();
         }
         self.whole_card(canvas).or_else(bar)
+    }
+
+    /// A low canvas where the whole bar and the Run widget would stand one above the other, over the workflow: the button
+    /// of the map stays, and opens the whole card.
+    fn bar_is_short(&self, canvas: Bounds<Pixels>) -> bool {
+        let (run, corner) = (self.run_dock(), self.settings.minimap_place);
+        let both = super::run_dock::pill_size(false, canvas.size.width).width + scaled(mm::SIZE[0] + 2.0 * run_pill::INSET) + px_space(tk::Space::S);
+        self.settings.run_widget_shown
+            && !self.is_empty()
+            && !run.vertical()
+            && run.anchor().1 == corner.anchor().1
+            && canvas.size.height < scaled(mm::LOW)
+            && both > canvas.size.width
     }
 
     /// The card with its map; none when this canvas has no room for it.

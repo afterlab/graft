@@ -362,7 +362,7 @@ mod gallery {
                             .child(
                                 line()
                                     .justify_between()
-                                    .child(c::size_line(left * MB, whole * MB))
+                                    .child(c::size_line(left * MB, whole * MB, false))
                                     .child(button(("try", ix), label, kind, true)),
                             )
                     });

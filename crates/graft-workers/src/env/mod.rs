@@ -538,7 +538,7 @@ impl EnvManager {
         }
         self.phase(env, "sync");
         track.phase(progress::Phase::Sync);
-        self.run_retrying(
+        let sync = self.run_retrying(
             &uv,
             &["sync", "--frozen"],
             &info.dir,
@@ -546,8 +546,14 @@ impl EnvManager {
             track,
             info,
             "sync",
-        )
-        .await?;
+        );
+        tokio::pin!(sync);
+        loop {
+            tokio::select! {
+                done = &mut sync => break done?,
+                () = tokio::time::sleep(Duration::from_secs(2)) => track.arriving().await,
+            }
+        }
         if !info.python.is_file() {
             return Err(EnvError::Uv(format!(
                 "uv sync finished but {} is missing",

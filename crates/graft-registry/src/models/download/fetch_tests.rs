@@ -214,6 +214,30 @@ fn windows_refuses_to_truncate_an_append_only_handle() {
     let _ = fs::remove_dir_all(dir);
 }
 
+/// A lost connection says what is kept: the bar of whoever watches must not jump back to the start of the file.
+#[test]
+fn a_lost_connection_does_not_take_back_what_is_here() {
+    let data = body(3 << 20);
+    let server = serve(data.clone(), Mode::DropFirstAfter(2 << 20));
+    let dir = scratch("kept");
+    let model: graft_types::DeclaredModel = serde_json::from_value(serde_json::json!({
+        "id": "net", "title": "Net", "kind": "diffusion_model", "source": {"type": "url"},
+        "files": [{"path": "net.safetensors", "size": data.len(), "sha256": sha(&data), "url": server.url}]
+    }))
+    .expect("a declaration");
+    let entry = DeclaredEntry::new(graft_types::PluginName::new("test.pack"), model);
+    let (never, told) = (AtomicBool::new(false), Mutex::new(Vec::new()));
+    let hear = |p: crate::models::download::DownloadProgress| {
+        told.lock().unwrap().push((p.done_bytes, p.message));
+    };
+    download(&entry, &dir.join("models"), None, &never, &hear).expect("download");
+    let told = told.into_inner().unwrap();
+    let lost = |m: &Option<String>| m.as_ref().is_some_and(|m| m.starts_with("connection lost"));
+    let (done, _) = told.iter().find(|(_, m)| lost(m)).expect("it says so");
+    assert_eq!(*done, 2 << 20, "{told:?}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A single file that sits in a folder of its repo: fetched from there, installed by its file name.
 #[test]
 fn a_declared_file_in_a_repo_folder_is_installed_by_its_name() {

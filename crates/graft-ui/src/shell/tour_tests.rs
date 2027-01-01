@@ -73,6 +73,34 @@ fn the_start_page_covers_the_canvas(cx: &mut TestAppContext) {
     assert_eq!(button.intersect(&window), button, "and in sight");
 }
 
+/// The page that had the keyboard is gone: the workflow has it now, and shortcuts work without a click.
+#[gpui_kit::test]
+fn a_workflow_opened_from_start_has_the_keyboard(cx: &mut TestAppContext) {
+    let dir = Dir::new("start-keys");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    cx.simulate_resize(size(px(1600.0), px(1000.0)));
+    shell.update_in(cx, |s, window, cx| s.show_start_first(window, cx));
+    drawn(cx, "start-new").expect("the page is drawn");
+    let card = graft_core::templates::templates()
+        .iter()
+        .find_map(|t| cx.debug_bounds(format!("template {}", t.name).leak()));
+    let card = card.expect("a template").center();
+    // The first time, the tour comes with the workflow.
+    cx.simulate_mouse_down(card, gpui_kit::MouseButton::Left, Default::default());
+    cx.update(|_, cx| help::begin(cx));
+    cx.simulate_mouse_up(card, gpui_kit::MouseButton::Left, Default::default());
+    assert!(drawn(cx, "tour").is_some());
+    key(cx, "escape");
+    assert!(drawn(cx, "tour").is_none());
+    assert!(!shell.read_with(cx, |s, _| s.canvas_covered()));
+    cx.simulate_keystrokes("ctrl-shift-n");
+    cx.run_until_parked();
+    assert!(
+        shell.read_with(cx, |s, _| s.canvas_covered()),
+        "Start again"
+    );
+}
+
 #[gpui_kit::test]
 fn the_tour_goes_back_and_escape_ends_it(cx: &mut TestAppContext) {
     let dir = Dir::new("tour-back");

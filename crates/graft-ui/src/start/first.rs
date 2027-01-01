@@ -13,7 +13,7 @@ use graft_tokens as tk;
 use graft_types::fs_util::size_label;
 
 use super::cards::{art_picture, inner_round, link_text};
-use super::screen::StartScreen;
+use super::screen::{StartEvent, StartScreen};
 use super::sections::Section;
 use crate::gallery::cover::still;
 use crate::icons::{Icon, icon};
@@ -214,10 +214,11 @@ impl StartScreen {
         }
     }
 
-    fn open_first(&mut self, cx: &mut Context<Self>) {
-        let name = self.first_card().and_then(template_of).map(str::to_owned);
-        if let Some(name) = name {
-            self.open_template(&name, cx);
+    /// `write`: everything is here, and the prompt is next.
+    fn open_first(&mut self, write: bool, cx: &mut Context<Self>) {
+        let name = self.first_card().and_then(template_of);
+        if let Some(graph) = name.and_then(|name| self.from_template(name, cx)) {
+            cx.emit(if write { StartEvent::Write { graph } } else { StartEvent::Open { graph, source: None } });
         }
     }
 
@@ -294,7 +295,7 @@ impl StartScreen {
             .child(line(2, format!("{} and its parts", card.title), steps.as_ref().map(|s| &s.model)))
             .child(line(3, "Write what you want to see and press Run".into(), None));
         let open = |label: &'static str, kind, cx: &mut Context<Self>| {
-            button("first-open", label, kind, true).on_click(cx.listener(|this, _, _, cx| this.open_first(cx)))
+            button("first-open", label, kind, true).on_click(cx.listener(move |this, _, _, cx| this.open_first(ready, cx)))
         };
         let actions = div().flex().flex_wrap().items_center().gap(theme::px_space(tk::Space::S));
         let actions = match (&getting, plan) {
@@ -374,10 +375,11 @@ impl StartScreen {
     fn other_models(&self, key: &str, cx: &mut Context<Self>) -> Div {
         let choices = self.first_choices();
         let keys: Vec<String> = choices.iter().map(|c| key_of(c)).collect();
+        let python = self.python_left(cx);
         let items = choices.iter().map(|c| {
             let version = c.versions.get(c.recommended);
             let left = version.map_or(0, |v| v.download_bytes);
-            let size = if c.ready { "Installed".to_owned() } else { size_label(left) };
+            let size = if c.ready { "Installed".to_owned() } else { words::size_and_python(left, python) };
             let fit = version.map(|v| v.fit).filter(|fit| *fit != Fit::Fits);
             let detail = match fit {
                 Some(fit) => format!("{size}, {}", lower_first(words::fit(fit))),

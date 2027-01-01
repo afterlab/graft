@@ -742,6 +742,7 @@ impl ModelPicker {
             .child(controls::size_line(
                 d.plan.download_bytes,
                 d.plan.total_bytes,
+                false,
             ))
     }
 

@@ -37,6 +37,8 @@ const PICKS: usize = 8;
 pub enum StartEvent {
     /// Open this graph as a new document (`source` is its file when it came from one).
     Open { graph: Arc<GraphDoc>, source: Option<PathBuf> },
+    /// The same for a template, with the cursor in its prompt.
+    Write { graph: Arc<GraphDoc> },
     /// A workflow bundle or a PNG with a workflow: the shell opens it as File > Open does.
     OpenFile { path: PathBuf },
     /// The screen was closed without a choice.
@@ -227,7 +229,7 @@ impl StartScreen {
         cx.notify();
     }
 
-    fn python_left(&self, cx: &App) -> bool {
+    pub(super) fn python_left(&self, cx: &App) -> bool {
         self.bridge.read(cx).engine().is_some_and(|e| e.needs_env_setup())
     }
 
@@ -242,11 +244,14 @@ impl StartScreen {
     }
 
     pub(super) fn open_template(&mut self, name: &str, cx: &mut Context<Self>) {
-        let Some(template) = self.templates.iter().find(|t| t.name == name) else {
-            return;
-        };
-        let graph = template.instantiate(&self.models(cx));
-        cx.emit(StartEvent::Open { graph: Arc::new(graph), source: None });
+        if let Some(graph) = self.from_template(name, cx) {
+            cx.emit(StartEvent::Open { graph, source: None });
+        }
+    }
+
+    pub(super) fn from_template(&self, name: &str, cx: &Context<Self>) -> Option<Arc<GraphDoc>> {
+        let template = self.templates.iter().find(|t| t.name == name)?;
+        Some(Arc::new(template.instantiate(&self.models(cx))))
     }
 
     fn open_blank(&mut self, cx: &mut Context<Self>) {

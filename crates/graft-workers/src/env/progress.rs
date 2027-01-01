@@ -8,6 +8,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
     sync::Mutex,
+    time::{Duration, SystemTime},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -24,6 +25,9 @@ struct Group {
     exact: bool,
     active: Vec<String>,
     finished: BTreeSet<String>,
+    /// About what has arrived of the packages on their way, and the most that was told: a bar does not go back.
+    arriving: u64,
+    told: u64,
 }
 
 struct State {
@@ -39,7 +43,42 @@ struct State {
 pub(crate) struct Tracker<'a> {
     mgr: &'a EnvManager,
     env: EnvId,
+    since: SystemTime,
     state: Mutex<State>,
+}
+
+/// The clock that dates files runs a few milliseconds behind the one a program asks.
+const FILE_CLOCK: Duration = Duration::from_millis(100);
+
+/// Packages unpack to about this many times their download.
+const UNPACKED: u64 = 2;
+
+impl Group {
+    fn far(&self) -> u64 {
+        match self.total {
+            0 => self.done,
+            total => (self.done + self.arriving).min(total),
+        }
+    }
+}
+
+/// The bytes in the folders uv unpacks into now; those from before `since` are left from a setup that was stopped.
+fn unfinished(cache: &Path, since: SystemTime) -> u64 {
+    fn size(dir: &Path) -> u64 {
+        let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        let sizes = entries.map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => size(&e.path()),
+            Ok(t) if t.is_file() => e.metadata().map_or(0, |m| m.len()),
+            _ => 0,
+        });
+        sizes.sum()
+    }
+    let entries = std::fs::read_dir(cache).into_iter().flatten().flatten();
+    let now = entries.filter(|e| {
+        e.file_name().to_string_lossy().starts_with(".tmp")
+            && (e.metadata().and_then(|m| m.modified())).is_ok_and(|at| at >= since)
+    });
+    now.map(|e| size(&e.path())).sum()
 }
 
 /// `34.0MiB`, `512.3KiB`, `1.2GiB`, `900B` as uv prints them.
@@ -100,7 +139,34 @@ impl<'a> Tracker<'a> {
         Self {
             mgr,
             env,
+            since: SystemTime::now() - FILE_CLOCK,
             state: Mutex::new(state),
+        }
+    }
+
+    /// uv names a package when it begins and when it is whole, and one of them can take minutes. In between, what it has
+    /// unpacked so far (in `.tmp…` of its cache) says about how far it is.
+    pub(crate) async fn arriving(&self) {
+        let (cache, since) = (self.mgr.cache_dir.clone(), self.since);
+        let unpacked = tokio::task::spawn_blocking(move || unfinished(&cache, since)).await;
+        let mut left = unpacked.unwrap_or(0) / UNPACKED;
+        let mut s = crate::lock(&self.state);
+        let State {
+            sizes, torch, deps, ..
+        } = &mut *s;
+        for (key, g) in [(StepKey::Torch, torch), (StepKey::Packages, deps)] {
+            if g.active.is_empty() {
+                continue;
+            }
+            let on = g.active.iter().filter_map(|n| sizes.get(n)).sum::<u64>();
+            // The rest comes when uv says that they are whole.
+            g.arriving = left.min(on / 100 * 95);
+            left -= g.arriving;
+            let far = g.far();
+            if far > g.told {
+                g.told = far;
+                self.send(key, StepState::Running, g, Some(active_text(&g.active)));
+            }
         }
     }
 
@@ -109,7 +175,7 @@ impl<'a> Tracker<'a> {
             env: Some(self.env.clone()),
             step,
             state,
-            done: g.done,
+            done: g.far().max(g.told),
             total: g.total,
             exact: g.exact,
             current,
@@ -334,6 +400,7 @@ impl<'a> Tracker<'a> {
             g.active.retain(|n| *n != name);
             if g.finished.insert(name.clone()) {
                 g.done += bytes;
+                g.arriving = g.arriving.saturating_sub(bytes);
             }
             let current = if g.active.is_empty() {
                 format!("Downloaded {name}")
@@ -425,5 +492,43 @@ impl<'a> Tracker<'a> {
             Phase::Sync => (StepKey::Install, &s.deps),
         };
         self.send(key, StepState::Failed, g, Some(message.to_string()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One package is most of the download: its row must move while uv says nothing.
+    #[tokio::test]
+    async fn a_package_on_its_way_moves_the_bar_and_what_a_stopped_setup_left_does_not() {
+        let dir = std::env::temp_dir().join(format!("graft-arriving-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let manager = EnvManager::new(Default::default(), dir.clone());
+        let put = |folder: &str, bytes: usize| {
+            let at = manager.cache_dir.join(folder).join("torch/lib");
+            std::fs::create_dir_all(&at).unwrap();
+            std::fs::write(at.join("part.so"), vec![0u8; bytes]).unwrap();
+        };
+        put(".tmpOld", 50_000);
+        tokio::time::sleep(FILE_CLOCK * 3).await;
+        let track = Tracker::new(&manager, EnvId("e".into()));
+        let mut told = manager.subscribe_progress();
+        track.phase(Phase::Sync);
+        track.line("Downloading torch (9.8KiB)");
+        assert_eq!(told.try_recv().unwrap().done, 0);
+        put(".tmpNew", 8_000);
+        track.arriving().await;
+        let p = told.try_recv().unwrap();
+        assert_eq!((p.step, p.done, p.total), (StepKey::Torch, 4_000, 10_035));
+        // Never whole before uv says so, and never back.
+        put(".tmpNew", 80_000);
+        track.arriving().await;
+        assert_eq!(told.try_recv().unwrap().done, 9_500);
+        std::fs::remove_dir_all(manager.cache_dir.join(".tmpNew")).unwrap();
+        track.arriving().await;
+        track.line("Downloaded torch");
+        assert_eq!(told.try_recv().unwrap().done, 10_035);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

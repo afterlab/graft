@@ -619,9 +619,9 @@ impl MapCard {
                     cx.notify();
                 }),
             )
-            .children([map, snap, fit])
-            .child(div().flex_1())
-            .children([out, menu, into])
+            .child(map)
+            // In a low canvas there is room for the first alone.
+            .when(wide >= scaled(mm::BUTTON[0] * 6.0), |d| d.children([snap, fit]).child(div().flex_1()).children([out, menu, into]))
     }
 
     fn map(&self, shown: &Shown, plan: Rc<Plan>, area: Bounds<Pixels>, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {

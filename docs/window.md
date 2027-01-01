@@ -40,10 +40,11 @@ Graft opens on the Start page. Help > Start Page (Ctrl+Shift+N) shows it again.
 
 - **Go on with** has your last workflows, the newest first, each with its last picture. At the first start there are none yet, and
   **Make your first picture** stands in their place: it names the model that fits your graphics card and what will be downloaded.
-  **Get it ready** fetches Python and the model, shows how far it is, and opens the workflow. The list beside it has other models, and **Not
-  now** puts the card away.
+  **Get it ready** fetches Python and the model and shows how far it is. You can go on working, lose the connection or close Graft: it goes on
+  from where it was. Then **Write what you want to see** opens the workflow with the cursor in its prompt. The list beside it has other models, and
+  **Not now** puts the card away.
 - **Good first choices** are templates for a start. The list on the left shows all of them by kind, and the search finds them by name, model or
-  task. A card says how much is still to download, or that everything is there.
+  task. A card says how much is still to download, or that everything is there. "and Python" beside the size means that Python comes with it, once.
 - **By keyboard:** Tab goes through the page, the arrow keys go from card to card, Enter opens one, and Esc clears the search.
 - **Take the tour** shows on a workflow where to write, how to run, and where results, models and the Assistant are. It also starts by
   itself with the first workflow you open from this page.
@@ -76,7 +77,8 @@ every setting. Enter does it, or opens Preferences at that setting. What cannot 
     to put the card into another corner, and the card's inner corner to resize it (a double click there resets the size).
   - By keyboard: Tab reaches the map and the buttons. On the map the arrows move the view, + and - zoom, Enter shows everything, Shift and the
     arrows resize it, and Esc goes back to the canvas.
-  - In a canvas with little room only the bar stays; its first button opens the map over the canvas until you click elsewhere.
+  - In a canvas with little room only the bar stays; its first button opens the map over the canvas until you click elsewhere. In a very low one that
+    button is all that stays, beside the Run widget.
 - Zoomed far out, where a node has no room for its content, its block still carries its name.
 - While a workflow runs, the running node glows and dashes run along the wires that feed it, from the outputs its data comes from. When a
   node finishes, a pulse travels along its wires to the nodes that read the result; a node served from the cache sends none. Preferences >

@@ -279,6 +279,30 @@ fn a_click_puts_the_cursor_where_it_lands(cx: &mut TestAppContext) {
     assert_eq!(&LONG[word], "wide");
 }
 
+/// Zoomed out so far that cards are painted (as a workflow opens in a small window), one click does what it does close
+/// up: it goes into a prompt, and it turns a switch once.
+#[gpui_kit::test]
+fn one_click_is_enough_on_a_painted_card(cx: &mut TestAppContext) {
+    let tiled = case("tiled", "Bool", json!({"toggle": {}}), json!({}), json!(false));
+    let (canvas, cx) = canvas("one-click", vec![prompt(LONG), tiled], (1000.0, 700.0), cx);
+    look(&canvas, 0.5, cx);
+    let at = key(&canvas, "n0", "v", cx);
+    let spot = control(&canvas, at, cx).center();
+    cx.simulate_click(spot, Modifiers::default());
+    frames(&canvas, cx);
+    let into = canvas.update_in(cx, |v, window, cx| v.field_at(window, cx));
+    assert_eq!(into, Some(Field::Text(at)));
+    let cursor = text_state(&canvas, at, cx).read_with(cx, |s, _| s.selected_range());
+    assert!(cursor.is_empty() && cursor.start > 0, "where the click landed: {cursor:?}");
+    leave_field(&canvas, cx);
+
+    let at = key(&canvas, "n1", "v", cx);
+    let row = control(&canvas, at, cx);
+    cx.simulate_click(point(row.left() + px(6.0), row.center().y), Modifiers::default());
+    frames(&canvas, cx);
+    assert_eq!(constant(&doc(&canvas, cx), &Scope::Root, "n1", "v"), json!(true));
+}
+
 /// Ctrl+click extends the selection wherever it lands on a node, and changes no value.
 #[gpui_kit::test]
 fn ctrl_click_only_selects(cx: &mut TestAppContext) {

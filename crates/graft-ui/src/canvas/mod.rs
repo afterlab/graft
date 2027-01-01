@@ -81,7 +81,7 @@ mod hovercard;
 mod index;
 mod jobs;
 mod interface;
-mod labels;
+pub(crate) mod labels;
 mod layers;
 mod live;
 mod living;

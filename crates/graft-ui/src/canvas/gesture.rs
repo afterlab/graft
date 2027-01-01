@@ -124,7 +124,7 @@ impl CanvasView {
                         window.prevent_default();
                         return self.row_act(act, window, cx);
                     }
-                    self.arm_compact(ix, cx);
+                    self.arm_compact(ix, e, cx);
                     return;
                 }
                 window.focus(&self.focus, cx);
@@ -189,6 +189,9 @@ impl CanvasView {
     }
 
     pub(super) fn on_up(&mut self, e: &MouseUpEvent, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((_, up)) = self.passed_on.as_mut().filter(|_| e.button == MouseButton::Left) {
+            *up = Some(e.clone());
+        }
         let ends = match self.gesture {
             Gesture::Idle => false,
             Gesture::Pan { button, .. } => e.button == button,

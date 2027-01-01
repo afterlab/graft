@@ -193,6 +193,54 @@ async fn a_link_goes_on_after_a_restart_and_the_finished_stay_in_the_list() {
     engine.shutdown().await;
 }
 
+/// One download that cannot be read does not take the others with it, and the list says once which one is lost.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unreadable_download_leaves_the_others_and_is_named() {
+    let mut home = Home::new("unread");
+    home.model("small", "lora", "net", 60, json!({}));
+    home.pack(|m| m["models"] = json!([]));
+    let engine = home.engine().await;
+    let what = DownloadWhat::Link(link(&home, "small.safetensors", true));
+    let p = engine
+        .start_download(DownloadRequest::new("small", what))
+        .expect("it begins");
+    over(&engine, &p.id).await;
+    engine.shutdown().await;
+    drop(engine);
+    let list = home.dir.join("data/prepare.json");
+    let text = std::fs::read(&list).expect("the list");
+    let mut kept: serde_json::Value = serde_json::from_slice(&text).expect("a list");
+    let mut strange = kept[0].clone();
+    strange["shown"]["title"] = json!("Of tomorrow");
+    strange["shown"]["state"] = json!("dreaming");
+    kept.as_array_mut().expect("a list").insert(0, strange);
+    std::fs::write(&list, kept.to_string()).expect("the list");
+
+    let titles = |engine: &LocalEngine| -> Vec<(String, bool)> {
+        let all = engine.preparations().into_iter();
+        all.map(|p| (p.title, p.problems.is_empty())).collect()
+    };
+    let engine = home.engine().await;
+    let small = ("small".to_owned(), true);
+    assert_eq!(
+        titles(&engine),
+        [("Of tomorrow".to_owned(), false), small.clone()]
+    );
+    let copy = std::fs::read_to_string(home.dir.join("data/prepare.unread.json"));
+    assert!(copy.expect("a copy").contains("dreaming"));
+    engine.shutdown().await;
+    drop(engine);
+    // A file that is no list at all is said too, and nothing stops the start.
+    let engine = home.engine().await;
+    assert_eq!(titles(&engine), [small]);
+    engine.shutdown().await;
+    drop(engine);
+    std::fs::write(&list, "[{").expect("the list");
+    let engine = home.engine().await;
+    assert_eq!(titles(&engine), [("Earlier downloads".to_owned(), false)]);
+    engine.shutdown().await;
+}
+
 /// A list written before 0.1.5 has no times: such a download shows none, and not the time of the start.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_download_that_ended_before_times_were_kept_has_none() {

@@ -250,7 +250,7 @@ impl SetupScreen {
         cx.notify();
         let extra = self.on_demand_asked(&engine);
         let update = engine.setup_is_update();
-        self.left = left_to_do(engine.only_updates_left(), engine.works_offline());
+        self.left = left_to_do(engine.python_is_outdated(), engine.works_offline());
         cx.spawn(async move |this, cx| {
             let plan = engine.env_setup_plan_with(extra).await;
             this.update(cx, |s, cx| {

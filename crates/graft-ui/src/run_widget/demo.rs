@@ -101,6 +101,7 @@ fn state(name: &str) -> Option<RunState> {
                 title: "3 models are missing".into(),
                 place: "Anima base and 2 more".into(),
                 show: true,
+                coming: false,
             },
         ),
         "python" => (

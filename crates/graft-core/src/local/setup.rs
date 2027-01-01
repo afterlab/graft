@@ -36,10 +36,18 @@ impl LocalEngine {
     /// before. (A plugin of somebody else that changed is a question for the person.)
     pub fn only_updates_left(&self) -> bool {
         let packs = crate::builtin_pack_roots();
-        let ours = |e: &EnvInfo| {
+        self.outdated_only(|e| {
             let mut plugins = e.plugins.iter();
             plugins.all(|p| packs.iter().any(|root| p.root.starts_with(root)))
-        };
+        })
+    }
+
+    /// The same with plugins of anybody: Python is there, and some of its parts are not the ones the plugins ask for now.
+    pub fn python_is_outdated(&self) -> bool {
+        self.outdated_only(|_| true)
+    }
+
+    fn outdated_only(&self, of: impl Fn(&EnvInfo) -> bool) -> bool {
         let mut open = self.environments().into_iter().filter(|e| {
             e.kind == graft_types::WorkerKind::Python
                 && e.on_demand.is_none()
@@ -49,7 +57,7 @@ impl LocalEngine {
         first
             .into_iter()
             .chain(open)
-            .all(|e| e.state == EnvState::Outdated && ours(&e))
+            .all(|e| e.state == EnvState::Outdated && of(&e))
             && self.needs_env_setup()
     }
 
@@ -196,6 +204,59 @@ mod tests {
     use super::*;
     use crate::Config;
 
+    /// Every environment as an older version of its plugins left it.
+    fn build_older(engine: &LocalEngine) {
+        let python = |e: &EnvInfo| e.kind == graft_types::WorkerKind::Python;
+        let envs = engine.environments();
+        for env in envs.iter().filter(|e| python(e) && e.on_demand.is_none()) {
+            std::fs::create_dir_all(env.python.parent().expect("a folder")).expect("a folder");
+            std::fs::write(&env.python, b"").expect("a file");
+            let built =
+                serde_json::json!({"inputs_hash": "old", "lock_hash": "old", "torch_index": null});
+            std::fs::write(env.dir.join("graft-env.json"), built.to_string()).expect("a record");
+        }
+    }
+
+    /// A plugin of somebody else that changed is not set up without a question, and it is an update all the same.
+    #[test]
+    fn a_changed_plugin_of_somebody_else_is_an_update_that_asks() {
+        let dir = std::env::temp_dir().join(format!("graft-setup-foreign-{}", std::process::id()));
+        let theirs = dir.join("plugins/theirs");
+        std::fs::create_dir_all(&theirs).expect("a folder");
+        let manifest = serde_json::json!({
+            "manifest_version": 1, "name": "some.body", "version": "0.1.0", "title": "Theirs", "license": "",
+            "sdk": ">=0.1, <0.2", "nodes": [], "manifest_hash": "",
+            "environment": {"kind": "python", "python": "3.13", "group": "torch"}
+        });
+        let project = "[project]\nname = \"x\"\ndependencies = []\n";
+        let lock = "version = 1\n[[package]]\nname = \"x\"\nversion = \"0\"\nsource = { virtual = \".\" }\n";
+        for (file, text) in [
+            ("graft-plugin.json", manifest.to_string().as_str()),
+            ("pyproject.toml", project),
+            ("uv.lock", lock),
+        ] {
+            std::fs::write(theirs.join(file), text).expect("a file");
+        }
+        let start = || {
+            let config = Config {
+                data_dir: dir.join("data"),
+                outputs_dir: dir.join("out"),
+                plugin_dirs: vec![dir.join("plugins")],
+                network_file: Some(dir.join("data/network.toml")),
+                ..Config::defaults()
+            };
+            LocalEngine::start(config, true).expect("an engine")
+        };
+        let engine = start();
+        assert!(engine.needs_env_setup());
+        build_older(&engine);
+        drop(engine);
+        let engine = start();
+        assert!(engine.python_is_outdated() && !engine.only_updates_left());
+        drop(engine);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Environments of Graft's own packs that were built from older locks are an update; a missing one is not.
     #[test]
     fn older_environments_of_our_packs_are_an_update() {
@@ -212,15 +273,8 @@ mod tests {
         };
         let engine = start();
         assert!(engine.needs_env_setup() && !engine.setup_is_update());
-        let python = |e: &EnvInfo| e.kind == graft_types::WorkerKind::Python;
-        let envs = engine.environments();
-        for env in envs.iter().filter(|e| python(e) && e.on_demand.is_none()) {
-            std::fs::create_dir_all(env.python.parent().expect("a folder")).expect("a folder");
-            std::fs::write(&env.python, b"").expect("a file");
-            let built =
-                serde_json::json!({"inputs_hash": "old", "lock_hash": "old", "torch_index": null});
-            std::fs::write(env.dir.join("graft-env.json"), built.to_string()).expect("a record");
-        }
+        assert!(!engine.python_is_outdated());
+        build_older(&engine);
         drop(engine);
         let engine = start();
         assert!(engine.needs_env_setup() && engine.setup_is_update());

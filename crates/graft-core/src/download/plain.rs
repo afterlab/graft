@@ -75,8 +75,9 @@ pub(super) fn fetch(
         }
         if attempt > 1 {
             let wait = Duration::from_secs(1u64 << attempt.min(5));
+            let have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
             on_bytes(
-                0,
+                have,
                 0,
                 Some(format!(
                     "connection lost, retrying in {} s (attempt {attempt} of {ATTEMPTS})",

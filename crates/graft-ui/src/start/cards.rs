@@ -233,7 +233,7 @@ impl StartScreen {
             match (k.card.ready, k.card.downloading) {
                 (true, _) => ("Installed".to_owned(), tk::ColorRole::Ok),
                 (_, true) => ("Downloading".to_owned(), tk::ColorRole::Muted),
-                _ => (words::to_download(left), tk::ColorRole::Muted),
+                _ => (format!("{} to download", words::size_and_python(left, self.python_left(cx))), tk::ColorRole::Muted),
             }
         });
         let art = known.filter(|k| k.own).and_then(|k| self.library.art.get(&k.card.id));

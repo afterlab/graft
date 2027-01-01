@@ -12,13 +12,16 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_core::sources::origins::{self, Need, NeedState};
 use graft_core::sources::{self, NetworkSettings, Resolution, ResolvedModel, SourceInput};
-use graft_core::{DocId, EngineApi as _, GraphSource, Preparation, PreparePlan, PrepareRequest};
+use graft_core::{
+    DocId, EngineApi as _, GraphSource, Preparation, PreparePlan, PrepareRequest, PrepareState,
+};
 use graft_graph::{GraphDoc, Origin};
 use graft_tokens as tk;
 use graft_types::fs_util::size_label;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use super::get;
+use crate::bridge::EngineBridge;
 use crate::models::controls::{self, small};
 use crate::models::words;
 use crate::theme::{self, StyledExt};
@@ -60,6 +63,12 @@ pub(super) fn refresh(cx: &mut App) {
 /// How many models the workflow on screen needs that are not installed.
 pub(in crate::models) fn count(cx: &App) -> usize {
     view().map_or(0, |v| v.read(cx).rows.len())
+}
+
+/// The download that brings the models the workflow on screen misses, while it goes on.
+pub(in crate::models) fn coming(bridge: &EngineBridge, cx: &App) -> Option<Preparation> {
+    let view = view()?;
+    view.read(cx).coming(bridge).cloned()
 }
 
 enum Lookup {
@@ -185,15 +194,36 @@ impl Needs {
         );
     }
 
+    /// The download that brings what is missing: the workflow's own, or one begun elsewhere (Start, the library, another
+    /// workflow) that has all of it.
+    fn getting<'a>(&self, all: &'a [Preparation]) -> Option<&'a Preparation> {
+        let graph = self.doc.as_ref()?.id.as_str();
+        let open = |p: &&Preparation| !p.state.is_over() || p.state == PrepareState::Failed;
+        let brings = |p: &Preparation, plugin: &str, model: &str| {
+            (p.files.iter()).any(|f| f.plugin == plugin && f.model == model)
+        };
+        let has_all = |p: &Preparation| {
+            let wanted = self.plan.iter().flat_map(|plan| &plan.downloads);
+            let mut wanted = wanted.filter(|d| d.chosen).peekable();
+            wanted.peek().is_some() && wanted.all(|d| brings(p, &d.plugin, &d.model))
+        };
+        (all.iter().rev().filter(open)).find(|p| p.graph == graph || has_all(p))
+    }
+
+    /// The same while it goes on: not paused, not stopped.
+    fn coming<'a>(&self, bridge: &'a EngineBridge) -> Option<&'a Preparation> {
+        use PrepareState::{Downloading, Finishing};
+        let p = self
+            .getting(bridge.downloads())
+            .filter(|_| !self.rows.is_empty())?;
+        matches!(p.state, Downloading | Finishing).then_some(p)
+    }
+
     /// Download all, which takes the place of its button while it goes on.
     fn render_all(&self, cx: &App) -> Option<Div> {
-        let graph = self.doc.as_ref()?.id.as_str();
         let bridge = get::bridge()?;
-        let own = |p: &&Preparation| {
-            p.graph == graph && (!p.state.is_over() || p.state == graft_core::PrepareState::Failed)
-        };
         // How far it is stands under Downloads, right below.
-        if let Some(p) = bridge.read(cx).downloads().iter().rev().find(own) {
+        if let Some(p) = self.getting(bridge.read(cx).downloads()) {
             let now = words::standing(p);
             return Some(small(now.line, now.ink));
         }
@@ -497,7 +527,9 @@ impl Render for Needs {
         let title = title.filter(|t| !t.is_empty());
         let title = title.unwrap_or_else(|| "This workflow".to_owned());
         let (missing, all) = (self.rows.len(), self.rows.len() + self.present.len());
+        let coming = get::bridge().is_some_and(|b| self.coming(b.read(cx)).is_some());
         let said = match (missing, all) {
+            _ if coming => "What is missing is on its way".to_owned(),
             (1, 1) => "Its model file is missing".to_owned(),
             (1, all) => format!("1 of {all} files is missing"),
             (n, all) if n == all => format!("{n} files are missing"),
@@ -533,7 +565,10 @@ impl Render for Needs {
                     .child(
                         div()
                             .child(div().line_clamp(2).child(title))
-                            .child(small(said, tk::ColorRole::Warn)),
+                            .child(small(said, match coming {
+                                true => tk::ColorRole::Muted,
+                                false => tk::ColorRole::Warn,
+                            })),
                     )
                     .children(rows)
                     .children(here)
@@ -595,6 +630,35 @@ mod tests {
                 view.update(cx, |n, cx| n.set(vec![need], cx));
                 assert_eq!(view.read(cx).rows[0].offers(), offered);
             }
+        });
+    }
+
+    /// Start and the library download for a template before it is opened: the workflow opened then must not ask for the same
+    /// files again.
+    #[gpui_kit::test]
+    fn a_download_begun_elsewhere_counts_for_the_workflow(cx: &mut TestAppContext) {
+        use graft_assistant::fake::prepare;
+        let mut plan = prepare::plan();
+        // The progress has the first four.
+        plan.downloads.truncate(4);
+        let mut p = prepare::progress()[1].clone();
+        cx.update(|cx| {
+            install(cx);
+            preset(&["a"], cx);
+            let view = view().expect("installed");
+            view.update(cx, |n, _| {
+                (n.doc, n.plan) = (Some(Arc::new(GraphDoc::new("Mine"))), Some(plan));
+                assert_ne!(p.graph, n.doc.as_ref().expect("set").id.as_str());
+                assert!(n.getting(std::slice::from_ref(&p)).is_some());
+                let state = std::mem::replace(&mut p.state, PrepareState::Cancelled);
+                assert!(n.getting(std::slice::from_ref(&p)).is_none(), "over");
+                p.state = state;
+                p.files.pop();
+                assert!(
+                    n.getting(std::slice::from_ref(&p)).is_none(),
+                    "one is not in it"
+                );
+            });
         });
     }
 

@@ -49,6 +49,8 @@ pub enum Phase {
         place: SharedString,
         /// There is a node, or a place that fixes it, to go to.
         show: bool,
+        /// What is missing is on its way.
+        coming: bool,
     },
     /// The runs wait for the Python setup (`setup`), or for another answer.
     Waiting {
@@ -508,8 +510,13 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
             words: vary(*seed),
             ..Deck::default()
         },
-        Phase::Blocked { title, place, show } => Deck {
-            mark: Some(Mark::Error),
+        Phase::Blocked {
+            title,
+            place,
+            show,
+            coming,
+        } => Deck {
+            mark: (!coming).then_some(Mark::Error),
             title: title.clone(),
             line: match place.is_empty() {
                 true => Vec::new(),

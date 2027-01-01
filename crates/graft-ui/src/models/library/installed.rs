@@ -21,6 +21,7 @@ use super::catalog::{Catalog, Entry, Line, SECTIONS, section};
 use super::{LibraryView, Place, try_it};
 use crate::actions;
 use crate::bridge::EngineBridge;
+use crate::canvas::labels::plural;
 use crate::chrome::icon_button;
 use crate::gallery::grid::Row;
 use crate::icons::{Icon, icon};
@@ -355,16 +356,9 @@ pub fn types(all: &InstalledModels) -> Vec<Type> {
 /// "8 models and 2 files of your own, 90 GB on this PC, 453 GB free".
 pub fn summary(all: &InstalledModels) -> String {
     let own = all.loose().len();
-    let models = match all.models.len() {
-        0 => None,
-        1 => Some("1 model".to_owned()),
-        n => Some(format!("{n} models")),
-    };
-    let files = match own {
-        0 => None,
-        1 => Some("1 other file".to_owned()),
-        n => Some(format!("{n} other files")),
-    };
+    let some = |n: usize, one: &str| (n > 0).then(|| plural(n, one));
+    let models = some(all.models.len(), "model");
+    let files = some(own, "other file");
     let what: Vec<String> = models.into_iter().chain(files).collect();
     let mut said = format!(
         "{}, {} on this PC",
@@ -380,7 +374,7 @@ pub fn summary(all: &InstalledModels) -> String {
 /// The same in a narrow window: "10 models, 90 GB".
 pub fn short_summary(all: &InstalledModels) -> String {
     let count = all.models.len() + all.loose().len();
-    format!("{count} models, {}", size_label(all.bytes))
+    format!("{}, {}", plural(count, "model"), size_label(all.bytes))
 }
 
 /// What the page keeps while its tab is open.
@@ -586,8 +580,21 @@ impl LibraryView {
                 .flex_wrap()
                 .items_center()
                 .gap(theme::px_space(tk::Space::S))
-                .child(icon(Icon::Copy, tk::Size::IconSmall, tk::ColorRole::Muted))
-                .child(format!("{said}, {}.", size_label(wasted)))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(theme::px_space(tk::Space::S))
+                        .min_w_0()
+                        .child(
+                            icon(Icon::Copy, tk::Size::IconSmall, tk::ColorRole::Muted).flex_none(),
+                        )
+                        .child(
+                            div()
+                                .min_w_0()
+                                .child(format!("{said}, {}.", size_label(wasted))),
+                        ),
+                )
                 .child(show("installed-copies", act.into(), Only::Copies))
         });
         let (models, files) = unused(all, now_ms());
@@ -611,7 +618,8 @@ impl LibraryView {
         let copies = copies.or(hashing);
         Some(
             bar()
-                .child(div().flex_1().min_w_0().children(copies))
+                // Alone, the others start at the left.
+                .children(copies.map(|c| div().flex_1().min_w_0().child(c)))
                 .children(old)
                 .children(trash),
         )

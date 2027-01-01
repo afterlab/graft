@@ -97,6 +97,34 @@ fn a_workflow_that_is_shown_whole_is_clear_of_the_cards(cx: &mut TestAppContext)
     }
 }
 
+/// What a window of 1100 px leaves of the canvas at 200 %, with a side panel open and without: the Run widget and the
+/// button of the map stand side by side, and the workflow shows above them.
+#[gpui_kit::test]
+fn a_small_window_at_twice_the_size_shows_the_workflow_above_the_cards(cx: &mut TestAppContext) {
+    let mut stage = open(template("zimage-turbo"), cx);
+    for name in ["zimage-turbo", "sdxl-text-to-image", "flux2-klein-text-to-image"] {
+        for w in [330.0, 550.0] {
+            stage.act(|v, _, cx| v.open_workflow(template(name), None, cx));
+            stage.cx.simulate_resize(size(px(w), px(256.0)));
+            place(&mut stage, (RunDock::Bottom, RunDock::BottomRight));
+            stage.act(|v, _, cx| {
+                v.fit_on_open(v.canvas_bounds().unwrap());
+                cx.notify();
+            });
+            stage.settle();
+            let (run, map, clear) = stage.view.read_with(stage.cx, |v, _| {
+                let canvas = v.canvas_bounds().unwrap();
+                let (run, map) = (v.run_widget_rect(v.run_dock()).unwrap().0, v.map_card_geometry().unwrap().bounds);
+                let graph = v.shared.graph.borrow();
+                let cards = graph.nodes.iter().map(|n| v.viewport.rect_to_screen(geometry::node_bounds(n), canvas));
+                (run, map, cards.filter(|r| super::place::holds(canvas, *r) && !r.intersects(&run) && !r.intersects(&map)).count())
+            });
+            assert!(clear > 0, "{name} {w}: a node shows whole");
+            assert!(run.right() <= map.left() && run.bottom() == map.bottom(), "{run:?} {map:?}");
+        }
+    }
+}
+
 /// A workflow too wide to be read whole opens at its left end, and what shows of it is clear of the cards.
 #[gpui_kit::test]
 fn a_wide_workflow_opens_clear_of_the_cards(cx: &mut TestAppContext) {
@@ -121,10 +149,7 @@ fn a_wide_workflow_opens_clear_of_the_cards(cx: &mut TestAppContext) {
             stage.settle();
             let zoom_now = stage.view.read_with(stage.cx, |v, _| v.viewport.zoom);
             assert_eq!(zoom_now, zoom::LOD_COMPACT, "it can be read");
-            // Both on the right in a low canvas leave no strip as tall as three rows.
-            let most = usize::from(h < 700.0 && at.0 == RunDock::Right && matches!(at.1, RunDock::TopRight | RunDock::BottomRight));
-            let hidden = seen(&mut stage).0;
-            assert!(hidden <= most, "{w}x{h} {at:?}: {hidden}");
+            assert_eq!(seen(&mut stage).0, 0, "{w}x{h} {at:?}");
         }
     }
 }
