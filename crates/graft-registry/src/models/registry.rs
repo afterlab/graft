@@ -43,6 +43,9 @@ pub(super) struct Inner {
     save_lock: Mutex<()>,
     /// One scan at a time: one that looked at the folders earlier must not have the last word.
     scanning: Mutex<()>,
+    /// Called once by the next scan, between its look at the folders and its result.
+    #[cfg(test)]
+    looked: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Set by [`ModelRegistry::close`]: the index is not written any more.
     closed: AtomicBool,
     hashing: Background,
@@ -106,6 +109,8 @@ impl ModelRegistry {
                 state: RwLock::new(state),
                 save_lock: Mutex::new(()),
                 scanning: Mutex::new(()),
+                #[cfg(test)]
+                looked: Mutex::default(),
                 closed: AtomicBool::new(false),
                 hashing: Background::default(),
             }),
@@ -168,6 +173,11 @@ impl ModelRegistry {
                 .collect(),
             &marks,
         );
+        #[cfg(test)]
+        {
+            let looked = self.inner.looked.lock().expect("the stop of a test").take();
+            looked.into_iter().for_each(|stop| stop());
+        }
         let mut report = ScanReport {
             files: found.len(),
             ..ScanReport::default()
@@ -851,27 +861,29 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("loras")).unwrap();
         let (reg, index) = scanned(&root, &[]);
-        let stop = Arc::new(AtomicBool::new(false));
-        let others: Vec<_> = (0..3)
-            .map(|_| {
-                let (reg, stop) = (reg.clone(), stop.clone());
-                std::thread::spawn(move || {
-                    while !stop.load(Ordering::Relaxed) {
-                        reg.scan().unwrap();
-                    }
-                })
-            })
-            .collect();
-        for n in 1..=60 {
-            std::fs::write(root.join(format!("loras/{n}.safetensors")), b"lora").unwrap();
-            reg.scan().unwrap();
-            for _ in 0..20 {
-                assert_eq!(reg.list(&ModelQuery::default()).len(), n);
-                std::thread::yield_now();
-            }
+        let (has_looked, looked) = std::sync::mpsc::channel();
+        let (go_on, goes_on) = std::sync::mpsc::channel::<()>();
+        *reg.inner.looked.lock().unwrap() = Some(Box::new(move || {
+            has_looked.send(()).unwrap();
+            goes_on.recv().unwrap();
+        }));
+        let scan = || {
+            let reg = reg.clone();
+            std::thread::spawn(move || reg.scan().map(|_| ()).unwrap())
+        };
+        let older = scan();
+        looked.recv().unwrap();
+        std::fs::write(root.join("loras/new.safetensors"), b"lora").unwrap();
+        let newer = scan();
+        // The newer one waits for the older; were it not to, it would be done within this time.
+        let since = Instant::now();
+        while !newer.is_finished() && since.elapsed() < Duration::from_millis(500) {
+            std::thread::sleep(Duration::from_millis(5));
         }
-        stop.store(true, Ordering::Relaxed);
-        others.into_iter().for_each(|t| t.join().unwrap());
+        go_on.send(()).unwrap();
+        older.join().unwrap();
+        newer.join().unwrap();
+        assert_eq!(reg.list(&ModelQuery::default()).len(), 1);
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_file(&index);
     }
