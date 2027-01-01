@@ -319,15 +319,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Windows
-            os: windows-latest
-          - name: Linux
-            os: ubuntu-22.04
+          - { name: Windows, os: windows-latest, opt: 0, linker: rust-lld, save: true }
+          - { name: "Windows, link.exe", os: windows-latest, opt: 0 }
+          - { name: "Windows, opt 1", os: windows-latest, opt: 1, linker: rust-lld }
+          - { name: Linux, os: ubuntu-22.04, opt: 0, save: true }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
       # A failed test names its line without debug info, and the build and its cache are much smaller.
       CARGO_PROFILE_DEV_DEBUG: "0"
+      # Graft's own crates are compiled without optimisation here: the tests take a little longer, the build much less. The
+      # dependencies and graft-mesh keep the level Cargo.toml gives them.
+      CARGO_PROFILE_DEV_OPT_LEVEL: ${{ matrix.opt }}
+      GRAFT_TEST_EXPECT_NO_GPU: "1"
     defaults:
       run:
         shell: bash
@@ -353,29 +357,44 @@ jobs:
       - name: Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
 
+      - name: Linker
+        if: matrix.linker
+        run: echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=${{ matrix.linker }}" >> "$GITHUB_ENV"
+
       - uses: Swatinem/rust-cache@v2
         with:
-          key: tests
+          shared-key: dev
+          save-if: ${{ matrix.save == true }}
+
+      # aws-lc-sys asks to be built again when its source folders are newer than its build; they are unpacked anew in every run.
+      - name: Sources keep the age of the cache
+        run: |
+          cargo fetch --locked
+          find "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/aws-lc-sys-* -type d -exec touch -d 2020-01-01 {} +
+
+      # One set of packages for every command below, so that every crate is built once: Cargo builds a crate anew for another choice
+      # of its features, and these follow from the packages that are asked for.
+      - name: Build
+        run: |
+          cargo build --locked --workspace --example fake_nvidia_smi
+          cargo test --locked --workspace --tests --no-run --timings
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: timings-${{ strategy.job-index }}
+          path: target/cargo-timings/cargo-timing.html
 
       # The downloader against a local HTTP server (and, on Windows, the append-only handle that cannot be
       # truncated: the alpha.1 failure itself), the busy-file retries, the nvidia-smi lookup against a
       # stand-in (found outside PATH, run, timed out) and the no-driver reason, host RAM, the committed
       # plugin manifests against their code as checked out. The library of assets: writers killed at any moment,
       # four at once, and on Linux a volume that is full.
-      - name: Downloader and file handling
-        env:
-          GRAFT_TEST_EXPECT_NO_GPU: "1"
-        run: |
-          cargo build --locked -p graft-workers --example fake_nvidia_smi
-          cargo test --locked -p graft-tokens -p graft-types -p graft-registry -p graft-assets -p graft-workers --lib
-
       # A real uv finds versions for every PyTorch build a plugin lists (CUDA 13.0, 12.8, 12.6, CPU), for Linux and
       # Windows both: package lists and metadata from the network, nothing is installed.
       - name: Every PyTorch build can be installed
         timeout-minutes: 15
-        run: cargo test --locked -p graft-tokens -p graft-types -p graft-registry -p graft-assets -p graft-workers --lib every_wheel_set_has_a_solution -- --ignored --nocapture
+        run: cargo test --locked --workspace --lib every_wheel_set_has_a_solution -- --ignored --nocapture
 
-      # One command, so the crates are built once for all of them:
       # - core: folder junctions for linked plugins (Windows), project files, the config file.
       # - engine: the result cache's limits (bytes, entries, the memory the system has left), on both systems
       #   because each asks for its RAM in its own way.
@@ -390,7 +409,7 @@ jobs:
       # - the app's windows: GPUI's test platform lays them out and drives them in memory, so no display, GPU,
       #   audio device or font of the runner is used.
       - name: Engine, graph and windows
-        run: cargo test --locked -p graft -p graft-core -p graft-mesh -p graft-engine -p graft-graph -p graft-compile -p graft-ipc -p graft-mcp -p graft-assistant -p graft-std -p graft-publish -p graft-ui --tests
+        run: cargo test --locked --workspace --tests
 
       # Upload to Object Storage against a real server: SeaweedFS in a throwaway Docker container of its own
       # (tools/s3-test.sh starts it, runs crates/graft-publish/tests/docker_s3.rs and removes it). Pictures, a

@@ -63,4 +63,5 @@ export GRAFT_S3_TEST_SECRET="$secret"
 export GRAFT_S3_TEST_SERVER="$kind"
 export GRAFT_S3_TEST_REGION="us-east-1"
 export GRAFT_S3_TEST_REQUIRED=1
-cargo test --locked -p graft-publish --test docker_s3 "$@" -- --nocapture --test-threads=1
+# The whole workspace, as the other tests of CI: for another choice of packages Cargo builds the dependencies again.
+cargo test --locked --workspace --test docker_s3 "$@" -- --nocapture --test-threads=1
