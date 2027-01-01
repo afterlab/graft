@@ -104,6 +104,18 @@ pub struct GraphAnswer {
     pub values: BTreeMap<String, BTreeMap<NodeId, BTreeMap<PortName, InputValue>>>,
 }
 
+/// `get_graph` with `as: "lines"`.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct GraphLines {
+    pub doc: DocId,
+    pub revision: Revision,
+    /// One line per node: its id, type, title and mode, the inputs that are not at their default, and `?` for one that
+    /// needs something; the nodes of a subgraph under a line with its id, title and calls.
+    pub lines: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub arrangement: Vec<Arrangement>,
+}
+
 /// `get_graph` with `since`.
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct SinceAnswer {
@@ -823,6 +835,7 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("list_templates", schema::<Vec<TemplateRow>>()),
         ("open_template", schema::<Opened>()),
         ("get_graph", schema::<GraphAnswer>()),
+        ("get_graph lines", schema::<GraphLines>()),
         ("get_graph since", schema::<SinceAnswer>()),
         ("get_graph edit", schema::<EditAnswer>()),
         ("edit_graph", schema::<Edited>()),

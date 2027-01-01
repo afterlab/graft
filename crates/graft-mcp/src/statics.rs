@@ -5,7 +5,9 @@ use crate::{
     arranged::Cards,
     assets,
     call::Call,
-    edit_ops, jobs, names,
+    edit_ops, jobs,
+    lines::{Beside, Types, Which, lines_with},
+    names,
     reply::{Reply, ToolResult, bad_args, type_key},
     results::*,
 };
@@ -13,8 +15,8 @@ use graft_core::{
     CheckReport, CheckRequest, CoreError, DocId, DocSource, GraphSource, ModelFind, ModelQuery,
     NodeQuery,
     graph::{
-        Applied, CheckLevel, EditError, EditOp, Grouping, Hold, Kept, Scope, SelectOp, Transaction,
-        summarize,
+        Applied, CheckLevel, EditError, EditOp, GraphDoc, Grouping, Hold, Kept, Scope, SelectOp,
+        Transaction, summarize,
     },
     templates::{self, Template},
     types::{NodeId, NodeSpec, NodeTypeRef, Type, TypeExpr},
@@ -222,9 +224,6 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
             "since and edit answer with changes: give one of them, without what chooses a part of the graph",
         ));
     }
-    if lines {
-        return Err(graft_core::not_built("get_graph as lines").into());
-    }
     let doc = c.doc(a.doc).await?;
     if let Some(since) = a.since {
         let mut since = c.engine.changes_since(doc.clone(), since).await?;
@@ -236,10 +235,15 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
         return Ok(Reply::json(&EditAnswer { doc, edit }));
     }
     let (mut cut, mut places, mut values) = Default::default();
+    // Of a part: the workflow it is from, for the Sets and Gets that are not in the part.
+    let mut whole = None;
     let (revision, graph) = match part {
         Some(query) => {
             let p = c.engine.read_graph(doc.clone(), query).await?;
             (cut, places, values) = (p.cut, p.scopes, p.values);
+            if !lines {
+                whole = Some(c.engine.get_graph(doc.clone()).await?.1);
+            }
             (p.revision, p.graph)
         }
         None => c.engine.get_graph(doc.clone()).await?,
@@ -258,13 +262,27 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
         }
         false => Vec::new(),
     };
+    if lines {
+        let beside = Beside {
+            values,
+            places: &places,
+            cut: &cut,
+        };
+        let types = Types::of(c, &graph).await;
+        return Ok(Reply::json(&GraphLines {
+            lines: lines_with(&graph, &types, &Which::All, &beside),
+            doc,
+            revision,
+            arrangement,
+        }));
+    }
     let answer = GraphAnswer {
         arrangement,
         doc,
         revision,
         graph: GraphView {
             // Set/Get pairs are edges the compiler resolves; list them so they read as links.
-            named_wires: named_wires(&graph),
+            named_wires: named_wires(whole.as_ref().unwrap_or(&graph), &graph),
             frame_modes,
             graph,
         },
@@ -285,8 +303,9 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
 }
 
 /// Every named wire (graft.std Set and Get): its scope, name, the Sets that give it (more than one is
-/// an error) and the Gets that read it; each Get's `value` stands for what feeds the Set's `value`.
-fn named_wires(graph: &graft_core::graph::GraphDoc) -> Vec<NamedWire> {
+/// an error) and the Gets that read it; each Get's `value` stands for what feeds the Set's `value`. Of a `part` those one
+/// of its nodes is on.
+fn named_wires(graph: &GraphDoc, part: &GraphDoc) -> Vec<NamedWire> {
     use graft_core::graph::named::ScopeWires;
     let mut out = Vec::new();
     for scope in graph.scopes() {
@@ -297,6 +316,11 @@ fn named_wires(graph: &graft_core::graph::GraphDoc) -> Vec<NamedWire> {
         let names: std::collections::BTreeSet<&String> =
             wires.sets.keys().chain(wires.gets.values()).collect();
         for name in names {
+            let sets = wires.sets.get(name).into_iter().flatten();
+            let mut on = sets.chain(wires.gets_of(name));
+            if !on.any(|id| part.node(&scope, id).is_some()) {
+                continue;
+            }
             let sets = wires.sets.get(name).into_iter().flatten();
             out.push(NamedWire {
                 scope: scope.to_string(),
@@ -310,7 +334,7 @@ fn named_wires(graph: &graft_core::graph::GraphDoc) -> Vec<NamedWire> {
 }
 
 /// Every bypassed or muted frame: its scope, id, title, mode and the nodes whose mode it sets.
-fn frame_modes(graph: &graft_core::graph::GraphDoc) -> Vec<FrameState> {
+fn frame_modes(graph: &GraphDoc) -> Vec<FrameState> {
     let mut out = Vec::new();
     for scope in graph.scopes() {
         let Some(layout) = graph.scope_layout(&scope) else {
@@ -537,7 +561,7 @@ pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
         GraphSource::Doc { doc } => (c.engine.get_graph(doc.clone()).await.ok()).map(|(_, g)| g),
         GraphSource::Recipe { .. } => None,
     };
-    let mut summary = doc.map(|doc| {
+    let summary = doc.map(|doc| {
         let near: Vec<(Scope, NodeId)> = (found.problems.0.iter())
             .filter(|d| a.node.is_some() && a.lists(d))
             .filter_map(|d| Some((d.scope.clone(), d.node.clone()?)))
@@ -549,7 +573,6 @@ pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
         };
         summarize(&doc, &found.problems.0, how)
     });
-    assets::hide_linked(c, &mut found.problems.0, summary.as_mut()).await;
     found.problems.0.retain(|d| a.lists(d));
     let past = a.offset.min(found.problems.0.len());
     found.problems.0.drain(..past);
