@@ -702,6 +702,128 @@ async fn the_place_of_a_linked_file_stays_here() {
     c.never(&["My holiday"]);
 }
 
+/// Every tool on a workflow with an asset that has files and a LoRA, and with a file the user only linked: neither the text
+/// nor the structured part has a place, a fingerprint or a file's name of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_tool_tells_of_the_files_of_assets_in_either_part() {
+    let mut c = Client::connect("sweep", true).await;
+    c.yes(true);
+    let mira = c.mira().await;
+    let lora = graft_core::types::AssetLora {
+        sha256: graft_core::types::Sha256::new("c".repeat(64)),
+        name: "secret_lora_of_june.safetensors".into(),
+        family: "sdxl".into(),
+        strength: 0.8,
+        words: String::new(),
+        source: None,
+        extra: Default::default(),
+    };
+    let edit = AssetEdit {
+        loras: Some(vec![lora]),
+        ..AssetEdit::default()
+    };
+    let assets = c.engine.assets();
+    assets.edit(mira.id.clone(), mira.rev, edit).await.unwrap();
+    let place = c.dir.join("My holiday 2026.svg");
+    let drawing = r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#;
+    std::fs::write(&place, drawing).unwrap();
+    let mut input = FileInput::path(place.clone()).label("day");
+    let FileSource::Path { link, .. } = &mut input.source else {
+        unreachable!()
+    };
+    *link = true;
+    let new = NewAsset {
+        name: "sea".into(),
+        files: vec![input],
+        ..NewAsset::default()
+    };
+    let sea = assets.add(new).await.unwrap().asset;
+    let shas = [&mira, &sea].map(|a| a.now().unwrap().files[0].sha256.to_string());
+
+    let mut graph: Value = serde_json::to_value(GraphDoc::new("film")).unwrap();
+    graph["nodes"] = json!({
+        "load": {"type": "graft.std@1.0/SvgToPng", "inputs": {"file": {"value": {"path": place}}}},
+        "show": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"value": "a red fox"}}},
+    });
+    let graph = GraphDoc::load(&graph.to_string()).unwrap();
+    c.engine
+        .open_document(DocSource::Json { graph })
+        .await
+        .unwrap();
+
+    // The example of a refusal works for an asset too: its name is enough.
+    let taught = c
+        .no("edit_graph", json!({"ops": [{"op": "bind_asset"}]}))
+        .await;
+    let example = taught
+        .lines()
+        .find_map(|l| l.strip_prefix("Example: "))
+        .unwrap();
+    let bind: Value = serde_json::from_str(example).unwrap();
+    assert_eq!(bind, json!({"op": "bind_asset", "name": "mira"}));
+    let who = json!({"op": "add_node", "id": "who", "type": "graft.std@1.0/Asset", "inputs": {"asset": {"value": "mira"}}});
+    c.ok("edit_graph", json!({"ops": [bind, who]})).await;
+
+    let ran = c
+        .call("run", json!({"wait": true, "targets": ["load", "show"]}))
+        .await
+        .1;
+    let ran: Value = serde_json::from_str(&ran).expect(&ran);
+    let job = ran["job_ids"][0].clone();
+    let tools = c.ask("tools/list", json!({})).await;
+    let mut structured = 0;
+    for tool in tools["tools"].as_array().unwrap() {
+        let name = tool["name"].as_str().unwrap();
+        for args in match name {
+            "describe_node" => vec![json!({"type": "Sampler"})],
+            "get_graph" => vec![json!({}), json!({"include_layout": true})],
+            "edit_graph" => {
+                vec![json!({"ops": [{"op": "set_node_title", "id": "load", "title": "Words"}]})]
+            }
+            "validate_graph" => vec![json!({})],
+            "set_selection" => vec![json!({"op": "all", "items": "root"})],
+            "job_status" => vec![
+                json!({"job_id": job}),
+                json!({"job_id": job, "brief": true}),
+            ],
+            "get_outputs" | "cancel_job" => vec![json!({"job_id": job})],
+            "import_model" => vec![json!({"path": place})],
+            "tidy_workflow" => vec![json!({"layout": {}})],
+            "export_workflow" => vec![json!({"path": c.dir.join("out")})],
+            "save_graph" => vec![json!({"path": c.dir.join("film.graft")})],
+            "open_template" => vec![json!({"name": "no such"})],
+            "mark_outputs" => vec![json!({"paths": [], "mark": "keep"})],
+            "download_models" => vec![json!({"plugin": "no.such"})],
+            "plugin_versions" | "plugin_capabilities" | "install_plugin" => {
+                vec![json!({"source": "file:///no/such"})]
+            }
+            "edit_asset" => vec![json!({"do": "rename", "name": "sea", "to": "coast"})],
+            "close_document" => continue,
+            _ => vec![json!({})],
+        } {
+            let params = json!({"name": name, "arguments": args});
+            let r = c.ask("tools/call", params).await;
+            let text = r["content"][0]["text"].as_str().unwrap();
+            if let Some(s) = r.get("structuredContent") {
+                structured += 1;
+                let text: Value = serde_json::from_str(text).unwrap();
+                let list = s.as_object().unwrap().values().next();
+                assert!(*s == text || list == Some(&text), "{name}");
+            }
+        }
+    }
+    assert!(structured > 25, "{structured}");
+    c.never(&[
+        "My holiday",
+        "secret_lora",
+        "Private shoot",
+        "diary_of",
+        "asset-thumbs",
+        "assets/files",
+    ]);
+    c.never(&[&"c".repeat(64), &shas[0], &shas[1]]);
+}
+
 /// Without the app nobody can say yes; "Agent actions: Allow" is a yes to all of it.
 #[tokio::test(flavor = "multi_thread")]
 async fn without_the_app_only_the_setting_answers() {

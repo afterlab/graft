@@ -351,6 +351,8 @@ pub(crate) async fn hide_files(c: &Call<'_>, report: &mut graft_core::BundleRepo
     for f in &mut report.files {
         if shas.contains(f.sha256.as_str()) {
             f.path = HIDDEN.into();
+            // It names the file as surely as its path does.
+            f.sha256 = graft_core::types::Sha256::new("");
         }
     }
 }

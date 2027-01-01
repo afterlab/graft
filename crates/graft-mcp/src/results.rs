@@ -2,17 +2,18 @@
 //! of 0.1.x: fields are added, never taken away. `tests/agent.rs` compares them with real answers.
 
 use graft_core::{
-    ApprovalKind, CoreError, DeclaredModelInfo, DocId, DocInfo, Fit, InstalledModels, JobId,
-    JobSnapshot, JobStatus, ModelCardInfo, ModelDownloadReport, ModelEntry, NodeSummary,
-    OutputKind, OutputRecord, PluginCapabilities, PluginCheck, PluginGcReport, PluginInfo,
-    PluginVersions, Preparation, PreparePlan, ReloadReport, ResolvedPlugin, SyncReport,
-    TrashReport, VariableName,
+    ApprovalKind, CoreError, DeclaredModelInfo, DocId, DocInfo, Fit, FoundModel, ImportFolder,
+    ImportFound, ImportReport, InstalledModels, JobId, JobSnapshot, JobStatus, ModelCardInfo,
+    ModelDownloadReport, ModelEntry, ModelMatch, NodeRunState, NodeSummary, OutputKind,
+    OutputRecord, PluginCapabilities, PluginCheck, PluginGcReport, PluginInfo, PluginVersions,
+    Preparation, PreparePlan, ReloadReport, ResolvedPlugin, SyncReport, TrashReport, VariableName,
     graph::{
-        ChangeSet, Diagnostic, Diagnostics, Fitting, GraphDoc, Revision, Selection,
-        arrange::look::Arrangement,
+        ChangeSet, ChangesSince, CutLink, Diagnostic, Diagnostics, EditChanges, EditSummary,
+        Fitting, GraphDoc, HeldNode, InputValue, Kept, NotRun, ProblemSummary, Revision, RunPath,
+        ScopePlace, Selection, SubgraphAbout, Transaction, Unproven, arrange::look::Arrangement,
     },
     templates::Template,
-    types::{ArchId, LicenseInfo, ModelKind, NodeSpec, Sha256},
+    types::{ArchId, LicenseInfo, ModelKind, NodeId, NodeSpec, PortName, Sha256},
 };
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -92,6 +93,31 @@ pub struct GraphAnswer {
     /// the user sees them, and what is wrong with that.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub arrangement: Vec<Arrangement>,
+    /// Of a part: the links between its nodes and those left out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cut: Vec<CutLink>,
+    /// Of a part: where the subgraphs it shows are called.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub scopes: Vec<ScopePlace>,
+    /// With `values`: the value of every input by scope and node, and where it comes from.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, BTreeMap<NodeId, BTreeMap<PortName, InputValue>>>,
+}
+
+/// `get_graph` with `since`.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SinceAnswer {
+    pub doc: DocId,
+    #[serde(flatten)]
+    pub since: ChangesSince,
+}
+
+/// `get_graph` with `edit`.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct EditAnswer {
+    pub doc: DocId,
+    #[serde(flatten)]
+    pub edit: EditChanges,
 }
 
 /// The document, without its layout unless that was asked for.
@@ -139,6 +165,17 @@ pub struct Edited {
     /// of the edit that stayed text.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub assets: Vec<String>,
+    /// `false` for a preview: nothing was changed, and `revision` is still the one before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub applied: Option<bool>,
+    /// The edit's id, for `undo` and `get_graph`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<EditSummary>,
+    /// Of an undo: what was changed since and stays.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<Kept>,
 }
 
 /// What `tidy_workflow` did.
@@ -201,6 +238,15 @@ pub struct Validated {
     /// What each name of an asset in the workflow becomes in a run.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub assets: Vec<String>,
+    /// The problems in groups, all of them, also when `diagnostics` lists only some.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<ProblemSummary>,
+    /// What a run of the targets would do.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<RunPath>,
+    /// What only a run can show.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unproven: Vec<Unproven>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -228,6 +274,115 @@ pub struct RunAnswer {
     pub jobs: Option<Vec<JobSnapshot>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub approvals: Vec<ApprovalNote>,
+    /// The nodes the run did not perform because of `hold`, over all its jobs.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<HeldNode>,
+}
+
+/// `job_status` with `brief`.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct JobBrief {
+    pub job: JobId,
+    pub status: JobStatus,
+    /// The first thing that went wrong.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<BriefError>,
+    /// Every node that failed, with its own words.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub failed: Vec<NotRun>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<HeldNode>,
+    /// The nodes that did not run because of a failed or a held one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<String>,
+    /// While it runs: the node, and how many of all are done.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub running: Option<BriefProgress>,
+    /// Why it waits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paused: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<BriefOutput>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub approvals: Vec<ApprovalNote>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub timed_out: bool,
+}
+
+/// An error without the program's own trace: `job_status` without `brief` has it.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BriefError {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+    pub kind: String,
+    pub message: String,
+    /// An edit that helps, for `edit_graph`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fix: Option<Transaction>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BriefProgress {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+    pub done: usize,
+    pub of: usize,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BriefOutput {
+    pub node: String,
+    pub port: String,
+    pub path: PathBuf,
+}
+
+impl JobBrief {
+    pub fn new(s: &JobSnapshot, approvals: &[ApprovalNote], timed_out: bool) -> Self {
+        let failed = s.nodes.iter().filter_map(|(node, state)| match state {
+            NodeRunState::Failed { message } => Some(NotRun {
+                node: node.clone(),
+                why: message.clone(),
+            }),
+            _ => None,
+        });
+        let skipped = s.nodes.iter().filter(|(node, state)| {
+            **state == NodeRunState::Skipped && !s.held.iter().any(|h| h.node == **node)
+        });
+        let done = |state: &&NodeRunState| {
+            matches!(state, NodeRunState::Done { .. } | NodeRunState::Cached)
+        };
+        let goes = matches!(s.status, JobStatus::Running | JobStatus::Compiling);
+        Self {
+            job: s.job.clone(),
+            status: s.status,
+            error: s.error.as_ref().map(|e| BriefError {
+                node: e.node.clone(),
+                kind: e.kind.clone(),
+                message: e.message.clone(),
+                fix: e.fix.clone(),
+            }),
+            failed: failed.collect(),
+            held: s.held.clone(),
+            skipped: skipped.map(|(node, _)| node.clone()).collect(),
+            running: goes.then(|| BriefProgress {
+                node: s.current.clone(),
+                done: s.nodes.values().filter(done).count(),
+                of: s.nodes.len(),
+            }),
+            paused: s.paused.clone(),
+            outputs: s
+                .outputs
+                .iter()
+                .map(|o| BriefOutput {
+                    node: o.node.clone(),
+                    port: o.port.clone(),
+                    path: o.path.clone(),
+                })
+                .collect(),
+            approvals: approvals.to_vec(),
+            timed_out,
+        }
+    }
 }
 
 /// What became of a question to the user while a run was waited for.
@@ -331,6 +486,49 @@ pub struct ModelRow {
     pub sha256: Option<Sha256>,
     pub folder: bool,
     pub path: PathBuf,
+    /// With `resolve`: how sure it is that this is the file.
+    #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
+    pub fits: Option<ModelMatch>,
+}
+
+impl From<FoundModel> for ModelRow {
+    fn from(m: FoundModel) -> Self {
+        Self {
+            fits: m.fits,
+            ..m.model.into()
+        }
+    }
+}
+
+/// `import_model`.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ImportAnswer {
+    pub found: ImportFound,
+    pub folders: Vec<ImportFolder>,
+    /// The same file, when it is here already.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub same: Vec<ModelRow>,
+    /// The name it gets.
+    pub name: String,
+    /// After `start`: its row of `list_models`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<ModelRow>,
+    /// After `start`, while a long copy goes on: its id in `list_downloads`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preparation: Option<String>,
+}
+
+impl From<ImportReport> for ImportAnswer {
+    fn from(r: ImportReport) -> Self {
+        Self {
+            found: r.found,
+            folders: r.folders,
+            same: r.same.into_iter().map(ModelRow::from).collect(),
+            name: r.name,
+            model: r.model.map(ModelRow::from),
+            preparation: r.preparation,
+        }
+    }
 }
 
 impl From<ModelEntry> for ModelRow {
@@ -347,6 +545,7 @@ impl From<ModelEntry> for ModelRow {
             size: m.size,
             sha256: m.sha256,
             path: m.path,
+            fits: None,
         }
     }
 }
@@ -612,16 +811,20 @@ fn type_fields(schema: &mut Value) {
     }
 }
 
-/// Tool → the schema of its answer; `error` → that of the second block of a refusal.
+/// Tool → the schema of its answer, and for an argument that changes the form `tool argument`; `error` → that of the second
+/// block of a refusal.
 pub fn schemas() -> BTreeMap<&'static str, Value> {
     BTreeMap::from([
         ("search_nodes", schema::<Vec<NodeHit>>()),
         ("describe_node", schema::<NodeDescription>()),
+        ("describe_node @sub", schema::<SubgraphAbout>()),
         ("list_documents", schema::<Vec<DocInfo>>()),
         ("open_graph", schema::<Opened>()),
         ("list_templates", schema::<Vec<TemplateRow>>()),
         ("open_template", schema::<Opened>()),
         ("get_graph", schema::<GraphAnswer>()),
+        ("get_graph since", schema::<SinceAnswer>()),
+        ("get_graph edit", schema::<EditAnswer>()),
         ("edit_graph", schema::<Edited>()),
         ("tidy_workflow", schema::<Tidied>()),
         ("view_workflow", schema::<Viewed>()),
@@ -630,6 +833,7 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("save_graph", schema::<Saved>()),
         ("run", schema::<RunAnswer>()),
         ("job_status", schema::<JobAnswer>()),
+        ("job_status brief", schema::<JobBrief>()),
         ("cancel_job", schema::<Nothing>()),
         ("queue", schema::<graft_core::QueueStatus>()),
         ("get_outputs", schema::<Outputs>()),
@@ -650,6 +854,7 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("install_plugin", schema::<Installed>()),
         ("sync_plugins", schema::<SyncReport>()),
         ("list_models", schema::<Vec<ModelRow>>()),
+        ("import_model", schema::<ImportAnswer>()),
         ("list_variables", schema::<Vec<VariableName>>()),
         ("list_declared_models", schema::<Vec<DeclaredModelRow>>()),
         ("list_model_cards", schema::<Vec<ModelCardRow>>()),

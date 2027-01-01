@@ -5,16 +5,17 @@ use crate::{
     arranged::Cards,
     assets,
     call::Call,
-    names,
+    edit_ops, jobs, names,
     reply::{Reply, ToolResult, bad_args, type_key},
     results::*,
 };
 use graft_core::{
-    DocSource, ModelQuery, NodeQuery,
-    graph::{EditOp, SelectOp, Transaction},
+    CheckReport, CheckRequest, CoreError, DocId, DocSource, ModelFind, ModelQuery, NodeQuery,
+    graph::{Applied, EditError, EditOp, Hold, Kept, SelectOp, Transaction},
     templates::{self, Template},
     types::{NodeSpec, NodeTypeRef, Type, TypeExpr},
 };
+use rmcp::model::ContentBlock;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -28,6 +29,11 @@ pub async fn search_nodes(c: &Call<'_>, a: Args) -> ToolResult {
 
 pub async fn describe_node(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::DescribeNode = parse("describe_node", a)?;
+    if let Some(id) = a.ty.strip_prefix("@sub/") {
+        let doc = c.doc(a.doc).await?;
+        let about = c.engine.describe_subgraph(doc, id.to_owned()).await?;
+        return Ok(Reply::json(&about));
+    }
     let ty: NodeTypeRef = graft_core::resolve_node_type(&**c.engine, &a.ty)
         .await
         .map_err(|e| bad_args("describe_node", e))?;
@@ -194,8 +200,45 @@ pub async fn open_template(c: &Call<'_>, a: Args) -> ToolResult {
 
 pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::GetGraph = parse("get_graph", a)?;
+    let part = a.part()?;
+    let lines = a.form == args::GraphForm::Lines;
+    if [
+        a.since.is_some(),
+        a.edit.is_some(),
+        part.is_some() || lines || a.include_layout,
+    ]
+    .iter()
+    .filter(|asked| **asked)
+    .count()
+        > 1
+        && (a.since.is_some() || a.edit.is_some())
+    {
+        return Err(bad_args(
+            "get_graph",
+            "since and edit answer with changes: give one of them, without what chooses a part of the graph",
+        ));
+    }
+    if lines {
+        return Err(graft_core::not_built("get_graph as lines").into());
+    }
     let doc = c.doc(a.doc).await?;
-    let (revision, graph) = c.engine.get_graph(doc.clone()).await?;
+    if let Some(since) = a.since {
+        let since = c.engine.changes_since(doc.clone(), since).await?;
+        return Ok(Reply::json(&SinceAnswer { doc, since }));
+    }
+    if let Some(edit) = a.edit {
+        let edit = c.engine.edit_changes(doc.clone(), edit).await?;
+        return Ok(Reply::json(&EditAnswer { doc, edit }));
+    }
+    let (mut cut, mut places, mut values) = Default::default();
+    let (revision, graph) = match part {
+        Some(query) => {
+            let p = c.engine.read_graph(doc.clone(), query).await?;
+            (cut, places, values) = (p.cut, p.scopes, p.values);
+            (p.revision, p.graph)
+        }
+        None => c.engine.get_graph(doc.clone()).await?,
+    };
     // Without the layout, what bypassed and muted frames do to their nodes still changes a run.
     let frame_modes = if a.include_layout {
         Vec::new()
@@ -220,6 +263,9 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
             frame_modes,
             graph,
         },
+        cut,
+        scopes: places,
+        values,
     };
     let mut v = serde_json::to_value(&answer).map_err(|e| Reply::error(e.to_string()))?;
     if !a.include_layout
@@ -287,14 +333,35 @@ fn frame_modes(graph: &graft_core::graph::GraphDoc) -> Vec<FrameState> {
 
 pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::EditGraph = parse("edit_graph", a)?;
+    let given = match (a.ops, a.undo) {
+        (Some(ops), None) => ops,
+        (None, Some(edit)) => {
+            let doc = c.doc(a.doc).await?;
+            let undone = c
+                .engine
+                .undo_edit(doc.clone(), edit, a.base_revision, c.origin(), a.preview)
+                .await?;
+            return Ok(edited(c, doc, undone.applied, undone.kept, a.preview, &[]).await);
+        }
+        _ => {
+            return Err(bad_args(
+                "edit_graph",
+                "give ops, or undo with the id of an edit",
+            ));
+        }
+    };
     let doc = c.doc(a.doc).await?;
-    let mut ops = Vec::with_capacity(a.ops.len());
-    for (i, v) in a.ops.iter().enumerate() {
+    let mut ops = Vec::with_capacity(given.len());
+    for (i, v) in given.iter().enumerate() {
         let mut op = normalize_op(v.clone());
-        assets::fill_bind(c, &mut op).await?;
+        let name = op["op"].as_str().unwrap_or_default().to_owned();
+        // Without a name the form is wrong; otherwise a refusal is about the asset or the user's answer.
+        let named = op["name"].is_string();
+        (assets::fill_bind(c, &mut op).await)
+            .map_err(|r| if named { r } else { with_form(r, &name) })?;
         ops.push(
             serde_json::from_value::<EditOp>(op)
-                .map_err(|e| bad_args("edit_graph", format!("ops[{i}]: {e}")))?,
+                .map_err(|e| with_form(bad_args("edit_graph", format!("ops[{i}]: {e}")), &name))?,
         );
     }
     let tx = Transaction {
@@ -302,18 +369,78 @@ pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
         label: a.label,
         coalesce: c.turn.clone(),
     };
-    let edited = (c.engine).edit_graph(doc.clone(), tx, a.base_revision, c.origin());
-    let mut applied = edited.await?;
+    let engine = c.engine;
+    let applied = match a.preview {
+        true => {
+            engine
+                .preview_edit(doc.clone(), tx, a.base_revision, c.origin())
+                .await
+        }
+        false => {
+            engine
+                .edit_graph(doc.clone(), tx, a.base_revision, c.origin())
+                .await
+        }
+    };
+    let applied = applied.map_err(|e| {
+        // Which op it was, as far as the error tells.
+        let at = match &e {
+            CoreError::Edit {
+                edit: EditError::InvalidOp { index, .. },
+            } => Some(*index),
+            CoreError::Edit {
+                edit: EditError::StaleRevision { .. },
+            } => None,
+            CoreError::Edit { .. } if given.len() == 1 => Some(0),
+            _ => None,
+        };
+        let op = at.and_then(|i| given.get(i)?["op"].as_str());
+        let refusal = Reply::from(e);
+        match op.filter(|op| !edit_ops::is_common(op)) {
+            Some(op) => with_form(refusal, op),
+            None => refusal,
+        }
+    })?;
+    Ok(edited(c, doc, applied, Vec::new(), a.preview, &given).await)
+}
+
+/// A refusal with the fields of the op it is about and a correct one, so that the next try is right.
+fn with_form(mut refusal: Reply, op: &str) -> Reply {
+    if let Some(form) = edit_ops::form(op)
+        && let Some(ContentBlock::Text(t)) = refusal.content.first_mut()
+    {
+        t.text.push_str("\n");
+        t.text.push_str(&form);
+    }
+    refusal
+}
+
+async fn edited(
+    c: &Call<'_>,
+    doc: DocId,
+    mut applied: Applied,
+    kept: Vec<Kept>,
+    preview: bool,
+    ops: &[Value],
+) -> Reply {
     names::problems(c.assets, &mut applied.diagnostics);
-    Ok(Reply::json(&Edited {
-        assets: names::after_edit(c, &doc, &a.ops).await,
+    Reply::json(&Edited {
+        // The names of a preview are not in the document.
+        assets: match preview {
+            true => Vec::new(),
+            false => names::after_edit(c, &doc, ops).await,
+        },
         doc,
         revision: applied.revision,
         id_map: applied.id_map,
         changes: applied.changes,
         diagnostics: applied.diagnostics,
         fitting: applied.fitting,
-    }))
+        applied: preview.then_some(false),
+        edit: applied.edit,
+        summary: applied.summary,
+        kept,
+    })
 }
 
 /// Ops without a scope field: every other op is given `"scope": "root"` when it names none.
@@ -371,14 +498,38 @@ pub async fn set_selection(c: &Call<'_>, a: Args) -> ToolResult {
 }
 
 pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
-    let a: args::Validate = parse("validate_graph", a)?;
-    let src = c.source(a.doc, a.path, a.graph).await?;
-    let mut diagnostics = c.engine.validate(src.clone()).await?;
-    names::problems(c.assets, &mut diagnostics.0);
+    let mut a: args::Validate = parse("validate_graph", a)?;
+    let src = c
+        .source(a.doc.take(), a.path.take(), a.graph.take())
+        .await?;
+    let mut found = match a.is_plain() {
+        true => CheckReport {
+            problems: c.engine.validate(src.clone()).await?,
+            ..CheckReport::default()
+        },
+        false => {
+            let req = CheckRequest {
+                source: src.clone(),
+                level: a.level,
+                targets: jobs::targets("validate_graph", a.targets.take())?,
+                hold: Hold::default(),
+            };
+            c.engine.check(req).await?
+        }
+    };
+    let ok = !found.problems.has_errors();
+    found.problems.0.retain(|d| a.lists(d));
+    let past = a.offset.min(found.problems.0.len());
+    found.problems.0.drain(..past);
+    found.problems.0.truncate(a.limit.unwrap_or(usize::MAX));
+    names::problems(c.assets, &mut found.problems.0);
     Ok(Reply::json(&Validated {
         assets: names::became(c, src).await,
-        ok: !diagnostics.has_errors(),
-        diagnostics,
+        ok,
+        diagnostics: found.problems,
+        summary: None,
+        path: found.path,
+        unproven: found.unproven,
     }))
 }
 
@@ -448,8 +599,28 @@ pub async fn list_variables(c: &Call<'_>, _: Args) -> ToolResult {
 
 /// Registry entries as the agent needs them (the display path is the host path the user sees).
 pub async fn list_models(c: &Call<'_>, a: Args) -> ToolResult {
-    let q: ModelQuery = parse("list_models", a)?;
-    let models = c.engine.list_models(q).await?;
-    let rows: Vec<ModelRow> = models.into_iter().map(ModelRow::from).collect();
-    Ok(Reply::json(&rows))
+    let a: args::ListModels = parse("list_models", a)?;
+    let query = ModelQuery {
+        kind: a.kind,
+        arch: a.arch,
+        query: a.query,
+        folder: a.folder,
+    };
+    let mut rows: Vec<ModelRow> = match a.resolve.is_some() || a.rescan {
+        true => {
+            let req = ModelFind {
+                query,
+                resolve: a.resolve,
+                rescan: a.rescan,
+            };
+            let found = c.engine.find_models(req).await?;
+            found.into_iter().map(ModelRow::from).collect()
+        }
+        false => {
+            let found = c.engine.list_models(query).await?;
+            found.into_iter().map(ModelRow::from).collect()
+        }
+    };
+    rows.truncate(a.limit.unwrap_or(usize::MAX));
+    Ok(Reply::named("models", &rows))
 }

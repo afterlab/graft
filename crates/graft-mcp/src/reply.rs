@@ -4,12 +4,15 @@
 use graft_core::CoreError;
 use rmcp::model::{CallToolResponse, CallToolResult, ContentBlock};
 use serde::Serialize;
+use serde_json::{Value, json};
 
 /// Content blocks plus the error flag; what every tool returns.
 #[derive(Debug, Default)]
 pub struct Reply {
     pub content: Vec<ContentBlock>,
     pub is_error: bool,
+    /// The first block is JSON; the name a list goes by where only an object will do ([`Self::structured`]).
+    list: Option<&'static str>,
 }
 
 /// `Err` carries a tool-level error reply (`is_error`), so `?` works inside tool bodies.
@@ -20,13 +23,22 @@ impl Reply {
         Self {
             content: vec![ContentBlock::text(s)],
             is_error: false,
+            list: None,
         }
     }
 
     /// One compact JSON text block (agents read it as the structured result).
     pub fn json<T: Serialize>(value: &T) -> Self {
+        Self::named("items", value)
+    }
+
+    /// [`Self::json`] of a list that is called `list` in the structured answer.
+    pub fn named<T: Serialize>(list: &'static str, value: &T) -> Self {
         match serde_json::to_string(value) {
-            Ok(s) => Self::text(s),
+            Ok(s) => Self {
+                list: Some(list),
+                ..Self::text(s)
+            },
             Err(e) => Self::error(format!("could not encode the result: {e}")),
         }
     }
@@ -35,6 +47,7 @@ impl Reply {
         Self {
             content: vec![ContentBlock::text(message)],
             is_error: true,
+            list: None,
         }
     }
 
@@ -48,12 +61,34 @@ impl Reply {
         self
     }
 
-    pub(crate) fn into_response(self) -> CallToolResponse {
-        CallToolResponse::Complete(if self.is_error {
+    /// The JSON of the text as a value, for `structuredContent`: the same, whichever of the two a client shows. It is made
+    /// of the finished text, so what was taken out of that is not here either. None for words, for an error, and beside
+    /// pictures: a client that shows only this part would lose them.
+    fn structured(&self) -> Option<Value> {
+        let list = self.list.filter(|_| !self.is_error)?;
+        let [ContentBlock::Text(text)] = self.content.as_slice() else {
+            return None;
+        };
+        match serde_json::from_str(&text.text) {
+            Ok(v @ Value::Object(_)) => Some(v),
+            Ok(v) => Some(json!({ list: v })),
+            Err(e) => {
+                tracing::warn!("a JSON answer is no JSON any more: {e}");
+                None
+            }
+        }
+    }
+
+    /// `structured`: the client's protocol has structured answers.
+    pub(crate) fn into_response(self, structured: bool) -> CallToolResponse {
+        let value = structured.then(|| self.structured()).flatten();
+        let mut result = if self.is_error {
             CallToolResult::error(self.content)
         } else {
             CallToolResult::success(self.content)
-        })
+        };
+        result.structured_content = value;
+        CallToolResponse::Complete(result)
     }
 }
 

@@ -59,6 +59,7 @@ pub async fn prepare_workflow(c: &Call<'_>, a: Option<Map<String, Value>>) -> To
                 req.skip = rows(&plan, &a.skip)?;
                 plan = c.engine.prepare_plan(req.clone()).await?;
             }
+            once(&mut plan.problems);
             if !a.start {
                 return Ok(Reply::json(&Prepared {
                     plan: Some(plan),
@@ -81,6 +82,28 @@ pub async fn prepare_workflow(c: &Call<'_>, a: Option<Map<String, Value>>) -> To
         preparation: Some(work),
     })
     .flag_error(failed))
+}
+
+/// Sentences that say the same of several nodes ("Title: what is wrong") become one with all their titles.
+fn once(problems: &mut Vec<String>) {
+    let mut groups: Vec<(Vec<String>, Option<String>)> = Vec::new();
+    for p in problems.drain(..) {
+        let (title, same) = match p.split_once(": ") {
+            Some((title, rest)) => (title.to_owned(), Some(rest.to_owned())),
+            None => (p, None),
+        };
+        match groups
+            .iter_mut()
+            .find(|(_, r)| same.is_some() && *r == same)
+        {
+            Some((titles, _)) => titles.push(title),
+            None => groups.push((vec![title], same)),
+        }
+    }
+    problems.extend(groups.into_iter().map(|(titles, rest)| match rest {
+        Some(rest) => format!("{}: {rest}", titles.join(", ")),
+        None => titles.concat(),
+    }));
 }
 
 /// Every download there is, whoever asked for it: a workflow's files, one model, a link of the user.
@@ -150,4 +173,29 @@ async fn wait(
         }
     }
     Ok(work)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn what_several_nodes_lack_is_said_once_with_all_their_names() {
+        let mut problems: Vec<String> = [
+            "Load image: nothing is chosen for image yet.",
+            "The workflow has no output.",
+            "Load mask: nothing is chosen for image yet.",
+            "Sampler: steps is 0: at least 1",
+            "Load image 2: nothing is chosen for image yet.",
+        ]
+        .map(str::to_owned)
+        .into();
+        super::once(&mut problems);
+        assert_eq!(
+            problems,
+            [
+                "Load image, Load mask, Load image 2: nothing is chosen for image yet.",
+                "The workflow has no output.",
+                "Sampler: steps is 0: at least 1",
+            ]
+        );
+    }
 }
