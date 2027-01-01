@@ -12,7 +12,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   workflow. Below are good first choices and all templates by kind, with a search by name, model or task, and all of it works with the
   keyboard ([The window](docs/window.md#start-page)).
 - **Find an Action (Ctrl+K)** finds every menu item, recent workflow and setting by typing a part of its name.
-- **What's New:** after an update Graft says once which version it is, with a button that shows what is new in a few lines. Help > What's New shows
+- **What's New:** after an update Graft says once which version it is, with a button that shows what is new in short. Help > What's New shows
   it again.
 - **The tour points at what it is about:** the prompt, Run, Outputs, Models and the Assistant, on a real workflow. It goes back too, and works
   with the keyboard.
@@ -310,6 +310,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   connection", and the bar no longer jumps back to the last finished file while it tries again.
 - Zoomed out below 60 %, as a workflow opens in a small window, the first click on a field of a node did nothing. One click now goes into a prompt, opens a
   list or turns a switch at every size.
+- Shortcuts did nothing after a workflow was opened from the Start page and the tour was skipped, until the first click into the window.
 - One download that cannot be read no longer empties the whole list of downloads: the others stay, and the lost one is named.
 - When the changed plugin is not one of Graft's own, the status bar says "Update Python parts" too, not "Set up Python".
 - Save As and every other button that opens a file dialog says so when the system has none (Linux without a desktop portal), instead of doing nothing.
