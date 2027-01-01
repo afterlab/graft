@@ -27,6 +27,8 @@ pub enum Mark {
     None,
     Check(bool),
     Swatch(Option<u8>),
+    /// The icon a page has everywhere.
+    Icon(Icon),
 }
 
 /// Everything a row shows. A disabled row is drawn muted, never lights up, and its host ignores
@@ -429,6 +431,7 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
         .justify_center();
     let lead = match spec.mark {
         Mark::None => lead,
+        Mark::Icon(glyph) => lead.child(icon(glyph, Size::Icon, ink)),
         Mark::Check(on) => lead.when(on, |d| {
             d.child(icon(Icon::Check, Size::Icon, ColorRole::Foreground))
         }),

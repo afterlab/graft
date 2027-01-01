@@ -238,6 +238,10 @@ impl AssistantPanel {
         let marked = self.marked(window).is_some_and(|t| *t == turn)
             && !matches!(row.key.kind, Kind::Earlier | Kind::Switched);
         let body = self.row_body(&row, marked, window, cx);
+        let body = match row.inside {
+            true => under(inside, body).into_any_element(),
+            false => body,
+        };
         div()
             .id(ElementId::Name(
                 format!("{turn}-{:?}-{}", row.key.kind, row.key.part).into(),
@@ -416,7 +420,6 @@ impl AssistantPanel {
             .w_full()
             .flex()
             .gap(theme::px_space(tk::Space::Xs))
-            .when(row.inside, |l| l.pl(theme::px_space(tk::Space::L)))
             .tab_index(1)
             .rounded(theme::px_radius(tk::Radius::Small))
             .focus_visible(|s| s.bg(theme::color(tk::ColorRole::Field)))
@@ -439,6 +442,18 @@ impl AssistantPanel {
                         tk::ColorRole::Muted,
                     )),
             )
+            .on_key_down(cx.listener({
+                let key = key.clone();
+                move |this, e: &KeyDownEvent, _, cx| {
+                    use crate::rows::Turn;
+                    if let Some(Turn::Open | Turn::Close) =
+                        crate::rows::turn(&e.keystroke.key, Some(open))
+                    {
+                        this.unfold(&key, cx);
+                        cx.stop_propagation();
+                    }
+                }
+            }))
             .on_click(cx.listener(move |this, _, _, cx| this.unfold(&key, cx)))
     }
 
@@ -703,20 +718,33 @@ fn separator(text: impl Into<SharedString>) -> Marker {
         .content(MarkerContent::new().text(text).flex_shrink_1().min_w_0())
 }
 
-/// What a line opens: under its words, with a line at the left.
-fn behind(inside: impl IntoElement) -> Div {
+/// A row under the words of the line around it, with a line down from that line's icon. `gap`: the space over the row,
+/// which the line crosses.
+fn under(gap: Pixels, row: impl IntoElement) -> Div {
+    let icon = theme::px_size(tk::Size::ChatIcon);
     div()
+        .relative()
         .w_full()
-        .pl(theme::px_space(tk::Space::Gutter))
-        .py(theme::px_space(tk::Space::Xs))
+        .pl(icon + theme::px_space(tk::Space::S))
         .child(
             div()
-                .w_full()
-                .pl(theme::px_space(tk::Space::L))
+                .absolute()
+                .top(-gap)
+                .bottom_0()
+                .left(icon / 2.0)
                 .border_l_1()
-                .border_color(theme::color(tk::ColorRole::Border))
-                .child(inside),
+                .border_color(theme::color(tk::ColorRole::Border)),
         )
+        .child(row)
+}
+
+/// What a line opens: under its words, with a line at the left.
+fn behind(inside: impl IntoElement) -> Div {
+    let inside = div()
+        .w_full()
+        .py(theme::px_space(tk::Space::Xs))
+        .child(inside);
+    under(Pixels::ZERO, inside)
 }
 
 impl AssistantPanel {

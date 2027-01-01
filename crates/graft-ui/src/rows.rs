@@ -131,16 +131,83 @@ pub fn fold_heading(
     } else {
         Icon::CaretRight
     };
-    heading_row()
-        .id(id)
-        .role(Role::Button)
-        .aria_expanded(open)
+    tree_item(heading_row().id(id), 0, Some(open))
         .gap(theme::px_space(tk::Space::S))
         .cursor_pointer()
         .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
         .child(icon(caret, tk::Size::Icon, tk::ColorRole::Muted))
         .child(name(title))
         .children((count > 0).then(|| note(count.to_string())))
+}
+
+// ----- trees: what is inside a row stands under its name -----
+
+/// One step inwards: past the caret, so that what is inside a row begins where its name does.
+pub fn step() -> Pixels {
+    theme::px_size(tk::Size::Icon) + theme::px_space(tk::Space::S)
+}
+
+/// `row`, `level` steps inside a tree (0: at the top). Its hover and its highlight begin there too, its right end
+/// stays in the column of all others, and a thin line goes down from the caret of every row around it.
+pub fn inside(level: usize, row: impl IntoElement) -> Div {
+    inside_of(inset(), level, row)
+}
+
+/// The same in a list whose carets stand `start` from its edge.
+pub fn inside_of(start: Pixels, level: usize, row: impl IntoElement) -> Div {
+    let caret = start + theme::px_size(tk::Size::Icon) / 2.0;
+    let guides = (0..level).map(move |at| {
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(caret + step() * at as f32)
+            .border_l_1()
+            .border_color(theme::color(tk::ColorRole::Border))
+    });
+    div()
+        .relative()
+        .w_full()
+        .flex_none()
+        .pl(step() * level as f32)
+        .children(guides)
+        .child(row)
+}
+
+/// The list of a tree, for a screen reader.
+pub fn tree(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+    div().id(id).role(Role::Tree).aria_label(label)
+}
+
+/// A row of a tree as a screen reader tells it: how deep it is (0: at the top), and whether it is open when it folds.
+pub fn tree_item(row: Stateful<Div>, level: usize, open: Option<bool>) -> Stateful<Div> {
+    let row = row.role(Role::TreeItem).aria_level(level + 1);
+    match open {
+        Some(open) => row.aria_expanded(open),
+        None => row,
+    }
+}
+
+/// What Right and Left do on a row of a tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    Open,
+    Close,
+    /// To the first row inside.
+    In,
+    /// To the row around.
+    Out,
+}
+
+/// `open`: whether the row is, when it folds. None for another key, and for Right on a row with nothing inside.
+pub fn turn(key: &str, open: Option<bool>) -> Option<Turn> {
+    match (key, open) {
+        ("right", Some(false)) => Some(Turn::Open),
+        ("right", Some(true)) => Some(Turn::In),
+        ("left", Some(true)) => Some(Turn::Close),
+        ("left", _) => Some(Turn::Out),
+        _ => None,
+    }
 }
 
 /// A panel's search field, under its header.

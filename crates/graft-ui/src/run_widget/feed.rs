@@ -254,6 +254,12 @@ impl RunFeed {
         queue.failed_among(&session.parts)
     }
 
+    /// The run whose fault the queue is paused for.
+    pub fn fault(&self, cx: &App) -> Option<JobId> {
+        let pause = self.bridge.read(cx).queue_pause()?;
+        Some(crate::repair::of(pause)?.job.clone())
+    }
+
     fn stopping(&mut self, uid: u64, jobs: &[JobId], cx: &App) {
         let Some(session) = self.tally.session(uid) else {
             return;
@@ -644,6 +650,7 @@ impl RunFeed {
                 }
             }
             Some(BlockAction::Install) => "A plugin is missing".to_owned(),
+            Some(BlockAction::Repair) => crate::repair::PARTS_MISSING.to_owned(),
             None => what.to_owned(),
         };
         let place = match (node.is_empty(), &block.action) {
@@ -810,6 +817,7 @@ fn paused_phase(
         added,
         failed,
         agent: pause.reason == PauseReason::Agent,
+        fault: crate::repair::of(pause).map(|f| f.worker.is_some()),
         disk: disk.then(|| graft_types::fs_util::size_label(pause.free).into()),
         share,
     }

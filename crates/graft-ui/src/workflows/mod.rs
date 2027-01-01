@@ -22,6 +22,7 @@ mod templates;
 mod tests;
 mod watch;
 
+pub(crate) use folds::Folds;
 pub use panel::WorkflowsPanel;
 pub(crate) use scan::walk;
 pub use templates::TemplatesPanel;

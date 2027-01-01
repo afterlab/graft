@@ -299,9 +299,13 @@ impl Shell {
             // A pause somebody made is said with an empty queue too: the next run would wait.
             if let Some(pause) = bridge.queue_pause().filter(|p| live > 0 || !short(p)) {
                 let why = SharedString::from(runs::pause_words(&pause));
-                let (glyph, why_short) = match short(&pause) {
-                    true => (Icon::Warning, ": disk space"),
-                    false => (Icon::Pause, ""),
+                let (glyph, why_short) = match (short(&pause), crate::repair::of(pause)) {
+                    (true, _) => (Icon::Warning, ": disk space".to_owned()),
+                    (_, Some(fault)) => {
+                        let what = crate::repair::title(fault);
+                        (Icon::Warning, format!(": {what}"))
+                    }
+                    _ => (Icon::Pause, String::new()),
                 };
                 let text = match live {
                     0 => format!("Paused{why_short}"),
@@ -449,9 +453,15 @@ impl Shell {
                 .text_color(theme::color(tk::ColorRole::Foreground))
                 .child(label)
         };
+        let repair = |id: &'static str| {
+            link(id, "Repair").on_click(|_, window, cx| {
+                window.dispatch_action(Box::new(actions::RepairPython), cx)
+            })
+        };
         // The one line says what is wrong and offers the fix beside it: Download / Locate for a model that is not
         // installed, Install for a node whose plugin is not installed.
         let actions: Vec<AnyElement> = match block.action.clone() {
+            Some(BlockAction::Repair) => vec![repair("run-blocked-repair").into_any_element()],
             Some(BlockAction::Install) => vec![
                 link("run-blocked-install", "Install plugin…")
                     .on_click(

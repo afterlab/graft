@@ -70,6 +70,7 @@ impl Stage<'_> {
             folder: "/data".into(),
             free: 1,
             needed: 2,
+            fault: None,
         });
         self.events
             .try_send(EngineEvent::Storage { state, removed })
@@ -600,4 +601,43 @@ fn a_preview_does_not_draw_the_queue_again(cx: &mut TestAppContext) {
     assert_eq!(say(&mut s, preview), 0);
     assert_eq!(say(&mut s, log), 0);
     assert!(say(&mut s, step) > 0, "a step is shown");
+}
+
+/// Left goes to the heading around a run and closes it, Right opens it and goes in; the chosen run stays.
+#[gpui_kit::test]
+fn the_stages_and_days_fold(cx: &mut TestAppContext) {
+    let mut s = open(cx, 1200.0);
+    for name in ["a", "b", "c"] {
+        s.queue(name);
+    }
+    s.start("a");
+    s.finish("a", None);
+    s.start("b");
+    let heading = |s: &mut Stage| s.panel.read_with(s.cx, |p, _| p.heading.clone());
+    s.keys("down down");
+    assert_eq!(s.current(), "a");
+    let today = Line::Day("Today".into());
+    s.keys("left");
+    assert_eq!(heading(&mut s), Some(today.clone()));
+    s.keys("left");
+    s.panel.read_with(s.cx, |p, _| {
+        assert_eq!(p.lines.last(), Some(&today), "its runs are folded away")
+    });
+    s.keys("left");
+    assert_eq!(heading(&mut s), Some(Line::History));
+    s.keys("left");
+    s.panel.read_with(s.cx, |p, _| {
+        assert_eq!(p.lines, [Line::UpNext, Line::Waiting(0), Line::History])
+    });
+    assert_eq!(s.current(), "a", "a fold does not change what is shown");
+    // A closed heading is a stop of the arrow keys.
+    s.keys("up");
+    assert_eq!((heading(&mut s), s.current()), (None, "c".into()));
+    s.keys("down right");
+    assert_eq!(heading(&mut s), Some(Line::History));
+    s.panel
+        .read_with(s.cx, |p, _| assert_eq!(p.lines.last(), Some(&today)));
+    let (stage, run) = ("queue:Up next", "queue:day:Today");
+    let left = |s: &mut Stage, what: &'static str| s.cx.debug_bounds(what).expect(what).left();
+    assert_eq!(left(&mut s, run) - left(&mut s, stage), crate::rows::step());
 }

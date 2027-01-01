@@ -579,6 +579,7 @@ impl Render for Needs {
                         ))
                     })
                     .children(self.render_all(cx))
+                    .child(controls::library_button("needs-library", None).w_full())
                     .children(ask.map(|a| div().flex().child(a))),
             )
     }

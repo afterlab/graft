@@ -79,6 +79,7 @@ mod popup;
 #[allow(dead_code)]
 mod queue;
 mod recipes;
+mod repair;
 mod rows;
 mod rt;
 mod run_widget;

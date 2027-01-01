@@ -90,6 +90,16 @@ impl RunActions for ShellActions {
                 shell.update(cx, |s, cx| s.show_panel(PanelKind::Queue, window, cx));
                 self.feed.update(cx, |f, cx| f.close(cx));
             }
+            Act::ShowFault => {
+                let pause = self.feed.read(cx).fault(cx);
+                shell.update(cx, |s, cx| {
+                    s.show_panel(PanelKind::Queue, window, cx);
+                    if let Some(job) = pause {
+                        let queue = s.panels.queue().clone();
+                        queue.update(cx, |q, cx| q.show(job, cx));
+                    }
+                });
+            }
             Act::ShowResults => {
                 shell.update(cx, |s, cx| s.show_panel(PanelKind::Outputs, window, cx));
             }
@@ -193,6 +203,7 @@ impl Shell {
         let graph = self.panels.graph().clone();
         graph.update(cx, |c, cx| c.show_blocked(&block.path, cx));
         match block.action {
+            Some(BlockAction::Repair) => self.repair_python(window, cx),
             Some(BlockAction::Install) => graph.update(cx, |c, cx| c.ask_for_plugins(cx)),
             Some(BlockAction::Model { .. }) => self.show_panel(PanelKind::Models, window, cx),
             None => {}

@@ -44,6 +44,8 @@ pub enum BlockAction {
     /// The input holds a model that is not installed (the node path and the input).
     Model { node: String, port: String, download: Option<(String, String)> },
     Install,
+    /// Graft's own nodes are missing.
+    Repair,
 }
 
 type Place = (Scope, Option<NodeId>, Option<PortName>);
@@ -85,10 +87,16 @@ impl CanvasView {
         let first = self.missing_here(first, here).unwrap_or(first);
         let (path, text) = self.line_of(first, here);
         let more = errors.len() - 1;
-        let text = if more > 0 { format!("{text} (+{more} more)") } else { text };
+        let gone = first.code == "node.unknown" && self.parts_missing();
+        let text = if gone { crate::repair::PARTS_MISSING.to_owned() } else if more > 0 { format!("{text} (+{more} more)") } else { text };
         let socket = first.node.as_ref().zip(first.port.as_ref()).map(|(node, port)| (first.scope.clone(), node.to_string(), port.to_string()));
         let action = self.block_action(first);
         Some((RunBlock { text: text.into(), path, details, action, stamp: (self.editor.uid(), self.editor.revision()) }, socket))
+    }
+
+    /// Graft's own nodes are not here: every node of them is unknown, and that is one fault.
+    fn parts_missing(&self) -> bool {
+        self.engine.as_ref().is_some_and(|e| crate::bridge::missing_packs(e).is_some())
     }
 
     /// The canvas's own validation of the workflow on screen, to be made off the UI thread for [`Here::of`].
@@ -142,6 +150,9 @@ impl CanvasView {
     /// The action that fixes the first error, when it is a missing model or a missing plugin's node.
     fn block_action(&self, first: &Diagnostic) -> Option<BlockAction> {
         match first.code.as_str() {
+            "node.unknown" if self.parts_missing() => Some(BlockAction::Repair),
+            // A node of Graft that this one does not have: nothing installs it.
+            "node.unknown" if project::of_graft(&self.editor.doc(), first) => None,
             "node.unknown" => Some(BlockAction::Install),
             "model.missing" => {
                 let node = first.node.as_ref()?.to_string();

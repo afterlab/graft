@@ -299,8 +299,16 @@ fn a_workflow_that_cannot_run_says_so_before_it_is_run(cx: &mut TestAppContext) 
     let mut s = open_as(&dir, &server(), false, cx);
     s.workflow(
         &dir,
-        "gone",
+        "newer",
         json!({"send": {"type": "graft.std@1.0/NoSuchNode", "inputs": {}},
+        "show": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": "send:text"}}}}),
+    );
+    // Graft's own plugins are no plugins to install.
+    s.says("graft.std@1.0/NoSuchNode is not in this Graft");
+    s.workflow(
+        &dir,
+        "gone",
+        json!({"send": {"type": "someone.pack@1.0/NoSuchNode", "inputs": {}},
         "show": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": "send:text"}}}}),
     );
     s.says("A plugin is missing");

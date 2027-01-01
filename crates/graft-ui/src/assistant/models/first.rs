@@ -375,27 +375,45 @@ fn working(hub: &Entity<Hub>, state: &Hub, model: &Model, dl: &Dl, cx: &App) -> 
     if parts.len() > 1 {
         let open = state.details;
         card = card.child(
-            transcript::words(
-                "assistant-first-details",
-                if open { "Hide details" } else { "Details" },
-            )
-            .on_click(move |_, _, cx| {
-                toggle.update(cx, |h, cx| {
-                    h.details = !h.details;
-                    cx.notify();
-                });
-            }),
+            crate::rows::fold_heading("assistant-first-details", "Details", open, 0)
+                .aria_label("Details")
+                .px(Pixels::ZERO)
+                .tab_index(1)
+                .rounded(theme::px_radius(tk::Radius::Small))
+                .focus_visible(|s| s.bg(theme::color(tk::ColorRole::Field)))
+                .on_key_down({
+                    let toggle = toggle.clone();
+                    move |e: &KeyDownEvent, _, cx| {
+                        let open = match crate::rows::turn(&e.keystroke.key, Some(open)) {
+                            Some(crate::rows::Turn::Open) => true,
+                            Some(crate::rows::Turn::Close) => false,
+                            _ => return,
+                        };
+                        cx.stop_propagation();
+                        toggle.update(cx, |h, cx| {
+                            h.details = open;
+                            cx.notify();
+                        });
+                    }
+                })
+                .on_click(move |_, _, cx| {
+                    toggle.update(cx, |h, cx| {
+                        h.details = !h.details;
+                        cx.notify();
+                    });
+                }),
         );
         if open {
             card = card.children(parts.iter().map(|p| {
-                div()
+                let part = div()
                     .flex()
                     .justify_between()
                     .gap(theme::px_space(tk::Space::S))
                     .type_role(tk::TypeRole::UiSmall)
                     .text_color(theme::color(tk::ColorRole::Muted))
                     .child(p.name.clone())
-                    .child(words::progress(p.done, p.total, 0))
+                    .child(words::progress(p.done, p.total, 0));
+                crate::rows::inside_of(Pixels::ZERO, 1, part)
             }));
         }
     }

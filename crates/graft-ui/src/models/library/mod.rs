@@ -174,6 +174,7 @@ impl LibraryView {
             cx.observe(&bridge, |this, _, cx| this.follow_downloads(cx)),
         ];
         let places = stage.read(cx).places.clone();
+        let ui = bridge.read(cx).engine().map(|e| e.config.ui_folder());
         let mut view = Self {
             bridge,
             focus: cx.focus_handle(),
@@ -184,7 +185,7 @@ impl LibraryView {
             hashing: HashState::default(),
             read: false,
             failed: None,
-            shelf_page: installed::State::new(window, cx),
+            shelf_page: installed::State::new(ui, window, cx),
             info: None,
             place: Place::Discover,
             history: Vec::new(),

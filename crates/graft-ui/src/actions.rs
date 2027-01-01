@@ -16,7 +16,9 @@ pub mod ctx {
     /// The canvas while no text field in it has focus: for bindings without a modifier, which
     /// would otherwise take keystrokes from a node card's field. `Input` is the key context of
     /// gpui-kit's text input (also inside its number input); `!` checks the whole context stack.
-    pub const CANVAS_KEYS: &str = "Canvas && !Input && !CanvasMenu";
+    pub const CANVAS_KEYS: &str = "Canvas && !Input && !CanvasMenu && !TreeRow";
+    /// A row that folds inside something else: the arrow keys open, close and leave it.
+    pub const TREE_ROW: &str = "TreeRow";
     pub const OUTPUTS: &str = "Outputs";
     /// The Outputs panel while its search field does not have focus.
     pub const OUTPUTS_KEYS: &str = "Outputs && !Input";
@@ -122,6 +124,8 @@ actions!(
         // No further run starts until Resume; the one that goes ends.
         PauseQueue,
         ResumeQueue,
+        // Puts back what is missing of Graft's own Python and tries it: the runs that wait for it go on.
+        RepairPython,
         // What was cancelled last, queued again.
         BringBackRuns,
         // Run menu: memory control. Window menu: the Plugins window and Reload Plugins.
@@ -475,6 +479,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("", Some(ctx::SHELL), "Stop the batch that goes now", CancelThisBatch),
     shortcut!("", Some(ctx::SHELL), "Pause the queue after this run", PauseQueue),
     shortcut!("", Some(ctx::SHELL), "Resume the queue", ResumeQueue),
+    shortcut!("", Some(ctx::SHELL), "Repair Python", RepairPython),
     shortcut!("", Some(ctx::SHELL), "Bring back the stopped runs", BringBackRuns),
     shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM: move idle models from the graphics card to RAM", FreeVram),
     shortcut!("", Some(ctx::SHELL), "Unload all models from memory", UnloadAllModels),

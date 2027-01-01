@@ -164,6 +164,15 @@ impl InfoPane {
             .on_click(cx.listener(|this, _, _, cx| {
                 this.facts = !this.facts;
                 cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                match crate::rows::turn(&e.keystroke.key, Some(this.facts)) {
+                    Some(crate::rows::Turn::Open) => this.facts = true,
+                    Some(crate::rows::Turn::Close) => this.facts = false,
+                    _ => return,
+                }
+                cx.stop_propagation();
+                cx.notify();
             }));
         if !open {
             return div().child(fold);
@@ -200,7 +209,7 @@ impl InfoPane {
             .flex_col()
             .gap(theme::px_space(tk::Space::S))
             .child(fold)
-            .child(table(rows))
+            .child(crate::rows::inside(1, table(rows)))
     }
 
     /// Size, use, workflows and folder.

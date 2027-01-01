@@ -417,6 +417,7 @@ fn the_status_bar_says_that_the_queue_waits_for_disk_space(cx: &mut TestAppConte
                 folder: "/data".into(),
                 free: 1,
                 needed: 2,
+                fault: None,
             }),
             ..Default::default()
         },

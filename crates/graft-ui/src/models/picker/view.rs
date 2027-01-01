@@ -25,7 +25,7 @@ use super::lora;
 use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::chrome::icon_button;
 use crate::icons::{Icon, icon};
-use crate::models::controls::{self, link, small};
+use crate::models::controls::{self, library_button, link, small};
 use crate::models::library::{Place, catalog::Catalog, installed};
 use crate::models::shelf::{self, Shelf};
 use crate::models::view::Row;
@@ -774,7 +774,6 @@ impl ModelPicker {
                 }
             })
         });
-        let place = self.place();
         div()
             .flex()
             .flex_col()
@@ -794,19 +793,6 @@ impl ModelPicker {
                     .flex_wrap()
                     .justify_center()
                     .gap(theme::px_space(tk::Space::S))
-                    .child(
-                        button(
-                            "picker-find",
-                            "Find one in the Model library",
-                            ButtonKind::Secondary,
-                            true,
-                        )
-                        .on_click(move |_, window, cx| {
-                            let place = place.clone();
-                            let open = crate::actions::OpenModelLibrary { place };
-                            window.dispatch_action(Box::new(open), cx)
-                        }),
-                    )
                     .child(
                         button(
                             "picker-add-folder",
@@ -938,6 +924,16 @@ impl Render for ModelPicker {
                         .child(crate::pick_list::scrollbar(&self.scroll)),
                 )
             })
+            // Under every list, whatever is in it.
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .p(theme::px_space(tk::Space::S))
+                    .border_t_1()
+                    .border_color(theme::color(tk::ColorRole::Border))
+                    .child(library_button("picker-library", Some(self.place())).flex_1()),
+            )
     }
 }
 

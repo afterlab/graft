@@ -164,6 +164,14 @@ fn changes_runs(event: &EngineEvent) -> bool {
     }
 }
 
+pub(crate) fn missing_packs(engine: &LocalEngine) -> Option<String> {
+    let registry = engine.registry();
+    let note = registry.diagnostics().iter().find(|d| {
+        d.plugin.is_none() && d.root.is_none() && d.severity == graft_registry::Severity::Error
+    })?;
+    Some(note.message.clone())
+}
+
 impl EngineBridge {
     /// Attach to `events` (an engine's `subscribe()` stream, or a dev feed). `engine` is only held
     /// so commands have somewhere to go; the bridge itself only reads the stream.
@@ -267,11 +275,7 @@ impl EngineBridge {
     /// The engine found none of the built-in node packs (only the Rust nodes load): its message, naming
     /// the folders it searched.
     pub fn missing_packs(&self) -> Option<String> {
-        let registry = self.engine.as_ref()?.registry();
-        let note = registry.diagnostics().iter().find(|d| {
-            d.plugin.is_none() && d.root.is_none() && d.severity == graft_registry::Severity::Error
-        })?;
-        Some(note.message.clone())
+        missing_packs(self.engine.as_ref()?)
     }
 
     pub fn engine(&self) -> Option<&Arc<LocalEngine>> {

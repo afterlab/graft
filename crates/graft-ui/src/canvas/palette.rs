@@ -94,7 +94,7 @@ impl Palette {
         for (title, list) in [(self.suggested.0, &self.suggested.1), ("Favourites", &self.pinned), ("Recent", &self.used)] {
             if !list.is_empty() {
                 out.push(Row::Heading(title));
-                out.extend(list.iter().map(|&ix| Row::Entry { ix, depth: 0 }));
+                out.extend(list.iter().map(|&ix| Row::Entry { ix, depth: 1 }));
             }
         }
         if !out.is_empty() {
@@ -648,7 +648,21 @@ impl CanvasView {
             .when(lit, |d| d.bg(theme::hsla(tk::selection_wash())))
             .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
             .on_click(cx.listener(move |this, _, window, cx| this.palette_pick(Some(row), window, cx)));
-        let indent = |depth: usize| px_space(Space::M) * depth as f32;
+        // What is in a category stands under its name, with a line down from the caret of each around it.
+        let level = match p.rows.get(row)? {
+            Row::Cat { depth, .. } | Row::Entry { depth, .. } if p.browsing => *depth,
+            _ => 0,
+        };
+        let step = px_size(Size::IconSmall) + px_space(Space::Xs);
+        let guides = (0..level).map(move |at| {
+            let caret = px_space(Space::S) + px_size(Size::IconSmall) / 2.0;
+            div().absolute().top_0().bottom_0().left(caret + step * at as f32).border_l_1().border_color(theme::color(ColorRole::Border))
+        });
+        let line = match p.rows.get(row)? {
+            Row::Cat { id, .. } => crate::rows::tree_item(line, level, Some(p.expanded.contains(id))),
+            Row::Entry { .. } if p.browsing => crate::rows::tree_item(line, level, None),
+            _ => line,
+        };
         let line = (match *p.rows.get(row)? {
             Row::Heading(title) => {
                 let title = div()
@@ -662,7 +676,7 @@ impl CanvasView {
                     .child(title);
                 return Some(title.into_any_element());
             }
-            Row::Cat { id, depth } => {
+            Row::Cat { id, .. } => {
                 let caret = if p.expanded.contains(&id) { Icon::CaretDown } else { Icon::CaretRight };
                 line.child(
                     div()
@@ -670,13 +684,12 @@ impl CanvasView {
                         .flex()
                         .items_center()
                         .gap(px_space(Space::Xs))
-                        .pl(indent(depth))
                         .child(icon(caret, Size::IconSmall, ColorRole::Muted))
                         .child(div().truncate().type_role(TypeRole::UiSmallStrong).child(p.tree.cats[id].label.clone())),
                 )
                 .child(div().flex_none().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Faint)).child(p.tree.count(id).to_string()))
             }
-            Row::Entry { ix, depth } => {
+            Row::Entry { ix, .. } => {
                 let spec = &entries[ix].spec;
                 let category = crate::display::category_of(spec);
                 let tail = match p.browsing {
@@ -685,8 +698,6 @@ impl CanvasView {
                 };
                 let whole = SharedString::from(format!("{}\n{category}", crate::display::title(&spec.title)));
                 let line = line.tooltip(move |window, cx| Tooltip::new(whole.clone()).build(window, cx));
-                // A node under a category lines up with the category's title, past its caret.
-                let pad = if p.browsing { indent(depth) + px_size(Size::IconSmall) + px_space(Space::Xs) } else { Pixels::ZERO };
                 let starred = crate::library::is_favourite(&entries[ix].ty.to_string());
                 // The star stops the row's own click: it only toggles the favourite.
                 let star = div()
@@ -700,7 +711,7 @@ impl CanvasView {
                         this.palette_star(ix, cx);
                     }))
                     .child(icon(Icon::Star, Size::IconSmall, if starred { ColorRole::Accent } else { ColorRole::Faint }));
-                line.child(div().flex_1().min_w_0().truncate().type_role(TypeRole::Ui).pl(pad).child(crate::display::title(&spec.title)))
+                line.child(div().flex_1().min_w_0().truncate().type_role(TypeRole::Ui).child(crate::display::title(&spec.title)))
                     .child(div().flex().flex_none().items_center().gap(px_space(Space::S)).child(div().flex_none().max_w(px_size(Size::PaletteTailMax)).truncate().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(tail)).child(star))
             }
             Row::Node { at } => {
@@ -711,7 +722,7 @@ impl CanvasView {
             }
         })
         .into_any_element();
-        Some(div().pb(px_space(Space::Xxs)).child(line).into_any_element())
+        Some(div().relative().pb(px_space(Space::Xxs)).pl(step * level as f32).children(guides).child(line).into_any_element())
     }
 
     pub(super) fn palette_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -795,7 +806,7 @@ impl CanvasView {
                         .child(
                             div()
                                 .id("palette-list")
-                                .role(Role::ListBox)
+                                .role(if p.browsing { Role::Tree } else { Role::ListBox })
                                 .aria_label(header_name)
                                 .relative()
                                 .h(pitch * p.rows.len().min(tk::canvas::PALETTE_ROWS) as f32)

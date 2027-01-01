@@ -41,14 +41,6 @@ impl PageKind {
         }
     }
 
-    /// The title as menus write it.
-    pub fn menu_title(self) -> &'static str {
-        match self {
-            Self::Models => "Model Library",
-            Self::Assets => "Assets",
-        }
-    }
-
     pub fn icon(self) -> Icon {
         match self {
             Self::Models => Icon::Library,
@@ -62,6 +54,13 @@ impl PageKind {
             Self::Models => Box::new(crate::actions::ShowModelLibrary),
             Self::Assets => Box::new(crate::actions::ShowAssets),
         }
+    }
+
+    /// The page an action opens, for the lists of actions to show its icon.
+    pub fn opened_by(action: &dyn Action) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|page| page.action().partial_eq(action))
     }
 
     /// Its number in the tab row.

@@ -1,10 +1,10 @@
 //! The prompt shown when an opened workflow records plugins (`requires.plugins`) that are missing or
-//! installed at another commit: one list (repository, version, commit, what is installed now) and
-//! Install, which installs exactly those commits. "Not now" leaves the workflow open as it is.
+//! installed at another commit: one list (from where, which version, what is installed now) and Install, which installs
+//! exactly those commits. Graft's own plugins are never among them. "Not now" leaves the workflow open as it is.
 
 use gpui_kit::*;
 use graft_core::{
-    EngineApi, GraphSource, LocalEngine, NeedState, PluginCheck, PluginSync,
+    EngineApi, GraphSource, LocalEngine, NeedState, PluginCheck, PluginNeed, PluginSync,
     graph::{GraphDoc, Origin},
 };
 use graft_tokens as tk;
@@ -110,25 +110,54 @@ impl PluginPrompt {
     }
 }
 
-fn short(c: Option<&str>) -> String {
-    c.map_or_else(|| "-".to_owned(), |c| c.to_owned())
+/// Where Graft gets it; none when the workflow does not say.
+fn from(need: &PluginNeed) -> Option<String> {
+    let place = !matches!(need.source.as_str(), "" | "local");
+    place.then(|| need.source.clone())
+}
+
+/// The version, with the start of its commit: a tag can be moved, a commit cannot.
+fn version(version: &str, commit: Option<&str>) -> String {
+    match commit {
+        Some(commit) => format!(
+            "{version} ({})",
+            commit.chars().take(12).collect::<String>()
+        ),
+        None => version.to_owned(),
+    }
+}
+
+/// What to do about a plugin Graft cannot get from what the workflow says.
+fn by_hand(need: &PluginNeed) -> &'static str {
+    match need.source.as_str() {
+        "local" => {
+            "It was a folder on the computer that made this workflow. Get that folder from its author and add it in Plugins."
+        }
+        "" => {
+            "The workflow does not say where it comes from. Ask its author, then add it in Plugins."
+        }
+        _ => "The workflow does not say which version exactly. Add it in Plugins.",
+    }
 }
 
 impl Render for PluginPrompt {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let held = self.held.clone();
         let n = self.check.needs.len();
-        let title = format!(
-            "{} needs {n} plugin{} that {} not installed as it records",
-            self.title,
-            if n == 1 { "" } else { "s" },
-            if n == 1 { "is" } else { "are" }
-        );
+        let plugins = match n {
+            1 => "a plugin".to_owned(),
+            n => format!("{n} plugins"),
+        };
+        let missing = |need: &PluginNeed| need.state == NeedState::Missing;
+        let title = match self.check.needs.iter().any(missing) {
+            true => format!("{} needs {plugins} you do not have", self.title),
+            false => format!("{} was made with another version of {plugins}", self.title),
+        };
         let mut cards = Vec::new();
         for need in &self.check.needs {
             let state = match need.state {
-                NeedState::Missing => chip("missing", tk::ColorRole::Error),
-                NeedState::Different => chip("different version installed", tk::ColorRole::Warn),
+                NeedState::Missing => chip("not installed", tk::ColorRole::Error),
+                NeedState::Different => chip("another version", tk::ColorRole::Warn),
             };
             let mut card = div()
                 .flex()
@@ -150,23 +179,22 @@ impl Render for PluginPrompt {
                         )
                         .child(state),
                 )
-                .child(key_value("Repository", need.source.clone()))
-                .child(key_value("Version", need.version.clone()))
-                .child(key_value("Commit", short(need.commit.as_deref())));
+                .children(from(need).map(|from| key_value("From", from)))
+                .child(key_value(
+                    "Version",
+                    version(&need.version, need.commit.as_deref()),
+                ));
             if need.state == NeedState::Different {
+                let now = need.installed_version.as_deref().unwrap_or_default();
                 card = card.child(key_value(
-                    "Installed now",
-                    format!(
-                        "{} ({})",
-                        need.installed_version.clone().unwrap_or_default(),
-                        short(need.installed_commit.as_deref())
-                    ),
+                    "You have",
+                    version(now, need.installed_commit.as_deref()),
                 ));
             }
             let note = match (&need.install, need.in_store) {
-                (None, _) => Some((need.why_manual(), tk::ColorRole::Warn)),
+                (None, _) => Some((by_hand(need).to_owned(), tk::ColorRole::Warn)),
                 (Some(_), true) => Some((
-                    "Already in the plugin store: no download.".to_owned(),
+                    "This version is on this PC already: nothing is downloaded.".to_owned(),
                     tk::ColorRole::Muted,
                 )),
                 (Some(_), false) => None,
@@ -185,17 +213,49 @@ impl Render for PluginPrompt {
             |text: String, ink: tk::ColorRole| div().text_color(theme::color(ink)).child(text);
         let warning =
             "A plugin runs its own code with your permissions. Install only what you trust.";
+        let installs = self.installable();
+        let text = match installs {
+            true => {
+                "The workflow is open and nothing in it is lost. Install gets exactly the versions it was made with; other versions you have stay."
+            }
+            false => {
+                "The workflow is open and nothing in it is lost. Its nodes of these plugins run when the plugins are there."
+            }
+        };
         held.map(|held| {
-            Dialog::new("plugin-prompt", title, &held)
+            let dialog = Dialog::new("plugin-prompt", title, &held)
                 .width(Width::Large)
-                .text("Install fetches exactly these commits (the plugin store keeps every version side by side).")
+                .text(text)
                 .children(cards)
-                .child(line(warning.to_owned(), tk::ColorRole::Warn))
+                .children(installs.then(|| line(warning.to_owned(), tk::ColorRole::Warn)))
                 .children(self.status.clone().map(|(text, ink)| line(text, ink)))
                 .cautious(true)
                 .busy(self.busy)
-                .cancel("Not now", cx.listener(|_, _: &(), _, cx| cx.emit(PromptEvent::Closed { installed: Vec::new() })))
-                .main("Install", self.installable(), cx.listener(|this, _: &(), _, cx| this.install(cx)))
+                .cancel(
+                    "Not now",
+                    cx.listener(|_, _: &(), _, cx| {
+                        cx.emit(PromptEvent::Closed {
+                            installed: Vec::new(),
+                        })
+                    }),
+                );
+            match installs {
+                true => dialog.main(
+                    "Install",
+                    true,
+                    cx.listener(|this, _: &(), _, cx| this.install(cx)),
+                ),
+                false => dialog.main(
+                    "Open Plugins",
+                    true,
+                    cx.listener(|_, _: &(), window, cx| {
+                        cx.emit(PromptEvent::Closed {
+                            installed: Vec::new(),
+                        });
+                        window.dispatch_action(Box::new(crate::actions::ShowPlugins), cx);
+                    }),
+                ),
+            }
         })
         .map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
     }

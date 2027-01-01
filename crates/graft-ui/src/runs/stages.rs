@@ -11,6 +11,8 @@ use crate::queue::Past;
 /// A line of the list under the running jobs.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Line {
+    /// The heading over the cards of the running jobs, which stand over this list.
+    Running,
     UpNext,
     /// A waiting job, or the waiting runs of a batch: the place in [`waiting_groups`].
     Waiting(usize),
@@ -22,6 +24,47 @@ pub(super) enum Line {
     Past(Vec<usize>),
     /// There is nothing in the history that the filter shows.
     NoHistory,
+}
+
+impl Line {
+    /// How many headings are around it.
+    pub(super) fn level(&self) -> usize {
+        match self {
+            Line::Running | Line::UpNext | Line::Cancelled(_) | Line::History => 0,
+            Line::Waiting(_) | Line::Day(_) | Line::NoHistory => 1,
+            Line::Past(_) => 2,
+        }
+    }
+
+    /// What its fold is kept as; only headings fold.
+    pub(super) fn fold(&self) -> Option<String> {
+        match self {
+            Line::Running => Some("queue:Running".into()),
+            Line::UpNext => Some("queue:Up next".into()),
+            Line::History => Some("queue:History".into()),
+            Line::Day(day) => Some(format!("queue:day:{day}")),
+            _ => None,
+        }
+    }
+}
+
+/// The lines without those inside a closed heading.
+pub(super) fn unfolded(lines: Vec<Line>, closed: impl Fn(&Line) -> bool) -> Vec<Line> {
+    let mut under = None;
+    let keep = |line: &Line| {
+        if under.is_some_and(|level| line.level() > level) {
+            return false;
+        }
+        under = closed(line).then(|| line.level());
+        true
+    };
+    lines.into_iter().filter(keep).collect()
+}
+
+/// The heading around line `at`.
+pub(super) fn heading_of(lines: &[Line], at: usize) -> Option<usize> {
+    let level = lines.get(at)?.level();
+    lines[..at].iter().rposition(|l| l.level() < level)
 }
 
 /// The running jobs in the order they came: the runs of one batch are one entry, wherever they are.
@@ -233,6 +276,28 @@ mod tests {
             lines(0, 379, &items[..0], false, day),
             [Line::Cancelled(379)]
         );
+    }
+
+    #[test]
+    fn a_closed_heading_hides_what_is_inside_it() {
+        let day = |d: &str| Line::Day(d.into());
+        let all = vec![
+            Line::UpNext,
+            Line::Waiting(0),
+            Line::History,
+            day("Today"),
+            Line::Past(vec![0]),
+            day("Yesterday"),
+            Line::Past(vec![1]),
+        ];
+        assert_eq!(heading_of(&all, 6), Some(5));
+        assert_eq!(heading_of(&all, 5), Some(2));
+        assert_eq!(heading_of(&all, 2), None);
+        let left = unfolded(all.clone(), |l| *l == day("Today"));
+        assert_eq!(left.len(), 6);
+        assert_eq!(left[4], day("Yesterday"));
+        let left = unfolded(all, |l| matches!(l, Line::UpNext | Line::History));
+        assert_eq!(left, [Line::UpNext, Line::History]);
     }
 
     #[test]

@@ -24,7 +24,7 @@ use std::{
     sync::Arc,
 };
 
-use super::list::{self, Item, Known, Pick};
+use super::list::{self, Item, Known, Pick, Section};
 use super::{config, words};
 use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::file_dialog::{self, Purpose};
@@ -828,6 +828,28 @@ impl Hub {
         p.scroll.scroll_to_item(place);
         self.confirm = None;
         cx.notify();
+    }
+
+    /// Right and Left on the line that folds, and Left on a model behind it. False where they belong to the words typed.
+    pub fn turn(&mut self, open: bool, current: Option<&str>, cx: &mut Context<Self>) -> bool {
+        let items = self.items(current, cx);
+        let fold = items.iter().position(|i| i.pick == Pick::Fold);
+        let (Some(p), Some(fold)) = (&mut self.picker, fold) else {
+            return false;
+        };
+        let behind = items
+            .get(p.at)
+            .is_some_and(|i| i.section == Section::NotHere);
+        match open {
+            _ if !behind => return false,
+            true if p.at == fold && p.open => p.at += 1,
+            true if p.at == fold => p.open = true,
+            true => return false,
+            false if p.at == fold => p.open = false,
+            false => p.at = fold,
+        }
+        cx.notify();
+        true
     }
 
     /// The pointer moved onto a row.

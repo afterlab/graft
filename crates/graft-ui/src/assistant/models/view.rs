@@ -4,7 +4,8 @@
 
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{
-    Delete, Enter, Escape, Input, MoveDown, MoveEnd, MoveHome, MovePageDown, MovePageUp, MoveUp,
+    Delete, Enter, Escape, Input, MoveDown, MoveEnd, MoveHome, MoveLeft, MovePageDown, MovePageUp,
+    MoveRight, MoveUp,
 };
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::tooltip::Tooltip;
@@ -14,7 +15,7 @@ use graft_assistant::models::Fit;
 use graft_tokens as tk;
 
 use super::hub::{Dl, Go, Hub, Problem};
-use super::list::{self, Item, Pick};
+use super::list::{self, Item, Pick, Section};
 use super::words;
 use crate::assistant::panel::AssistantPanel;
 use crate::assistant::transcript;
@@ -182,6 +183,13 @@ fn picker(panel: &AssistantPanel, window: &Window, cx: &mut Cx) -> AnyElement {
     let (first, last) = (go(Go::First), go(Go::Last));
     // Home, End and Delete belong to the words in the search field, when there are some.
     let typed = !query.is_empty();
+    let (turning, turned) = (hub.clone(), now.clone());
+    let turn = move |open: bool, cx: &mut App| {
+        if turning.update(cx, |h, cx| h.turn(open, turned.as_deref(), cx)) {
+            cx.stop_propagation();
+        }
+    };
+    let turn = std::rc::Rc::new(turn);
     let (enter, delete, escape) = (hub.clone(), hub.clone(), hub.clone());
     let (now_enter, now_delete) = (now.clone(), now);
     // The keyboard goes back to the box.
@@ -207,6 +215,10 @@ fn picker(panel: &AssistantPanel, window: &Window, cx: &mut Cx) -> AnyElement {
         .capture_action(move |_: &MovePageUp, _, cx| page_up(cx))
         .capture_action(move |_: &MovePageDown, _, cx| page_down(cx))
         .when(!typed, |b| {
+            let left = turn.clone();
+            let b = b
+                .capture_action(move |_: &MoveRight, _, cx| turn(true, cx))
+                .capture_action(move |_: &MoveLeft, _, cx| left(false, cx));
             b.capture_action(move |_: &MoveHome, _, cx| first(cx))
                 .capture_action(move |_: &MoveEnd, _, cx| last(cx))
                 .capture_action(move |_: &Delete, _, cx| {
@@ -331,6 +343,7 @@ fn rows(
             .child("No model matches");
         return vec![none.into_any_element()];
     }
+    let folds = items.iter().any(|i| i.pick == Pick::Fold);
     let mut out = Vec::new();
     let mut section = None;
     for (ix, item) in items.iter().enumerate() {
@@ -339,9 +352,35 @@ fn rows(
             let title = item.section.title();
             out.extend(title.map(|t| heading(t).into_any_element()));
         }
-        out.push(row(hub, state, item, ix, ix == at, card.as_deref(), cx));
+        let row = row(hub, state, item, ix, ix == at, card.as_deref(), cx);
+        out.push(
+            match item.section == Section::NotHere && item.pick != Pick::Fold && folds {
+                true => under_fold(row).into_any_element(),
+                false => row,
+            },
+        );
     }
     out
+}
+
+/// A model behind the fold, under the words of its line, with a guide down from the caret.
+fn under_fold(row: AnyElement) -> Div {
+    let caret = theme::px_size(tk::Size::ChatIcon);
+    let start = theme::px_space(tk::Space::Xs) + theme::px_space(tk::Space::S);
+    div()
+        .relative()
+        .flex_none()
+        .pl(caret + theme::px_space(tk::Space::S))
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(start + caret / 2.0)
+                .border_l_1()
+                .border_color(theme::color(tk::ColorRole::Border)),
+        )
+        .child(row)
 }
 
 fn heading(title: &'static str) -> Div {
@@ -395,6 +434,9 @@ fn plain_row(hub: &Entity<Hub>, state: &Hub, item: &Item, ix: usize, selected: b
         .items_center()
         .aria_label(item.title.clone())
         .cursor_pointer()
+        .when(item.pick == Pick::Fold, |r| {
+            r.aria_expanded(state.picker.as_ref().is_some_and(|p| p.open))
+        })
         .child(icon(glyph, tk::Size::ChatIcon, tk::ColorRole::Muted))
         .child(
             div()
