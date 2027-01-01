@@ -356,6 +356,7 @@ impl Render for Question {
             Concern::Licence => format!("Download {}?", self.title),
         };
         let dialog = Dialog::new("download", heading, &self.held)
+            .question()
             .width(Width::Medium)
             .cancel("Cancel", |_, window, cx| dialog::close(window, cx));
         let chosen: Vec<_> = self.plan.downloads.iter().filter(|d| d.chosen).collect();

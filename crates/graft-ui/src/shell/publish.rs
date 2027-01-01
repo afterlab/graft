@@ -145,7 +145,8 @@ impl Shell {
         let yours =
             (!yours.is_empty()).then(|| format!("It sends your asset {}.", yours.join("; ")));
         Some(
-            Dialog::new("publish-ask", format!("{} will send to these sites", ask.title), &held)
+            Dialog::new("publish-ask", format!("Let {} send to these sites?", ask.title), &held)
+                .question()
                 .text("This workflow came from outside this computer and sends pictures or data over the network. It will contact:")
                 .child(div().flex().flex_col().gap(theme::px_space(tk::Space::Xxs)).pl(theme::px_space(tk::Space::S)).children(sites))
                 .children(yours.map(|y| div().id("publish-assets").role(Role::Paragraph).aria_label(y.clone()).child(y)))

@@ -127,7 +127,7 @@ impl PrefsWindow {
     }
 
     fn ask_rebuild(&mut self, env: String, window: &mut Window, cx: &mut Context<Self>) {
-        let ask = Ask::danger("Rebuild this Python?", "Rebuild").text("Its packages are removed and set up again, which takes some minutes and may download them again. Your models, workflows and results are not touched.");
+        let ask = Ask::new("Rebuild this Python?", "Rebuild").cautious().text("Its packages are removed and set up again, which takes some minutes and may download them again. Your models, workflows and results are not touched.");
         let view = cx.entity();
         dialog::confirm(ask, window, cx, move |_, cx| view.update(cx, |this, cx| this.rebuild_env(env, cx)));
     }

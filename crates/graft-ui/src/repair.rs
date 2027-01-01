@@ -169,7 +169,7 @@ impl Shell {
 }
 
 fn ask_rebuild(env: String, shell: WeakEntity<Shell>, window: &mut Window, cx: &mut App) {
-    let ask = Ask::danger("Set Python up again?", "Set Up Again").text("Python still does not start. Its packages are removed and set up again, which takes some minutes and may download them again. Your models, workflows and results are not touched, and the runs that wait are kept.");
+    let ask = Ask::new("Set Python up again?", "Set Up Again").cautious().text("Python still does not start. Its packages are removed and set up again, which takes some minutes and may download them again. Your models, workflows and results are not touched, and the runs that wait are kept.");
     dialog::confirm(ask, window, cx, move |_, cx| {
         shell
             .update(cx, |this, cx| this.rebuild_python(env, cx))

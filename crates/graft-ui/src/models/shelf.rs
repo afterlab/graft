@@ -251,8 +251,7 @@ pub(crate) fn throw_away(
                 Ok(all) => match concern(&all, &asked) {
                     None => move_away(shelf, files, title, cx),
                     Some(text) => {
-                        let ask =
-                            Ask::danger(format!("Move {title} to the trash?"), "Move to trash");
+                        let ask = Ask::new(format!("Move {title} to the trash?"), "Move to trash");
                         dialog::confirm(ask.text(text), window, cx, move |_, cx| {
                             move_away(shelf, files, title, cx)
                         });

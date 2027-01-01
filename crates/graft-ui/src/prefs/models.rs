@@ -47,6 +47,11 @@ pub(super) const SECRETS: [Secret; 2] = [HF_TOKEN, CIVITAI_KEY];
 const KEYCHAIN_DOWN: &str = "The keychain of your system does not answer, so nothing can be stored. The Log has the reason.";
 const FOLDERS: &str = "model-folders";
 
+/// A folder by its own name, for a title: the whole path stands under it.
+fn folder_name(path: &std::path::Path) -> String {
+    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+}
+
 impl PrefsWindow {
     pub(super) fn models_page(&self, cx: &Context<Self>) -> Vec<Section> {
         let engine = self.engine(cx);
@@ -121,7 +126,7 @@ impl PrefsWindow {
     /// From then on Move to trash works for the models in it.
     fn ask_open_folder(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(root) = self.model_folders(cx).get(i).cloned() else { return };
-        let ask = Ask::new("Let Graft move models of this folder to the trash?", "Allow")
+        let ask = Ask::new(format!("Let Graft move models of {} to the trash?", folder_name(&root.path)), "Allow")
             .text(root.path.display().to_string())
             .text("Only when you, or an agent you allow, say so for a model. Another app that uses the folder misses the file then. You can restore it from the trash.");
         let view = cx.entity();
@@ -147,7 +152,7 @@ impl PrefsWindow {
 
     fn ask_remove_folder(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(root) = self.model_folders(cx).get(i).cloned() else { return };
-        let ask = Ask::new("Remove this folder from the list?", "Remove").text(root.path.display().to_string()).text("Its files stay where they are. Graft no longer finds the models in it.");
+        let ask = Ask::new(format!("Remove {} from the list?", folder_name(&root.path)), "Remove").text(root.path.display().to_string()).text("Its files stay where they are. Graft no longer finds the models in it.");
         let view = cx.entity();
         dialog::confirm(ask, window, cx, move |_, cx| {
             view.update(cx, |this, cx| {
