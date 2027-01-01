@@ -42,8 +42,8 @@ SECONDS = {
     "test_sharp.py": 49, "test_relayvsr_parts.py": 22, "test_guard.py": 21, "test_calls.py": 12, "test_direct3d.py": 11, "test_flito.py": 11,
     "test_plugins.py": 10, "test_programs.py": 10, "test_taomate.py": 10, "test_restore.py": 8, "test_outputs_by_setting.py": 7,
     "test_freeze.py": 7,
-    "test_assistant.py": 235, "test_sensenova_u16.py": 227, "test_one_run.py": 80, "test_unlimited_svg.py": 72, "test_tatami.py": 22,
-    "test_part_schedules.py": 12, "test_owners.py": 9, "test_family_values.py": 9, "test_shared_copies.py": 9, "test_language_models.py": 8,
+    "test_assistant.py": 235, "test_settings_matrix.py": 225, "test_one_sampling_path.py": 76, "test_unread_inputs.py": 71, "test_tatami_nodes.py": 20,
+    "test_plugin_samplers.py": 12, "test_streamed_families.py": 7, "test_owners.py": 9, "test_family_values.py": 9, "test_language_models.py": 8,
     "test_qwen4.py": 7, "test_toolkit.py": 7, "test_dust.py": 5,
 }
 OTHER_CHECKS = 110  # what the first share's job does beside the tests (`graft check` on every pack; .github/workflows/checks.yml)
@@ -55,12 +55,19 @@ def test_folders() -> list[Path]:
 
 
 class File(unittest.TestSuite):
-    """The tests of one file; says its name first."""
+    """The tests of one file; says its name first, and how long they took when that is long."""
+
+    def __init__(self, tests: unittest.TestSuite, name: str) -> None:
+        super().__init__(tests)
+        self.name = name
 
     def run(self, result: unittest.TestResult, debug: bool = False) -> unittest.TestResult:
-        if first := next(cases(self), None):
-            print(f"   {type(first).__module__}", file=sys.stderr, flush=True)
-        return super().run(result, debug)
+        print(f"   {self.name}", file=sys.stderr, flush=True)
+        started = time.monotonic()
+        super().run(result, debug)
+        if (seconds := time.monotonic() - started) >= 5:
+            print(f"   {self.name}: {seconds:.0f} s", file=sys.stderr, flush=True)
+        return result
 
 
 def cases(suite: unittest.TestSuite) -> Iterator[unittest.TestCase]:
@@ -78,7 +85,7 @@ class Files(unittest.TestLoader):
     def discover(self, start_dir: str, *_args: str, **_kwargs: str) -> unittest.TestSuite:
         suite = unittest.TestSuite()
         for name in self.names:
-            file = File(super().discover(start_dir, name))
+            file = File(super().discover(start_dir, name), name)
             self.found[name] = [str(case) for case in cases(file)]
             suite.addTest(file)
         return suite
