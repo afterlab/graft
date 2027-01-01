@@ -11,14 +11,14 @@ use graft_core::{
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fmt::Write,
+    fmt::{Display, Write},
     sync::Arc,
 };
 
 /// More nodes than this are not written out unasked.
 pub const LARGE: usize = 60;
 /// Characters of one value; a long prompt is cut in the middle of a large graph, not in a small one.
-const VALUE: usize = 1_200;
+pub(crate) const VALUE: usize = 1_200;
 
 /// The node types of the installed plugins, and which of them a short name tells apart.
 pub struct Types {
@@ -115,6 +115,8 @@ pub struct Beside<'a> {
     pub values: BTreeMap<String, BTreeMap<NodeId, BTreeMap<PortName, InputValue>>>,
     pub places: &'a [ScopePlace],
     pub cut: &'a [CutLink],
+    /// The tool that reads a value the lines cut, with its `text` ([`crate::texts::read`]); they name it there.
+    pub whole: Option<&'a str>,
 }
 
 /// The lines of the workflow; those of a subgraph follow a line with its id and title.
@@ -149,7 +151,12 @@ pub fn lines_with(doc: &GraphDoc, types: &Types, which: &Which, beside: &Beside)
             };
             let values = beside.values.get(&scope.to_string());
             let values = values.and_then(|v| v.get(id));
-            line(&mut body, id, node, mode.as_deref(), types, values);
+            let whole = Whole {
+                tool: beside.whole,
+                scope: &scope,
+                node: id,
+            };
+            line(&mut body, id, node, mode.as_deref(), types, values, &whole);
         }
         if body.is_empty() {
             continue;
@@ -231,6 +238,29 @@ fn neighbours<'a>(
     near
 }
 
+/// How what was cut in a line is read whole.
+struct Whole<'a> {
+    tool: Option<&'a str>,
+    scope: &'a Scope,
+    node: &'a NodeId,
+}
+
+impl Whole<'_> {
+    /// [`short_value`] of what stands at `port`.
+    fn value(&self, value: &Value, port: impl Display) -> String {
+        short(value, &|| {
+            let Some(tool) = self.tool else {
+                return String::new();
+            };
+            let scope = match self.scope {
+                Scope::Root => String::new(),
+                inner => format!(" scope={inner}"),
+            };
+            format!(": {tool} text={}:{port}{scope}", self.node)
+        })
+    }
+}
+
 fn line(
     out: &mut String,
     id: &NodeId,
@@ -238,6 +268,7 @@ fn line(
     mode: Option<&str>,
     types: &Types,
     values: Option<&BTreeMap<PortName, InputValue>>,
+    whole: &Whole,
 ) {
     let _ = write!(out, "{id}: {}", types.name(&node.ty));
     if let Some(title) = node.title.as_deref().filter(|t| !t.is_empty()) {
@@ -257,13 +288,13 @@ fn line(
                 let _ = write!(out, " {name}={from}");
                 let known = values.and_then(|v| v.get(name)?.value.as_ref());
                 if let Some(value) = known {
-                    let _ = write!(out, "(={})", short_value(value));
+                    let _ = write!(out, "(={})", whole.value(value, name));
                 }
             }
             Input::Const { value } => {
                 let default = port(name).and_then(|p| p.default.as_ref());
                 if values.is_some() || default != Some(value) {
-                    let _ = write!(out, " {name}={}", short_value(value));
+                    let _ = write!(out, " {name}={}", whole.value(value, name));
                 }
             }
         }
@@ -279,17 +310,26 @@ fn line(
     let unset = values.into_iter().flatten();
     for (name, value) in unset.filter(|(_, v)| v.is == ValueFrom::Default) {
         if let Some(value) = value.value.as_ref().filter(|v| !v.is_null()) {
-            let _ = write!(out, " {name}={}(default)", short_value(value));
+            let _ = write!(out, " {name}={}(default)", whole.value(value, name));
         }
     }
     for (name, value) in &node.props {
-        let _ = write!(out, " [{name}={}]", short_value(value));
+        let _ = write!(
+            out,
+            " [{name}={}]",
+            whole.value(value, format_args!("props.{name}"))
+        );
     }
     out.push('\n');
 }
 
 /// A model by its name, a seed by its number, anything else as JSON.
 pub fn short_value(value: &Value) -> String {
+    short(value, &String::new)
+}
+
+/// `rest`: how what is cut off is read.
+fn short(value: &Value, rest: &dyn Fn() -> String) -> String {
     let text = |k: &str| value.get(k).and_then(Value::as_str);
     if let (Some(name), Some(_)) = (text("name"), text("kind")) {
         return quoted(name);
@@ -301,22 +341,26 @@ pub fn short_value(value: &Value) -> String {
         };
     }
     match value {
-        Value::String(s) => quoted(s),
-        v => cut(&v.to_string()),
+        Value::String(s) => as_data(cut(s, rest)),
+        v => cut(&v.to_string(), rest),
     }
 }
 
 /// Text of a workflow or a file, as data: in quotes, on one line, and unable to end the block it stands in.
 pub fn quoted(text: &str) -> String {
-    let quoted = Value::String(cut(text)).to_string();
+    as_data(cut(text, &String::new))
+}
+
+fn as_data(text: String) -> String {
+    let quoted = Value::String(text).to_string();
     quoted.replace("</", "<\\/")
 }
 
-fn cut(text: &str) -> String {
+fn cut(text: &str, rest: &dyn Fn() -> String) -> String {
     let n = text.chars().count();
     if n <= VALUE {
         return text.to_owned();
     }
     let start: String = text.chars().take(VALUE).collect();
-    format!("{start}… ({} more characters)", n - VALUE)
+    format!("{start}… ({} more characters{})", n - VALUE, rest())
 }

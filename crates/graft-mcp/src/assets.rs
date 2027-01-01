@@ -423,6 +423,15 @@ pub(crate) async fn without_places_of(
     text
 }
 
+/// [`without_places_of`] for every text of an answer.
+pub(crate) async fn clean(c: &Call<'_>, reply: &mut Reply, asked: Option<&Path>) {
+    for block in &mut reply.content {
+        if let rmcp::model::ContentBlock::Text(t) = block {
+            t.text = without_places_of(c.engine, c.assets, &t.text, asked).await;
+        }
+    }
+}
+
 /// Replaces a text as it stands in words, in JSON, and in JSON inside of JSON.
 fn hide_all(text: &mut String, what: &str, with: &str) {
     let quoted = |t: &str| {
