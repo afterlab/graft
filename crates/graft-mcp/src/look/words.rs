@@ -46,11 +46,7 @@ pub(super) fn words(all: &ViewedResults, details: bool) -> String {
             let _ = write!(one, "\n  {said}");
         }
         if !r.take_over.is_empty() && results.len() == 1 {
-            let _ = write!(
-                one,
-                "\n  To take them over, edit_graph with ops {}",
-                json!(r.take_over)
-            );
+            let _ = write!(one, "\n  To take them over: edit_graph {}", take_over(r));
         }
         if details {
             one.push_str(&more(r));
@@ -104,7 +100,7 @@ fn first_line(r: &ViewedResult, of: usize) -> String {
     match r.scale {
         Some(1.0) => out.push_str(", shown at full size"),
         Some(s) => {
-            let _ = write!(out, ", shown at {s} of its size");
+            let _ = write!(out, ", shown at {s} times its size");
         }
         None => {}
     }
@@ -119,6 +115,8 @@ fn first_line(r: &ViewedResult, of: usize) -> String {
         let _ = write!(out, ", run {}", seconds(ms));
     }
     if let Some(why) = &r.not_shown {
+        // No tool of its opens a file.
+        let why = why.trim_end_matches(": open its path");
         let _ = write!(out, ". Not shown: {why}");
     }
     if of <= PLACES {
@@ -135,6 +133,26 @@ fn first_line(r: &ViewedResult, of: usize) -> String {
         let _ = write!(out, "\n  {}", of.collect::<Vec<_>>().join(", "));
     }
     out
+}
+
+/// The edits that take the values over, as the Assistant's `edit_graph` is called: one scope for all of them, or each says its
+/// own.
+fn take_over(r: &ViewedResult) -> Value {
+    let mut ops = json!(r.take_over);
+    let of = |op: &Value| op["scope"].as_str().unwrap_or("root").to_owned();
+    let scope = ops.get(0).map(&of).unwrap_or_default();
+    let all = ops.as_array_mut().into_iter().flatten();
+    let mut all: Vec<&mut Value> = all.collect();
+    if all.iter().any(|op| of(op) != scope) {
+        return json!({"ops": ops});
+    }
+    for op in all.iter_mut().filter_map(|op| op.as_object_mut()) {
+        op.remove("scope");
+    }
+    match scope.as_str() {
+        "root" => json!({"ops": ops}),
+        scope => json!({"scope": scope, "ops": ops}),
+    }
 }
 
 /// Prompt, seeds, models and values, each in a line.
