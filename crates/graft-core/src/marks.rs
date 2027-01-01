@@ -31,6 +31,8 @@ pub struct OutputMarks {
     file: Option<PathBuf>,
     marks: Mutex<HashMap<PathBuf, Entry>>,
     writing: Mutex<()>,
+    /// The title of the workflow of each output that was searched, and when the file was written.
+    titles: Mutex<HashMap<PathBuf, (SystemTime, String)>>,
 }
 
 fn millis(at: SystemTime) -> u64 {
@@ -55,7 +57,27 @@ impl OutputMarks {
             file: Some(file),
             marks: Mutex::new(marks),
             writing: Mutex::default(),
+            titles: Mutex::default(),
         }
+    }
+
+    /// Whether all these words are in the name of the file or the title of its workflow, which is read once.
+    fn speaks_of(&self, words: &[String], path: &Path, at: SystemTime, records: &Records) -> bool {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let name = name.to_lowercase();
+        if words.iter().all(|w| name.contains(w)) {
+            return true;
+        }
+        let known = lock(&self.titles).get(path).cloned();
+        let title = match known.filter(|(then, _)| *then == at) {
+            Some((_, title)) => title,
+            None => {
+                let title = title_of(records, path).to_lowercase();
+                lock(&self.titles).insert(path.to_path_buf(), (at, title.clone()));
+                title
+            }
+        };
+        words.iter().all(|w| name.contains(w) || title.contains(w))
     }
 
     /// The mark of the file at `path`, last written at `modified`.
@@ -106,6 +128,27 @@ impl OutputMarks {
     }
 }
 
+/// The title of the workflow that made this output; empty when nobody knows.
+fn title_of(records: &Records, path: &Path) -> String {
+    #[derive(Default, Deserialize)]
+    struct Run {
+        graph: Graph,
+    }
+    #[derive(Default, Deserialize)]
+    struct Graph {
+        #[serde(default)]
+        meta: Meta,
+    }
+    #[derive(Default, Deserialize)]
+    struct Meta {
+        #[serde(default)]
+        title: String,
+    }
+    let text = records::details(Some(records), path).ok().flatten();
+    let run = text.and_then(|d| serde_json::from_str::<Run>(&d.text).ok());
+    run.unwrap_or_default().graph.meta.title
+}
+
 /// What may be an output in `dir`: its files, and the `material.json` of the folder Save material writes.
 pub(crate) fn candidates(dir: &Path) -> impl Iterator<Item = PathBuf> {
     let all = std::fs::read_dir(dir).into_iter().flatten().flatten();
@@ -150,7 +193,7 @@ impl LocalEngine {
         saved.map_err(|e| crate::util::io_err("the marks of outputs", e))
     }
 
-    fn output_dirs(&self) -> Vec<PathBuf> {
+    pub(crate) fn output_dirs(&self) -> Vec<PathBuf> {
         let mut dirs = vec![self.outputs_folder()];
         for dir in save_folders::remembered(&self.config.ui_folder()) {
             if !dirs.contains(&dir) {
@@ -161,14 +204,20 @@ impl LocalEngine {
     }
 
     pub(crate) async fn page_of_outputs(&self, q: OutputQuery) -> Result<OutputsPage> {
-        if q.query.is_some() || q.offset > 0 {
-            return Err(crate::not_built("list_outputs with query or offset"));
-        }
         let (dirs, marks) = (self.output_dirs(), self.marks.clone());
         let records = self.records().clone();
+        let words = q.query.unwrap_or_default().to_lowercase();
+        let words: Vec<String> = words.split_whitespace().map(str::to_owned).collect();
+        let (from, most) = (
+            q.offset as usize,
+            q.limit.clamp(1, OutputQuery::MOST) as usize,
+        );
         let list = move || {
             let mut page = OutputsPage::default();
             for (at, bytes, path) in saved(&records, &dirs) {
+                if !marks.speaks_of(&words, &path, at, &records) {
+                    continue;
+                }
                 let mark = marks.get(&path, Some(at));
                 match mark {
                     Some(OutputMark::Keep) => page.kept += 1,
@@ -177,7 +226,7 @@ impl LocalEngine {
                 }
                 if q.mark.is_none_or(|wanted| wanted.takes(mark)) {
                     page.total += 1;
-                    if page.outputs.len() < q.limit.clamp(1, OutputQuery::MOST) as usize {
+                    if page.total > from && page.outputs.len() < most {
                         let modified = graft_types::fs_util::rfc3339(at);
                         page.outputs.push(ListedOutput {
                             path,
