@@ -162,8 +162,19 @@ fn part(title: &'static str, end: Option<AnyElement>, body: impl IntoElement) ->
         .child(body)
 }
 
-/// The second line of a model: what it is, and its size in one column with the others.
+/// The second line of a model: what it is, and its size in one column with the others. In a narrow panel what it is
+/// gives way first, then "and Python"; the size itself stays whole.
 fn about_line(about: impl Into<SharedString>, size: String) -> Div {
+    let (size, rest) = match size.split_once(" and ") {
+        Some((size, rest)) => (size.to_owned(), Some(format!("and {rest}"))),
+        None => (size, None),
+    };
+    let part = |text: String| {
+        small(text, tk::ColorRole::Muted)
+            .flex_none()
+            .whitespace_nowrap()
+    };
+    let gap = theme::px_space(tk::Space::Xs);
     div()
         .flex()
         .gap(theme::px_space(tk::Space::S))
@@ -174,8 +185,17 @@ fn about_line(about: impl Into<SharedString>, size: String) -> Div {
                 .truncate(),
         )
         .child(
-            // The size goes before what it is; in the smallest panel it is cut too, never drawn over the button.
-            small(size, tk::ColorRole::Muted).min_w_0().truncate(),
+            // What has no room on the one line wraps out of sight.
+            div()
+                .min_w_0()
+                .flex()
+                .flex_wrap()
+                .justify_end()
+                .gap_x(gap)
+                .h(theme::scaled(tk::font(tk::TypeRole::UiSmall).line_height))
+                .overflow_hidden()
+                .child(part(size))
+                .children(rest.map(part)),
         )
 }
 
