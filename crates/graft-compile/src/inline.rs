@@ -3,7 +3,7 @@
 //! with scoped paths (`n_call/n_inner`). Flow nodes stay single nodes with their derived ports.
 
 use crate::diags::Diags;
-use crate::flat::{Deferred, DocRef, FIn, FNode, Flat, FlowInfo, Origin, join};
+use crate::flat::{Dangling, Deferred, DocRef, FIn, FNode, Flat, FlowInfo, Origin, join};
 use crate::{Ctx, NodePath};
 use graft_graph::named::{self, NamedKind, ScopeWires};
 use graft_graph::{
@@ -182,7 +182,7 @@ impl Inliner<'_, '_> {
     ) {
         let mut one = Diags::default();
         one.at(severity, code, message, origin, path, port);
-        let diag = one.0.pop().expect("just pushed");
+        let diag = one.0.pop().expect("just pushed").diag;
         self.flat.deferred.push(Deferred {
             path: path.clone(),
             failed,
@@ -308,7 +308,11 @@ impl Inliner<'_, '_> {
                     Input::Const { value } => Some(FIn::Const(value.clone())),
                     Input::Link { from } => {
                         if let Some(source) = failed.get(&from.node) {
-                            self.flat.dangling.push((path.clone(), source.clone()));
+                            self.flat.dangling.push(Dangling {
+                                by: path.clone(),
+                                port: Some(port.clone()),
+                                of: source.clone(),
+                            });
                         }
                         if let Some(why) = unconnected(&owned, nodes, from) {
                             let code = "interface.unconnected";
@@ -556,7 +560,11 @@ impl Inliner<'_, '_> {
                 // A Set that could not be inlined reports when this Get is needed.
                 for s in set_ids {
                     if let Some(p) = failed.get(s) {
-                        self.flat.dangling.push((site.path.clone(), p.clone()));
+                        self.flat.dangling.push(Dangling {
+                            by: site.path.clone(),
+                            port: None,
+                            of: p.clone(),
+                        });
                     }
                 }
                 let set = wires.set_of(site.id)?;
@@ -610,6 +618,7 @@ impl Inliner<'_, '_> {
                 .collect();
             return self.stand_in(node, &sub.inputs, outs, inputs, path, origin);
         }
+        self.flat.sites.push((path.clone(), origin.clone()));
         let params = interface_values(&sub.inputs, &inputs);
         self.warn_unknown(&inputs, &sub.inputs, &origin, &path);
         let entries = self.scope(

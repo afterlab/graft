@@ -10,10 +10,14 @@ use crate::{
     results::*,
 };
 use graft_core::{
-    CheckReport, CheckRequest, CoreError, DocId, DocSource, ModelFind, ModelQuery, NodeQuery,
-    graph::{Applied, EditError, EditOp, Hold, Kept, SelectOp, Transaction},
+    CheckReport, CheckRequest, CoreError, DocId, DocSource, GraphSource, ModelFind, ModelQuery,
+    NodeQuery,
+    graph::{
+        Applied, CheckLevel, EditError, EditOp, Grouping, Hold, Kept, Scope, SelectOp, Transaction,
+        summarize,
+    },
     templates::{self, Template},
-    types::{NodeSpec, NodeTypeRef, Type, TypeExpr},
+    types::{NodeId, NodeSpec, NodeTypeRef, Type, TypeExpr},
 };
 use rmcp::model::ContentBlock;
 use serde::Deserialize;
@@ -498,37 +502,69 @@ pub async fn set_selection(c: &Call<'_>, a: Args) -> ToolResult {
     Ok(Reply::json(&Selected { selection }))
 }
 
+/// The groups of `validate_graph`, about 800 tokens.
+const SUMMARY_BYTES: usize = 2_500;
+
 pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let mut a: args::Validate = parse("validate_graph", a)?;
     let src = c
         .source(a.doc.take(), a.path.take(), a.graph.take())
         .await?;
-    let mut found = match a.is_plain() {
-        true => CheckReport {
-            problems: c.engine.validate(src.clone()).await?,
-            ..CheckReport::default()
-        },
-        false => {
-            let req = CheckRequest {
-                source: src.clone(),
-                level: a.level,
-                targets: jobs::targets("validate_graph", a.targets.take())?,
-                hold: Hold::default(),
-            };
-            c.engine.check(req).await?
-        }
+    let plain = a.is_plain();
+    // What the run would do is long: it is told to who asks how far a run would get.
+    let path = a.targets.is_some() || a.level.is_some_and(|l| l >= CheckLevel::Execution);
+    let req = CheckRequest {
+        source: src.clone(),
+        level: a.level,
+        targets: jobs::targets("validate_graph", a.targets.take())?,
+        hold: Hold::default(),
     };
+    let mut found = match c.engine.check(req).await {
+        // The app that is running may be from before 0.1.6.
+        Err(CoreError::Other { message }) if plain && message.contains("older than this") => {
+            CheckReport {
+                problems: c.engine.validate(src.clone()).await?,
+                ..CheckReport::default()
+            }
+        }
+        found => found?,
+    };
+    found.path = found.path.filter(|_| path);
+    names::problems(c.assets, &mut found.problems.0);
     let ok = !found.problems.has_errors();
+    let doc = match &src {
+        GraphSource::Graph { graph } => Some(graph.clone()),
+        GraphSource::Doc { doc } => (c.engine.get_graph(doc.clone()).await.ok()).map(|(_, g)| g),
+        GraphSource::Recipe { .. } => None,
+    };
+    let summary = doc.map(|doc| {
+        let near: Vec<(Scope, NodeId)> = (found.problems.0.iter())
+            .filter(|d| a.node.is_some() && a.lists(d))
+            .filter_map(|d| Some((d.scope.clone(), d.node.clone()?)))
+            .collect();
+        let how = Grouping {
+            near: &near,
+            fresh: &[],
+            bytes: Some(SUMMARY_BYTES),
+        };
+        summarize(&doc, &found.problems.0, how)
+    });
     found.problems.0.retain(|d| a.lists(d));
     let past = a.offset.min(found.problems.0.len());
     found.problems.0.drain(..past);
-    found.problems.0.truncate(a.limit.unwrap_or(usize::MAX));
-    names::problems(c.assets, &mut found.problems.0);
+    let limit = a.limit.unwrap_or(usize::MAX);
+    found.problems.0.truncate(limit);
+    if let Some(path) = &mut found.path {
+        path.more_runs = path.runs.len().saturating_sub(limit);
+        path.more_not_run = path.not_run.len().saturating_sub(limit);
+        path.runs.truncate(limit);
+        path.not_run.truncate(limit);
+    }
     Ok(Reply::json(&Validated {
         assets: names::became(c, src).await,
         ok,
         diagnostics: found.problems,
-        summary: None,
+        summary,
         path: found.path,
         unproven: found.unproven,
     }))

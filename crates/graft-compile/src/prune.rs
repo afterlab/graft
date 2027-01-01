@@ -4,8 +4,8 @@
 //! again after folding (lazy inputs dropped by a constant selector take their exclusive upstream with
 //! them).
 
-use crate::diags::Diags;
-use crate::flat::{FIn, Flat, Idx};
+use crate::diags::{Diags, Found};
+use crate::flat::{FIn, Failed, Flat, Idx};
 use crate::{NodePath, Targets};
 use graft_graph::Severity;
 use graft_types::*;
@@ -126,21 +126,39 @@ pub(crate) fn report_needed(flat: &mut Flat, diags: &mut Diags) {
         let more: Vec<NodePath> = flat
             .dangling
             .iter()
-            .filter(|(by, of)| !needed.contains(of) && (needed.contains(by) || under(&by.0)))
-            .map(|(_, of)| of.clone())
+            .filter(|d| !needed.contains(&d.of) && (needed.contains(&d.by) || under(&d.by.0)))
+            .map(|d| d.of.clone())
             .collect();
         if more.is_empty() {
             break;
         }
         needed.extend(more);
     }
+    let by_itself = flat.deferred.iter().filter(|d| d.failed.is_some());
+    let by_itself = by_itself.filter(|d| needed.contains(&d.path));
+    flat.failed = by_itself
+        .map(|d| (d.path.clone(), (d.diag.scope.clone(), d.diag.node.clone())))
+        .map(|(path, (scope, node))| Failed {
+            own: flat
+                .deferred
+                .iter()
+                .any(|d| d.path == path && d.failed == Some(true)),
+            path,
+            place: node.map(|n| (scope, n)),
+        })
+        .collect();
     for d in std::mem::take(&mut flat.deferred) {
         let keep = match d.failed {
             Some(_) => needed.contains(&d.path),
             None => under(&d.path.0),
         };
         if keep {
-            diags.0.push(d.diag);
+            diags.0.push(Found {
+                port: d.diag.port.clone(),
+                diag: d.diag,
+                path: Some(d.path),
+                unused: false,
+            });
         }
     }
 }

@@ -13,7 +13,7 @@ use crate::{
     util::{other, short_id},
 };
 use graft_compile::{
-    CompileOptions, JsonSeedState, Plan, PlanNode, Region, RegionKind, Targets, compile_with,
+    CompileOptions, Examined, JsonSeedState, Plan, PlanNode, Region, RegionKind, Targets, examine,
 };
 use graft_engine::{JobId, JobSpec};
 use graft_graph::{
@@ -86,7 +86,7 @@ impl Facts {
     }
 }
 
-fn root_diagnostic(severity: Severity, code: &str, message: String) -> Diagnostic {
+pub(super) fn root_diagnostic(severity: Severity, code: &str, message: String) -> Diagnostic {
     Diagnostic {
         severity,
         code: code.into(),
@@ -140,6 +140,17 @@ impl LocalEngine {
         seeds: &JsonSeedState,
         ahead: u32,
     ) -> (std::result::Result<Plan, Diagnostics>, AssetReport) {
+        let found = self.examine_plan(input, seeds, ahead);
+        (found.plan, found.assets)
+    }
+
+    /// [`Self::compile_plan`], and what the run would do.
+    pub(super) fn examine_plan(
+        &self,
+        input: &CompileInput,
+        seeds: &JsonSeedState,
+        ahead: u32,
+    ) -> Examined {
         let files = self.file_hashes.at(input.input_dir.clone());
         let banks = BankSource::new(self.config.wildcard_folders())
             .with_document(&input.graph.banks)
@@ -162,7 +173,7 @@ impl LocalEngine {
             environments: &envs,
         };
         let assets = super::assets::Source(self.asset_library().clone());
-        let (mut result, report) = compile_with(&input.graph, &*self.nodes, &opts, &assets);
+        let mut found = examine(&input.graph, &*self.nodes, &opts, &assets);
         // A bank file that differs from the one the document was saved with does not stop a run.
         let changed = folder
             .banks()
@@ -170,11 +181,11 @@ impl LocalEngine {
             .into_iter()
             .map(|message| root_diagnostic(Severity::Warning, "bank.hash_changed", message))
             .chain(input.migrated.iter().map(Migrated::diagnostic));
-        match &mut result {
+        match &mut found.plan {
             Ok(plan) => plan.diagnostics.0.extend(changed),
             Err(diagnostics) => diagnostics.0.extend(changed),
         }
-        (result, report)
+        found
     }
 
     /// What the names of assets in this graph become in a run: for each prompt the text and the numbered files the model
@@ -185,16 +196,14 @@ impl LocalEngine {
         Ok(self.compile_waiting(input, None).await?.1)
     }
 
-    /// What a run of this graph (every output, no overrides) would be refused with, or the warnings
-    /// its plan carries: the pre-flight `validate` shares with `run`.
-    pub(super) async fn preflight(&self, source: Source) -> Result<Diagnostics> {
-        let parts = RunRequestParts::plain(&RunTargets::AllOutputs);
-        let input = Arc::new(self.compile_input(source, &parts)?);
-        match self.compile_blocking(input, None).await {
-            Ok(plan) => Ok(plan.diagnostics),
-            Err(CoreError::Invalid { diagnostics }) => Ok(diagnostics),
-            Err(e) => Err(e),
-        }
+    /// What a run of these targets (no overrides) would be refused with, or the warnings its plan carries, and what it
+    /// would do: the pre-flight `validate` and `check` share with `run`.
+    pub(super) async fn preflight(&self, source: Source, targets: &RunTargets) -> Result<Examined> {
+        let input = self.compile_input(source, &RunRequestParts::plain(targets))?;
+        let me = self.me.upgrade().ok_or_else(engine_gone)?;
+        tokio::task::spawn_blocking(move || me.examine_plan(&input, &me.seeds, 0))
+            .await
+            .map_err(|e| other(format!("compiler panicked: {e}")))
     }
 
     /// Checks a graph the way a run would (compile with the current seed state) without queueing it.

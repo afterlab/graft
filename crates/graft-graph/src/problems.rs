@@ -116,6 +116,11 @@ pub struct NotRun {
 pub struct RunPath {
     /// The paths of the nodes that would run, in order.
     pub runs: Vec<String>,
+    /// Those past a limit, here and in `not_run`.
+    #[serde(default, skip_serializing_if = "none")]
+    pub more_runs: usize,
+    #[serde(default, skip_serializing_if = "none")]
+    pub more_not_run: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<HeldNode>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

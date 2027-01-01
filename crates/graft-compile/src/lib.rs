@@ -28,6 +28,8 @@ mod resolved;
 mod seed_state;
 mod seeds;
 mod sizes;
+mod unproven;
+mod unused;
 
 pub use assets::{AssetSource, NoAssets};
 pub use files::{InputDir, KnownHashes};
@@ -37,11 +39,11 @@ pub use plan::*;
 pub use print::short_key;
 pub use seed_state::JsonSeedState;
 
-use graft_graph::{Diagnostics, GraphDoc, Loader, Scope, SpecSource};
+use graft_graph::{Diagnostics, GraphDoc, Loader, NotRun, Scope, SpecSource, Unproven};
 use graft_types::*;
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::Arc,
 };
 
@@ -180,6 +182,42 @@ pub(crate) struct State {
     pub seeds: BTreeMap<NodePath, u64>,
     pub edits: Vec<Edit>,
     pub assets: graft_graph::AssetReport,
+    pub parts: unused::Parts,
+    pub unproven: Vec<Unproven>,
+}
+
+/// What a compile found out about a run, also when there is no plan.
+pub struct Examined {
+    pub plan: Result<Plan, Diagnostics>,
+    pub assets: graft_graph::AssetReport,
+    /// The paths of the nodes that would run, in order; those worked out beforehand first.
+    pub runs: Vec<String>,
+    pub not_run: Vec<NotRun>,
+    /// What only the run can show.
+    pub unproven: Vec<Unproven>,
+    /// The environments its Python nodes run in.
+    pub environments: BTreeSet<String>,
+    parts: unused::Parts,
+}
+
+impl Examined {
+    /// Whether the run takes this node of the document, in one of its calls at least.
+    pub fn takes(&self, scope: &Scope, node: &NodeId) -> bool {
+        (self.parts.used).contains(&((scope.clone(), node.clone()), None))
+    }
+
+    /// Who leaves this node, or this input of it, out of the run although a target is linked to it ("n_switch takes
+    /// values.0"). `None` too where one call of a subgraph takes it.
+    pub fn left(&self, scope: &Scope, node: &NodeId, port: Option<&PortName>) -> Option<&str> {
+        let place = (scope.clone(), node.clone());
+        let of = |port: Option<PortName>| {
+            let spot = (place.clone(), port);
+            (self.parts.left.get(&spot)).filter(|_| !self.parts.used.contains(&spot))
+        };
+        let whole = of(None);
+        let found = whole.or_else(|| of(Some(port?.clone())));
+        found.map(String::as_str)
+    }
 }
 
 /// Compiles a document into a plan. Errors come back as diagnostics (the warnings with them); a plan
@@ -200,6 +238,17 @@ pub fn compile_with(
     opts: &CompileOptions<'_>,
     assets: &dyn AssetSource,
 ) -> (Result<Plan, Diagnostics>, graft_graph::AssetReport) {
+    let found = examine(doc, specs, opts, assets);
+    (found.plan, found.assets)
+}
+
+/// [`compile_with`], and what it found out about the run on the way.
+pub fn examine(
+    doc: &GraphDoc,
+    specs: &dyn SpecSource,
+    opts: &CompileOptions<'_>,
+    assets: &dyn AssetSource,
+) -> Examined {
     let mut st = State::default();
     let mut work = doc.clone();
     prepare::prepare(&mut work, specs, opts, &mut st.diags);
@@ -214,10 +263,25 @@ pub fn compile_with(
     let flat = inline::root(&cx);
     let tgts = prune::root_targets(&flat, &opts.targets, &mut st.diags);
     let built = pipeline::run(&cx, &mut st, flat, &tgts);
+    let mut found = Examined {
+        plan: Err(Diagnostics::default()),
+        assets: st.assets.clone(),
+        runs: built.folded.iter().map(|p| p.0.clone()).collect(),
+        not_run: std::mem::take(&mut st.parts.off),
+        unproven: std::mem::take(&mut st.unproven),
+        environments: BTreeSet::new(),
+        parts: unused::Parts::default(),
+    };
+    built
+        .body
+        .in_order(&mut found.runs, &mut found.environments);
     if st.diags.has_errors() {
-        let mut errors = st.diags.take();
+        let mut errors = st.diags.take(&st.parts.placed);
         errors.label_ports(doc, specs);
-        return (Err(errors), st.assets);
+        errors.give_ids(doc);
+        found.plan = Err(errors);
+        found.parts = st.parts;
+        return found;
     }
     let resolved = resolved::apply((*cx.doc).clone(), &st.edits, &mut st.diags);
     let Body {
@@ -225,8 +289,9 @@ pub fn compile_with(
         regions,
         outputs,
     } = built.body;
-    let mut diagnostics = st.diags.take();
+    let mut diagnostics = st.diags.take(&st.parts.placed);
     diagnostics.label_ports(doc, specs);
+    diagnostics.give_ids(doc);
     let plan = Plan {
         graph_id: doc.id.clone(),
         nodes,
@@ -237,7 +302,9 @@ pub fn compile_with(
         seeds_given: !cx.opts.seeds.given().is_empty(),
         diagnostics,
         folded: built.folded,
-        assets: st.assets.clone(),
+        assets: st.assets,
     };
-    (Ok(plan), st.assets)
+    found.plan = Ok(plan);
+    found.parts = st.parts;
+    found
 }

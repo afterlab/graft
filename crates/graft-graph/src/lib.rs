@@ -18,6 +18,7 @@ pub mod fitting;
 pub mod flow;
 pub mod fragment;
 pub mod frames;
+mod groups;
 pub mod history;
 pub mod loaders;
 pub mod migrate;
@@ -47,6 +48,7 @@ pub use files::{FileSite, file_sites, name_inputs_in_full, rewrite_in_place, rew
 pub use fitting::{Fitting, SamplingValues, model_settings};
 pub use flow::{FlowKind, flow_body, flow_ports};
 pub use fragment::*;
+pub use groups::*;
 pub use history::*;
 use migrate::migrate_layout;
 pub use migrate::{Migrated, current_input, current_type, migrate_document, migrate_node_document};

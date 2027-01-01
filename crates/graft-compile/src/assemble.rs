@@ -11,7 +11,7 @@ use crate::prune::Tgt;
 use crate::{
     Body, CacheKey, Ctx, ExecTarget, Exhausted, NodePath, PlanInput, PlanNode, PlanNodeIdx,
     PlanOutput, Region, RegionKind, ResolvedResources, State, canonical, canonical_const, pipeline,
-    place,
+    place, unproven,
 };
 use graft_graph::{FlowKind, Severity, flow::map_over, flow_body};
 use graft_types::*;
@@ -505,6 +505,7 @@ impl<'b, 'a> Level<'b, 'a> {
             .filter_map(|(p, v)| Some((p.clone(), self.t.facts(cx, flat, v)?)))
             .collect();
         let mut compiled = Vec::new();
+        let mut broken = Vec::new();
         for prop in kind.body_props() {
             let wanted = match (chosen, *prop) {
                 (Some(c), "then") => c,
@@ -520,13 +521,22 @@ impl<'b, 'a> Level<'b, 'a> {
                 n.path.0.clone()
             };
             let built = if wanted {
-                pipeline::body(cx, st, &info, &sg, &path, facts.clone())
+                let before = st.diags.errors().count();
+                let built = pipeline::body(cx, st, &info, &sg, &path, facts.clone());
+                if st.diags.errors().count() > before {
+                    broken.push((*prop).to_owned());
+                }
+                built
             } else {
+                let what = flat.choices.get(&i).map_or("", |c| c.what.as_str());
+                unproven::left_body(st, path, what);
+                st.parts.leave_body(&doc, &info, &sg, what);
                 Built::default()
             };
             let params: Vec<PortName> = sub.inputs.iter().map(|p| p.name.clone()).collect();
             compiled.push((built, params));
         }
+        unproven::flow(st, flat, i, kind, broken);
         let (inputs, keys, coercions, _, ok) = self.inputs(i);
         let carried =
             |p: &PortName| !(kind == FlowKind::Retry && matches!(p.as_str(), "attempt" | "seed"));
