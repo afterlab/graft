@@ -128,7 +128,7 @@ impl<'a> Work<'a> {
     }
 }
 
-fn snapshot_scope(doc: &GraphDoc, scope: &Scope) -> ScopeSnapshot {
+pub(crate) fn snapshot_scope(doc: &GraphDoc, scope: &Scope) -> ScopeSnapshot {
     let state = doc.scope_nodes(scope).map(|nodes| ScopeContents {
         nodes: nodes.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
         layout: doc.scope_layout(scope).cloned().unwrap_or_default(),

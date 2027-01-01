@@ -48,6 +48,8 @@ pub struct Session {
     dirty: bool,
     /// The document as its file has it (or as it was opened): undo back to it leaves nothing to save.
     clean: Option<Arc<GraphDoc>>,
+    /// The way back to earlier revisions.
+    pub(crate) past: crate::past::Past,
 }
 
 /// The result of running a transaction on a copy of the document.
@@ -60,7 +62,7 @@ struct Outcome {
 }
 
 /// Layout scopes with nothing in them are not kept, so undo returns to the exact starting document.
-fn normalize(doc: &mut GraphDoc) {
+pub(crate) fn normalize(doc: &mut GraphDoc) {
     doc.layout.0.retain(|_, l| *l != ScopeLayout::default());
 }
 
@@ -97,6 +99,7 @@ impl Session {
             models,
             path: None,
             dirty,
+            past: Default::default(),
         };
         let mut diagnostics = session.validate();
         let notes = migrated.iter().map(Migrated::diagnostic);
@@ -183,27 +186,40 @@ impl Session {
     ) -> Applied {
         let before = std::mem::replace(&mut self.doc, Arc::new(doc));
         self.revision += 1;
-        if let Some(words) = self.words_changed(&before) {
+        let applied = self.judge(&before, &self.doc, id_map, inverse);
+        self.selection.prune(&self.doc);
+        applied
+    }
+
+    /// What the step from `before` to `after` changes and what it makes a problem.
+    fn judge(
+        &self,
+        before: &GraphDoc,
+        after: &GraphDoc,
+        id_map: std::collections::BTreeMap<String, String>,
+        inverse: Transaction,
+    ) -> Applied {
+        if let Some(words) = words::changed(before, after, &*self.specs, &*self.models) {
             return Applied {
                 revision: self.revision,
                 inverse,
                 id_map,
-                changes: words.changes(before.assets != self.doc.assets),
+                changes: words.changes(before.assets != after.assets),
                 diagnostics: words.news(),
                 fitting: Vec::new(),
                 edit: None,
                 summary: None,
             };
         }
-        let changes = changes::diff(&before, &self.doc, &*self.specs, &*self.models);
+        let changes = changes::diff(before, after, &*self.specs, &*self.models);
         let structural = !(changes.nodes_added.is_empty()
             && changes.nodes_removed.is_empty()
             && changes.inputs_changed.is_empty()
             && changes.subgraphs_changed.is_empty()
             && !changes.interface_changed);
         let diagnostics = if structural {
-            let old = validate::validate(&before, &*self.specs, &*self.models).0;
-            self.validate()
+            let old = validate::validate(before, &*self.specs, &*self.models).0;
+            validate::validate(after, &*self.specs, &*self.models)
                 .0
                 .into_iter()
                 .filter(|d| d.severity >= Severity::Warning && !old.contains(d))
@@ -211,7 +227,6 @@ impl Session {
         } else {
             Vec::new()
         };
-        self.selection.prune(&self.doc);
         Applied {
             revision: self.revision,
             inverse,
@@ -231,24 +246,10 @@ impl Session {
         origin: Origin,
         base: Option<Revision>,
     ) -> Result<Applied, EditError> {
-        if let Some(expected) = base.filter(|b| *b != self.revision) {
-            return Err(EditError::StaleRevision {
-                expected,
-                actual: self.revision,
-            });
-        }
+        self.is_at(base)?;
         let out = self.run(&tx, false)?;
         if out.doc == *self.doc {
-            return Ok(Applied {
-                revision: self.revision,
-                inverse: Transaction::default(),
-                id_map: out.id_map,
-                changes: ChangeSet::default(),
-                diagnostics: Vec::new(),
-                fitting: Vec::new(),
-                edit: None,
-                summary: None,
-            });
+            return Ok(self.unchanged(out.id_map));
         }
         let selection_before = self.selection.clone();
         let before = self.doc.clone();
@@ -258,30 +259,125 @@ impl Session {
             .retain(|op| !matches!(op, EditOp::SetViewport { .. } | EditOp::SetRunCount { .. }));
         let label = tx.label.clone().unwrap_or_else(|| describe(&recorded));
         let mut applied = self.install(out.doc, out.id_map, out.inverse.clone());
-        if !applied.changes.links_added.is_empty() {
-            applied.fitting = fitting::fittings(
-                &before,
-                &self.doc,
-                &*self.specs,
-                &*self.models,
-                &applied.changes.links_added,
-            );
-        }
+        self.fit(&mut applied, &before, &self.doc);
+        let mut replaced = false;
         // The viewport follows the user around and is never an edit: a pan, a zoom or opening a subgraph
         // changes the document's saved view without making it modified or adding an undo step.
         if !recorded.ops.is_empty() && !out.inverse.ops.is_empty() {
             self.dirty = true;
             recorded.label = Some(label.clone());
-            self.history.record(HistoryEntry {
+            replaced = self.history.record(HistoryEntry {
+                id: self.history.fresh_id(),
                 tx: recorded,
-                inverse: out.inverse,
+                inverse: out.inverse.clone(),
                 label,
                 origin,
                 selection_before,
                 key: tx.coalesce,
             });
+            applied.edit = self.history.undo.last().map(|e| e.id.clone());
         }
+        self.past.step(self.revision, out.inverse, replaced);
         Ok(applied)
+    }
+
+    /// Refuses a change made for another revision than the one there is.
+    pub fn is_at(&self, base: Option<Revision>) -> Result<(), EditError> {
+        match base.filter(|b| *b != self.revision) {
+            Some(expected) => Err(EditError::StaleRevision {
+                expected,
+                actual: self.revision,
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// The answer to an edit that changes nothing.
+    fn unchanged(&self, id_map: std::collections::BTreeMap<String, String>) -> Applied {
+        Applied {
+            revision: self.revision,
+            inverse: Transaction::default(),
+            id_map,
+            changes: ChangeSet::default(),
+            diagnostics: Vec::new(),
+            fitting: Vec::new(),
+            edit: None,
+            summary: None,
+        }
+    }
+
+    fn fit(&self, applied: &mut Applied, before: &GraphDoc, after: &GraphDoc) {
+        let links = &applied.changes.links_added;
+        if !links.is_empty() {
+            applied.fitting = fitting::fittings(before, after, &*self.specs, &*self.models, links);
+        }
+    }
+
+    /// What [`Self::apply`] would answer, with the document as it would be. Nothing changes, and the revision is the one
+    /// there is.
+    pub fn preview(
+        &self,
+        tx: &Transaction,
+        base: Option<Revision>,
+    ) -> Result<(Applied, GraphDoc), EditError> {
+        self.is_at(base)?;
+        let out = self.run(tx, false)?;
+        if out.doc == *self.doc {
+            return Ok((self.unchanged(out.id_map), out.doc));
+        }
+        let mut applied = self.judge(&self.doc, &out.doc, out.id_map, out.inverse);
+        self.fit(&mut applied, &self.doc, &out.doc);
+        Ok((applied, out.doc))
+    }
+
+    /// Takes back one edit that need not be the newest, as a new step of `origin`: every place that still is as the edit
+    /// left it is as it was before, and what was changed since stays and is named. `preview`: only what it would do. With
+    /// the document as it is then. Err: why there is nothing to take back.
+    pub fn take_back(
+        &mut self,
+        edit: &str,
+        origin: Origin,
+        preview: bool,
+    ) -> Result<(Undone, GraphDoc), String> {
+        let found = self.edit_states(edit)?;
+        if matches!(origin, Origin::Mcp { .. }) && found.entry.origin != origin {
+            return Err(format!(
+                "{edit} is not an edit of yours: only the user takes back what they or another program did"
+            ));
+        }
+        let label = format!("Undo {}", found.entry.label);
+        let crate::take_back::Back { doc, kept } =
+            crate::take_back::take_back(&found.before, &found.after, &self.doc);
+        let tx = Transaction {
+            ops: crate::take_back::ops(&self.doc, &doc),
+            label: Some(label.clone()),
+            coalesce: None,
+        };
+        if tx.ops.is_empty() {
+            let applied = self.unchanged(Default::default());
+            return Ok((Undone { applied, kept }, (*self.doc).clone()));
+        }
+        let out = self.run(&tx, true).map_err(|e| e.to_string())?;
+        if preview {
+            let applied = self.judge(&self.doc, &out.doc, out.id_map, out.inverse);
+            return Ok((Undone { applied, kept }, out.doc));
+        }
+        let selection_before = self.selection.clone();
+        let mut applied = self.install(out.doc, out.id_map, out.inverse.clone());
+        self.dirty = self.clean.as_ref() != Some(&self.doc);
+        let id = self.history.fresh_id();
+        applied.edit = Some(id.clone());
+        self.history.record(HistoryEntry {
+            id,
+            tx: out.resolved,
+            inverse: out.inverse.clone(),
+            label,
+            origin,
+            selection_before,
+            key: None,
+        });
+        self.past.step(self.revision, out.inverse, false);
+        Ok((Undone { applied, kept }, (*self.doc).clone()))
     }
 
     /// `tx` with the edits that give the Sampler settings that fit the models its links bring (`Applied::fitting`): what
@@ -355,6 +451,7 @@ impl Session {
                 self.selection = entry.selection_before.clone();
                 self.selection.prune(&self.doc);
                 self.dirty = self.clean.as_ref() != Some(&self.doc);
+                self.past.step(self.revision, entry.tx.clone(), false);
                 self.history.push_redo(entry);
                 Some(applied)
             }
@@ -373,6 +470,7 @@ impl Session {
             Ok(out) => {
                 let applied = self.install(out.doc, out.id_map, entry.inverse.clone());
                 self.dirty = self.clean.as_ref() != Some(&self.doc);
+                self.past.step(self.revision, entry.inverse.clone(), false);
                 self.history.push_undo(entry);
                 Some(applied)
             }

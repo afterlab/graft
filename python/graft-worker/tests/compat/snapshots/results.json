@@ -1671,6 +1671,7 @@
       "export_workflow": "BundleReport",
       "get_graph": "GraphAnswer",
       "get_graph edit": "EditAnswer",
+      "get_graph lines": "GraphLines",
       "get_graph since": "SinceAnswer",
       "get_outputs": "Outputs",
       "import_model": "ImportAnswer",
@@ -2503,6 +2504,14 @@
           "cut": {"type": "list<CutLink>"},
           "scopes": {"type": "list<ScopePlace>"},
           "values": {"type": "map<map<map<InputValue>>>"}
+        }
+      },
+      "GraphLines": {
+        "fields": {
+          "doc": {"type": "string", "required": true},
+          "revision": {"type": "integer", "required": true, "min": 0},
+          "lines": {"type": "string", "required": true},
+          "arrangement": {"type": "list<Arrangement>"}
         }
       },
       "GraphMeta": {

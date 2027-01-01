@@ -65,7 +65,13 @@ impl EngineApi for LocalEngine {
         base: Option<Revision>,
         origin: Origin,
     ) -> Result<Applied> {
-        self.edit(&doc, tx, base, origin)
+        let agent = matches!(origin, Origin::Mcp { .. } | Origin::Cli);
+        let (applied, seen) = self.edit_seen(&doc, tx, base, origin)?;
+        // What an agent's edit did to all problems of the workflow; the app looks at them by itself.
+        match agent && applied.edit.is_some() {
+            true => Ok(self.tell(applied, seen).await),
+            false => Ok(applied),
+        }
     }
 
     async fn set_selection(&self, doc: DocId, op: SelectOp, _origin: Origin) -> Result<Selection> {
@@ -351,41 +357,41 @@ impl EngineApi for LocalEngine {
         self.check_by_level(req).await
     }
 
-    async fn read_graph(&self, _doc: DocId, _query: GraphQuery) -> Result<GraphPart> {
-        Err(not_built("a part of a workflow"))
+    async fn read_graph(&self, doc: DocId, query: GraphQuery) -> Result<GraphPart> {
+        self.read_part(doc, query).await
     }
 
-    async fn describe_subgraph(&self, _doc: DocId, _id: String) -> Result<SubgraphAbout> {
-        Err(not_built("the description of a subgraph"))
+    async fn describe_subgraph(&self, doc: DocId, id: String) -> Result<SubgraphAbout> {
+        self.about_subgraph(&doc, &id)
     }
 
-    async fn changes_since(&self, _doc: DocId, _since: Revision) -> Result<ChangesSince> {
-        Err(not_built("what changed since a revision"))
+    async fn changes_since(&self, doc: DocId, since: Revision) -> Result<ChangesSince> {
+        self.since(doc, since).await
     }
 
     async fn preview_edit(
         &self,
-        _doc: DocId,
-        _tx: Transaction,
-        _base: Option<Revision>,
+        doc: DocId,
+        tx: Transaction,
+        base: Option<Revision>,
         _origin: Origin,
     ) -> Result<Applied> {
-        Err(not_built("the preview of an edit"))
+        self.preview(doc, tx, base).await
     }
 
-    async fn edit_changes(&self, _doc: DocId, _edit: String) -> Result<EditChanges> {
-        Err(not_built("what one edit changed"))
+    async fn edit_changes(&self, doc: DocId, edit: String) -> Result<EditChanges> {
+        self.changes_of(&doc, &edit)
     }
 
     async fn undo_edit(
         &self,
-        _doc: DocId,
-        _edit: String,
-        _base: Option<Revision>,
-        _origin: Origin,
-        _preview: bool,
+        doc: DocId,
+        edit: String,
+        base: Option<Revision>,
+        origin: Origin,
+        preview: bool,
     ) -> Result<Undone> {
-        Err(not_built("taking back one edit"))
+        self.take_back(doc, &edit, base, origin, preview).await
     }
 
     async fn find_models(&self, req: ModelFind) -> Result<Vec<FoundModel>> {

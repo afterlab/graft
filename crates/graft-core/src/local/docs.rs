@@ -1,6 +1,6 @@
 //! Documents: one `Session` per open document, and the one write path (`edit`).
 
-use super::LocalEngine;
+use super::{LocalEngine, reading::Seen};
 use crate::{
     CardView, CardViews, CoreError, DocId, DocInfo, DocSource, EngineEvent, Result, ScopeView,
     util::{io_err, lock, other, short_id, write_atomic},
@@ -453,13 +453,24 @@ impl LocalEngine {
         base: Option<Revision>,
         origin: Origin,
     ) -> Result<Applied> {
+        self.edit_seen(doc, tx, base, origin).map(|(a, _)| a)
+    }
+
+    /// [`Self::edit`] with the document before and after it.
+    pub(super) fn edit_seen(
+        &self,
+        doc: &DocId,
+        tx: Transaction,
+        base: Option<Revision>,
+        origin: Origin,
+    ) -> Result<(Applied, Seen)> {
         let asked = tx.label.clone();
         let mut t = lock(&self.docs);
         let entry = t
             .docs
             .get_mut(doc)
             .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
-        let before = entry.session.revision();
+        let (before, was) = (entry.session.revision(), entry.session.snapshot());
         let tx = self.bind_assets(&entry.session, tx);
         let applied = entry
             .session
@@ -476,7 +487,16 @@ impl LocalEngine {
                 changes: applied.changes.clone(),
             });
         }
-        Ok(applied)
+        let seen = Seen {
+            before: was,
+            after: entry.session.snapshot(),
+            dir: entry
+                .session
+                .path()
+                .and_then(|p| p.parent())
+                .map(PathBuf::from),
+        };
+        Ok((applied, seen))
     }
 
     /// Where the edits of one assistant's turn are in the document's history.

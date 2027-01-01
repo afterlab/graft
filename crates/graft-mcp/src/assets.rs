@@ -14,12 +14,13 @@ use crate::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use graft_core::{
-    ApprovalDecision, ApprovalKind, ApprovalRequest, AssetAction, AssetsExt, CoreError, EngineApi,
-    JobId, OutputKind, OutputRecord,
-    graph::{Diagnostic, ProblemSummary},
+    ApprovalDecision, ApprovalKind, ApprovalRequest, AssetAction, AssetsExt, CoreError, DocId,
+    EngineApi, JobId, OutputKind, OutputRecord,
+    graph::{GraphDoc, Input},
     types::{
         Asset, AssetBinding, AssetChange, AssetEdit, AssetError, AssetFile, AssetId, AssetKind,
-        AssetQuery, AssetThumb, AssetUndo, AssetVersion, FileInput, FileKind, FileState, NewAsset,
+        AssetQuery, AssetThumb, AssetUndo, AssetVersion, FileInput, FileKind, FileRef, FileState,
+        NewAsset,
         asset_names::{KnownNames, close_name, free_name, name_key},
     },
 };
@@ -81,6 +82,8 @@ struct State {
     jobs: Vec<JobId>,
     /// What is never told of the files of each asset, as long as it has this revision.
     own: BTreeMap<AssetId, OwnFiles>,
+    /// The files each open workflow names, as long as it has the same revision and folder.
+    near: BTreeMap<DocId, Near>,
     /// The results whose pictures it was given.
     given: HashSet<PathBuf>,
 }
@@ -358,45 +361,209 @@ pub(crate) async fn hide_files(c: &Call<'_>, report: &mut graft_core::BundleRepo
     }
 }
 
-/// An answer without the places of any file of an asset (the copies in the library, and the files the user left where they
-/// are), and without the names of their files in the sentences that say one is gone.
+/// An answer without the places of any file of an asset (the copies in the library and beside a saved workflow, and the
+/// files the user left where they are), and without the names of their files in the sentences that say one is gone.
 pub async fn without_places(engine: &Arc<dyn EngineApi>, access: &Access, text: &str) -> String {
+    without_places_of(engine, access, text, None).await
+}
+
+/// [`without_places`] of an answer about the workflow file `asked`, which need not be open.
+pub(crate) async fn without_places_of(
+    engine: &Arc<dyn EngineApi>,
+    access: &Access,
+    text: &str,
+    asked: Option<&Path>,
+) -> String {
     let mut text = without_paths(text);
-    let problem = text.contains("the file of ");
-    if !problem && !text.contains(['/', '\\']) {
+    let own = own_files(engine, access).await;
+    if own.is_empty() {
         return text;
     }
-    let mut hide = |what: &str, with: &str| {
-        // As it stands in words, in JSON, and in JSON inside of JSON.
-        let quoted = |t: &str| {
-            let whole = Value::from(t).to_string();
-            whole[1..whole.len() - 1].to_owned()
-        };
-        let json = quoted(what);
-        for what in [quoted(&json).as_str(), &json, what] {
-            if text.contains(what) {
-                text = text.replace(what, with);
+    for path in own.iter().flat_map(|f| &f.links) {
+        hide_all(&mut text, path, HIDDEN);
+    }
+    if text.contains("the file of ") {
+        for name in own.iter().flat_map(|f| &f.names) {
+            for after in ["was changed outside Graft", "is not where it was"] {
+                hide_all(
+                    &mut text,
+                    &format!(" ({name}) {after}"),
+                    &format!(" {after}"),
+                );
             }
         }
-    };
-    let own = own_files(engine, access).await;
-    for path in own.iter().flat_map(|f| &f.links) {
-        hide(path, HIDDEN);
     }
-    for name in own.iter().flat_map(|f| &f.names).filter(|_| problem) {
-        for after in ["was changed outside Graft", "is not where it was"] {
-            hide(&format!(" ({name}) {after}"), &format!(" {after}"));
-        }
-    }
+    let mut near = near(engine, access).await;
+    near.extend(asked.and_then(Near::of_file));
+    let dirs: Vec<&Path> = near.iter().filter_map(|n| n.dir.as_deref()).collect();
     for path in own.iter().flat_map(|f| &f.links) {
-        text = without_file(text, std::path::Path::new(path));
+        text = without_file(text, Path::new(path), &dirs);
+    }
+    // A saved workflow names its files from its own folder and says their content: that tells a file of an asset whatever
+    // it is called and wherever its copy is.
+    let shas: HashSet<&str> = own
+        .iter()
+        .flat_map(|f| &f.shas)
+        .map(String::as_str)
+        .collect();
+    let files = near.iter().flat_map(|n| &n.files);
+    let mut named: BTreeSet<String> = files
+        .filter(|(path, sha)| shas.contains(sha.as_str()) && !FileRef::is_absolute_anywhere(path))
+        .map(|(path, _)| path.clone())
+        .collect();
+    for sha in &shas {
+        named.extend(without_content(&mut text, sha));
+    }
+    for path in &named {
+        text = without_name(text, path, |_| true);
+        let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
+        let alone = |before: &str| !before.ends_with(['/', '\\']);
+        text = without_name(text, name, alone);
     }
     text
 }
 
-/// A text without this file, however its place is written: over a link, or with a short name of a folder (`RUNNER~1`).
-fn without_file(mut text: String, file: &std::path::Path) -> String {
-    let real = |p: &std::path::Path| Some(p.parent()?.canonicalize().ok()?.join(p.file_name()?));
+/// Replaces a text as it stands in words, in JSON, and in JSON inside of JSON.
+fn hide_all(text: &mut String, what: &str, with: &str) {
+    let quoted = |t: &str| {
+        let whole = Value::from(t).to_string();
+        whole[1..whole.len() - 1].to_owned()
+    };
+    let json = quoted(what);
+    for what in [quoted(&json).as_str(), &json, what] {
+        if text.contains(what) {
+            *text = text.replace(what, with);
+        }
+    }
+}
+
+/// A text without this name where it stands alone, not as the end of a longer one; `fits` looks at what is before it.
+fn without_name(text: String, name: &str, fits: impl Fn(&str) -> bool) -> String {
+    if name.is_empty() || !text.contains(name) {
+        return text;
+    }
+    let part = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-');
+    let mut out = String::with_capacity(text.len());
+    let mut done = 0;
+    for (at, _) in text.match_indices(name) {
+        let (before, after) = (&text[..at], &text[at + name.len()..]);
+        if before.ends_with(part) || after.starts_with(part) || !fits(before) {
+            continue;
+        }
+        out.push_str(&text[done..at]);
+        out.push_str(HIDDEN);
+        done = at + name.len();
+    }
+    out.push_str(&text[done..]);
+    out
+}
+
+/// Takes the content hash of a file out of every `{"path": ..., "sha256": ...}` of a saved workflow, in JSON and in JSON
+/// inside of JSON, and gives the paths it stood with. A result of a run can have the same content: its path is a full one.
+fn without_content(text: &mut String, sha: &str) -> Vec<String> {
+    let mut paths = Vec::new();
+    for mark in [r#"""#, r#"\""#] {
+        let field = format!(",{mark}sha256{mark}:{mark}{sha}{mark}");
+        let start = format!("{mark}path{mark}:");
+        let mut from = 0;
+        while let Some(at) = text[from..].find(&field).map(|n| from + n) {
+            from = at + field.len();
+            let before = &text[..at];
+            let path = before.rfind(&start).and_then(|from| {
+                let value = before[from + start.len()..].replace(r#"\""#, r#"""#);
+                serde_json::from_str::<String>(&value).ok()
+            });
+            let Some(path) = path.filter(|p| !FileRef::is_absolute_anywhere(p)) else {
+                continue;
+            };
+            text.replace_range(at..from, "");
+            from = at;
+            if path != HIDDEN {
+                paths.push(path);
+            }
+        }
+    }
+    paths
+}
+
+/// The files a saved workflow names: its folder, and each path as it is written with the content it says.
+#[derive(Clone, Debug, Default)]
+struct Near {
+    revision: u64,
+    dir: Option<PathBuf>,
+    files: Vec<(String, String)>,
+}
+
+impl Near {
+    fn of(graph: &GraphDoc, path: Option<&Path>) -> Self {
+        fn collect(v: &Value, out: &mut Vec<(String, String)>) {
+            match v {
+                Value::Array(all) => all.iter().for_each(|v| collect(v, out)),
+                Value::Object(all) => {
+                    let text = |key: &str| all.get(key).and_then(Value::as_str);
+                    if let (Some(path), Some(sha)) = (text("path"), text("sha256")) {
+                        out.push((path.to_owned(), sha.to_owned()));
+                    }
+                    all.values().for_each(|v| collect(v, out));
+                }
+                _ => {}
+            }
+        }
+        let mut files = Vec::new();
+        for scope in graph.scopes() {
+            for node in graph
+                .scope_nodes(&scope)
+                .into_iter()
+                .flat_map(|n| n.values())
+            {
+                for input in node.inputs.values() {
+                    if let Input::Const { value } = input {
+                        collect(value, &mut files);
+                    }
+                }
+            }
+        }
+        Self {
+            revision: 0,
+            dir: path.and_then(Path::parent).map(PathBuf::from),
+            files,
+        }
+    }
+
+    fn of_file(path: &Path) -> Option<Self> {
+        let text = std::fs::read_to_string(path).ok()?;
+        Some(Self::of(&GraphDoc::load(&text).ok()?, Some(path)))
+    }
+}
+
+/// The files the open workflows name.
+async fn near(engine: &Arc<dyn EngineApi>, access: &Access) -> Vec<Near> {
+    let mut out = Vec::new();
+    for info in engine.list_documents().await.unwrap_or_default() {
+        let dir = info.path.as_deref().and_then(Path::parent);
+        let kept = access.state().near.get(&info.doc).cloned();
+        if let Some(kept) = kept.filter(|k| k.revision == info.revision && k.dir.as_deref() == dir)
+        {
+            out.push(kept);
+            continue;
+        }
+        let Ok((revision, graph)) = engine.get_graph(info.doc.clone()).await else {
+            continue;
+        };
+        let near = Near {
+            revision,
+            ..Near::of(&graph, info.path.as_deref())
+        };
+        access.state().near.insert(info.doc, near.clone());
+        out.push(near);
+    }
+    out
+}
+
+/// A text without this file, however its place is written: over a link, with a short name of a folder (`RUNNER~1`), or from
+/// one of these folders.
+fn without_file(mut text: String, file: &Path, dirs: &[&Path]) -> String {
+    let real = |p: &Path| Some(p.parent()?.canonicalize().ok()?.join(p.file_name()?));
     let slash = |c: char| matches!(c, '/' | '\\');
     let (Some(name), Some(place)) = (file.file_name().and_then(|n| n.to_str()), real(file)) else {
         return text;
@@ -405,9 +572,6 @@ fn without_file(mut text: String, file: &std::path::Path) -> String {
     while let Some(at) = text[from..].find(name).map(|n| from + n) {
         from = at + name.len();
         let before = &text[..at];
-        if !before.ends_with(slash) {
-            continue;
-        }
         let line = before
             .rfind(['"', '\n', '\r', '<', '>', '|'])
             .map_or(0, |i| i + 1);
@@ -420,8 +584,15 @@ fn without_file(mut text: String, file: &std::path::Path) -> String {
             while path.contains(r"\\") {
                 path = path.replace(r"\\", r"\");
             }
-            let path = std::path::Path::new(&path);
-            path.is_absolute() && real(path).as_ref() == Some(&place)
+            let is = |path: &Path| real(path).as_ref() == Some(&place);
+            let path = Path::new(&path);
+            match path.is_absolute() {
+                true => before.ends_with(slash) && is(path),
+                // Written on Windows it can have the other slash.
+                false => dirs.iter().any(|dir| {
+                    is(&dir.join(path)) || is(&dir.join(path.to_string_lossy().replace('\\', "/")))
+                }),
+            }
         });
         if let Some(start) = starts.next() {
             text.replace_range(start..from, HIDDEN);
@@ -437,6 +608,7 @@ struct OwnFiles {
     rev: u64,
     links: Vec<String>,
     names: BTreeSet<String>,
+    shas: BTreeSet<String>,
 }
 
 async fn own_files(engine: &Arc<dyn EngineApi>, access: &Access) -> Vec<OwnFiles> {
@@ -456,6 +628,7 @@ async fn own_files(engine: &Arc<dyn EngineApi>, access: &Access) -> Vec<OwnFiles
         let whole = assets.get(a.id.clone()).await.ok().flatten();
         for f in (whole.iter().flat_map(|w| &w.versions)).flat_map(|v| &v.files) {
             own.names.insert(f.name.clone());
+            own.shas.insert(f.sha256.to_string());
             own.links
                 .extend(f.link.iter().map(|l| l.path.display().to_string()));
         }
@@ -463,44 +636,6 @@ async fn own_files(engine: &Arc<dyn EngineApi>, access: &Access) -> Vec<OwnFiles
         out.push(own);
     }
     out
-}
-
-/// Problems with the files of a workflow, for a program that is not on this PC: a saved workflow names a file beside it
-/// without its folder, so [`without_places`] does not find it. One that an asset is linked to is not named.
-pub(crate) async fn hide_linked(
-    c: &Call<'_>,
-    problems: &mut [Diagnostic],
-    groups: Option<&mut ProblemSummary>,
-) {
-    let of_files = |code: &str| code.starts_with("file.");
-    if !c.assets.leaves() || !problems.iter().any(|d| of_files(&d.code)) {
-        return;
-    }
-    let own = own_files(c.engine, c.assets).await;
-    let links = own.iter().flat_map(|f| &f.links);
-    let names: BTreeSet<&str> = links
-        .filter_map(|l| Path::new(l).file_name()?.to_str())
-        .collect();
-    let hide = |text: &mut String| {
-        for name in names.iter().filter(|n| !n.is_empty()) {
-            if text.contains(name) {
-                *text = text.replace(name, HIDDEN);
-            }
-        }
-    };
-    for d in problems.iter_mut().filter(|d| of_files(&d.code)) {
-        hide(&mut d.message);
-        // What would put it right names it too.
-        d.fix = d.fix.take().filter(|fix| {
-            let text = serde_json::to_string(fix).unwrap_or_default();
-            !names.iter().any(|n| text.contains(n))
-        });
-    }
-    let groups = groups.into_iter().flat_map(|s| &mut s.groups);
-    for g in groups.filter(|g| of_files(&g.code)) {
-        g.cause.iter_mut().for_each(hide);
-        g.examples.iter_mut().for_each(|e| hide(&mut e.message));
-    }
 }
 
 const HIDDEN: &str = "(a file of an asset)";

@@ -72,11 +72,8 @@ fn fix(label: String, op: EditOp) -> Transaction {
     }
 }
 
-pub(crate) fn validate(
-    doc: &GraphDoc,
-    specs: &dyn SpecSource,
-    models: &dyn ModelTypes,
-) -> Diagnostics {
+/// The problems of a document that needs no session: ids, types, values and models, not what only a run or the disk shows.
+pub fn validate(doc: &GraphDoc, specs: &dyn SpecSource, models: &dyn ModelTypes) -> Diagnostics {
     let typer = Typer::new(doc, specs, models);
     let mut out = Out(Vec::new());
     for scope in doc.scopes() {

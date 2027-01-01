@@ -9,6 +9,7 @@
 //!   [`shown`]: results that are an asset as it is.
 //! - [`tidy`], [`picture`]: how a workflow is arranged, and a picture of it.
 //! - [`edit_ops`]: the ops of `edit_graph`, in full, as a client gets them, and as a refusal explains them.
+//! - [`lines`]: a workflow in short lines.
 //! - [`recipes`]: dynamic recipe tools and the `tools/list_changed` watcher.
 
 mod args;
@@ -18,6 +19,7 @@ pub mod call;
 mod edit_ops;
 mod handler;
 pub mod jobs;
+pub mod lines;
 pub mod models;
 pub mod names;
 pub mod outputs;
@@ -123,6 +125,9 @@ pub async fn call_tool(
     if let Err(refused) = assets::refill(c, &mut args).await {
         return Some(Err(refused));
     }
+    // The workflow file it is about, when it is none that is open.
+    let asked = args.as_ref().and_then(|a| a.get("path")?.as_str());
+    let asked = asked.map(std::path::PathBuf::from);
     let answer = route(c, name, args).await?;
     if !c.assets.leaves() {
         return Some(answer);
@@ -131,7 +136,7 @@ pub async fn call_tool(
     let (Ok(mut reply) | Err(mut reply)) = answer;
     for block in &mut reply.content {
         if let rmcp::model::ContentBlock::Text(t) = block {
-            t.text = assets::without_places(c.engine, c.assets, &t.text).await;
+            t.text = assets::without_places_of(c.engine, c.assets, &t.text, asked.as_deref()).await;
         }
     }
     Some(if fine { Ok(reply) } else { Err(reply) })
