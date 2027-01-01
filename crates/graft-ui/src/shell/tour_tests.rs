@@ -81,9 +81,9 @@ fn a_workflow_opened_from_start_has_the_keyboard(cx: &mut TestAppContext) {
     cx.simulate_resize(size(px(1600.0), px(1000.0)));
     shell.update_in(cx, |s, window, cx| s.show_start_first(window, cx));
     drawn(cx, "start-new").expect("the page is drawn");
-    let card = graft_core::templates::templates().iter().find_map(|t| {
-        cx.debug_bounds(format!("template {}", t.name).leak())
-    });
+    let card = graft_core::templates::templates()
+        .iter()
+        .find_map(|t| cx.debug_bounds(format!("template {}", t.name).leak()));
     let card = card.expect("a template").center();
     // The first time, the tour comes with the workflow.
     cx.simulate_mouse_down(card, gpui_kit::MouseButton::Left, Default::default());
