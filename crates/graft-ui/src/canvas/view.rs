@@ -462,6 +462,7 @@ impl CanvasView {
         view.refresh_variables(cx);
         if let Some(engine) = view.engine.clone() {
             view.take_renames(&engine, cx);
+            view.take_imports(&engine, cx);
         }
         for path in view.options.extra_graphs.clone() {
             view.open_workflow_path(path, cx);

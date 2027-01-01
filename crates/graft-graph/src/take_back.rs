@@ -92,6 +92,8 @@ struct Undoing<'a> {
     gone: BTreeSet<Place>,
     /// Nodes the edit removed, which come back.
     back: BTreeSet<Place>,
+    /// Nodes the edit gave another type, which get the old one back.
+    retyped: BTreeSet<Place>,
     /// Subgraphs the edit added, which go.
     subs_gone: BTreeSet<SubgraphId>,
     /// Subgraphs whose inputs (true) or outputs are as before again.
@@ -106,6 +108,7 @@ pub(crate) fn take_back(before: &GraphDoc, after: &GraphDoc, now: &GraphDoc) -> 
         kept: Vec::new(),
         gone: BTreeSet::new(),
         back: BTreeSet::new(),
+        retyped: BTreeSet::new(),
         subs_gone: BTreeSet::new(),
         sockets: BTreeSet::new(),
     };
@@ -182,6 +185,14 @@ impl Undoing<'_> {
                     Some(_) => self.keep(&scope, id, CHANGED),
                 }
             }
+            for (id, node) in &was {
+                if left
+                    .get(id)
+                    .is_some_and(|l| l.ty != node.ty && is.get(id) == Some(l))
+                {
+                    self.retyped.insert((scope.clone(), id.clone()));
+                }
+            }
             for (id, node) in was.iter().filter(|(id, _)| !left.contains_key(*id)) {
                 let runs = calls_of(node, before);
                 let lost = |sub: &SubgraphId| {
@@ -220,12 +231,21 @@ impl Undoing<'_> {
                     stay.push(((scope.clone(), id.clone()), why));
                 }
             }
+            let mut types: Vec<(Place, String)> = Vec::new();
+            for (scope, id) in &self.retyped {
+                if let Some(why) = self.runs_on(scope, id) {
+                    types.push(((scope.clone(), id.clone()), why));
+                }
+            }
             let mut subs: Vec<(SubgraphId, String)> = Vec::new();
             for id in &self.subs_gone {
                 let uses = subgraph_users(self.now, id).into_iter();
                 let mut uses = uses.filter(|u| match &u.scope {
                     Scope::Subgraph(by) if self.subs_gone.contains(by) => false,
-                    scope => !self.gone.contains(&(scope.clone(), u.node.clone())),
+                    scope => {
+                        let place = (scope.clone(), u.node.clone());
+                        !self.gone.contains(&place) && !self.retyped.contains(&place)
+                    }
                 });
                 if let Some(user) = uses.next() {
                     subs.push((id.clone(), format!("{} uses it", user.node)));
@@ -237,11 +257,15 @@ impl Undoing<'_> {
                     sockets.push(((id.clone(), *input), why));
                 }
             }
-            if stay.is_empty() && subs.is_empty() && sockets.is_empty() {
+            if stay.is_empty() && types.is_empty() && subs.is_empty() && sockets.is_empty() {
                 return;
             }
             for (place, why) in stay {
                 self.gone.remove(&place);
+                self.keep(&place.0, place.1, why);
+            }
+            for (place, why) in types {
+                self.retyped.remove(&place);
                 self.keep(&place.0, place.1, why);
             }
             for (id, why) in subs {
@@ -253,6 +277,39 @@ impl Undoing<'_> {
                 self.sockets.remove(&key);
             }
         }
+    }
+
+    /// Why a call that runs another subgraph since the edit cannot run the old one again.
+    fn runs_on(&self, scope: &Scope, id: &NodeId) -> Option<String> {
+        let (was, is) = (self.before.node(scope, id)?, self.now.node(scope, id)?);
+        let new = |sub: &SubgraphId| {
+            !self.before.subgraphs.contains_key(sub) && !self.subs_gone.contains(sub)
+        };
+        if calls_of(is, self.now).iter().any(new) {
+            return Some("what it runs was changed since".into());
+        }
+        for sub in calls_of(was, self.before) {
+            let (Some(had), left) = (
+                self.before.subgraphs.get(&sub),
+                self.after.subgraphs.contains_key(&sub),
+            ) else {
+                continue;
+            };
+            let Some(has) = self.now.subgraphs.get(&sub) else {
+                // One the edit itself removed comes back with it.
+                if left {
+                    return Some("the subgraph it ran is gone".into());
+                }
+                continue;
+            };
+            let back = |input| self.sockets.contains(&(sub.clone(), input));
+            if (had.inputs != has.inputs && !back(true))
+                || (had.outputs != has.outputs && !back(false))
+            {
+                return Some("the subgraph it ran has other sockets now".into());
+            }
+        }
+        None
     }
 
     /// Why a node the edit added cannot go.
@@ -322,7 +379,8 @@ impl Undoing<'_> {
             return false;
         };
         if b.ty != a.ty {
-            return n == a && self.links_hold(scope, b.inputs.values());
+            let place = (scope.clone(), to.node.clone());
+            return self.retyped.contains(&place) && self.links_hold(scope, b.inputs.values());
         }
         let group = group(b, a, &to.port);
         let part = |node: &Node| parts(node, &group);
@@ -510,6 +568,9 @@ impl Undoing<'_> {
         if b.ty != a.ty {
             if n != a {
                 self.keep(scope, id, CHANGED);
+            }
+            // Why one that is as the edit left it stays was said already.
+            if !self.retyped.contains(&(scope.clone(), id.clone())) {
                 return;
             }
             if let Some(node) = doc.node_mut(scope, id) {

@@ -111,9 +111,6 @@ async fn the_short_list_of_ops_says_what_is_taken() {
     );
 }
 
-/// Ops this branch only declares; the list goes when they are built.
-const NOT_BUILT: &[&str] = &["change_sockets", "copy_subgraph"];
-
 /// The example a refusal gave.
 fn example(said: &str) -> Value {
     let line = said.lines().find_map(|l| l.strip_prefix("Example: "));
@@ -156,8 +153,7 @@ async fn a_refusal_teaches_the_op() {
         agent.ok("get_graph", json!({"include_layout": true})).await
     );
     learnt.sort_by_key(|l| l.0);
-    let skipped = |name: &str| name == "bind_asset" || NOT_BUILT.contains(&name);
-    for (_, name, op) in learnt.iter().filter(|l| !skipped(&l.1)) {
+    for (_, name, op) in learnt.iter().filter(|l| l.1 != "bind_asset") {
         let (error, said) = agent.call("edit_graph", json!({"ops": [op]})).await;
         assert!(!error, "{name}: {said:?}");
     }

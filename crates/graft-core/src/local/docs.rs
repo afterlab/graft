@@ -73,6 +73,8 @@ pub(crate) struct DocEntry {
     pub session: Session,
     /// The state the recovery folder holds, or that needs no copy there.
     pub recovery: Option<(Revision, Option<PathBuf>)>,
+    /// The document it was made a copy of ([`LocalEngine::copied_from`]).
+    pub copy_of: Option<DocId>,
 }
 
 impl DocEntry {
@@ -80,6 +82,7 @@ impl DocEntry {
         Self {
             session,
             recovery: None,
+            copy_of: None,
         }
     }
 
@@ -197,18 +200,7 @@ impl LocalEngine {
                 }
                 (read_graph(&path)?, Some(path))
             }
-            DocSource::Png { path } => {
-                let text = graft_engine::png_meta::graph_from_png(&path)
-                    .map_err(|e| io_err(path.display(), e))?;
-                let text = text
-                    .ok_or_else(|| other(format!("{} carries no Graft graph", path.display())))?;
-                (
-                    GraphDoc::load(&text)
-                        .map_err(|e| other(format!("{}: {e}", path.display())))?
-                        .with_new_id(),
-                    None,
-                )
-            }
+            DocSource::Png { path } => (graph_of_png(&path)?.with_new_id(), None),
         };
         let (mut session, _report) = self.new_session(graph);
         if let Some(path) = path {
@@ -255,7 +247,7 @@ impl LocalEngine {
         );
         let doc_dir = target.parent().map(PathBuf::from).unwrap_or_default();
         let (changes, missing) = self.collect_inputs(&graph, &doc_dir, old_dir.as_deref())?;
-        self.take_assets_along(&graph, &doc_dir, old_dir.as_deref())?;
+        let assets = self.take_assets_along(&graph, &doc_dir, old_dir.as_deref())?;
         for site in &missing {
             tracing::warn!(
                 "saving {}: input {} ({}) is missing",
@@ -264,9 +256,11 @@ impl LocalEngine {
                 site.label()
             );
         }
-        if !changes.is_empty() {
+        if !changes.is_empty() || !assets.is_empty() {
+            let mut ops = graft_graph::rewrite_ops(&graph, &changes);
+            ops.extend(assets);
             let tx = Transaction {
-                ops: graft_graph::rewrite_ops(&graph, &changes),
+                ops,
                 label: Some("Collect input files".into()),
                 coalesce: None,
             };
@@ -589,8 +583,16 @@ pub(crate) fn read_graph(path: &Path) -> Result<GraphDoc> {
     GraphDoc::load(&text).map_err(|e| other(format!("{}: {e}", path.display())))
 }
 
+/// The workflow a picture of ours carries.
+pub(crate) fn graph_of_png(path: &Path) -> Result<GraphDoc> {
+    let text =
+        graft_engine::png_meta::graph_from_png(path).map_err(|e| io_err(path.display(), e))?;
+    let text = text.ok_or_else(|| other(format!("{} carries no Graft graph", path.display())))?;
+    GraphDoc::load(&text).map_err(|e| other(format!("{}: {e}", path.display())))
+}
+
 /// The file starts with the PNG signature.
-fn is_png(path: &Path) -> bool {
+pub(crate) fn is_png(path: &Path) -> bool {
     let mut head = [0u8; 8];
     std::fs::File::open(path)
         .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head))

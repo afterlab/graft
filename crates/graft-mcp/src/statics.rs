@@ -255,7 +255,7 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let (mut cut, mut places, mut values) = Default::default();
     // Of a part: the workflow it is from, for the Sets and Gets that are not in the part.
     let mut whole = None;
-    let (revision, graph) = match part {
+    let (revision, mut graph) = match part {
         Some(query) => {
             let p = c.engine.read_graph(doc.clone(), query).await?;
             (cut, places, values) = (p.cut, p.scopes, p.values);
@@ -281,7 +281,9 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
         false => Vec::new(),
     };
     if lines {
+        texts::hide_places(c, &mut graph, &mut values).await;
         let beside = Beside {
+            whole: Some("get_graph"),
             values,
             places: &places,
             cut: &cut,

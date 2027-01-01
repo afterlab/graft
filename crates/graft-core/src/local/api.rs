@@ -429,7 +429,7 @@ impl EngineApi for LocalEngine {
     }
 
     async fn copy_document(&self, doc: DocId) -> Result<DocId> {
-        self.copied(doc).await
+        self.copied(&doc)
     }
 
     async fn compare_document(
@@ -437,15 +437,18 @@ impl EngineApi for LocalEngine {
         doc: DocId,
         with: crate::CompareWith,
     ) -> Result<crate::Compared> {
-        self.compare(doc, with).await
+        self.compare(&doc, with)
     }
 
     async fn list_workflows(&self) -> Result<Vec<crate::SavedWorkflow>> {
-        self.saved_workflows().await
+        let dir = self.workflows_folder();
+        tokio::task::spawn_blocking(move || super::tabs::saved_in(dir))
+            .await
+            .map_err(|e| crate::util::other(e.to_string()))
     }
 
     async fn put_away(&self, doc: DocId) -> Result<crate::PutAway> {
-        self.close_and_keep(doc).await
+        self.close_and_keep(&doc)
     }
 
     fn subscribe(&self) -> EventStream {

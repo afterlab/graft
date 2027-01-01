@@ -143,11 +143,7 @@ pub async fn call_tool(
     }
     let fine = answer.is_ok();
     let (Ok(mut reply) | Err(mut reply)) = answer;
-    for block in &mut reply.content {
-        if let rmcp::model::ContentBlock::Text(t) = block {
-            t.text = assets::without_places_of(c.engine, c.assets, &t.text, asked.as_deref()).await;
-        }
-    }
+    assets::clean(c, &mut reply, asked.as_deref()).await;
     Some(if fine { Ok(reply) } else { Err(reply) })
 }
 

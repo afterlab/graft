@@ -779,7 +779,14 @@ async fn no_tool_tells_of_the_files_of_assets_in_either_part() {
         let name = tool["name"].as_str().unwrap();
         for args in match name {
             "describe_node" => vec![json!({"type": "Sampler"})],
-            "get_graph" => vec![json!({}), json!({"include_layout": true})],
+            "get_graph" => vec![
+                json!({}),
+                json!({"include_layout": true}),
+                json!({"as": "lines"}),
+                json!({"text": "load:file"}),
+                json!({"text": "show:text"}),
+            ],
+            "list_documents" => vec![json!({}), json!({"saved": true})],
             "edit_graph" => {
                 vec![json!({"ops": [{"op": "set_node_title", "id": "load", "title": "Words"}]})]
             }
@@ -837,6 +844,95 @@ async fn no_tool_tells_of_the_files_of_assets_in_either_part() {
         "assets/files",
     ]);
     c.never(&[&"c".repeat(64), &shas[0], &shas[1]]);
+}
+
+/// What is asked about workflows beside each other names no file of an asset either: a comparison with a file that is not
+/// open, a copy, and a long text, where the end of a page or of a line could leave half a path.
+#[tokio::test(flavor = "multi_thread")]
+async fn workflows_beside_each_other_keep_the_files_of_assets_to_themselves() {
+    let mut c = Client::connect("beside", true).await;
+    let home = c.dir.join("work");
+    std::fs::create_dir_all(home.join("pictures")).unwrap();
+    let place = home.join("pictures").join("Holiday of ours.svg");
+    std::fs::write(
+        &place,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#,
+    )
+    .unwrap();
+    let mut input = FileInput::path(place.clone()).label("day");
+    let FileSource::Path { link, .. } = &mut input.source else {
+        unreachable!()
+    };
+    *link = true;
+    let new = NewAsset {
+        name: "sea".into(),
+        files: vec![input],
+        ..NewAsset::default()
+    };
+    let sea = c.engine.assets().add(new).await.unwrap().asset;
+    let sha = sea.now().unwrap().files[0].sha256.to_string();
+
+    // A file that is not open names it from its folder; the open workflow does not name it at all.
+    let graph = |nodes: Value| {
+        let mut graph: Value = serde_json::to_value(GraphDoc::new("film")).unwrap();
+        graph["nodes"] = nodes;
+        GraphDoc::load(&graph.to_string()).unwrap()
+    };
+    let load = |file: Value| json!({"load": {"type": "graft.std@1.0/SvgToPng", "inputs": {"file": {"value": file}}}});
+    let was = home.join("was.graft");
+    let named = json!({"path": "pictures/Holiday of ours.svg", "sha256": sha});
+    std::fs::write(&was, graph(load(named)).to_json_pretty()).unwrap();
+    // A page ends in the middle of the place, and so does the line.
+    let long = |before: usize| {
+        format!(
+            "{}{} and on {}",
+            "a".repeat(before),
+            place.display(),
+            "b".repeat(400)
+        )
+    };
+    let text =
+        |t: String| json!({"type": "graft.std@1.0/String", "inputs": {"value": {"value": t}}});
+    let cuts = [1_200, 20_000].map(|n: usize| long(n - place.display().to_string().len() + 6));
+    let [line, page] = cuts;
+    let mut noted = text("short".into());
+    noted["props"] = json!({"why": line});
+    let open = graph(json!({"line": text(line), "page": text(page), "noted": noted}));
+    let src = DocSource::Json { graph: open };
+    let doc = c.engine.open_document(src).await.unwrap();
+
+    let found = c.ok("get_graph", json!({"doc": doc, "against": was})).await;
+    assert!(
+        found.contains("nodes_removed") || found.contains("load"),
+        "{found}"
+    );
+    c.ok("get_graph", json!({"doc": doc, "as": "lines"})).await;
+    let first = c
+        .ok("get_graph", json!({"doc": doc, "text": "page:value"}))
+        .await;
+    let first: Value = serde_json::from_str(&first).unwrap();
+    if let Some(next) = first.get("next") {
+        c.ok(
+            "get_graph",
+            json!({"doc": doc, "text": "page:value", "offset": next}),
+        )
+        .await;
+    }
+    // A copy of the workflow that has it: its files are named in full.
+    let was = c.ok("open_graph", json!({"path": was})).await;
+    let was: Value = serde_json::from_str(&was).unwrap();
+    let copy = c.ok("open_graph", json!({"copy": was["doc"]})).await;
+    let copy: Value = serde_json::from_str(&copy).unwrap();
+    for args in [
+        json!({"doc": copy["doc"]}),
+        json!({"doc": copy["doc"], "text": "load:file"}),
+        json!({"doc": copy["doc"], "against": doc}),
+        json!({"doc": was["doc"], "against": "saved"}),
+    ] {
+        c.ok("get_graph", args).await;
+    }
+    c.ok("close_document", json!({"doc": copy["doc"]})).await;
+    c.never(&["Holiday of", "pictures", &sha]);
 }
 
 /// A saved workflow names its files from its own folder and with their content: one an asset is linked to, and the copy of

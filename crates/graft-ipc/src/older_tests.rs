@@ -12,6 +12,15 @@ use std::{
 
 /// Serves one client as a Graft of protocol 1.`minor` and writes down what it is asked.
 async fn older(tag: &str, minor: u16) -> (IpcEngine, Arc<Mutex<Vec<&'static str>>>) {
+    older_with(tag, minor, |_| serde_json::json!([])).await
+}
+
+/// [`older`] that answers each call with this.
+async fn older_with(
+    tag: &str,
+    minor: u16,
+    answer: fn(&str) -> serde_json::Value,
+) -> (IpcEngine, Arc<Mutex<Vec<&'static str>>>) {
     let dir = std::env::temp_dir().join(format!("go-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("run")).unwrap();
     let endpoint = endpoint_for(&dir, true, None, "test");
@@ -34,7 +43,7 @@ async fn older(tag: &str, minor: u16) -> (IpcEngine, Arc<Mutex<Vec<&'static str>
                 continue;
             };
             log.lock().unwrap().push(call.name());
-            let result = Ok(serde_json::json!([]));
+            let result = Ok(answer(call.name()));
             let answer = ServerMsg::Response { id, result };
             write_frame_async(&mut tx, &answer).await.unwrap();
         }
@@ -214,6 +223,75 @@ async fn an_older_graft_is_not_asked_what_it_would_not_understand() {
 
     let (engine, asked) = older("older", 1).await;
     assert!(engine.storage().await.is_err() && asked.lock().unwrap().is_empty());
+}
+
+/// What an older Graft answers the calls that stand in for the new ones.
+fn of_before(call: &str) -> serde_json::Value {
+    let info = |doc: &str, dirty: bool| serde_json::json!({"doc": doc, "title": doc, "path": null, "revision": 1, "dirty": dirty, "active": dirty});
+    match call {
+        "list_documents" => serde_json::json!([info("edited", true), info("saved", false)]),
+        "open_document" => serde_json::json!("opened"),
+        "close_document" => serde_json::Value::Null,
+        _ => serde_json::json!([]),
+    }
+}
+
+struct Nobody;
+
+#[async_trait::async_trait]
+impl graft_mcp::call::Caller for Nobody {
+    fn name(&self) -> String {
+        "test".into()
+    }
+    fn wants_progress(&self) -> bool {
+        false
+    }
+    async fn progress(&self, _: f64, _: Option<f64>, _: String) {}
+    async fn cancelled(&self) {
+        std::future::pending().await
+    }
+}
+
+/// The tools that had these calls before still work with it, but it never closes a document whose changes it would drop.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tools_use_what_an_older_graft_has() {
+    use graft_mcp::assets::{Access, Reader};
+    let (engine, asked) = older_with("tools", PARTS_SINCE - 1, of_before).await;
+    let engine: Arc<dyn EngineApi> = Arc::new(engine);
+    let access = Access::new(Reader::Here);
+    let call = async |tool: &str, args: serde_json::Value| {
+        let c = graft_mcp::call::Call {
+            engine: &engine,
+            caller: &Nobody,
+            attached: true,
+            doc: None,
+            turn: None,
+            assets: &access,
+        };
+        let got = graft_mcp::call_tool(&c, tool, args.as_object().cloned()).await;
+        let (Ok(reply) | Err(reply)) = got.expect("a tool");
+        let text = serde_json::to_value(&reply.content[0]).unwrap()["text"].to_string();
+        (reply.is_error, text)
+    };
+    let path = std::env::temp_dir().join("old.graft");
+    let (error, said) = call("open_graph", serde_json::json!({"path": path})).await;
+    assert!(!error && said.contains("opened"), "{said}");
+    let (error, said) = call("close_document", serde_json::json!({"doc": "saved"})).await;
+    assert!(!error && !said.contains("kept"), "{said}");
+    let closed = |log: &Mutex<Vec<&str>>| {
+        let log = log.lock().unwrap();
+        log.iter().filter(|c| **c == "close_document").count()
+    };
+    assert_eq!(closed(&asked), 1);
+    let (error, said) = call("close_document", serde_json::json!({"doc": "edited"})).await;
+    assert!(error && said.contains("unsaved changes"), "{said}");
+    assert_eq!(closed(&asked), 1);
+    for args in [
+        serde_json::json!({"copy": "saved"}),
+        serde_json::json!({"new_title": "a", "path": path}),
+    ] {
+        assert!(call("open_graph", args).await.0);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

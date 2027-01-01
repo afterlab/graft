@@ -113,6 +113,18 @@ pub fn name_problem(name: &str) -> Option<String> {
         .then(|| "A name cannot start or end with a dot.".into())
 }
 
+/// The first of "Poster copy", "Poster copy 2", "Poster copy 3"... that is not `taken`.
+pub fn copy_title(title: &str, taken: impl Fn(&str) -> bool) -> String {
+    let base = match title.rsplit_once(" copy") {
+        Some((head, n)) if n.is_empty() || n.trim().parse::<u32>().is_ok() => head,
+        _ => title,
+    };
+    std::iter::once(format!("{base} copy"))
+        .chain((2..).map(|n| format!("{base} copy {n}")))
+        .find(|t| !taken(t))
+        .unwrap_or_default()
+}
+
 /// The path of workflow file `old` under another name in its folder, with the ending it has.
 pub fn renamed(old: &Path, name: &str) -> PathBuf {
     let file = old

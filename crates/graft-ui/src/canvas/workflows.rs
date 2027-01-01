@@ -338,7 +338,21 @@ impl CanvasView {
         let Some(editor) = Editor::attach(&engine, doc.clone(), self.editor.catalog().clone()) else { return };
         self.log(format_args!("document {doc:?} opened by another client: shown as a tab"));
         Self::check_plugins(&editor.doc(), editor.path().as_deref(), cx);
-        self.show_editor(editor, cx);
+        // A copy stands beside what it was made of and is saved beside it, as the tab's Duplicate does.
+        let from = engine.copied_from(doc).and_then(|d| self.uid_of_doc(&d));
+        match from {
+            None => self.show_editor(editor, cx),
+            Some(from) => {
+                let path = self.editor_of(from).and_then(Editor::path);
+                self.flows.beside = path.as_deref().and_then(Path::parent).map(|dir| (editor.uid(), dir.to_path_buf()));
+                self.add_editor(editor, cx);
+                if let Some(at) = self.tab_of(from) {
+                    self.move_workflow(self.flows.active, at + 1, cx);
+                    self.order_pins();
+                }
+                self.changed(cx);
+            }
+        }
         cx.emit(CanvasEvent::DocumentArrived);
     }
 
@@ -397,13 +411,18 @@ impl CanvasView {
 
     /// Adds an editor at the end of the tab row and shows it. A lone untouched blank workflow is replaced.
     pub(super) fn show_editor(&mut self, editor: Editor, cx: &mut Context<Self>) {
-        let fresh = Self::parked(editor);
-        self.pending_fit = true;
         if self.blank_alone() {
-            self.replace_active(fresh.editor, cx);
+            self.pending_fit = true;
+            self.replace_active(editor, cx);
             return;
         }
-        self.flows.parked.push(Some(fresh));
+        self.add_editor(editor, cx);
+    }
+
+    /// [`Self::show_editor`] that leaves a blank workflow where it is.
+    fn add_editor(&mut self, editor: Editor, cx: &mut Context<Self>) {
+        self.pending_fit = true;
+        self.flows.parked.push(Some(Self::parked(editor)));
         self.activate_workflow(self.flows.parked.len() - 1, cx);
         self.pending_fit = true;
     }
