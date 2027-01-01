@@ -214,8 +214,10 @@ use graft_tokens::{self as tk, ColorRole, Space};
 use crate::icons::{Icon, icon};
 use crate::theme;
 
-/// The graph panel's empty state.
-fn empty_state() -> impl IntoElement {
+/// The graph panel's empty state, in the middle of what the cards at the bottom leave of a canvas this high. Its lines wrap
+/// in a narrow one; in a low one only the way to add a node stays.
+fn empty_state(height: Pixels) -> impl IntoElement {
+    let roomy = height > theme::scaled(360.0);
     let key = |label: &'static str| {
         div()
             .h(theme::scaled(24.0))
@@ -238,10 +240,15 @@ fn empty_state() -> impl IntoElement {
         .flex_col()
         .items_center()
         .justify_center()
+        .px(theme::px_space(Space::L))
+        .pb(theme::scaled(tk::canvas::run_pill::ROW + 2.0 * tk::canvas::run_pill::INSET))
         .gap(theme::px_space(Space::L))
-        .child(icon(Icon::Brand, tk::Size::IconLarge, ColorRole::Faint).size(theme::scaled(72.0)))
+        .children(roomy.then(|| icon(Icon::Brand, tk::Size::IconLarge, ColorRole::Faint).flex_none().size(theme::scaled(72.0))))
         .child(
             div()
+                .debug_selector(|| "canvas-empty".into())
+                .max_w_full()
+                .text_center()
                 .flex()
                 .flex_col()
                 .items_center()
@@ -249,8 +256,11 @@ fn empty_state() -> impl IntoElement {
                 .child(div().text_size(theme::scaled(20.0)).font_weight(FontWeight::SEMIBOLD).text_color(theme::color(ColorRole::Muted)).child("This workflow is empty"))
                 .child(
                     div()
+                        .max_w_full()
                         .flex()
+                        .flex_wrap()
                         .items_center()
+                        .justify_center()
                         .gap(theme::px_space(Space::S))
                         .text_size(theme::scaled(14.0))
                         .text_color(theme::color(ColorRole::Faint))
@@ -258,11 +268,12 @@ fn empty_state() -> impl IntoElement {
                         .child(key("Space"))
                         .child("to add a node"),
                 )
-                .child(
+                .children(roomy.then(|| {
                     div()
+                        .max_w_full()
                         .text_size(theme::scaled(12.0))
                         .text_color(theme::color(ColorRole::Faint))
-                        .child("Hold Space and drag to move around; the wheel zooms, Shift and the wheel move sideways"),
-                ),
+                        .child("Hold Space and drag to move around; the wheel zooms, Shift and the wheel move sideways")
+                })),
         )
 }

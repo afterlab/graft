@@ -177,7 +177,9 @@ impl CanvasView {
     fn render_over(&mut self, cx: &mut Context<Self>) -> Div {
         let idle = self.palette.is_none() && self.context.is_none();
         let card = self.map_card_slot().filter(|_| !self.map_peeks());
-        div().size_full().relative().children(self.notes_elements(cx)).children((self.is_empty() && idle).then(super::empty_state)).children(card)
+        let height = self.canvas_bounds().map_or(Pixels::MAX, |b| b.size.height);
+        let empty = (self.is_empty() && idle).then(|| super::empty_state(height));
+        div().size_full().relative().children(self.notes_elements(cx)).children(empty).children(card)
     }
 
     fn render_chrome(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {

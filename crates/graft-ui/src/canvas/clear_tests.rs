@@ -125,6 +125,25 @@ fn a_small_window_at_twice_the_size_shows_the_workflow_above_the_cards(cx: &mut 
     }
 }
 
+/// What 200 % leaves of the canvas beside an open panel, and a large one: the hint of an empty workflow stands in the
+/// middle, with room at both sides and above the Run widget.
+#[gpui_kit::test]
+fn the_hint_of_an_empty_workflow_has_room(cx: &mut TestAppContext) {
+    let empty = serde_json::from_value(serde_json::json!({"format": "graft.graph", "version": 1, "id": "t", "nodes": {}}));
+    let mut stage = open(empty.unwrap(), cx);
+    for (w, h) in [(330.0, 256.0), (440.0, 406.0), (1600.0, 1000.0)] {
+        stage.cx.simulate_resize(size(px(w), px(h)));
+        place(&mut stage, (RunDock::Bottom, RunDock::BottomRight));
+        stage.act(|_, _, cx| cx.notify());
+        stage.settle();
+        let hint = stage.cx.debug_bounds("canvas-empty").expect("the hint");
+        let (canvas, run) = stage.view.read_with(stage.cx, |v, _| (v.canvas_bounds().unwrap(), v.run_widget_rect(v.run_dock()).unwrap().0));
+        assert!(hint.left() >= canvas.left() + px(8.0) && hint.right() <= canvas.right() - px(8.0), "{w}x{h}: {hint:?}");
+        assert!(hint.top() >= canvas.top() && hint.bottom() <= run.top(), "{w}x{h}: {hint:?} over {run:?}");
+        assert!((hint.center().x - canvas.center().x).abs() <= px(1.0), "{w}x{h}: {hint:?}");
+    }
+}
+
 /// A workflow too wide to be read whole opens at its left end, and what shows of it is clear of the cards.
 #[gpui_kit::test]
 fn a_wide_workflow_opens_clear_of_the_cards(cx: &mut TestAppContext) {

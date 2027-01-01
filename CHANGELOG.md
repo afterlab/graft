@@ -88,6 +88,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - After a failed setup, PyTorch no longer shows a bar as if it went on.
 - A frame that the Assistant or an agent puts round a node without a saved place goes round that node. It went round whatever stood at the canvas's origin.
 - Ultralytics, which finds objects and faces, keeps its settings in Graft's data folder. It wrote them into your own settings folder (`~/.config/Ultralytics`).
+- The hint on an empty canvas is centred and whole in a narrow canvas and at large sizes, and no longer touches the Run widget.
 
 ## [0.1.5] - 2027-01-01
 
