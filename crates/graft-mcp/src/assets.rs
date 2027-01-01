@@ -68,6 +68,8 @@ pub struct Access {
 #[derive(Debug, Default)]
 struct State {
     may_list: bool,
+    /// The user let it see results it did not make.
+    results: bool,
     /// What the user said no to, until their next message.
     refused: HashSet<String>,
     /// Assets the user named in a message to this reader.
@@ -761,6 +763,33 @@ fn goes(to: Option<&str>) -> String {
         Some(company) => format!("It goes to {company}."),
         None => "It goes to that program.".into(),
     }
+}
+
+/// Before a program of another vendor in the chat sees results it did not make and was not given: asked once, and a yes
+/// holds for the chat. An MCP client has their paths already and is not asked.
+pub(crate) async fn may_see_results(c: &Call<'_>, all: &[OutputRecord]) -> Said<()> {
+    if !matches!(c.assets.reader(), Reader::Program { .. }) {
+        return Ok(());
+    }
+    let own = |r: &OutputRecord| {
+        let state = c.assets.state();
+        state.jobs.contains(&r.job) || state.given.contains(&r.path)
+    };
+    if all.iter().all(own) {
+        return Ok(());
+    }
+    let question = |agent: String, goes_to: Option<String>| {
+        let summary = format!(
+            "{agent} wants to see results it did not make. {}",
+            goes(goes_to.as_deref())
+        );
+        (
+            ApprovalKind::ResultRead { agent, goes_to },
+            summary,
+            json!({}),
+        )
+    };
+    may_read(c, "results", |s| s.results, question, |s| s.results = true).await
 }
 
 /// "Claude Agent wants to read your asset list. It goes to Anthropic."
@@ -1861,14 +1890,19 @@ fn word(mime: &str, path: &Path) -> &'static str {
     }
 }
 
-pub(crate) async fn edit_asset(c: &Call<'_>, a: Args) -> ToolResult {
+/// What the newest runs of this caller made, as `output:1` counts them.
+pub(crate) async fn own_results(c: &Call<'_>) -> Vec<Thing> {
     let jobs = c.assets.state().jobs.clone();
     let mut runs = Vec::new();
     for job in jobs.into_iter().rev().take(20) {
         runs.extend(c.engine.outputs(job).await.ok());
     }
+    results(runs)
+}
+
+pub(crate) async fn edit_asset(c: &Call<'_>, a: Args) -> ToolResult {
     let things = Things {
-        results: results(runs),
+        results: own_results(c).await,
         attachments: Vec::new(),
         paths: true,
     };

@@ -462,7 +462,7 @@ pub fn static_tools() -> Vec<Tool> {
                 json!({
                     "of": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 9, "description": "output:1 (the newest), a job, job/node, job/node:port, or a path of list_outputs."},
                     "crop": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "[x, y, width, height] from 0 to 1: the same part of each, at full size."},
-                    "at": {"type": "number", "description": "Seconds into a film; default: 6 moments."},
+                    "at": {"type": "number", "description": "Seconds into a film; default: 6 moments, fewer for several films."},
                     "details": {"type": "boolean", "description": "Also changed settings, whole prompts, node times, source files."},
                     "offset": {"type": "integer", "minimum": 0, "description": "Where a long text goes on."},
                     "max_side": {"type": "integer", "minimum": 64, "maximum": 4096, "default": 1568},
