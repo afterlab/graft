@@ -217,6 +217,7 @@
     "graph": {"type": "object"},
     "level": {"type": "\"structural\" | \"semantic\" | \"execution\" | \"resource\""},
     "targets": {"type": "list<string>"},
+    "hold": {"type": "list<\"requests\" | \"files\">"},
     "severity": {"type": "\"error\" | \"warning\" | \"info\""},
     "code": {"type": "string"},
     "scope": {"type": "string"},
