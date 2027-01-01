@@ -245,3 +245,32 @@ fn host_ram_is_known() {
     let (used, total) = ram().expect("RAM");
     assert!(total > 0 && used <= total);
 }
+
+#[test]
+fn a_card_as_it_is_now_leaves_out_what_the_driver_does_not_tell() {
+    let all = parse_card_now("1024, 24576, 37, 54, NVIDIA RTX A2000, Laptop\r\n").unwrap();
+    assert_eq!(all.name.as_deref(), Some("NVIDIA RTX A2000, Laptop"));
+    assert_eq!((all.used, all.total), (1024 << 20, 24576 << 20));
+    assert_eq!((all.busy, all.celsius), (Some(37), Some(54)));
+    let few = parse_card_now("0, 8192, [N/A], [Not Supported], [N/A]\n").unwrap();
+    assert_eq!((few.name, few.busy, few.celsius), (None, None, None));
+    assert_eq!(parse_card_now("[N/A], [N/A], 3, 40, Card"), None);
+    assert_eq!(parse_card_now("No devices were found"), None);
+}
+
+#[test]
+fn the_card_of_a_worker_is_asked_as_it_is_now() {
+    let _turn = turn();
+    let Some(stub) = fake_smi() else { return };
+    let base = scratch("now");
+    let bin = base.join("bin");
+    place(&stub, &bin, &smi_name());
+    let found = candidates(&base, &bin);
+    let card = card_now_from(&found, None, QUICK).unwrap();
+    assert_eq!(card.name.as_deref(), Some("NVIDIA GeForce RTX 4090"));
+    assert_eq!((card.used >> 20, card.total >> 20), (1024, 24576));
+    assert_eq!((card.busy, card.celsius), (Some(37), Some(54)));
+    assert_eq!(card_now_from(&found, Some("1,0"), QUICK), Some(card));
+    assert_eq!(card_now_from(&found, Some(""), QUICK), None);
+    let _ = std::fs::remove_dir_all(&base);
+}
