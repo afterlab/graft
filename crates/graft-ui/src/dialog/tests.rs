@@ -501,6 +501,10 @@ const ELSEWHERE: &[(&str, &[&str])] = &[
             "Delete @{name}?",
             "Remove {what} from @{name}?",
             "Replace {what} of @{name}?",
+            "Start {count} runs?",
+            "Cancel {yours}?",
+            "Put other runs before {yours}?",
+            "Free memory while your runs wait?",
         ],
     ),
     // It stopped by itself and offers to go on: nothing waits for an answer.
