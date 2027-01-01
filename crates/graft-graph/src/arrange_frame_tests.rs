@@ -684,3 +684,31 @@ fn every_shipped_workflow_comes_out_tidy() {
     }
     assert!(count > 200, "only {count}");
 }
+
+/// The frames of stages lie empty beside their nodes, as Graft left them before; a new stage has the title of one of them.
+#[test]
+fn a_stage_named_like_an_empty_frame_gets_it() {
+    let mut d = framed();
+    let l = d.scope_layout_mut(&Scope::Root);
+    l.frames.retain(|id, _| id.as_str() == "f_scene");
+    let old = l.frames.values_mut().next().unwrap();
+    old.rect = [9_000.0, 9_000.0, 400.0, 400.0];
+    let id = FrameId::new("f_character_and_scene");
+    let old = l.frames.remove(&FrameId::new("f_scene")).unwrap();
+    l.frames.insert(id, old);
+    let ask = stages(&[
+        ("Character and scene", &["edit", "size", "seed"]),
+        ("Rest", &["model", "te", "vae", "sampler", "decode", "save"]),
+    ]);
+    let (after, _) = tidied(&d, &ask);
+    let scene = row(
+        "f_character_and_scene",
+        "Character and scene",
+        "edit seed size",
+    );
+    assert!(frames(&after).contains(&scene), "{:?}", frames(&after));
+    assert_eq!(frames(&after).len(), 2);
+    let l = after.scope_layout(&Scope::Root).unwrap();
+    let color = |id: &str| l.frames[&FrameId::new(id)].color.as_str().to_owned();
+    assert_eq!(color("f_character_and_scene"), "label2");
+}

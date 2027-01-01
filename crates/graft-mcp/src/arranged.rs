@@ -55,7 +55,7 @@ impl Cards {
             return arrange::asset_card(graph, scope, id, spec, size);
         }
         let layout = graph.scope_layout(scope).and_then(|l| l.nodes.get(id));
-        let mut card = arrange::card(node, layout, spec);
+        let mut card = arrange::card(node, layout, spec, Some(&graph.assets));
         if let Some(size) = size {
             card.size = size;
         }

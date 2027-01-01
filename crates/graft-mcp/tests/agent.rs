@@ -380,6 +380,7 @@ async fn the_node_type_is_called_type_everywhere() {
         ),
         ("list_declared_models", json!({})),
         ("list_model_cards", json!({"section": "speech"})),
+        ("view_workflow", json!({"max_side": 512})),
         ("installed_models", json!({"unused_days": 30})),
         (
             "installed_models",

@@ -1,6 +1,7 @@
 //! A node's card without the canvas: its size and where its rows are.
 
 use super::{snap_up, wrapped_lines};
+use crate::assets::AssetTable;
 use crate::{GraphDoc, Input, Node, NodeLayout, Parts, Scope};
 use graft_tokens::{self as tk, Size, Space};
 use graft_types::{FileKind, NodeId, NodeSpec, OutPortRef, PortName, Type, WidgetHint};
@@ -45,11 +46,16 @@ pub fn estimate_size(
     layout: Option<&NodeLayout>,
     spec: Option<&NodeSpec>,
 ) -> [f32; 2] {
-    card(node, layout, spec).size
+    card(node, layout, spec, None).size
 }
 
-/// The same with the rows of the card, for a picture of it.
-pub fn card(node: Option<&Node>, layout: Option<&NodeLayout>, spec: Option<&NodeSpec>) -> Card {
+/// The same with the rows of the card, for a picture of it. With `assets`, the workflow's, only their names count as such.
+pub fn card(
+    node: Option<&Node>,
+    layout: Option<&NodeLayout>,
+    spec: Option<&NodeSpec>,
+    assets: Option<&AssetTable>,
+) -> Card {
     let width = snap_up(
         layout
             .and_then(|l| l.width)
@@ -202,7 +208,8 @@ pub fn card(node: Option<&Node>, layout: Option<&NodeLayout>, spec: Option<&Node
                 Some(WidgetHint::Prompt {} | WidgetHint::Lyrics { .. })
             ) {
                 // A chip for each name in it, one below the other when the card is narrow.
-                let names = names(text);
+                let mut names = names(text);
+                names.retain(|n| assets.is_none_or(|a| crate::assets::entry(a, n).is_some()));
                 if !names.is_empty() {
                     height += names.len() as f32 * (tk::canvas::CHIP_HEIGHT + xs) + xs;
                 }
@@ -253,7 +260,7 @@ pub fn asset_card(
 ) -> Card {
     let node = doc.node(scope, id);
     let layout = doc.scope_layout(scope).and_then(|l| l.nodes.get(id));
-    let plain = card(node, layout, Some(spec));
+    let plain = card(node, layout, Some(spec), None);
     if layout.is_some_and(|l| l.collapsed) {
         return plain;
     }

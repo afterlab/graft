@@ -452,7 +452,7 @@ impl<'a> Work<'a> {
         let mut laid = Vec::new();
         self.contain(None, &plan, whole, &mut laid);
         if whole {
-            self.float(&plan.homes);
+            self.float(&plan.homes, &BTreeSet::new());
         }
         out.stages.push(Laid {
             nodes: laid,
@@ -745,7 +745,9 @@ impl<'a> Work<'a> {
                     Some(id) => id.clone(),
                     None => frame_id(name, &self.now),
                 };
-                let frame = match self.now.frames.get(&id) {
+                // One that is gone as the frame of other nodes may come back as the frame of these.
+                let was = self.before.frames.get(&id).filter(|f| f.mode.is_active());
+                let frame = match self.now.frames.get(&id).or(was) {
                     Some(f) => Frame {
                         rect,
                         title: name.clone(),
@@ -773,12 +775,13 @@ impl<'a> Work<'a> {
             out.stages.push(stage);
         }
         if whole {
-            self.float(&homes);
+            let stages = out.stages.iter().filter_map(|s| s.frame.clone()).collect();
+            self.float(&homes, &stages);
         }
     }
 
     /// Notes that no frame with nodes held, and frames with nothing but notes: out of the way of the cards.
-    fn float(&mut self, homes: &BTreeMap<NoteId, FrameId>) {
+    fn float(&mut self, homes: &BTreeMap<NoteId, FrameId>, stages: &BTreeSet<FrameId>) {
         let mut there: Vec<Rect> = self.nodes.iter().map(|n| self.rect(n)).collect();
         let mut only = Vec::new();
         for (id, f) in &self.now.frames {
@@ -786,7 +789,7 @@ impl<'a> Work<'a> {
             let was = self.before.frames.get(id);
             let hollow = was
                 .is_some_and(|w| !self.before.nodes.values().any(|n| w.holds(n.pos)) && !f.locked);
-            match hollow {
+            match hollow && !stages.contains(id) {
                 true => only.push(id.clone()),
                 false => there.push(f.rect),
             }
