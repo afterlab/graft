@@ -14,7 +14,7 @@ fn row_text(row: ApprovalRow) -> (&'static str, &'static str) {
         ApprovalRow::InstallPlugin => ("Plugin installs from git", "Before a plugin is installed, updated or pinned."),
         ApprovalRow::Download => ("Model downloads", "Before a model that a plugin declares is downloaded."),
         ApprovalRow::SyncEnvironment => ("Python setup", "Before Python, PyTorch and packages are downloaded."),
-        ApprovalRow::AgentActions => ("Agent actions", "Before anything an agent asks for over MCP, reading and deleting your assets too."),
+        ApprovalRow::AgentActions => ("Agent actions", "Before anything an agent asks for over MCP, reading and deleting your assets too. Bringing in a model file always asks."),
     }
 }
 
