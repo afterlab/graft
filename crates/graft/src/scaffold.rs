@@ -14,7 +14,7 @@ const TEST_IMPORTS: &str =
     include_str!("../../../examples/plugins/hello-image/tests/test_imports.py");
 
 /// The PyTorch builds of the built-in packs, the best one for the machine first.
-const TORCH_INDEXES: [&str; 4] = ["cu130", "cu128", "cu126", "cpu"];
+const TORCH_INDEXES: [&str; 4] = ["cu130", "cu126", "cu128", "cpu"];
 
 pub struct Names {
     /// `acme.hello`

@@ -14,6 +14,8 @@ mod project;
 mod ranges;
 mod refit;
 mod roots;
+#[cfg(test)]
+mod set_tests;
 mod setup;
 mod sizes;
 mod uv;
@@ -277,15 +279,21 @@ impl EnvManager {
             info.state = EnvState::Missing;
             return;
         };
-        let current = project::generate(info, &self.python_root, built.torch_index.as_deref())
-            .map(|text| inputs_hash(&text));
-        if current.is_ok_and(|h| h == built.inputs_hash) {
+        if self.is_current(info, built.torch_index.as_deref(), &built) {
             info.lock_hash = built.lock_hash;
             info.torch_index = built.torch_index;
             info.state = EnvState::Ready;
         } else {
             info.state = EnvState::Outdated;
         }
+    }
+
+    /// `built` was made from the inputs `info` has now, by this version of Graft or an earlier one.
+    fn is_current(&self, info: &EnvInfo, torch_index: Option<&str>, built: &BuiltState) -> bool {
+        [project::Locks::Required, project::Locks::Before]
+            .into_iter()
+            .filter_map(|locks| project::generate(info, &self.python_root, torch_index, locks).ok())
+            .any(|p| inputs_hash(&p.text) == built.inputs_hash)
     }
 
     pub fn info(&self, env: &EnvId) -> Option<EnvInfo> {
@@ -365,21 +373,53 @@ impl EnvManager {
     /// lifts that); a failure is still returned as the error.
     ///
     /// When uv finds no versions that suit all its plugins, those that do not fit beside Graft's are found, turned off or
-    /// moved, and the rest goes on ([`EnvError::Replanned`] when this environment is another one after that).
+    /// moved, and the rest goes on ([`EnvError::Replanned`] when this environment is another one after that). With another
+    /// PyTorch wheel set than the one of the locks, the locked versions are then only preferred.
     pub async fn ensure(&self, env: &EnvId) -> Result<EnvInfo, EnvError> {
         // The approval covers this one call, whatever it finds.
         let _used = UsedApproval(self, env);
-        match self.ensure_planned(env).await {
-            Err(e @ EnvError::Conflict { .. }) => match self.refit(env).await? {
-                None => Err(e),
-                Some(_) if self.info(env).is_some() => self.ensure_planned(env).await,
-                Some(what) => Err(EnvError::Replanned(what)),
-            },
-            other => other,
+        use project::Locks::{Preferred, Required};
+        let conflict = match self.ensure_planned(env, Required).await {
+            Err(e @ EnvError::Conflict { .. }) => e,
+            other => return other,
+        };
+        let changed = self.refit(env).await?;
+        let Some(info) = self.info(env) else {
+            return Err(changed.map_or(conflict, EnvError::Replanned));
+        };
+        if changed.is_some() {
+            match self.ensure_planned(env, Required).await {
+                Err(EnvError::Conflict { .. }) => {}
+                other => return other,
+            }
         }
+        if !self.other_set(&info).await {
+            return Err(conflict);
+        }
+        let line = "The plugins' locked versions do not all go with this build of PyTorch: trying once more with them as preferences only.";
+        tracing::warn!(target: "graft_workers::setup", "Python setup of environment {env}: {line}");
+        self.events.send(EnvEvent {
+            env: env.clone(),
+            phase: "lock".into(),
+            line: Some(line.into()),
+        });
+        self.ensure_planned(env, Preferred).await
     }
 
-    async fn ensure_planned(&self, env: &EnvId) -> Result<EnvInfo, EnvError> {
+    /// The plugins' locks were made with another PyTorch wheel set than the one this machine gets.
+    async fn other_set(&self, info: &EnvInfo) -> bool {
+        let machine = project::Machine::probe().await;
+        let set = project::choose_torch_index(&info.torch_indexes, &machine);
+        let locks = project::Locks::Required;
+        project::generate(info, &self.python_root, set.as_deref(), locks)
+            .is_ok_and(|p| p.wishes.is_some())
+    }
+
+    async fn ensure_planned(
+        &self,
+        env: &EnvId,
+        locks: project::Locks,
+    ) -> Result<EnvInfo, EnvError> {
         let info = self
             .info(env)
             .ok_or_else(|| EnvError::Unknown(env.clone()))?;
@@ -390,10 +430,17 @@ impl EnvManager {
             FileLock::acquire(self.data_dir.join("e").join(format!("{}.lock", env.0))).await?;
         let machine = project::Machine::probe().await;
         let torch_index = project::choose_torch_index(&info.torch_indexes, &machine);
-        let text = project::generate(&info, &self.python_root, torch_index.as_deref())?;
-        let inputs_hash = inputs_hash(&text);
-        if let Some(built) =
-            read_state(&info.dir).filter(|b| b.inputs_hash == inputs_hash && info.python.is_file())
+        let generate =
+            |locks| project::generate(&info, &self.python_root, torch_index.as_deref(), locks);
+        // What the environment is made from is the same whether the locked versions are required or preferred.
+        let required = generate(project::Locks::Required)?;
+        let inputs_hash = inputs_hash(&required.text);
+        let project = match locks {
+            project::Locks::Required => required,
+            locks => generate(locks)?,
+        };
+        if let Some(built) = read_state(&info.dir)
+            .filter(|b| info.python.is_file() && self.is_current(&info, torch_index.as_deref(), b))
         {
             return Ok(self.update(&info, |i| {
                 i.lock_hash = built.lock_hash;
@@ -409,7 +456,10 @@ impl EnvManager {
             info: &info,
             dropped: true,
         };
-        let result = self.build(&info, &text, torch_index.as_deref()).await;
+        let another_try = project.wishes.is_some() && locks == project::Locks::Required;
+        let result = self
+            .build(&info, &project, torch_index.as_deref(), another_try)
+            .await;
         unfinished.dropped = false;
         drop(unfinished);
         match result {
@@ -431,10 +481,14 @@ impl EnvManager {
                 }))
             }
             Err(e) => {
-                self.phase(env, "failed");
-                // The whole error (uv's output tail with its exit code, the I/O error) goes to the log
-                // (`graft.log` in the app), not only the dialog's one line.
-                tracing::error!(target: "graft_workers::setup", "Python setup of environment {env} failed: {e}");
+                if another_try && matches!(e, EnvError::Conflict { .. }) {
+                    tracing::warn!(target: "graft_workers::setup", "Python setup of environment {env}: the versions of the plugins' locks do not all go with this build of PyTorch: {e}");
+                } else {
+                    self.phase(env, "failed");
+                    // The whole error (uv's output tail with its exit code, the I/O error) goes to the log
+                    // (`graft.log` in the app), not only the dialog's one line.
+                    tracing::error!(target: "graft_workers::setup", "Python setup of environment {env} failed: {e}");
+                }
                 // An environment that was never built stays "not set up" (Missing): the failed attempt is
                 // the caller's error to report, not a state of an environment that does not exist yet.
                 self.update(&info, |i| {
@@ -454,16 +508,17 @@ impl EnvManager {
     async fn build(
         &self,
         info: &EnvInfo,
-        project_text: &str,
+        project: &project::Project,
         torch_index: Option<&str>,
+        another_try: bool,
     ) -> Result<String, EnvError> {
         let env = &info.id;
         let track = progress::Tracker::new(self, env.clone());
-        let result = self
-            .build_steps(info, project_text, torch_index, &track)
-            .await;
+        let result = self.build_steps(info, project, torch_index, &track).await;
         match &result {
             Ok(_) => track.finished(),
+            // Another try with other versions follows.
+            Err(EnvError::Conflict { .. }) if another_try => {}
             Err(e) => track.failed(&self.to_failure(EnvError::Uv(e.to_string())).headline()),
         }
         result
@@ -472,7 +527,7 @@ impl EnvManager {
     async fn build_steps(
         &self,
         info: &EnvInfo,
-        project_text: &str,
+        project: &project::Project,
         torch_index: Option<&str>,
         track: &progress::Tracker<'_>,
     ) -> Result<String, EnvError> {
@@ -518,7 +573,10 @@ impl EnvManager {
 
         self.phase(env, "project");
         std::fs::create_dir_all(&info.dir)?;
-        write_if_changed(&info.dir.join("pyproject.toml"), project_text)?;
+        write_if_changed(&info.dir.join("pyproject.toml"), &project.text)?;
+        if let Some(wishes) = &project.wishes {
+            graft_types::fs_util::write_atomic(&info.dir.join("uv.lock"), wishes.as_bytes())?;
+        }
         if let Some(ix) = torch_index {
             on_line(&format!("PyTorch wheel set: {ix}"));
         }

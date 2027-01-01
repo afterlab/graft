@@ -34,7 +34,7 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_utils.nodes", "graft_utils.*.nodes"]
 # Shares the core pack's environment group; the nodes use the core pack's image helpers and numbering.
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu126", "cu128", "cpu"] }
 
 subgraph_nodes = [
     { id = "XYSeed", version = "1.0", file = "subgraphs/xy-seed.graft.json" },

@@ -326,8 +326,11 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
   `pytorch` index for the chosen wheel set; other named indexes are carried over. Built from the same inputs,
   the core pack's environment locks exactly the core pack's versions.
 - **Wheel set**: `GRAFT_TORCH_INDEX` if set, else the first entry of the plugins' `torch.indexes` that the
-  installed NVIDIA driver supports (`cu130` ≥ 580, `cu128` ≥ 570, …), else `cpu`. Pins from another wheel set
-  are dropped and re-resolved.
+  installed NVIDIA driver and the card support (`cu130` ≥ 580, `cu128` ≥ 570, `cu126` ≥ 560; cards before Turing only
+  `cu126`, RTX 50 cards only `cu128` and newer), else `cpu`. With another wheel set than the one of the locks, torch and
+  torchvision keep the locks' release (or the last one of a set PyTorch no longer builds, always as the pair that belongs
+  together), the pins of what only they ask for in the lock's dependency graph are let go, and uv starts from the locked versions.
+  When that has no solution, one more try takes every locked version as a preference, and the log says so.
 - **Build** (`ensure`): under `<data>/e/<id>.lock` (and `<data>/py.lock` for the Python install): `uv python
   install --no-bin --no-registry <ver>` (no shims on PATH, no Windows registry entry), `uv lock`, `uv sync
   --frozen`; uv runs with `UV_CACHE_DIR`, `UV_PYTHON_INSTALL_DIR=<data>/py`, `UV_PYTHON_PREFERENCE=only-managed`,

@@ -53,6 +53,9 @@ impl EnvManager {
             .into_iter()
             .chain(guests.clone());
         let mut out: BTreeSet<&String> = guests.iter().collect();
+        // Graft's own plugins (or the first of the others) may need other versions than they lock themselves, with
+        // another PyTorch wheel set than theirs. That is no fault of the plugins after them.
+        let mut locks = project::Locks::Required;
         for name in steps {
             out.remove(&name);
             let some: Vec<_> = plugins
@@ -67,13 +70,21 @@ impl EnvManager {
                     break; // turned off
                 };
                 let key = plan.keys.get(&name);
-                if key.is_none() && !is_own(&name) {
+                let first = is_own(&name) || key.is_none();
+                let torch = project::choose_torch_index(&with.torch_indexes, &machine);
+                let project = project::generate(with, &self.python_root, torch.as_deref(), locks)?;
+                let other_set = project.wishes.is_some();
+                if first && !is_own(&name) && !other_set {
                     break; // it shares with nobody before it
                 }
-                let torch = project::choose_torch_index(&with.torch_indexes, &machine);
-                let text = project::generate(with, &self.python_root, torch.as_deref())?;
-                let why = match self.try_lock(&uv, &info, &text).await {
+                let why = match self.try_lock(&uv, &info, &project).await {
                     Ok(()) => break,
+                    Err(EnvError::Conflict { .. })
+                        if first && other_set && locks == project::Locks::Required =>
+                    {
+                        locks = project::Locks::Preferred;
+                        continue;
+                    }
                     Err(EnvError::Conflict { detail, .. }) => because(&detail),
                     Err(e) => return Err(e),
                 };
@@ -118,10 +129,18 @@ impl EnvManager {
     }
 
     /// `uv lock` of `text` in a folder beside the environment, which stays as it is.
-    async fn try_lock(&self, uv: &Uv, info: &EnvInfo, text: &str) -> Result<(), EnvError> {
+    async fn try_lock(
+        &self,
+        uv: &Uv,
+        info: &EnvInfo,
+        project: &project::Project,
+    ) -> Result<(), EnvError> {
         let dir = self.data_dir.join("e").join(format!("{}.try", info.id));
         std::fs::create_dir_all(&dir)?;
-        std::fs::write(dir.join("pyproject.toml"), text)?;
+        std::fs::write(dir.join("pyproject.toml"), &project.text)?;
+        if let Some(wishes) = &project.wishes {
+            std::fs::write(dir.join("uv.lock"), wishes)?;
+        }
         let result = uv.run(&["lock"], &dir, &|_| {}).await;
         let _ = graft_types::fs_util::remove_dir_all(&dir);
         result.map_err(|f| classify(&info.id, &info.group, "lock", f, &self.data_dir))

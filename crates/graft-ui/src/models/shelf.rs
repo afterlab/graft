@@ -95,7 +95,12 @@ impl Shelf {
             return;
         }
         (self.busy, self.soon) = (true, None);
-        crate::rt::call(cx, catalog::read(engine), |this, found, cx| {
+        // In a task of its own: whatever stops the reading is an answer too, and the panel does not say "Reading" for ever.
+        let reading = async move {
+            let read = tokio::spawn(catalog::read(engine)).await;
+            read.unwrap_or_else(|e| Err(format!("The model folders could not be read: {e}")))
+        };
+        crate::rt::call(cx, reading, |this, found, cx| {
             this.busy = false;
             match found {
                 Ok((catalog, all)) => {

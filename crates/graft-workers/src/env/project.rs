@@ -5,15 +5,16 @@
 
 use super::{
     EnvError, EnvInfo, EnvPlugin,
-    plan::{Pin, is_own, locked_pins, normalize},
+    plan::{Pin, is_own, locked, normalize, public},
+    ranges,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 use toml::{Table, Value};
 
-const TORCH_INDEX_PREFIX: &str = "https://download.pytorch.org/whl/";
+pub(super) const TORCH_INDEX_PREFIX: &str = "https://download.pytorch.org/whl/";
 /// Closes the description of a generated project, which names its plugins (`old` reads them there).
 pub(super) const DESCRIPTION_END: &str = ". Generated; do not edit.";
 /// The runtime projects every environment gets, from `python_root` (never from a plugin).
@@ -29,6 +30,37 @@ const CUDA_DRIVERS: [(&str, u32); 7] = [
     ("cu121", 530),
     ("cu118", 520),
 ];
+
+/// The last torch and torchvision of the wheel sets PyTorch no longer builds for both systems. The two belong
+/// together: torchvision works with the one torch it was built for.
+const LAST_RELEASE: [(&str, &str, &str); 6] = [
+    ("cu130", "2.14.1", "0.29.1"),
+    ("cu128", "2.11.0", "0.26.0"),
+    ("cu126", "2.14.1", "0.29.1"),
+    ("cu124", "2.6.0", "0.21.0"),
+    ("cu121", "2.5.1", "0.20.1"),
+    ("cu118", "2.7.1", "0.22.1"),
+];
+
+/// The last release of a package from PyPI that was built for CUDA 12; the next ones need the libraries of CUDA 13, which a
+/// PyTorch for CUDA 12 does not bring. onnxruntime-gpu would then run everything on the CPU.
+const LAST_FOR_CUDA_12: [(&str, &str); 1] = [("onnxruntime-gpu", "1.26.0")];
+
+/// The version of `package` (torch, torchvision) to install from the wheel set `set` where a lock has `locked`: the
+/// same release, or the last one of the set when it ended before that.
+pub(crate) fn release_in(set: &str, package: &str, locked: &str) -> String {
+    let locked = public(locked);
+    let last = LAST_RELEASE.iter().find(|(name, ..)| *name == set);
+    let last = last.and_then(|(_, torch, vision)| match package {
+        "torch" => Some(*torch),
+        "torchvision" => Some(*vision),
+        _ => None,
+    });
+    match last {
+        Some(last) if !ranges::admits(&format!("<={last}"), locked) => last.to_string(),
+        _ => locked.to_string(),
+    }
+}
 
 /// The CUDA number of a wheel set (`cu126` is 126).
 fn cuda_number(set: &str) -> Option<u32> {
@@ -75,16 +107,21 @@ pub(crate) fn pick_torch_index(
 /// What the wheel-set choice looks at on this machine.
 pub(crate) struct Machine {
     pub driver: crate::host::Driver,
-    pub cap: Option<(u32, u32)>,
+    /// The card with the lowest compute capability: every build has to run on it.
+    pub card: Option<(String, (u32, u32))>,
 }
 
 impl Machine {
     pub(crate) async fn probe() -> Self {
-        let (driver, cap) = tokio::join!(
+        let (driver, card) = tokio::join!(
             crate::host::driver_async(),
-            crate::host::compute_cap_async()
+            crate::host::oldest_card_async()
         );
-        Self { driver, cap }
+        Self { driver, card }
+    }
+
+    fn cap(&self) -> Option<(u32, u32)> {
+        self.card.as_ref().map(|(_, cap)| *cap)
     }
 
     fn driver_major(&self) -> Option<u32> {
@@ -104,7 +141,7 @@ pub(crate) fn choose_torch_index(preferred: &[String], machine: &Machine) -> Opt
     if let Some(forced) = forced_index() {
         return Some(forced);
     }
-    pick_torch_index(preferred, machine.driver_major(), machine.cap)
+    pick_torch_index(preferred, machine.driver_major(), machine.cap())
 }
 
 fn forced_index() -> Option<String> {
@@ -157,32 +194,60 @@ fn no_cuda_build(preferred: &[String], machine: &Machine) -> String {
             "NVIDIA driver {version} is older than {min}, the oldest the plugins' CUDA builds of PyTorch support: update the driver, then run the setup again."
         ),
         (Some(_), false) => {
-            let cap = machine
-                .cap
-                .map_or(String::new(), |(a, b)| format!(" {a}.{b}"));
-            format!(
-                "This GPU (compute capability{cap}) is not supported by the CUDA builds of PyTorch the plugins list for driver {version}."
-            )
+            let card = machine.card.as_ref().map_or("This card", |(name, _)| name);
+            let newer = listed
+                .iter()
+                .filter(|(set, min)| major < min && arch_supports(set, machine.cap()));
+            match newer.map(|(_, min)| *min).min() {
+                Some(min) => format!(
+                    "{card} needs NVIDIA driver {min} or newer, and {version} is installed: update the driver, then run the setup again."
+                ),
+                None => {
+                    format!("{card} does not run with the CUDA builds of PyTorch that there are.")
+                }
+            }
         }
     }
 }
 
-/// A line for the setup's Details when the GPU, not the driver, decided the build: a Pascal or Volta
-/// card gets the CUDA 12.6 build because newer ones dropped it.
-pub(crate) fn arch_note(
+/// The PyTorch build this computer gets, and why, in one line: its driver or its card decided. Where a newer driver gives
+/// the card a newer build, that too. `None` for the CPU build, which has its own words ([`no_cuda_reason`]).
+pub(crate) fn build_line(
     preferred: &[String],
     chosen: Option<&str>,
     machine: &Machine,
 ) -> Option<String> {
-    let (chosen, cap) = (chosen?, machine.cap?);
-    let by_driver = pick_torch_index(preferred, machine.driver_major(), None)?;
-    (by_driver != chosen && cuda_number(chosen).is_some()).then(|| {
-        format!(
-            "this GPU (compute capability {}.{}) needs the {} build of PyTorch: newer CUDA builds no longer include it",
-            cap.0,
-            cap.1,
-            crate::env::torch_set_label(chosen)
-        )
+    let chosen = chosen.filter(|set| cuda_number(set).is_some())?;
+    let label = super::torch_set_label;
+    let build = format!("PyTorch build: {}", label(chosen));
+    if forced_index().is_some() {
+        return Some(format!("{build}, as the variable GRAFT_TORCH_INDEX says."));
+    }
+    let crate::host::Driver::Found { version, .. } = &machine.driver else {
+        return None;
+    };
+    let any_driver = pick_torch_index(preferred, Some(u32::MAX), machine.cap())?;
+    if any_driver != chosen {
+        let needs = CUDA_DRIVERS.iter().find(|(set, _)| *set == any_driver);
+        // Only for a card that is known to run the newer one.
+        let advice = needs.filter(|_| machine.card.is_some()).map(|(_, min)| {
+            format!(
+                " With driver {min} or newer it gets the newer {} build: update the driver, then run the setup again.",
+                label(&any_driver)
+            )
+        });
+        let card = machine.card.as_ref().map_or("Your card", |(name, _)| name);
+        return Some(format!(
+            "{build}. {card} runs it with your driver {version}.{}",
+            advice.unwrap_or_default()
+        ));
+    }
+    let any_card = pick_torch_index(preferred, Some(u32::MAX), None)?;
+    Some(match &machine.card {
+        Some((card, _)) if any_card != chosen => {
+            format!("{build}. {card} needs this one: newer builds no longer run on it.")
+        }
+        _ => format!("{build}. Your driver {version} supports it."),
     })
 }
 
@@ -196,7 +261,7 @@ struct Builder<'a> {
     pins: Vec<Pin>,
     uses_torch_index: bool,
     /// Packages whose source became the chosen `pytorch` index (torch, torchvision).
-    torch_packages: std::collections::BTreeSet<String>,
+    torch_packages: BTreeSet<String>,
     /// Some plugin declares a PyTorch wheel set other than the chosen one.
     foreign_torch_set: bool,
 }
@@ -306,6 +371,11 @@ impl Builder<'_> {
         }
     }
 
+    /// The locks were made with another PyTorch wheel set than the one this machine gets.
+    fn other_set(&self) -> bool {
+        self.env.pins.list.iter().any(|pin| !self.keeps(pin))
+    }
+
     /// The pins of the SDK and the worker only fill names no plugin pinned.
     fn add_runtime_pins(&mut self, pins: Vec<Pin>) {
         for pin in pins {
@@ -344,10 +414,17 @@ fn names_index(spec: &Value, name: &str) -> bool {
 /// machine without an NVIDIA driver, `cu128` on an older driver) uv refused the environment with
 /// "conflicting indexes for package torch". An override is lowered with this project's sources, so
 /// those requirements resolve from the chosen index too; the pins still bound the versions.
-fn torch_overrides(packages: &std::collections::BTreeSet<String>, deps: &[String]) -> Vec<String> {
+///
+/// An override also hides which torch a torchvision was built for, so the two must come as the pair in `releases`
+/// (package, version, marker); without one, only the bounds count.
+fn torch_overrides(
+    packages: &BTreeSet<String>,
+    deps: &[String],
+    releases: &[(String, String, Option<String>)],
+) -> Vec<String> {
     packages
         .iter()
-        .map(|pkg| {
+        .flat_map(|pkg| {
             let bounds: Vec<&str> = deps
                 .iter()
                 .filter(|d| requirement_name(d) == normalize(pkg))
@@ -362,7 +439,21 @@ fn torch_overrides(packages: &std::collections::BTreeSet<String>, deps: &[String
                 })
                 .filter(|b| !b.is_empty())
                 .collect();
-            format!("{pkg}{}", bounds.join(","))
+            let name = normalize(pkg);
+            let entries: Vec<String> = releases
+                .iter()
+                .filter(|(n, ..)| *n == name)
+                .map(|(_, version, marker)| {
+                    let mut all: Vec<String> = bounds.iter().map(|b| b.to_string()).collect();
+                    all.push(format!("=={version}"));
+                    let marker = marker.as_ref().map(|m| format!(" ; {m}"));
+                    format!("{pkg}{}{}", all.join(","), marker.unwrap_or_default())
+                })
+                .collect();
+            if entries.is_empty() {
+                return vec![format!("{pkg}{}", bounds.join(","))];
+            }
+            entries
         })
         .collect()
 }
@@ -386,13 +477,49 @@ fn strings(items: impl IntoIterator<Item = String>) -> Value {
     Value::Array(items.into_iter().map(Value::String).collect())
 }
 
-/// The project text for `env`. Deterministic: same plugins, locks and index give the same bytes,
-/// so its hash tells whether an existing environment is current.
+/// What the plugins' locks count for when this machine gets another PyTorch wheel set than the one they were made with.
+/// With the locks' own set all three give the same text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Locks {
+    /// Every version is required, but those only PyTorch asks for: its builds need different ones.
+    Required,
+    /// Every version is a wish: for a set whose PyTorch does not go with some of them.
+    Preferred,
+    /// As Graft up to 0.1.5 wrote it. An environment that was built that way works and stays.
+    Before,
+}
+
+/// A generated environment project.
+pub(crate) struct Project {
+    pub text: String,
+    /// The `uv.lock` to start from, with another wheel set than the one of the locks: uv keeps its versions where they
+    /// fit. They are the plugins' locked ones.
+    pub wishes: Option<String>,
+}
+
+/// A `uv.lock` with these versions and nothing else. uv takes what a lock holds as preferences and writes it anew.
+fn wishes(pins: &[Pin], python: &str) -> String {
+    let mut text = format!("version = 1\nrequires-python = \"=={python}.*\"\n");
+    // A package with a version per system is torch or torchvision, which the overrides settle.
+    for pin in pins.iter().filter(|p| p.marker.is_none()) {
+        if let Some(registry) = &pin.registry {
+            text += &format!(
+                "\n[[package]]\nname = \"{}\"\nversion = \"{}\"\nsource = {{ registry = \"{registry}\" }}\n",
+                pin.name, pin.version
+            );
+        }
+    }
+    text
+}
+
+/// The project for `env`. Deterministic: same plugins, locks and index give the same bytes,
+/// so the hash of its text tells whether an existing environment is current.
 pub(crate) fn generate(
     env: &EnvInfo,
     python_root: &Path,
     torch_index: Option<&str>,
-) -> Result<String, EnvError> {
+    locks: Locks,
+) -> Result<Project, EnvError> {
     let mut b = Builder {
         env,
         torch_index,
@@ -407,6 +534,8 @@ pub(crate) fn generate(
     for plugin in &env.plugins {
         b.add_plugin(plugin)?;
     }
+    let other_set = b.other_set() && locks != Locks::Before;
+    let mut apart = env.pins.apart.clone();
     b.pins = env
         .pins
         .list
@@ -422,7 +551,9 @@ pub(crate) fn generate(
                 python_root.display()
             )));
         }
-        b.add_runtime_pins(locked_pins(&dir.join("uv.lock")).unwrap_or_default());
+        let (pins, needed) = locked(&dir.join("uv.lock")).unwrap_or_default();
+        b.add_runtime_pins(pins);
+        apart.extend(needed);
         let source = table([
             ("path", Value::String(dir.to_string_lossy().into_owned())),
             ("editable", Value::Boolean(true)),
@@ -432,11 +563,36 @@ pub(crate) fn generate(
 
     let names: Vec<&str> = env.plugins.iter().map(|p| p.name.as_str()).collect();
     let mut deps: Vec<String> = RUNTIME.iter().map(|s| s.to_string()).collect();
-    deps.extend(b.deps);
+    deps.append(&mut b.deps);
     // Only when some plugin names another wheel set: an environment for the set the plugins declare
     // (cu130 for the built-in packs) generates the same text as before, so it is not rebuilt.
+    let mut releases = Vec::new();
+    let mut wanted = None;
+    if let (true, Some(set)) = (other_set, torch_index) {
+        for pin in &env.pins.list {
+            let version = if b.keeps(pin) {
+                pin.version.clone()
+            } else {
+                release_in(set, &pin.name, &pin.version)
+            };
+            releases.push((pin.name.clone(), version, pin.marker.clone()));
+        }
+        if cuda_number(set).is_some_and(|n| n / 10 == 12) {
+            for (name, last) in LAST_FOR_CUDA_12 {
+                let newer = |p: &&mut Pin| {
+                    p.name == name && !ranges::admits(&format!("<={last}"), &p.version)
+                };
+                for pin in b.pins.iter_mut().filter(newer) {
+                    pin.version = last.to_string();
+                }
+            }
+        }
+        wanted = Some(wishes(&b.pins, &env.python_version));
+        b.pins
+            .retain(|p| locks == Locks::Required && apart.contains(&p.name));
+    }
     let overrides = (b.uses_torch_index && b.foreign_torch_set && !b.torch_packages.is_empty())
-        .then(|| torch_overrides(&b.torch_packages, &deps));
+        .then(|| torch_overrides(&b.torch_packages, &deps, &releases));
     let project = table([
         ("name", Value::String(format!("graft-env-{}", env.id.0))),
         ("version", Value::String("0.0.0".into())),
@@ -491,10 +647,14 @@ pub(crate) fn generate(
     ]);
     let body = toml::to_string(&doc)
         .map_err(|e| EnvError::Uv(format!("generating the environment project: {e}")))?;
-    Ok(format!(
+    let text = format!(
         "# Generated by Graft for environment {}. Rebuilt from the plugins' manifests and locks; edits are lost.\n{body}",
         env.id.0
-    ))
+    );
+    Ok(Project {
+        text,
+        wishes: wanted,
+    })
 }
 
 #[cfg(test)]
@@ -506,7 +666,7 @@ mod tests {
     fn a_missing_driver_is_one_sentence() {
         let machine = |why: &str| super::Machine {
             driver: crate::host::Driver::Missing(why.into()),
-            cap: None,
+            card: None,
         };
         let reason = |why| super::no_cuda_reason(&["cu126".into()], &machine(why));
         let raw = "nvidia-smi was not found on PATH or in /usr/bin: no NVIDIA driver seems to be installed";
@@ -534,8 +694,21 @@ mod tests {
         .map(String::from)
         .into();
         assert_eq!(
-            torch_overrides(&packages, &deps),
+            torch_overrides(&packages, &deps, &[]),
             ["torch>=2.9,<3", "torchvision>=0.24"]
+        );
+        let linux = Some("sys_platform == 'linux'".to_string());
+        let releases = [
+            ("torch".to_string(), "2.14.1".to_string(), linux),
+            ("torch".to_string(), "2.15.0".to_string(), None),
+        ];
+        assert_eq!(
+            torch_overrides(&packages, &deps, &releases),
+            [
+                "torch>=2.9,<3,==2.14.1 ; sys_platform == 'linux'",
+                "torch>=2.9,<3,==2.15.0",
+                "torchvision>=0.24"
+            ]
         );
         let spec: Value = toml::from_str::<Table>("s = [{ index = \"pytorch\", marker = \"x\" }]")
             .unwrap()["s"]
@@ -546,17 +719,69 @@ mod tests {
 
 #[cfg(test)]
 mod torch_choice_tests {
-    use super::pick_torch_index;
+    use super::{Machine, build_line, no_cuda_build, pick_torch_index};
+    use crate::host::Driver;
+
+    /// As the built-in packs list them: CUDA 12.6 has the PyTorch release of the locks, CUDA 12.8 ends before it.
+    const SETS: [&str; 4] = ["cu130", "cu126", "cu128", "cpu"];
 
     fn pick(driver: Option<u32>, cap: Option<(u32, u32)>) -> String {
-        let list = ["cu130", "cu128", "cu126", "cpu"].map(String::from);
-        pick_torch_index(&list, driver, cap).unwrap_or_default()
+        pick_torch_index(&SETS.map(String::from), driver, cap).unwrap_or_default()
+    }
+
+    #[test]
+    fn the_setup_says_which_build_and_why() {
+        let list = SETS.map(String::from);
+        let machine = |driver: &str, card: Option<(&str, (u32, u32))>| Machine {
+            driver: Driver::Found {
+                major: driver.split('.').next().unwrap().parse().unwrap(),
+                version: driver.into(),
+            },
+            card: card.map(|(name, cap)| (name.to_string(), cap)),
+        };
+        let line = |driver: &str, card| {
+            let m = machine(driver, card);
+            let chosen = pick_torch_index(&list, m.driver_major(), m.cap());
+            build_line(&list, chosen.as_deref(), &m).unwrap_or_else(|| no_cuda_build(&list, &m))
+        };
+        let (old, mid, new) = (
+            ("GTX 1080", (6, 1)),
+            ("RTX 3070", (8, 6)),
+            ("RTX 5070", (12, 0)),
+        );
+        assert_eq!(
+            line("581.57", Some(mid)),
+            "PyTorch build: CUDA 13.0. Your driver 581.57 supports it."
+        );
+        assert_eq!(
+            line("566.36", Some(mid)),
+            "PyTorch build: CUDA 12.6. RTX 3070 runs it with your driver 566.36. With driver 580 or newer it gets the newer CUDA 13.0 build: update the driver, then run the setup again."
+        );
+        // No advice where a driver changes nothing, or nobody knows.
+        for driver in ["566.36", "581.57"] {
+            assert_eq!(
+                line(driver, Some(old)),
+                "PyTorch build: CUDA 12.6. GTX 1080 needs this one: newer builds no longer run on it."
+            );
+        }
+        assert_eq!(
+            line("566.36", None),
+            "PyTorch build: CUDA 12.6. Your card runs it with your driver 566.36."
+        );
+        assert!(
+            line("572.16", Some(new)).starts_with("PyTorch build: CUDA 12.8. RTX 5070 runs it")
+        );
+        assert_eq!(
+            line("566.36", Some(new)),
+            "RTX 5070 needs NVIDIA driver 570 or newer, and 566.36 is installed: update the driver, then run the setup again."
+        );
     }
 
     #[test]
     fn the_wheel_set_follows_driver_and_gpu_architecture() {
         assert_eq!(pick(Some(581), Some((8, 9))), "cu130");
-        assert_eq!(pick(Some(575), Some((8, 9))), "cu128");
+        assert_eq!(pick(Some(575), Some((8, 9))), "cu126");
+        assert_eq!(pick(Some(575), Some((12, 0))), "cu128");
         assert_eq!(pick(Some(565), Some((8, 6))), "cu126");
         assert_eq!(pick(Some(581), Some((7, 5))), "cu130");
         // Pascal and Volta: only the CUDA 12.6 build still has their kernels.

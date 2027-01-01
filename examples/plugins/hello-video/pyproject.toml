@@ -14,7 +14,7 @@ license = "Apache-2.0"
 modules = ["example_video.nodes"]
 # open_video is part of graft_core.toolkit, which comes with the core pack.
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu126", "cu128", "cpu"] }
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]

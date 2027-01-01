@@ -42,6 +42,10 @@ jobs:
             os: windows-latest
           - name: Linux
             os: ubuntu-22.04
+          # RTX 50 cards with a driver from before 580 get the last PyTorch of the CUDA 12.8 set, which is older than the lock's.
+          - name: Linux, PyTorch of CUDA 12.8
+            os: ubuntu-22.04
+            torch: cu128
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -67,7 +71,7 @@ jobs:
       # The CPU build of the PyTorch version in Graft's lock first, so that nothing below pulls a CUDA one; then what the packs import.
       - name: Environment
         run: |
-          python tools/ci_python.py torch > "$RUNNER_TEMP/torch.txt"
+          python tools/ci_python.py torch ${{ matrix.torch }} > "$RUNNER_TEMP/torch.txt"
           uv pip install --index-url https://download.pytorch.org/whl/cpu -r "$RUNNER_TEMP/torch.txt"
           python tools/ci_python.py requirements > "$RUNNER_TEMP/requirements.txt"
           uv pip install -r "$RUNNER_TEMP/requirements.txt"

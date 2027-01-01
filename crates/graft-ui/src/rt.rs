@@ -28,7 +28,7 @@ pub fn spawn<T: Send + 'static>(
     rx
 }
 
-/// Run `fut` off the UI thread and hand its answer to `then` on the UI thread.
+/// Run `fut` off the UI thread and hand its answer to `then` on the UI thread. `then` is not called when `fut` panics.
 pub fn call<V: 'static, T: Send + 'static>(
     cx: &mut Context<V>,
     fut: impl Future<Output = T> + Send + 'static,

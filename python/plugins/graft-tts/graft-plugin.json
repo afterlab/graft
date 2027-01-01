@@ -16,8 +16,8 @@
     "torch": {
       "indexes": [
         "cu130",
-        "cu128",
         "cu126",
+        "cu128",
         "cpu"
       ]
     }

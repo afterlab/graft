@@ -35,7 +35,7 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_restore.**.nodes", "graft_restore.cards"]
 # Face restoration reads its network through the core pack's spandrel loader, in the same environment.
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu126", "cu128", "cpu"] }
 
 [tool.graft.category_labels]
 "restore" = "Restoration"

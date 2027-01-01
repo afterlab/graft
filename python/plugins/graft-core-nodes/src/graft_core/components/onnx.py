@@ -6,11 +6,14 @@ next run builds the session again).
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+log = logging.getLogger("graft.onnx")
 
 CPU, CUDA = "CPUExecutionProvider", "CUDAExecutionProvider"
 # How a graph names a file its tensors are in (TensorProto.external_data): the pair "location", <length><file name>.
@@ -79,6 +82,11 @@ class OnnxModel:
             # as much memory as the graph asks for: the default grows in powers of two and keeps the surplus
             providers = [CPU] if self.provider == CPU else [(self.provider, {"arena_extend_strategy": "kSameAsRequested"}), CPU]
             self._session = ort.InferenceSession(str(self.path), sess_options=opts, providers=providers)
+            # Its libraries not found, onnxruntime takes the next provider and says nothing that a user sees.
+            if self.provider not in self._session.get_providers():
+                log.warning("%s runs on the processor, which is slower: onnxruntime %s cannot use the graphics card with this PyTorch build",
+                            self.path.name, getattr(ort, "__version__", ""))
+                self.provider = CPU
         return self._session
 
     def to(self, device: Any) -> OnnxModel:

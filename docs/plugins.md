@@ -138,7 +138,7 @@ To use it, require the core pack in the plugin's `[tool.graft]`. The plugin then
 
 ```toml
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu126", "cu128", "cpu"] }
 ```
 
 A plugin that does not require `graft.core` cannot count on `graft_core` being there. It imports only `graft`.

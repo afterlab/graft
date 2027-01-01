@@ -33,7 +33,7 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_mmaudio.nodes", "graft_mmaudio.cards"]
 # The node reuses the core pack's video helpers (audio fitted to a clip's length).
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu126", "cu128", "cpu"] }
 archs = [
     { id = "mmaudio_16k", title = "MMAudio 16 kHz" },
     { id = "mmaudio_44k", title = "MMAudio 44.1 kHz" },

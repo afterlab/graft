@@ -37,7 +37,7 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_tts.**.nodes", "graft_tts.cards"]
 # The networks use the core pack's shared attention and audio operations (resampling, mel filters).
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu126", "cu128", "cpu"] }
 archs = [
     { id = "kokoro", title = "Kokoro" },
     { id = "spacy_en", title = "spaCy English" },

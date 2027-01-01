@@ -45,7 +45,7 @@ opaque_types = [
     { kind = "graft.control.clip_vision", title = "CLIP vision", description = "A CLIP or SigLIP image encoder." },
     { kind = "graft.control.clip_vision_output", title = "CLIP vision output", description = "The tokens an image encoder produced for some pictures." },
 ]
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu126", "cu128", "cpu"] }
 
 [dependency-groups]
 dev = [

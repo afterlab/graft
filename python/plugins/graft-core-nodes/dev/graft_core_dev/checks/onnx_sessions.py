@@ -15,10 +15,15 @@ import numpy as np
 class _Session:
     alive = 0
     built: list[list] = []
+    broken = False  # the CUDA provider's libraries are missing: onnxruntime goes on with the next one
 
     def __init__(self, path, sess_options=None, providers=None):
         type(self).alive += 1
         self.built.append(providers)
+        self._providers = [p if isinstance(p, str) else p[0] for p in providers][1 if self.broken and len(providers) > 1 else 0:]
+
+    def get_providers(self):
+        return self._providers
 
     def __del__(self):
         type(self).alive -= 1
@@ -70,6 +75,13 @@ def run(family, ctx) -> list[str]:
                 entry.module.run(x)
             manager.unload_all()
             del entry
+        with mock.patch.object(_Session, "broken", True), mock.patch.object(onnx.log, "warning") as said:
+            graph = onnx.OnnxModel(folder, onnx.CUDA)
+            graph.run(x)
+            graph.run(x)
+            if said.call_count != 1 or graph.provider != onnx.CPU:
+                problems.append("ONNX: a graph that fell back to the CPU does not say so once")
+            del graph
         if _Session.alive:
             problems.append("ONNX: a session outlives its entry")
     return problems
