@@ -38,14 +38,11 @@ fn kind_of(path: &Path) -> FileKind {
 }
 
 /// The prompt a result was made with, from what the file says of itself.
-fn prompt_of(path: &Path) -> Option<String> {
-    let details = crate::viewer::item::read_details(path, crate::media::mime_for_file(path));
-    match details.manifest {
-        crate::viewer::item::ManifestState::Loaded(m) => {
-            crate::viewer::manifest_diff::prompt(&m.graph)
-        }
-        _ => None,
-    }
+fn prompt_of(records: Option<&graft_engine::Records>, path: &Path) -> Option<String> {
+    let inside = || crate::viewer::png_meta::read_png_meta(path).ok()?.manifest;
+    let found = graft_engine::records::details_at_hand(records, path, inside)?;
+    let made: graft_engine::RunManifest = serde_json::from_str(&found.text).ok()?;
+    crate::viewer::manifest_diff::prompt(&made.graph)
 }
 
 /// The files that are there, held. None and a sentence when none is.
@@ -111,8 +108,9 @@ pub fn save_then(
         }
         _ => String::new(),
     };
+    let records = super::engine(cx).map(|e| e.records().clone());
     let start = dialog::Start {
-        offer: files.first().and_then(|f| prompt_of(f)),
+        offer: files.first().and_then(|f| prompt_of(records.as_deref(), f)),
         files,
         must_copy: true,
         name,

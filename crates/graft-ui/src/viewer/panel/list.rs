@@ -33,11 +33,11 @@ impl OutputsPanel {
         if self.outputs_dir.is_none() {
             self.outputs_dir = self._bridge.read(cx).engine().map(|e| e.outputs_folder());
         }
-        let (dir, ui_dir) = (self.outputs_dir.clone(), self.ui_dir(cx));
+        let (dir, ui_dir, records) = (self.outputs_dir.clone(), self.ui_dir(cx), self.records(cx));
         let listed: HashSet<_> = self.items.iter().map(|i| i.path.clone()).collect();
         cx.spawn(async move |this, cx| {
             let scan = cx.background_executor().spawn(async move {
-                let found = item::scan_dirs(&folders(dir, ui_dir.as_deref()));
+                let found = item::scan_dirs(records.as_deref(), &folders(dir, ui_dir.as_deref()));
                 let new: Vec<_> = found.into_iter().filter(|p| !listed.contains(p)).map(|p| item::list_item(0, p, None)).collect();
                 let gone: Vec<_> = listed.into_iter().filter(|p| !p.exists()).collect();
                 (new, gone)
@@ -214,8 +214,9 @@ impl OutputsPanel {
         if !self.reading.insert(id) {
             return;
         }
+        let records = self.records(cx);
         cx.spawn(async move |this, cx| {
-            let details = cx.background_executor().spawn(async move { item::read_details(&path, &mime) }).await;
+            let details = cx.background_executor().spawn(async move { item::read_details(records.as_deref(), &path, &mime) }).await;
             this.update(cx, |panel, cx| {
                 panel.reading.remove(&id);
                 if let Some(item) = panel.items.iter_mut().find(|i| i.id == id) {

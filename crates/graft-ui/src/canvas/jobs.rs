@@ -368,7 +368,7 @@ impl CanvasView {
         let Some(engine) = self.engine.clone() else { return };
         let fetch = async move {
             let snapshot = engine.job_snapshot(&job)?;
-            let seeds = snapshot.outputs.first().and_then(|r| run_seeds(&r.manifest)).unwrap_or_default();
+            let seeds = snapshot.outputs.first().and_then(|r| run_seeds(engine.records(), &r.path)).unwrap_or_default();
             Some((snapshot.info, seeds))
         };
         crate::rt::call(cx, fetch, move |this, found, cx| {
@@ -486,10 +486,10 @@ impl CanvasView {
     }
 }
 
-/// The seeds a job ran with, by node path, from one of its run manifests (`<file>.graft-manifest.json`).
-fn run_seeds(manifest: &std::path::Path) -> Option<std::collections::BTreeMap<String, u64>> {
-    let text = crate::editor::read_bounded(manifest, 16 << 20, "a run manifest").ok()?;
-    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+/// The seeds a job ran with, by node path, from what made one of its outputs.
+fn run_seeds(records: &graft_engine::Records, output: &std::path::Path) -> Option<std::collections::BTreeMap<String, u64>> {
+    let found = graft_engine::records::details(Some(records), output).ok()??;
+    let value: serde_json::Value = serde_json::from_str(&found.text).ok()?;
     Some(value.get("seeds")?.as_object()?.iter().filter_map(|(k, v)| Some((k.clone(), v.as_u64()?))).collect())
 }
 

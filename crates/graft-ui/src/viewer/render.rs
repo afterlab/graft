@@ -554,7 +554,7 @@ impl OutputsPanel {
     pub(super) fn confirm(&self, cx: &mut Context<Self>) -> Option<Div> {
         let (what, yes) = match self.confirm_delete.and_then(|id| self.item(id)) {
             // What Graft wrote beside it (its settings, a mesh's poster, a material's maps) goes too.
-            Some(item) if item.manifest().is_some() => (format!("Move {} and the files saved with it to the trash?", item.name), "Delete".to_owned()),
+            Some(item) if item.company => (format!("Move {} and the files saved with it to the trash?", item.name), "Delete".to_owned()),
             Some(item) => (format!("Move {} to the trash?", item.name), "Delete".to_owned()),
             None if self.confirm_many.is_empty() => return None,
             None => {

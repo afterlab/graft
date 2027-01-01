@@ -696,7 +696,7 @@ pub(crate) fn run_first(engine: Option<&Arc<LocalEngine>>, jobs: &[JobId]) {
 }
 
 /// Opens the workflow a job ran as a new tab: the resolved graph of this session's run, else the
-/// graph embedded in one of the PNGs it saved, else a graph file it saved. False when there is none.
+/// graph embedded in one of the PNGs it saved, else what Graft kept of its outputs, else a graph file it saved. False when there is none.
 pub(crate) fn recall(
     canvas: &Entity<CanvasView>,
     engine: Option<&Arc<LocalEngine>>,
@@ -712,9 +712,25 @@ pub(crate) fn recall(
             .iter()
             .find_map(|p| graft_engine::png_meta::graph_from_png(p).ok().flatten())
     };
+    // What Graft kept of the run; of one of an older version, the details file beside an output.
+    let from_record = || {
+        let graph = |text: String| {
+            let mut all: serde_json::Value = serde_json::from_str(&text).ok()?;
+            (all.get("job")?.as_str()? == job.0).then(|| all["graph"].take().to_string())
+        };
+        let kept = engine.and_then(|e| e.records().of_run(&job.0));
+        let beside = || {
+            let mut files = outputs
+                .iter()
+                .map(|p| graft_engine::manifest::sidecar_path(p));
+            files.find_map(|p| std::fs::read_to_string(p).ok().and_then(graph))
+        };
+        kept.and_then(graph).or_else(beside)
+    };
     let doc = from_manifest
         .into_iter()
         .chain(from_png())
+        .chain(std::iter::once_with(from_record).flatten())
         .find_map(|text| graft_graph::GraphDoc::load(&text).ok());
     if let Some(doc) = doc {
         canvas.update(cx, |c, cx| c.open_workflow(doc, None, cx));

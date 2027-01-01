@@ -88,9 +88,12 @@ impl PrefsWindow {
         let data = engine.as_ref().map(|e| e.config.data_dir.clone());
         // Wildcard banks are looked up in the configured folders, then here (created at start).
         let wildcards = engine.as_ref().map(|e| e.config.wildcards_folder());
+        let [switch, tidy] = self.details_rows(cx);
         let folders = [
             self.folder_row(Folder::Workflows, "New workflows are saved here, and the Workflows panel shows it first.", cx).words("workflow save location path directory documents"),
             self.folder_row(Folder::Outputs, "Runs save here. A project saves in its own folder, and a save node can have one too.", cx).words("output save location path directory"),
+            switch,
+            tidy,
             self.shown_folder("wildcards-folder", "Wildcards", "The word lists that __name__ in a prompt picks from.", wildcards, cx).words("prompt banks path directory folder"),
             self.shown_folder("data-folder", "Graft's own data", "Python, logs, settings and what Graft keeps for later.", data, cx).words("cache logs location path directory folder"),
         ];

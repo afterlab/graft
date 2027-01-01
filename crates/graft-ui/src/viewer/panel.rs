@@ -341,10 +341,11 @@ impl OutputsPanel {
         // Listing the outputs folder stats every file: it runs off the UI thread, and counts as a
         // pending load so the preset selection waits for it.
         let (dir, ui_dir, files) = (panel.outputs_dir.clone(), panel.ui_dir(cx), startup.files.clone());
+        let records = panel.records(cx);
         panel.pending_loads += 1;
         cx.spawn(async move |this, cx| {
             let scan = cx.background_executor().spawn(async move {
-                let found = item::scan_dirs(&folders(dir, ui_dir.as_deref())).into_iter().chain(files);
+                let found = item::scan_dirs(records.as_deref(), &folders(dir, ui_dir.as_deref())).into_iter().chain(files);
                 found.map(|path| item::list_item(0, path, None)).collect::<Vec<_>>()
             });
             let found = scan.await;
@@ -369,6 +370,11 @@ impl OutputsPanel {
     /// Where the interface keeps the list of projects.
     fn ui_dir(&self, cx: &App) -> Option<PathBuf> {
         self._bridge.read(cx).engine().map(|e| e.config.data_dir.join("ui"))
+    }
+
+    /// Graft's own records of what made each output.
+    fn records(&self, cx: &App) -> Option<std::sync::Arc<graft_engine::Records>> {
+        self._bridge.read(cx).engine().map(|e| e.records().clone())
     }
 
     pub(super) fn item(&self, id: ItemId) -> Option<&OutputItem> {
@@ -433,10 +439,11 @@ impl OutputsPanel {
         let id = self.next_id;
         self.next_id += 1;
         self.pending_loads += 1;
+        let records = self.records(cx);
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
                 let mut item = item::list_item(id, path, record.as_ref());
-                item.learn(item::read_details(&item.path, &item.mime));
+                item.learn(item::read_details(records.as_deref(), &item.path, &item.mime));
                 item
             });
             let loaded = loaded.await;
@@ -586,6 +593,19 @@ impl OutputsPanel {
             match self.items.iter().find(|i| i.path == path).map(|i| i.id) {
                 Some(id) => self.offer(id, cx),
                 None => self.newest = Some(path),
+            }
+        }
+        // Only now the record of the run is written: what was read while it ran may not have had it.
+        if let RunEvent::JobFinished { job, .. } = run {
+            let mut of_run = Vec::new();
+            for i in &mut self.items {
+                if i.job.as_ref() == Some(&job.0) && matches!(i.manifest, item::ManifestState::Missing) {
+                    i.manifest = item::ManifestState::Unread;
+                    of_run.push(i.id);
+                }
+            }
+            for id in of_run.into_iter().filter(|id| self.a == Some(*id) || self.b == Some(*id)).collect::<Vec<_>>() {
+                self.ensure_details(id, cx);
             }
         }
         // Nothing of this job is announced again.

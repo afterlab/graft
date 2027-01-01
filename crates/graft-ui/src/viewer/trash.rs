@@ -1,7 +1,10 @@
 //! Deleting an output moves it to the system's trash with what Graft wrote beside it, and Undo takes it out again. Where
-//! the system does not say what is in its trash (macOS) there is no Undo here, only the trash itself.
+//! the system does not say what is in its trash (macOS) there is no Undo here, only the trash itself. Graft's record of an output
+//! stays for a month, so one that comes back has its details.
 
 use std::path::{Path, PathBuf};
+
+use graft_engine::records::Records;
 
 use super::item;
 
@@ -27,10 +30,10 @@ pub struct Thrown {
 }
 
 /// Moves every output to the trash that lets itself be moved.
-pub fn discard_all(outputs: &[PathBuf]) -> Thrown {
+pub fn discard_all(records: Option<&Records>, outputs: &[PathBuf]) -> Thrown {
     let mut thrown = Thrown::default();
     for path in outputs {
-        match discard(path) {
+        match discard(records, path) {
             Ok(trashed) => {
                 thrown.gone.push(path.clone());
                 let Some(trashed) = trashed else { continue };
@@ -47,12 +50,12 @@ pub fn discard_all(outputs: &[PathBuf]) -> Thrown {
 
 /// The output at `path` and what goes with it: its manifest, and the poster, maps and textures Graft saved beside it. A
 /// material's folder goes whole when nothing of the person's own lies in it. A file from elsewhere goes alone.
-pub fn together(path: &Path) -> Vec<PathBuf> {
+pub fn together(records: Option<&Records>, path: &Path) -> Vec<PathBuf> {
     let sidecar = item::sidecar_of(path);
     let mut files = vec![path.to_path_buf()];
-    if sidecar.exists() {
+    if item::is_output(records, path) {
         files.extend(item::output_files(path).into_iter().filter(|p| p.exists()));
-        files.push(sidecar);
+        files.extend(Some(sidecar).filter(|p| p.exists()));
     }
     if path.file_name().is_some_and(|n| n == "material.json")
         && let Some(folder) = path.parent()
@@ -67,8 +70,8 @@ pub fn together(path: &Path) -> Vec<PathBuf> {
 }
 
 /// Moves the output to the trash. A file that is gone already is fine: nothing to bring back then.
-pub fn discard(path: &Path) -> Result<Option<Trashed>, String> {
-    let paths: Vec<PathBuf> = together(path).into_iter().filter(|p| p.symlink_metadata().is_ok()).collect();
+pub fn discard(records: Option<&Records>, path: &Path) -> Result<Option<Trashed>, String> {
+    let paths: Vec<PathBuf> = together(records, path).into_iter().filter(|p| p.symlink_metadata().is_ok()).collect();
     if paths.is_empty() {
         return Ok(None);
     }
@@ -86,6 +89,11 @@ pub fn restore(trashed: &Trashed) -> Result<(), String> {
         return Err(format!("there is a new {} in its place", taken.display()));
     }
     bin::restore(&Trashed { outputs: free, since: trashed.since })
+}
+
+/// Files of Graft's own that the user had tidied up.
+pub(crate) fn to_trash(files: &[PathBuf]) -> Result<(), String> {
+    bin::delete(files)
 }
 
 #[cfg(not(test))]
@@ -146,9 +154,9 @@ mod tests {
         for path in [&file, &item::sidecar_of(&file), &other] {
             std::fs::write(path, b"x").unwrap();
         }
-        let gone = discard(&file).unwrap().unwrap();
+        let gone = discard(None, &file).unwrap().unwrap();
         assert_eq!(left(&dir), ["b.png"], "nothing else is touched");
-        assert!(discard(&file).unwrap().is_none(), "gone already is fine");
+        assert!(discard(None, &file).unwrap().is_none(), "gone already is fine");
         std::fs::write(&file, b"new").unwrap();
         assert!(restore(&gone).is_err(), "a new file is never written over");
         std::fs::remove_file(&file).unwrap();
@@ -166,7 +174,7 @@ mod tests {
             std::fs::write(path, b"x").unwrap();
             std::fs::write(item::sidecar_of(path), b"x").unwrap();
         }
-        let thrown = discard_all(&files);
+        let thrown = discard_all(None, &files);
         assert_eq!((thrown.gone.len(), thrown.failed.len(), left(&dir).len()), (5, 0, 0));
         std::fs::write(&files[0], b"new").unwrap();
         restore(&thrown.trashed.unwrap()).unwrap();
@@ -186,7 +194,7 @@ mod tests {
             if extra {
                 std::fs::write(dir.join(name).join("notes.txt"), b"mine").unwrap();
             }
-            let gone = discard(&json).unwrap().unwrap();
+            let gone = discard(None, &json).unwrap().unwrap();
             if extra {
                 assert_eq!(left(&dir.join(name)), ["notes.txt"]);
             } else {
@@ -206,8 +214,8 @@ mod tests {
         for path in files.iter().chain([&item::sidecar_of(&files[0])]) {
             std::fs::write(path, b"x").unwrap();
         }
-        discard(&files[0]).unwrap();
-        discard(&files[4]).unwrap();
+        discard(None, &files[0]).unwrap();
+        discard(None, &files[4]).unwrap();
         assert_eq!(left(&dir), ["own.mtl"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -237,7 +245,7 @@ mod tests {
             std::fs::write(path, b"x").unwrap();
         }
         use graft_core::trash_bin::system;
-        let trashed = Trashed { outputs: vec![together(&file)], since: graft_core::trash_bin::now() };
+        let trashed = Trashed { outputs: vec![together(None, &file)], since: graft_core::trash_bin::now() };
         system::delete(&trashed.outputs[0]).unwrap();
         assert!(left(&dir).is_empty());
         system::restore(&trashed.outputs, trashed.since).unwrap();
