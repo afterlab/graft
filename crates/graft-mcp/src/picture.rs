@@ -19,7 +19,7 @@ use graft_core::{
     },
     types::{AssetId, BoundFile, FileKind, NodeId, NodeTypeRef, PortName, Type, TypeExpr},
 };
-use graft_tokens::{self as tk, ColorRole, Rgba, Size, SocketShape, Space, TypeRole};
+use graft_tokens::{self as tk, ColorRole, Rgba, Size, SocketRole, SocketShape, Space, TypeRole};
 use resvg::{tiny_skia, usvg};
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -325,6 +325,10 @@ fn value_text(value: &Value, file: bool) -> String {
         Value::Null => String::new(),
         Value::String(s) if file => name(s),
         Value::String(s) => s.clone(),
+        // A seed: the number, which a random one changes with each run.
+        Value::Object(o) if o.contains_key("mode") && o.contains_key("value") => {
+            value_text(&o["value"], file)
+        }
         Value::Object(o) => ["name", "path", "file", "asset"]
             .iter()
             .find_map(|k| o.get(*k)?.as_str())
@@ -509,24 +513,32 @@ impl Drawing<'_> {
         }
     }
 
-    /// The type of a port, as far as the node types tell it.
-    fn type_of(&self, node: &NodeId, port: &PortName, out: bool) -> Option<Type> {
+    /// The colour and the shape of a port's socket, by its type as far as the node types tell it.
+    fn socket_of(
+        &self,
+        node: &NodeId,
+        port: &PortName,
+        out: bool,
+    ) -> Option<(SocketRole, SocketShape)> {
         let node = self.graph.node(self.scope, node)?;
-        let of = |ty: &TypeExpr| ty.concrete().cloned();
-        if let NodeTypeRef::Subgraph(id) = &node.ty {
+        let ty: &TypeExpr = if let NodeTypeRef::Subgraph(id) = &node.ty {
             let inner = self.graph.subgraphs.get(id)?;
-            return match out {
-                true => of(&inner.outputs.iter().find(|p| p.name == *port)?.ty),
-                false => of(&inner.inputs.iter().find(|p| p.name == *port)?.ty),
-            };
-        }
-        let spec = self.cards.specs.get(&node.ty)?;
-        match out {
-            true => of(&spec.outputs.iter().find(|p| p.name == *port)?.ty),
-            false => of(&(spec.inputs.iter())
-                .find(|p| p.name.as_str() == port.base())?
-                .ty),
-        }
+            match out {
+                true => &inner.outputs.iter().find(|p| p.name == *port)?.ty,
+                false => &inner.inputs.iter().find(|p| p.name == *port)?.ty,
+            }
+        } else {
+            let spec = self.cards.specs.get(&node.ty)?;
+            match out {
+                true => &spec.outputs.iter().find(|p| p.name == *port)?.ty,
+                false => {
+                    &(spec.inputs.iter())
+                        .find(|p| p.name.as_str() == port.base())?
+                        .ty
+                }
+            }
+        };
+        Some(tk::socket_for_expr(ty))
     }
 
     /// Where a port's socket is; on the title of a card that does not show the port.
@@ -553,12 +565,10 @@ impl Drawing<'_> {
             let over: Vec<[f32; 2]> = over
                 .filter_map(|r| layout.reroutes.get(r).copied())
                 .collect();
-            let ty = (self.type_of(&from.node, &from.port, true))
-                .or_else(|| self.type_of(&to.node, &to.port, false));
-            let color = ty.map_or_else(
-                || tk::color(ColorRole::Muted),
-                |t| tk::socket(tk::socket_for(&t).0),
-            );
+            let socket = (self.socket_of(&from.node, &from.port, true))
+                .or_else(|| self.socket_of(&to.node, &to.port, false));
+            let muted = tk::color(ColorRole::Muted);
+            let color = socket.map_or(muted, |(role, _)| tk::socket(role));
             let mut path = format!("M{} {}", a[0], a[1]);
             let mut at = a;
             for next in over.iter().copied().chain([b]) {
@@ -712,8 +722,7 @@ impl Drawing<'_> {
         };
         self.text(&row.label, at, w - 2.0 * pad, hand);
         let Some(port) = &row.port else { return };
-        if let Some(ty) = self.type_of(id, port, row.out) {
-            let (role, shape) = tk::socket_for(&ty);
+        if let Some((role, shape)) = self.socket_of(id, port, row.out) {
             let side = tk::size(Size::NodeSocketDot);
             let (ink, r) = (tk::socket(role), side / 2.0);
             let sx = if row.out { x + w } else { x };

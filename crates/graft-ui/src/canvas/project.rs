@@ -31,17 +31,8 @@ pub fn is_fixed(id: &str) -> bool {
     id.starts_with('$')
 }
 
-fn role_of_expr(expr: &TypeExpr) -> (SocketRole, SocketShape) {
-    match expr {
-        TypeExpr::Concrete(t) => tk::socket_for(t),
-        TypeExpr::ArchVar { ctor, .. } => tk::socket_for(&ctor.apply(ArchId::new("any"))),
-        TypeExpr::List(e) => (role_of_expr(e).0, SocketShape::Ring),
-        TypeExpr::Var(_) => (SocketRole::Opaque, SocketShape::Circle),
-    }
-}
-
 fn port(name: &PortName, label: Option<&str>, expr: &TypeExpr, ty: Option<Type>, optional: bool) -> Port {
-    let (role, shape) = ty.as_ref().map_or_else(|| role_of_expr(expr), tk::socket_for);
+    let (role, shape) = ty.as_ref().map_or_else(|| tk::socket_for_expr(expr), tk::socket_for);
     Port { name: name.to_string().into(), label: crate::display::port(name.as_str(), label).into(), role, shape, optional, ty, edit: RowEdit::None }
 }
 
