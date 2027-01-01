@@ -25,8 +25,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04]
-        cache: [dev, release]
+        include:
+          - { os: windows-latest, cache: dev-window, crates: -p graft-ui -p graft }
+          - { os: windows-latest, cache: dev-rest, crates: --workspace --exclude graft-ui --exclude graft }
+          - { os: ubuntu-22.04, cache: dev, crates: --workspace }
+          - { os: windows-latest, cache: release }
+          - { os: ubuntu-22.04, cache: release }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
@@ -42,8 +46,8 @@ jobs:
 
       # The same commands as in release.yml: the same features and flags, so the same dependencies.
       - name: Tests
-        if: matrix.cache == 'dev' && steps.rust.outputs.cache-hit != 'true'
-        run: cargo test --locked --workspace --tests --no-run
+        if: matrix.crates && steps.rust.outputs.cache-hit != 'true'
+        run: cargo test --locked ${{ matrix.crates }} --tests --no-run
 
       - name: Release
         if: matrix.cache == 'release' && steps.rust.outputs.cache-hit != 'true'

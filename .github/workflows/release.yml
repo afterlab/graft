@@ -332,10 +332,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Windows
-            os: windows-latest
-          - name: Linux
-            os: ubuntu-22.04
+          # Windows builds and runs slower, so two jobs share it: the second takes every crate that the first does not name.
+          # caches.yml has the same list.
+          - { name: "Windows, window", os: windows-latest, cache: dev-window, crates: -p graft-ui -p graft }
+          - { name: "Windows, the rest", os: windows-latest, cache: dev-rest, crates: --workspace --exclude graft-ui --exclude graft, workers: true }
+          - { name: Linux, os: ubuntu-22.04, cache: dev, crates: --workspace, workers: true }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -356,28 +357,32 @@ jobs:
 
       - uses: ./.github/actions/rust
         with:
-          cache: dev
+          cache: ${{ matrix.cache }}
 
-      # Every command of this job asks for the whole workspace, so that each crate is built once: which features a dependency is built
-      # with follows from the packages that are asked for, and another choice of them builds it, and all that uses it, again.
-      - name: Build
+      # Every command of a job asks for the same crates, so that each is built once: which features a dependency is built with follows
+      # from the crates that are asked for, and another choice of them builds it, and all that uses it, again.
+      - name: The stand-in nvidia-smi
+        if: matrix.workers
         run: |
-          CARGO_LOG=cargo::core::compiler::fingerprint=info cargo build --locked --workspace --example fake_nvidia_smi 2> build.log || { cat build.log; exit 1; }
-          grep -vE 'graft|Compiling' build.log | head -60
-          cargo test --locked --workspace --tests --no-run --timings
+          CARGO_LOG=cargo::core::compiler::fingerprint=info cargo build --locked ${{ matrix.crates }} --example fake_nvidia_smi 2> build.log || { cat build.log; exit 1; }
+          grep -E 'dirty|stale|missing' build.log | grep -v crates | cut -c1-600 | head -40 || true
+
+      - name: Build
+        run: cargo test --locked ${{ matrix.crates }} --tests --no-run --timings
 
       # What took how long in the build.
       - uses: actions/upload-artifact@v7
         with:
-          name: build-times-${{ runner.os }}
+          name: build-times-${{ runner.os }}-${{ matrix.cache }}
           path: target/cargo-timings/cargo-timing.html
           retention-days: 7
 
       # A real uv finds versions for every PyTorch build a plugin lists (CUDA 13.0, 12.8, 12.6, CPU), for Linux and
       # Windows both: package lists and metadata from the network, nothing is installed.
       - name: Every PyTorch build can be installed
+        if: matrix.workers
         timeout-minutes: 15
-        run: cargo test --locked --workspace --lib every_wheel_set_has_a_solution -- --ignored --nocapture
+        run: cargo test --locked ${{ matrix.crates }} --lib every_wheel_set_has_a_solution -- --ignored --nocapture
 
       # Among them:
       # - the downloader against a local HTTP server (and, on Windows, the append-only handle that cannot be truncated: the alpha.1
@@ -398,7 +403,7 @@ jobs:
       # - the app's windows: GPUI's test platform lays them out and drives them in memory, so no display, GPU,
       #   audio device or font of the runner is used.
       - name: Every test
-        run: cargo test --locked --workspace --tests
+        run: cargo test --locked ${{ matrix.crates }} --tests
 
       # Upload to Object Storage against a real server: SeaweedFS in a throwaway Docker container of its own
       # (tools/s3-test.sh starts it, runs crates/graft-publish/tests/docker_s3.rs and removes it). Pictures, a

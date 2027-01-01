@@ -1,6 +1,6 @@
 # What every job that builds Graft needs: the system's packages, the toolchain, one way to compile and one cache.
 #
-# One way to compile the tests (cache `dev`), because a cache only serves a build with the same flags: no debug information (a failed test
+# One way to compile the tests (the caches `dev*`), because a cache only serves a build with the same flags: no debug information (a failed test
 # names its line without it, and the build and its cache are much smaller), and Graft's own crates without optimisation (the tests take a
 # little longer, the build much less). The dependencies and graft-mesh keep the level Cargo.toml gives them. What users get (cache
 # `release`) is built with the release profile as it is in Cargo and with no flag from here.
@@ -10,7 +10,7 @@
 name: Rust
 inputs:
   cache:
-    description: dev (the tests) or release, for jobs that build the same dependencies in the same way
+    description: dev, dev-* (the tests of all crates or of some) or release; one name for jobs that build the same dependencies alike
     required: true
   write:
     description: Set to "false" for a job that builds only some of the dependencies of its cache
@@ -36,7 +36,7 @@ runs:
       run: rustup show active-toolchain || rustup toolchain install
 
     - name: Flags of the tests
-      if: inputs.cache == 'dev'
+      if: inputs.cache != 'release'
       shell: bash
       run: |
         {
