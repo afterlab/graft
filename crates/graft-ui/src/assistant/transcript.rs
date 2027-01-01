@@ -654,7 +654,9 @@ impl AssistantPanel {
             TurnEdits::Older | TurnEdits::None => (None, false),
         };
         let button = |label| {
-            words(("undo-turn", hash(&id)), label).on_click(cx.listener(move |this, _, _, cx| {
+            let button = words(("undo-turn", hash(&id)), label);
+            let button = button.debug_selector(|| "undo-turn".into());
+            button.on_click(cx.listener(move |this, _, _, cx| {
                 let Some(talk) = &this.talk else { return };
                 let stays = match redo {
                     true => talk.redo(&id),

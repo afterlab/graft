@@ -507,6 +507,56 @@ fn undo_takes_the_whole_turn_back(cx: &mut TestAppContext) {
     assert_eq!(edits, Some(graft_graph::TurnEdits::Older));
 }
 
+/// Nodes made a subgraph and its copy, a frame round them: one answer, one Undo, pressed on its card.
+#[gpui_kit::test]
+fn undo_takes_a_group_and_a_copy_of_one_answer_back(cx: &mut TestAppContext) {
+    let more = |ops: serde_json::Value| Step::call("edit_more", json!({"ops": ops}));
+    let scripts = vec![
+        script(
+            "group",
+            vec![
+                more(
+                    json!([{"op": "collapse_to_subgraph", "ids": ["n_a", "n_b"], "title": "Words",
+                    "subgraph": "sg_words", "call": "n_words"}]),
+                ),
+                more(json!([{"op": "copy_subgraph", "id": "n_words", "subgraph": "sg_own"}])),
+                Step::call(
+                    "edit_frames",
+                    json!({"frames": [{"do": "add", "title": "Mine", "nodes": ["n_words"]}]}),
+                ),
+                Step::say("Grouped, with a copy of its own."),
+            ],
+        ),
+        script("", vec![add("n_a"), add("n_b"), Step::say("Two texts.")]),
+    ];
+    let mut w = Window::open("undo-group", scripts, cx);
+    let doc = |w: &mut Window| {
+        let (doc, _) = w.canvas.read_with(w.cx, |c, _| c.current_workflow());
+        let doc = serde_json::to_value(&doc).expect("a workflow");
+        let keys = |v: &serde_json::Value| {
+            let keys = v.as_object().map(|o| o.keys().cloned().collect());
+            keys.unwrap_or_default()
+        };
+        let (nodes, subgraphs): (Vec<String>, Vec<String>) =
+            (keys(&doc["nodes"]), keys(&doc["subgraphs"]));
+        (nodes, subgraphs, doc.to_string().contains("\"Mine\""))
+    };
+    w.ask("two texts");
+    w.ended();
+    let before = doc(&mut w);
+    assert_eq!(before, (vec!["n_a".into(), "n_b".into()], vec![], false));
+    w.ask("group them");
+    w.ended();
+    let grouped = doc(&mut w);
+    assert_eq!(grouped.0, ["n_words"]);
+    assert!(grouped.1.contains(&"sg_own".to_owned()), "{grouped:?}");
+    assert!(grouped.2, "the frame is there");
+    w.press("undo-turn");
+    assert_eq!(doc(&mut w), before);
+    w.press("undo-turn");
+    assert_eq!(doc(&mut w), grouped, "Redo stands where Undo was");
+}
+
 #[gpui_kit::test]
 fn a_changed_message_can_keep_the_changes(cx: &mut TestAppContext) {
     change_a_message(true, cx);
