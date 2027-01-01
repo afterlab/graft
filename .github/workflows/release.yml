@@ -365,7 +365,7 @@ jobs:
         if: matrix.workers
         run: |
           CARGO_LOG=cargo::core::compiler::fingerprint=info cargo build --locked ${{ matrix.crates }} --example fake_nvidia_smi 2> build.log || { cat build.log; exit 1; }
-          grep -E 'dirty|stale|missing' build.log | grep -v crates | cut -c1-600 | head -40 || true
+          grep aws-lc-sys build.log | grep -vE 'Compiling' | cut -c1-700 | head -20 || true
 
       - name: Build
         run: cargo test --locked ${{ matrix.crates }} --tests --no-run --timings
