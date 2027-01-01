@@ -5,7 +5,7 @@
 //! Mounts: `install` runs once at start-up and `menu_items` adds rows to the menu named by the
 //! section (`crate::mounts`).
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -111,6 +111,9 @@ pub(crate) struct Past {
     pub computed: bool,
     #[serde(default)]
     pub bytes: u64,
+    /// The values it was given in place of those of the workflow, by `node:port`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, serde_json::Value>,
     /// The files it saved.
     pub outputs: Vec<PathBuf>,
     /// The files it only previewed: they go when Graft closes, so the history file does not name them.
@@ -180,9 +183,15 @@ impl Past {
             work: run.work,
             computed: run.computed() && !run.holds(),
             bytes: run.bytes,
+            values: BTreeMap::new(),
             outputs: files(OutputKind::Saved),
             previews: files(OutputKind::Preview),
         }
+    }
+
+    /// "Steps 30, CFG 3.5": what set this run apart from the others of its batch. None: nothing did.
+    pub(crate) fn given(&self) -> Option<String> {
+        given(&self.values)
     }
 
     /// Graft quits while it waits or runs.
@@ -658,6 +667,12 @@ fn compact(run: &mut Arc<Past>) {
     }
 }
 
+/// The values a run was given, in words.
+pub(crate) fn given(values: &BTreeMap<String, serde_json::Value>) -> Option<String> {
+    let port = |_: &str, port: &str| crate::display::port(port, None);
+    (!values.is_empty()).then(|| crate::assistant::given(values, port))
+}
+
 /// "40 s", "12 min", "6 h 40 min": a time as people say it.
 pub(crate) fn span(ms: u64) -> String {
     let minutes = (ms + 30_000) / 60_000;
@@ -821,6 +836,13 @@ mod tests {
         let old = r#"[{"id":"a","title":"Portrait","status":"failed","finished":5,"ms":1200,"error":"no","outputs":["a.png"]}]"#;
         let items: Vec<Past> = serde_json::from_str(old).expect("the old file");
         assert_eq!(items[0].error.as_deref(), Some("no"));
+        assert_eq!(items[0].given(), None);
+        // The values a run was given come back with it.
+        let mut with = items[0].clone();
+        with.values = [("n_base:steps".to_owned(), serde_json::json!(20))].into();
+        let kept = serde_json::to_string(&with).expect("written");
+        let back: Past = serde_json::from_str(&kept).expect("read");
+        assert_eq!(back.given().as_deref(), Some("Steps 20"));
         assert!(items[0].nodes.is_empty() && items[0].batch.is_none());
     }
 

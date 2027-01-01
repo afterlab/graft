@@ -13,7 +13,7 @@ use graft_core::{
 };
 use graft_mcp::{
     assets::used_line,
-    lines::{LARGE, Place, Types, Which, count, lines, places, quoted},
+    lines::{Beside, LARGE, Place, Types, Which, count, lines_with, places, quoted},
 };
 use problems::First;
 use serde_json::{Value, json};
@@ -42,6 +42,15 @@ const NAMED: usize = 10;
 const LARGE_NOTE: &str = "(large: get_graph shows its parts, here only what is near)\n";
 /// What is left of an old tool answer when the turn itself is too long.
 const LEFT_OUT: &str = "(left out to make room; call the tool again if you need it)";
+
+/// The lines of the workflow as the model reads them: where one is cut they say how the rest is read.
+pub(crate) fn lines(doc: &GraphDoc, types: &Types, which: &Which) -> String {
+    let beside = Beside {
+        whole: Some("get_graph"),
+        ..Beside::default()
+    };
+    lines_with(doc, types, which, &beside)
+}
 
 /// The state of the workflow when a message is read.
 pub struct Now<'a> {
@@ -360,7 +369,11 @@ fn turn(turn: &Turn, now: Option<&str>) -> Vec<Value> {
             thought.clear();
             return;
         }
-        let call = |t: &&ToolUse| json!({"name": t.name, "arguments": t.arguments});
+        // As the model wrote it: what it reads again is what it said.
+        let call = |t: &&ToolUse| match t.more {
+            true => crate::agent::behind_the_door(&t.name, &t.arguments),
+            false => json!({"name": t.name, "arguments": t.arguments}),
+        };
         out.push(json!({
             "role": "assistant",
             "text": std::mem::take(said),

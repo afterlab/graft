@@ -2,7 +2,7 @@
 
 use super::{
     calls::{self, Answer, Tools, is_ours},
-    definitions, lock, outside,
+    definitions, lock, more, outside,
     stop::Stop,
     talk::{Event, Inner, State, Talk},
 };
@@ -237,6 +237,10 @@ async fn now(talk: &Talk, id: &str, access: &Access, new: &[Draft], told: Option
         }
         None => whole(),
     };
+    // What the user shows it, it has seen: a result among it needs no question.
+    for path in new.iter().flat_map(Draft::attached) {
+        access.gave(&path);
+    }
     if let Some(line) = attached(&lock(&talk.inner).chat, new) {
         let _ = write!(out, "\n{line}");
     }
@@ -707,13 +711,17 @@ impl Run<'_> {
             .extend(text("text").map(|text| Part::Text { text }));
         let calls = message["calls"].as_array().into_iter().flatten();
         turn.parts.extend(calls.map(|c| {
+            let given = match &c["arguments"] {
+                Value::Null => json!({}),
+                given => given.clone(),
+            };
+            let name = c["name"].as_str().unwrap_or_default();
+            let (name, arguments, more) = more::opened(name, &given);
             Part::Tool(ToolUse {
-                name: c["name"].as_str().unwrap_or_default().to_owned(),
+                name,
+                more,
                 step,
-                arguments: match &c["arguments"] {
-                    Value::Null => json!({}),
-                    given => given.clone(),
-                },
+                arguments,
                 ..ToolUse::default()
             })
         }));
@@ -798,9 +806,10 @@ impl Run<'_> {
         self.calls += 1;
         self.talk.set_state(State::Tool);
         let shared = &self.talk.shared;
-        let (doc, started, attached) = {
+        let (doc, started, attached, ran) = {
             let t: &Inner = &lock(&self.talk.inner);
-            (t.doc.clone(), t.started.clone(), t.chat.attached())
+            let (attached, ran) = (t.chat.attached(), t.chat.runs());
+            (t.doc.clone(), t.started.clone(), attached, ran)
         };
         let tools = Tools {
             engine: &shared.engine,
@@ -813,6 +822,7 @@ impl Run<'_> {
             sees: self.model.sees,
             access: &self.access,
             attached: &attached,
+            ran: &ran,
         };
         let events = shared.api.subscribe();
         let work = tools.call(name, args);

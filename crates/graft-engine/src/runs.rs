@@ -280,6 +280,11 @@ impl Runtime {
         jobs.iter().rev().map(|s| s.in_short()).collect()
     }
 
+    /// The agent that began this run; none: the user, or it is not kept any more.
+    pub fn begun_by(&self, job: &JobId) -> Option<String> {
+        crate::lock(&self.inner.jobs).get(job)?.by.clone()
+    }
+
     /// Every batch whose counts are kept, the newest first.
     pub fn batches(&self) -> Vec<BatchState> {
         let jobs: Vec<_> = crate::lock(&self.inner.jobs).values().cloned().collect();

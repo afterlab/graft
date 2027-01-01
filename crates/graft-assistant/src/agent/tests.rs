@@ -57,6 +57,8 @@ async fn app_of(name: &str, steps: Vec<Step>, limits: Limits, packs: impl FnOnce
         network_file: Some(dir.join("network.toml")),
         data_dir: dir.join("data"),
         outputs_dir: dir.join("outputs"),
+        // Never the folder of whoever runs the tests.
+        workflows_dir: Some(dir.join("workflows")),
         ..defaults
     };
     // Not headless: questions wait for an answer, as in the window.
@@ -78,6 +80,11 @@ pub(super) async fn app(name: &str, steps: Vec<Step>) -> App {
 impl App {
     pub fn talk(&self) -> Talk {
         self.assistant.talk(&self.doc).unwrap()
+    }
+
+    /// With another one in its place.
+    pub fn use_assistant(&mut self, assistant: Assistant) {
+        self.assistant = assistant;
     }
 
     pub fn assistant(&self) -> &Assistant {

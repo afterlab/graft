@@ -8,7 +8,7 @@ use super::{
     process::{self, Program},
     served,
 };
-use crate::agent::TOOLS;
+use crate::agent::{MORE, TOOLS};
 use agent_client_protocol::{
     ByteStreams, Client, Error, UntypedMessage,
     schema::ProtocolVersion,
@@ -584,7 +584,8 @@ fn ours(meta: Option<&Meta>) -> Option<String> {
         .strip_prefix("mcp__")?
         .strip_prefix(NAME)?
         .strip_prefix("__")?;
-    TOOLS.contains(&name).then(|| name.to_owned())
+    // Those behind `more_tools` too: an older conversation calls them by their names.
+    (TOOLS.contains(&name) || MORE.contains(&name)).then(|| name.to_owned())
 }
 
 /// What a call of the program's own tools is.

@@ -1,8 +1,8 @@
 //! What changed in a workflow since somebody read it, in short lines.
 
-use super::{fit, problems::place};
+use super::{fit, lines, problems::place};
 use graft_core::graph::{Changes, GraphDoc, Input};
-use graft_mcp::lines::{Place, Types, Which, lines, short_value};
+use graft_mcp::lines::{Place, Types, Which, short_value};
 use serde_json::Value;
 use std::{collections::BTreeSet, fmt::Write};
 

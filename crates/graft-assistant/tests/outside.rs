@@ -17,6 +17,8 @@ use graft_core::{
 };
 #[path = "outside/changes.rs"]
 mod changes;
+#[path = "outside/conversations.rs"]
+mod conversations;
 
 use serde_json::{Value, json};
 use std::{
@@ -49,6 +51,8 @@ fn engine(dir: &Path) -> Arc<LocalEngine> {
     let config = Config {
         data_dir: dir.join("data"),
         outputs_dir: dir.join("outputs"),
+        // Never the folder of whoever runs the tests.
+        workflows_dir: Some(dir.join("workflows")),
         ..Config::defaults()
     };
     LocalEngine::start(config, false).unwrap()
@@ -1165,6 +1169,10 @@ async fn an_asset_named_in_a_message_goes_with_it_and_no_other() {
 #[tokio::test(flavor = "multi_thread")]
 async fn what_the_local_model_read_of_the_assets_is_not_told_to_a_program() {
     for agent in Agent::ALL {
+        let folder = format!("graft-out-handed-{}-{}", agent.id(), std::process::id());
+        let result = std::env::temp_dir()
+            .join(folder)
+            .join("outputs/fox-one.png");
         let steps = vec![
             Step::call("list_assets", json!({"look": true})),
             Step::call("list_assets", json!({"name": "zoltan", "look": true})),
@@ -1172,20 +1180,33 @@ async fn what_the_local_model_read_of_the_assets_is_not_told_to_a_program() {
                 "edit_asset",
                 json!({"do": "set", "name": "zoltan", "description": "OTHER words"}),
             ),
+            Step::call("view_result", json!({"of": [result], "details": true})),
             Step::say("You have two."),
         ];
         let app = app_with("handed", agent, &[], steps, true).await;
+        conversations::made_before(&app);
         let assets = shelf(&app).await;
         let talk = app.talk();
         app.assistant.use_model(Choice::Recommended);
         let s = ask(&talk, "What do I have?").await;
         assert!(tools(&s)[1].result.contains("STORY of zoltan"));
+        // A result it looked at is not passed on either: a program asks for that itself.
+        let looked = &tools(&s)[3].result;
+        assert!(looked.contains("a red fox"), "{looked}");
         app.assistant.use_model(Choice::Outside(agent));
         let heard = text(&ask(&talk, "heard").await);
         assert!(heard.contains("Assistant: You have two."), "{heard}");
         assert!(heard.contains("not passed on"), "{heard}");
         app.never(
-            &["raincoat", "SAILOR", "OTHER", "TAG_film", "LABEL_", "STORY"],
+            &[
+                "raincoat",
+                "SAILOR",
+                "OTHER",
+                "TAG_film",
+                "LABEL_",
+                "STORY",
+                "a red fox",
+            ],
             "nobody was asked",
         );
         app.never_at_all(&assets);
@@ -1567,11 +1588,29 @@ async fn every_tool_works_on_a_workflow_with_assets() {
             "list_assets" => json!({"name": "mira"}),
             "edit_asset" => json!({"do": "set", "name": "mira", "tags": ["TAG_film"]}),
             "import_model" => json!({"path": "nothing/there.safetensors"}),
+            "queue" => json!({"action": "list"}),
+            "view_result" => json!({"of": ["output:1"]}),
+            "more_tools" => json!({"tool": "memory"}),
+            "workflows" => json!({"action": "compare", "with": doc.0}),
+            "edit_more" => {
+                json!({"ops": [{"op": "copy_subgraph", "id": "n_none"}], "preview": true})
+            }
+            "edit_frames" => {
+                json!({"frames": [{"do": "add", "title": "Coders", "nodes": ["n_te"]}]})
+            }
             _ => json!({}),
         };
-        for name in graft_assistant::agent::TOOLS {
-            let s = through(&talk, &step(name, calls(name)), name.ends_with("_assets")).await;
+        // Those behind `more_tools` both ways: by their names, as an older chat calls them, and through it.
+        use graft_assistant::agent::{MORE, TOOLS};
+        let named = TOOLS.iter().chain(&MORE).map(|n| (*n, step(n, calls(n))));
+        let door = MORE.iter().map(|n| {
+            let through = json!({"tool": n, "arguments": calls(n)});
+            (*n, step("more_tools", through))
+        });
+        for (name, message) in named.chain(door) {
+            let s = through(&talk, &message, name.ends_with("_assets")).await;
             let used = tools(&s);
+            assert_eq!(used[0].name, name);
             let result = &used[0].result;
             assert!(!result.contains("missing field"), "{name}: {result}");
             let refused = [
@@ -1581,6 +1620,9 @@ async fn every_tool_works_on_a_workflow_with_assets() {
                 "run",
                 "open_template",
                 "edit_asset",
+                // Nothing was run, and no call of a subgraph is there.
+                "view_result",
+                "edit_more",
             ];
             assert!(
                 used[0].state == ToolState::Done || refused.contains(&name),

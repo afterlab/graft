@@ -575,10 +575,11 @@ impl AssistantPanel {
         if open {
             whole = whole.content(self.details(tool, &lines::sent(tool, &names), &row.key, cx));
         }
-        if tool.name != "view_workflow" || tool.pictures.is_empty() {
+        let looks = matches!(tool.name.as_str(), "view_workflow" | "view_result");
+        if !looks || tool.pictures.is_empty() {
             return whole.into_any_element();
         }
-        // What it saw of the workflow.
+        // What it saw of the workflow or of results, as it saw it.
         let of = format!("{}-{}", row.key.turn, row.key.part);
         let pieces = super::attach::pieces_of(&tool.pictures);
         div()

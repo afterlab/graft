@@ -269,7 +269,7 @@ fn folds(part: &Part) -> bool {
     match part {
         Part::Text { .. } | Part::Said(_) => false,
         Part::Thinking { .. } => true,
-        Part::Tool(u) => u.name != "run" && u.preparation.is_none() && u.assets.is_empty(),
+        Part::Tool(u) => !super::lines::is_run(u) && u.preparation.is_none() && u.assets.is_empty(),
     }
 }
 

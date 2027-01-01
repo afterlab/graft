@@ -28,6 +28,7 @@
 //! - `--demo-approval SECS`: after SECS seconds an agent stand-in asks for an action that needs a yes.
 //! - `--prepare-cards`: the cards of a preparation in every state, as p-0 to p-8 (a chat file names one in a tool line).
 //! - `--assistant FILE`: recorded answers in place of a model for the Assistant (`graft_assistant::fake`);
+//!   `--assistant-program FILE` with it has this program play Codex (`graft-scripted-agent`), which is chosen then;
 //!   `--assistant-models DIR` puts the model files there that its tasks speak of, without weights.
 //! - `--assistant-card "NAME:MIB"` (or `none`): the real Assistant (no recorded answers) on a PC with that card, as the
 //!   driver would tell; `--assistant-demo SCENE` puts downloads and the Python setup into a state for a picture
@@ -745,6 +746,7 @@ fn main() {
                 let text = std::fs::read_to_string(path).ok()?;
                 graft_assistant::fake::Fake::from_json(&text).ok()
             }),
+            assistant_program: arg_value("--assistant-program").map(PathBuf::from),
             assistant_card: arg_value("--assistant-card").map(|spec| {
                 let (name, mib) = spec.rsplit_once(':')?;
                 Some((name.to_owned(), mib.parse().ok()?))

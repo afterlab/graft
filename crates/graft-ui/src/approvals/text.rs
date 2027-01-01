@@ -268,6 +268,10 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
             action: RunsQuestion::Start | RunsQuestion::First | RunsQuestion::FreeMemory,
             ..
         } => (Some(risk), Vec::new()),
+        // What goes from an asset stays in its earlier version or waits in Deleted, and the list of them sends no picture.
+        ApprovalKind::AssetChange { .. } | ApprovalKind::AssetRead { name: None, .. } => {
+            (Some(risk), Vec::new())
+        }
         _ => (None, vec![risk.to_owned()]),
     };
     ApprovalText {
@@ -381,5 +385,41 @@ mod tests {
         };
         assert_eq!(requester(&client(graft_core::ASSISTANT)), "Graft Assistant");
         assert_eq!(requester(&client("codex")), "the MCP client \"codex\"");
+    }
+
+    /// What reassures is a plain note; a warning sign is for what needs care.
+    #[test]
+    fn what_reassures_about_assets_is_no_warning() {
+        let told = |kind: serde_json::Value| {
+            describe(&ApprovalRequest {
+                id: "a1".into(),
+                kind: serde_json::from_value(kind).expect("a kind"),
+                summary: String::new(),
+                details: serde_json::Value::Null,
+                origin: Origin::Mcp {
+                    client: "codex".into(),
+                },
+            })
+        };
+        let change = |action: &str| {
+            told(serde_json::json!({
+                "kind": "asset_change", "action": action, "name": "mira", "asset": "a1",
+            }))
+        };
+        let list = told(serde_json::json!({"kind": "asset_read", "agent": "Codex"}));
+        for text in [
+            change("delete"),
+            change("remove_files"),
+            change("replace_files"),
+            list,
+        ] {
+            assert!(
+                text.note.is_some() && text.risks.is_empty(),
+                "{}",
+                text.title
+            );
+        }
+        let one = told(serde_json::json!({"kind": "asset_read", "agent": "Codex", "name": "mira"}));
+        assert!(!one.risks.is_empty(), "its pictures leave the PC");
     }
 }

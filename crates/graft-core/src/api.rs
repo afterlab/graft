@@ -157,13 +157,6 @@ pub struct CheckReport {
 /// What a call is refused with that the Graft at the other end does not know yet.
 pub const OLDER_GRAFT: &str = "the running Graft is older than this command: restart it";
 
-/// The call is in the protocol, but this build does not do it.
-pub fn not_built(what: &str) -> CoreError {
-    CoreError::Other {
-        message: format!("{what} is not built in this version of Graft"),
-    }
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RecipeInfo {
     pub slug: String,

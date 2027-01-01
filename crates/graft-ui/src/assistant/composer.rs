@@ -30,9 +30,26 @@ use crate::popup;
 use crate::snack;
 use crate::theme::{self, StyledExt as _};
 
-/// What the empty box says: what Enter does.
-const ASKS: &str = "Ask for a change or something new";
-const STEERS: &str = "Enter steers";
+/// What the empty box says, the longest that fits is shown: before a message, and while the assistant works.
+const ASKS: [&str; 3] = [
+    "Ask for a change or something new",
+    "Ask for a change",
+    "Ask",
+];
+const ADDS: [&str; 3] = ["Add something while it works", "Add something", "Add"];
+
+#[cfg(test)]
+impl Composer {
+    pub fn says(&self) -> &'static str {
+        self.says
+    }
+
+    pub fn set_boxed(&self, width: Pixels) {
+        let mut at = self.boxed.get();
+        at.size.width = width;
+        self.boxed.set(at);
+    }
+}
 
 /// A node the message names; pictures are cards over the text.
 const NODE: &str = "node:";
@@ -50,8 +67,8 @@ pub(super) struct Composer {
     pub at: Option<Mention>,
     /// The chat the user stopped: what was not read comes back into the box.
     pub stopped: Option<String>,
-    /// The box says that Enter steers.
-    steers: bool,
+    /// What the empty box says now.
+    says: &'static str,
     /// The model was told that a message is coming.
     prepared: bool,
     /// Where the box is drawn: the "@" list opens over it.
@@ -120,7 +137,7 @@ impl AssistantPanel {
             TextareaState::new(window, cx)
                 .auto_grow(1, tk::chat::BOX_ROWS)
                 .submit_on_enter(true)
-                .placeholder(ASKS)
+                .placeholder(ASKS[0])
         });
         let typed =
             cx.subscribe_in(
@@ -823,12 +840,46 @@ impl AssistantPanel {
 
     // ---- drawing -------------------------------------------------------------------------------
 
+    /// What the empty box says: the longest sentence that fits where the box was drawn.
+    pub(super) fn hint(&self, running: bool, window: &Window) -> &'static str {
+        let all = if running { ADDS } else { ASKS };
+        let width = self.composer.boxed.get().size.width;
+        if width <= px(0.0) {
+            return all[0];
+        }
+        let room = width
+            - theme::px_space(tk::Space::M)
+            - theme::px_space(tk::Space::S)
+            // The cursor, and the edges.
+            - theme::px_space(tk::Space::Xs);
+        let of = tk::font(tk::TypeRole::Read);
+        let font = Font {
+            weight: FontWeight(f32::from(of.weight)),
+            ..font(of.family)
+        };
+        let size = theme::scaled(of.size);
+        let wide = |says: &str| {
+            let run = TextRun {
+                len: says.len(),
+                font: font.clone(),
+                color: transparent_black(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let text = SharedString::from(says.to_owned());
+            (window.text_system().shape_line(text, size, &[run], None)).width
+        };
+        let fits = all.into_iter().find(|says| wide(says) <= room);
+        fits.unwrap_or(all[all.len() - 1])
+    }
+
     pub(super) fn composer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let input = self.input(window, cx);
         let running = self.running();
-        if self.composer.steers != running {
-            self.composer.steers = running;
-            let says = if running { STEERS } else { ASKS };
+        let says = self.hint(running, window);
+        if self.composer.says != says {
+            self.composer.says = says;
             input.update(cx, |input, cx| input.set_placeholder(says, window, cx));
         }
         let focused = input.focus_handle(cx).is_focused(window);
@@ -948,10 +999,12 @@ impl AssistantPanel {
 
     fn send_button(&self, running: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let idle = !running && self.empty_box(cx);
-        let label = if running {
-            "Stop (Esc)"
-        } else {
-            "Send (Enter)"
+        let label = match running {
+            true if self.leaves_runs(cx) => {
+                "Stop the answer (Esc). Runs that go on are stopped on their card."
+            }
+            true => "Stop (Esc)",
+            false => "Send (Enter)",
         };
         let (fill, ink) = match idle {
             true => (tk::ColorRole::Field, tk::ColorRole::Faint),

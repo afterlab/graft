@@ -130,7 +130,7 @@ impl AssistantPanel {
                 let prepares = matches!(&*event.0, graft_core::EngineEvent::Preparation { .. });
                 if prepares
                     || this.shown.as_ref().is_some_and(|s| s.state == State::Tool)
-                    || this.follows_a_run()
+                    || this.follows_a_run(cx)
                 {
                     cx.notify();
                 }

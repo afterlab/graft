@@ -1,10 +1,11 @@
 //! The tools of the assistant, as the model reads them. They run through Graft's MCP code; the definitions here are
-//! shorter than the MCP ones, because the model reads them before every answer.
+//! shorter than the MCP ones, because the model reads them before every answer. Those that are seldom needed stand behind
+//! `more_tools` ([`super::more`]).
 
 use serde_json::{Value, json};
 
-/// The names, in the order the model reads them. Nothing else can be called.
-pub const TOOLS: [&str; 18] = [
+/// The names, in the order the model reads them. Nothing else can be called but what [`super::MORE`] has.
+pub const TOOLS: [&str; 16] = [
     "search_nodes",
     "describe_node",
     "get_graph",
@@ -12,21 +13,19 @@ pub const TOOLS: [&str; 18] = [
     "tidy_workflow",
     "view_workflow",
     "validate_graph",
-    "set_selection",
     "list_models",
-    "import_model",
-    "download_models",
     "prepare_workflow",
     "run",
+    "queue",
+    "view_result",
     "open_template",
-    "list_outputs",
-    "mark_outputs",
     "list_assets",
     "edit_asset",
+    "more_tools",
 ];
 
 /// The ops of `edit_graph` the model is shown.
-pub const OPS: [&str; 9] = [
+pub const EDIT_OPS: [&str; 9] = [
     "add_node",
     "remove_nodes",
     "connect",
@@ -38,8 +37,19 @@ pub const OPS: [&str; 9] = [
     "set_node_title",
 ];
 
+/// The ops of `edit_more`, which takes those of `edit_graph` too.
+pub const MORE_OPS: [&str; 7] = [
+    "collapse_to_subgraph",
+    "expand_subgraph_call",
+    "change_sockets",
+    "copy_subgraph",
+    "add_note",
+    "update_note",
+    "remove_notes",
+];
+
 /// Fields that are not named are refused: a step reads it so (docs/contracts/assistant-step.md), and the tools check it.
-fn object(properties: Value, required: &[&str]) -> Value {
+pub(super) fn object(properties: Value, required: &[&str]) -> Value {
     let mut out = json!({"type": "object", "properties": properties});
     if !required.is_empty() {
         out["required"] = json!(required);
@@ -47,11 +57,11 @@ fn object(properties: Value, required: &[&str]) -> Value {
     out
 }
 
-fn text() -> Value {
+pub(super) fn text() -> Value {
     json!({"type": "string"})
 }
 
-fn texts() -> Value {
+pub(super) fn texts() -> Value {
     json!({"type": "array", "items": {"type": "string"}})
 }
 
@@ -70,7 +80,7 @@ fn edit_graph() -> Value {
     // A value or a link; what fits is checked by the tool, whose refusal says more than a schema.
     let input = json!({"anyOf": [
         object(json!({"value": {}}), &["value"]),
-        object(json!({"from": port("ckpt:model")}), &["from"]),
+        object(json!({"from": text()}), &["from"]),
     ]});
     let ops = json!([
         op(
@@ -90,7 +100,7 @@ fn edit_graph() -> Value {
         ),
         op(
             "connect",
-            json!({"from": text(), "to": port("sampler:model")}),
+            json!({"from": text(), "to": text()}),
             &["from", "to"]
         ),
         op("disconnect", json!({"to": text()}), &["to"]),
@@ -129,13 +139,12 @@ fn edit_graph() -> Value {
     )
 }
 
-const EDIT_GRAPH: &str = r#"Change the workflow. The ops run in order, all or nothing; you choose the ids of new nodes. An input of add_node is {"value": v} or {"from": "node:port"}; set_input sets a value, connect makes a link. preview: says what it would do.
+const EDIT_GRAPH: &str = r#"Change the workflow. The ops run in order, all or nothing; you choose the ids of new nodes. An input of add_node is {"value": v} or {"from": "node:port"}. preview: says what it would do.
 A picture made larger before it is saved:
 {"ops":[{"op":"add_node","id":"big","type":"ImageScale","inputs":{"image":{"from":"decode:image"}}},{"op":"connect","from":"big:image","to":"save:images"},{"op":"set_input","to":"sampler:steps","value":30}]}
-A size no preset has: set_input n_latent:preset "custom", then n_latent:width and n_latent:height.
-A model file: {"value": {"name": "checkpoints/sdxl-base.safetensors", "kind": "checkpoint"}}, the name as list_models gives it."#;
+A model file: {"value": {"name": "checkpoints/sdxl-base.safetensors", "kind": "checkpoint"}}, the name from list_models."#;
 
-const TIDY: &str = "Arrange the workflow: each stage a band, left to right, a frame round each named one, and the tab's name. Only places change.";
+const TIDY: &str = "Arrange the workflow: each stage a band, left to right, a frame round each named one, and the tab's name.";
 
 fn tidy() -> Value {
     // [x, y]; the tool refuses another number of them.
@@ -146,7 +155,6 @@ fn tidy() -> Value {
             "stages_as": {"enum": ["rows", "columns"]},
             "nodes": {"type": "array", "items": {"type": "string"}, "description": "Only these, where they are."},
             "moves": {"type": "array", "items": object(json!({"ids": texts(), "to": point, "by": point}), &["ids"])},
-            "frames": {"type": "array", "items": object(json!({"do": {"enum": ["add", "rename", "color", "fit", "move", "remove"]}, "id": {"type": "string", "description": "or title"}, "title": text(), "nodes": texts(), "color": {"type": "string", "description": "label1..label8"}, "by": point}), &["do"])},
             "name": text(),
             "scope": text(),
         }),
@@ -154,13 +162,17 @@ fn tidy() -> Value {
     )
 }
 
+/// A definition, as a step takes it.
+pub(super) fn tool(name: &str, description: &str, parameters: Value) -> Value {
+    json!({"name": name, "description": description, "parameters": parameters})
+}
+
 /// The definitions, as a step takes them: name, description, parameters.
 pub fn definitions() -> Vec<Value> {
-    let tool = |name: &str, description: &str, parameters: Value| json!({"name": name, "description": description, "parameters": parameters});
     let mut all = vec![
         tool(
             "search_nodes",
-            "Find node types by two or three words of what they do (\"load image\", \"upscale model\"), or by the type of a port they accept or produce, e.g. \"Latent<sdxl>\".",
+            "Find node types by two or three words of what they do (\"load image\"), or by the type of a port they accept or produce, e.g. \"Latent<sdxl>\".",
             object(
                 json!({"query": text(), "accepts": text(), "produces": text()}),
                 &[],
@@ -168,12 +180,12 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "describe_node",
-            "The inputs and outputs of a node type, with defaults, limits, choices. For a subgraph (@sub/id): its sockets and where they lead, what it uses, and its calls with the values they give.",
+            "The inputs and outputs of a node type, with defaults, limits, choices. For a subgraph (@sub/id): its sockets, where they lead, and its calls with their values.",
             object(json!({"type": text()}), &["type"]),
         ),
         tool(
             "get_graph",
-            "The workflow, or a part of it. The newest message has a small one whole; of a large one ask only for what you need.",
+            "The workflow, or the part you ask for.",
             object(
                 json!({
                     "scope": {"type": "string", "description": "root or a subgraph id"},
@@ -184,6 +196,8 @@ pub fn definitions() -> Vec<Value> {
                     "downstream": text(),
                     "since": {"type": "integer", "description": "a revision: what changed after it"},
                     "layout": {"type": "boolean", "description": "Also places and frames."},
+                    "text": {"type": "string", "description": "node:port: a long text whole, from offset on"},
+                    "offset": {"type": "integer"},
                 }),
                 &[],
             ),
@@ -197,7 +211,7 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "validate_graph",
-            "The problems in groups, or those you name (group, scope, node). path: also what a run would do and skip, and what only a run can show. Edits are checked by themselves.",
+            "The problems in groups, or those you name (group, scope, node). path: also what a run would do and skip, and what only a run can show.",
             object(
                 json!({
                     "group": text(),
@@ -211,11 +225,6 @@ pub fn definitions() -> Vec<Value> {
             ),
         ),
         tool(
-            "set_selection",
-            "Select nodes on the canvas to show the user which ones you mean.",
-            object(json!({"nodes": texts()}), &["nodes"]),
-        ),
-        tool(
             "list_models",
             "The model files on this PC and those that can be downloaded, by kind (checkpoint, diffusion_model, text_encoder, vae, lora, controlnet, upscale, ...), family or words.",
             object(
@@ -224,78 +233,68 @@ pub fn definitions() -> Vec<Value> {
             ),
         ),
         tool(
-            "import_model",
-            "Bring a model file the user names into Graft's folders. Without start: what it is and where it would go. The user is asked.",
-            object(
-                json!({
-                    "path": text(),
-                    "kind": text(),
-                    "folder": text(),
-                    "name": text(),
-                    "how": {"enum": ["copy", "move", "link"]},
-                    "start": {"type": "boolean"},
-                }),
-                &["path"],
-            ),
-        ),
-        tool(
-            "download_models",
-            "Download a model that list_models or a problem names. The user is asked.",
-            object(
-                json!({"plugin": text(), "model": text()}),
-                &["plugin", "model"],
-            ),
-        ),
-        tool(
             "prepare_workflow",
-            "Install all the open workflow is missing: models that fit this PC, Python parts. Asks once, downloads in the background, fills the inputs in.",
+            "Install all the workflow is missing: models that fit this PC, Python parts. Asks once, downloads in the background, fills the inputs in.",
             object(
                 json!({
-                    "then_run": {"type": "boolean", "description": "Run it when ready; only if the user said so."},
-                    "instead": {"type": "array", "items": {"type": "string"}, "description": "Model ids to take instead, for another size."},
+                    "then_run": {"type": "boolean", "description": "only if the user said so"},
+                    "instead": {"type": "array", "items": {"type": "string"}, "description": "ids of other models, for another size"},
                 }),
                 &[],
             ),
         ),
         tool(
             "run",
-            "Run the workflow and wait. Only when the user wants a result. test: only targets, to check an edit: nothing is sent, uploaded or saved.",
+            "Run the workflow, when the user wants a result. test: to check an edit; it sends and saves nothing. targets: only these, as a test; node:port shows what it gives. sets: a run for each, with other values, same seed, e.g. [{\"sampler:steps\": 20}, ...]; the workflow stays as it is. wait false: for what takes long, answers at once.",
             object(
                 json!({
-                    "count": {"type": "integer", "minimum": 1, "maximum": 8},
+                    "count": {"type": "integer", "maximum": 9999},
                     "targets": texts(),
                     "test": {"type": "boolean"},
+                    "sets": {"type": "array", "items": {"type": "object", "additionalProperties": {}}},
+                    "wait": {"type": "boolean"},
                 }),
                 &[],
             ),
         ),
         tool(
+            "queue",
+            "The runs. list: how far they are, time left. wait: until they end. log: why one failed. retry: failed ones, same seeds and values. first: before all others. The user is asked about runs of theirs. pause, resume: only when they ask.",
+            object(
+                json!({
+                    "action": {"enum": ["list", "wait", "log", "retry", "first", "cancel", "pause", "resume"]},
+                    "jobs": {"type": "array", "items": {"type": "string"}, "description": "ids, batch:<id>; default: this chat's"},
+                    "state": text(),
+                }),
+                &["action"],
+            ),
+        ),
+        tool(
+            "view_result",
+            "Look at results and what made them: pictures, moments of a film, a sound's curve, texts; 2 to 9 side by side, numbered.",
+            object(
+                json!({
+                    "of": {"type": "array", "items": {"type": "string"}, "description": "output:1 is the newest; a run's id, id/node, a path"},
+                    "crop": {"type": "array", "items": {"type": "number"}, "description": "[x, y, width, height], 0 to 1: at full size"},
+                    "at": {"type": "number", "description": "second of a film"},
+                    "details": {"type": "boolean", "description": "also settings, times, sources"},
+                    "offset": {"type": "integer"},
+                }),
+                &["of"],
+            ),
+        ),
+        tool(
             "open_template",
-            "Open one of Graft's ready workflows or the user's own templates in a new tab and go on there: the surest start for something new. Words find the closest.",
+            "Open one of Graft's ready workflows or the user's own templates in a new tab and go on there.",
             object(
                 json!({"name": {"type": "string", "description": "e.g. sdxl-text-to-image, or words: upscale photo"}}),
                 &["name"],
             ),
         ),
-        tool(
-            "list_outputs",
-            "The newest saved results, with their marks.",
-            object(
-                json!({"mark": {"enum": ["keep", "reject", "unmarked"]}}),
-                &[],
-            ),
-        ),
-        tool(
-            "mark_outputs",
-            "Mark results by path when the user says which. Deletes nothing.",
-            object(
-                json!({"paths": texts(), "mark": {"enum": ["keep", "reject", "none"]}}),
-                &["paths", "mark"],
-            ),
-        ),
     ];
     let of_assets = graft_mcp::assets::definitions(false).into_iter();
     all.extend(of_assets.map(|(name, about, parameters)| tool(name, &about, parameters)));
+    all.push(super::more::door());
     debug_assert!(all.iter().map(|t| &t["name"]).eq(TOOLS.iter()));
     all
 }
@@ -323,7 +322,7 @@ mod tests {
         let ops = ops.unwrap().iter();
         assert!(
             ops.map(|o| o["properties"]["op"]["const"].as_str().unwrap())
-                .eq(OPS)
+                .eq(EDIT_OPS)
         );
     }
 
