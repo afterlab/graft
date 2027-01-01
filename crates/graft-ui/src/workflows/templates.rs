@@ -3,6 +3,7 @@
 
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
 use std::path::PathBuf;
@@ -23,6 +24,7 @@ use crate::widgets::message;
 /// What is selected: a template by name, or an example by its file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Pick {
+    Group(&'static str),
     Template(String),
     Example(PathBuf),
 }
@@ -42,6 +44,23 @@ enum Line {
     },
 }
 
+impl Line {
+    fn pick(&self) -> Pick {
+        match self {
+            Line::Heading { group, .. } => Pick::Group(group),
+            Line::Entry { pick, .. } => pick.clone(),
+        }
+    }
+
+    /// Whether the line is open, when it folds.
+    fn open(&self) -> Option<bool> {
+        match self {
+            Line::Heading { open, .. } => Some(*open),
+            Line::Entry { .. } => None,
+        }
+    }
+}
+
 pub struct TemplatesPanel {
     focus: FocusHandle,
     bridge: Entity<EngineBridge>,
@@ -55,6 +74,8 @@ pub struct TemplatesPanel {
     query: String,
     search: Option<Entity<InputState>>,
     selected: Option<Pick>,
+    /// The line that was clicked: its description stays away while the pointer rests on it.
+    opened: Option<Pick>,
     scroll: UniformListScrollHandle,
     subscriptions: Vec<Subscription>,
 }
@@ -80,6 +101,7 @@ impl TemplatesPanel {
             query: String::new(),
             search: None,
             selected: None,
+            opened: None,
             scroll: UniformListScrollHandle::new(),
             subscriptions: Vec::new(),
         };
@@ -170,22 +192,33 @@ impl TemplatesPanel {
         }
     }
 
-    /// Move the selection by one entry (arrow keys).
+    /// Move the selection by one line (arrow keys).
     fn step(&mut self, by: isize, cx: &mut Context<Self>) {
-        let picks: Vec<(usize, Pick)> = (self.lines().into_iter().enumerate())
-            .filter_map(|(ix, l)| match l {
-                Line::Entry { pick, .. } => Some((ix, pick)),
-                Line::Heading { .. } => None,
-            })
-            .collect();
-        let at = picks
-            .iter()
-            .position(|(_, p)| Some(p) == self.selected.as_ref());
-        let next = at.map_or(0, |at| at.saturating_add_signed(by).min(picks.len() - 1));
-        if let Some((ix, pick)) = picks.into_iter().nth(next) {
-            self.scroll.scroll_to_item(ix, ScrollStrategy::Nearest);
+        let picks: Vec<Pick> = self.lines().iter().map(Line::pick).collect();
+        let at = picks.iter().position(|p| Some(p) == self.selected.as_ref());
+        let last = picks.len().saturating_sub(1);
+        let next = at.map_or(0, |at| at.saturating_add_signed(by).min(last));
+        if let Some(pick) = picks.into_iter().nth(next) {
+            self.scroll.scroll_to_item(next, ScrollStrategy::Nearest);
             self.selected = Some(pick);
             cx.notify();
+        }
+    }
+
+    /// Right and Left, as in every tree.
+    fn turn(&mut self, key: &str, cx: &mut Context<Self>) {
+        let lines = self.lines();
+        let at = lines.iter().position(|l| Some(l.pick()) == self.selected);
+        let Some(at) = at else { return };
+        match (rows::turn(key, lines[at].open()), &lines[at]) {
+            (Some(rows::Turn::Open), Line::Heading { group, .. }) => self.fold(group, false, cx),
+            (Some(rows::Turn::Close), Line::Heading { group, .. }) => self.fold(group, true, cx),
+            (Some(rows::Turn::In), _) => self.step(1, cx),
+            (Some(rows::Turn::Out), Line::Entry { .. }) => {
+                let up = lines[..at].iter().rposition(|l| l.open().is_some());
+                self.step(up.map_or(0, |up| up as isize - at as isize), cx)
+            }
+            _ => {}
         }
     }
 
@@ -214,6 +247,7 @@ impl TemplatesPanel {
     /// tab or in a tab that stays.
     fn open(&mut self, pick: &Pick, preview: bool, window: &mut Window, cx: &mut Context<Self>) {
         let made = match pick {
+            Pick::Group(_) => return,
             Pick::Template(name) => self.templates.iter().find(|t| t.name == *name).map(|t| {
                 let engine = self.bridge.read(cx).engine();
                 let models = engine
@@ -247,12 +281,31 @@ impl TemplatesPanel {
         }
     }
 
+    /// Escape: the search is cleared; with nothing in it the key goes on.
+    fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(search) = self.search.clone().filter(|_| !self.query.is_empty()) else {
+            return false;
+        };
+        search.update(cx, |s, cx| s.set_value("", window, cx));
+        self.query.clear();
+        self.show_current(cx);
+        true
+    }
+
     fn line(&self, ix: usize, line: Line, cx: &mut Context<Self>) -> AnyElement {
         let (pick, title, about) = match line {
             Line::Heading { group, count, open } => {
-                return rows::fold_heading(("template-group", ix), group, open, count)
+                let marked = self.selected == Some(Pick::Group(group));
+                let mut row = rows::fold_heading(("template-group", ix), group, open, count);
+                if marked {
+                    row = row.bg(crate::theme::hsla(tk::selection_wash()));
+                }
+                return row
+                    .aria_selected(marked)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         window.focus(&this.focus, cx);
+                        this.selected = Some(Pick::Group(group));
+                        cx.notify();
                         this.fold(group, open, cx);
                     }))
                     .into_any_element();
@@ -260,13 +313,25 @@ impl TemplatesPanel {
             Line::Entry { pick, title, about } => (pick, title, SharedString::from(about)),
         };
         let right = pick.clone();
-        rows::row(("template", ix), self.selected.as_ref() == Some(&pick))
+        let quiet = self.opened.as_ref() == Some(&pick);
+        let marked = self.selected.as_ref() == Some(&pick);
+        let row = rows::tree_item(rows::row(("template", ix), marked), 1, None)
+            .aria_selected(marked)
             .child(rows::glyph(Icon::Star))
-            .child(rows::name(title))
-            .tooltip(move |window, cx| popup::tooltip(about.clone(), window, cx))
+            // The end tells titles of one family apart, so the middle goes.
+            .child(rows::name(title).text_ellipsis_middle())
+            .when(!quiet, |row| {
+                row.tooltip(move |window, cx| popup::tooltip(about.clone(), window, cx))
+            })
+            .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                if !over && this.opened.take().is_some() {
+                    cx.notify();
+                }
+            }))
             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                 window.focus(&this.focus, cx);
                 this.selected = Some(pick.clone());
+                this.opened = Some(pick.clone());
                 // One click looks at the workflow in the preview tab (a setting), a second one keeps it.
                 if e.click_count() <= 2 {
                     this.open(&pick, e.click_count() == 1, window, cx);
@@ -284,8 +349,8 @@ impl TemplatesPanel {
                     });
                     popup::open(vec![open], e.position, window, cx);
                 }),
-            )
-            .into_any_element()
+            );
+        rows::inside(1, row).into_any_element()
     }
 }
 
@@ -301,7 +366,7 @@ impl Render for TemplatesPanel {
             );
             div().flex_1().child(text).into_any_element()
         } else {
-            uniform_list(
+            let list = uniform_list(
                 "templates-list",
                 count,
                 cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
@@ -313,21 +378,38 @@ impl Render for TemplatesPanel {
                 }),
             )
             .track_scroll(&self.scroll)
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .into_any_element()
+            .size_full();
+            rows::tree("templates-tree", "Templates")
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(list)
+                .into_any_element()
         };
         rows::body(&self.focus)
+            // Also while the field has the keyboard, which takes the key otherwise.
+            .capture_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                if e.keystroke.key == "escape" && this.escape(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                 match e.keystroke.key.as_str() {
                     "up" => this.step(-1, cx),
                     "down" => this.step(1, cx),
-                    "enter" => {
-                        if let Some(pick) = this.selected.clone() {
-                            this.open(&pick, false, window, cx);
+                    "enter" => match this.selected.clone() {
+                        Some(Pick::Group(group)) => {
+                            let open = this
+                                .lines()
+                                .iter()
+                                .any(|l| l.pick() == Pick::Group(group) && l.open() == Some(true));
+                            this.fold(group, open, cx);
                         }
-                    }
+                        Some(pick) => this.open(&pick, false, window, cx),
+                        None => {}
+                    },
+                    // In the search they move the cursor.
+                    key @ ("left" | "right") if this.focus.is_focused(window) => this.turn(key, cx),
                     _ => return,
                 }
                 cx.stop_propagation();
@@ -368,9 +450,9 @@ fn list(
     query: &str,
 ) -> Vec<Line> {
     let words: Vec<&str> = query.split_whitespace().collect();
+    // A group shows whole only by its whole name: "image to video" is not all of "Image and Video Tools".
     let found = |group: &str, key: &str| {
-        let group = group.to_lowercase();
-        words.iter().all(|w| key.contains(w) || group.contains(w))
+        words.iter().all(|w| key.contains(w)) || words.join(" ") == group.to_lowercase()
     };
     let mut lines = Vec::new();
     for group in families::all() {
@@ -385,7 +467,7 @@ fn list(
             });
         let starters = templates
             .iter()
-            .filter(|t| of(&t.tags) && found(group, &template_key(t)))
+            .filter(|t| of(&t.tags) && found(group, &t.key()))
             .map(|t| {
                 let needs = match t.needs.as_slice() {
                     [] => String::new(),
@@ -418,12 +500,8 @@ fn list(
     lines
 }
 
-/// The lower-case text the search looks in.
-fn template_key(t: &Template) -> String {
-    let (tags, needs) = (t.tags.join(" "), t.needs.join(" "));
-    format!("{} {} {tags} {needs}", t.title, t.description).to_lowercase()
-}
-
+/// The lower-case text the search looks in: the name, the task and the models, not the description, which names much
+/// that the template is not for.
 fn about(description: &str, detail: &str) -> String {
     match (description.is_empty(), detail.is_empty()) {
         (true, _) => detail.to_owned(),
@@ -478,9 +556,11 @@ mod tests {
             ["Wan 1", "  Wan clip", "Technical Tests 1", "  Round trip"]
         );
         assert_eq!(
-            lines(&folds, "technical"),
+            lines(&folds, "technical tests"),
             ["Technical Tests 1", "  Round trip"]
         );
+        // A part of a group's name is not all that is in it.
+        assert_eq!(lines(&folds, "tests"), Vec::<String>::new());
     }
 
     #[test]

@@ -40,7 +40,7 @@ pub(super) struct History {
     /// Where `side` is kept. None: nowhere.
     file: Option<PathBuf>,
     /// The chats, once they are read.
-    heads: Option<Vec<Head>>,
+    pub(super) heads: Option<Vec<Head>>,
     /// What the list was read for: the chat on screen as it was then, and the chats that answered.
     read_for: Option<String>,
     /// The chats whose answer goes on, and whether each waits for the model.
@@ -300,7 +300,8 @@ impl AssistantPanel {
                 }
             },
         );
-        state.update(cx, |input, cx| input.focus(window, cx));
+        // The whole name is selected: typing replaces it.
+        crate::numeric::focus_all(&state, window, cx);
         self.history.renaming = Some((head.id.clone(), state));
         self.history._enter = Some(enter);
         self.history.deleting = None;
@@ -440,6 +441,10 @@ impl AssistantPanel {
 
     fn list_body(&mut self, cx: &mut Cx) -> AnyElement {
         if self.history.heads.is_none() {
+            // The panel became wide by being moved or dragged: nothing has asked for the list yet.
+            if self.history.read_for.is_none() {
+                self.keep_list(cx);
+            }
             return skeleton().into_any_element();
         }
         let parts = self.parts(cx);
@@ -695,10 +700,9 @@ impl AssistantPanel {
             .when(current, |row| row.bg(theme::color(tk::ColorRole::Field)))
             .on_click(cx.listener(move |this, _, _, cx| this.open_from_history(&open, cx)))
             .when(answering, |row| {
-                let mark = icon(Icon::Busy, tk::Size::ChatIcon, tk::ColorRole::Accent);
-                row.child(crate::assistant::pulse(
-                    mark,
-                    ("chat-answering", hash(&head.id)),
+                row.child(crate::spinner::spinner(
+                    theme::px_size(tk::Size::ChatIcon),
+                    theme::color(tk::ColorRole::Accent),
                 ))
             })
             .child(

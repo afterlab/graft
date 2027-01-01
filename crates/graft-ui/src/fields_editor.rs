@@ -6,14 +6,15 @@ use gpui_kit::component::{
     Selectable as _, Sizable as _,
     button::Button,
     input::{Input, InputState},
-    menu::{DropdownMenu as _, PopupMenuItem},
 };
 use gpui_kit::*;
 use graft_tokens as tk;
 use serde_json::{Value, json};
 
+use crate::dialog::{Dialog, While, Width};
+use crate::pick_list::{Item, dropdown};
 use crate::theme::{self, StyledExt};
-use crate::widgets::modal;
+use crate::widgets::{ButtonKind, button};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -128,7 +129,9 @@ pub struct FieldsEditor {
     node: String,
     lines: Vec<Line>,
     said: Option<String>,
-    focus: FocusHandle,
+    /// The rows as they were opened: Cancel asks when they differ.
+    before: Vec<FieldRow>,
+    held: While,
 }
 
 impl FieldsEditor {
@@ -137,7 +140,8 @@ impl FieldsEditor {
             node,
             lines: Vec::new(),
             said: None,
-            focus: cx.focus_handle(),
+            before: Vec::new(),
+            held: While::default(),
         };
         let rows = parse_rows(text);
         if rows.is_empty() {
@@ -154,6 +158,7 @@ impl FieldsEditor {
         for r in rows {
             this.add_line(r, window, cx);
         }
+        this.before = this.rows(cx);
         this
     }
 
@@ -175,15 +180,6 @@ impl FieldsEditor {
             kind: row.kind,
             wired,
         });
-    }
-
-    pub fn focus_first(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let target = self
-            .lines
-            .last()
-            .map(|l| l.name.focus_handle(cx))
-            .unwrap_or_else(|| self.focus.clone());
-        window.focus(&target, cx);
     }
 
     /// The rows as they stand now.
@@ -264,25 +260,11 @@ impl FieldsEditor {
     }
 }
 
-impl Focusable for FieldsEditor {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
-    }
-}
-
 impl Render for FieldsEditor {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity();
-        let muted = |text: String| {
-            div()
-                .type_role(tk::TypeRole::Ui)
-                .text_color(theme::color(tk::ColorRole::Muted))
-                .child(text)
-        };
-        let heading = div()
-            .type_role(tk::TypeRole::Title)
-            .child(format!("Fields of {}", self.node));
-        let help = muted("Each row is one form field. Typed: the value is sent as it is. Wired: the value comes from a wire into the node (Value 0, 1 …). List: a, b, c is sent as a JSON list; Yes / no is sent as true or false.".into());
+        let held = self.held.open(true, window, cx);
+        let help = "Each row is one form field. Typed: the value is sent as it is. Wired: the value comes from a wire into the node (Value 0, 1 …). List: a, b, c is sent as a JSON list; Yes / no is sent as true or false.";
         let n = self.lines.len();
         let rows = self.lines.iter().enumerate().map(|(i, l)| {
             let kind_view = view.clone();
@@ -318,26 +300,17 @@ impl Render for FieldsEditor {
                             wired_view.update(cx, |this, cx| this.toggle_wired(i, window, cx))
                         }),
                 )
-                .child(
-                    Button::new(("fields-kind", i))
-                        .label(kind.label())
-                        .accessibility_label(format!("Field {} kind: {}", i + 1, kind.label()))
-                        .dropdown_caret(true)
-                        .outline()
-                        .small()
-                        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                            Kind::ALL.iter().fold(menu, |menu, k| {
-                                let (view, k) = (kind_view.clone(), *k);
-                                menu.item(
-                                    PopupMenuItem::new(k.label()).checked(k == kind).on_click(
-                                        move |_, _, cx| {
-                                            view.update(cx, |this, cx| this.set_kind(i, k, cx))
-                                        },
-                                    ),
-                                )
-                            })
-                        }),
-                )
+                .child(dropdown(
+                    ("fields-kind", i),
+                    format!("Field {} kind", i + 1),
+                    Kind::ALL
+                        .iter()
+                        .map(|k| Item::new(k.label()).on(*k == kind))
+                        .collect(),
+                    move |k, _, cx| {
+                        kind_view.update(cx, |this, cx| this.set_kind(i, Kind::ALL[k], cx))
+                    },
+                ))
                 .child(
                     Button::new(("fields-remove", i))
                         .label("Remove")
@@ -349,54 +322,41 @@ impl Render for FieldsEditor {
                         }),
                 )
         });
-        let (add_view, save_view, cancel_view) = (view.clone(), view.clone(), view.clone());
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::S))
-            .child(heading)
-            .child(help)
-            .children(rows)
-            .children(self.said.clone().map(|e| {
-                div()
-                    .type_role(tk::TypeRole::Ui)
-                    .text_color(theme::color(tk::ColorRole::Error))
-                    .child(e)
-            }))
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .pt(theme::px_space(tk::Space::S))
-                    .child(
-                        Button::new("fields-add")
-                            .label(if n == 0 { "Add a field" } else { "Add field" })
-                            .accessibility_label("Add field")
-                            .outline()
-                            .small()
-                            .on_click(move |_, window, cx| {
-                                add_view.update(cx, |this, cx| this.add(window, cx))
-                            }),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .gap(theme::px_space(tk::Space::S))
-                            .child(
-                                Button::new("fields-cancel")
-                                    .label("Cancel")
-                                    .outline()
-                                    .small()
-                                    .on_click(move |_, _, cx| {
-                                        cancel_view.update(cx, |this, cx| this.cancel(cx))
-                                    }),
-                            )
-                            .child(Button::new("fields-save").label("Save").small().on_click(
-                                move |_, _, cx| save_view.update(cx, |this, cx| this.save(cx)),
-                            )),
-                    ),
-            );
-        modal("fields-editor", 3.4, body)
+        let said = self.said.clone().map(|e| {
+            div()
+                .id("fields-problem")
+                .role(Role::Alert)
+                .aria_label(e.clone())
+                .type_role(tk::TypeRole::Ui)
+                .text_color(theme::color(tk::ColorRole::Error))
+                .child(e)
+        });
+        let add = button(
+            "fields-add",
+            if n == 0 { "Add a field" } else { "Add field" },
+            ButtonKind::Secondary,
+            true,
+        )
+        .on_click(cx.listener(|this, _, window, cx| this.add(window, cx)));
+        let dirty = self.rows(cx) != self.before;
+        let first = self.lines.last().map(|l| l.name.focus_handle(cx));
+        held.map(|held| {
+            let dialog = Dialog::new("fields-editor", format!("Fields of {}", self.node), &held)
+                .width(Width::Large)
+                .text(help)
+                .children(rows)
+                .children(said)
+                .aside(div().flex().child(add))
+                .dirty(dirty)
+                .cancel("Cancel", cx.listener(|this, _: &(), _, cx| this.cancel(cx)))
+                .main(
+                    "Save",
+                    true,
+                    cx.listener(|this, _: &(), _, cx| this.save(cx)),
+                );
+            dialog.first(first.unwrap_or_else(|| held.frame()))
+        })
+        .map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
     }
 }
 

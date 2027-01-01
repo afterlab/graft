@@ -90,6 +90,25 @@ impl Store {
         }
     }
 
+    /// One edit of the window, with the settings that fit a new model and the assets a text names, in the same undo step.
+    pub fn apply(
+        &self,
+        tx: graft_graph::Transaction,
+    ) -> Result<graft_graph::Applied, graft_graph::EditError> {
+        let engine = match self {
+            Store::Engine { engine, .. } => Some(engine.clone()),
+            Store::Local(_) => None,
+        };
+        self.with(|s| {
+            let tx = s.with_fitting(tx);
+            let tx = match engine {
+                Some(engine) => engine.bind_assets(s, tx),
+                None => tx,
+            };
+            s.apply(tx, graft_graph::Origin::Ui, None)
+        })
+    }
+
     /// The catalog a stand-in session types against (an engine document follows the engine's
     /// registry by itself; a local session keeps the specs it was opened with).
     pub fn set_catalog(&mut self, next: Arc<Catalog>) {

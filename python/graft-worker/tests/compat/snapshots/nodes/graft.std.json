@@ -8,6 +8,25 @@
       "result": {"type": "Bool"}
     }
   },
+  "Asset@1": {
+    "version": "1.0",
+    "inputs": {
+      "asset": {"type": "String", "const_only": true},
+      "picture": {"type": "String", "default": "", "optional": true, "const_only": true},
+      "video": {"type": "String", "default": "", "optional": true, "const_only": true},
+      "sound": {"type": "String", "default": "", "optional": true, "const_only": true},
+      "text": {"type": "String", "default": "", "optional": true, "const_only": true},
+      "file": {"type": "String", "default": "", "optional": true, "const_only": true}
+    },
+    "outputs": {
+      "picture": {"type": "Image"},
+      "video": {"type": "Video"},
+      "sound": {"type": "Audio"},
+      "text": {"type": "String"},
+      "file": {"type": "File<*/*>"},
+      "asset": {"type": "Opaque<graft.asset>"}
+    }
+  },
   "Bool@1": {
     "version": "1.0",
     "inputs": {

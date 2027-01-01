@@ -18,6 +18,7 @@ dev_pub!(actions, assets, canvas, media, prefs, start, theme, viewer);
 mod about;
 mod approvals;
 mod arrangement;
+pub mod assets_tab;
 mod assistant;
 #[allow(dead_code)]
 mod awake;
@@ -28,13 +29,18 @@ mod chrome;
 pub mod dev;
 #[allow(dead_code)]
 mod diagnostics;
+mod dialog;
 mod display;
 mod docops;
 mod editor;
+mod feed;
 mod fields_editor;
 mod file_dialog;
 mod folders;
+mod follow;
 mod frame;
+mod frames;
+mod gallery;
 #[allow(dead_code)]
 mod help;
 #[allow(dead_code)]
@@ -43,6 +49,7 @@ mod icons;
 #[allow(dead_code)]
 mod import;
 mod interface;
+mod kept;
 mod layout_store;
 #[allow(dead_code)]
 mod library;
@@ -57,21 +64,30 @@ mod mounts;
 #[allow(dead_code)]
 mod notify;
 mod numeric;
+mod opener;
+#[cfg(test)]
+mod opener_tests;
+mod pages;
 mod panels;
 #[allow(dead_code)]
 mod pick;
+mod pick_list;
+mod plain;
 mod plugins;
 #[allow(dead_code)]
 mod popup;
 #[allow(dead_code)]
 mod queue;
 mod recipes;
+mod repair;
 mod rows;
 mod rt;
 mod run_widget;
 mod runs;
 mod setup;
 mod shell;
+mod snack;
+mod spinner;
 mod tab_store;
 mod theme_map;
 mod titlebar;
@@ -235,7 +251,10 @@ pub fn run_with(launch: Launch) {
             // The 3D viewer's display mode and toggles, as last chosen.
             media::mesh::look::init(&data_dir);
             let events = match &engine {
-                Some(e) => Some(e.subscribe()),
+                Some(e) => match events {
+                    None => Some(e.subscribe()),
+                    Some(feed) => Some(dev_feed(e.subscribe(), feed)),
+                },
                 None => events,
             };
             let (width, height) =
@@ -247,6 +266,9 @@ pub fn run_with(launch: Launch) {
                 window_min_size: Some(size(px(tk::window::MIN_WIDTH), px(tk::window::MIN_HEIGHT))),
                 // The Wayland/X11 application id: the desktop entry (`assets/graft.desktop`, StartupWMClass=graft) maps it to the `graft` icon.
                 app_id: Some("graft".into()),
+                // What moves while a workflow runs stays smooth in a window you only look at: nothing else asks for
+                // frames.
+                inactive_frame_interval: None,
                 titlebar: Some(TitlebarOptions {
                     title: Some(about::PRODUCT.into()),
                     ..Default::default()
@@ -265,7 +287,8 @@ pub fn run_with(launch: Launch) {
                     shell.graph_do(cx, |c, _| c.hold_notices());
                     shell.graph_do(cx, |c, cx| c.adopt_open_documents(cx));
                     let restored = shell.restore_tabs(cx);
-                    if start_screen && restored == 0 {
+                    let page = shell.restore_pages(window, cx);
+                    if start_screen && restored == 0 && !page {
                         shell.show_start_first(window, cx);
                     }
                     #[cfg(feature = "dev")]
@@ -286,4 +309,23 @@ pub fn run_with(launch: Launch) {
             })
             .detach_and_log_err(cx);
         });
+}
+
+/// The events of the engine and those of a dev feed, as one stream.
+fn dev_feed(
+    engine: async_channel::Receiver<graft_core::EngineEvent>,
+    feed: async_channel::Receiver<graft_core::EngineEvent>,
+) -> async_channel::Receiver<graft_core::EngineEvent> {
+    let (tx, both) = async_channel::unbounded();
+    for from in [engine, feed] {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            while let Ok(event) = from.recv_blocking() {
+                if tx.send_blocking(event).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    both
 }

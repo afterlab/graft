@@ -127,6 +127,19 @@ fn a_changed_or_cut_package_is_never_left_to_install() {
     }
 }
 
+/// What the check itself says without a connection, in the words the app shows.
+#[test]
+fn no_connection_is_said_plainly() {
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let gone = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let (Msg::Failed(raw), ..) = check("gone", "0.1.0-alpha.7", &gone) else {
+        panic!("a check without a server");
+    };
+    let said = crate::plain::trouble(&raw);
+    assert_eq!(said.help, Some(crate::plain::Help::Network), "{raw}");
+}
+
 #[test]
 fn no_server_and_a_broken_feed_are_said() {
     let closed = TcpListener::bind("127.0.0.1:0").unwrap();

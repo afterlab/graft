@@ -31,9 +31,8 @@ g.model_rule("diffusion_model", arch=ARCH, folder=True, config={"model_type": lo
 g.declare_model(
     id="taomate-refvsr", title="TaoMate-RefVSR 1550-raw (generator adapter and latent upsampler, fp32)", kind="diffusion_model", arch=ARCH,
     folder=True,
-    license={"name": "minimax-h3-community-license", "url": f"https://huggingface.co/{_REPO}",
-             "note": "for academic research and demonstration only, no commercial use (the release's notice); not for the EU, the UK, "
-                     "South Korea or the US; permission needed above 20 million USD yearly revenue"},
+    license={"name": "minimax-h3-community-license (academic research only)", "url": f"https://huggingface.co/{_REPO}", "terms": "non_commercial",
+             "plain": "For academic research and demonstration only, no commercial use; not for the EU, the UK, South Korea or the US"},
     huggingface={"repo": _REPO, "revision": _REV, "patterns": [loaders.CONFIG, loaders.ADAPTER, loaders.UPSAMPLER, "LICENSE"]},
     files=[{"path": loaders.CONFIG, "size": 492, "sha256": "2ddafc25615f45d1887f140187e1853c406c61d8fafb5fa291f42bb19c84fcb7"},
            {"path": loaders.ADAPTER, "size": 2480974048, "sha256": "c23399f5b9d848308f9620cbb2f62b711f797b379d649d5b00df3c4061b71f86"},
@@ -106,6 +105,7 @@ def _card_is_full(err: Exception) -> bool:
 
 @g.node(
     id="TaoMateRefVSRUpscaleVideo",
+    references=g.refs.slots(picture=["picture_1", "picture_2", "picture_3", "picture_4"], words={"picture": "<Picture {n}>"}),
     version="1.0",
     title="TaoMate RefVSR upscale video",
     category="restore/taomate",

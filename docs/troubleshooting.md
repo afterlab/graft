@@ -2,8 +2,8 @@
 
 ## Where things are
 
-Edit > Preferences… > General shows the folders this copy of Graft uses (workflows, outputs, data, wildcards), each with
-Open Folder. The model folders are on the Models page, and Open Logs is under Python and Media.
+Edit > Preferences… > General shows the folders this copy of Graft uses (workflows, outputs, wildcards, its own data), each with
+Open. The model folders are on the Models page, and Open Logs is under Python and Media.
 
 | What | Linux | Windows |
 |---|---|---|
@@ -13,9 +13,10 @@ Open Folder. The model folders are on the Models page, and Open Logs is under Py
 | Config file | `~/.config/graft/config.toml` | `%APPDATA%\graft\config\config.toml` |
 | Data folder (environments, index, caches, plugins) | `~/.local/share/graft` | `%LOCALAPPDATA%\graft\data` |
 | Outputs | `~/.local/share/graft/outputs` | `%LOCALAPPDATA%\graft\data\outputs` |
+| Your [assets](assets.md) | `~/.local/share/graft/assets` | `%LOCALAPPDATA%\graft\data\assets` |
 | Graft's own model folder | `~/.local/share/graft/models` | `%LOCALAPPDATA%\graft\data\models` |
 | Wildcard bank files | `~/.local/share/graft/wildcards` | `%LOCALAPPDATA%\graft\data\wildcards` |
-| Logs | `~/.local/share/graft/logs` | `%LOCALAPPDATA%\graft\data\logs` |
+| Logs (`graft.log`; the part before it in a long session is `graft.earlier.log`, at most 5 MB each; the session before is `graft.previous.log`) | `~/.local/share/graft/logs` | `%LOCALAPPDATA%\graft\data\logs` |
 
 ## Environment variables
 
@@ -30,6 +31,8 @@ Open Folder. The model folders are on the Models page, and Open Logs is under Py
 | `GRAFT_UV`, `GRAFT_UV_CACHE_DIR` | use this uv binary; keep uv's download cache here |
 | `GRAFT_TORCH_INDEX` | force a PyTorch package index instead of the one matched to your driver |
 | `GRAFT_FFMPEG`, `GRAFT_FFPROBE` | ffmpeg and ffprobe binaries for the video and audio nodes |
+| `GRAFT_REDUCED_MOTION` | set to anything, nothing in the window moves by itself |
+| `GRAFT_FRAME_LOG` | write the frame times of the window to this file, one line a second (`-` for the terminal); `tools/frame_times.py` reads it |
 | `GRAFT_GIT_TIMEOUT` | seconds before a git operation of a plugin install gives up |
 
 ## Common problems
@@ -38,6 +41,13 @@ Open Folder. The model folders are on the Models page, and Open Logs is under Py
 find the built-in node packs. It looks for `python/` next to itself, in a folder above it and in the checkout it
 was built from, so a copied binary works while that checkout exists. The error lists the folders it searched; set
 `GRAFT_PYTHON_ROOT=<checkout>/python`.
+
+**"Graft's own parts are missing".** Files that came with Graft are gone or broken and could not be put back by themselves. Press **Repair**. When that does not
+help, install Graft again: your workflows, models and settings stay as they are.
+
+**"Python could not start", and the queue is paused.** Every run would fail the same way, so the others wait. **Repair** puts Graft's own files back,
+tries Python once more and goes on with the runs; if it still does not start, it offers to set Python up again. **Show Details** opens the run that failed, with the
+whole error. "Same error twice" is the same pause for two runs in a row with one error: put right what it says and press **Resume**.
 
 **An example says `model.missing`.** Model names in the examples are placeholders. Pick your own file in the
 loader node, or pass it with `--set`. A model is named by its path inside its model folder, as
@@ -101,6 +111,34 @@ to `auto`: Graft only tries again in that mode.
 minutes and the models held. Run > Unload All Models and Run > Clear Results give it back, and the limits are in the config
 file ([Models](models.md#memory)). Releases before 0.1.0-alpha.5 did not limit the cached results by size; there, lower
 `memory_entries` under `[cache]`.
+
+**The disk fills up, or the queue says "Paused: disk space".** Graft keeps two things that can grow. The previews of this
+session (`~/.local/share/graft/tmp/`, `%LOCALAPPDATA%\graft\data\tmp` on Windows) go when Graft closes, and while it runs the
+oldest go once they take more than 5 GB. The disk cache (`cache` in the data folder) holds up to 20 GB of results for later
+sessions. When less than 10 GB is free on the disk, whatever filled it, Graft deletes old previews first, then the oldest
+results of the cache. If that is not enough the queue pauses: the run on the way finishes, the others wait and go on by themselves once
+there is room. What the open workflows show and your saved outputs are never deleted. `graft storage status` shows the sizes,
+`graft storage clear previews` and `graft storage clear cache` empty them now.
+Preferences > Storage shows the same sizes, sets the limits and has Clear. The limits in the config file:
+
+```toml
+[storage]
+temp_gb = 5        # previews and other temporary files of a session; 0 = only what is in use
+keep_free_gb = 10  # free space Graft leaves on the disk; 0 = not looked at, the queue never pauses
+
+[cache]
+disk_gb = 20       # results kept for later sessions; 0 = none
+```
+
+**"Preview no longer kept".** The preview of an older run made room for newer ones. Run the workflow again to make it, or use a
+Save node for pictures you want to keep.
+
+**"@mira is not on this PC", or a file of an asset is gone.** The workflow names an asset your library does not have, or the file it points to was moved.
+Press the chip under the prompt: **Import…** takes an `.assets.zip`, **Choose another…** puts one of yours in its place, and **Write as plain words** leaves the
+word as it is. For a file that was moved, **Find file…** is on the asset's page ([Assets](assets.md#another-pc-and-sharing)).
+
+**The model does not look at my asset.** Look at the chip under the prompt. "Reads words only" means that this model takes no pictures, so it gets the
+description; a LoRA of the asset, or a model with references, does more ([what each model does](assets.md#what-each-model-does-with-it)).
 
 **Video or audio nodes say ffmpeg is missing.** Install ffmpeg, or set its path in Edit > Preferences… > Python and Media (or
 `[media] ffmpeg = "/path/to/ffmpeg"` in the config, or `GRAFT_FFMPEG`).

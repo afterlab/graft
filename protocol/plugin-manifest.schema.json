@@ -10,6 +10,13 @@
         "$ref": "#/$defs/ArchSpec"
       }
     },
+    "cards": {
+      "description": "How the model library shows them (added in 0.1.5). A plugin without cards still lists its models.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ModelCard"
+      }
+    },
     "category_labels": {
       "description": "Display labels for category paths or single segments (`\"image/io\": \"Image I/O\"`, `\"io\": \"I/O\"`)\nwhere title-casing with the app's terms table would not give the right words. Categories stay\nlowercase ids; the SDK also copies the labels that apply to each node into its\n`NodeSpec.category_labels`.",
       "type": "object",
@@ -305,6 +312,30 @@
           "type": "string",
           "const": "passthrough"
         }
+      ]
+    },
+    "CardVersion": {
+      "type": "object",
+      "properties": {
+        "by_hand": {
+          "description": "Never recommended by itself: an older release, or one that does another job.",
+          "type": "boolean"
+        },
+        "label": {
+          "description": "`int8`, `Q4`, `clone a voice, 1.7B`.",
+          "type": "string"
+        },
+        "models": {
+          "description": "The declared models it is made of: an id of the same plugin, or `<plugin>/<id>`. A pair is in the same order in\nevery version.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "label",
+        "models"
       ]
     },
     "ComfyAlias": {
@@ -754,6 +785,21 @@
           "description": "What the user agrees to (shown with the consent prompt).",
           "type": "string"
         },
+        "plain": {
+          "description": "What it allows, in one plain sentence, the same for every model under it (added in 0.1.5; see [`Self::sentence`]).",
+          "type": "string"
+        },
+        "terms": {
+          "description": "The class of that sentence, for a filter or a mark (added in 0.1.5).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LicenseTerms"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "url": {
           "type": [
             "string",
@@ -763,6 +809,25 @@
       },
       "required": [
         "name"
+      ]
+    },
+    "LicenseTerms": {
+      "oneOf": [
+        {
+          "description": "Use it for anything.",
+          "type": "string",
+          "const": "free"
+        },
+        {
+          "description": "No commercial use of the model.",
+          "type": "string",
+          "const": "non_commercial"
+        },
+        {
+          "description": "Commercial use has conditions; also a class this Graft does not know.",
+          "type": "string",
+          "const": "limits"
+        }
       ]
     },
     "Migration": {
@@ -900,6 +965,70 @@
             "to"
           ]
         }
+      ]
+    },
+    "ModelCard": {
+      "type": "object",
+      "properties": {
+        "extras": {
+          "description": "More to download for it: ids of declared models, as in [`CardVersion::models`].",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "description": "Unique within the plugin.",
+          "type": "string"
+        },
+        "maker": {
+          "description": "Who made the model.",
+          "type": "string"
+        },
+        "pick": {
+          "description": "Shown first.",
+          "type": "boolean"
+        },
+        "section": {
+          "description": "`pictures`, `video`, `music`, `speech`, `language`, `upscale`, `control` or `3d`; one this Graft does not know\nis shown under Other.",
+          "type": "string"
+        },
+        "summary": {
+          "description": "What it is good for, in one line.",
+          "type": "string"
+        },
+        "tags": {
+          "description": "More words people search for.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "template": {
+          "description": "The shipped workflow that uses it (`list_templates`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "versions": {
+          "description": "The best first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CardVersion"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "maker",
+        "section",
+        "summary",
+        "versions"
       ]
     },
     "ModelDownloadSource": {
@@ -1103,6 +1232,16 @@
             "$ref": "#/$defs/Migration"
           }
         },
+        "names_in": {
+          "description": "The text inputs in which \"@name\" means an asset. Absent: every String input with the prompt field. PROVISIONAL\nin 0.1.5.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
         "output_node": {
           "description": "A default compile target (save, preview).",
           "type": "boolean",
@@ -1132,6 +1271,17 @@
           "type": "boolean",
           "default": false
         },
+        "references": {
+          "description": "How the node takes reference files, so that a name of an asset in its prompt (\"@mira\") brings them along.\nPROVISIONAL in 0.1.5. A declaration this Graft cannot read counts as none: the node then reads words only.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReferenceSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "require_any": {
           "description": "Groups of inputs of which at least one must be set (a constant or a link), for inputs that\nare individually optional (`RandomChoice`: `bank` or `bank_file`). An unmet group is\n`input.required` naming every port of the group.",
           "type": "array",
@@ -1149,6 +1299,13 @@
             "device": "any",
             "models": [],
             "vram_hint_mb": null
+          }
+        },
+        "text_through": {
+          "description": "Text inputs handed on unchanged, and the output each comes out of (Prompt LoRAs: `text` to `text`): a name in\nsuch a text works at the encoder the text ends in. PROVISIONAL in 0.1.5.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
           }
         },
         "title": {
@@ -1508,6 +1665,282 @@
             "subgraph"
           ]
         }
+      ]
+    },
+    "ReferenceShape": {
+      "oneOf": [
+        {
+          "description": "It reads words only (`instead` may name the node that takes references).",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "Free sockets on the node itself, or on the node its conditioning runs into.",
+          "type": "string",
+          "const": "slots"
+        },
+        {
+          "description": "One socket that a chain of small nodes ends in, one node for each file.",
+          "type": "string",
+          "const": "list"
+        },
+        {
+          "description": "The small node of a `list`.",
+          "type": "string",
+          "const": "link"
+        },
+        {
+          "description": "Nodes between the encoder and what reads its conditioning, one for each file.",
+          "type": "string",
+          "const": "after"
+        },
+        {
+          "description": "The text is spoken: a name is said as a word.",
+          "type": "string",
+          "const": "spoken"
+        }
+      ]
+    },
+    "ReferenceSize": {
+      "description": "The node that sizes a picture before it becomes a reference.",
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "string"
+        },
+        "node": {
+          "description": "Of the same plugin, or `<plugin>/<id>`.",
+          "type": "string"
+        },
+        "output": {
+          "type": "string"
+        },
+        "set": {
+          "description": "Its settings with one reference, and those that differ with several.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "set_several": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "take": {
+          "description": "Inputs of the node that take references that the sizing node gets as they are (`width`, `height`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "node",
+        "input",
+        "output"
+      ]
+    },
+    "ReferenceSpec": {
+      "description": "How a node takes reference files ([`NodeSpec::references`]). Which fields count depends on the shape.",
+      "type": "object",
+      "properties": {
+        "all": {
+          "description": "The most files of all kinds together.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "also": {
+          "description": "`after`: sockets of the encoder that get the same pictures (it looks at them itself).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "asset": {
+          "description": "`link`: the socket for a whole asset (`Opaque<graft.asset>`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "batch": {
+          "description": "`slots`: the one picture socket takes all pictures as one batch.",
+          "type": "boolean"
+        },
+        "input": {
+          "description": "`list`: the socket the chain ends in. `link`: the socket the chain comes in at.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "instead": {
+          "description": "`none`: the node to use for references instead, `<plugin>/<id>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "latent": {
+          "description": "`after`: the small node takes the picture encoded, here. `slots`: the picture socket takes it encoded.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "more": {
+          "description": "`slots`: a list input for the pictures that have no socket of their own.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "most": {
+          "description": "The most files of a kind; a kind with sockets and no number here takes as many as there are sockets.",
+          "type": "object",
+          "properties": {
+            "other": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "picture": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "sound": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "text": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "video": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "node": {
+          "description": "`list` and `after`: the small node, of the same plugin, or `<plugin>/<id>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pairs": {
+          "description": "The encoder of the negative prompt, of the same type and without references of its own, gets the same ones.",
+          "type": "boolean"
+        },
+        "picture": {
+          "description": "Sockets for a picture each, in their order (a list input takes any number). For `link` and `after`: the one socket.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "said": {
+          "description": "`spoken`: the socket for what is said in the clip of the voice.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "said_needed": {
+          "description": "`spoken`: a voice without that text cannot be used.",
+          "type": "boolean"
+        },
+        "shape": {
+          "$ref": "#/$defs/ReferenceShape"
+        },
+        "size": {
+          "description": "`after`: a node that sizes the picture first.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReferenceSize"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sound": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sound_needs_picture": {
+          "description": "A sound needs a picture or a video beside it.",
+          "type": "boolean"
+        },
+        "subject": {
+          "description": "What the prompt calls an asset with several files (`<Subject {n}>`), after a sentence that says which they are.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "description": "`after`: the small node wants the latent the sampler starts from, here.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "vae": {
+          "description": "`after`: the small node encodes the picture itself, with this VAE.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "video": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "video_sound": {
+          "description": "A video's own sound is a reference too and takes the number of a sound before the next one. For `link`: the\nswitch that turns it off.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "words": {
+          "description": "What the prompt calls a file of each kind: `<Picture {n}>`; `{nth}` is \"first\", \"second\". A kind without words\nis described instead.",
+          "type": "object",
+          "properties": {
+            "other": {
+              "type": "string"
+            },
+            "picture": {
+              "type": "string"
+            },
+            "sound": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "video": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "shape"
       ]
     },
     "ResourceSpec": {

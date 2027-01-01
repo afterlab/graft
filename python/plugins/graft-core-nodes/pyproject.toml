@@ -1,6 +1,6 @@
 [project]
 name = "graft-core-nodes"
-version = "0.1.4"
+version = "0.1.5"
 description = "Graft built-in node pack: SDXL family and FLUX.1 loaders, conditioning, sampling, latent, image, masks, detailing, tiled upscale."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
@@ -42,7 +42,7 @@ license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .).
 # A glob: every `nodes` module under graft_core is imported, so a new folder needs no edit here.
-modules = ["graft_core.**.nodes"]
+modules = ["graft_core.**.nodes", "graft_core.cards"]
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 # The architectures are declared in code (g.arch_spec in each family's module), with the Sampler settings that fit them.
 subgraph_nodes = [{ id = "DetailPass", version = "1.2", file = "subgraphs/detail_pass.graft.json" }]

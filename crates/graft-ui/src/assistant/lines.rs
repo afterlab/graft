@@ -1,7 +1,7 @@
 //! What the assistant does, in the user's words: the line of a tool while it runs, when it is done and when it failed,
 //! the rows behind it, and what a turn changed. Pure.
 
-use graft_assistant::chats::{ToolState, ToolUse};
+use graft_assistant::chats::{Part, ToolState, ToolUse};
 use graft_graph::{GraphDoc, Input, Scope};
 use serde_json::Value;
 
@@ -34,14 +34,16 @@ const VALUE: usize = 32;
 pub fn icon(tool: &str) -> Icon {
     match tool {
         "search_nodes" | "describe_node" | "own_search" => Icon::Search,
-        "get_graph" | "own_read" => Icon::Eye,
+        "get_graph" | "view_workflow" | "own_read" => Icon::Eye,
         "edit_graph" | "own_change" => Icon::Edit,
         "validate_graph" => Icon::Check,
         "set_selection" => Icon::Frame,
-        "list_models" | "download_models" | "prepare_workflow" => Icon::Cube,
+        "list_models" | "download_models" | "prepare_workflow" => Icon::Models,
         "run" => Icon::Play,
         "open_template" => Icon::Star,
         "tidy_workflow" => Icon::Grid,
+        "list_assets" => Icon::Gallery,
+        "edit_asset" => Icon::Edit,
         _ => Icon::Bolt,
     }
 }
@@ -58,6 +60,8 @@ pub fn line(tool: &ToolUse, names: &dyn Titles, again: bool) -> String {
             "prepare_workflow" => "Looked at what the workflow needs".into(),
             "download_models" => "Nothing was downloaded".into(),
             "run" => "Did not run".into(),
+            "list_assets" => "Did not look at your assets".into(),
+            "edit_asset" => "Left the asset as it is".into(),
             _ => failed(tool, names),
         };
     }
@@ -168,6 +172,9 @@ fn running(tool: &ToolUse, names: &dyn Titles) -> String {
         "run" => "Running the workflow".into(),
         "open_template" => "Opening a template".into(),
         "tidy_workflow" => "Tidying the workflow".into(),
+        "view_workflow" => "Looking at the workflow".into(),
+        "list_assets" => "Looking at your assets".into(),
+        "edit_asset" => "Changing your assets".into(),
         other => display::words(other),
     }
 }
@@ -208,6 +215,13 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
             None => "Looked at the templates".into(),
         },
         "tidy_workflow" => tidied(tool),
+        "view_workflow" => "Looked at the workflow".into(),
+        "list_assets" => match (arg(tool, "name"), arg(tool, "query")) {
+            ("", "") => "Looked at your assets".into(),
+            ("", words) => format!("Looked for “{}” in your assets", short(words)),
+            (name, _) => format!("Looked at @{}", short(name.trim_start_matches('@'))),
+        },
+        "edit_asset" => asset(tool).to_owned(),
         other => display::words(other),
     }
 }
@@ -244,6 +258,9 @@ fn failed(tool: &ToolUse, names: &dyn Titles) -> String {
         "run" => "The run did not finish".into(),
         "open_template" => "Found no such template".into(),
         "tidy_workflow" => "Could not tidy the workflow".into(),
+        "view_workflow" => "Could not look at the workflow".into(),
+        "list_assets" => "Could not look at your assets".into(),
+        "edit_asset" => "Could not change the asset".into(),
         other => format!("{} did not work", display::words(other)),
     }
 }
@@ -383,6 +400,7 @@ fn input(to: &str, names: &dyn Titles) -> String {
 /// A value as a person writes it.
 pub fn value(v: &Value) -> String {
     match v {
+        Value::String(s) if model_file(s) => file_name(s),
         Value::String(s) if s.contains(' ') || s.is_empty() => format!("“{}”", short(s)),
         Value::String(s) => short(s),
         Value::Number(n) => match n.as_f64() {
@@ -398,11 +416,22 @@ pub fn value(v: &Value) -> String {
         Value::Null => "nothing".into(),
         // A model file: its name.
         Value::Object(o) => match o.get("name").and_then(Value::as_str) {
-            Some(name) => short(name.rsplit(['/', '\\']).next().unwrap_or(name)),
+            Some(name) => file_name(name),
             None => "new values".into(),
         },
         Value::Array(_) => "new values".into(),
     }
+}
+
+/// The files of models tell themselves apart at the end of their names: such a name is never cut, the line wraps.
+fn file_name(path: &str) -> String {
+    path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned()
+}
+
+fn model_file(text: &str) -> bool {
+    const ENDS: [&str; 6] = [".safetensors", ".gguf", ".ckpt", ".pth", ".pt", ".onnx"];
+    let text = text.to_ascii_lowercase();
+    ENDS.iter().any(|end| text.ends_with(end))
 }
 
 fn short(text: &str) -> String {
@@ -457,6 +486,13 @@ fn quoted(text: &str) -> Option<&str> {
 /// The tab's new name in a tidy's answer.
 const RENAMED: &str = "Renamed the tab to ";
 
+/// The title of a frame in a line of a tidy's answer, and what became of it: `Frame f_save "Save" removed: it held nothing.`
+fn frame_said(line: &str) -> Option<(&str, &str)> {
+    let (_, rest) = line.strip_prefix("Frame ")?.split_once(" \"")?;
+    let (title, what) = rest.split_once("\" ")?;
+    Some((title, what.trim_end_matches('.')))
+}
+
 /// "Tidied the workflow: 23 nodes in 3 stages", "Renamed the tab to “Poster”", or both in one line.
 fn tidied(tool: &ToolUse) -> String {
     let mut lines = tool.result.lines().map(|l| l.trim().trim_end_matches('.'));
@@ -469,7 +505,14 @@ fn tidied(tool: &ToolUse) -> String {
         Some(tab) if first.starts_with(RENAMED) => format!("{RENAMED}{tab}"),
         Some(tab) => format!("{first}, {}{tab}", lower(RENAMED)),
         None if first.is_empty() => "Tidied the workflow".into(),
-        None => first.to_owned(),
+        // Its frames alone were asked about.
+        None => match frame_said(first) {
+            Some((title, what)) => {
+                let what = what.split([':', '(']).next().unwrap_or_default().trim();
+                format!("Frame “{title}” {what}")
+            }
+            None => first.to_owned(),
+        },
     }
 }
 
@@ -546,6 +589,9 @@ fn tidy_rows(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
                 titles(&mut ids.trim_end_matches('.').split(", ")),
             ));
         }
+        if let Some((title, what)) = frame_said(line) {
+            rows.push((format!("Frame “{title}”"), what.to_owned()));
+        }
     }
     if let Some(name) = tool.arguments["name"].as_str() {
         rows.push(("Tab".into(), name.to_owned()));
@@ -553,22 +599,55 @@ fn tidy_rows(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
     rows
 }
 
+/// "Worked in 3 steps, 1 did not work": what a fold holds, and that something in it failed.
+pub fn worked(parts: &[Part]) -> String {
+    let tools = || {
+        parts.iter().filter_map(|p| match p {
+            Part::Tool(t) => Some(t),
+            _ => None,
+        })
+    };
+    let steps = count(tools().count(), "step");
+    let failed = |t: &&ToolUse| t.state == ToolState::Failed && !declined(t);
+    match tools().filter(failed).count() {
+        0 => format!("Worked in {steps}"),
+        n => format!("Worked in {steps}, {n} did not work"),
+    }
+}
+
 /// "Made 2 pictures in 8 s", from the files a run names.
 fn ran(tool: &ToolUse) -> String {
-    let made = |line: &str| line.contains(" made \"");
-    let picture = |line: &str| {
-        let name = quoted(line).unwrap_or_default().to_lowercase();
-        [".png", ".jpg", ".jpeg", ".webp"]
-            .iter()
-            .any(|e| name.ends_with(e))
-    };
-    let files: Vec<&str> = tool.result.lines().filter(|l| made(l)).collect();
+    // A preview shows what a file next to it holds: it counts only when the run saved nothing.
+    let (previews, saved): (Vec<&str>, Vec<&str>) = made(tool).partition(|l| is_preview(l));
+    let files = if saved.is_empty() { previews } else { saved };
     let what = match files.len() {
         0 => return format!("Ran the workflow in {}", seconds(tool.seconds)),
-        n if files.iter().all(|f| picture(f)) => count(n, "picture"),
+        n if files.iter().all(|f| is_picture(f)) => count(n, "picture"),
         n => count(n, "file"),
     };
     format!("Made {what} in {}", seconds(tool.seconds))
+}
+
+/// The lines of a run's answer that name a file it made.
+fn made(tool: &ToolUse) -> impl Iterator<Item = &str> {
+    tool.result.lines().filter(|l| l.contains(" made \""))
+}
+
+/// The line of a file that goes away with the session (`(preview)` after its name and size).
+fn is_preview(line: &str) -> bool {
+    line.contains(graft_assistant::PREVIEW_MARK)
+}
+
+fn is_picture(line: &str) -> bool {
+    let name = quoted(line).unwrap_or_default().to_lowercase();
+    [".png", ".jpg", ".jpeg", ".webp"]
+        .iter()
+        .any(|e| name.ends_with(e))
+}
+
+/// The run made a picture among other things.
+pub fn made_pictures(tool: &ToolUse) -> bool {
+    made(tool).any(is_picture)
 }
 
 /// "4 s", "1 min 20 s".
@@ -718,6 +797,30 @@ pub fn changed_by<'a>(tools: impl Iterator<Item = &'a ToolUse>, names: &dyn Titl
     match all.is_empty() {
         true => String::new(),
         false => lower(&edited(&all, names)),
+    }
+}
+
+/// "Made @harbour (1 picture)": what the answer says before the number of its Undo.
+fn asset(tool: &ToolUse) -> &str {
+    let all = tool.result.lines().next().unwrap_or_default();
+    all.split(". ").next().unwrap_or(all).trim_end_matches('.')
+}
+
+/// What a turn did, for the line with its Undo. `workflow`: what it changed there, empty when nothing can be said of it.
+pub fn did<'a>(changes: u32, workflow: &str, tools: impl Iterator<Item = &'a ToolUse>) -> String {
+    let done: Vec<&ToolUse> = tools.filter(|t| !t.assets.is_empty()).collect();
+    let assets: Vec<String> = done.iter().map(|t| lower(asset(t))).collect();
+    let assets = match assets.as_slice() {
+        [one] => one.clone(),
+        [first, .., last] if assets.len() > 3 => format!("{first}, …, {last}"),
+        all => all.join(", "),
+    };
+    match (changes as usize > done.len(), workflow, assets.as_str()) {
+        (false, _, some) if !some.is_empty() => format!("Changed your assets: {some}"),
+        (_, "", "") => "Changed the workflow".into(),
+        (_, "", some) => format!("Changed the workflow, {some}"),
+        (_, what, "") => format!("Changed the workflow: {what}"),
+        (_, what, some) => format!("Changed the workflow: {what}, {some}"),
     }
 }
 
@@ -897,6 +1000,43 @@ mod tests {
         );
         let made = "The run is done.\nSave Image made \"fox_00001.png\", 1024x1024";
         assert_eq!(say("run", json!({}), made), "Made 1 picture in 8 s");
+        assert!(made_pictures(&tool(
+            "run",
+            json!({}),
+            ToolState::Done,
+            made
+        )));
+        let both = "The run is done.\nPreview Image made \"t1-1.png\", 1024x1024 (preview)\nSave Image made \"fox_00001.png\", 1024x1024";
+        assert_eq!(
+            say("run", json!({}), both),
+            "Made 1 picture in 8 s",
+            "one picture, shown and saved"
+        );
+        let shown = "The run is done.\nPreview Image made \"t1-1.png\", 1024x1024 (preview)\nPreview Image made \"t1-2.png\", 1024x1024 (preview)";
+        assert_eq!(
+            say("run", json!({}), shown),
+            "Made 2 pictures in 8 s",
+            "nothing saved: the previews count"
+        );
+        let text = "The run is done.\nPreview Text made \"text-1.txt\"";
+        assert!(!made_pictures(&tool(
+            "run",
+            json!({}),
+            ToolState::Done,
+            text
+        )));
+        let fold = [
+            Part::Tool(tool("get_graph", json!({}), ToolState::Done, "")),
+            Part::Tool(tool(
+                "edit_graph",
+                json!({}),
+                ToolState::Failed,
+                "no such node",
+            )),
+            Part::Tool(tool("run", json!({}), ToolState::Failed, "denied: no")),
+        ];
+        assert_eq!(worked(&fold), "Worked in 3 steps, 1 did not work");
+        assert_eq!(worked(&fold[..1]), "Worked in 1 step");
         assert_eq!(
             say(
                 "open_template",
@@ -1002,6 +1142,10 @@ mod tests {
             value(&json!({"name": "loras/ink.safetensors", "kind": "lora"})),
             "ink.safetensors"
         );
+        // The end of a long file name says which of a family it is.
+        let long = "a_very_long_family_name_of_a_model_high_noise_v2_fp8.safetensors";
+        assert_eq!(value(&json!({"name": format!("loras/{long}")})), long);
+        assert_eq!(value(&json!(format!("checkpoints/{long}"))), long);
         assert_eq!(seconds(0.2), "1 s");
         assert_eq!(seconds(80.0), "1 min 20 s");
     }
@@ -1025,6 +1169,39 @@ mod tests {
             "1 node removed"
         );
         assert_eq!(changed(&doc(20, true), &doc(20, true), &Sdxl), "");
+    }
+
+    #[test]
+    fn what_was_done_to_assets() {
+        let mut made = tool(
+            "edit_asset",
+            json!({"do": "make"}),
+            ToolState::Done,
+            "Made @harbour (1 picture). Undo: a_1",
+        );
+        assert_eq!(line(&made, &Sdxl, false), "Made @harbour (1 picture)");
+        let id = "0123456789abcdef0123456789abcdef";
+        let touched = json!([{"id": id, "name": "harbour"}]);
+        made.assets = serde_json::from_value(touched).unwrap();
+        let all = || std::iter::once(&made);
+        assert_eq!(
+            did(1, "", all()),
+            "Changed your assets: made @harbour (1 picture)"
+        );
+        assert_eq!(
+            did(2, "steps 20 to 28", all()),
+            "Changed the workflow: steps 20 to 28, made @harbour (1 picture)"
+        );
+        assert_eq!(did(1, "", std::iter::empty()), "Changed the workflow");
+        let no = tool(
+            "edit_asset",
+            json!({"do": "delete"}),
+            ToolState::Failed,
+            "denied: the user said not now",
+        );
+        assert_eq!(line(&no, &Sdxl, true), "Left the asset as it is");
+        let look = tool("list_assets", json!({"name": "@mira"}), ToolState::Done, "");
+        assert_eq!(line(&look, &Sdxl, false), "Looked at @mira");
     }
 
     #[test]
@@ -1070,5 +1247,26 @@ mod tests {
         );
         assert_eq!(line(&moved, &Sdxl, false), "Moved 1 node");
         assert_eq!(sent(&moved, &Sdxl), [row("Moved", "Sampler by 100, 0")]);
+        let frames = tool(
+            "tidy_workflow",
+            json!({"frames": [{"do": "remove", "id": "f_save"}]}),
+            ToolState::Done,
+            "Frame f_save \"Save\" removed: it held nothing.\nFrame f_a \"Words\" changed (was \"Text\").\nNothing overlaps, no frame is empty.",
+        );
+        assert_eq!(line(&frames, &Sdxl, false), "Frame “Save” removed");
+        assert_eq!(
+            sent(&frames, &Sdxl),
+            [
+                row("Frame “Save”", "removed: it held nothing"),
+                row("Frame “Words”", "changed (was \"Text\")")
+            ]
+        );
+        let seen = tool(
+            "view_workflow",
+            json!({}),
+            ToolState::Done,
+            "Nothing overlaps.",
+        );
+        assert_eq!(line(&seen, &Sdxl, false), "Looked at the workflow");
     }
 }

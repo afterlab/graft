@@ -4,13 +4,14 @@
 
 use super::*;
 use crate::canvas::InputTarget;
+use crate::dialog::Dialog;
 use crate::fields_editor::{FieldsEditor, FieldsEvent};
-use crate::widgets::{modal, text_button};
 
 /// What waits on the answer: the run that was asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Resume {
-    Run,
+    /// So many runs.
+    Run(u32),
     RunToHere,
     UntilCancelled,
 }
@@ -44,7 +45,6 @@ impl Shell {
                 this.close_fields_editor(window, cx);
             },
         ));
-        editor.update(cx, |e, cx| e.focus_first(window, cx));
         self.fields_editor = Some(editor);
         cx.notify();
     }
@@ -91,7 +91,6 @@ impl Shell {
             doc,
             resume,
         });
-        self.publish_focus = true;
         cx.notify();
         true
     }
@@ -118,7 +117,7 @@ impl Shell {
         }
         self.focus_canvas(window, cx);
         match ask.resume {
-            Resume::Run => self.run_graph(cx),
+            Resume::Run(count) => self.run_times(count, cx),
             Resume::RunToHere => self.run_to_selected(cx),
             Resume::UntilCancelled => self.run_until_cancelled(cx),
         }
@@ -126,45 +125,37 @@ impl Shell {
     }
 
     /// The question, while it is open.
-    pub(crate) fn publish_dialog(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+    pub(crate) fn publish_dialog(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Dialog> {
+        let held = self
+            .dialogs
+            .publish
+            .open(self.publish_ask.is_some(), window, cx)?;
         let ask = self.publish_ask.as_ref()?;
-        let line = |text: String, ink: tk::ColorRole| {
-            div()
-                .type_role(tk::TypeRole::Ui)
-                .text_color(theme::color(ink))
-                .child(text)
-        };
         let sites = ask.sites.iter().map(|s| {
             div()
                 .type_role(tk::TypeRole::Value)
                 .text_color(theme::color(tk::ColorRole::Foreground))
                 .child(s.clone())
         });
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::S))
-            .child(div().type_role(tk::TypeRole::Title).child(format!("{} will send to these sites", ask.title)))
-            .child(line("This workflow came from outside this computer and sends pictures or data over the network. It will contact:".into(), tk::ColorRole::Muted))
-            .child(div().flex().flex_col().gap(theme::px_space(tk::Space::Xxs)).pl(theme::px_space(tk::Space::S)).children(sites))
-            .child(line("A key from Preferences > Variables goes only to the sites its \"Only send to\" names. You are asked once for this workflow, until its addresses change.".into(), tk::ColorRole::Muted))
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(theme::px_space(tk::Space::S))
-                    .pt(theme::px_space(tk::Space::S))
-                    .child(text_button("publish-cancel", "Cancel", false, true).on_click(cx.listener(|this, _, window, cx| {
-                        this.publish_cancel(window, cx);
-                    })))
-                    .child(
-                        text_button("publish-run", "Run", true, true)
-                            .border_1()
-                            .border_color(theme::color(tk::ColorRole::Accent))
-                            .on_click(cx.listener(|this, _, window, cx| this.publish_allow(window, cx))),
-                    ),
-            );
-        Some(modal("publish-ask", 1.8, body))
+        let yours = graft_core::publish_trust::assets_sent(&ask.doc);
+        let yours =
+            (!yours.is_empty()).then(|| format!("It sends your asset {}.", yours.join("; ")));
+        Some(
+            Dialog::new("publish-ask", format!("{} will send to these sites", ask.title), &held)
+                .text("This workflow came from outside this computer and sends pictures or data over the network. It will contact:")
+                .child(div().flex().flex_col().gap(theme::px_space(tk::Space::Xxs)).pl(theme::px_space(tk::Space::S)).children(sites))
+                .children(yours.map(|y| div().id("publish-assets").role(Role::Paragraph).aria_label(y.clone()).child(y)))
+                .text("A key from Preferences > Variables goes only to the sites its \"Only send to\" names. You are asked once for this workflow, until its addresses change.")
+                .cautious(true)
+                .cancel("Cancel", cx.listener(|this, _: &(), window, cx| {
+                    this.publish_cancel(window, cx);
+                }))
+                .main("Run", true, cx.listener(|this, _: &(), window, cx| this.publish_allow(window, cx))),
+        )
     }
 }
 
@@ -267,8 +258,9 @@ mod tests {
             });
             cx.run_until_parked();
         };
-        let gate =
-            |cx: &mut VisualTestContext| shell.update(cx, |s, cx| s.publish_gate(Resume::Run, cx));
+        let gate = |cx: &mut VisualTestContext| {
+            shell.update(cx, |s, cx| s.publish_gate(Resume::Run(1), cx))
+        };
         let asking = |cx: &mut VisualTestContext| {
             shell.read_with(cx, |s, _| s.publish_ask.as_ref().map(|a| a.sites.clone()))
         };
@@ -351,7 +343,7 @@ mod tests {
         shell.update(cx, |s, cx| s.graph_do(cx, |c, cx| c.save_workflow(cx)));
         cx.run_until_parked();
         assert!(
-            shell.update(cx, |s, cx| s.publish_gate(Resume::Run, cx)),
+            shell.update(cx, |s, cx| s.publish_gate(Resume::Run(1), cx)),
             "saving made it ours"
         );
         let sites = shell.read_with(cx, |s, _| s.publish_ask.as_ref().map(|a| a.sites.clone()));
@@ -402,11 +394,11 @@ mod tests {
             })
         };
         // The run is held back (true) and the question is not opened on top of the setup dialog.
-        assert!(shell.update(cx, |s, cx| s.publish_gate(Resume::Run, cx)));
+        assert!(shell.update(cx, |s, cx| s.publish_gate(Resume::Run(1), cx)));
         assert_eq!(dialogs(cx), 1, "setup and the question both open");
         // Setup closed: the next Run asks.
         setup.update(cx, |s, cx| s.close(cx));
-        assert!(shell.update(cx, |s, cx| s.publish_gate(Resume::Run, cx)));
+        assert!(shell.update(cx, |s, cx| s.publish_gate(Resume::Run(1), cx)));
         assert_eq!(dialogs(cx), 1);
         assert!(shell.read_with(cx, |s, _| s.publish_ask.is_some()));
     }

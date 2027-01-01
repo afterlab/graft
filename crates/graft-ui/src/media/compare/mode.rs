@@ -56,6 +56,13 @@ impl CompareMode {
     }
 }
 
+/// Whether two sizes have the same shape, but for the pixel or two an upscaler rounds: such pictures are compared at one
+/// size.
+pub fn same_shape(a: (u32, u32), b: (u32, u32)) -> bool {
+    let (one, other) = (f64::from(a.0) * f64::from(b.1), f64::from(a.1) * f64::from(b.0));
+    one > 0.0 && other > 0.0 && (one / other - 1.0).abs() < 0.01
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompareMedia {
     Image,

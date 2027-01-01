@@ -164,7 +164,8 @@ class Executor:
             kwargs = self._inputs(node, msg)
             preview.configure(self._preview_method(msg))
             ctx = self._context(msg, cancel)
-            outputs = self._guarded(ctx, node.node_type, call_size(node.node_type, node.spec["inputs"], kwargs), lambda: node.fn(ctx, **kwargs))
+            with self._models.reporting(ctx.loading):
+                outputs = self._guarded(ctx, node.node_type, call_size(node.node_type, node.spec["inputs"], kwargs), lambda: node.fn(ctx, **kwargs))
             first = self._store.next_id()
             try:
                 described = self._encode(node, msg, kwargs, outputs, ctx.log)

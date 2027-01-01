@@ -174,6 +174,8 @@ pub enum WidgetKind {
     /// The name of a saved variable (Preferences > Variables): a field, a list of the saved names with whether each is a
     /// secret, and the way to add one that is not saved yet.
     Variable,
+    /// An asset of the library. `view`: what an Asset node shows of it; none: nothing is chosen, or a socket that takes one.
+    Asset { view: Option<Rc<super::asset_node::AssetView>> },
     /// HTTP request's fields: the rows as JSON text, shown as a summary with the button that opens the rows editor.
     Fields,
     /// Rows the user adds, removes and reorders (`controls::repeat_rows`); the value is the JSON
@@ -209,6 +211,7 @@ impl WidgetKind {
             WidgetKind::Caption => "caption",
             WidgetKind::Rows { .. } => "rows",
             WidgetKind::Variable => "variable",
+            WidgetKind::Asset { .. } => "asset",
             WidgetKind::Fields => "fields",
         }
     }
@@ -347,6 +350,8 @@ pub struct InputRow {
     pub unavailable: bool,
     /// What an open slot waits for ("needs Qwen3-VL-8B text encoder"), shown instead of its pattern.
     pub needs: Option<SharedString>,
+    /// The model it misses is being downloaded.
+    pub coming: bool,
     /// A flow node's body prop (`then`, `else`, `body`) shown as a select of the document's subgraphs:
     /// no socket, and a pick sets the prop. Holds the subgraph id of each option ("" for None).
     pub body: Option<Rc<[SharedString]>>,
@@ -357,11 +362,33 @@ pub struct InputRow {
     /// A select whose options read differently from the text a pick writes (a Get's name picker lists
     /// "name · Type"): the text written for each option.
     pub picks: Option<Rc<[SharedString]>>,
+    /// An "@name" in this text means an asset: the list opens there and names are coloured.
+    pub names: bool,
+    /// It has no socket: the lists of an Asset node.
+    pub bare: bool,
+    /// A line under the label of a wired input: "Sends 3 pictures and a voice".
+    pub note: Option<SharedString>,
+    /// The chips under it, one for each name in the text.
+    pub named: Option<Rc<super::names::Names>>,
 }
 
 impl InputRow {
+    /// What an open model slot says in place of its value: "needs ...", and "getting ..." while it is downloaded.
+    pub fn waits(&self) -> Option<SharedString> {
+        let needs = self.needs.clone()?;
+        match (self.coming, needs.strip_prefix("needs ")) {
+            (true, Some(what)) => Some(format!("getting {what}").into()),
+            _ => Some(needs),
+        }
+    }
+
+    /// The names in its text that something is wrong with.
+    pub fn wrong_names(&self) -> Vec<SharedString> {
+        self.named.as_ref().map(|n| n.wrong()).unwrap_or_default()
+    }
+
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, needs: None, body: None, empty: false, grown: false, picks: None }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, needs: None, coming: false, body: None, empty: false, grown: false, picks: None, names: false, bare: false, note: None, named: None }
     }
 }
 
@@ -437,6 +464,8 @@ pub struct CanvasNode {
     pub height: Option<f32>,
     pub outputs: Vec<PortSpec>,
     pub inputs: Vec<InputRow>,
+    /// The outputs stand under the inputs (an Asset node, which is mostly its picture).
+    pub outputs_last: bool,
     /// The node type's category from its manifest, shown muted at the right of the header.
     pub category: SharedString,
     /// The node type's description, shown in the hover card.
@@ -487,9 +516,14 @@ impl CanvasNode {
         self.issues.iter().any(|i| i.kind == IssueKind::Warned)
     }
 
-    /// The title band has a mark at its right end: a warning, the lock, or the plug of a missing plugin.
+    /// The title band has a mark at its right end: a warning, a missing model or file, the lock, or the plug of a missing plugin.
     pub fn marked(&self) -> bool {
-        self.locked || self.unavailable() || self.warned()
+        self.locked || self.unavailable() || self.warned() || self.lacks_file()
+    }
+
+    /// An input names a model or a file that is not here.
+    pub fn lacks_file(&self) -> bool {
+        self.issues.iter().any(|i| i.kind == IssueKind::Unavailable && i.port.is_some())
     }
 
     /// The node failed in the last run (the slim accent on its title band).

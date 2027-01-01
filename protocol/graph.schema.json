@@ -3,6 +3,13 @@
   "title": "GraphDoc",
   "type": "object",
   "properties": {
+    "assets": {
+      "description": "The assets \"@name\" means in this workflow's texts and Asset nodes, by identity, version and content. Any other\n\"@word\" is text.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/AssetBinding"
+      }
+    },
     "banks": {
       "description": "Wildcard banks the graph references, so a recipe stays one file: `__name__` resolves here\nfirst, then in the configured wildcard folders. Part of cache keys through the expanded text.",
       "type": "object",
@@ -78,6 +85,105 @@
         "archs"
       ]
     },
+    "AssetBinding": {
+      "description": "One name in the `assets` table of a workflow: which asset and version it means, by identity and content and not\nby name. `called`, `description`, `loras` and the files' `path` are there only when the workflow brings the asset along.",
+      "type": "object",
+      "properties": {
+        "called": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoundFile"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/AssetKind"
+        },
+        "loras": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetLora"
+          }
+        },
+        "version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "kind",
+        "files"
+      ]
+    },
+    "AssetKind": {
+      "description": "What an asset is, a word for finding it and for what a prompt calls it by default.",
+      "type": "string",
+      "enum": [
+        "character",
+        "place",
+        "object",
+        "style",
+        "picture",
+        "video",
+        "sound",
+        "text",
+        "other"
+      ]
+    },
+    "AssetLora": {
+      "description": "A LoRA the asset points to. The file stays in the Model library and is never copied or exported.",
+      "type": "object",
+      "properties": {
+        "family": {
+          "description": "The architecture it was trained for (`qwen_image`); it applies to models of that family only.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "source": {
+          "description": "The page it came from, for someone who does not have it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "strength": {
+          "type": "number",
+          "format": "double",
+          "default": 1.0
+        },
+        "words": {
+          "description": "Its trigger words.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sha256",
+        "name",
+        "family"
+      ]
+    },
     "Bank": {
       "description": "A wildcard bank carried by the document.",
       "anyOf": [
@@ -123,6 +229,31 @@
             "name"
           ]
         }
+      ]
+    },
+    "BoundFile": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/FileKind"
+        },
+        "label": {
+          "type": "string"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "kind",
+        "sha256"
       ]
     },
     "Constraints": {
@@ -198,6 +329,17 @@
       "enum": [
         "master",
         "rgb"
+      ]
+    },
+    "FileKind": {
+      "description": "What a file is by its content (its ending does not count).",
+      "type": "string",
+      "enum": [
+        "picture",
+        "video",
+        "sound",
+        "text",
+        "other"
       ]
     },
     "Frame": {

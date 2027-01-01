@@ -2,11 +2,15 @@
 //! of 0.1.x: fields are added, never taken away. `tests/agent.rs` compares them with real answers.
 
 use graft_core::{
-    ApprovalKind, CoreError, DeclaredModelInfo, DocId, DocInfo, JobId, JobSnapshot, JobStatus,
-    ModelDownloadReport, ModelEntry, NodeSummary, OutputKind, OutputRecord, PluginCapabilities,
-    PluginCheck, PluginGcReport, PluginInfo, PluginVersions, Preparation, PreparePlan,
-    ReloadReport, ResolvedPlugin, SyncReport, VariableName,
-    graph::{ChangeSet, Diagnostic, Diagnostics, Fitting, GraphDoc, Revision, Selection},
+    ApprovalKind, CoreError, DeclaredModelInfo, DocId, DocInfo, Fit, InstalledModels, JobId,
+    JobSnapshot, JobStatus, ModelCardInfo, ModelDownloadReport, ModelEntry, NodeSummary,
+    OutputKind, OutputRecord, PluginCapabilities, PluginCheck, PluginGcReport, PluginInfo,
+    PluginVersions, Preparation, PreparePlan, ReloadReport, ResolvedPlugin, SyncReport,
+    TrashReport, VariableName,
+    graph::{
+        ChangeSet, Diagnostic, Diagnostics, Fitting, GraphDoc, Revision, Selection,
+        arrange::look::Arrangement,
+    },
     templates::Template,
     types::{ArchId, LicenseInfo, ModelKind, NodeSpec, Sha256},
 };
@@ -84,6 +88,10 @@ pub struct GraphAnswer {
     pub doc: DocId,
     pub revision: Revision,
     pub graph: GraphView,
+    /// With `include_layout`: for each graph of the document where its nodes and frames are, with the sizes of the cards as
+    /// the user sees them, and what is wrong with that.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub arrangement: Vec<Arrangement>,
 }
 
 /// The document, without its layout unless that was asked for.
@@ -127,6 +135,10 @@ pub struct Edited {
     /// before). The edit itself sets none of them: send `ops` (or your own values) as the next edit.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub fitting: Vec<Fitting>,
+    /// What each name of an asset in the workflow becomes in a run ("@mira in n_pos: Picture 1 to 3"), and every "@word"
+    /// of the edit that stayed text.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assets: Vec<String>,
 }
 
 /// What `tidy_workflow` did.
@@ -152,6 +164,29 @@ pub struct Tidied {
     /// Why the file was not renamed: the user said no.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub not_renamed: Option<String>,
+    /// Every frame that was added, moved, fitted, changed or removed, and those that had a reason to stay.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub frames: Vec<graft_core::graph::arrange::FrameChange>,
+    /// How it is arranged now; `issues` is empty when it is tidy.
+    pub arrangement: Arrangement,
+}
+
+/// What `view_workflow` shows; the picture is the image block after it.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Viewed {
+    pub doc: DocId,
+    pub revision: Revision,
+    pub scope: String,
+    /// The part of the canvas in the picture: x, y, width, height in graph units.
+    pub shows: [f32; 4],
+    /// The picture's width and height in pixels.
+    pub size: [u32; 2],
+    pub issues: Vec<graft_core::graph::arrange::look::Issue>,
+    /// Issues beyond those listed.
+    pub more_issues: usize,
+    /// Nodes that show a result or a picture of the user's that this program was not shown: left blank.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blank: Vec<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -163,6 +198,9 @@ pub struct Selected {
 pub struct Validated {
     pub ok: bool,
     pub diagnostics: Diagnostics,
+    /// What each name of an asset in the workflow becomes in a run.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assets: Vec<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -225,6 +263,11 @@ pub struct Outputs {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+pub struct Marked {
+    pub marked: usize,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
 pub struct Output {
     pub node: String,
     pub port: String,
@@ -248,6 +291,9 @@ pub struct Output {
     /// Why it has no picture.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thumbnail: Option<String>,
+    /// The preview is no longer kept: it made room for newer ones, and nothing is at `path`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub removed: bool,
 }
 
 impl From<&OutputRecord> for Output {
@@ -265,6 +311,7 @@ impl From<&OutputRecord> for Output {
             width: o.width,
             height: o.height,
             duration_ms: o.duration_ms,
+            removed: o.removed,
             image_block: None,
             thumbnail: None,
         }
@@ -324,6 +371,9 @@ pub struct DeclaredModelRow {
     pub page: Option<String>,
     pub license: Option<LicenseInfo>,
     pub gated: bool,
+    /// The model of the library it is a version or an extra of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<String>,
 }
 
 impl From<DeclaredModelInfo> for DeclaredModelRow {
@@ -346,6 +396,157 @@ impl From<DeclaredModelInfo> for DeclaredModelRow {
             page: m.plan.page,
             license: m.model.license,
             gated: m.model.gated,
+            card: m.card,
+        }
+    }
+}
+
+/// A model of the library, as short as a choice between them needs it: with the version for this PC only.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ModelCardRow {
+    pub plugin: String,
+    /// What `list_declared_models` calls `card`.
+    pub card: String,
+    pub title: String,
+    pub maker: String,
+    pub section: String,
+    pub summary: String,
+    pub tags: Vec<String>,
+    /// One of the first choices.
+    pub pick: bool,
+    /// The version for this PC, and its models for `prepare_workflow` (`instead`).
+    pub version: String,
+    pub models: Vec<String>,
+    pub fit: Fit,
+    /// Still to download, with everything its workflow needs.
+    pub left_to_download: u64,
+    /// Its workflow runs with what is here.
+    pub ready: bool,
+    pub needs_token: bool,
+    /// What its licence allows, in one sentence.
+    pub license: Option<String>,
+    /// For `open_template`.
+    pub template: Option<String>,
+}
+
+impl ModelCardRow {
+    /// None for a card without a version.
+    pub fn new(c: ModelCardInfo) -> Option<Self> {
+        let version = c.versions.into_iter().nth(c.recommended)?;
+        Some(Self {
+            plugin: c.plugin,
+            card: c.id,
+            title: c.title,
+            maker: c.maker,
+            section: c.section,
+            summary: c.summary,
+            tags: c.tags,
+            pick: c.pick,
+            version: version.label,
+            models: version.models.into_iter().map(|m| m.model).collect(),
+            fit: version.fit,
+            left_to_download: version.download_bytes,
+            ready: c.ready,
+            needs_token: c.needs_token,
+            license: c.license.map(|l| l.sentence().to_owned()),
+            template: version.template,
+        })
+    }
+}
+
+/// A model file on this PC.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct InstalledRow {
+    /// As in `list_models`.
+    pub name: String,
+    pub title: String,
+    pub kind: String,
+    pub size: u64,
+    /// The cards of the library it is a part of here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cards: Vec<String>,
+    /// Days since a run used it; none: not since `recorded_days` ago.
+    pub unused_days: Option<u64>,
+    /// The titles of the workflows that use it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub used_by: Vec<String>,
+    /// An open workflow or a run that goes or waits uses it.
+    pub in_use: bool,
+    /// Why it cannot go to the trash.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<&'static str>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct InTrash {
+    /// For `restore`.
+    pub id: String,
+    pub title: String,
+    pub size: u64,
+}
+
+/// `installed_models`.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct InstalledAnswer {
+    pub files: Vec<InstalledRow>,
+    /// The names of files with the same content.
+    pub copies: Vec<Vec<String>>,
+    /// Files whose content is not known yet: more copies may be found.
+    pub not_compared: usize,
+    pub size: u64,
+    pub free: Option<u64>,
+    /// For how long Graft has kept the times of use.
+    pub recorded_days: u64,
+    pub in_trash: Vec<InTrash>,
+    /// What this call moved, and what stayed and why.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report: Option<TrashReport>,
+}
+
+impl InstalledAnswer {
+    pub fn new(all: InstalledModels, unused: Option<u32>, report: Option<TrashReport>) -> Self {
+        const DAY: u64 = 86_400_000;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let now = now.map_or(0, |d| d.as_millis() as u64);
+        let shown = |at: &usize| {
+            unused.is_none_or(|days| {
+                let before = now.saturating_sub(u64::from(days) * DAY);
+                all.unused_since(&[*at], before)
+            })
+        };
+        let row = |at: usize| {
+            let f = &all.files[at];
+            let cards = all.models.iter().filter(|m| m.files().any(|o| o == at));
+            InstalledRow {
+                name: f.name.clone(),
+                title: f.title.clone(),
+                kind: f.kind.clone(),
+                size: f.bytes,
+                cards: cards.map(|m| m.card.clone()).collect(),
+                unused_days: f.last_used_ms.map(|at| now.saturating_sub(at) / DAY),
+                used_by: f.used_by.iter().map(|u| u.title.clone()).collect(),
+                in_use: f.in_run || f.used_by.iter().any(|u| u.doc.is_some()),
+                kept: f.kept.map(|k| k.why()),
+            }
+        };
+        let same = all.same.iter().map(|s| &s.files);
+        Self {
+            files: (0..all.files.len()).filter(shown).map(row).collect(),
+            copies: same
+                .map(|s| s.iter().map(|at| all.files[*at].name.clone()).collect())
+                .collect(),
+            not_compared: all.hashing.files_left,
+            size: all.bytes,
+            free: all.free_bytes,
+            recorded_days: now.saturating_sub(all.since_ms) / DAY,
+            in_trash: (all.trash.into_iter())
+                .map(|t| InTrash {
+                    id: t.id,
+                    title: t.title,
+                    size: t.bytes,
+                })
+                .collect(),
+            report,
         }
     }
 }
@@ -423,13 +624,20 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("get_graph", schema::<GraphAnswer>()),
         ("edit_graph", schema::<Edited>()),
         ("tidy_workflow", schema::<Tidied>()),
+        ("view_workflow", schema::<Viewed>()),
         ("set_selection", schema::<Selected>()),
         ("validate_graph", schema::<Validated>()),
         ("save_graph", schema::<Saved>()),
         ("run", schema::<RunAnswer>()),
         ("job_status", schema::<JobAnswer>()),
         ("cancel_job", schema::<Nothing>()),
+        ("queue", schema::<graft_core::QueueStatus>()),
         ("get_outputs", schema::<Outputs>()),
+        // Words, a line for each asset between marks.
+        ("list_assets", schema::<String>()),
+        ("edit_asset", schema::<String>()),
+        ("list_outputs", schema::<graft_core::OutputsPage>()),
+        ("mark_outputs", schema::<Marked>()),
         ("close_document", schema::<Closed>()),
         ("set_active_document", schema::<Activated>()),
         ("export_workflow", schema::<graft_core::BundleReport>()),
@@ -444,8 +652,11 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("list_models", schema::<Vec<ModelRow>>()),
         ("list_variables", schema::<Vec<VariableName>>()),
         ("list_declared_models", schema::<Vec<DeclaredModelRow>>()),
+        ("list_model_cards", schema::<Vec<ModelCardRow>>()),
+        ("installed_models", schema::<InstalledAnswer>()),
         ("download_models", schema::<ModelDownloadReport>()),
         ("prepare_workflow", schema::<Prepared>()),
+        ("list_downloads", schema::<Vec<Preparation>>()),
         ("error", schema::<CoreError>()),
     ])
 }

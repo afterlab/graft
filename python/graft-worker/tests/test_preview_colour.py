@@ -5,6 +5,7 @@ decoders are random networks of the right shape."""
 
 from __future__ import annotations
 
+import contextlib
 import tempfile
 import threading
 import unittest
@@ -66,6 +67,19 @@ class Recolour(unittest.TestCase):
         self.assertTrue(torch.equal(taesd.recolour(torch, tinted, true, 0.0), tinted))
         half = taesd.recolour(torch, tinted, true, 0.5)
         self.assertLess(float((cells(half) - cells(tinted)).abs().mean()), float((cells(out) - cells(tinted)).abs().mean()))
+
+
+class SharedLatents(unittest.TestCase):
+    def test_z_image_shows_the_colours_of_the_latents_it_shares(self):
+        """Its live preview was three raw channels as red, green and blue: a violet picture on green."""
+        saved = dict(preview._MATRICES)
+        self.addCleanup(lambda: (preview._MATRICES.clear(), preview._MATRICES.update(saved)))
+        preview.register_matrix("flux1", [[0.0] * 3] * 16, [0.2, 0.6, 0.9])
+        flat = lambda arch: np.frombuffer(preview._mapped(torch.randn(1, 16, 4, 4), arch, 64)[2], np.uint8).reshape(-1, 3)  # noqa: E731
+        self.assertTrue(np.array_equal(flat("zimage"), flat("flux1.dev")))
+        self.assertEqual(taesd.LATENT_SCALE["zimage"], taesd.LATENT_SCALE["flux1"], "or the map would not fit")
+        preview.register_matrix("zimage", [[0.0] * 3] * 16, [0.0, 0.0, 0.0])
+        self.assertEqual(int(flat("zimage").max()), 0, "a map of its own goes first")
 
 
 class Previews(unittest.TestCase):
@@ -131,7 +145,7 @@ class Previews(unittest.TestCase):
             return {}
 
         node = SimpleNamespace(node_type="t@1/Node", spec={"inputs": [], "outputs": [], "type_params": []}, fn=sampler)
-        models = SimpleNamespace(begin_call=lambda _s: None, begin_task=lambda *_a, **_k: None, end_task=lambda: None)
+        models = SimpleNamespace(begin_call=lambda _s: None, begin_task=lambda *_a, **_k: None, end_task=lambda: None, reporting=lambda _say: contextlib.nullcontext())
         sent: list = []
         ex = Executor(worker_id="w", send=sent.append, plugins=SimpleNamespace(by_entry={"e": node}, failed={}),
                       store=SimpleNamespace(next_id=lambda: 0, release=lambda _r: None, sizes=lambda _i: []), models=models,

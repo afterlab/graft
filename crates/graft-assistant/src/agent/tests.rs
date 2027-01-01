@@ -86,6 +86,20 @@ impl App {
     }
 }
 
+/// The chats of an assistant that is gone keep neither it nor the engine.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_stays_of_an_assistant_that_is_gone() {
+    let app = app("gone", Vec::new()).await;
+    let before = Arc::strong_count(&app.engine);
+    let other = Assistant::scripted(app.engine.clone(), app.fake.clone());
+    let clone = other.clone();
+    let talk = other.talk(&app.doc).unwrap();
+    drop((other, talk));
+    assert!(clone.talk(&app.doc).is_some(), "one handle is left");
+    drop(clone);
+    assert_eq!(Arc::strong_count(&app.engine), before);
+}
+
 /// Waits for a state; fails after 20 s.
 pub(super) async fn until(
     talk: &Talk,
@@ -504,6 +518,9 @@ async fn a_denied_question_is_an_answer_for_the_model() {
         unreachable!()
     };
     assert_eq!(app.assistant.at_work().unwrap().doc(), app.doc);
+    // The time of a step is that of its work, not of the person who thinks about the question.
+    let asked = Duration::from_millis(1500);
+    tokio::time::sleep(asked).await;
     talk.answer(&q.id, false, false);
     let s = ended(&talk).await;
     assert_eq!(
@@ -511,10 +528,16 @@ async fn a_denied_question_is_an_answer_for_the_model() {
         (Some(End::Answered), "Then not.".into())
     );
     let run = tools(&s)[1];
+    assert!(run.seconds < asked.as_secs_f64(), "{}", run.seconds);
     assert!(
         run.state == ToolState::Failed && run.result.contains("not now"),
         "{}",
         run.result
+    );
+    assert!(
+        run.seconds < 0.7,
+        "{} s: the wait is not the run's",
+        run.seconds
     );
 }
 
@@ -805,6 +828,11 @@ async fn the_short_answers_say_what_the_model_needs() {
         Step::call("validate_graph", json!({})),
         Step::call("get_graph", json!({})),
         Step::call("set_selection", json!({"nodes": ["nobody"]})),
+        Step::call("list_outputs", json!({"mark": "keep"})),
+        Step::call(
+            "mark_outputs",
+            json!({"paths": ["/no/such.png"], "mark": "reject"}),
+        ),
         Step::say("Done."),
     ];
     let app = app("short", steps).await;
@@ -834,6 +862,8 @@ async fn the_short_answers_say_what_the_model_needs() {
         ("No problems.", "The workflow is empty.")
     );
     assert!(answers[5].contains("no node is called \"nobody\""));
+    assert_eq!(answers[6], "0 kept, 0 rejected, 0 without a mark.");
+    assert!(answers[7].contains("is not a saved output"));
     let bytes: usize = answers.iter().map(|a| a.len()).sum();
     assert!(bytes < 12_000, "{bytes}");
 }
@@ -1164,7 +1194,7 @@ async fn another_chat_can_be_shown_while_an_answer_goes_on_in_its_own() {
         text: "word ".repeat(12),
         ..slow(add("kept"))
     };
-    let app = app("switch", vec![first_step, Step::say("Done.")]).await;
+    let app = app("other-chat", vec![first_step, Step::say("Done.")]).await;
     let first = app.talk();
     first.send("Add one".into());
     until(&first, "writing", |s| s.state == State::Writing).await;

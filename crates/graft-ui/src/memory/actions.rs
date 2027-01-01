@@ -7,7 +7,7 @@ use graft_core::{FreeMode, Tier};
 use graft_engine::{ClearReport, MemoryState, ResidentModel, UnloadReport};
 use graft_tokens as tk;
 
-use super::{gib, size_text};
+use super::{card_label, gib, size_text};
 use crate::bridge::Severity;
 use crate::rt;
 use crate::shell::Shell;
@@ -111,6 +111,11 @@ impl Shell {
         self.tell(text, cx);
     }
 
+    fn memory_failed(&mut self, what: &str, error: &dyn std::fmt::Display, cx: &mut Context<Self>) {
+        self.memory.note = Some((format!("{what}."), tk::ColorRole::Error));
+        self.failed(what, error, cx);
+    }
+
     /// The memory picture right now, without waiting for the next engine change.
     fn memory_refresh(&mut self, cx: &mut Context<Self>) {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
@@ -152,7 +157,7 @@ impl Shell {
                     Ok(report) => {
                         let after = report
                             .after
-                            .map(|a| format!("; {} free of {}", gib(a.free()), gib(a.total)))
+                            .map(|a| format!("; {} free of {}", gib(a.free()), card_label(a.total)))
                             .unwrap_or_default();
                         // Labels are model file names with their folder; the message names the files only.
                         let moved: Vec<&str> = report
@@ -170,9 +175,7 @@ impl Shell {
                             cx,
                         );
                     }
-                    Err(e) => {
-                        this.memory_said(format!("Free VRAM failed: {e}"), tk::ColorRole::Error, cx)
-                    }
+                    Err(e) => this.memory_failed("Could not free the VRAM", &e, cx),
                 }
                 this.memory_refresh(cx);
             },
@@ -198,11 +201,7 @@ impl Shell {
                         };
                         this.memory_said(unloaded_text(&report), ink, cx);
                     }
-                    Err(e) => this.memory_said(
-                        format!("Unload All Models failed: {e}"),
-                        tk::ColorRole::Error,
-                        cx,
-                    ),
+                    Err(e) => this.memory_failed("Could not unload the models", &e, cx),
                 }
                 this.memory_refresh(cx);
             },
@@ -228,11 +227,7 @@ impl Shell {
                         };
                         this.memory_said(cleared_text(&report), ink, cx);
                     }
-                    Err(e) => this.memory_said(
-                        format!("Clear Results failed: {e}"),
-                        tk::ColorRole::Error,
-                        cx,
-                    ),
+                    Err(e) => this.memory_failed("Could not clear the results", &e, cx),
                 }
                 this.memory_refresh(cx);
             },
@@ -262,11 +257,7 @@ impl Shell {
                     Ok(()) => {
                         this.memory_said(format!("Unloaded {label}"), tk::ColorRole::Foreground, cx)
                     }
-                    Err(e) => this.memory_said(
-                        format!("Could not unload {label}: {e}"),
-                        tk::ColorRole::Error,
-                        cx,
-                    ),
+                    Err(e) => this.memory_failed(&format!("Could not unload {label}"), &e, cx),
                 }
                 this.memory_refresh(cx);
             },
@@ -288,7 +279,7 @@ mod tests {
             label: "m".into(),
             arch: None,
             tier,
-            bytes: gb * 1_000_000_000,
+            bytes: gb << 30,
             in_use: false,
             residency: Residency::Auto,
         }
@@ -299,7 +290,7 @@ mod tests {
             models,
             results: ResultsUse {
                 entries,
-                ram_bytes: mb * 1_000_000,
+                ram_bytes: mb << 20,
                 ..Default::default()
             },
             ..Default::default()
@@ -314,7 +305,7 @@ mod tests {
                 model(Tier::Cpu, 2),
                 model(Tier::Mmap, 9),
             ],
-            after: after(vec![model(Tier::Gpu, 1)], 120, 5300),
+            after: after(vec![model(Tier::Gpu, 1)], 120, 5427),
         };
         assert_eq!(
             unloaded_text(&r),
@@ -332,7 +323,7 @@ mod tests {
     fn clear_says_what_went_and_what_stays() {
         let mut r = ClearReport {
             entries: 1,
-            ram_bytes: 47_000_000,
+            ram_bytes: 47 << 20,
             vram_bytes: 0,
             after: after(Vec::new(), 0, 0),
         };

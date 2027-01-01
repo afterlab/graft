@@ -1,21 +1,28 @@
 //! In-process engine: owns documents, registries, the runtime and the tokio runtime.
 //!
 //! One module per concern, all adding to [`LocalEngine`]: `docs` (documents and sessions),
-//! `recovery` (autosave), `recipes`, `run` (jobs), `approve` (approval queue and policy), `api` (the
+//! `recovery` (autosave), `recipes`, `run` (jobs), `again` (runs made again), `journal` (runs that have not ended), `approve` (approval queue and policy), `api` (the
 //! `EngineApi` implementation, a thin layer over the others).
 
+mod again;
 mod api;
 mod approve;
+mod assets;
 mod bundle;
+mod check;
 mod docs;
 mod downloads;
+mod fetch;
 mod folders;
 mod gitgc;
 mod gitplug;
 mod iface;
 mod install;
+mod installed;
+mod journal;
 #[cfg(windows)]
 mod junction;
+mod own_parts;
 mod plugins;
 mod portable;
 mod prefs;
@@ -27,10 +34,15 @@ mod resolver;
 mod run;
 mod setup;
 mod step;
+mod storage;
 
+pub use again::KeptRun;
+pub use check::RunCheck;
 pub use docs::Renamer;
 pub use folders::FolderProblems;
 pub(crate) use install::{link_dir, remove_link};
+pub use installed::folder_kept;
+pub use journal::{HeldRun, RunPlace};
 pub use portable::{FileTarget, file_name};
 
 use crate::{
@@ -40,7 +52,7 @@ use crate::{
 };
 use docs::DocTable;
 use graft_compile::JsonSeedState;
-use graft_engine::{OutputKind, RunEvent, Runtime, RuntimeConfig, limits};
+use graft_engine::{JobStatus, OutputKind, RunEvent, Runtime, RuntimeConfig, limits};
 use graft_graph::Session;
 use graft_protocol::WorkerDirs;
 use graft_registry::{ModelRegistry, NodeRegistry, SharedRegistry};
@@ -72,14 +84,24 @@ pub struct LocalEngine {
     pub(crate) hub: Arc<EventHub>,
     pub(crate) docs: Mutex<DocTable>,
     pub(crate) remembered: RememberedStore,
+    /// Keep and Reject marks on outputs.
+    pub(crate) marks: Arc<crate::OutputMarks>,
     pub(crate) pending: Mutex<HashMap<String, Pending>>,
     pub(crate) consents: Arc<Mutex<HashMap<JobId, RunConsent>>>,
+    /// What the jobs that did not succeed were made of, to make them again.
+    runs: again::Runs,
+    /// The person's runs that have not ended, also for the next session.
+    journal: Arc<journal::Journal>,
     pub(crate) recipes: Arc<recipes::RecipeBook>,
     pub(crate) credentials: CredentialStore,
+    /// The user's library of assets.
+    pub(crate) assets: assets::AssetsPart,
+    /// When models were used, and which are in the trash.
+    pub(crate) shelf: installed::Shelf,
     /// Content hashes of input files, cached by (size, mtime).
     pub(crate) file_hashes: graft_compile::InputDir,
-    /// Model downloads running now, by (plugin, model id): their cancel flags.
-    pub(crate) model_downloads: downloads::Active,
+    /// Model files on their way, whoever asked for them.
+    pub(crate) transfers: fetch::Transfers,
     /// Workflows being prepared (`prepare`).
     pub(crate) preparing: prepare::Preparing,
     /// Folder watchers (recipes); dropping the engine stops them.
@@ -99,6 +121,8 @@ pub struct LocalEngine {
     owned: Mutex<Option<tokio::runtime::Runtime>>,
     /// Who renames a workflow's file when an agent asks (the app's tabs), else the engine itself.
     pub(crate) renamer: Mutex<Option<Renamer>>,
+    /// The cards of each scope as a window drew them last, with the workflow they were drawn from.
+    pub(crate) drawn: Mutex<HashMap<(DocId, graft_graph::Scope), docs::Drawn>>,
 }
 
 /// An approval raised in the app and waiting for the user.
@@ -164,7 +188,11 @@ impl LocalEngine {
                 config.data_dir.clone(),
             )),
         ));
-        rc.disk_cache_bytes = config.cache.disk_gb << 30;
+        rc.disk_cache_bytes = config.cache.disk_gb.saturating_mul(1_000_000_000);
+        rc.temp_bytes = config.storage.temp_bytes();
+        rc.keep_free_bytes = config.storage.keep_free_bytes();
+        // A command on a small disk makes room like the app, and stops only when the disk is as good as full.
+        rc.pause_below = headless.then_some(1_000_000_000);
         rc.results = config.cache.result_limits(limits::machine_ram());
         rc.wildcard_dirs = config.wildcard_folders();
         let runtime = Runtime::with_registry(rc, nodes.clone(), models.clone(), pool);
@@ -182,19 +210,31 @@ impl LocalEngine {
         runtime.set_seed_state(seeds.clone());
 
         let hub = Arc::new(EventHub::default());
+        let assets = assets::AssetsPart::new(&config, models.clone());
+        let library = assets.library.clone();
+        let file_hashes = graft_compile::InputDir::new(std::path::PathBuf::new())
+            .with_known(Arc::new(move |path| library.known_hash(path)));
         let engine = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             resolver: Arc::new(RegistryModels(models.clone())),
             remembered: RememberedStore::new(&config.data_dir),
+            marks: Arc::new(crate::OutputMarks::open(&config.ui_folder())),
             recipes: Arc::new(recipes::RecipeBook::new(config.recipes_folder())),
             consents: Arc::default(),
+            runs: Arc::default(),
+            journal: Arc::new(match headless {
+                true => journal::Journal::none(),
+                false => journal::Journal::open(config.ui_folder().join("open-runs")),
+            }),
             plugin_ops: tokio::sync::Mutex::new(()),
             pending: Mutex::default(),
             docs: Mutex::default(),
             credentials: CredentialStore::default(),
-            model_downloads: Default::default(),
+            assets,
+            shelf: installed::Shelf::new(&config.data_dir),
+            transfers: Default::default(),
             preparing: Default::default(),
-            file_hashes: graft_compile::InputDir::new(std::path::PathBuf::new()),
+            file_hashes,
             watchers: Mutex::default(),
             model_watch: Mutex::default(),
             folders: Mutex::new(folders),
@@ -202,6 +242,7 @@ impl LocalEngine {
             agents: Arc::new(crate::AgentPresence::new(config.agents.allow_attach)),
             owned: Mutex::new(owned.0.take()),
             renamer: Mutex::default(),
+            drawn: Mutex::default(),
             headless,
             handle: handle.clone(),
             runtime,
@@ -214,10 +255,13 @@ impl LocalEngine {
         engine.log_registry_problems();
         engine.spawn_event_forwarder();
         engine.spawn_memory_forwarder();
+        engine.spawn_storage_forwarder();
+        engine.mend_workers();
         engine.spawn_failed_plugins();
         engine.spawn_replanned();
         engine.spawn_autosave();
         engine.start_watchers();
+        engine.start_assets();
         if headless {
             // A command reads the index right away: bring it up to date with the model folders and the
             // plugins' rules first (cheap when nothing changed), so no `graft models scan` is needed.
@@ -319,11 +363,21 @@ impl LocalEngine {
     /// Writes a last recovery pass, stops the workers and the watchers. Documents with unsaved
     /// changes keep their recovery files, so the next start can offer them.
     pub async fn shutdown(&self) {
+        // The events of jobs that ended a moment ago may still be on their way.
+        for job in self.journal.open_jobs() {
+            let status = self.runtime.snapshot(&job).map(|s| s.status);
+            if let Some(status @ (JobStatus::Succeeded | JobStatus::Failed)) = status {
+                self.journal
+                    .ended(&job, true, status == JobStatus::Succeeded);
+            }
+        }
+        self.journal.close();
         self.write_recovery();
         self.stop_preparations().await;
         lock(&self.watchers).clear();
         lock(&self.model_watch).take();
         self.runtime.shutdown().await;
+        self.journal.release();
     }
 
     fn log_registry_problems(&self) {
@@ -344,15 +398,46 @@ impl LocalEngine {
     /// besides the outputs folder are remembered for the Outputs panel.
     fn spawn_event_forwarder(&self) {
         let (me, ui_dir) = (self.me.clone(), self.config.ui_folder());
-        let (mut rx, hub, consents) = (
+        let (mut rx, hub, consents, runs, journal) = (
             self.runtime.subscribe(),
             self.hub.clone(),
             self.consents.clone(),
+            self.runs.clone(),
+            self.journal.clone(),
         );
         self.handle.spawn(async move {
+            // While one of them goes, the content of new models is not read.
+            let mut going = BTreeSet::new();
             while let Some(event) = rx.recv().await {
-                if let RunEvent::JobFinished { job, outputs, .. } = &event {
+                match &event {
+                    RunEvent::JobStarted { job } => {
+                        going.insert(job.clone());
+                        if let Some(engine) = me.upgrade() {
+                            engine.models.hold_hashing(true);
+                            engine.run_uses(job);
+                        }
+                    }
+                    RunEvent::JobFinished { job, .. } if going.remove(job) && going.is_empty() => {
+                        if let Some(engine) = me.upgrade() {
+                            engine.models.hold_hashing(false);
+                        }
+                    }
+                    _ => {}
+                }
+                if let RunEvent::JobFinished {
+                    job,
+                    outputs,
+                    status,
+                    ..
+                } = &event
+                {
+                    // Before anything else, so that a crash now does not offer a run again that has ended.
+                    let well = *status == JobStatus::Succeeded;
+                    journal.ended(job, *status != JobStatus::Cancelled, well);
                     lock(&consents).remove(job);
+                    if *status == JobStatus::Succeeded {
+                        lock(&runs).remove(job);
+                    }
                     let usual = me.upgrade().map(|e| e.outputs_folder());
                     let saved = outputs.iter().filter(|o| o.kind == OutputKind::Saved);
                     // Checkpoints a merge node wrote are in the model pickers before the run is seen to end.
@@ -374,10 +459,24 @@ impl LocalEngine {
     /// Memory pictures become `EngineEvent::Memory` (status bar, resident-model card).
     fn spawn_memory_forwarder(&self) {
         let (mut rx, hub) = (self.runtime.subscribe_memory(), self.hub.clone());
+        let me = self.me.clone();
         self.handle.spawn(async move {
+            let mut told: HashMap<String, std::time::Instant> = HashMap::new();
             loop {
                 match rx.recv().await {
-                    Ok(state) => hub.publish(EngineEvent::Memory { state }),
+                    Ok(state) => {
+                        // Once a minute is enough to say when a model was used.
+                        told.retain(|_, at| at.elapsed() < Duration::from_secs(60));
+                        let used = state.models.iter().filter(|m| m.in_use);
+                        let used = used.filter(|m| !told.contains_key(&m.label));
+                        let new: Vec<String> = used.map(|m| m.label.clone()).collect();
+                        if let Some(engine) = me.upgrade().filter(|_| !new.is_empty()) {
+                            let now = std::time::Instant::now();
+                            told.extend(new.iter().map(|name| (name.clone(), now)));
+                            tokio::task::spawn_blocking(move || engine.loaded_uses(&new));
+                        }
+                        hub.publish(EngineEvent::Memory { state })
+                    }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }
@@ -396,6 +495,12 @@ impl LocalEngine {
                 // A reload that ran meanwhile stopped that worker: what it said is out of date.
                 let _guard = engine.plugin_ops.lock().await;
                 if engine.runtime.workers.live(&env).is_none() {
+                    continue;
+                }
+                // Files of Graft's own changed under it: they are back, and a new worker loads them.
+                if own_parts::put_back(true) {
+                    engine.runtime.workers.stop(&env).await;
+                    engine.reread_nodes();
                     continue;
                 }
                 let failed: Vec<_> = failed
@@ -505,7 +610,21 @@ impl Drop for LocalEngine {
     }
 }
 
+/// The nodes of Graft and of the plugins. Files of Graft's own that are missing or broken are put back first, when this
+/// Graft has them in its package: another one may have removed its copy.
 pub(crate) fn load_nodes(config: &Config) -> crate::Result<NodeRegistry> {
+    if !config.plugin_dirs.is_empty() {
+        return read_nodes(config);
+    }
+    own_parts::put_back(false);
+    let registry = read_nodes(config)?;
+    match own_parts::broken(&registry) && own_parts::put_back(true) {
+        true => read_nodes(config),
+        false => Ok(registry),
+    }
+}
+
+fn read_nodes(config: &Config) -> crate::Result<NodeRegistry> {
     let builtin = vec![graft_std::std_manifest(), graft_std::flow_manifest()];
     let roots = config.plugin_roots();
     let opts = graft_registry::LoadOptions {
@@ -541,18 +660,15 @@ fn workers_config(config: &Config, temp: &std::path::Path) -> crate::Result<Work
         outputs: text(&config.outputs_dir),
     });
     wc.idle_timeout = config.workers.idle_timeout;
-    wc.settings.memory_mode = config.workers.memory_mode.clone();
-    wc.settings.device_index = config.workers.device_index;
-    let ram = limits::machine_ram();
-    wc.settings.ram_budget_bytes = match config.workers.ram_budget_mb {
-        Some(0) => None,
-        Some(mb) => Some(mb << 20),
-        None => limits::models_ram(ram),
-    };
-    wc.settings.ram_keep_free_bytes = Some(config.cache.result_limits(ram).keep_free);
-    wc.settings.vram_budget_bytes = config.workers.vram_budget_mb.map(|mb| mb << 20);
-    wc.settings.attention = config.workers.attention.clone();
-    wc.settings.preview_method = config.preview.method.clone();
+    {
+        let mut settings = lock(&wc.settings);
+        let workers = &config.workers;
+        workers.apply_memory(&config.cache, limits::machine_ram(), &mut settings);
+        settings.device_index = workers.device_index;
+        settings.vram_budget_bytes = workers.vram_budget_mb.map(|mb| mb << 20);
+        settings.attention = workers.attention.clone();
+        settings.preview_method = config.preview.method.clone();
+    }
     *lock(&wc.preview) = config.preview.spec();
     let mut env = config
         .media

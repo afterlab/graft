@@ -14,6 +14,10 @@
 //! Canvas:
 //! - `--fixture`: open the synthetic 1,200-node / 1,800-wire fixture (as a document with its own
 //!   node manifest, edited through the core session like any graph).
+//! - `--fixture-nodes N`: the same with N nodes (`n_0000` and up).
+//! - `--demo-load KIND:NODE`: NODE runs without end: `running` (a step now and then), `previews` (ten
+//!   steps and five 512 px previews a second) or `flood` (a thousand steps and two thousand log lines a second, with
+//!   twenty previews), to read frame times under load.
 //! - `--graph FILE`: open a graph document (`.graft`).
 //! - `--manifest FILE` (repeatable): an extra node manifest for the catalog (development catalogs;
 //!   manifests that share a plugin name are merged).
@@ -28,13 +32,23 @@
 //! - `--assistant-card "NAME:MIB"` (or `none`): the real Assistant (no recorded answers) on a PC with that card, as the
 //!   driver would tell; `--assistant-demo SCENE` puts downloads and the Python setup into a state for a picture
 //!   (python-needed, python-ready, running, running-model, paused, failed, python-failed, no-room, picker).
+//! - `--run-widget FILE`: the Run widget shows the made-up state FILE names, with an optional place ("batch top_left");
+//!   the file is read again and again, so one window makes every picture.
+//! - `--assets PLACE`: opens the Assets tab: `all`, a type, `tag:<name>`, `deleted`, `asset:<name>`, `find:<words>`,
+//!   `add:<file>,…` and more (`AssetsView::preset`).
+//! - `--library-controls SCENE`: the shared controls of the model library in every state (`models::demo`): downloads, cards,
+//!   panel (the Models panel, with an engine), question-licence, question-token, question-space.
 //! - `--demo-memory PERCENT`: with `--no-engine`, how full the status bar shows VRAM and RAM.
-//! - `--demo-script FILE`: with `--no-engine`, play a JSON script of run events over the open graph, to check
+//! - `--demo-script FILE`: play a JSON script of run events over the open graph, to check
 //!   the media views that need a run without a worker: `{"steps": [...]}`, each step one of
-//!   `{"wait_ms": N}`, `{"running": "NODE"}`, `{"done": "NODE"}`,
+//!   `{"wait_ms": N}`, `{"running": "NODE"}` (with `"total": 0` for a node that
+//!   counts no steps; `"step"` says how far it is), `{"progress": {"node", "step", "total", "activity"}}`,
+//!   `{"done": "NODE", "ms": N}`, `{"cached": "NODE"}`, `{"queued": "NODE"}`,
+//!   `{"failed": "NODE", "message": "…"}` (the job ends with it),
 //!   `{"stream": {"node", "port", "raw", "rate", "channels", "chunk_ms", "every_ms", "seconds"}}` (sends `raw`, a
 //!   file of little-endian f32 samples, as `node_audio` chunks) and `{"outputs": {"node", "records": [{"port",
-//!   "path", "mime"}]}}` (a `node_outputs` event). The job stays open at the end.
+//!   "path", "mime"}]}}` (a `node_outputs` event), and `{"finish": {"node", "records": [...]}}` (the job ends with
+//!   these saved files, and the steps after it belong to a new job). A job that no step ends stays open.
 //! - `--run`: queue the open graph once the window is up (an evidence run; Ctrl+Enter does the same).
 //! - `--plugins-window`: open Window > Plugins at launch; `--plugins-source SRC` types a git source into
 //!   its "Add from git" field and lists its versions (the evidence compositor has no clipboard).
@@ -254,7 +268,7 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
         .unwrap_or_default();
     let (tx, rx) = async_channel::unbounded();
     std::thread::spawn(move || {
-        let job = JobId::fresh();
+        let mut job = JobId::fresh();
         let send = |run: RunEvent| tx.send_blocking(EngineEvent::Run { run }).is_ok();
         let text = |v: &Value, key: &str| {
             v.get(key)
@@ -265,17 +279,49 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
         let number = |v: &Value, key: &str, default: f64| {
             v.get(key).and_then(Value::as_f64).unwrap_or(default)
         };
-        let state = |node: String, state: NodeRunState| RunEvent::NodeState {
-            job: job.clone(),
-            node,
-            state,
+        let begin = |job: &JobId| {
+            send(RunEvent::JobQueued {
+                job: job.clone(),
+                batch: None,
+            });
+            send(RunEvent::JobStarted { job: job.clone() });
         };
-        send(RunEvent::JobQueued {
-            job: job.clone(),
-            batch: None,
-        });
-        send(RunEvent::JobStarted { job: job.clone() });
-        for step in &steps {
+        // The files a step names, as what its node made.
+        let records = |job: &JobId, o: &Value, kind: OutputKind| {
+            let records = o.get("records").and_then(Value::as_array);
+            records
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .map(|(i, r)| {
+                    let path = PathBuf::from(text(r, "path"));
+                    OutputRecord {
+                        job: job.clone(),
+                        node: text(o, "node"),
+                        port: text(r, "port"),
+                        index: i as u32,
+                        bytes: std::fs::metadata(&path).map_or(0, |m| m.len()),
+                        manifest: Default::default(),
+                        path,
+                        mime: text(r, "mime"),
+                        width: None,
+                        height: None,
+                        duration_ms: None,
+                        kind,
+                        meta: Default::default(),
+                        text: None,
+                        removed: false,
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+        begin(&job);
+        for (at, step) in steps.iter().enumerate() {
+            let state = |node: String, state: NodeRunState| RunEvent::NodeState {
+                job: job.clone(),
+                node,
+                state,
+            };
             if let Some(ms) = step.get("wait_ms").and_then(Value::as_u64) {
                 std::thread::sleep(std::time::Duration::from_millis(ms));
             }
@@ -283,14 +329,52 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
                 send(state(
                     node.into(),
                     NodeRunState::Running {
-                        step: 0,
-                        total: 1,
+                        step: step.get("step").and_then(Value::as_u64).unwrap_or(0) as _,
+                        total: step.get("total").and_then(Value::as_u64).unwrap_or(1) as _,
                         activity: "generating".into(),
                     },
                 ));
             }
+            if let Some(p) = step.get("progress") {
+                send(RunEvent::NodeProgress {
+                    job: job.clone(),
+                    node: text(p, "node"),
+                    step: number(p, "step", 0.0) as u32,
+                    total: number(p, "total", 0.0) as u32,
+                    activity: text(p, "activity"),
+                    message: None,
+                });
+            }
             if let Some(node) = step.get("done").and_then(Value::as_str) {
-                send(state(node.into(), NodeRunState::Done { ms: 1000 }));
+                let ms = step.get("ms").and_then(Value::as_u64).unwrap_or(1000);
+                send(state(node.into(), NodeRunState::Done { ms }));
+            }
+            if let Some(node) = step.get("cached").and_then(Value::as_str) {
+                send(state(node.into(), NodeRunState::Cached));
+            }
+            if let Some(node) = step.get("queued").and_then(Value::as_str) {
+                send(state(node.into(), NodeRunState::Queued));
+            }
+            if let Some(node) = step.get("failed").and_then(Value::as_str) {
+                let message = text(step, "message");
+                send(state(
+                    node.into(),
+                    NodeRunState::Failed {
+                        message: message.clone(),
+                    },
+                ));
+                send(RunEvent::JobFinished {
+                    job: job.clone(),
+                    status: graft_engine::JobStatus::Failed,
+                    outputs: Vec::new(),
+                    error: Some(graft_engine::ErrorSummary {
+                        node: Some(node.into()),
+                        kind: "worker_error".into(),
+                        message,
+                        detail: None,
+                        fix: None,
+                    }),
+                });
             }
             if let Some(s) = step.get("stream") {
                 let bytes = std::fs::read(text(s, "raw")).unwrap_or_default();
@@ -318,45 +402,101 @@ fn demo_script_feed(path: PathBuf) -> async_channel::Receiver<EngineEvent> {
                 }
             }
             if let Some(o) = step.get("outputs") {
-                let node = text(o, "node");
-                let records = o
-                    .get("records")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                let outputs = records
-                    .iter()
-                    .enumerate()
-                    .map(|(i, r)| {
-                        let path = PathBuf::from(text(r, "path"));
-                        OutputRecord {
-                            job: job.clone(),
-                            node: node.clone(),
-                            port: text(r, "port"),
-                            index: i as u32,
-                            bytes: std::fs::metadata(&path).map_or(0, |m| m.len()),
-                            manifest: Default::default(),
-                            path,
-                            mime: text(r, "mime"),
-                            width: None,
-                            height: None,
-                            duration_ms: None,
-                            kind: OutputKind::Preview,
-                            meta: Default::default(),
-                            text: None,
-                        }
-                    })
-                    .collect();
                 send(RunEvent::NodeOutputs {
                     job: job.clone(),
-                    node,
-                    outputs,
+                    node: text(o, "node"),
+                    outputs: records(&job, o, OutputKind::Preview),
                 });
+            }
+            if let Some(o) = step.get("finish") {
+                send(RunEvent::JobFinished {
+                    job: job.clone(),
+                    status: graft_engine::JobStatus::Succeeded,
+                    outputs: records(&job, o, OutputKind::Saved),
+                    error: None,
+                });
+                if at + 1 < steps.len() {
+                    job = JobId::fresh();
+                    begin(&job);
+                }
             }
         }
         eprintln!("demo script: all steps sent");
         loop {
             std::thread::park();
+        }
+    });
+    rx
+}
+
+/// `--demo-load KIND:NODE`: a node that runs without end, with as many events as KIND says.
+fn demo_load_feed(spec: &str) -> async_channel::Receiver<EngineEvent> {
+    use graft_engine::{JobId, NodeRunState};
+    let (kind, node) = spec
+        .split_once(':')
+        .unwrap_or_else(|| usage_error("--demo-load needs KIND:NODE"));
+    // Milliseconds between two steps and between two previews, and the log lines with each step.
+    let (every, preview, lines) = match kind {
+        "running" => (500, None, 0),
+        "previews" => (100, Some(200), 0),
+        "flood" => (1, Some(50), 2),
+        _ => usage_error("--demo-load: running, previews or flood"),
+    };
+    let node = node.to_owned();
+    let (tx, rx) = async_channel::unbounded();
+    std::thread::spawn(move || {
+        let job = JobId::fresh();
+        let send = |run: RunEvent| tx.send_blocking(EngineEvent::Run { run }).is_ok();
+        let total = 1000;
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        send(RunEvent::JobQueued {
+            job: job.clone(),
+            batch: None,
+        });
+        send(RunEvent::JobStarted { job: job.clone() });
+        send(RunEvent::NodeState {
+            job: job.clone(),
+            node: node.clone(),
+            state: NodeRunState::Running {
+                step: 0,
+                total,
+                activity: "sampling".into(),
+            },
+        });
+        let start = std::time::Instant::now();
+        for at in 1u32.. {
+            let step = at % total;
+            send(RunEvent::NodeProgress {
+                job: job.clone(),
+                node: node.clone(),
+                step,
+                total,
+                activity: "sampling".into(),
+                message: None,
+            });
+            for _ in 0..lines {
+                send(RunEvent::Log {
+                    level: "info".into(),
+                    source: node.clone(),
+                    message: format!("step {at} of a node that talks a lot"),
+                });
+            }
+            if preview.is_some_and(|ms| at * every % ms == 0) {
+                let side = 512u32;
+                let rgb = (0..side * side)
+                    .flat_map(|i| [(i % side / 2) as u8, (i / side / 2) as u8, step as u8])
+                    .collect();
+                send(RunEvent::NodePreview {
+                    job: job.clone(),
+                    node: node.clone(),
+                    step,
+                    width: side,
+                    height: side,
+                    rgb,
+                });
+            }
+            let due = std::time::Duration::from_millis(u64::from(at) * u64::from(every));
+            std::thread::sleep(due.saturating_sub(start.elapsed()));
         }
     });
     rx
@@ -405,7 +545,10 @@ fn canvas_options() -> graft_ui::canvas::CanvasOptions {
             graft_ui::canvas::WireStyle::parse,
         ),
         harness: graft_ui::canvas::Harness {
-            fixture: has_flag("--fixture"),
+            fixture: parsed_arg("--fixture-nodes", "a number of nodes", |n| {
+                n.parse().ok().filter(|n| *n > 0)
+            })
+            .or_else(|| has_flag("--fixture").then_some(graft_ui::canvas::FIXTURE_NODES)),
             overlay: has_flag("--overlay"),
             history: has_flag("--history"),
             auto_pan: has_flag("--auto-pan"),
@@ -582,11 +725,8 @@ fn main() {
     let events = (no_engine && has_flag("--demo-events"))
         .then(demo_feed)
         .or_else(|| (no_engine && has_flag("--demo-run")).then(demo_run_feed))
-        .or_else(|| {
-            arg_value("--demo-script")
-                .filter(|_| no_engine)
-                .map(|p| demo_script_feed(PathBuf::from(p)))
-        });
+        .or_else(|| arg_value("--demo-script").map(|p| demo_script_feed(PathBuf::from(p))));
+    let events = events.or_else(|| arg_value("--demo-load").map(|spec| demo_load_feed(&spec)));
     graft_ui::run_with(graft_ui::Launch {
         engine,
         open: all_values("--open")
@@ -619,6 +759,14 @@ fn main() {
                     "a Preferences page, such as agents",
                     graft_ui::prefs::Page::parse,
                 ),
+                run_widget: arg_value("--run-widget").map(PathBuf::from),
+                library_controls: arg_value("--library-controls"),
+                library: arg_value("--library"),
+                assets: arg_value("--assets"),
+                library_card: parsed_arg("--library-card", "a name and GiB, such as RTX:16", |s| {
+                    let (name, gib) = s.rsplit_once(':')?;
+                    Some((name.to_owned(), gib.parse().ok()?))
+                }),
                 memory: parsed_arg("--demo-memory", "a percentage", |s| s.parse().ok()),
                 ..Default::default()
             },

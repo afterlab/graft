@@ -1,5 +1,48 @@
 # Models
 
+## The Model library
+
+**Window > Model library** opens a tab with every model Graft has a workflow for, by what you want to make: pictures, video, music and
+sound, speech, language, upscaling, masks and control, and 3D. **Model library** in the Models panel, on the start page and under the
+list of a model field opens it too. It is there again after a restart, on the page you left.
+
+![The Model library with its first choices](images/model-library.jpg)
+
+- Each card shows a picture made with that model, or a drawing marked **Drawn**. Point at a video card to see it move; press the play button of a sound.
+  With reduced motion set, everything stays still.
+- **Fits your card** means the version Graft picked goes into your graphics card's memory. The two lists beside the search leave out what is slower on your
+  card or not free for every work, and say how many models that hides.
+- The search takes words such as "song", "upscale" or a maker's name, and a link to Hugging Face or Civitai.
+- The page of a model has its versions (the right one for your card is chosen), what is downloaded and what each file is for, the licence in plain
+  words, where it comes from, and what works well with it.
+
+**Try it** gets the files that are missing and then opens the workflow of the picture you saw in a new tab, ready to run. When the licence has limits, or
+a token is needed, it asks first. Downloads go on while you work, also with the library closed; the **Downloads** page of the library
+shows them. If you have gone on to another workflow when they are done, a message offers to open it.
+
+The arrow keys go from card to card, Enter opens a page, Esc and Alt+Left go back, and Ctrl+F goes to the search. Agents ask for the same list with
+`list_model_cards` ([MCP](mcp.md)).
+
+### Installed
+
+**Installed** in the library lists what is on this PC, one line for each model with all its files, and your own files below: what it makes, its size,
+when a run last used it, which workflows use it and where it lies.
+
+![Installed: the models on this PC with size, last use, workflows and folder](images/installed-models.jpg)
+
+- Search, pick a type, and sort by last use, size or name. A click opens the model's page; that of a file of your own has its picture (one beside the file, or one
+  you choose), trigger words, notes and the start values it sets when you pick it.
+- **Copies:** Graft reads every file once in the background and then says which ones have the same content, whatever they are called. The reading waits while a
+  run goes, and you can stop it and let it go on later.
+- **Not used for 30 days** shows what no run used that long. Graft notes the use from version 0.1.5 on, so it says so only after 30 days.
+- **Move to trash:** choose lines with their boxes, or take Move to Trash from the "…" menu. The size is shown first, and a part that
+  another installed model needs stays. When an open workflow or a run uses a file, Graft asks and names it. The files go to the system's trash with their notes and
+  picture; the space is free once you empty it. **Restore** in "In the trash" puts them back where they were, and never over a new file.
+- **Some files are only read:** those in a folder that ComfyUI uses too, links, and folders set to read only, as every folder you add is at first. Graft never moves
+  or deletes them. For a folder that is yours alone, choose Allow Trash… in Preferences > Models.
+
+With the keyboard: the arrows go from line to line, Space chooses one, Enter opens it, Delete moves it to the trash and Escape goes back.
+
 Every model under [What works](#what-works) was run with a workflow that ships with Graft, and the result was looked at.
 Open the workflow from **Templates** in the app, or the file linked here.
 
@@ -245,7 +288,8 @@ Speech, music, sound for video, video upscaling, Pixal3D and the other Wan model
 
 ## Known limits
 
-- Graft needs an NVIDIA graphics card for these models.
+- Graft needs an NVIDIA graphics card for these models. Without one the library marks small picture, sound and speech models "Slow without a
+  graphics card": they run on the processor, a picture takes minutes there. All others say "Needs a graphics card".
 - The video workflows are sized for a card with 24 GB. Six of them also ran with the card limited to 12 GB
   ([Times and memory](#times-and-memory)). What does not fit is streamed from system memory ([Memory](#memory)).
 - Hands and small faces blur in fast movement. VACE 1.3B breaks them most; VACE Fun A14B holds up better.
@@ -290,22 +334,35 @@ The pages in [families](families/) have the files, settings and limits of each m
 
 ## Getting a model
 
-The **Models** tab on the right of the window lists what is installed, what the open workflow still needs and what you can
-download. Graft has starter sets for SD 1.5, SDXL, Z-Image Turbo, FLUX.1 Krea dev, Qwen-Image 2.1 Turbo and Krea 2 Turbo,
-each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link.
+The [Model library](#the-model-library) has every model, with its size and licence. The **Models** tab on the right of the window has what the open
+workflow still needs. The search of both also takes a Hugging Face repository, a Civitai page or a link.
 
 When a workflow needs a file you do not have, its node says so in the field ("needs Qwen3-VL-8B text encoder"). Open the list there:
-for 243 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
+for 249 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
 the size and the licence. Where a model comes in several sizes, it is the largest that fits your graphics card. The Models tab offers the
 same one. The node takes the file as soon as it has arrived. For the other models,
 download the files from the model's page; its page in [families](families/) says which ones and where they go.
 
-To get everything a workflow needs at once, ask the assistant to "install what this workflow needs". It shows one list (names, sizes,
-sources, licences and what they leave out, free disk space) and downloads nothing before you agree. The download goes on in the
-background, also after a restart, and can be paused. Then the inputs are filled in and the workflow is ready to run.
+To get everything a workflow needs at once, press **Download all** under "This workflow needs" in the Models tab, or ask the assistant to
+"install what this workflow needs". The button names the size of all of it; the assistant shows one list (names, sizes, sources, licences and
+what they leave out, free disk space) and downloads nothing before you agree. The download goes on in the background, also after a restart, and
+can be paused. Then the inputs are filled in and the workflow is ready to run.
+
+### Downloads
+
+Every download is in one list, wherever you started it: the library, the Models tab, the list of a node, the Assistant or an agent.
+Two places that ask for the same file share one download.
+
+- **Before it starts** you see the size. Graft asks first only when there is something to know: the licence has limits or is not known to
+  Graft, the model needs your own access, or the disk has too little room (Graft always leaves some of it free, `[storage] keep_free_gb`).
+- **While it goes on** its button turns into the progress, with Pause and Cancel. The Models tab shows it too, with speed and time left. Cancel
+  asks before it deletes what has arrived.
+- **When Graft closes** or the connection is lost, what has arrived stays, and the download goes on from there. A paused one stays paused.
+- **At the end** the size is checked, and the checksum when the source publishes one. A file that is cut or different never counts as installed.
+  The finished ones stay listed on the Downloads page of the library until you press Clear list.
 
 Graft reads every file header to tell what a file is (kind, architecture, storage type) instead of trusting its name, keeps
-an index of what it found, and never renames or changes your files.
+an index of what it found, and never renames or changes your files. It moves one to the trash only when you say so.
 
 ## File formats
 
@@ -380,7 +437,7 @@ see [Porting a model](porting-a-model.md).
 
 ## Model folders
 
-Add your folders in Edit > Preferences… > Models > Model folders (Add Folder; Up, Down and Remove reorder and
+Add your folders in Edit > Preferences… > Models (Add Folder…; Up, Down and Remove… reorder and
 drop them), or in `~/.config/graft/config.toml` (on Windows `%APPDATA%\graft\config\config.toml`):
 
 ```toml
@@ -396,15 +453,15 @@ layout = "flat"
 |---|---|
 | `path` | the folder; everything below it is indexed |
 | `layout` | `comfy` (default): the folder name at the top, or one folder down when the root holds one models folder per family (`ltx/vae`), hints the kind (`checkpoints`, `loras`, `vae`, `diffusion_models` or `unet`, `text_encoders` or `clip`, `upscale_models`, `controlnet`, `ipadapter`, `clip_vision`, `sams`, `ultralytics/bbox`, `ultralytics/segm`, `annotators`, `frame_interpolation`, `facerestore_models`, `mesh_models`, `luts`). `flat`: the header alone decides |
-| `read_only` | `true` (default); Graft never writes to a model folder either way |
+| `read_only` | `true` (default): Graft only reads the folder. `false`: you can move its models to the trash in the library (Allow Trash… in Preferences > Models). A folder that is part of a ComfyUI install is only read either way |
 
 The header decides the architecture in both layouts; the folder only decides the kind of files whose format is
 never parsed (pickles, `.cube` files) and of files no rule recognises.
 
 Graft also has a folder of its own, `~/.local/share/graft/models`, which is always indexed and is where
-downloaded models go. In the app, an empty Models panel or model picker has Open folder for it (the
-subfolder for the kind a picker wants, such as `checkpoints`) and Add model folder…, which opens Preferences > Models
-where the folders are listed. The `merges` folder in the outputs folder is indexed too: merged and baked checkpoints are in the pickers
+downloaded models go. In the app, an empty model picker has Open folder for it (the
+subfolder for the kind it wants, such as `checkpoints`) and Add model folder…, which opens Preferences > Models
+where the folders are listed. Add Folder… there also finds the model folders of a ComfyUI or Automatic1111 install. The `merges` folder in the outputs folder is indexed too: merged and baked checkpoints are in the pickers
 as soon as they are saved. Instead of the config file you can set `GRAFT_MODEL_DIRS` to a list of folders
 separated by `:` (`;` on Windows); it replaces the configured list for that process.
 
@@ -430,23 +487,28 @@ record the hash, so a renamed or moved file is still found.
 
 ## The Models panel
 
-Models is a tab of the right sidebar, beside Outputs (Ctrl+5, or its button at the right end of the status bar). One list, with one
-search over it, has these groups; one with nothing in it does not show:
+Models is a tab of the right sidebar, beside Outputs (Ctrl+5, or its button at the right end of the status bar). It is small on purpose; the
+[library](#the-model-library) has everything, and **Model library** under its search goes there. From top to bottom, and only when there is something:
 
-- **Needed by this workflow**: the models the workflow on screen names that are not installed, with the download sources it
-  recorded. A template asks for a kind of model, not a file: any file of that kind will do. The number beside the Models button
-  in the status bar counts them.
-- **Downloads**: progress, speed, Cancel, Retry and Dismiss. While one runs, the Models button shows how far it is.
-- **Loaded now**: what the workers hold in VRAM and RAM, with Unload on each model, Free VRAM, Unload All Models and Clear Results. Parsed LoRA files the worker keeps for the next run are listed
-  there too ("Parsed LoRA files") while it holds them; Unload All Models and Free VRAM drop them.
-- **Installed**, by kind. Click a model for its details: Add Loader, Show in Folder, Copy hash, Move to Trash (the system's trash,
-  after a question), trigger words, notes and the defaults it sets when you pick it. Drag it onto the canvas to add its loader;
-  a right click has the same actions.
-- **Available to download**: starter models for each family, models plugins declare, and a field for a Hugging Face, Civitai or
-  https link. "Downloads to" names the folder, and Change… sets another one.
+- **This workflow needs**: the models of the workflow on screen, with the size of each missing one, and one **Download all** for them and what
+  else is missing. A template asks for a kind of model, not a file: any file of that kind will do. The number beside the Models button
+  in the status bar counts the missing ones.
+- **Downloads** that go on or need you: progress, speed, time left, Pause, Resume, Retry and Cancel. While one runs, the Models button shows how far
+  it is. **All downloads** opens the page with the finished ones.
+- **Used last**: the eight models you used last. A click opens its page; drag one of your own files onto the canvas to add its loader. The "…"
+  menu (or a right click) has Open Its Workflow or Add to the Workflow, Details, Show in Folder, Unload from Memory and Move to Trash. A model that is in memory now says so.
+- **Try something new**: two models that fit your card and that you do not have.
 
-The ⋮ menu of the panel has Rescan, Storage (disk use, files that are there twice, and the model folders of a ComfyUI or
-Automatic1111 install to add) and Model folders…, which opens Preferences.
+The search looks through your models and those you could download, and takes a link. With the keyboard, Down goes from the search into the
+list and Up back; Escape clears the search first, then closes the panel. The ⋮ menu has Installed, Downloads, Rescan and Model folders….
+
+Memory is in the Run menu: Free VRAM, Unload All Models and Clear Results.
+
+### The list on a node
+
+The model field of a node opens the same kind of list for that input alone. First come the files you used last, then all others that fit it, each with its
+size; a file that does not fit is not there. Below, **To download** offers what else would do, the best for your PC first, and says how many
+more the library has.
 
 ## Pickle files
 
@@ -459,8 +521,8 @@ model, or a file with its weights alone (a state dict).
 ## Models that plugins declare
 
 A plugin can declare the weights its nodes need (source, licence, size and SHA-256 of every file). Graft
-shows them as "Available to download" in the model picker and in the Models panel, each with its size, source and
-licence; Download there (and Retry under Downloads) starts it without a second question. A download a
+offers them in the model picker, and in the Model library with its size, source and
+licence; Download there starts it, with one question when the licence has limits. A download a
 plugin or an agent asks for shows the approval dialog, with Download as the default button. From the command line:
 
 ```sh
@@ -469,7 +531,7 @@ graft models declared
 
 `graft models download <plugin> <model>` asks first (size, source, licence), then downloads resumably with
 hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder: Preferences > Models > Download
-folder, Change… beside "Downloads to" in the Models panel, or `download_dir` under `[models]`; a folder set in the app is used
+folder, or `download_dir` under `[models]`; a folder set in the app is used
 and searched at once, and the models in the one before it stay listed). For gated Hugging Face repositories,
 `graft models token set` stores your token in the OS keychain (`graft models token remove` takes it out); it is sent to huggingface.co only. The built-in
 packs declare 243 models this way; `graft models declared` lists them.
@@ -481,15 +543,17 @@ cannot accept them for you and ships no token of its own. To download one:
 
 1. Open the model's page on Hugging Face with your own account and accept its terms there.
 2. Make a **read** token in your Hugging Face account settings (Access Tokens).
-3. Paste it in Preferences > Models, or run `graft models token set`. It is kept in the OS keychain.
+3. Paste it in Preferences > Models > Hugging Face token > Set…, or run `graft models token set`. It is kept in the OS keychain.
 
-Each user uses their own token, and Graft sends it to huggingface.co only, and only for models that are gated. The download
-question marks a gated model and names its licence. If a download is refused, see
+Each user uses their own token, and Graft sends it to huggingface.co only, and only for models that are gated. Download on a gated model
+says so before anything is fetched, with a button for the page of the terms and one for the token; when the token is stored, a download that
+waited for it goes on. If a download is refused, see
 [Troubleshooting](troubleshooting.md#common-problems).
 
 ## Memory
 
-`[workers]` in the config file controls how models use GPU memory:
+Preferences > Performance > Memory has the limits below: how models use the graphics card, how much RAM models and results may keep, and how much stays
+free for other programs. **Automatic** is right for most computers and shows what it comes to. The same settings are in the config file:
 
 ```toml
 [workers]

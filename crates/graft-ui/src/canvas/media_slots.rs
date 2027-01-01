@@ -69,6 +69,25 @@ impl MediaSlots {
         self.by_ix.iter().map(|(ix, h)| (*ix, h))
     }
 
+    /// The file each card shows, by index: of several the first, of a Pick node the picked one.
+    pub fn pictures(&self) -> Vec<(u32, PathBuf)> {
+        let mut out: Vec<(u32, PathBuf)> = self
+            .by_ix
+            .iter()
+            .filter_map(|(ix, host)| {
+                let slot = self.slots.values().find(|s| s.host == *host)?;
+                let path = match (&slot.shown, &slot.file) {
+                    (Some((_, paths)), _) => paths.get(slot.picked.unwrap_or(0)).or(paths.first()),
+                    (None, Some(file)) => file.as_ref(),
+                    (None, None) => None,
+                };
+                Some((*ix, path?.clone()))
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
     pub fn by_ix(&self) -> &HashMap<u32, Entity<NodeMedia>> {
         &self.by_ix
     }
@@ -232,6 +251,7 @@ impl CanvasView {
         if changed {
             self.reindex();
         }
+        self.tell_pictures();
     }
 
     /// Culling and level of detail for every slot: hidden slots pause their players and give their
@@ -720,6 +740,7 @@ mod tests {
             manifest: Default::default(),
             meta: Default::default(),
             text: None,
+            removed: false,
         }
     }
 
@@ -771,6 +792,7 @@ mod tests {
             manifest: Default::default(),
             meta: Default::default(),
             text: None,
+            removed: false,
         };
         RunEvent::NodeOutputs { job: JobId(job.into()), node: "n_pick".into(), outputs: (0..4).map(record).collect() }
     }

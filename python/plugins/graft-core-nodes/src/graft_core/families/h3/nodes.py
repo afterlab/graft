@@ -116,6 +116,7 @@ def load_minimax_h3(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, 
         In("clip", "Clip<h3>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
     ],
+    references=g.refs.words_only("TextEncodeMiniMaxH3References"),
     outputs=[Out("conditioning", "Conditioning<h3>")],
     device="gpu",
     models=["clip"],
@@ -263,7 +264,7 @@ def text_encode_minimax_h3_keyframes(ctx: g.Context, *, clip: g.ModelHandle, vae
               "minimax", "h3"],
     description="Add one reference to a MiniMax H3 Ref2VA list: a picture (subject, style or scene; a batch adds one reference per "
                 "picture), a video (motion and camera, with its own sound unless video sound is off) or an audio clip (voice or "
-                "music; never alone). The order is the meaning: references are labelled Picture 1, Video 1, Audio 1 (numbered per "
+                "music; never alone). The order is the meaning: references are labelled <Picture 1>, <Video 1>, <Audio 1> (numbered per "
                 "kind, a video's sound labelled just before it) in the order they are added, and the prompt refers to them by those "
                 "names. At most 9 pictures, 3 videos, 3 audio clips and 12 references in all; videos and sound are cut to the "
                 "generated clip's length.",
@@ -274,13 +275,14 @@ def text_encode_minimax_h3_keyframes(ctx: g.Context, *, clip: g.ModelHandle, vae
         In("audio", "Audio", optional=True, description="An audio reference (resampled to 32 kHz stereo)."),
         In("video_sound", "Bool", default=True, widget=g.w.toggle(), description="Condition on a video reference's sound too."),
     ],
+    references=g.refs.link("references", picture="image", video="video", sound="audio", video_sound="video_sound",
+                           most={"picture": 9, "video": 3, "sound": 3}, all=12),
     outputs=[Out("references", REFS_TY), Out("count", "Int")],
     device="cpu",
 )
 def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.ImageValue | None = None, video: g.VideoValue | None = None,
                          audio: g.AudioValue | None = None, video_sound: bool = True) -> dict:
     from graft_core.families.h3.ref2va import H3References, Ref
-
     given = [n for n, v in (("image", image), ("video", video), ("audio", audio)) if v is not None]
     if len(given) != 1:
         raise g.UserError(f"connect exactly one of image, video or audio (got {', '.join(given) or 'none'}); chain another reference node for more")
@@ -305,6 +307,29 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
 
 
 @g.node(
+    id="MiniMaxH3AssetReference",
+    version="1.0",
+    title="MiniMax H3 references of an asset",
+    category="conditioning/video",
+    keywords=["ref2va", "asset", "character", "element", "subject reference", "identity", "voice reference", "minimax", "h3"],
+    description="Add a whole asset to a MiniMax H3 Ref2VA list: wire the Asset output of an Asset node, and every picture, video and "
+                "sound of it becomes a reference, in its order. In the prompt, @name calls them by their numbers. Before a run Graft "
+                "puts one MiniMax H3 reference node for each file in its place. At most 9 pictures, 3 videos, 3 audio clips and 12 "
+                "references in all.",
+    inputs=[
+        In("references", REFS_TY, optional=True, description="References to add to (none: a new list)."),
+        In("asset", "Opaque<graft.asset>", description="The Asset output of an Asset node."),
+        In("video_sound", "Bool", default=True, widget=g.w.toggle(), description="Condition on the sound of its videos too."),
+    ],
+    references=g.refs.link("references", asset="asset", node="MiniMaxH3Reference"),
+    outputs=[Out("references", REFS_TY)],
+    device="cpu",
+)
+def minimax_h3_asset_reference(ctx: g.Context, *, asset: Any, references: Any = None, video_sound: bool = True) -> dict:
+    raise g.UserError("wire an Asset node straight to this node: Graft puts the references of its files here before the run")
+
+
+@g.node(
     id="TextEncodeMiniMaxH3References",
     version="1.1",
     title="Text encode with references (MiniMax H3 Ref2VA)",
@@ -313,7 +338,7 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
     description="Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references "
                 "from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the "
                 "prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, "
-                "all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The "
+                "all held as anchors of the whole run. Refer to the references as <Picture 1>, <Video 1>, <Audio 1> in the prompt. The "
                 "latent sets the canvas and length (references never do). Frame guides (role keyframe, at frame 0 and/or -1) "
                 "pin the clip's first and last frame besides: each is put on the canvas (cover-cropped), encoded by the video VAE "
                 "and held at its frame, as MiniMax H3 guides are; the prompt does not see them.",
@@ -331,6 +356,8 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
                        "release uses a 2048 short edge as MiniMax does: more detail for clips at 768 and up, slower, and on small "
                        "clips the picture can take over the first frames."),
     ],
+    references=g.refs.list_of("MiniMaxH3Reference", "references", most={"picture": 9, "video": 3, "sound": 3}, all=12, sound_needs_picture=True,
+                              words={"picture": "<Picture {n}>", "video": "<Video {n}>", "sound": "<Audio {n}>"}, subject="<Subject {n}>"),
     outputs=[Out("conditioning", "Conditioning<h3>")],
     device="gpu",
     models=["clip", "vae", "audio_vae"],
@@ -347,7 +374,7 @@ def text_encode_minimax_h3_references(ctx: g.Context, *, clip: g.ModelHandle, va
     from graft_core.families.h3.text import encode_references
 
     if not text.strip():
-        raise g.UserError("the prompt is empty: describe the clip and refer to the references (Picture 1, Video 1, Audio 1)")
+        raise g.UserError("the prompt is empty: describe the clip and refer to the references (<Picture 1>, <Video 1>, <Audio 1>)")
     if vae.descriptor.get("vae") != video_vae.VAE_ID:
         raise g.UserError("the VAE input takes the MiniMax H3 video VAE")
     video = (latent.parts or {}).get("video", latent.samples)

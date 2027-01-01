@@ -96,6 +96,7 @@ def _encode(ctx: g.Context, codec: Any, entry: Any, clip: torch.Tensor) -> torch
 
 @g.node(
     id="WanHuMoToVideo",
+    references=g.refs.slots(picture=["references"], sound=["audio"]),
     version="1.1",
     title="Wan HuMo to video",
     category="conditioning/video",

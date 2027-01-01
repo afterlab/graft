@@ -392,7 +392,10 @@ fn readout(ctx: &OverlayCtx) -> Option<Div> {
     if x < 0.0 || y < 0.0 || x >= ctx.dims.0 as f32 || y >= ctx.dims.1 as f32 {
         return None;
     }
-    let p = ctx.rgba.get_pixel(x as u32, y as u32).0;
+    // Until the whole file is read there are fewer pixels than it has.
+    let (w, h) = ctx.rgba.dimensions();
+    let within = |at: f32, side: u32, have: u32| ((at / side as f32 * have as f32) as u32).min(have - 1);
+    let p = ctx.rgba.get_pixel(within(x, ctx.dims.0, w), within(y, ctx.dims.1, h)).0;
     let luma = (0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32) / 255.0 * 100.0;
     // One short text per group, so a narrow panel wraps between them.
     let mut facts = vec![
@@ -552,6 +555,7 @@ mod tests {
     /// Every title is drawn in full, and inside the pane, however small the viewer is.
     #[gpui_kit::test]
     fn titles_are_whole_in_a_small_viewer(cx: &mut TestAppContext) {
+        let _alone = crate::viewer::overlay::ONE_TEST.lock().unwrap_or_else(|e| e.into_inner());
         const TITLES: [&str; 3] = ["scope-Histogram", "scope-Waveform", "scope-Vectorscope"];
         cx.update(|cx| {
             gpui_kit::init(cx);
@@ -593,5 +597,6 @@ mod tests {
             assert_eq!(widths(w, h), whole, "titles cut short at {w} x {h}");
         }
         update(|s| *s = Default::default());
+        super::overlay::show(false);
     }
 }

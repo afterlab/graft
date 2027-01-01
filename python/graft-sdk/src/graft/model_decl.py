@@ -12,7 +12,8 @@ after consent (size, source and licence shown), resumably and hash-checked, into
     folder = true                            # a Hugging Face / diffusers-style folder (ModelDir)
     required = true                          # needed by the nodes (false: recommended)
     gated = false                            # the source wants accepted terms and a token
-    license = { name = "apache-2.0", url = "https://...", note = "" }
+    license = { name = "apache-2.0", url = "https://...", note = "" }   # `graft.licences` has a sentence for the usual ones;
+                                             # for another one: plain = "Non-commercial use only", terms = "non_commercial"
     huggingface = { repo = "owner/name", revision = "<commit sha>", patterns = ["*.json", "*.safetensors", "vocab.txt"] }
     files = [{ path = "config.json", size = 612, sha256 = "..." }, ...]
 
@@ -33,6 +34,8 @@ import sys
 import urllib.request
 from pathlib import Path
 from typing import Any
+
+from graft import licences
 
 KEYS = {"id", "title", "description", "kind", "arch", "also", "needs", "folder", "required", "gated", "license", "huggingface", "files"}
 _ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,95}$")
@@ -67,6 +70,24 @@ def glob_match(pattern: str, text: str) -> bool:
 def _portable(path: str) -> bool:
     parts = path.split("/")
     return bool(path) and not path.startswith("/") and "\\" not in path and ":" not in parts[0] and all(p and p not in (".", "..") and not p.startswith(".") for p in parts)
+
+
+def _license(at: str, lic: dict[str, Any]) -> dict[str, Any]:
+    """The licence with its plain sentence and class: of the table, else the author's own (also when a later table knows the licence, its
+    sentence is taken, so one licence reads the same everywhere). A sentence that says more than "free to use" is the note of the consent question too, when the author wrote none."""
+    out = {k: v for k, v in lic.items() if k in ("name", "url", "note") and v}
+    known = licences.plain(lic["name"])
+    own = (lic.get("terms"), lic.get("plain"))
+    if own != (None, None):
+        if own[0] not in licences.TERMS or not isinstance(own[1], str) or not own[1].strip():
+            raise DeclError(f"{at}: a licence with its own words has plain = \"...\" and terms = one of {', '.join(licences.TERMS)}")
+        known = known or own
+    if known is None:
+        return out
+    terms, plain = known
+    if terms != "free":
+        out.setdefault("note", plain)
+    return {**out, "plain": plain, "terms": terms}
 
 
 def models(tool: dict[str, Any], where: str) -> list[dict[str, Any]]:
@@ -138,6 +159,7 @@ def models(tool: dict[str, Any], where: str) -> list[dict[str, Any]]:
         lic = m.get("license")
         if lic is not None and (not isinstance(lic, dict) or not isinstance(lic.get("name"), str)):
             raise DeclError(f"{at}: license = {{ name = ..., url = ..., note = ... }}")
+        lic = _license(at, lic) if lic is not None else None
         entry = {"id": mid, "title": m.get("title", mid), "kind": m["kind"], "source": source, "files": norm_files}
         for key in ("description", "arch", "also", "needs"):
             if m.get(key):
@@ -146,7 +168,7 @@ def models(tool: dict[str, Any], where: str) -> list[dict[str, Any]]:
             if m.get(key):
                 entry[key] = True
         if lic is not None:
-            entry["license"] = {k: v for k, v in lic.items() if k in ("name", "url", "note") and v}
+            entry["license"] = lic
         out.append(entry)
     for entry in out:
         for other in entry.get("needs", []):

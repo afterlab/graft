@@ -13,7 +13,12 @@ use graft_core::{
 };
 use graft_engine::RunEvent;
 use graft_types::folder;
-use std::{collections::HashSet, path::Path, sync::Arc, time::Duration};
+use std::{
+    collections::HashSet,
+    path::Path,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 pub async fn run(args: RunArgs) -> CliResult {
     if args.skip_existing && args.each.is_none() && args.watch.is_none() {
@@ -225,7 +230,8 @@ async fn each(
 ) -> CliResult {
     let prefixed = prefix_nodes(session, base).await;
     let (mut code, mut failed) = (exit::OK, 0);
-    for item in &files {
+    for (at, item) in files.iter().enumerate() {
+        let before = machine_fault();
         let c = one(
             session,
             base,
@@ -241,6 +247,13 @@ async fn each(
         }
         code = worst(code, c);
         if code == exit::CANCELLED {
+            break;
+        }
+        let left = files.len() - at - 1;
+        if left > 0 && before.is_some() && before == machine_fault() {
+            eprintln!(
+                "stopped: two files in a row had the same error, and the others would too. {left} files are not run; --skip-existing goes on from here when it is put right"
+            );
             break;
         }
     }
@@ -297,6 +310,7 @@ async fn follow(session: &Session, request: RunRequest, args: &RunArgs) -> CliRe
         json: args.json,
         logs: args.logs,
         last_memory: None,
+        paused: false,
     };
     let mut tick = tokio::time::interval(Duration::from_millis(1500));
     let mut interrupts = 0u32;
@@ -308,15 +322,28 @@ async fn follow(session: &Session, request: RunRequest, args: &RunArgs) -> CliRe
                     if let EngineEvent::Run { run: RunEvent::JobFinished { job, .. } } = &event {
                         pending.remove(job);
                     }
+                    // Nobody can resume the queue of an engine that ends with this command.
+                    if session.local.is_some() && faulty(&event) {
+                        eprintln!("the {} runs that wait are not run", pending.len());
+                        for job in &pending {
+                            let _ = api.cancel(job.clone()).await;
+                        }
+                    }
                 }
                 Err(_) => return Err(CliError::failed("the engine closed the event stream")),
             },
             _ = tick.tick() => {
                 // Fallback when an event was missed (a reconnect, a handover): ask for the state.
                 for job in pending.clone() {
-                    if let Ok(snap) = api.job_status(job.clone()).await && finished(&snap) {
+                    let Ok(snap) = api.job_status(job.clone()).await else {
+                        continue;
+                    };
+                    if finished(&snap) {
                         printer.synth_finished(&snap);
                         pending.remove(&job);
+                    } else if snap.status == JobStatus::Queued {
+                        // It can have been paused before this command came.
+                        printer.pause(snap.paused.as_deref());
                     }
                 }
             }
@@ -334,6 +361,29 @@ async fn follow(session: &Session, request: RunRequest, args: &RunArgs) -> CliRe
         }
     }
     report(&api, &ids, session, args).await
+}
+
+/// The queue paused because its runs cannot go on.
+fn faulty(event: &EngineEvent) -> bool {
+    matches!(event, EngineEvent::Storage { state, .. }
+        if state.paused.as_ref().is_some_and(|p| p.reason == graft_core::PauseReason::Fault))
+}
+
+/// The error of the last run, when it is one that every file would have: Python does not start, or its packages are
+/// not right. `--each` and `--watch` queue one file at a time, so the queue has nothing to keep.
+static MACHINE_FAULT: Mutex<Option<String>> = Mutex::new(None);
+
+fn note_fault(snap: &JobSnapshot) {
+    let error = snap.error.as_ref();
+    let machine =
+        error.filter(|e| ["worker_crashed", "dependency", "protocol"].contains(&e.kind.as_str()));
+    let now = machine.map(|e| e.message.clone());
+    *MACHINE_FAULT.lock().unwrap_or_else(PoisonError::into_inner) = now;
+}
+
+fn machine_fault() -> Option<String> {
+    let fault = MACHINE_FAULT.lock();
+    fault.unwrap_or_else(PoisonError::into_inner).clone()
 }
 
 fn finished(snap: &JobSnapshot) -> bool {
@@ -355,6 +405,9 @@ async fn report(
     let mut lines = Vec::new();
     for id in ids {
         let snap = api.job_status(id.clone()).await?;
+        if snap.status != JobStatus::Cancelled {
+            note_fault(&snap);
+        }
         match snap.status {
             JobStatus::Failed => {
                 failed = true;
@@ -425,10 +478,11 @@ fn copy_if_attached(
     Ok(target)
 }
 
-/// "memory: VRAM 8.70 of 25.27 GB used, RAM ..., resident: name (gpu, 6.81 GB, keep loaded), ..." (decimal units, as
-/// the app and downloads show sizes)
+/// "memory: VRAM 8.70 of 25.27 GB used, RAM ..., resident: name (gpu, 6.81 GB, keep loaded), ..." (a GB of memory is
+/// 2^30 bytes, as the status bar has it)
 fn memory_line(m: &graft_core::MemoryState) -> String {
-    let gb = |b: u64| b as f64 / 1e9;
+    let size = graft_types::fs_util::memory_label;
+    let gb = |b: u64| b as f64 / f64::from(1 << 30);
     let mem = |u: &Option<graft_core::MemUse>| {
         u.map_or_else(
             || "n/a".to_owned(),
@@ -443,7 +497,7 @@ fn memory_line(m: &graft_core::MemoryState) -> String {
                 "{} ({}, {}{}{})",
                 r.label,
                 format!("{:?}", r.tier).to_lowercase(),
-                graft_types::fs_util::size_label(r.bytes),
+                size(r.bytes),
                 if r.in_use { ", in use" } else { "" },
                 match r.residency {
                     graft_core::Residency::Auto => "",
@@ -453,7 +507,6 @@ fn memory_line(m: &graft_core::MemoryState) -> String {
             )
         })
         .collect();
-    let size = graft_types::fs_util::size_label;
     let results = m.results;
     let on_card = if results.vram_bytes > 0 {
         format!(", {} of VRAM", size(results.vram_bytes))
@@ -483,6 +536,8 @@ struct Printer {
     logs: bool,
     /// The last memory line printed (the picture repeats after every worker report).
     last_memory: Option<String>,
+    /// The queue is paused, and that was said.
+    paused: bool,
 }
 
 impl Printer {
@@ -495,7 +550,23 @@ impl Printer {
         })
     }
 
+    fn pause(&mut self, why: Option<&str>) {
+        if std::mem::replace(&mut self.paused, why.is_some()) != why.is_some() && !self.json {
+            eprintln!("{}", why.unwrap_or("the queue goes on"));
+        }
+    }
+
     fn event(&mut self, event: &EngineEvent) {
+        // A pause is said once, and once more when it is over.
+        if let EngineEvent::Storage { state, .. } = event {
+            let now = state.paused.as_ref().map(|p| p.message.as_str());
+            if !self.json {
+                return self.pause(now);
+            }
+            if std::mem::replace(&mut self.paused, now.is_some()) == now.is_some() {
+                return;
+            }
+        }
         if self.json {
             return self.json_line(event);
         }
@@ -581,7 +652,9 @@ impl Printer {
                 | RunEvent::NodeOutputs { job, .. }
                 | RunEvent::JobFinished { job, .. } => self.ids.contains(job),
             },
-            EngineEvent::ApprovalRequested { .. } | EngineEvent::ApprovalResolved { .. } => true,
+            EngineEvent::ApprovalRequested { .. }
+            | EngineEvent::ApprovalResolved { .. }
+            | EngineEvent::Storage { .. } => true,
             EngineEvent::Memory { .. } => self.logs,
             _ => false,
         };
@@ -613,18 +686,18 @@ mod tests {
     fn the_memory_line_shows_the_results_next_to_the_models() {
         let mut m = graft_core::MemoryState {
             ram: Some(graft_core::MemUse {
-                used: 20_000_000_000,
-                total: 64_000_000_000,
+                used: 20 << 30,
+                total: 64 << 30,
             }),
             ..Default::default()
         };
         m.results.entries = 7;
-        m.results.ram_bytes = 444_000_000;
-        m.results.ram_limit = 8_100_000_000;
+        m.results.ram_bytes = 444 << 20;
+        m.results.ram_limit = 8 << 30;
         let line = memory_line(&m);
         assert!(line.contains("RAM 20.00 of 64.00 GB used"), "{line}");
-        assert!(line.contains("7 cached results: 444"), "{line}");
-        assert!(line.contains("(at most 8.1"), "{line}");
+        assert!(line.contains("7 cached results: 444 MB"), "{line}");
+        assert!(line.contains("(at most 8.0 GB)"), "{line}");
         assert!(!line.contains("of VRAM"), "{line}");
         m.results.vram_bytes = 1_000_000_000;
         assert!(memory_line(&m).contains("of VRAM"));

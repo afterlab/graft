@@ -44,6 +44,7 @@ fn row(
             name: "Example Community License".into(),
             url: Some(format!("https://{source}/blob/main/LICENSE")),
             note: "No use in the EU, the UK and South Korea; commercial use needs a licence of its own".into(),
+            ..Default::default()
         }),
         gated: false,
         needs_token: false,
@@ -109,8 +110,7 @@ pub fn plan() -> PreparePlan {
     (gated.gated, gated.needs_token, gated.optional) = (true, true, true);
     gated.license = Some(LicenseInfo {
         name: "Apache-2.0".into(),
-        url: None,
-        note: String::new(),
+        ..Default::default()
     });
     let downloads = vec![model, encoder, vae, lora, gated];
     let python = PreparePython {
@@ -202,6 +202,10 @@ pub fn progress() -> Vec<Preparation> {
     let card = |state, files: Vec<PrepareFile>, python: PrepareFile| {
         let all = || files.iter().chain([&python]);
         Preparation {
+            card: None,
+            ended_ms: None,
+            stopping: false,
+            removed_bytes: 0,
             id: "p-example".into(),
             graph: GRAPH.into(),
             doc: None,

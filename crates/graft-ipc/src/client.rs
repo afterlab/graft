@@ -209,6 +209,20 @@ impl IpcEngine {
         }
     }
 
+    async fn storage_rpc<T: DeserializeOwned>(&self, call: ApiCall) -> Result<T> {
+        self.knows(STORAGE_SINCE)?;
+        self.rpc(call).await
+    }
+
+    fn knows(&self, since: u16) -> Result<()> {
+        if self.inner.server_minor.load(Ordering::SeqCst) < since {
+            return Err(CoreError::Other {
+                message: "the running Graft is older than this command: restart it".into(),
+            });
+        }
+        Ok(())
+    }
+
     async fn rpc<T: DeserializeOwned>(&self, call: ApiCall) -> Result<T> {
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let tx = self.inner.wait_up().await?;
@@ -440,6 +454,21 @@ impl EngineApi for IpcEngine {
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>> {
         self.rpc(ApiCall::Outputs { job }).await
     }
+    async fn list_outputs(&self, q: OutputQuery) -> Result<OutputsPage> {
+        self.storage_rpc(ApiCall::ListOutputs { q }).await
+    }
+    async fn mark_outputs(&self, paths: Vec<PathBuf>, mark: Option<OutputMark>) -> Result<()> {
+        self.storage_rpc(ApiCall::MarkOutputs { paths, mark }).await
+    }
+    async fn storage(&self) -> Result<StorageState> {
+        self.storage_rpc(ApiCall::Storage).await
+    }
+    async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared> {
+        self.storage_rpc(ApiCall::ClearStorage { part }).await
+    }
+    async fn queue(&self, action: QueueAction, origin: graph::Origin) -> Result<QueueStatus> {
+        self.storage_rpc(ApiCall::Queue { action, origin }).await
+    }
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
         self.rpc(ApiCall::ListModels { q }).await
     }
@@ -479,6 +508,15 @@ impl EngineApi for IpcEngine {
     async fn import_workflow(&self, bundle: PathBuf, dest: Option<PathBuf>) -> Result<DocId> {
         self.rpc(ApiCall::ImportWorkflow { bundle, dest }).await
     }
+    async fn asset_report(&self, req: RunRequest) -> Result<AssetReport> {
+        self.knows(ASSETS_SINCE)?;
+        self.rpc(ApiCall::AssetReport { req }).await
+    }
+    async fn asset_call(&self, asset: types::AssetCall) -> Result<types::AssetReply> {
+        self.knows(ASSETS_SINCE)?;
+        let asset = Box::new(asset);
+        self.rpc(ApiCall::AssetCall { asset }).await
+    }
     async fn list_plugins(&self) -> Result<Vec<PluginInfo>> {
         self.rpc(ApiCall::ListPlugins).await
     }
@@ -496,6 +534,18 @@ impl EngineApi for IpcEngine {
     }
     async fn list_declared_models(&self) -> Result<Vec<graft_core::DeclaredModelInfo>> {
         self.rpc(ApiCall::ListDeclaredModels).await
+    }
+    async fn list_model_cards(&self) -> Result<Vec<graft_core::ModelCardInfo>> {
+        self.rpc(ApiCall::ListModelCards).await
+    }
+    async fn installed_models(&self) -> Result<graft_core::InstalledModels> {
+        self.rpc(ApiCall::InstalledModels).await
+    }
+    async fn trash_models(&self, req: graft_core::TrashModels) -> Result<graft_core::TrashReport> {
+        self.rpc(ApiCall::TrashModels { req }).await
+    }
+    async fn restore_models(&self, id: String) -> Result<graft_core::TrashedModels> {
+        self.rpc(ApiCall::RestoreModels { id }).await
     }
     async fn download_models(
         &self,
@@ -559,6 +609,9 @@ impl EngineApi for IpcEngine {
     ) -> Result<BundleReport> {
         self.rpc(ApiCall::ExportWorkflowWith { doc, target, opts })
             .await
+    }
+    async fn card_views(&self, doc: DocId) -> Result<graft_core::CardViews> {
+        self.rpc(ApiCall::CardViews { doc }).await
     }
     async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf> {
         self.rpc(ApiCall::RenameDocument { doc, name }).await

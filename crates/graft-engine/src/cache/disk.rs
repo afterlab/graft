@@ -1,7 +1,8 @@
 //! The disk cache: node outputs of `cache: disk` nodes under `<cache_dir>/<2 hex>/<key>/`. Tensors are
 //! stored bit-exact as safetensors in their original dtype; constants and descriptor values as JSON.
-//! Entries are written to a temporary folder and renamed into place; the folder is kept under its byte
-//! bound by evicting the least recently used entries (modification time, refreshed on every hit).
+//! Entries are written to a temporary folder and renamed into place; room is made before one is written, by
+//! evicting the least recently used entries (modification time, refreshed on every hit), so the folder stays
+//! under its byte bound. Links in the folder are not followed.
 
 use super::safetensors;
 use crate::value::{Ident, Val, Value, const_type, hex, typed_const};
@@ -14,7 +15,10 @@ use std::{
     collections::BTreeMap,
     io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     time::SystemTime,
 };
 
@@ -69,8 +73,30 @@ struct Said {
 
 pub(crate) struct DiskCache {
     dir: PathBuf,
-    limit: u64,
+    limit: AtomicU64,
+    /// Bytes of the entries, when they were last counted.
+    known: AtomicU64,
     write: Mutex<()>,
+}
+
+/// The folder an entry is written in; it goes when the entry was not finished.
+struct Unfinished(PathBuf);
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        let _ = graft_types::fs_util::remove_dir_all(&self.0);
+    }
+}
+
+impl Item {
+    /// The bytes of its tensors, which are nearly all it takes on the disk.
+    pub fn bytes(&self) -> u64 {
+        match self {
+            Item::Const(_) | Item::Desc(..) => 0,
+            Item::Bundle(h) => h.bundle().map_or(0, |b| b.data_len()),
+            Item::List(items) => items.iter().map(|(i, _)| i.bytes()).sum(),
+        }
+    }
 }
 
 fn unhex(s: &str) -> Option<Ident> {
@@ -88,8 +114,43 @@ impl DiskCache {
     pub fn new(dir: PathBuf, limit: u64) -> Self {
         Self {
             dir,
-            limit,
+            limit: AtomicU64::new(limit),
+            known: AtomicU64::new(0),
             write: Mutex::new(()),
+        }
+    }
+
+    pub fn set_limit(&self, bytes: u64) {
+        self.limit.store(bytes, Ordering::Relaxed);
+    }
+
+    /// An entry of this size fits under the limit.
+    pub fn takes(&self, bytes: u64) -> bool {
+        bytes < self.limit.load(Ordering::Relaxed)
+    }
+
+    /// The size when it was last counted.
+    pub fn known(&self) -> u64 {
+        self.known.load(Ordering::Relaxed)
+    }
+
+    /// Removes what engines that ended left half written: `<dir>/tmp/<key>-<pid>`. `held`: an engine of that process
+    /// still runs.
+    pub fn clean_unfinished(&self, held: impl Fn(u32) -> bool) {
+        let tmp = self.dir.join("tmp");
+        if !tmp.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            return;
+        }
+        for e in std::fs::read_dir(&tmp).into_iter().flatten().flatten() {
+            let name = e.file_name();
+            let owner = name.to_str().and_then(|n| {
+                let (key, pid) = n.rsplit_once('-')?;
+                unhex(key)?;
+                pid.parse::<u32>().ok()
+            });
+            if owner.is_some_and(|pid| !held(pid)) {
+                let _ = graft_types::fs_util::remove_dir_all(&e.path());
+            }
         }
     }
 
@@ -98,7 +159,8 @@ impl DiskCache {
         self.dir.join(&k[..2]).join(k)
     }
 
-    /// Writes an entry; returns its size in bytes.
+    /// Writes an entry; returns its size in bytes, 0 when it is there already or larger than the whole cache may be.
+    /// On a full disk the oldest entries make room for it once.
     pub fn store(
         &self,
         key: &CacheKey,
@@ -106,16 +168,41 @@ impl DiskCache {
         warnings: Vec<String>,
     ) -> io::Result<u64> {
         let _g = crate::lock(&self.write);
-        let final_dir = self.entry_dir(key);
-        if final_dir.join(ENTRY).is_file() {
+        if self.entry_dir(key).join(ENTRY).is_file() {
             return Ok(0);
         }
+        let need: u64 = ports.iter().map(|(_, item, _)| item.bytes()).sum();
+        let limit = self.limit.load(Ordering::Relaxed);
+        if !self.takes(need) {
+            return Ok(0);
+        }
+        self.evict(limit - need);
+        let size = match self.write(key, ports.clone(), warnings.clone()) {
+            Err(e) if e.kind() == io::ErrorKind::StorageFull => {
+                self.evict(self.known().saturating_sub(need.max(1)));
+                self.write(key, ports, warnings)
+            }
+            written => written,
+        }?;
+        self.known.fetch_add(size, Ordering::Relaxed);
+        self.evict(limit); // its text and headers count too
+        Ok(size)
+    }
+
+    fn write(
+        &self,
+        key: &CacheKey,
+        ports: Vec<(PortName, Item, Ident)>,
+        warnings: Vec<String>,
+    ) -> io::Result<u64> {
+        let final_dir = self.entry_dir(key);
         let tmp = self
             .dir
             .join("tmp")
             .join(format!("{key}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp)?;
+        let unfinished = Unfinished(tmp.clone());
         let mut files = 0usize;
         let mut size = 0u64;
         let mut entry = Entry {
@@ -132,11 +219,8 @@ impl DiskCache {
         std::fs::write(tmp.join(ENTRY), text)?;
         std::fs::create_dir_all(final_dir.parent().expect("entry dirs have a parent"))?;
         // Retried on Windows: a folder cannot be renamed while a scanner reads a file just written in it.
-        if let Err(e) = graft_types::fs_util::rename(&tmp, &final_dir) {
-            let _ = std::fs::remove_dir_all(&tmp);
-            return Err(e);
-        }
-        self.evict()?;
+        graft_types::fs_util::rename(&tmp, &final_dir)?;
+        std::mem::forget(unfinished);
         Ok(size)
     }
 
@@ -186,12 +270,14 @@ impl DiskCache {
         };
         // Others keep their files in this folder too: `te`, the cache of encoded prompts.
         let hex = |name: &str| name.len() == 2 && name.bytes().all(|b| b.is_ascii_hexdigit());
-        let ours = |s: &std::fs::DirEntry| s.file_name().to_str().is_some_and(hex);
+        let folder = |e: &std::fs::DirEntry| e.file_type().is_ok_and(|t| t.is_dir());
+        let ours = |s: &std::fs::DirEntry| s.file_name().to_str().is_some_and(hex) && folder(s);
         for shard in shards.flatten().filter(ours) {
             for e in std::fs::read_dir(shard.path())
                 .into_iter()
                 .flatten()
                 .flatten()
+                .filter(folder)
             {
                 let p = e.path();
                 let used = std::fs::metadata(p.join(ENTRY))
@@ -211,24 +297,44 @@ impl DiskCache {
         out
     }
 
-    fn evict(&self) -> io::Result<()> {
+    /// Deletes the least recently used entries until at most `most` bytes are left; gives the bytes that went. One
+    /// that cannot be deleted now stays until the next time.
+    fn evict(&self, most: u64) -> u64 {
         let entries = self.entries();
-        let mut total: u64 = entries.iter().map(|(_, b, _)| b).sum();
+        let before: u64 = entries.iter().map(|(_, b, _)| b).sum();
+        let mut total = before;
         for (path, bytes, _) in entries {
-            if total <= self.limit {
+            if total <= most {
                 break;
             }
             // Retried on Windows, where an entry another reader has open cannot be deleted at once.
-            graft_types::fs_util::remove_dir_all(&path)?;
-            total -= bytes;
+            if graft_types::fs_util::remove_dir_all(&path).is_ok() {
+                total -= bytes;
+            }
         }
-        Ok(())
+        self.known.store(total, Ordering::Relaxed);
+        before - total
     }
 
-    /// Total bytes on disk (for the demo transcript and the UI).
+    /// Back under the limit.
+    pub fn enforce(&self) -> u64 {
+        let _g = crate::lock(&self.write);
+        self.evict(self.limit.load(Ordering::Relaxed))
+    }
+
+    /// Deletes the oldest entries until `bytes` went.
+    pub fn free_up(&self, bytes: u64) -> u64 {
+        let _g = crate::lock(&self.write);
+        let all = self.entries().iter().map(|(_, b, _)| b).sum::<u64>();
+        self.evict(all.saturating_sub(bytes))
+    }
+
+    /// Entries and total bytes on disk (for the demo transcript and the UI).
     pub fn usage(&self) -> (usize, u64) {
         let e = self.entries();
-        (e.len(), e.iter().map(|(_, b, _)| b).sum())
+        let bytes = e.iter().map(|(_, b, _)| b).sum();
+        self.known.store(bytes, Ordering::Relaxed);
+        (e.len(), bytes)
     }
 }
 
@@ -331,6 +437,14 @@ mod tests {
             .expect("stored");
         assert_eq!(cache.usage().0, 0, "over the limit of one byte");
         assert!(prompt.is_file());
+        cache.set_limit(u64::MAX);
+        cache
+            .store(&CacheKey([1; 32]), one(), Vec::new())
+            .expect("stored");
+        assert_eq!(cache.usage().0, 1);
+        cache.free_up(u64::MAX);
+        assert_eq!(cache.usage().0, 0);
+        assert!(prompt.is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -365,6 +479,69 @@ mod tests {
             "no entry, no warning"
         );
         assert!(again.load(&said).is_some() && again.load(&old).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn picture(bytes: usize) -> Vec<(PortName, Item, Ident)> {
+        let tensor = graft_workers::HostTensor {
+            name: "image".into(),
+            dtype: "U8".into(),
+            shape: vec![bytes as u64],
+            data: vec![7; bytes],
+        };
+        let value = HostValue {
+            ty: Type::Image,
+            meta: graft_protocol::ValueMeta::None,
+            data: HostData::Bundle(graft_workers::TensorBundle {
+                tensors: vec![tensor],
+                meta: serde_json::Value::Null,
+            }),
+        };
+        vec![(
+            PortName::new("image"),
+            Item::Bundle(Arc::new(value)),
+            [0; 32],
+        )]
+    }
+
+    #[test]
+    fn room_is_made_before_an_entry_is_written() {
+        let dir = std::env::temp_dir().join(format!("graft-disk-room-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cache = DiskCache::new(dir.clone(), 250_000);
+        let key = |n: u8| CacheKey([n; 32]);
+        for n in 1..=2 {
+            cache.store(&key(n), picture(100_000), Vec::new()).unwrap();
+        }
+        // Neither the entry before nor any other goes for one that can never fit.
+        assert_eq!(
+            cache.store(&key(3), picture(300_000), Vec::new()).unwrap(),
+            0
+        );
+        assert_eq!(cache.usage().0, 2);
+        cache.store(&key(4), picture(200_000), Vec::new()).unwrap();
+        assert!(cache.load(&key(4)).is_some() && cache.usage().0 == 1);
+        assert_eq!(cache.known(), cache.usage().1);
+        // The old one is gone before the first byte of the new one is written, which fails here.
+        std::fs::write(dir.join("06"), b"").unwrap();
+        assert!(cache.store(&key(6), picture(200_000), Vec::new()).is_err());
+        assert_eq!(cache.usage().0, 0);
+        cache.set_limit(0);
+        assert_eq!(cache.store(&key(5), picture(1), Vec::new()).unwrap(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_write_leaves_nothing() {
+        let dir = std::env::temp_dir().join(format!("graft-disk-failed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // A file where the entry's folder should go.
+        std::fs::write(dir.join("01"), b"").unwrap();
+        let cache = DiskCache::new(dir.clone(), u64::MAX);
+        let key = CacheKey([1; 32]);
+        assert!(cache.store(&key, picture(1000), Vec::new()).is_err());
+        assert_eq!(std::fs::read_dir(dir.join("tmp")).unwrap().count(), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

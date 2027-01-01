@@ -2,11 +2,12 @@
 //! `tools/freeze.py` holds their schemas to the promise of 0.1.x: fields and values are added, never taken away.
 
 use graft_core::{
-    DeclaredModelInfo, EngineEvent, PluginInfo, PluginVersions, ReloadReport, VariableInfo,
+    DeclaredModelInfo, EngineEvent, PluginInfo, PluginVersions, ReloadReport, StorageState,
+    VariableInfo,
 };
 use graft_graph::Diagnostics;
 use graft_registry::{ModelEntry, NodeSummary, download::DownloadProgress};
-use graft_types::NodeSpec;
+use graft_types::{Asset, AssetFileState, AssetList, AssetUse, NodeSpec};
 use serde::Serialize;
 
 /// One JSON text on one line, for output that is a stream of them.
@@ -47,6 +48,9 @@ outputs! {
     vars_list = "graft vars list --json", pretty<Vec<VariableInfo>>;
     env_status = "graft env status --json", pretty<EnvStatus>;
     env_plan = "graft env plan --json", pretty<EnvPlan>;
+    assets_list = "graft assets list --json", pretty<AssetList>;
+    assets_show = "graft assets show --json", pretty<AssetShown>;
+    storage_status = "graft storage status --json", pretty<StorageState>;
     plugin_list = "graft plugin list --json", pretty<Vec<PluginInfo>>;
     plugin_versions = "graft plugin versions --json", pretty<PluginVersions>;
     plugin_reload = "graft plugin reload --json", pretty<ReloadReport>;
@@ -58,6 +62,15 @@ pub fn schema<T: schemars::JsonSchema>() -> schemars::Schema {
         .for_serialize()
         .into_generator()
         .into_root_schema_for::<T>()
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct AssetShown {
+    pub asset: Asset,
+    /// The files of its newest version and where they are.
+    pub files: Vec<AssetFileState>,
+    /// The workflows that use it.
+    pub used_by: Vec<AssetUse>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

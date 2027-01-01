@@ -11,8 +11,9 @@ use crate::actions;
 use crate::assistant::AssistantPanel;
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
 use crate::canvas::{CanvasEvent, CanvasOptions, CanvasView, InputTarget};
+use crate::icons::Icon;
 use crate::logs::LogPanel;
-use crate::models::{ModelsEvent, ModelsPanel};
+use crate::models::ModelsPanel;
 use crate::runs::QueuePanel;
 use crate::viewer::{OutputsPanel, ViewerEvent};
 use crate::workflows::{TemplatesPanel, WorkflowsPanel};
@@ -93,7 +94,7 @@ impl PanelKind {
 
     pub fn title(self) -> &'static str {
         match self {
-            PanelKind::Graph => "Graph",
+            PanelKind::Graph => "Canvas",
             PanelKind::Workflows => "Workflows",
             PanelKind::Templates => "Templates",
             PanelKind::Outputs => "Outputs",
@@ -102,6 +103,26 @@ impl PanelKind {
             PanelKind::Models => "Models",
             PanelKind::Assistant => "Assistant",
         }
+    }
+
+    pub fn icon(self) -> Icon {
+        match self {
+            PanelKind::Workflows => Icon::Workflow,
+            PanelKind::Templates => Icon::Star,
+            PanelKind::Queue => Icon::Stack,
+            PanelKind::Log => Icon::Terminal,
+            PanelKind::Outputs => Icon::Image,
+            PanelKind::Models => Icon::Models,
+            PanelKind::Assistant => Icon::Chat,
+            PanelKind::Graph => Icon::Grid,
+        }
+    }
+
+    /// The panel an action shows, for the lists of actions to show its icon.
+    pub fn opened_by(action: &dyn Action) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.show_action().partial_eq(action))
     }
 
     /// The region the first layout (and Reset Layout) puts this panel in; where it is now is the window's
@@ -152,6 +173,14 @@ pub struct PanelSet {
 impl PanelSet {
     pub fn new(bridge: &Entity<EngineBridge>, canvas: CanvasOptions, cx: &mut App) -> Self {
         let engine = bridge.read(cx).engine().cloned();
+        // What lies here goes when Graft closes: a preview opened in another app says so.
+        let temp = engine.as_ref().map(|e| e.config.data_dir.join("tmp"));
+        // Such a preview stays while Graft runs, whatever else is cleaned up.
+        let hold = engine.clone().map(|e| {
+            let hold: crate::opener::Hold = Rc::new(move |files| e.hold_files("opened", files));
+            hold
+        });
+        crate::opener::install(temp, hold, cx);
         let graph = cx.new(|cx| CanvasView::with_engine(canvas, engine, cx));
         let outputs = cx.new(|cx| OutputsPanel::new(bridge.clone(), cx));
         let mask_target: Rc<RefCell<Option<InputTarget>>> = Rc::default();
@@ -172,25 +201,14 @@ impl PanelSet {
         })
         .detach();
         let models = cx.new(|cx| ModelsPanel::new(bridge.clone(), cx));
-        let (note_bridge, note_graph) = (bridge.clone(), graph.clone());
-        cx.subscribe(&models, move |_, event: &ModelsEvent, cx| match event {
-            ModelsEvent::AddLoader(request) => Self::add_loader(
-                &note_bridge,
-                &note_graph,
-                request,
-                None,
-                "the Add loader button",
-                cx,
-            ),
-            ModelsEvent::Download { plugin, model } => {
-                note_bridge.update(cx, |b, cx| b.download_model_clicked(plugin, model, cx))
-            }
-            ModelsEvent::Picked(_)
-            | ModelsEvent::Info(_)
-            | ModelsEvent::Unload(..)
-            | ModelsEvent::Closed => {}
-        })
-        .detach();
+        // Why a download did not begin, wherever it was asked for.
+        if let Some(get) = crate::models::downloads::get_view() {
+            let canvas = graph.clone();
+            cx.subscribe(&get, move |_, said: &crate::models::downloads::Said, cx| {
+                canvas.update(cx, |c, cx| c.tell(said.0.clone(), cx))
+            })
+            .detach();
+        }
         let assistant =
             cx.new(|cx| AssistantPanel::new(bridge.clone(), graph.clone(), outputs.clone(), cx));
         let log = cx.new(|cx| LogPanel::new(bridge.clone(), cx));
@@ -200,7 +218,7 @@ impl PanelSet {
         let canvas = graph.clone();
         cx.subscribe(bridge, move |_, event: &BridgeEvent, cx| match &*event.0 {
             graft_core::EngineEvent::Run { run } => {
-                canvas.update(cx, |view, cx| view.on_run_event(run, cx))
+                canvas.update(cx, |view, cx| view.on_run_event(run, event.1.clone(), cx))
             }
             other => canvas.update(cx, |view, cx| view.on_engine_event(other, cx)),
         })
@@ -215,7 +233,8 @@ impl PanelSet {
             list.update(cx, |panel, cx| panel.set_current(path.clone(), cx));
             shipped.update(cx, |panel, cx| panel.set_current(path, title, cx));
             let (doc, _) = graph.read(cx).current_workflow();
-            crate::models::downloads::workflow_shown(doc, cx);
+            let id = graph.read(cx).current_doc();
+            crate::models::downloads::workflow_shown(doc, id, cx);
         };
         follow(&graph, cx);
         cx.subscribe(&graph, move |graph, event: &CanvasEvent, cx| {
@@ -247,8 +266,13 @@ impl PanelSet {
         at: Option<Point<Pixels>>,
         via: &str,
         cx: &mut App,
-    ) {
+    ) -> String {
         let result = graph.update(cx, |canvas, cx| canvas.add_loader(request, at, cx));
+        let name = request.model.name.rsplit('/').next().unwrap_or_default();
+        let said = match &result {
+            Ok(_) => format!("Added {name} to the workflow."),
+            Err(e) => format!("{name} was not added: {e}"),
+        };
         let (severity, text) = match result {
             Ok(id) => (
                 Severity::Info,
@@ -267,6 +291,7 @@ impl PanelSet {
         };
         tracing::info!("{text}");
         bridge.update(cx, |b, cx| b.note(severity, "models", text, cx));
+        said
     }
 
     /// The model kind and architectures of the selected loader node, for opening its picker.
@@ -342,6 +367,10 @@ impl PanelSet {
 
     pub fn workspace(&self) -> &Entity<Workspace> {
         &self.workspace
+    }
+
+    pub fn queue(&self) -> &Entity<QueuePanel> {
+        &self.queue
     }
 
     pub fn outputs(&self) -> &Entity<OutputsPanel> {

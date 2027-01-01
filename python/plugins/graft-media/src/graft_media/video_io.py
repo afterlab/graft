@@ -216,13 +216,20 @@ def _codec_args(c: Chosen, crf: int, preset: str) -> list[str]:
 
 
 def to_uint8(frames: torch.Tensor) -> np.ndarray:
+    if frames.dtype == torch.uint8:  # a clip some nodes keep as bytes: 0..255 already
+        return frames.detach().cpu().numpy()
     return (frames.detach().float().clamp_(0.0, 1.0) * 255.0 + 0.5).to(torch.uint8).cpu().numpy()
+
+
+def even(right: int, bottom: int) -> str:
+    """The filter that adds a column or a row where a codec needs even sides: a copy of the last one, not a black line."""
+    return f"pad=iw+{right}:ih+{bottom},format=gbrp,fillborders=right={right}:bottom={bottom}:mode=smear"
 
 
 def encode(ctx: g.Context, frames: torch.Tensor, fps: float, out: Path, *, chosen: Chosen, crf: int, preset: str = "medium",
            pix_fmt: str = "yuv420p", audio: Path | None = None, audio_kbps: int = 192) -> float:
-    """Pipe `[F, H, W, 3]` frames into ffmpeg and write `out`. Returns the video length in seconds. Odd sizes are padded
-    to even (4:2:0 needs it); audio is muxed and cut to the video length (silence pads a short track)."""
+    """Pipe `[F, H, W, 3]` frames into ffmpeg and write `out`. Returns the video length in seconds. Odd sizes get
+    one more column or row like the last (4:2:0 needs even ones); audio is muxed and cut to the video length (silence pads a short track)."""
     if not (fps > 0 and math.isfinite(fps)):
         raise g.UserError(f"fps must be positive, got {fps}")
     n, h, w, _ = frames.shape
@@ -236,7 +243,7 @@ def encode(ctx: g.Context, frames: torch.Tensor, fps: float, out: Path, *, chose
         argv += [*ff.INPUT_OPTS, "-i", ff.url(audio)]
     argv += ["-map", "0:v:0"] + (["-map", "1:a:0"] if audio is not None else [])
     if pix_fmt == "yuv420p" and (w % 2 or h % 2):
-        argv += ["-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2"]
+        argv += ["-vf", even(w % 2, h % 2)]
     argv += [*_codec_args(chosen, crf, preset), "-pix_fmt", pix_fmt]
     if audio is not None:
         argv += ["-af", "apad", "-t", f"{length:.6f}"] + (["-c:a", "aac", "-b:a", f"{audio_kbps}k"] if chosen.container == "mp4" else ["-c:a", "libopus", "-b:a", "160k"])

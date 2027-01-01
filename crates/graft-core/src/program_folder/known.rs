@@ -13,7 +13,14 @@ pub const FILE_LIST: &str = "graft.files";
 const ALPHAS: &str = include_str!("alphas.files");
 /// Files of the program whose content the list cannot give: signing changes the program, Velopack writes its
 /// version file, and the Linux copy of the Python side has a stamp.
-const BY_NAME: [&str; 5] = ["graft", "graft.exe", FILE_LIST, "sq.version", ".bundle"];
+const BY_NAME: [&str; 6] = [
+    "graft",
+    "graft.exe",
+    FILE_LIST,
+    "sq.version",
+    ".bundle",
+    ".graft-copy",
+];
 
 type Files = HashMap<String, Vec<String>>;
 

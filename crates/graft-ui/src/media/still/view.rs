@@ -16,6 +16,7 @@ use super::{
 use crate::canvas::viewport::Lod;
 use crate::icons::{Icon, icon_rem};
 use crate::media::{kind::MediaKind, widgets::label};
+use crate::opener;
 use crate::theme::{self, StyledExt};
 
 /// Text lines a compact poster paints.
@@ -85,6 +86,8 @@ impl StillViewer {
             Lod::Compact => self.poster_body(item, height),
             Lod::Full => self.full_body(item, height, cx),
         };
+        // A click on a fold or a play button inside stops there; a double click anywhere else opens the file.
+        let body = opener::opens(div().id("still-body").debug_selector(|| "still-body".into()).w_full().child(body), Some(item.source.path.clone()));
         let stage = div().w_full().flex().flex_col().child(body);
         match (caption, self.lod) {
             (Some(_), Lod::Silhouette) => {
@@ -135,7 +138,7 @@ impl StillViewer {
             }
             _ => note(
                 height,
-                format!("No still viewer for {}", item.source.mime),
+                "No preview for this kind of file".to_owned(),
                 tk::ColorRole::Muted,
             ),
         }
@@ -179,9 +182,11 @@ impl StillViewer {
     }
 
     fn json_body(&self, tree: &super::json::JsonTree, height: f32, cx: &mut Context<Self>) -> Div {
-        let indent = tk::space(tk::Space::M);
+        let step = tk::size(tk::Size::IconSmall) + tk::space(tk::Space::Xxs);
         let mut rows = div()
             .id("json")
+            .role(Role::Tree)
+            .aria_label("JSON")
             .w_full()
             .flex_1()
             .min_h_0()
@@ -195,13 +200,44 @@ impl StillViewer {
                 .id(("json-row", i))
                 .flex_none()
                 .h(theme::rem_of(size::row_height()))
-                .pl(theme::rem_of(indent * row.depth as f32))
+                .role(Role::TreeItem)
+                .aria_level(row.depth as usize + 1)
+                .aria_label(SharedString::from(match &row.key {
+                    Some(key) => format!("{key}: {}", row.text),
+                    None => row.text.to_string(),
+                }))
                 .flex()
                 .items_center()
                 .gap(theme::rem_space(tk::Space::Xxs))
                 .whitespace_nowrap();
             line = match row.fold {
                 Some(open) => line
+                    .aria_expanded(open)
+                    .key_context(crate::actions::ctx::TREE_ROW)
+                    .tab_index(0)
+                    .focus_visible(|s| s.bg(theme::hsla(tk::selection_wash())))
+                    .on_key_down(cx.listener({
+                        let path = path.clone();
+                        let folds = |r: &super::json::Row| r.fold.is_some();
+                        let next = tree.rows[i + 1..].iter().find(|r| folds(r));
+                        let into = next.is_some_and(|r| r.depth > row.depth);
+                        // Only rows that fold take the keyboard: so many of them lie between this one and the one around it.
+                        let around = tree.rows[..i].iter().rposition(|r| r.depth < row.depth);
+                        let back = around.map_or(0, |at| {
+                            tree.rows[at..i].iter().filter(|r| folds(r)).count()
+                        });
+                        move |this, e: &KeyDownEvent, window, cx| {
+                            use crate::rows::Turn;
+                            match crate::rows::turn(&e.keystroke.key, Some(open)) {
+                                Some(Turn::Open | Turn::Close) => this.toggle_fold(&path, cx),
+                                Some(Turn::In) if into => window.focus_next(cx),
+                                Some(Turn::In) => {}
+                                Some(Turn::Out) => (0..back).for_each(|_| window.focus_prev(cx)),
+                                None => return,
+                            }
+                            cx.stop_propagation();
+                        }
+                    }))
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::color(tk::ColorRole::SurfaceRaised)))
                     .child(icon_rem(
@@ -214,14 +250,34 @@ impl StillViewer {
                         tk::ColorRole::Muted,
                     ))
                     .on_click(
-                        cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_fold(&path, cx)),
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.toggle_fold(&path, cx)
+                        }),
                     ),
                 None => line.child(div().w(theme::rem_size(tk::Size::IconSmall)).flex_none()),
             };
             if let Some(key) = &row.key {
                 line = line.child(label(format!("{key}:"), tk::ColorRole::Muted).flex_none());
             }
-            rows = rows.child(line.child(label(row.text.clone(), row.ink)));
+            let caret = tk::size(tk::Size::IconSmall) / 2.0;
+            let guides = (0..row.depth).map(|at| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(theme::rem_of(caret + step * at as f32))
+                    .border_l_1()
+                    .border_color(theme::color(tk::ColorRole::Border))
+            });
+            let line = line.child(label(row.text.clone(), row.ink));
+            let inside = div()
+                .relative()
+                .flex_none()
+                .pl(theme::rem_of(step * row.depth as f32))
+                .children(guides)
+                .child(line);
+            rows = rows.child(inside);
         }
         let mut body = sunken(height).flex().flex_col().child(rows);
         if tree.hidden > 0 {

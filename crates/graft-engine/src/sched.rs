@@ -7,8 +7,8 @@
 //! so it cannot push out the set the running task uses). GPU tasks also hold the single GPU lease and
 //! send `trim_vram` first when their estimate exceeds free VRAM.
 
-use graft_protocol::{Descriptor, ModelCmd, ModelState, Tier};
-use graft_types::fs_util::size_label;
+use graft_protocol::{Descriptor, ModelCmd, ModelState, Tier, WorkerSettings};
+use graft_types::fs_util::memory_label;
 use graft_workers::{EnvId, WorkerHandle};
 use std::{
     cmp::Reverse,
@@ -69,8 +69,8 @@ struct State {
 pub(crate) struct Scheduler {
     env: EnvId,
     order: RunOrder,
-    /// `WorkerSettings.ram_budget_bytes`: the cpu tier's cap (the worker's free RAM bounds it too).
-    cpu_budget: Option<u64>,
+    /// Its `ram_budget_bytes` is the cpu tier's cap (the worker's free RAM bounds it too).
+    settings: Arc<Mutex<WorkerSettings>>,
     gpu: Arc<Semaphore>,
     log: LogFn,
     handle: Mutex<Option<WorkerHandle>>,
@@ -137,14 +137,14 @@ impl Scheduler {
     pub fn new(
         env: EnvId,
         order: RunOrder,
-        cpu_budget: Option<u64>,
+        settings: Arc<Mutex<WorkerSettings>>,
         gpu: Arc<Semaphore>,
         log: LogFn,
     ) -> Arc<Self> {
         Arc::new(Self {
             env,
             order,
-            cpu_budget,
+            settings,
             gpu,
             log,
             handle: Mutex::default(),
@@ -414,19 +414,21 @@ impl Scheduler {
             .filter(|e| e.tier == Tier::Cpu)
             .map(|e| e.bytes)
             .sum();
-        let room = self.cpu_budget.map(|b| (b.saturating_sub(used), b));
+        let room = crate::lock(&self.settings)
+            .ram_budget_bytes
+            .map(|b| (b.saturating_sub(used), b));
         let (free, cap) = match room {
             Some((room, budget)) if room <= ms.ram.free => {
-                (room, format!("its {} budget", size_label(budget)))
+                (room, format!("its {} budget", memory_label(budget)))
             }
             _ => (ms.ram.free, "free RAM".to_owned()),
         };
         if need > free {
             return Err(format!(
                 "it needs {} and the cpu tier has {} free ({} in use, {cap}); a prefetch never evicts",
-                size_label(need),
-                size_label(free),
-                size_label(used)
+                memory_label(need),
+                memory_label(free),
+                memory_label(used)
             ));
         }
         Ok(missing)
@@ -448,8 +450,8 @@ impl Scheduler {
                 format!(
                     "env {}: trim_vram to {} free (estimate exceeds {} free)",
                     self.env,
-                    size_label(need),
-                    size_label(vram.free)
+                    memory_label(need),
+                    memory_label(vram.free)
                 ),
             );
             if let Err(e) = h.model_cmd(ModelCmd::TrimVram { target_free: need }).await {

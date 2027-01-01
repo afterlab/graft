@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.mmaudio",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "title": "Graft MMAudio",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -319,7 +319,9 @@
       "license": {
         "name": "cc-by-nc-4.0",
         "url": "https://creativecommons.org/licenses/by-nc/4.0/",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only",
+        "plain": "Non-commercial use only",
+        "terms": "non_commercial"
       }
     },
     {
@@ -344,7 +346,9 @@
       "license": {
         "name": "cc-by-nc-4.0",
         "url": "https://creativecommons.org/licenses/by-nc/4.0/",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only",
+        "plain": "Non-commercial use only",
+        "terms": "non_commercial"
       }
     },
     {
@@ -369,7 +373,9 @@
       "license": {
         "name": "cc-by-nc-4.0",
         "url": "https://creativecommons.org/licenses/by-nc/4.0/",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only",
+        "plain": "Non-commercial use only",
+        "terms": "non_commercial"
       }
     },
     {
@@ -393,7 +399,9 @@
       ],
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/nvidia/bigvgan_v2_44khz_128band_512x"
+        "url": "https://huggingface.co/nvidia/bigvgan_v2_44khz_128band_512x",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -418,10 +426,35 @@
       "license": {
         "name": "apple-amlr",
         "url": "https://huggingface.co/apple/DFN5B-CLIP-ViT-H-14-378",
-        "note": "research use only"
+        "note": "Research use only",
+        "plain": "Research use only",
+        "terms": "non_commercial"
       }
     }
   ],
+  "cards": [
+    {
+      "id": "mmaudio",
+      "title": "MMAudio",
+      "maker": "MMAudio authors",
+      "section": "music",
+      "summary": "Writes the sound for a silent clip",
+      "tags": [
+        "sound effects",
+        "foley",
+        "video to audio"
+      ],
+      "versions": [
+        {
+          "label": "large 44 kHz",
+          "models": [
+            "mmaudio-large-44k-v2"
+          ]
+        }
+      ],
+      "template": "mmaudio-sound-for-video"
+    }
+  ],
   "manifest_hash": "eb5c3a2eb00b0562c8d71e822c3b37a2f2bfee10a8d57bf27a49b839e033a72f",
-  "code_hash": "38acf3023ba7e2a692df3f5509280bdb4775c87c6941e7a0e13c2fbc09759e64"
+  "code_hash": "d9795a082102f886676993d93171f0126366baa085b7bb43905032b9290243c6"
 }

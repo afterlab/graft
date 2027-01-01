@@ -66,7 +66,7 @@ fn lost_inputs(doc: &GraphDoc, specs: &Catalog, old: &Path, new: &Path, moved: &
 fn mend_file(new: &Path, specs: &Catalog, moved: &Move) -> Result<(), String> {
     let back = Move { from: moved.to.clone(), to: moved.from.clone() };
     let Some(old) = back.of(new) else { return Ok(()) };
-    let mut doc = read_bounded(new, MAX_GRAPH_BYTES, "a graph").and_then(|t| GraphDoc::load(&t).map_err(|e| e.to_string()))?;
+    let mut doc = read_bounded(new, MAX_GRAPH_BYTES, "a workflow").and_then(|t| GraphDoc::load(&t).map_err(|e| e.to_string()))?;
     let changes = lost_inputs(&doc, specs, &old, new, moved);
     if changes.is_empty() {
         return Ok(());

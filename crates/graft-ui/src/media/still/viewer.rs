@@ -141,7 +141,6 @@ impl StillViewer {
         }
     }
 
-    #[cfg(any(test, feature = "dev"))]
     pub fn selected(&self) -> usize {
         self.selected
     }

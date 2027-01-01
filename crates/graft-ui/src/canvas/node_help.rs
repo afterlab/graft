@@ -5,7 +5,7 @@ use graft_graph::Scope;
 
 impl CanvasView {
     /// The first selected node's type.
-    fn selected_type(&self) -> Option<graft_types::NodeTypeRef> {
+    pub(super) fn selected_type(&self) -> Option<graft_types::NodeTypeRef> {
         let id = self.selected_nodes().into_iter().next()?;
         self.editor
             .doc()

@@ -73,6 +73,8 @@ def flux_kontext_image_scale(ctx: g.Context, *, image) -> dict:
 
 @g.node(
     id="FluxKontextReference",
+    references=g.refs.slots(picture=["latent"], latent="latent", words={"picture": "image {n}"}, most={"picture": 1},
+                            size=g.refs.sized("FluxKontextImageScale")),
     version="1.0",
     title="FLUX.1 Kontext reference",
     category="conditioning/guidance",

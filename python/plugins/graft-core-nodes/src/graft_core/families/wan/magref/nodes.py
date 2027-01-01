@@ -43,6 +43,7 @@ def region_frame_mask(region: torch.Tensor, frames: int, latents: int) -> torch.
 
 @g.node(
     id="WanMagrefToVideo",
+    references=g.refs.slots(picture=["references"]),
     version="1.1",
     title="Wan MAGREF reference to video",
     category="conditioning/video",

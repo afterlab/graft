@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.detect",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "title": "Graft detection",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -973,9 +973,11 @@
         }
       ],
       "license": {
-        "name": "apache-2.0",
+        "name": "apache-2.0 (made with ultralytics, AGPL-3.0)",
         "url": "https://huggingface.co/Bingsu/adetailer",
-        "note": "made with ultralytics, which is AGPL-3.0 or a paid licence for commercial software"
+        "note": "Made with ultralytics, which is AGPL-3.0 or a paid licence for commercial software",
+        "plain": "Made with ultralytics, which is AGPL-3.0 or a paid licence for commercial software",
+        "terms": "limits"
       }
     },
     {
@@ -998,10 +1000,58 @@
       "arch": "birefnet",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/ZhengPeng7/BiRefNet"
+        "url": "https://huggingface.co/ZhengPeng7/BiRefNet",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     }
   ],
+  "cards": [
+    {
+      "id": "birefnet",
+      "title": "BiRefNet",
+      "maker": "Peng Zheng",
+      "section": "control",
+      "summary": "Cuts people and things out of the background",
+      "tags": [
+        "background",
+        "cut out",
+        "mask",
+        "transparent"
+      ],
+      "versions": [
+        {
+          "label": "general",
+          "models": [
+            "birefnet"
+          ]
+        }
+      ],
+      "template": "remove-background",
+      "pick": true
+    },
+    {
+      "id": "face-detector",
+      "title": "YOLOv8 face detector",
+      "maker": "Bingsu (ADetailer)",
+      "section": "control",
+      "summary": "Finds the faces that a detail pass draws again",
+      "tags": [
+        "face",
+        "detail",
+        "mask"
+      ],
+      "versions": [
+        {
+          "label": "medium",
+          "models": [
+            "face-yolov8m"
+          ]
+        }
+      ],
+      "template": "sdxl-face-detailer"
+    }
+  ],
   "manifest_hash": "66244970d81cefce91627be3dcdb83c79fbb3e77a772c54a876ddd250497b196",
-  "code_hash": "f4918c74b0e74802435cadd52111b6edacea80069538ec7a99f574e1f9f4714b"
+  "code_hash": "3c84a400e9de497fc759e170c643dfa50a62991d1dce4b64cb0732090674e7e2"
 }

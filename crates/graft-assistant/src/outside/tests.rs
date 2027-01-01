@@ -23,6 +23,16 @@ fn the_names_are_plain_and_nothing_sounds_like_a_partnership() {
     assert_eq!(Agent::from_id("gemini"), None);
 }
 
+#[test]
+fn a_picture_the_programs_do_not_open_goes_as_png() {
+    for name in ["a.bmp", "a.TIF", "a.tiff"] {
+        assert!(odd_picture(std::path::Path::new(name)), "{name}");
+    }
+    for name in ["a.png", "a.jpg", "a.webp", "a.gif", "a"] {
+        assert!(!odd_picture(std::path::Path::new(name)), "{name}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_tools_work_only_while_a_message_is_answered() {
     let data = std::env::temp_dir().join(format!("graft-bridge-{}", std::process::id()));

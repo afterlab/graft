@@ -6,7 +6,7 @@ From the download to a first picture: install Graft, let it set up Python, get a
 
 - **Windows 10 or 11, or Linux**, 64-bit. On Linux: Wayland or X11, and a Vulkan driver.
 - **An NVIDIA graphics card** with a current driver. Nodes that only work on pictures, text or media files also run without
-  one.
+  one, and small models such as SD 1.5 and Kokoro do, slowly.
 - **Disk space** for PyTorch and the models. Graft shows the sizes before it downloads anything.
 - **ffmpeg**, only for video and sound. On Windows the Python setup offers to download it; on Linux install it with your
   package manager.
@@ -33,33 +33,45 @@ and Ubuntu, `fuse2` on Arch, `fuse-libs` on Fedora.
 
 ## First run
 
-The first start offers **Python setup**. It lists what it will download (Python, the PyTorch build for your driver and the
-packages of the built-in nodes), with sizes and the free disk space. Choose **Set up**. It works in the background, and the
-status bar shows how far it is. Window > Python Setup (Ctrl+Shift+P) opens it again.
+Graft opens on the **Start page**. The card **Make your first picture** gets you to one in three steps:
+
+1. **Get it ready** downloads Python for Graft and the model that fits your graphics card. The button says how much that is. It works in the
+   background, goes on after a restart, and the card shows how far it is.
+2. The workflow opens. Write what you want to see.
+3. Press **Run**.
+
+<p align="center">
+  <img src="images/start.jpg" alt="The Start page at the first start: a card that gets the first picture ready in three steps, and templates to begin with below it">
+</p>
+
+To set up only Python, use Window > Python Setup (Ctrl+Shift+P). It lists every download (Python, the PyTorch build for your driver and the
+packages of the built-in nodes), with sizes and the free disk space. **Later** puts it off: a run that needs Python offers it again.
+
+The rest of this page is the same by hand, with a model of your choice.
 
 ## Get a model
 
 Open the **Models** tab on the right of the window (Ctrl+5). There are two ways:
 
-- **Download a starter model.** Under "Available to download", each one shows its size and licence. Stable Diffusion 1.5 is
-  the smallest (2.1 GB); SDXL (6.9 GB) makes larger pictures.
+- **Download a model.** **Model library** shows each one with a picture, its size and its licence. Stable Diffusion 1.5 is
+  the smallest for pictures (2.1 GB); SDXL (6.9 GB) makes larger ones.
 - **Use files you already have**, as the next section says.
 
 [Models](models.md) lists everything that works out of the box.
 
 ### Tell Graft where your models are
 
-Open Edit > Preferences… > Models (Ctrl+,) and add your folder under Model folders. The folders are searched from top to bottom, and you can reorder or remove them. A ComfyUI `models` folder works as it is,
+Open Edit > Preferences… > Models (Ctrl+,) and choose Add Folder…. The folders are searched from top to bottom, and you can reorder or remove them. A ComfyUI `models` folder works as it is,
 with its `checkpoints`, `loras`, `vae`, `diffusion_models` and `text_encoders` folders. Graft reads the files where they are
 and never moves or copies them. A file it cannot run is listed with the reason.
 
 <p align="center">
-  <img src="images/preferences-models.jpg" alt="The Models page of Preferences: the list of model folders with Up, Down and Remove, Add Folder, and the download folder">
+  <img src="images/preferences-models.jpg" alt="The Models page of Preferences: the download folder, and the list of model folders with Up, Down, Remove… and Add Folder…">
 </p>
 
 ## Make your first picture
 
-1. Open the **Templates** tab on the left. Templates are grouped by model.
+1. Open the Start page (Help > Start Page). Its list on the left shows the templates by kind, and the search finds them by model.
 2. Pick one for the model you have, for example **SDXL text to image**. Graft fills in the installed model by itself.
 3. Change the prompt if you like.
 4. Press **Run** on the canvas, or Ctrl+Enter.
@@ -117,10 +129,12 @@ set a prompt or a model for one run.
 An installed copy looks for a newer version after it starts and every 12 hours, and downloads it in the background. The status
 bar then shows **Update … · Restart**. Click it, or use Help > Check for Updates. Graft waits for running jobs and asks about
 unsaved work first, and it never deletes your models, outputs, plugins, settings or workflows. Updates can be turned off in Preferences >
-General. A copy built from source does not update itself.
+General. A copy built from source does not update itself. The new version says once that it is there; **What's New** (also in the Help menu)
+shows what it brings.
 
-The Python packages are checked after an update. When they have to be renewed, Graft asks with the **Python setup** window; most of them
-are in its cache already, so this is a small download.
+The Python packages are checked after an update. When up to 50 MB of new ones are needed, Graft fetches them by itself and the
+status bar says so. Without internet it says that they were not updated, and Graft goes on. For more it offers
+**Update Python parts** there, and a run that needs them asks.
 
 ### What an update replaces
 
@@ -142,8 +156,9 @@ Running a newer `Setup.exe` over an installed Graft keeps these folders as well.
 The `Setup.exe` of an alpha does not do this: uninstall 0.1.0 before you run one.
 
 **Linux.** An update replaces the AppImage file and nothing beside it. Graft copies its examples and nodes to
-`~/.local/share/graft-app/<version>` and removes the copy of the version before; what you saved in there moves to
-`~/.local/share/graft/My files` first.
+`~/.local/share/graft-app`, each build in a folder of its own (`<version>-<letters and digits>`). Copies no open Graft uses are removed at the next
+start; what you saved in there moves to `~/.local/share/graft/My files` first. Two versions can be open at the same time, and files missing from a copy are
+put back by themselves.
 
 Everything else is where [Troubleshooting](troubleshooting.md#where-things-are) lists it, away from the program, and no update touches it.
 

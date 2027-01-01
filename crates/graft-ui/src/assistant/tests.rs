@@ -15,8 +15,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod assets;
 mod cards;
 mod chats;
+mod look;
 
 use super::panel::AssistantPanel;
 use super::rows::Kind;
@@ -127,6 +129,10 @@ impl<'a> Window<'a> {
         window.panel.clone().update_in(window.cx, |p, _, cx| {
             p.hub.update(cx, |h, _| h.without_python_parts())
         });
+        // A machine without Python opens the setup dialog at start, which keeps the keyboard (CI is one).
+        let setup = window.shell.read_with(window.cx, |s, _| s.setup.clone());
+        setup.update(window.cx, |s, cx| s.close(cx));
+        window.cx.run_until_parked();
         window.keys("ctrl-i");
         assert!(window.in_box(), "Ctrl+I puts the cursor into the box");
         std::fs::remove_file(network).expect("online again");
@@ -464,10 +470,11 @@ fn undo_takes_the_whole_turn_back(cx: &mut TestAppContext) {
     assert!(w.kinds().contains(&Kind::Steps), "four steps are one line");
     let button = |w: &mut Window, label: &str| {
         let talk = w.read(|p| p.talk.clone()).expect("a talk");
-        match label {
+        let stayed = match label {
             "Undo" => talk.undo(&id),
             _ => talk.redo(&id),
-        }
+        };
+        assert_eq!(stayed, None);
         w.cx.run_until_parked();
     };
     button(&mut w, "Undo");
@@ -790,7 +797,7 @@ fn a_starter_fills_the_box_and_sends_nothing(cx: &mut TestAppContext) {
     let empty = [
         "Make a picture from a text",
         "Upscale a photo",
-        "Turn a photo into a 3D model",
+        "Make a short video from a photo",
     ];
     assert_eq!(starters(&mut w), empty);
     w.canvas.update(w.cx, |c, cx| c.add_a_text_for_test(cx));

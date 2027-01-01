@@ -1,121 +1,161 @@
-//! Preferences > Models: the model folders (add, remove, reorder; the registry rescans at once), where models are
-//! downloaded, and the keys for gated downloads (OS keychain only).
+//! Preferences > Models: where models are downloaded, the model folders (add, remove, reorder; the registry rescans at
+//! once), and the keys for gated downloads (OS keychain only).
 
-use gpui_kit::component::setting::SettingGroup;
-use gpui_kit::component::{Sizable as _, input::Input};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_core::sources::CIVITAI_KEY_ACCOUNT;
-use graft_core::{CredentialStore, HF_TOKEN_ACCOUNT};
+use graft_core::{CredentialStore, HF_TOKEN_ACCOUNT, Kept};
 use graft_registry::ModelRoot;
 use graft_tokens as tk;
 use graft_types::folder;
 use std::path::PathBuf;
-use std::rc::Rc;
 
-use super::rows::{Row, button, section, small, value};
-use super::{Field, PrefsWindow, store};
-use crate::theme;
+use super::general::Folder;
+use super::rows::{Row, Section, section};
+use super::{PrefsWindow, answer, store};
+use crate::bridge::Severity;
+use crate::dialog::form::{Field, Form, Problem};
+use crate::dialog::{self, Ask};
 
 /// A secret kept in the OS keychain.
 #[derive(Clone, Copy)]
 pub(super) struct Secret {
-    row: &'static str,
-    field: Field,
+    pub row: &'static str,
     account: &'static str,
     name: &'static str,
+    /// Where it goes, and what the dialog says about it.
+    site: &'static str,
+    about: &'static str,
 }
 
-const HF_TOKEN: Secret = Secret { row: "hf-token", field: Field::HfToken, account: HF_TOKEN_ACCOUNT, name: "Hugging Face token" };
-const CIVITAI_KEY: Secret = Secret { row: "civitai-key", field: Field::CivitaiKey, account: CIVITAI_KEY_ACCOUNT, name: "Civitai API key" };
+const HF_TOKEN: Secret = Secret {
+    row: "hf-token",
+    account: HF_TOKEN_ACCOUNT,
+    name: "Hugging Face token",
+    site: "huggingface.co",
+    about: "For models that ask you to sign in. Make a token with read access on huggingface.co, in Settings > Access Tokens.",
+};
+const CIVITAI_KEY: Secret = Secret {
+    row: "civitai-key",
+    account: CIVITAI_KEY_ACCOUNT,
+    name: "Civitai key",
+    site: "civitai.com",
+    about: "Some creators allow downloads only to signed-in accounts. Make a key on civitai.com, in your account settings under API Keys.",
+};
 pub(super) const SECRETS: [Secret; 2] = [HF_TOKEN, CIVITAI_KEY];
 
 /// What a row says when the OS keychain does not answer; the error itself goes to the Log.
-const KEYCHAIN_DOWN: &str = "The OS keychain is not available, so Graft cannot store or read it (the Log has the details).";
+const KEYCHAIN_DOWN: &str = "The keychain of your system does not answer, so nothing can be stored. The Log has the reason.";
+const FOLDERS: &str = "model-folders";
 
 impl PrefsWindow {
-    pub(super) fn models_page(&self, cx: &Context<Self>) -> Vec<SettingGroup> {
-        let folders = [
-            self.model_folders_row(cx),
-            self.folder_row(Field::Downloads, "Download folder", "Where models are downloaded; it is searched for models too. Empty: Graft's own folder.", cx).words("location save path directory models target"),
-        ];
-        let keys = [
-            self.secret_row(HF_TOKEN, "For gated and private models. Kept in the OS keychain and sent to huggingface.co only.", cx).words("login account password access gated hf"),
-            self.secret_row(CIVITAI_KEY, "Some creators allow downloads only to signed-in accounts. Kept in the OS keychain and sent to civitai.com only.", cx).words("login account password token"),
-        ];
-        vec![section("Folders", folders), section("Accounts", keys)]
-    }
-
-    fn model_folders_row(&self, cx: &Context<Self>) -> Row {
+    pub(super) fn models_page(&self, cx: &Context<Self>) -> Vec<Section> {
         let engine = self.engine(cx);
         let folders = engine.as_ref().map(|e| e.model_folders()).unwrap_or_default();
-        let (view, count) = (cx.entity(), folders.len());
-        let typed = self.fields[&Field::NewFolder].clone();
-        self.row("model-folders", "Model folders", "Searched in this order, then the download folder. A ComfyUI models folder works as it is.", cx)
-            .words("checkpoints loras directory path comfyui a1111 location add")
-            .button("Add Folder…", engine.is_some(), |this, _, cx| this.browse_folder(cx))
-            .below(move |_, _| {
-                // Counted here: only while the row is on screen.
-                let files = engine.as_ref().map_or(0, |e| e.models().list(&Default::default()).len());
-                let lines = folders.iter().enumerate().map(|(i, root)| {
-                    let act = |id: &'static str, label, on, f: fn(&mut Self, usize, &mut Context<Self>)| button(&view, (id, i), label, on, Rc::new(move |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| f(this, i, cx)));
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(theme::px_space(tk::Space::S))
-                        .child(value(root.path.display().to_string()))
-                        .when(!root.path.is_dir(), |d| d.child(small("not found", tk::ColorRole::Warn).flex_none()))
-                        .child(act("up", "Up", i > 0, |this, i, cx| this.move_folder(i, i.wrapping_sub(1), cx)))
-                        .child(act("down", "Down", i + 1 < count, |this, i, cx| this.move_folder(i, i + 1, cx)))
-                        .child(act("remove", "Remove", true, |this, i, cx| this.remove_folder(i, cx)))
-                });
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(theme::px_space(tk::Space::S))
-                    .children(lines)
-                    .child(Input::new(&typed).small().aria_label("A model folder to add"))
-                    .child(small(format!("{files} model files found."), tk::ColorRole::Muted))
-                    .into_any_element()
-            })
-    }
-
-    fn browse_folder(&mut self, cx: &mut Context<Self>) {
-        self.pick_folder(cx, |this, picked, cx| match picked {
-            Ok(path) => this.add_folder(path, cx),
-            Err(e) => this.say("model-folders", e, tk::ColorRole::Error, cx),
-        });
-    }
-
-    pub(super) fn add_typed_folder(&mut self, text: String, cx: &mut Context<Self>) {
-        if let Some(path) = folder::typed(&text) {
-            self.add_folder(path, cx);
+        // The first row counts what was found: only while it is on screen or searched.
+        let files = engine.as_ref().map_or(0, |e| e.models().list(&Default::default()).len());
+        let mut rows = vec![
+            self.folder_row(Folder::Downloads, "New models go here. It is searched for models too.", cx).words("location save path directory models target"),
+            self.row(FOLDERS, "More model folders", "Searched in this order. A ComfyUI models folder works as it is.", cx)
+                .words("checkpoints loras directory path comfyui a1111 location add")
+                .value(if files == 1 { "1 model file found in all folders".to_owned() } else { format!("{files} model files found in all folders") })
+                .button("Add Folder…", engine.is_some(), |this, window, cx| this.ask_folder(window, cx)),
+        ];
+        let count = folders.len();
+        for (i, root) in folders.iter().enumerate() {
+            let shown = root.path.display().to_string();
+            let row = self.row(format!("folder-{shown}"), shown, "", cx).mono().words("model folder");
+            if !root.path.is_dir() {
+                rows.push(row.note("Not found", tk::ColorRole::Warn).button("Remove…", true, move |this, window, cx| this.ask_remove_folder(i, window, cx)));
+                continue;
+            }
+            // What may go to the trash is decided folder by folder; one that ComfyUI uses stays closed.
+            let row = match graft_core::folder_kept(root) {
+                Some(Kept::ComfyUi) => row.note("Graft only reads it: ComfyUI uses it too", tk::ColorRole::Muted),
+                Some(_) => row.note("Graft only reads it", tk::ColorRole::Muted).button("Allow Trash…", true, move |this, window, cx| this.ask_open_folder(i, window, cx)),
+                None => row.note("Graft may move its models to the trash", tk::ColorRole::Muted).button("Only Read", true, move |this, _, cx| this.set_read_only(i, true, cx)),
+            };
+            rows.push(
+                row.button("Up", i > 0, move |this, _, cx| this.move_folder(i, i.wrapping_sub(1), cx))
+                    .button("Down", i + 1 < count, move |this, _, cx| this.move_folder(i, i + 1, cx))
+                    .button("Remove…", true, move |this, window, cx| this.ask_remove_folder(i, window, cx)),
+            );
         }
+        let keys = SECRETS.map(|s| self.secret_row(s, cx).words("login account password access gated private hf api key token"));
+        vec![section("Folders", rows), section("Accounts", keys)]
     }
 
-    fn add_folder(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        if !path.is_dir() {
-            return self.say("model-folders", format!("{} is not a folder", path.display()), tk::ColorRole::Error, cx);
+    pub(super) fn ask_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let view = cx.entity();
+        Form::new("Add a model folder")
+            .about("A folder with models, or that of ComfyUI, Automatic1111 or Forge: Graft finds the model folders in it. An extra_model_paths.yaml works too. Graft reads them where they are and copies nothing.")
+            .field(Field::new("folder", "Folder").folder())
+            .main("Add")
+            .open(window, cx, move |values, _, cx| {
+                let added = view.update(cx, |this, cx| match folder::typed(values.text("folder")) {
+                    Some(path) => this.add_folder(path, cx),
+                    None => Err("Type a folder, or choose one with Browse….".into()),
+                });
+                Task::ready(added.map_err(|why| Problem::at("folder", why)))
+            });
+    }
+
+    fn add_folder(&mut self, path: PathBuf, cx: &mut Context<Self>) -> Result<(), String> {
+        if !path.exists() {
+            return Err(format!("There is no folder {}.", path.display()));
         }
         let mut folders = self.model_folders(cx);
         if folders.iter().any(|r| folder::same(&r.path, &path)) {
-            return self.say("model-folders", format!("{} is already in the list", path.display()), tk::ColorRole::Warn, cx);
+            return Err("This folder is in the list already.".into());
         }
-        folders.push(ModelRoot { path, layout: Default::default(), read_only: true });
-        self.fill(Field::NewFolder, String::new());
+        let known: Vec<PathBuf> = folders.iter().map(|r| r.path.clone()).collect();
+        match crate::models::folders::discover(&path, &known) {
+            // Those of another app, each where it is.
+            Ok(found) => folders.extend(found),
+            Err(_) if path.is_dir() => folders.push(ModelRoot { path, layout: Default::default(), read_only: true }),
+            Err(why) => return Err(why),
+        }
         self.apply_folders(folders, cx);
+        Ok(())
+    }
+
+    /// From then on Move to trash works for the models in it.
+    fn ask_open_folder(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(root) = self.model_folders(cx).get(i).cloned() else { return };
+        let ask = Ask::new("Let Graft move models of this folder to the trash?", "Allow")
+            .text(root.path.display().to_string())
+            .text("Only when you, or an agent you allow, say so for a model. Another app that uses the folder misses the file then. You can restore it from the trash.");
+        let view = cx.entity();
+        dialog::confirm(ask, window, cx, move |_, cx| {
+            view.update(cx, |this, cx| {
+                let at = this.model_folders(cx).iter().position(|r| r.path == root.path);
+                at.into_iter().for_each(|i| this.set_read_only(i, false, cx));
+            })
+        });
+    }
+
+    fn set_read_only(&mut self, i: usize, on: bool, cx: &mut Context<Self>) {
+        let mut folders = self.model_folders(cx);
+        if let Some(root) = folders.get_mut(i) {
+            root.read_only = on;
+            self.apply_folders(folders, cx);
+        }
     }
 
     fn model_folders(&self, cx: &App) -> Vec<ModelRoot> {
         self.engine(cx).map(|e| e.model_folders()).unwrap_or_default()
     }
 
-    fn remove_folder(&mut self, i: usize, cx: &mut Context<Self>) {
-        let mut folders = self.model_folders(cx);
-        if i < folders.len() {
-            folders.remove(i);
-            self.apply_folders(folders, cx);
-        }
+    fn ask_remove_folder(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(root) = self.model_folders(cx).get(i).cloned() else { return };
+        let ask = Ask::new("Remove this folder from the list?", "Remove").text(root.path.display().to_string()).text("Its files stay where they are. Graft no longer finds the models in it.");
+        let view = cx.entity();
+        dialog::confirm(ask, window, cx, move |_, cx| {
+            view.update(cx, |this, cx| {
+                let mut folders = this.model_folders(cx);
+                folders.retain(|r| r.path != root.path);
+                this.apply_folders(folders, cx);
+            })
+        });
     }
 
     fn move_folder(&mut self, i: usize, to: usize, cx: &mut Context<Self>) {
@@ -131,23 +171,29 @@ impl PrefsWindow {
         let Some(engine) = self.engine(cx) else { return };
         engine.set_model_folders(folders.clone());
         let roots = toml::Value::Array(folders.iter().filter_map(|r| toml::Value::try_from(r).ok()).collect());
-        let Some(roots) = store::item(&roots) else { return self.say("model-folders", "Could not write the model folder list.", tk::ColorRole::Error, cx) };
-        self.save_config("model-folders", cx, |doc| store::set(doc, "models", "roots", roots));
+        match store::item(&roots) {
+            Some(roots) => self.save_config(FOLDERS, cx, |doc| store::set(doc, "models", "roots", roots)),
+            None => self.done(FOLDERS, Err("the list could not be written".into()), cx),
+        }
     }
 
-    fn secret_row(&self, secret: Secret, about: &'static str, cx: &Context<Self>) -> Row {
+    fn secret_row(&self, secret: Secret, cx: &Context<Self>) -> Row {
+        let row = self.row(secret.row, secret.name, format!("Kept in the keychain of your system and sent only to {}.", secret.site), cx);
         let state = self.secrets.get(secret.row);
-        let (text, ink) = match state {
-            None => ("Checking the keychain…", tk::ColorRole::Muted),
-            Some(Ok(true)) => ("Stored.", tk::ColorRole::Ok),
-            Some(Ok(false)) => ("None stored.", tk::ColorRole::Muted),
-            Some(Err(_)) => (KEYCHAIN_DOWN, tk::ColorRole::Error),
+        let stored = matches!(state, Some(Ok(true)));
+        let row = match state {
+            None => row.note("Asking the keychain…", tk::ColorRole::Muted),
+            Some(Ok(true)) => row.note("Stored", tk::ColorRole::Ok),
+            Some(Ok(false)) => row.note("Not set", tk::ColorRole::Muted),
+            Some(Err(_)) => row.note(KEYCHAIN_DOWN, tk::ColorRole::Error),
         };
-        self.row(secret.row, secret.name, about, cx)
-            .note(text, ink)
-            .button("Save", !self.busy, move |this, _, cx| this.save_secret(secret.field, cx))
-            .button("Remove", matches!(state, Some(Ok(true))) && !self.busy, move |this, _, cx| this.store_secret(secret, None, cx))
-            .field(&self.fields[&secret.field])
+        // Nothing can be typed that could not be stored.
+        let answers = matches!(state, Some(Ok(_))) && !self.busy;
+        let row = row.button(if stored { "Replace…" } else { "Set…" }, answers, move |this, window, cx| this.ask_secret(secret, window, cx));
+        match stored {
+            true => row.button("Remove…", answers, move |this, window, cx| this.ask_remove_secret(secret, window, cx)),
+            false => row,
+        }
     }
 
     fn keychain(&self, cx: &App) -> CredentialStore {
@@ -158,53 +204,72 @@ impl PrefsWindow {
         let store = self.keychain(cx);
         crate::rt::call(cx, async move { store.get(secret.account) }, move |this, got, cx| {
             let state = got.map(|t| t.is_some_and(|t| !t.trim().is_empty())).map_err(|e| e.to_string());
-            // Logged once per new error, not on every read.
-            if let Err(e) = &state
-                && this.secrets.get(secret.row) != Some(&state)
-            {
-                this.log_keychain(secret, "cannot read the keychain", e, cx);
-            }
-            this.secrets.insert(secret.row, state);
-            cx.notify();
+            this.know_secret(secret, state, cx);
         });
     }
 
-    pub(super) fn save_secret(&mut self, field: Field, cx: &mut Context<Self>) {
-        let Some(secret) = SECRETS.into_iter().find(|s| s.field == field) else { return };
-        let text = self.text(field, cx);
-        match text.is_empty() {
-            true => self.say(secret.row, "Paste it into the field first.", tk::ColorRole::Warn, cx),
-            false => self.store_secret(secret, Some(text), cx),
+    fn know_secret(&mut self, secret: Secret, state: Result<bool, String>, cx: &mut Context<Self>) {
+        // Logged once per new error, not on every read.
+        if let Err(e) = &state
+            && self.secrets.get(secret.row) != Some(&state)
+        {
+            // Only looked at, nothing was asked of it: the row says it, and the Log does not open for it.
+            self.log_keychain(Severity::Warn, secret, "cannot read the keychain", e, cx);
         }
+        self.secrets.insert(secret.row, state);
+        cx.notify();
     }
 
-    /// Stores a secret in the keychain, or removes it.
-    fn store_secret(&mut self, secret: Secret, text: Option<String>, cx: &mut Context<Self>) {
+    #[cfg(test)]
+    pub(super) fn keychain_is_silent(&mut self, cx: &mut Context<Self>) {
+        self.know_secret(HF_TOKEN, Err("no Secret Service".into()), cx);
+    }
+
+    pub(super) fn ask_secret(&mut self, secret: Secret, window: &mut Window, cx: &mut Context<Self>) {
+        let (view, store) = (cx.weak_entity(), self.keychain(cx));
+        Form::new(secret.name).about(secret.about).field(Field::new("secret", secret.name).hint("Paste it here").secret()).open(window, cx, move |values, _, cx| {
+            let text = values.text("secret").trim().to_owned();
+            if text.is_empty() {
+                return Task::ready(Err(Problem::at("secret", "Paste it here first.")));
+            }
+            let store = store.clone();
+            let kept = async move { store.set(secret.account, &text).map_err(|e| Problem::at("secret", format!("The keychain did not take it: {e}"))) };
+            answer(&view, cx, kept, move |this, (), cx| {
+                this.secrets.insert(secret.row, Ok(true));
+                // Downloads that wait for the token go on.
+                if secret.account == HF_TOKEN_ACCOUNT {
+                    crate::models::downloads::token_stored(cx);
+                }
+                this.saved(secret.row, cx);
+            })
+        });
+    }
+
+    fn ask_remove_secret(&mut self, secret: Secret, window: &mut Window, cx: &mut Context<Self>) {
+        let ask = Ask::danger(format!("Remove the {}?", secret.name), "Remove").text(format!("It goes from the keychain of your system. Models that need it cannot be downloaded from {} until you set it again.", secret.site));
+        let view = cx.entity();
+        dialog::confirm(ask, window, cx, move |_, cx| view.update(cx, |this, cx| this.remove_secret(secret, cx)));
+    }
+
+    fn remove_secret(&mut self, secret: Secret, cx: &mut Context<Self>) {
         let store = self.keychain(cx);
         self.busy = true;
         cx.notify();
-        let change = async move {
-            match text {
-                Some(text) => store.set(secret.account, &text),
-                None => store.delete(secret.account).map(|_| ()),
-            }
-        };
-        crate::rt::call(cx, change, move |this, done, cx| {
+        crate::rt::call(cx, async move { store.delete(secret.account).map(drop) }, move |this, done, cx| {
             this.busy = false;
-            this.said.remove(secret.row);
             match done {
-                Ok(()) => this.fill(secret.field, String::new()),
+                Ok(()) => this.said.remove(secret.row),
                 Err(e) => {
-                    this.log_keychain(secret, "cannot change the keychain", &e.to_string(), cx);
-                    this.say(secret.row, "It could not be changed in the keychain.", tk::ColorRole::Error, cx);
+                    this.log_keychain(Severity::Error, secret, "cannot change the keychain", &e.to_string(), cx);
+                    this.said.insert(secret.row.into(), ("It could not be removed from the keychain. The Log has the reason.".into(), tk::ColorRole::Error))
                 }
-            }
+            };
             this.read_secret(secret, cx);
         });
     }
 
-    fn log_keychain(&self, secret: Secret, what: &str, error: &str, cx: &mut Context<Self>) {
+    fn log_keychain(&self, severity: Severity, secret: Secret, what: &str, error: &str, cx: &mut Context<Self>) {
         let line = format!("{}: {what}: {error}", secret.name);
-        self.bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Error, "models", line, cx));
+        self.bridge.update(cx, |b, cx| b.note(severity, "models", line, cx));
     }
 }

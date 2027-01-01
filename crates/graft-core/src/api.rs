@@ -1,10 +1,13 @@
 //! `EngineApi`: the one interface behind the UI, `graft run` and `graft mcp`.
 
 use crate::{ApprovalDecision, ApprovalRequest, EngineEvent};
-use graft_engine::{CacheMode, JobId, JobSnapshot, OutputRecord, StepRequest, StepRun};
+use graft_engine::{
+    CacheMode, JobId, JobSnapshot, OutputRecord, QueuePause, StepRequest, StepRun, StorageCleared,
+    StorageState,
+};
 use graft_graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, Transaction};
 use graft_registry::{ModelEntry, ModelQuery, NodeQuery, NodeSummary};
-use graft_types::{NodeSpec, NodeTypeRef, PortName};
+use graft_types::{FrameId, NodeId, NodeSpec, NodeTypeRef, PortName};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf};
 
@@ -116,6 +119,12 @@ pub enum CoreError {
     Invalid { diagnostics: Diagnostics },
     #[error("denied: {reason}")]
     Denied { reason: String },
+    /// The library of assets refused; nothing was changed.
+    #[error(transparent)]
+    Asset {
+        #[from]
+        problem: graft_types::AssetError,
+    },
     #[error("io: {message}")]
     Io { message: String },
     #[error("{message}")]
@@ -123,6 +132,138 @@ pub enum CoreError {
 }
 
 pub type Result<T, E = CoreError> = std::result::Result<T, E>;
+
+/// What a person thinks of an output. It changes no file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OutputMark {
+    Keep,
+    Reject,
+}
+
+/// Which outputs `list_outputs` gives, by their mark.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkFilter {
+    Keep,
+    Reject,
+    Unmarked,
+}
+
+impl MarkFilter {
+    pub fn takes(self, mark: Option<OutputMark>) -> bool {
+        match self {
+            Self::Keep => mark == Some(OutputMark::Keep),
+            Self::Reject => mark == Some(OutputMark::Reject),
+            Self::Unmarked => mark.is_none(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct OutputQuery {
+    /// Every output when left out.
+    pub mark: Option<MarkFilter>,
+    /// At most so many, the newest (1 to [`Self::MOST`]).
+    pub limit: u32,
+}
+
+impl OutputQuery {
+    pub const MOST: u32 = 500;
+}
+
+impl Default for OutputQuery {
+    fn default() -> Self {
+        Self {
+            mark: None,
+            limit: 50,
+        }
+    }
+}
+
+/// A file Graft saved.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ListedOutput {
+    pub path: PathBuf,
+    pub bytes: u64,
+    /// When it was written (RFC 3339, UTC).
+    pub modified: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<OutputMark>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct OutputsPage {
+    /// The newest first.
+    pub outputs: Vec<ListedOutput>,
+    /// How many fit the question, also those past the limit.
+    pub total: usize,
+    pub kept: usize,
+    pub rejected: usize,
+    pub unmarked: usize,
+}
+
+/// What `clear_storage` clears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StoragePart {
+    /// The session's temporary files nothing uses (old previews).
+    Temp,
+    /// The disk cache.
+    Cache,
+}
+
+/// What `queue` does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum QueueAction {
+    /// Only tells.
+    Status,
+    /// The runs that go end, no other starts.
+    Pause,
+    /// Ends the pause somebody made. An agent cannot end the person's.
+    Resume,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct QueueStatus {
+    /// Why no run starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<QueuePause>,
+    pub running: u32,
+    pub waiting: u32,
+}
+
+/// The cards of a workflow as its window draws them, by scope (`root` or a subgraph's id) and node.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct CardViews(pub BTreeMap<String, ScopeView>);
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ScopeView {
+    #[serde(default)]
+    pub nodes: BTreeMap<NodeId, CardView>,
+    /// How much taller than saved a frame is drawn, for the cards in it that grew. Empty once the arrangement changed.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub frames: BTreeMap<FrameId, f32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct CardView {
+    /// Width and height in graph units: with its texts as they wrap, its preview and the names under its prompts. `None`:
+    /// the node changed since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<[f32; 2]>,
+    /// How much lower than its saved place it is drawn, because a card above it grew; 0 once the arrangement changed.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub down: f32,
+    /// The file of the picture it shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<PathBuf>,
+}
+
+fn is_zero(n: &f32) -> bool {
+    *n == 0.0
+}
 
 /// Async stream of engine events.
 pub type EventStream = async_channel::Receiver<EngineEvent>;
@@ -157,6 +298,16 @@ pub trait EngineApi: Send + Sync {
     async fn cancel(&self, job: JobId) -> Result<()>;
     async fn job_status(&self, job: JobId) -> Result<JobSnapshot>;
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>>;
+    /// The files Graft saved in the outputs folder and the other folders of the Outputs panel, newest first.
+    async fn list_outputs(&self, q: OutputQuery) -> Result<OutputsPage>;
+    /// Marks saved outputs as Keep or Reject, or takes the mark away (`None`). No file changes and none is deleted.
+    async fn mark_outputs(&self, paths: Vec<PathBuf>, mark: Option<OutputMark>) -> Result<()>;
+    /// The temporary files and the disk cache with their limits, the free space, and whether the queue waits for it.
+    async fn storage(&self) -> Result<StorageState>;
+    /// Deletes the temporary files nothing uses, or empties the disk cache. Saved outputs are never touched.
+    async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared>;
+    /// The queue: how many runs go and wait, and its pause. `origin`: who asks.
+    async fn queue(&self, action: QueueAction, origin: Origin) -> Result<QueueStatus>;
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>>;
     async fn list_recipes(&self) -> Result<Vec<RecipeInfo>>;
     /// The variables' names (Preferences > Variables), whether each is a secret and is set: never a value.
@@ -188,6 +339,17 @@ pub trait EngineApi: Send + Sync {
 
     /// Every model the loaded plugins declare, with its install state and download plan.
     async fn list_declared_models(&self) -> Result<Vec<crate::DeclaredModelInfo>>;
+    /// The model library: a card for each model a person may look for, with its versions, what fits this machine, the parts
+    /// its workflow needs, what is installed and its licence in plain words.
+    async fn list_model_cards(&self) -> Result<Vec<crate::ModelCardInfo>>;
+    /// The models on this PC (contract: core-api.md §8c): size, last use, the workflows that name them, copies with the
+    /// same content, and what can be brought back from the trash.
+    async fn installed_models(&self) -> Result<crate::InstalledModels>;
+    /// Moves model files to the system's trash. Files of folders Graft only reads, or shares with ComfyUI, stay; a
+    /// request that is not the app's own asks the user first.
+    async fn trash_models(&self, req: crate::TrashModels) -> Result<crate::TrashReport>;
+    /// Brings back what one `trash_models` moved, by the id of its `TrashedModels`.
+    async fn restore_models(&self, id: String) -> Result<crate::TrashedModels>;
     /// Downloads declared models after the user's consent (size, source and licence shown first);
     /// waits until they are installed. Progress streams as `EngineEvent::ModelDownload`.
     async fn download_models(
@@ -264,6 +426,21 @@ pub trait EngineApi: Send + Sync {
     /// title is its name: `SetMeta`), for a shipped example and for a name no file can have. The caller asked the user
     /// first (`ApprovalKind::RenameFile`). Returns the new path.
     async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf>;
+
+    /// The cards of a workflow as its window drew them last; empty without a window. A node that changed since then has
+    /// no size here ([`graft_graph::arrange::estimate_size`] says what it takes then).
+    async fn card_views(&self, _doc: DocId) -> Result<CardViews> {
+        Ok(CardViews::default())
+    }
+
+    /// What the names of assets in a workflow become in a run: for each prompt the text and the numbered files the model
+    /// gets, and what is left out and why. Queues nothing; also when the run would be refused (contract: core-api.md §11).
+    /// `count`, `priority`, `approvals` and `cache` of the request do not matter.
+    async fn asset_report(&self, req: RunRequest) -> Result<graft_graph::AssetReport>;
+
+    /// One call on the user's library of assets (contract: core-api.md §11). Clients use the methods of
+    /// [`assets()`](crate::AssetsExt::assets) instead.
+    async fn asset_call(&self, call: graft_types::AssetCall) -> Result<graft_types::AssetReply>;
 }
 
 /// Runs the steps of the assistant (contract: core-api.md §8a). [`LocalEngine`](crate::LocalEngine) runs them with the

@@ -10,9 +10,10 @@ use graft_core::{
     Preparation,
     graph::{Diagnostic, GraphDoc, Severity},
 };
+use graft_mcp::assets::used_line;
 use graph::{LARGE, Types, Which, quoted};
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, fmt::Write};
+use std::{collections::BTreeSet, fmt::Write, path::PathBuf};
 
 /// The rules: the same for every chat and every turn.
 pub const RULES: &str = include_str!("rules.md");
@@ -65,6 +66,9 @@ impl Now<'_> {
         }
         if !named.is_empty() {
             let _ = writeln!(out, "the message names: {}", list(&mut named.iter()));
+        }
+        if let Some(used) = used_line(&self.doc.assets) {
+            let _ = writeln!(out, "assets it uses: {used}");
         }
         if let Some((node, message)) = &self.failed {
             let at = node.as_ref().map_or(String::new(), |n| format!(" at {n}"));
@@ -164,15 +168,28 @@ fn system() -> Value {
     json!({"role": "system", "text": RULES.trim()})
 }
 
+/// The pictures that are still there, and a line for the ones that are gone: one lost file must not end the chat.
+fn pictures(all: &[PathBuf]) -> (Vec<&PathBuf>, String) {
+    let (there, gone): (Vec<_>, Vec<_>) = all.iter().partition(|p| p.is_file());
+    let names = gone.iter().filter_map(|p| p.file_name());
+    let line = names.map(|n| format!("(The picture {} is gone.)", n.to_string_lossy()));
+    (there, line.collect::<Vec<_>>().join("\n"))
+}
+
 /// One turn: the user's message, then an assistant message per step with the answers of its tools.
 fn turn(turn: &Turn, now: Option<&str>) -> Vec<Value> {
-    let mut text = turn.draft.text.trim().to_owned();
+    let mut text = turn.draft.said();
     if let Some(now) = now {
         text = format!("{text}\n\n{now}").trim_start().to_owned();
     }
     let mut user = json!({"role": "user", "text": text});
-    if !turn.draft.pictures.is_empty() {
-        user["pictures"] = json!(turn.draft.pictures);
+    let (there, gone) = pictures(&turn.draft.pictures);
+    if !there.is_empty() {
+        user["pictures"] = json!(there);
+    }
+    if !gone.is_empty() {
+        let text = user["text"].as_str().unwrap_or_default();
+        user["text"] = json!(format!("{text}\n\n{gone}").trim_start());
     }
     let mut out = vec![user];
     let (mut said, mut thought) = (String::new(), String::new());
@@ -191,8 +208,9 @@ fn turn(turn: &Turn, now: Option<&str>) -> Vec<Value> {
         }));
         for t in calls.drain(..) {
             let mut answer = json!({"role": "tool", "text": t.result});
-            if !t.pictures.is_empty() {
-                answer["pictures"] = json!(t.pictures);
+            let (there, _) = pictures(&t.pictures);
+            if !there.is_empty() {
+                answer["pictures"] = json!(there);
             }
             out.push(answer);
         }

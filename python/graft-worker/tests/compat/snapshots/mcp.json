@@ -15,6 +15,16 @@
     "plugin": {"type": "string", "required": true},
     "model": {"type": "string"}
   },
+  "edit_asset": {
+    "do": {"type": "\"make\" | \"add_files\" | \"remove_files\" | \"rename\" | \"set\" | \"delete\" | \"undo\"", "required": true},
+    "name": {"type": "string", "required": true},
+    "to": {"type": "string"},
+    "files": {"type": "list<{from?: string, label?: string}>"},
+    "kind": {"type": "string"},
+    "called": {"type": "string"},
+    "description": {"type": "string"},
+    "tags": {"type": "list<string>"}
+  },
   "edit_graph": {
     "doc": {"type": "string"},
     "base_revision": {"type": "integer", "min": 0},
@@ -40,18 +50,38 @@
     "version": {"type": "string"},
     "replace": {"type": "boolean", "default": false}
   },
+  "installed_models": {
+    "unused_days": {"type": "integer"},
+    "trash": {"type": "list<string>"},
+    "restore": {"type": "string"}
+  },
   "job_status": {
     "job_id": {"type": "string", "required": true},
     "wait": {"type": "boolean", "default": false},
     "timeout_s": {"type": "number", "min": 0}
   },
+  "list_assets": {
+    "query": {"type": "string"},
+    "kind": {"type": "string"},
+    "tag": {"type": "string"},
+    "name": {"type": "string"},
+    "look": {"type": "boolean"}
+  },
   "list_declared_models": {},
   "list_documents": {},
+  "list_downloads": {},
+  "list_model_cards": {
+    "section": {"type": "string"}
+  },
   "list_models": {
     "kind": {"type": "string"},
     "arch": {"type": "string"},
     "query": {"type": "string"},
     "folder": {"type": "boolean"}
+  },
+  "list_outputs": {
+    "mark": {"type": "\"keep\" | \"reject\" | \"unmarked\""},
+    "limit": {"type": "integer", "default": 50}
   },
   "list_plugins": {},
   "list_templates": {
@@ -59,6 +89,10 @@
     "limit": {"type": "integer", "min": 1}
   },
   "list_variables": {},
+  "mark_outputs": {
+    "paths": {"type": "list<string>", "required": true},
+    "mark": {"type": "\"keep\" | \"reject\" | \"none\"", "required": true}
+  },
   "open_graph": {
     "path": {"type": "string"},
     "new_title": {"type": "string"},
@@ -88,6 +122,9 @@
     "wait": {"type": "boolean", "default": false},
     "id": {"type": "string"},
     "action": {"type": "\"pause\" | \"resume\" | \"cancel\""}
+  },
+  "queue": {
+    "action": {"type": "\"status\" | \"pause\" | \"resume\"", "default": "status"}
   },
   "reload_plugins": {
     "plugins": {"type": "list<string>"},
@@ -133,6 +170,9 @@
     "scope": {"type": "string"},
     "moves": {"type": "list<{ids: list<string>, to?: [number, number], by?: [number, number]}>"},
     "layout": {"type": "{nodes?: list<string>, stages?: list<{name?: string, nodes: list<string>}>, frames?: boolean, stages_as?: \"rows\" | \"columns\"}"},
+    "frames": {
+      "type": "list<{do: \"add\" | \"rename\" | \"color\" | \"fit\" | \"move\" | \"remove\", id?: string, title?: string, nodes?: list<string>, color?: string, to?: [number, number], by?: [number, number]}>"
+    },
     "name": {"type": "string"},
     "label": {"type": "string"},
     "base_revision": {"type": "integer", "min": 0}
@@ -141,5 +181,11 @@
     "doc": {"type": "string"},
     "path": {"type": "string"},
     "graph": {"type": "object"}
+  },
+  "view_workflow": {
+    "doc": {"type": "string"},
+    "scope": {"type": "string"},
+    "nodes": {"type": "list<string>"},
+    "max_side": {"type": "integer", "min": 256, "max": 4096, "default": 1568}
   }
 }

@@ -166,6 +166,7 @@ def match(tag_name: str, files: list[g.ModelFileRef]) -> g.ModelFileRef | None:
            widget=g.w.rows(g.w.row_model("lora", "lora", label="LoRA"), tags_from="text")),
         APPLY,
     ],
+    text_through={"text": "text"},
     outputs=[Out("model", "Model<A>"), Out("clip", "Clip<A>", label="Text encoder"), Out("text", "String", label="Prompt")],
     device="cpu",
     models=["model", "clip"],

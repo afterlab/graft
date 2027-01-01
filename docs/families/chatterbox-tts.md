@@ -34,6 +34,10 @@ so no pickled code runs.
   same folder (about 1 on a marked clip, about 0 on an unmarked one).
 - fp32 networks, 3 GB on the GPU; runs offline.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: a name at the very start of the text (`@mira: Good morning`) chooses the voice (the asset's sound goes to `reference`) and is not spoken. Anywhere else it is spoken as a word.
+
 ## Limits
 
 - Japanese text goes in as written: upstream converts kanji to hiragana through pykakasi (GPL), which is not shipped. Chinese is not

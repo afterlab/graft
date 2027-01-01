@@ -45,7 +45,8 @@ fn seeds_of(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat, t: &Typed, i: Idx) {
         } else {
             NodePath(format!("{}:{port}", node.path))
         };
-        let v = match seed.mode {
+        let again = cx.opts.seeds.given().get(&key).copied();
+        let v = again.unwrap_or_else(|| match seed.mode {
             SeedMode::Fixed => seed.value,
             SeedMode::Increment => {
                 cx.opts
@@ -55,7 +56,7 @@ fn seeds_of(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat, t: &Typed, i: Idx) {
                     & SeedSpec::MAX
             }
             SeedMode::Random => os_random() % SEED_LIMIT,
-        };
+        });
         let fixed = json!({"mode": "fixed", "value": v});
         record(st, flat, i, port, &fixed);
         st.seeds.insert(key, v);

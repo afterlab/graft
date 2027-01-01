@@ -60,7 +60,7 @@ def out_of_card_memory(exc: BaseException, first: str, device: Any = None) -> tu
     if others * OTHERS_SHARE < total:
         return None
     what = first.rstrip(".") if name == "ModelOutOfMemory" else "The graphics card is out of memory"
-    return (f"{what}. Other programs are using {others / 1e9:.1f} GB of the card's {total / 1e9:.1f} GB",
+    return (f"{what}. Other programs are using {others / 2**30:.1f} GB of the card's {total / 2**30:.0f} GB",
             "Close the other program, or wait until it is done, and run again.")
 
 

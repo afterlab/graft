@@ -35,8 +35,7 @@ pub fn destination(f: &ResolvedFile, models_dir: &Path) -> PathBuf {
     models_dir.join(&f.folder).join(&f.name)
 }
 
-/// The file is in place already (same size; for a hashed file the registry may know it by hash too,
-/// see [`installed_anywhere`]).
+/// The file is in place already (same size).
 pub fn in_place(f: &ResolvedFile, models_dir: &Path) -> bool {
     std::fs::metadata(destination(f, models_dir))
         .is_ok_and(|m| m.is_file() && (f.size == 0 || m.len() == f.size))
@@ -59,7 +58,11 @@ pub fn partial_bytes(f: &ResolvedFile, models_dir: &Path) -> u64 {
     }
     let staging = staging(f, models_dir);
     let len = |name: &str| std::fs::metadata(staging.join(name)).map_or(0, |m| m.len());
-    len("file").max(len("file.part")).min(f.size)
+    // A file whose size nobody knows yet counts what came of it.
+    len("file").max(len("file.part")).min(match f.size {
+        0 => u64::MAX,
+        size => size,
+    })
 }
 
 /// Throws away what an interrupted download of `f` left (Cancel; Pause keeps it).
@@ -68,16 +71,6 @@ pub fn discard(f: &ResolvedFile, models_dir: &Path) -> std::io::Result<()> {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }
-}
-
-/// The registry entry with this file's sha256, wherever it lives (any model folder).
-pub fn installed_anywhere(
-    models: &graft_registry::ModelRegistry,
-    f: &ResolvedFile,
-) -> Option<PathBuf> {
-    f.sha256.as_ref()?;
-    let entry = entry_of(f, Host::Web, "check", f.url.clone(), false, None);
-    models.installed(&entry).map(|e| e.path)
 }
 
 /// The registry downloader's view of one file (a one-file "declared" model with an explicit URL).

@@ -23,8 +23,8 @@ use win as native;
 pub(crate) enum Purpose {
     /// File > Open and the start screen: workflows, bundles and PNGs with a workflow.
     OpenWorkflow,
-    /// File > Import Workflow from PNG.
-    OpenPng,
+    /// File > Import…: a ComfyUI workflow, or a picture that carries a workflow.
+    Import,
     /// File > Save As: a workflow, `<name>.graft`.
     SaveWorkflow,
     /// File > Export Workflow: a bundle, `<name>.zip`.
@@ -39,9 +39,35 @@ pub(crate) enum Purpose {
     OpenMedia(crate::media::MediaKind),
     /// The Assistant's "Choose a file…": a language model the user has already.
     OpenLanguageModel,
+    /// The Assistant's "Attach files".
+    OpenAttachments,
     /// The splat viewer's Save as PLY or SPZ.
     SaveSplat { spz: bool },
+    /// A copy of a result, whatever kind of file it is.
+    SaveCopy,
+    /// The files of an asset: any kind.
+    AddAssetFiles,
+    /// The same file of an asset, moved somewhere else ("Find file…").
+    FindAssetFile,
+    /// Assets somebody exported, or the card of a character.
+    OpenAssets,
+    /// Export of assets: `<name>.assets.zip`.
+    SaveAssets,
 }
+
+/// The files most assets are made of; everything else is under All files.
+const ASSET_FILES: &[&str] = &[
+    "*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif", "*.bmp", "*.tif", "*.tiff", "*.wav", "*.flac",
+    "*.mp3", "*.ogg", "*.opus", "*.m4a", "*.mp4", "*.m4v", "*.webm", "*.mkv", "*.mov", "*.txt",
+    "*.md",
+];
+
+/// What the Assistant's dialog lists first; other text files are under All files.
+const ATTACHED: &[&str] = &[
+    "*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif", "*.bmp", "*.tif", "*.tiff", "*.txt", "*.md",
+    "*.json", "*.csv", "*.py", "*.js", "*.ts", "*.rs", "*.toml", "*.yaml", "*.yml", "*.xml",
+    "*.html", "*.css", "*.svg", "*.log",
+];
 
 /// One entry of a dialog's file-type list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -109,7 +135,13 @@ impl Purpose {
                 &format!("Graft workflow (*{})", docfile::SUFFIX),
                 &[&format!("*{}", docfile::SUFFIX)],
             )],
-            Self::OpenPng => vec![png(), all],
+            Self::Import => vec![
+                filter(
+                    "ComfyUI workflow or picture (*.json, *.png)",
+                    &["*.json", "*.png"],
+                ),
+                all,
+            ],
             Self::SaveBundle => vec![bundle(), all],
             Self::SaveSvg => vec![filter("SVG (*.svg)", &["*.svg"]), all],
             Self::SavePng => vec![filter("PNG (*.png)", &["*.png"]), all],
@@ -119,6 +151,26 @@ impl Purpose {
                 vec![filter("Gaussian splat PLY (*.ply)", &["*.ply"])]
             }
             Self::SaveSplat { spz: true } => vec![filter("Gaussian splat SPZ (*.spz)", &["*.spz"])],
+            Self::SaveCopy | Self::FindAssetFile => vec![all],
+            Self::AddAssetFiles => {
+                let mut known = filter("Pictures, sounds, videos and texts", ASSET_FILES);
+                let loud = ASSET_FILES.iter().map(|g| g.to_uppercase());
+                known.globs.extend(loud);
+                vec![known, all]
+            }
+            Self::OpenAssets => vec![
+                filter(
+                    "Assets (*.assets.zip, character.json)",
+                    &["*.assets.zip", "character.json"],
+                ),
+                all,
+            ],
+            Self::SaveAssets => vec![filter("Assets (*.assets.zip)", &["*.assets.zip"])],
+            Self::OpenAttachments => {
+                let mut read = filter("Pictures and text", ATTACHED);
+                read.globs.extend(ATTACHED.iter().map(|g| g.to_uppercase()));
+                vec![read, all]
+            }
             Self::OpenLanguageModel => vec![
                 filter(
                     "Language models (*.gguf, *.safetensors)",
@@ -132,7 +184,7 @@ impl Purpose {
     pub(crate) fn title(self) -> &'static str {
         match self {
             Self::OpenWorkflow => "Open Workflow",
-            Self::OpenPng => "Import Workflow from PNG",
+            Self::Import => "Import a ComfyUI Workflow or a Picture",
             Self::SaveWorkflow => "Save Workflow As",
             Self::SaveBundle => "Export Workflow",
             Self::SaveSvg => "Save as SVG",
@@ -145,7 +197,13 @@ impl Purpose {
             Self::OpenMedia(crate::media::MediaKind::Material) => "Choose a Material",
             Self::OpenMedia(_) => "Choose a File",
             Self::OpenLanguageModel => "Choose a Model",
+            Self::OpenAttachments => "Attach Files",
             Self::SaveSplat { .. } => "Save Splat As",
+            Self::SaveCopy => "Save a Copy",
+            Self::AddAssetFiles => "Choose Files",
+            Self::FindAssetFile => "Find the File",
+            Self::OpenAssets => "Import Assets",
+            Self::SaveAssets => "Export Assets",
         }
     }
 
@@ -153,10 +211,18 @@ impl Purpose {
     pub(crate) fn extension(self) -> &'static str {
         match self {
             Self::SaveBundle => "zip",
-            Self::OpenPng | Self::SavePng => "png",
+            Self::SavePng => "png",
             Self::SaveSvg => "svg",
             Self::SaveMaterial => "json",
-            Self::OpenMedia(_) | Self::OpenLanguageModel => "",
+            Self::OpenMedia(_)
+            | Self::OpenLanguageModel
+            | Self::OpenAttachments
+            | Self::Import
+            | Self::AddAssetFiles
+            | Self::FindAssetFile
+            | Self::OpenAssets
+            | Self::SaveCopy => "",
+            Self::SaveAssets => "assets.zip",
             Self::SaveSplat { spz } => {
                 if spz {
                     "spz"
@@ -180,10 +246,15 @@ pub(crate) fn open_files(
 ) -> Task<Option<Vec<PathBuf>>> {
     let (dir, window) = (dir.to_path_buf(), cx.active_window());
     cx.spawn(async move |cx| {
+        // A test answers the plain one; it never opens a dialog on the desktop it runs on.
         #[cfg(any(target_os = "linux", windows))]
-        match native::open(purpose, multiple, &dir, window, cx).await {
-            Ok(paths) => return paths,
-            Err(e) => tracing::info!("no file dialog with filters ({e:#}); using the plain one"),
+        if !cfg!(test) {
+            match native::open(purpose, multiple, &dir, window, cx).await {
+                Ok(paths) => return paths,
+                Err(e) => {
+                    tracing::info!("no file dialog with filters ({e:#}); using the plain one")
+                }
+            }
         }
         let options = PathPromptOptions {
             files: true,
@@ -194,7 +265,7 @@ pub(crate) fn open_files(
         match cx.update(|cx| cx.prompt_for_paths(options)).await {
             Ok(Ok(paths)) => paths,
             Ok(Err(e)) => {
-                tracing::warn!("no file dialog: {e:#}");
+                cx.update(|cx| say_none(&e, cx));
                 None
             }
             Err(_) => None,
@@ -214,9 +285,13 @@ pub(crate) fn save_file(
     let (dir, name, window) = (dir.to_path_buf(), name.to_owned(), cx.active_window());
     cx.spawn(async move |cx| {
         #[cfg(any(target_os = "linux", windows))]
-        match native::save(purpose, &dir, &name, window, cx).await {
-            Ok(path) => return path.map(|p| with_extension(p, purpose)),
-            Err(e) => tracing::info!("no file dialog with filters ({e:#}); using the plain one"),
+        if !cfg!(test) {
+            match native::save(purpose, &dir, &name, window, cx).await {
+                Ok(path) => return path.map(|p| with_extension(p, purpose)),
+                Err(e) => {
+                    tracing::info!("no file dialog with filters ({e:#}); using the plain one")
+                }
+            }
         }
         match cx
             .update(|cx| cx.prompt_for_new_path(&dir, Some(&name)))
@@ -224,12 +299,24 @@ pub(crate) fn save_file(
         {
             Ok(Ok(path)) => path.map(|p| with_extension(p, purpose)),
             Ok(Err(e)) => {
-                tracing::warn!("no file dialog: {e:#}");
+                cx.update(|cx| say_none(&e, cx));
                 None
             }
             Err(_) => None,
         }
     })
+}
+
+/// Neither dialog came up: without a word a button would seem to do nothing.
+fn say_none(why: &anyhow::Error, cx: &mut App) {
+    tracing::warn!("no file dialog: {why:#}");
+    let text = match cfg!(target_os = "linux") {
+        true => {
+            "The file dialog of your system did not open. Install or start its desktop portal (xdg-desktop-portal)."
+        }
+        false => "The file dialog of your system did not open.",
+    };
+    crate::snack::show(crate::bridge::Severity::Error, text, Vec::new(), cx);
 }
 
 fn with_extension(path: PathBuf, purpose: Purpose) -> PathBuf {

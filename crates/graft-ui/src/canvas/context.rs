@@ -33,6 +33,18 @@ pub enum Command {
     Recipes(u32),
     /// Open recipe `n` with the image of output node `ix`.
     Recipe(u32, usize),
+    /// "Save as Asset…" on the result node `ix` shows.
+    SaveResult(u32),
+    /// The same with all `n` results of the node.
+    SaveResults(u32, usize),
+    /// The "Add to Asset" submenu of node `ix`, one of the assets in it, and "Choose…".
+    AddResult(u32),
+    AddResultTo(u32, usize),
+    AddResultChoose(u32),
+    /// An asset for the input of a row: its name into the text (true), or a node with a wire.
+    AssetFor(Key, bool),
+    /// "From Assets…" for file input `row` of node `ix`.
+    FromAssets(u32, u16),
     /// The Pick and Run submenu of a Pick node (card index) that has shown its candidates (`crate::pick`).
     Picks(u32),
     /// Pick candidate `n` (1 = the first) of Pick node `ix` and run; 0 clears the pick.
@@ -131,6 +143,14 @@ impl Command {
             Command::Recipes(_) => "Recipes",
             Command::Recipe(_, n) => return crate::recipes::title(n),
             Command::Picks(_) => "Pick and Run",
+            Command::SaveResult(_) => "Save as Asset…",
+            Command::SaveResults(_, n) => return format!("Save All {n} as Assets…"),
+            Command::AddResult(_) => "Add to Asset",
+            Command::AddResultTo(..) => "",
+            Command::AddResultChoose(_) => "Choose…",
+            Command::AssetFor(_, true) => "Insert Asset…",
+            Command::AssetFor(_, false) => "From Assets…",
+            Command::FromAssets(..) => "From Assets…",
             Command::Pick(_, n) => return crate::pick::label(n),
             Command::Rename => "Rename…",
             Command::ResetDefaults => "Reset to Defaults",
@@ -220,6 +240,13 @@ impl Command {
                 | Command::Recipe(..)
                 | Command::Picks(_)
                 | Command::Pick(..)
+                | Command::SaveResult(_)
+                | Command::SaveResults(..)
+                | Command::AddResult(_)
+                | Command::AddResultTo(..)
+                | Command::AddResultChoose(_)
+                | Command::AssetFor(..)
+                | Command::FromAssets(..)
                 | Command::ConvertToNamed(_)
                 | Command::GoToSet(_)
                 | Command::ShowGets(_)
@@ -245,13 +272,15 @@ impl Command {
             other => other.label(),
         };
         // Menus write labels in title case; the keymap table may not.
-        let keys = crate::actions::keys_text(SHORTCUTS.iter().find(|s| s.label.eq_ignore_ascii_case(&label))?.keys);
+        // The keys as they are now, which the user may have changed.
+        let keys = SHORTCUTS.iter().filter(|s| s.label.eq_ignore_ascii_case(&label)).map(crate::prefs::keymap::effective).find(|k| !k.is_empty())?;
+        let keys = crate::actions::keys_text(&keys);
         (keys != self.label()).then_some(keys)
     }
 
     /// Opens a submenu beside the menu instead of running.
     pub(super) fn opens_submenu(self) -> bool {
-        matches!(self, Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_) | Command::Picks(_) | Command::SocketAdd(_) | Command::SocketNode(..) | Command::SocketTypes(_))
+        matches!(self, Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_) | Command::Picks(_) | Command::AddResult(_) | Command::SocketAdd(_) | Command::SocketNode(..) | Command::SocketTypes(_))
     }
 }
 
@@ -283,7 +312,12 @@ impl CanvasView {
             Hit::Socket(s) => Some(s),
             _ => on_card.and_then(|ix| self.row_under(ix, graph_at)),
         };
-        let rows = on_card.map(|ix| self.row_menu(ix, row)).unwrap_or_default();
+        let mut rows = on_card.map(|ix| self.row_menu(ix, row)).unwrap_or_default();
+        let assets = self.asset_rows(row);
+        if !assets.is_empty() {
+            let gap = (!rows.is_empty()).then_some(C::Separator);
+            rows.splice(0..0, assets.into_iter().chain(gap));
+        }
         let fixed = on_card.is_some_and(|ix| is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id));
         self.load_choices(on_card.and_then(|ix| self.subgraph_of(ix)).as_ref());
         let items = match hit {
@@ -325,7 +359,8 @@ impl CanvasView {
         window.focus(&focus, cx);
         let win = window.viewport_size();
         let paste = self.can_paste(cx);
-        let mut menu = ContextMenu { stack: Stack::new(at, focus, win), tree, paste };
+        let assets = crate::assets_tab::from::latest(cx);
+        let mut menu = ContextMenu { stack: Stack::new(at, focus, win), tree, paste, assets };
         let root = self.layout_level(items, at, None, false, win, &menu.tree);
         menu.levels.push(root);
         self.context = Some(menu);
@@ -333,8 +368,19 @@ impl CanvasView {
         cx.notify();
     }
 
+    /// What the row does with an asset, as dropping one there does. A file field has its own row in the node's menu.
+    pub(super) fn asset_rows(&self, row: Option<Socket>) -> Vec<Command> {
+        use super::asset_drop::Takes;
+        let key = row.filter(|s| s.side == Side::Input).map(|s| (s.node, s.index));
+        let takes = key.and_then(|k| Some((k, self.takes(k)?)));
+        match takes {
+            Some((_, Takes::File)) | None => Vec::new(),
+            Some((key, takes)) => vec![Command::AssetFor(key, takes == Takes::Name)],
+        }
+    }
+
     /// The row of card `ix` at graph point `p`, its control included.
-    fn row_under(&self, ix: u32, p: Point<f32>) -> Option<Socket> {
+    pub(super) fn row_under(&self, ix: u32, p: Point<f32>) -> Option<Socket> {
         let graph = self.shared.graph.borrow();
         let node = graph.nodes.get(ix as usize)?;
         let y = p.y - node.pos.y;
@@ -366,17 +412,22 @@ impl CanvasView {
         items
     }
 
-    /// The zoom controls' menu above the percentage: zoom steps, 100 %, Fit, Snap to Grid and the minimap.
-    pub(super) fn open_zoom_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    /// The menu of the zoom percentage: zoom steps, 100 %, Fit, Snap to Grid and the minimap. It stands beyond the
+    /// minimap `card` in the `corner` it is in and covers nothing of it.
+    pub(super) fn open_zoom_menu(&mut self, card: Bounds<Pixels>, corner: (i8, i8), window: &mut Window, cx: &mut Context<Self>) {
         use Command as C;
         self.close_palette(window, cx);
         self.close_menu(window, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        let win = window.viewport_size();
-        let mut menu = ContextMenu { stack: Stack::new(at, focus, win), tree: CatTree { cats: vec![Default::default()] }, paste: false };
+        let (win, at) = (window.viewport_size(), card.origin);
+        let mut menu = ContextMenu { stack: Stack::new(at, focus, win), tree: CatTree { cats: vec![Default::default()] }, paste: false, assets: Vec::new() };
         let items = vec![C::ZoomIn, C::ZoomOut, C::ZoomReset, C::FitView, C::Separator, C::Snap, C::Minimap];
-        let root = self.layout_level(items, at, None, true, win, &menu.tree);
+        let mut root = self.layout_level(items, at, None, true, win, &menu.tree);
+        let gap = crate::theme::px_space(graft_tokens::Space::Xs);
+        root.origin.x = if corner.0 > 0 { card.right() - root.size.width } else { card.left() };
+        let beyond = if corner.1 > 0 { card.top() - gap - root.size.height } else { card.bottom() + gap };
+        root.origin.y = beyond.min(win.height - root.size.height).max(Pixels::ZERO);
         menu.levels.push(root);
         self.context = Some(menu);
         cx.notify();
@@ -429,6 +480,16 @@ impl CanvasView {
         }
         if self.pick_candidates(ix) > 0 {
             items.push(C::Picks(ix));
+        }
+        let results = self.result_rows(ix);
+        if !results.is_empty() {
+            items.push(C::Separator);
+            items.extend(results);
+        }
+        let files = self.file_inputs(ix);
+        if !files.is_empty() {
+            items.push(C::Separator);
+            items.extend(files.into_iter().map(|row| C::FromAssets(ix, row)));
         }
         items.push(C::Separator);
         match self.named_kind(ix) {
@@ -509,7 +570,7 @@ impl CanvasView {
         self.end_coalescing();
         self.transact(crate::pick::set(self.editor.scope().clone(), &id, n), cx);
         if n > 0 {
-            window.dispatch_action(Box::new(crate::actions::RunGraph), cx);
+            window.dispatch_action(Box::new(crate::actions::RunOnce), cx);
         }
     }
 
@@ -550,7 +611,19 @@ impl CanvasView {
 
     pub(super) fn command_label(&self, cmd: Command, tree: &CatTree) -> String {
         match cmd {
+            Command::FitView if self.fits_selection() => "Zoom to Selection".to_owned(),
             Command::Category(0) => "Add Node".to_owned(),
+            Command::AddResultTo(_, n) => {
+                let asset = self.context.as_ref().and_then(|m| m.assets.get(n));
+                asset.map(|(_, name)| format!("@{name}")).unwrap_or_default()
+            }
+            // With several, each says which input it fills.
+            Command::FromAssets(ix, row) if self.file_inputs(ix).len() > 1 => {
+                let graph = self.shared.graph.borrow();
+                let input = graph.nodes.get(ix as usize).and_then(|n| n.inputs.get(usize::from(row)));
+                let name = input.map(|r| crate::display::port(&r.port.name, None)).unwrap_or_default();
+                format!("From Assets: {name}…")
+            }
             Command::Category(id) => tree.cats.get(id).map(|c| c.label.to_string()).unwrap_or_default(),
             Command::Entry(ix) => self.editor.catalog().entries().get(ix).map(|e| crate::display::title(&e.spec.title)).unwrap_or_default(),
             Command::ApplyFix(ix, n) => {
@@ -590,6 +663,7 @@ impl CanvasView {
             }
             Command::Recipes(ix) => (0..crate::recipes::recipes().len()).map(|n| Command::Recipe(ix, n)).collect(),
             Command::Picks(ix) => (1..=self.pick_candidates(ix)).map(|n| Command::Pick(ix, n)).chain([Command::Separator, Command::Pick(ix, 0)]).collect(),
+            Command::AddResult(ix) => self.add_result_rows(ix),
             Command::SocketAdd(input) => self.add_socket_items(input),
             Command::SocketNode(input, n) => {
                 let ports = self.choices[usize::from(input)].as_ref().and_then(|c| c.nodes.get(usize::from(n))).map_or(0, |n| n.ports.len());
@@ -661,12 +735,24 @@ impl CanvasView {
     fn run_command(&mut self, cmd: Command, window: &mut Window, cx: &mut Context<Self>) {
         let at = self.context.as_ref().map(|m| m.at);
         let label = self.context.as_ref().map_or_else(|| cmd.label(), |m| self.command_label(cmd, &m.tree));
+        let picked = self.context.as_ref().map(|m| m.assets.clone()).unwrap_or_default();
         self.close_context(window, cx);
         self.log(format_args!("command {label}"));
         match cmd {
             Command::RunTo(_) => window.dispatch_action(Box::new(crate::actions::RunToSelected), cx),
             Command::Recipe(ix, n) => self.open_recipe(ix, n, window, cx),
             Command::Pick(ix, n) => self.pick_candidate(ix, n, window, cx),
+            Command::SaveResult(ix) => self.save_result(ix, false, window, cx),
+            Command::SaveResults(ix, _) => self.save_result(ix, true, window, cx),
+            Command::AddResultTo(ix, n) => {
+                // The list of the menu that has just closed.
+                if let Some((id, _)) = picked.get(n) {
+                    self.add_result(ix, Some(id.clone()), window, cx)
+                }
+            }
+            Command::AddResultChoose(ix) => self.add_result(ix, None, window, cx),
+            Command::AssetFor(key, _) => self.asset_for(key, window, cx),
+            Command::FromAssets(ix, row) => self.take_from_assets((ix, row), window, cx),
             Command::Rename => self.open_rename(window, cx),
             Command::ResetDefaults => self.reset_to_defaults(cx),
             Command::ResetInput(key) => self.reset_input(key, cx),
@@ -738,7 +824,7 @@ impl CanvasView {
             }
             Command::SocketPort(input, node, port) => self.add_socket_for(input, node, port, cx),
             Command::SocketType(input, n) => self.add_socket_of_type(input, usize::from(n), cx),
-            Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_) | Command::Picks(_) | Command::SocketAdd(_) | Command::SocketNode(..) | Command::SocketTypes(_) | Command::Separator => {}
+            Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_) | Command::Picks(_) | Command::AddResult(_) | Command::SocketAdd(_) | Command::SocketNode(..) | Command::SocketTypes(_) | Command::Separator => {}
         }
     }
 
@@ -771,6 +857,17 @@ impl CanvasView {
         system || self.clipboard.as_deref().is_some_and(|t| graft_graph::Fragment::from_json(t).is_ok())
     }
 
+    fn selected_indices(&self) -> Vec<u32> {
+        let graph = self.shared.graph.borrow();
+        self.selected_nodes().iter().filter_map(|id| graph.find(id.as_str())).collect()
+    }
+
+    /// Whether node `ix` has a part of a list that can be taken away.
+    fn has_removable_part(&self, ix: u32) -> bool {
+        let rows = self.shared.graph.borrow().nodes[ix as usize].inputs.len() as u16;
+        (0..rows).any(|index| self.row_edit(Socket { node: ix, side: Side::Input, index }) == RowEdit::Part { removable: true })
+    }
+
     /// Whether a selected node has an input changed from its default.
     fn can_reset(&self) -> bool {
         let indices: Vec<u32> = {
@@ -799,6 +896,15 @@ impl CanvasView {
                 self.selected_nodes().iter().filter_map(|id| graph.find(id.as_str())).any(|i| graph.nodes[i as usize].call.is_some())
             }
             _ if is(&a::ResetNodeDefaults) => self.can_reset(),
+            _ if is(&a::TidyUp) => !self.is_empty(),
+            _ if is(&a::LargePrompt) => {
+                let graph = self.shared.graph.borrow();
+                self.selected_nodes().iter().filter_map(|id| graph.find(id.as_str())).any(|ix| !super::prompt_panel::prompts_of(&graph, ix).is_empty())
+            }
+            _ if action.as_any().downcast_ref::<a::AlignNodes>().is_some() => action.as_any().downcast_ref::<a::AlignNodes>().is_some_and(|a| self.selected_nodes().len() >= super::arranging::needs(a.how)),
+            _ if is(&a::AddPart) => self.selected_indices().into_iter().any(|ix| !self.add_rows(ix).is_empty()),
+            _ if is(&a::RemovePart) => self.selected_indices().into_iter().any(|ix| self.has_removable_part(ix)),
+            _ if is(&crate::help::PublishSubgraph) => !self.editor.scope().is_root() || matches!(self.selected_type(), Some(graft_types::NodeTypeRef::Subgraph(_))),
             _ if is(&a::SelectAll) || is(&a::FitView) || is(&a::FindNode) => !self.is_empty(),
             _ if is(&a::SaveDocument) => self.editor.is_dirty(),
             _ => true,
@@ -813,7 +919,7 @@ impl CanvasView {
         match () {
             _ if is(&a::ToggleSnap) => Some(self.settings.snap_to_grid),
             _ if is(&a::ToggleGrid) => Some(self.settings.show_grid),
-            _ if is(&a::ToggleMinimap) => Some(self.minimap_enabled()),
+            _ if is(&a::ToggleMinimap) => Some(self.map_shown()),
             _ if is(&a::ToggleRunWidget) => Some(self.run_widget_shown()),
             _ if is(&a::ToggleZoomControls) => Some(self.controls_shown()),
             _ if action.as_any().downcast_ref::<a::SetMinimapPlace>().is_some() => action.as_any().downcast_ref::<a::SetMinimapPlace>().map(|p| p.place == self.settings.minimap_place),
@@ -830,8 +936,10 @@ impl CanvasView {
             Command::Colour(label) => Mark::Swatch(label),
             Command::FrameColour(_, n) => Mark::Swatch(Some(n)),
             Command::WireStyle(w) => Mark::Check(w == self.settings.wire_style),
-            Command::Minimap => Mark::Check(self.settings.minimap),
+            Command::Minimap => Mark::Check(self.map_shown()),
             Command::Snap => Mark::Check(self.settings.snap_to_grid),
+            Command::SaveResult(_) | Command::SaveResults(..) | Command::AssetFor(..) | Command::FromAssets(..) => Mark::Icon(crate::pages::PageKind::Assets.icon()),
+            Command::AddResult(_) => Mark::Icon(crate::icons::Icon::Plus),
             _ => Mark::None,
         }
     }

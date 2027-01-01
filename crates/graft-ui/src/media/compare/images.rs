@@ -6,6 +6,7 @@ use std::{path::PathBuf, sync::Arc};
 use gpui_kit::RenderImage;
 
 use super::diff::{self, DiffStats, Gain, Pixels};
+use super::mode::same_shape;
 use crate::media::{
     kind::{MediaKind, MediaSource},
     still::image::{self, Decoded, Tex, scaled, shared_fraction},
@@ -76,8 +77,17 @@ impl ImagePair {
         Some((nth_or_last(&self.a, index)?, nth_or_last(&self.b, index)?))
     }
 
-    /// Picture sizes of the selected pair: the files' own, from metadata until the decode reports them.
+    /// Sizes the pictures of the selected pair are drawn and compared at: the files' own, but B takes A's when the two
+    /// have the same shape.
     pub fn dims(&self) -> [Option<(u32, u32)>; 2] {
+        match self.sizes() {
+            [Some(a), Some(b)] if same_shape(a, b) => [Some(a), Some(a)],
+            sizes => sizes,
+        }
+    }
+
+    /// The files' own sizes, from metadata until the decode reports them.
+    pub fn sizes(&self) -> [Option<(u32, u32)>; 2] {
         let pair = self.pair(self.index);
         [0, 1].map(|side| {
             self.tex[side].as_ref().map(|t| t.original).or_else(|| {
@@ -87,9 +97,9 @@ impl ImagePair {
         })
     }
 
-    /// Both sizes, when known and different (B is never resized: the viewer aligns top-left).
+    /// Both files' sizes, when known and different.
     pub fn mismatch(&self) -> Option<((u32, u32), (u32, u32))> {
-        match self.dims() {
+        match self.sizes() {
             [Some(a), Some(b)] if a != b => Some((a, b)),
             _ => None,
         }
@@ -201,11 +211,15 @@ fn load_pair(a: &std::path::Path, b: &std::path::Path) -> Result<Pictures, Strin
     let dims = |p: &std::path::Path| {
         ::image::image_dimensions(p).map_err(|e| format!("{}: {e}", p.display()))
     };
-    let (da, db) = (dims(a)?, dims(b)?);
+    let (da, mut db) = (dims(a)?, dims(b)?);
+    // B of the same shape is brought to A's size, so the two lie on each other pixel by pixel.
+    if same_shape(da, db) {
+        db = da;
+    }
     let fraction = shared_fraction(da, db);
     let load = |p: &std::path::Path, d: (u32, u32)| {
-        image::decode_to(p, MediaKind::Image, |_| {
-            (fraction < 1.0).then(|| scaled(d, fraction))
+        image::decode_to(p, MediaKind::Image, |own| {
+            (fraction < 1.0 || own != d).then(|| scaled(d, fraction))
         })
     };
     let full = (load(a, da)?, load(b, db)?);
@@ -268,5 +282,35 @@ pub fn request_diff(
 fn run(job: impl FnOnce() + Send + 'static) {
     if let Err(e) = crate::media::pool::run(job) {
         tracing::error!("compare view: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ImagePair, load_pair};
+    use crate::media::MediaSource;
+
+    /// An upscaled copy is compared at A's size, whole; a picture of another shape keeps its own.
+    #[test]
+    fn a_pair_of_one_shape_is_loaded_at_one_size() {
+        let dir = std::env::temp_dir().join(format!("graft-compare-shape-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let save = |name: &str, w: u32, h: u32| {
+            let path = dir.join(name);
+            image::RgbImage::new(w, h).save(&path).unwrap();
+            path
+        };
+        let (small, large, tall) = (save("a.png", 100, 60), save("b.png", 200, 120), save("c.png", 60, 100));
+        let sizes = |b: &std::path::Path| {
+            let full = load_pair(&small, b).unwrap().full;
+            (full.0.bgra.dimensions(), full.1.bgra.dimensions(), full.1.original)
+        };
+        assert_eq!(sizes(&large), ((100, 60), (100, 60), (200, 120)));
+        assert_eq!(sizes(&tall), ((100, 60), (60, 100), (60, 100)));
+        let source = |p: &std::path::Path, w: u32, h: u32| MediaSource::new(p.to_path_buf(), "image/png", serde_json::json!({"width": w, "height": h}));
+        let pair = ImagePair::new(vec![source(&small, 100, 60)], vec![source(&large, 200, 120)]);
+        assert_eq!((pair.dims(), pair.union()), ([Some((100, 60)); 2], (100, 60)));
+        assert_eq!(pair.mismatch(), Some(((100, 60), (200, 120))), "the note still says so");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

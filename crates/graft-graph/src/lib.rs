@@ -6,6 +6,8 @@
 
 mod apply;
 pub mod arrange;
+pub mod asset_report;
+pub mod assets;
 mod cfg_scale;
 mod changes;
 pub mod constant;
@@ -32,7 +34,9 @@ mod topology;
 mod typer;
 mod unknown;
 mod validate;
+mod words;
 
+pub use asset_report::*;
 pub use cfg_scale::{counts_cfg_from_0, raise_given};
 pub use constant::*;
 pub use diag::*;
@@ -51,7 +55,10 @@ pub use session::*;
 pub use sources::*;
 pub use typer::{resolve_spec, with_settings};
 pub use validate::model_archs;
+pub use words::WordsChanged;
 
+#[cfg(test)]
+mod arrange_frame_tests;
 #[cfg(test)]
 mod arrange_tests;
 #[cfg(test)]

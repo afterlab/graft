@@ -72,6 +72,142 @@ pub enum Command {
         #[command(subcommand)]
         cmd: VarsCmd,
     },
+    /// Your assets: pictures, videos, sounds and texts kept under a name, which a prompt uses as @name.
+    Assets {
+        #[command(subcommand)]
+        cmd: AssetsCmd,
+    },
+    /// The room Graft takes on the disk: temporary files (previews) and the disk cache, with their limits.
+    Storage {
+        #[command(subcommand)]
+        cmd: StorageCmd,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum AssetsCmd {
+    /// List the assets, those used last first.
+    List {
+        /// Only those with these words in their name, tags, labels or description.
+        query: Vec<String>,
+        /// Only one type: character, place, object, style, picture, video, sound, text or other.
+        #[arg(long)]
+        kind: Option<String>,
+        #[arg(long)]
+        tag: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Everything about one asset: its files and where they are, and the workflows that use it.
+    Show {
+        name: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Make an asset of files. They are copied into the library.
+    Add(AddAssetArgs),
+    /// Change an asset. What its prompts and files were before stays in its versions.
+    Edit(EditAssetArgs),
+    /// Delete an asset, after asking. It waits 30 days in Deleted, in the app.
+    Delete {
+        name: String,
+        /// Do not ask (the command line is the consent).
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// Write assets with their files into one .assets.zip, for another computer.
+    Export {
+        #[arg(required = true)]
+        names: Vec<String>,
+        #[arg(long, short)]
+        output: PathBuf,
+        /// Earlier versions too, not only the newest.
+        #[arg(long)]
+        all_versions: bool,
+    },
+    /// Take the assets of an .assets.zip, or a Character card, into the library.
+    Import { file: PathBuf },
+}
+
+#[derive(clap::Args)]
+pub struct AddAssetArgs {
+    #[arg(required = true)]
+    pub files: Vec<PathBuf>,
+    /// What prompts call it: mira for @mira.
+    #[arg(long)]
+    pub name: String,
+    /// What each file shows (face, voice), in the order of the files; without it the file's name.
+    #[arg(long)]
+    pub label: Vec<String>,
+    /// The type; without it Graft reads it off the files.
+    #[arg(long)]
+    pub kind: Option<String>,
+    /// What a prompt says in its place ("a woman with a green raincoat").
+    #[arg(long)]
+    pub called: Option<String>,
+    #[arg(long)]
+    pub description: Option<String>,
+    #[arg(long)]
+    pub tag: Vec<String>,
+    /// Leave the files where they are instead of copying them.
+    #[arg(long)]
+    pub link: bool,
+}
+
+#[derive(clap::Args)]
+pub struct EditAssetArgs {
+    pub name: String,
+    #[arg(long)]
+    pub rename: Option<String>,
+    #[arg(long)]
+    pub kind: Option<String>,
+    #[arg(long)]
+    pub called: Option<String>,
+    #[arg(long)]
+    pub description: Option<String>,
+    /// The tags it has from now on; --tag "" for none.
+    #[arg(long)]
+    pub tag: Vec<String>,
+    /// Add a file; one with the label of a file it has takes that one's place, after asking.
+    #[arg(long, value_name = "FILE")]
+    pub add: Vec<PathBuf>,
+    /// The labels of the added files, in their order.
+    #[arg(long)]
+    pub label: Vec<String>,
+    /// Remove the file with this label, after asking.
+    #[arg(long, value_name = "LABEL")]
+    pub remove: Vec<String>,
+    /// Leave added files where they are instead of copying them.
+    #[arg(long)]
+    pub link: bool,
+    /// Do not ask (the command line is the consent).
+    #[arg(long, short)]
+    pub yes: bool,
+}
+
+#[derive(Subcommand)]
+pub enum StorageCmd {
+    /// Sizes, limits, the free space, and whether the queue is paused for it. The limits are `[storage]` and
+    /// `[cache] disk_gb` in the config file.
+    Status {
+        /// Print them as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Delete the temporary files nothing uses (old previews of the running Graft), or empty the disk cache, after
+    /// asking. Saved outputs are never touched.
+    Clear {
+        what: ClearWhat,
+        /// Do not ask (the command line is the consent).
+        #[arg(long, short)]
+        yes: bool,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum ClearWhat {
+    Previews,
+    Cache,
 }
 
 #[derive(Subcommand)]
@@ -319,6 +455,9 @@ pub enum GraphCmd {
         /// Also put the source of every git plugin it uses into the bundle (opens offline).
         #[arg(long)]
         vendor_plugins: bool,
+        /// Whether the files of the assets it names go along. A workflow with assets is not exported without a word on this.
+        #[arg(long)]
+        assets: Option<AssetFiles>,
     },
     /// Open a bundle (a .zip is unpacked first) and print the path of its workflow document.
     Import {
@@ -328,6 +467,14 @@ pub enum GraphCmd {
         #[arg(long)]
         into: Option<PathBuf>,
     },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum AssetFiles {
+    /// Their files, descriptions and spoken texts, for a computer that does not have them.
+    Include,
+    /// Only their names and the fingerprints of their files.
+    LeaveOut,
 }
 
 #[derive(Subcommand)]

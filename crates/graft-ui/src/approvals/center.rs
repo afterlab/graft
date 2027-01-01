@@ -5,13 +5,7 @@ use graft_core::{ApprovalDecision, ApprovalKind, ApprovalRequest, EngineEvent};
 use graft_tokens as tk;
 
 use crate::bridge::{BridgeEvent, EngineBridge};
-
-/// Which choice the keyboard would activate.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Choice {
-    Deny,
-    Approve,
-}
+use crate::dialog::While;
 
 /// Answers kept for the record.
 const KEEP_ANSWERS: usize = 200;
@@ -20,10 +14,10 @@ pub struct ApprovalCenter {
     pub(super) bridge: Entity<EngineBridge>,
     /// Requests waiting for the user, oldest first.
     pub(super) queue: Vec<ApprovalRequest>,
-    pub(super) choice: Choice,
     pub(super) remember: bool,
-    pub(super) focus: FocusHandle,
-    pub(super) was_open: bool,
+    pub(super) held: While,
+    /// The request on screen.
+    pub(super) shown: Option<String>,
     /// The question the open Assistant chat shows: the dialog leaves it to the chat, so it is asked once.
     pub(super) chat: Option<String>,
     /// What the user answered, newest last (also the record a dev feed without an engine keeps).
@@ -35,15 +29,6 @@ fn is_setup(req: &ApprovalRequest) -> bool {
     matches!(req.kind, ApprovalKind::SyncEnvironment { .. })
 }
 
-/// The button Enter presses: Download for a download (a plugin or an agent asked for it and the dialog
-/// shows its size, source and licence), Deny for everything else.
-fn default_choice(req: Option<&ApprovalRequest>) -> Choice {
-    match req.map(|r| &r.kind) {
-        Some(ApprovalKind::Download { .. }) => Choice::Approve,
-        _ => Choice::Deny,
-    }
-}
-
 impl ApprovalCenter {
     pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
         let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| {
@@ -52,16 +37,14 @@ impl ApprovalCenter {
         let mut center = Self {
             bridge,
             queue: Vec::new(),
-            choice: Choice::Deny,
             remember: false,
-            focus: cx.focus_handle(),
-            was_open: false,
+            held: While::default(),
+            shown: None,
             chat: None,
             answers: Vec::new(),
             _subscription: subscription,
         };
         center.sync(cx);
-        center.choice = default_choice(center.first());
         center
     }
 
@@ -90,7 +73,7 @@ impl ApprovalCenter {
                             .await;
                         this.update(cx, |this, cx| {
                             this.sync(cx);
-                            this.reset_choice();
+                            this.forget_choice();
                             cx.notify();
                         })
                         .ok();
@@ -98,7 +81,7 @@ impl ApprovalCenter {
                     .detach();
                 } else if !self.queue.iter().any(|r| r.id == req.id) {
                     self.queue.push(req.clone());
-                    self.reset_choice();
+                    self.forget_choice();
                     cx.notify();
                 }
             }
@@ -111,9 +94,8 @@ impl ApprovalCenter {
         }
     }
 
-    fn reset_choice(&mut self) {
+    fn forget_choice(&mut self) {
         if self.dialogs() == 1 {
-            self.choice = default_choice(self.first());
             self.remember = false;
         }
     }
@@ -138,7 +120,13 @@ impl ApprovalCenter {
     pub fn in_chat(&mut self, id: Option<String>, cx: &mut Context<Self>) {
         if self.chat != id {
             self.chat = id;
-            self.reset_choice();
+            // A question just answered in the chat is over: word of it is still on its way here, and the dialog must
+            // not open for that moment.
+            if let Some(engine) = self.bridge.read(cx).engine() {
+                let waiting = engine.pending_approvals();
+                self.queue.retain(|r| waiting.iter().any(|w| w.id == r.id));
+            }
+            self.forget_choice();
             cx.notify();
         }
     }
@@ -171,7 +159,6 @@ impl ApprovalCenter {
         self.queue.retain(|r| r.id != req.id);
         self.remember = false;
         self.sync(cx);
-        self.choice = default_choice(self.first());
         cx.notify();
     }
 }

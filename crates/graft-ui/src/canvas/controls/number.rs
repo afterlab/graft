@@ -2,9 +2,10 @@
 //! input. At rest each is quiet text; a click, or Tab reaching it, opens its field ([`NumberEdit`]). One is open at a
 //! time, and the canvas view writes what it holds (`canvas::number_edits`).
 
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_graph::Scope;
-use graft_tokens::{Size, TypeRole};
+use graft_tokens::{Size, Space, TypeRole};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
@@ -13,7 +14,7 @@ use crate::canvas::events::InputTarget;
 use crate::canvas::geometry;
 use crate::canvas::model::WidgetKind;
 use crate::numeric::{self, NumberEdit, Range};
-use crate::theme::{self, StyledExt, rem_size};
+use crate::theme::{self, StyledExt, rem_size, rem_space};
 
 /// One number on a card: a slider's value, or the cell in a row and column of a repeat-rows input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -66,7 +67,12 @@ impl Numbers {
         self.open.borrow().as_ref().filter(|o| o.spot == spot).and_then(|o| o.edit.draft(cx))
     }
 
-    fn stop(&self, spot: Spot, cx: &mut App) -> FocusHandle {
+    /// Where the keyboard rests, on a number or another control that no field is open for.
+    pub fn rested(&self, window: &Window) -> Option<Spot> {
+        self.stops.borrow().iter().find(|(_, h)| h.is_focused(window)).map(|(s, _)| *s)
+    }
+
+    pub fn stop(&self, spot: Spot, cx: &mut App) -> FocusHandle {
         self.stops.borrow_mut().entry(spot).or_insert_with(|| cx.focus_handle().tab_stop(true)).clone()
     }
 
@@ -78,7 +84,7 @@ impl Numbers {
 
     /// The number Tab has reached, to be opened.
     pub fn reached(&self, window: &Window) -> Option<Spot> {
-        let at = self.stops.borrow().iter().find(|(_, h)| h.is_focused(window)).map(|(s, _)| *s);
+        let at = self.rested(window);
         if at != self.rests.get() {
             self.rests.set(None);
         }
@@ -106,20 +112,23 @@ pub(super) struct Look {
 
 /// The place of one number: its field while it is open, else `rest` (the caller's quiet text, given the size).
 pub(super) fn place(spot: Spot, look: Look, actions: &RowActions, window: &Window, cx: &mut App) -> Div {
-    let base = div().relative().flex_none().w(theme::rem_of(look.width)).h(rem_size(Size::NodeControl)).flex().items_center().type_role_rem(TypeRole::Value);
+    let framed = look.align == TextAlign::Left;
+    let base = div().relative().when(!framed, |d| d.flex_none().w(theme::rem_of(look.width))).when(framed, |d| d.flex_1().min_w_0()).h(rem_size(Size::NodeControl)).flex().items_center().type_role_rem(TypeRole::Value);
     if let Some(open) = actions.numbers.open.borrow().as_ref().filter(|o| o.spot == spot) {
         return base.child(open.edit.element(look.label, look.width, look.most, cx));
     }
     let stop = actions.numbers.stop(spot, cx);
     let base = match look.align {
         TextAlign::Center => base.justify_center(),
+        TextAlign::Left => base.px(rem_space(Space::Xs)).overflow_hidden(),
         _ => base.justify_end(),
     };
     let act = actions.act.clone();
     // Enter on a number that kept the keyboard's place opens it again.
     let base = base.on_action(move |_: &crate::actions::OpenSocket, window, cx| act(RowAct::EditNumber(spot), window, cx));
     let here = stop.is_focused(window);
-    let ring = here.then(|| numeric::outline(look.align));
+    // The frame around a whole number shows it itself.
+    let ring = (here && !framed).then(|| numeric::outline(look.align));
     // The keyboard's stop has no size, so a press never takes it: a press may be the start of a drag.
     base.children(ring).child(div().absolute().size_0().track_focus(&stop)).child(look.text)
 }
@@ -154,6 +163,30 @@ pub(super) fn slider_value(row: &RowCtx, window: &Window, cx: &mut App) -> AnyEl
         .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
         .on_mouse_down(MouseButton::Left, |_, window, cx| {
             // The focus goes to the field the click opens.
+            window.prevent_default();
+            cx.stop_propagation();
+        })
+        .on_click(move |_, window, cx| act(RowAct::EditNumber(spot), window, cx))
+        .into_any_element()
+}
+
+/// A whole number, a decimal one without a slider, or a seed, in the frame that also holds its buttons.
+pub(super) fn field_value(row: &RowCtx, window: &Window, cx: &mut App) -> AnyElement {
+    let spot = Spot::slider(row.key);
+    let (min, max, step) = super::number_range(row.kind);
+    let text = row.value.display(Some(row.kind));
+    let tip = tip("Click to type a number", row.value.as_f64(), &text, Range { min, max, step });
+    let look = Look { width: 0.0, most: 0.0, align: TextAlign::Left, text, label: row.row.port.label.clone() };
+    let act = row.actions.act.clone();
+    let place = place(spot, look, row.actions, window, cx);
+    if row.actions.numbers.is_open(spot) {
+        return place.into_any_element();
+    }
+    place
+        .id(id("number", row.key))
+        .cursor_text()
+        .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
             window.prevent_default();
             cx.stop_propagation();
         })

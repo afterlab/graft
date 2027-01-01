@@ -17,7 +17,7 @@ use crate::canvas::CanvasOptions;
 use crate::chrome;
 use crate::icons::{Icon, icon};
 use crate::layout_store::{LayoutStore, SavedLayouts};
-use crate::models::{ModelsEvent, ModelsPanel, picker_popover};
+use crate::models::{ModelPicker, ModelsClosed, picker_popover};
 use crate::panels::{PanelKind, PanelSet};
 use crate::runs;
 use crate::setup::SetupScreen;
@@ -27,11 +27,34 @@ use graft_graph::GraphDoc;
 use std::sync::Arc;
 
 #[cfg(test)]
+mod asset_tests;
+#[cfg(test)]
+mod batch_tests;
+#[cfg(test)]
 mod dock_tests;
+#[cfg(test)]
+mod fault_tests;
+mod find_action;
+#[cfg(test)]
+mod find_tests;
 #[cfg(test)]
 mod focus_tests;
 #[cfg(test)]
+mod held_tests;
+#[cfg(test)]
 mod layout_tests;
+#[cfg(test)]
+mod name_drop_tests;
+#[cfg(test)]
+mod name_field_tests;
+#[cfg(test)]
+mod name_share_tests;
+#[cfg(test)]
+mod name_speed_tests;
+#[cfg(test)]
+mod name_tests;
+#[cfg(test)]
+mod page_tests;
 mod picker;
 pub(crate) mod publish;
 #[cfg(test)]
@@ -45,6 +68,17 @@ mod stop_tests;
 #[cfg(test)]
 mod tab_tests;
 mod tabs;
+#[cfg(test)]
+mod tour_tests;
+
+/// The questions the shell draws itself.
+#[derive(Default)]
+pub(crate) struct Dialogs {
+    pub unsaved: crate::dialog::While,
+    pub publish: crate::dialog::While,
+    pub about: crate::dialog::While,
+    pub prompt: crate::dialog::While,
+}
 
 pub struct Shell {
     pub(crate) bridge: Entity<EngineBridge>,
@@ -56,23 +90,32 @@ pub struct Shell {
     tabs: tabs::TabKeeper,
     /// The workflow switcher, while open.
     switcher: Option<tabs::Switcher>,
+    /// Find an Action, while open.
+    finder: Option<Entity<crate::pick_list::PickList>>,
     pub(crate) breakpoint: Breakpoint,
     save_generation: u64,
+    /// How large the user wants the regions, and the interface scale they were fitted at.
+    wishes: arrangement::Wishes,
+    fitted_at: f32,
     pub(crate) focus: FocusHandle,
     /// The menu bar of the top row.
     pub(crate) menu_bar: Entity<crate::menubar::MenuBar>,
     /// The floating Run widget in the canvas (Run > Run Count… puts the keyboard in its count field).
-    run_widget: Option<Entity<crate::run_widget::RunWidget>>,
-    /// The jobs the Run button started (Cancel stops them).
+    pub(crate) run_widget: Option<Entity<crate::run_widget::RunWidget>>,
+    /// The jobs this app queued.
     pub(crate) jobs: Vec<graft_engine::JobId>,
     /// Run Until Cancelled, while it goes.
     pub(crate) until: Option<crate::batch::Until>,
-    /// Run requests sent and not answered yet, and a count Cancel Run bumps: a request answered after a
+    /// Run requests sent and not answered yet, and a count Cancel All Runs bumps: a request answered after a
     /// cancel has its jobs cancelled at once (a Stop pressed right after Run still stops it).
     pub(crate) pending_runs: usize,
     /// Told by Stop: the Run requests still waiting for the engine are given up.
     pub(crate) stop_requests: tokio::sync::watch::Sender<()>,
     pub(crate) run_epoch: u64,
+    /// Held runs on their way back into the queue: their workflow tab and how many.
+    pub(crate) returning: Option<(Option<u64>, u32)>,
+    /// Escape said how to stop the runs that go now.
+    pub(crate) escape_told: bool,
     /// The last Run the engine refused: one status-bar line (a click pans to the node).
     pub(crate) blocked: Option<crate::canvas::RunBlock>,
     /// The interface and recipe dialog, while open.
@@ -90,6 +133,8 @@ pub struct Shell {
     pub(crate) updates: Entity<crate::updates::Updates>,
     start: Entity<StartScreen>,
     pub(crate) start_open: bool,
+    /// The pages open as tabs beside the workflows, one of them perhaps on screen.
+    pub(crate) pages: crate::pages::Pages,
     /// A notice told while the start screen covers the canvas, shown over it (with its sequence number).
     pub(crate) start_notice: (u64, Option<SharedString>),
     /// The About box, while open.
@@ -99,8 +144,8 @@ pub struct Shell {
     /// The memory card (hover state, the last memory action).
     pub(crate) memory: crate::memory::MemoryUi,
     /// The loader picker popover: its panel and the window position it opens at.
-    picker: Option<(Entity<ModelsPanel>, Point<Pixels>)>,
-    /// The bottom panel has not been open yet: it opens at the first job or log error (the log lines seen
+    pub(crate) picker: Option<(Entity<ModelPicker>, Point<Pixels>)>,
+    /// The bottom panel has not been open yet: it opens at the first log error (the log lines seen
     /// so far).
     pub(crate) bottom_waiting: Option<usize>,
     /// Outputs has not been shown yet: it opens by itself at the first output.
@@ -115,8 +160,16 @@ pub struct Shell {
     _fields_subscription: Option<Subscription>,
     /// The question before a workflow from someone else sends over the network (which sites; Run or Cancel).
     pub(crate) publish_ask: Option<publish::PublishAsk>,
-    /// The question was just opened: the next draw gives it the keyboard.
-    publish_focus: bool,
+    /// What the status bar said of the engine at its last news, and which news of the runs that was.
+    status_seen: (u64, status::StatusSeen),
+    /// Where the keyboard was before each question of the shell's own.
+    pub(crate) dialogs: Dialogs,
+    /// The full view of an output was open at the last draw.
+    full_view: bool,
+    /// The fault the queue is paused for, as it was told, and whether Graft's own parts were missing.
+    pub(crate) told_faults: crate::repair::Told,
+    /// Repair is at work.
+    pub(crate) repairing: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -129,6 +182,8 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Self {
         let panels = PanelSet::new(&bridge, canvas, cx);
+        crate::assets_tab::attach(panels.graph(), cx);
+        crate::assets_tab::at_list::follow(&bridge, cx);
         for kind in PanelKind::ALL {
             let set = panels.clone();
             register_panel(cx, kind.name(), move |_, _, _| set.handle(kind));
@@ -158,16 +213,38 @@ impl Shell {
                 window,
                 |this, _, event: &StartEvent, window, cx| match event {
                     StartEvent::Open { graph, source } => {
-                        this.open_graph(graph.clone(), source.clone(), cx)
+                        this.open_graph(graph.clone(), source.clone(), cx);
+                        // The page had the keyboard, and is gone.
+                        this.focus_canvas(window, cx);
+                        crate::help::first_workflow(cx);
+                    }
+                    StartEvent::First { graph, write } => {
+                        match this.tab_like(graph, cx) {
+                            Some(uid) => this.show_workflow(uid, window, cx),
+                            None => this.open_graph(graph.clone(), None, cx),
+                        }
+                        this.focus_canvas(window, cx);
+                        crate::help::first_workflow(cx);
+                        if !*write {
+                            return;
+                        }
+                        let canvas = this.panels.graph().clone();
+                        // Once the canvas shows it. The tour of a first workflow keeps the keyboard.
+                        window.on_next_frame(move |window, cx| {
+                            if !crate::help::is_open(cx) {
+                                canvas.update(cx, |c, cx| c.write_prompt(window, cx));
+                            }
+                        });
                     }
                     StartEvent::OpenFile { path } => {
                         this.set_start(false, cx);
+                        this.focus_canvas(window, cx);
                         this.open_any(path.clone(), cx);
                     }
-                    StartEvent::ConnectAgent => {
-                        this.show_prefs(crate::prefs::Page::Agents, window, cx)
+                    StartEvent::Dismissed => {
+                        this.set_start(false, cx);
+                        this.focus_canvas(window, cx);
                     }
-                    StartEvent::Dismissed => this.set_start(false, cx),
                 },
             ),
             // The recent workflows changed.
@@ -180,9 +257,16 @@ impl Shell {
             cx.observe_global::<crate::assistant::Working>(|_, cx| cx.notify()),
             cx.observe(&setup, |_, _, cx| cx.notify()),
             cx.observe(&updates, |_, _, cx| cx.notify()),
-            cx.subscribe(&updates, |this, _, n: &crate::updates::UpdateNotice, cx| {
-                this.tell(n.0.clone(), cx)
-            }),
+            cx.subscribe_in(
+                &updates,
+                window,
+                |this, _, notice: &crate::updates::UpdateNotice, window, cx| match notice {
+                    crate::updates::UpdateNotice::Said(text) => this.tell(text.clone(), cx),
+                    crate::updates::UpdateNotice::Failed(t) => {
+                        this.ask_help("Could not check for updates", t.clone(), window, cx)
+                    }
+                },
+            ),
             cx.subscribe_in(
                 &setup,
                 window,
@@ -191,13 +275,7 @@ impl Shell {
             cx.subscribe_in(
                 panels.models(),
                 window,
-                |this, _, event: &ModelsEvent, window, cx| match event {
-                    ModelsEvent::Closed => this.focus_canvas(window, cx),
-                    ModelsEvent::Unload(env, key, label) => {
-                        this.unload_resident(env.clone(), key.clone(), label.clone(), cx)
-                    }
-                    _ => {}
-                },
+                |this, _, _: &ModelsClosed, window, cx| this.focus_canvas(window, cx),
             ),
             cx.subscribe_in(
                 panels.graph(),
@@ -208,10 +286,7 @@ impl Shell {
             ),
             cx.subscribe(&area, |this, _, _: &DockEvent, cx| this.schedule_save(cx)),
             cx.observe(&area, |this, _, cx| this.regions_changed(cx)),
-            cx.observe_window_bounds(window, |this, window, cx| {
-                this.area
-                    .update(cx, |area, cx| arrangement::fit(area, window, cx))
-            }),
+            cx.observe_window_bounds(window, |this, window, cx| this.fit_regions(window, cx)),
             cx.subscribe_in(
                 &bridge,
                 window,
@@ -222,8 +297,12 @@ impl Shell {
             cx.observe_in(&bridge, window, |this, _, window, cx| {
                 this.open_bottom_on_activity(window, cx);
                 this.follow_until(cx);
+                this.follow_queue(cx);
+                this.tell_faults(cx);
+                this.follow_models(cx);
+                this.open_tried(window, cx);
                 this.restart_if_idle(window, cx);
-                cx.notify();
+                this.redraw_if_said(cx);
             }),
         ];
         let mut subscriptions = subscriptions;
@@ -271,6 +350,7 @@ impl Shell {
         let mut shell = Self {
             tabs: tabs::TabKeeper::new(store.path()),
             switcher: None,
+            finder: None,
             bridge,
             area,
             panels,
@@ -279,6 +359,8 @@ impl Shell {
             store,
             breakpoint: tk::breakpoints::classify(theme::logical_width(window)),
             save_generation: 0,
+            wishes: Default::default(),
+            fitted_at: theme::ui_scale(),
             focus: cx.focus_handle(),
             menu_bar,
             run_widget: None,
@@ -287,16 +369,21 @@ impl Shell {
             pending_runs: 0,
             stop_requests: tokio::sync::watch::channel(()).0,
             run_epoch: 0,
+            returning: None,
+            escape_told: false,
             blocked: None,
             interface: None,
             prefs: None,
             plugins_window: None,
             plugin_prompt: None,
+            told_faults: Default::default(),
+            repairing: false,
             approvals,
             setup,
             updates,
             start,
             start_open: false,
+            pages: Default::default(),
             start_notice: (0, None),
             about_open: false,
             unsaved: None,
@@ -309,7 +396,9 @@ impl Shell {
             fields_editor: None,
             _fields_subscription: None,
             publish_ask: None,
-            publish_focus: false,
+            status_seen: Default::default(),
+            dialogs: Dialogs::default(),
+            full_view: false,
             _subscriptions: subscriptions,
         };
         // The floating Run widget lives in the canvas, which places it in its dock.
@@ -317,10 +406,11 @@ impl Shell {
         let (graph, bridge) = (shell.panels.graph().clone(), shell.bridge.clone());
         let widget = cx.new(|cx| crate::run_widget::RunWidget::new(&me, graph, bridge, window, cx));
         shell.run_widget = Some(widget.clone());
+        let extent = widget.read(cx).extent();
         shell
             .panels
             .graph()
-            .update(cx, |c, _| c.set_run_widget(widget.into()));
+            .update(cx, |c, _| c.set_run_widget(widget.into(), extent));
         shell
             .panels
             .workspace()
@@ -336,6 +426,7 @@ impl Shell {
     /// that crosses to another size class for the first time keeps what is open.
     /// Every size class has the same arrangement: one saved while panels moved in another class gets it here.
     fn install(&mut self, bp: Breakpoint, window: &mut Window, cx: &mut Context<Self>) {
+        self.wishes = Default::default();
         let restored = self
             .saved
             .get(bp)
@@ -352,8 +443,15 @@ impl Shell {
                 }
             });
         }
+        self.fit_regions(window, cx);
+    }
+
+    /// The regions as large as the user wants them, or as the window can afford.
+    fn fit_regions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.fitted_at = theme::ui_scale();
+        let wishes = &mut self.wishes;
         self.area
-            .update(cx, |area, cx| arrangement::fit(area, window, cx));
+            .update(cx, |area, cx| arrangement::fit(area, wishes, window, cx));
     }
 
     fn load_state(
@@ -382,6 +480,7 @@ impl Shell {
         if self.panel_shown(PanelKind::Outputs, cx) {
             self.outputs_waiting = false;
         }
+        self.queue_says_it(cx);
         cx.notify();
     }
 
@@ -397,7 +496,9 @@ impl Shell {
 
     /// Record the live layout for the current breakpoint.
     pub(crate) fn write_layout(&mut self, cx: &mut Context<Self>) {
-        let state = self.area.read(cx).dump(cx);
+        let area = self.area.read(cx);
+        self.wishes.follow(area);
+        let state = crate::layout_store::sized(area.dump(cx), |region| self.wishes.of(region));
         self.saved.set(self.breakpoint, state);
         self.saved.outputs_shown = !self.outputs_waiting;
         if let Err(e) = self.store.save(&self.saved) {
@@ -438,6 +539,7 @@ impl Shell {
         self.area.update(cx, |area, cx| {
             arrangement::set_open(area, region, open, &places, &panels, window, cx)
         });
+        self.fit_regions(window, cx);
         self.schedule_save(cx);
         cx.notify();
     }
@@ -491,6 +593,7 @@ impl Shell {
         self.area.update(cx, |area, cx| {
             arrangement::move_panel(area, kind, &old, &new, &panels, window, cx)
         });
+        self.fit_regions(window, cx);
         tracing::info!(panel = kind.name(), ?to, "panel moved");
         self.schedule_save(cx);
         cx.notify();
@@ -537,10 +640,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.leave_full_view(cx);
         let (panels, places) = (self.panels.clone(), self.saved.arrangement.clone());
         self.area.update(cx, |area, cx| {
             arrangement::show(area, kind, &places, &panels, window, cx)
         });
+        self.fit_regions(window, cx);
         // What is listed from disk is read again when its panel opens.
         match kind {
             PanelKind::Workflows => panels.workflows().update(cx, |w, cx| w.reload(cx)),
@@ -608,8 +713,8 @@ impl Shell {
         if !PanelKind::Assistant.enabled() {
             return;
         }
-        // The start screen covers the canvas the chat is about.
-        if self.start_open {
+        // The start screen or a page covers the canvas the chat is about.
+        if self.canvas_covered() {
             self.set_start(false, cx);
         }
         self.show_panel(PanelKind::Assistant, window, cx);
@@ -622,7 +727,12 @@ impl Shell {
             .update(cx, |panel, cx| panel.put(&ask, window, cx));
     }
 
-    /// What covers the canvas: the start screen, with its notices over it.
+    /// Whether the start screen or a page covers the whole canvas.
+    pub(crate) fn canvas_covered(&self) -> bool {
+        self.start_open || self.pages.shown().is_some()
+    }
+
+    /// What covers the canvas besides a page: the start screen, and the notices over either.
     pub(crate) fn over_canvas(&self) -> Vec<AnyElement> {
         self.start_open
             .then(|| self.start.clone().into_any_element())
@@ -631,9 +741,19 @@ impl Shell {
             .collect()
     }
 
-    /// Focus returns to the canvas (after a dialog or menu), where the editing actions are handled.
+    /// Something else of the window is asked for: the full view of an output makes way.
+    pub(crate) fn leave_full_view(&self, cx: &mut Context<Self>) {
+        self.panels.outputs().update(cx, |o, cx| {
+            o.close_full(cx);
+        });
+    }
+
+    /// Focus returns to the canvas (after a dialog or menu), where the editing actions are handled, or to the page that
+    /// is on screen instead.
     pub(crate) fn focus_canvas(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let focus = self.panels.graph().read(cx).focus_handle(cx);
+        self.leave_full_view(cx);
+        let page = self.pages.shown().map(|p| p.focus.clone());
+        let focus = page.unwrap_or_else(|| self.panels.graph().read(cx).focus_handle(cx));
         window.focus(&focus, cx);
     }
 
@@ -652,6 +772,51 @@ impl Shell {
         true
     }
 
+    /// The help page or the tour, which points at what this window has on screen now.
+    fn help_overlay(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<crate::dialog::Dialog> {
+        if !crate::help::is_open(cx) {
+            return crate::help::overlay(Default::default(), window, cx);
+        }
+        let places = |canvas: &crate::canvas::CanvasView| {
+            let run = canvas.run_widget_shown();
+            let run = run
+                .then(|| canvas.run_widget_rect(canvas.run_dock()))
+                .flatten();
+            (canvas.prompt_place(), run.map(|(rect, _)| rect))
+        };
+        let canvas = self.panels.graph().clone();
+        let (prompt, run) = places(canvas.read(cx));
+        // The canvas may move its view after this draw (a workflow that was just opened).
+        cx.on_next_frame(window, move |_, _, cx| {
+            if places(canvas.read(cx)) != (prompt, run) {
+                cx.notify();
+            }
+        });
+        let ground = crate::help::Ground {
+            covered: self.covered(cx) || self.full_view || crate::dialog::is_open(window, cx),
+            prompt,
+            run,
+        };
+        crate::help::overlay(ground, window, cx)
+    }
+
+    /// Help > Take the Tour. It points at a workflow: with none on screen an example opens first.
+    fn take_tour(&mut self, cx: &mut Context<Self>) {
+        self.set_start(false, cx);
+        self.leave_full_view(cx);
+        if self.panels.graph().read(cx).is_empty() {
+            let first = self.start.read(cx).first_example(cx);
+            if let Some(graph) = first {
+                self.open_graph(Arc::new(graph), None, cx);
+            }
+        }
+        crate::help::begin(cx);
+    }
+
     /// A dialog or a screen covers the canvas.
     fn covered(&self, cx: &App) -> bool {
         self.start_open
@@ -664,6 +829,7 @@ impl Shell {
             || self.fields_editor.is_some()
             || self.publish_ask.is_some()
             || self.switcher.is_some()
+            || self.finder.is_some()
             || self.setup.read(cx).is_open()
     }
 
@@ -679,9 +845,14 @@ impl Shell {
 
     pub fn set_start(&mut self, open: bool, cx: &mut Context<Self>) {
         self.start_open = open;
+        self.pages.leave();
         if open {
-            self.start.update(cx, |start, cx| start.refresh(cx));
+            self.leave_full_view(cx);
         }
+        self.start.update(cx, |start, cx| match open {
+            true => start.refresh(cx),
+            false => start.closed(cx),
+        });
         cx.notify();
     }
 
@@ -694,13 +865,14 @@ impl Shell {
 
     /// The start screen chose a graph (a template, a recent file or a blank one): it opens as a
     /// new workflow tab.
-    fn open_graph(
+    pub(crate) fn open_graph(
         &mut self,
         graph: Arc<GraphDoc>,
         source: Option<std::path::PathBuf>,
         cx: &mut Context<Self>,
     ) {
-        self.start_open = false;
+        self.set_start(false, cx);
+        self.leave_full_view(cx);
         let doc = (*graph).clone();
         self.graph_do(cx, |c, cx| c.open_workflow(doc, source, cx));
     }
@@ -713,10 +885,17 @@ impl Shell {
         cx.notify();
     }
 
+    /// The runs that still wait or go end with Graft; the history says so.
+    pub(crate) fn write_history(&mut self, cx: &mut Context<Self>) {
+        let queue = self.panels.queue().clone();
+        queue.update(cx, |q, cx| q.close(cx));
+    }
+
     pub(crate) fn quit(&mut self, cx: &mut Context<Self>) {
         crate::quitting(cx);
         self.write_layout(cx);
         self.write_tabs(cx);
+        self.write_history(cx);
         self.graph_do(cx, |c, _| c.give_up_unsaved());
         self.updates.update(cx, |u, _| u.on_quit());
         cx.quit();
@@ -725,15 +904,30 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::frames::begin();
         self.leave_question_to_chat(cx);
-        if std::mem::take(&mut self.publish_focus) {
-            window.focus(&self.focus, cx);
+        let held = self
+            .dialogs
+            .prompt
+            .open(self.plugin_prompt.is_some(), window, cx);
+        if let Some(prompt) = &self.plugin_prompt {
+            prompt.update(cx, |p, _| p.held = held);
+        }
+        let full = self.panels.outputs().read(cx).full();
+        if std::mem::replace(&mut self.full_view, full.is_some())
+            && full.is_none()
+            && !self.panel_shown(PanelKind::Outputs, cx)
+        {
+            // It was opened from the menu: the panel it would go back to is not there.
+            self.focus_canvas(window, cx);
         }
         let bp = tk::breakpoints::classify(theme::logical_width(window));
         if bp != self.breakpoint {
             cx.defer_in(window, move |this, window, cx| {
                 this.set_breakpoint(bp, window, cx)
             });
+        } else if self.fitted_at != theme::ui_scale() {
+            cx.defer_in(window, |this, window, cx| this.fit_regions(window, cx));
         }
         // A drag that ended anywhere (or was given up) leaves no drop places or lines behind.
         if !cx.has_active_drag() {
@@ -745,9 +939,10 @@ impl Render for Shell {
             .min_h_0()
             .w_full()
             .relative()
-            .child(self.area.clone())
-            .children(self.drop_places(cx))
-            .children(crate::help::overlay(window, cx));
+            .map(|d| match full {
+                Some(full) => d.child(full),
+                None => d.child(self.area.clone()).children(self.drop_places(cx)),
+            });
 
         div()
             .id("shell")
@@ -770,6 +965,12 @@ impl Render for Shell {
                         "a drop on the window",
                         cx,
                     );
+                }),
+            )
+            // On a panel or a bar: the asset goes to the workflow on screen.
+            .on_drop(
+                cx.listener(|_, drag: &crate::assets_tab::AssetDrag, window, cx| {
+                    crate::assets_tab::use_in_workflow(drag.0.id.clone(), window, cx);
                 }),
             )
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
@@ -813,29 +1014,15 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ToggleRightSidebar, w, cx| {
                 this.toggle(DockPlacement::Right, w, cx)
             }))
+            .on_action(cx.listener(|this, _: &actions::FindAction, w, cx| this.find_action(w, cx)))
             .on_action(
                 cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)),
             )
-            // The About box, a help page and the tour close on Escape wherever the keyboard is (the canvas and the
-            // text fields bind Escape themselves).
-            .when(self.about_open || crate::help::is_open(cx), |root| {
-                root.capture_action(
-                    cx.listener(|this, _: &actions::ClearSelection, window, cx| {
-                        this.close_box(window, cx);
-                    }),
-                )
-                .capture_key_down(cx.listener(
-                    |this, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.key == "escape" {
-                            this.close_box(window, cx);
-                        }
-                    },
-                ))
-            })
             .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| {
                 // The workflow switcher and the unsaved-changes question first, then the memory card, the loader picker, the Plugins
                 // window, the interface dialog, else the About box.
                 if this.close_switcher(window, cx)
+                    || this.close_finder(window, cx)
                     || this.unsaved_cancel(window, cx)
                     || this.publish_cancel(window, cx)
                     || this.close_fields_editor(window, cx)
@@ -859,7 +1046,13 @@ impl Render for Shell {
                     match this.panels.selected_loader_kind(cx) {
                         Some((kind, archs)) => {
                             let at = window.mouse_position();
-                            this.show_model_picker(&kind, archs, false, None, at, None, window, cx);
+                            let want = crate::models::picker::Want {
+                                kind,
+                                archs,
+                                current: None,
+                                folder: false,
+                            };
+                            this.show_model_picker(want, at, None, window, cx);
                         }
                         None => this.bridge.update(cx, |b, cx| {
                             b.note(
@@ -873,6 +1066,7 @@ impl Render for Shell {
                 }),
             )
             .on_action(cx.listener(|this, _: &actions::ShowGraph, w, cx| {
+                this.pages.leave();
                 this.show_panel(PanelKind::Graph, w, cx)
             }))
             .on_action(cx.listener(|this, _: &actions::ShowWorkflows, w, cx| {
@@ -884,11 +1078,42 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ShowOutputs, w, cx| {
                 this.show_panel(PanelKind::Outputs, w, cx)
             }))
+            .on_action(
+                cx.listener(|this, _: &actions::ToggleFullView, window, cx| {
+                    if this.covered(cx) {
+                        return;
+                    }
+                    this.panels.outputs().update(cx, |o, cx| {
+                        if !o.close_full(cx) {
+                            o.open_full(window, cx)
+                        }
+                    })
+                }),
+            )
             .on_action(cx.listener(|this, _: &actions::ShowQueue, w, cx| {
                 this.show_panel(PanelKind::Queue, w, cx)
             }))
             .on_action(cx.listener(|this, _: &actions::ShowModels, w, cx| {
                 this.show_panel(PanelKind::Models, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowModelLibrary, w, cx| {
+                this.show_library(None, w, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &actions::ShowAssets, w, cx| this.show_assets(None, w, cx)),
+            )
+            .on_action(cx.listener(|this, _: &actions::AddAsset, w, cx| this.add_asset(w, cx)))
+            .on_action(cx.listener(|this, a: &actions::OpenAssets, w, cx| {
+                this.show_assets(Some(a.place.clone()), w, cx)
+            }))
+            .on_action(cx.listener(|this, a: &actions::OpenModelLibrary, w, cx| {
+                this.show_library(Some(a.place.clone()), w, cx)
+            }))
+            .on_action(
+                cx.listener(|this, a: &actions::UseModel, w, cx| this.use_model(&a.path, w, cx)),
+            )
+            .on_action(cx.listener(|this, a: &actions::UnloadModel, _, cx| {
+                this.unload_resident(a.env.clone(), a.key.clone(), a.label.clone(), cx)
             }))
             .on_action(
                 cx.listener(|this, _: &actions::ShowAssistant, w, cx| this.show_assistant(w, cx)),
@@ -899,10 +1124,8 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &actions::ShowStart, w, cx| this.show_start_first(w, cx)),
             )
-            .on_action(cx.listener(|this, _: &actions::ShowAbout, window, cx| {
+            .on_action(cx.listener(|this, _: &actions::ShowAbout, _, cx| {
                 this.about_open = true;
-                // The box takes the keyboard (the menu bar or a canvas would keep Escape for themselves).
-                window.focus(&this.focus, cx);
                 cx.notify();
             }))
             .on_action(cx.listener(|this, a: &actions::ShowPreferences, w, cx| {
@@ -945,6 +1168,9 @@ impl Render for Shell {
                 this.focus_canvas(w, cx);
                 this.open_graph(a.graph.clone(), None, cx)
             }))
+            .on_action(cx.listener(|this, a: &actions::OpenPrepared, w, cx| {
+                this.open_prepared(&a.id, w, cx)
+            }))
             .on_action(cx.listener(|this, _: &actions::SaveDocument, _, cx| {
                 this.graph_do(cx, |c, cx| c.save_workflow(cx))
             }))
@@ -953,12 +1179,10 @@ impl Render for Shell {
             }))
             .map(|root| self.tab_actions(root, cx))
             .on_action(
-                cx.listener(|this, _: &actions::ImportWorkflowPng, _, cx| {
-                    this.import_png_dialog(cx)
-                }),
+                cx.listener(|this, _: &actions::ImportWorkflow, _, cx| this.import_dialog(cx)),
             )
             .on_action(
-                cx.listener(|this, _: &actions::ExportWorkflow, _, cx| this.export_workflow(cx)),
+                cx.listener(|this, _: &actions::ExportWorkflow, w, cx| this.export_workflow(w, cx)),
             )
             .on_action(
                 cx.listener(|this, _: &actions::EditInterface, w, cx| this.show_interface(w, cx)),
@@ -970,11 +1194,12 @@ impl Render for Shell {
                 cx.listener(|this, _: &actions::ShowPlugins, w, cx| this.show_plugins(w, cx)),
             )
             .on_action(
-                cx.listener(|this, _: &actions::ExportWorkflowWithPlugins, _, cx| {
-                    this.export_workflow_with(true, cx)
+                cx.listener(|this, _: &actions::ExportWorkflowWithPlugins, w, cx| {
+                    this.export_workflow_with(true, w, cx)
                 }),
             )
-            .on_action(cx.listener(|this, _: &actions::RunGraph, _, cx| this.run_graph(cx)))
+            .on_action(cx.listener(|this, _: &actions::RunGraph, w, cx| this.press_run(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::RunOnce, _, cx| this.run_once(cx)))
             .on_action(
                 cx.listener(|this, _: &actions::RunToSelected, _, cx| this.run_to_selected(cx)),
             )
@@ -997,7 +1222,38 @@ impl Render for Shell {
                 });
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &actions::CancelRun, _, cx| this.cancel_run(cx)))
+            .on_action(cx.listener(|this, _: &actions::CancelRun, w, cx| this.press_stop(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::CancelAllRuns, _, cx| this.cancel_run(cx)))
+            .on_action(cx.listener(|this, _: &actions::CancelThisRun, _, cx| {
+                if let Some((job, _)) = this.this_run(cx) {
+                    this.cancel_jobs(&[job], cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &actions::CancelThisBatch, _, cx| {
+                if let Some((batch, _)) = this.this_batch(cx) {
+                    this.cancel_batch(batch, cx);
+                }
+            }))
+            .on_action(
+                cx.listener(|this, a: &actions::CancelJobs, _, cx| this.cancel_jobs(&a.jobs, cx)),
+            )
+            .on_action(
+                cx.listener(|this, a: &actions::CancelBatch, _, cx| this.cancel_batch(a.batch, cx)),
+            )
+            .on_action(cx.listener(|this, a: &actions::ShowRun, window, cx| {
+                this.show_panel(PanelKind::Queue, window, cx);
+                let (queue, job) = (this.panels.queue().clone(), a.job.clone());
+                queue.update(cx, |q, cx| q.show(job, cx));
+            }))
+            .on_action(cx.listener(|this, _: &actions::PauseQueue, _, cx| this.pause_queue(cx)))
+            .on_action(cx.listener(|this, _: &actions::ResumeQueue, _, cx| this.resume_queue(cx)))
+            .on_action(
+                cx.listener(|this, _: &actions::RepairPython, w, cx| this.repair_python(w, cx)),
+            )
+            .on_action(cx.listener(|this, _: &actions::BringBackRuns, _, cx| this.bring_back(cx)))
+            .on_action(
+                cx.listener(|this, a: &actions::RunAgain, _, cx| this.run_again(&a.jobs, cx)),
+            )
             .on_action(cx.listener(|this, _: &actions::FreeVram, _, cx| this.free_vram(cx)))
             .on_action(
                 cx.listener(|this, _: &actions::UnloadAllModels, _, cx| this.unload_all_models(cx)),
@@ -1005,6 +1261,17 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ClearResults, _, cx| this.clear_results(cx)))
             .on_action(
                 cx.listener(|this, _: &actions::ReloadPlugins, _, cx| this.reload_plugins(cx)),
+            )
+            .on_action(cx.listener(|this, _: &crate::help::ShowTour, _, cx| this.take_tour(cx)))
+            .on_action(
+                cx.listener(|this, _: &crate::diagnostics::CopySystemInfo, _, cx| {
+                    this.tell(crate::diagnostics::copy(false, cx), cx)
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &crate::diagnostics::CopyErrorReport, _, cx| {
+                    this.tell(crate::diagnostics::copy(true, cx), cx)
+                }),
             )
             .child(self.render_menu_row())
             .child(content)
@@ -1020,22 +1287,32 @@ impl Render for Shell {
             .children(self.interface.clone())
             .children(self.plugins_window.clone())
             .children(self.plugin_prompt.clone())
-            .children(self.about_open.then(|| {
-                let weak = cx.entity().downgrade();
-                crate::about::about_dialog(move |_, cx| {
-                    weak.update(cx, |this, cx| {
-                        this.about_open = false;
-                        cx.notify();
-                    })
-                    .ok();
-                })
-            }))
+            .children(
+                self.dialogs
+                    .about
+                    .open(self.about_open, window, cx)
+                    .map(|held| {
+                        let close = cx.listener(|this, _: &(), _, cx| {
+                            this.about_open = false;
+                            cx.notify();
+                        });
+                        crate::about::about_dialog(&held, close)
+                    }),
+            )
+            .children(self.help_overlay(window, cx))
             .child(self.setup.clone())
             .child(self.approvals.clone())
             .children(self.switcher_list(cx))
-            .children(self.unsaved_dialog(cx))
+            .children(self.finder.clone())
+            .children(self.unsaved_dialog(window, cx))
             .children(self.fields_editor.clone())
-            .children(self.publish_dialog(cx))
+            .children(self.publish_dialog(window, cx))
+            .children(crate::dialog::layer(window, cx))
+            .children(crate::snack::overlay(
+                self.panels.graph().read(cx).notice_lift(),
+                cx,
+            ))
             .children(crate::popup::overlay(cx))
+            .children(crate::frames::end())
     }
 }

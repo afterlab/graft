@@ -22,9 +22,11 @@ pub trait Entry: Copy + PartialEq {
     }
 }
 
-/// What a row shows left of its label: a check, a colour swatch, or nothing.
+/// What a row shows left of its label: a check, a colour swatch, an icon, or nothing.
 pub enum Mark {
     None,
+    /// The icon a panel, a page or an act has everywhere.
+    Icon(Icon),
     Check(bool),
     Swatch(Option<u8>),
 }
@@ -80,6 +82,38 @@ impl<T: Entry> Level<T> {
                 self.highlight = Some(at as usize);
                 self.scroll.scroll_to_item(at as usize);
                 return;
+            }
+        }
+    }
+
+    /// Moves the highlight to the first (or last) row in `rows` that can take it, and shows it.
+    fn light_within(&mut self, rows: impl Iterator<Item = usize>) {
+        for at in rows {
+            if self.items.get(at).is_some_and(|i| !i.is_separator()) {
+                self.highlight = Some(at);
+                self.scroll.scroll_to_item(at);
+                return;
+            }
+        }
+    }
+
+    /// Page Up and Page Down, Home and End: they stop at the ends.
+    fn jump(&mut self, key: &str) {
+        let n = self.items.len();
+        let page = ((f32::from(self.size.height) / f32::from(px_size(Size::Control))) as usize)
+            .saturating_sub(1)
+            .max(1);
+        let at = self.highlight.unwrap_or(0);
+        match key {
+            "home" => self.light_within(0..n),
+            "end" => self.light_within((0..n).rev()),
+            "pageup" => {
+                let to = at.saturating_sub(page);
+                self.light_within((0..=to).rev().chain(to..n));
+            }
+            _ => {
+                let to = (at + page).min(n.saturating_sub(1));
+                self.light_within((to..n).chain((0..to).rev()));
             }
         }
     }
@@ -152,7 +186,7 @@ fn level_width(specs: &[Spec]) -> Pixels {
         + tk::space(Space::S)
         + 2.0 * tk::space(Space::Xs)
         + 2.0;
-    px((widest + fixed).max(tk::size(Size::MenuMinWidth)))
+    theme::scaled((widest + fixed).max(tk::size(Size::MenuMinWidth)))
 }
 
 /// A level for `items` (one `Spec` each): the root at `at`, or beside `parent`'s row.
@@ -183,7 +217,8 @@ pub fn layout<T: Entry>(
             } else {
                 right
             };
-            let top = p.origin.y + row_top(&p.items, row) - pad() - border();
+            // Where the row is on screen: a long parent may be scrolled.
+            let top = p.origin.y + row_top(&p.items, row) + p.scroll.offset().y - pad() - border();
             point(x, top.clamp(margin(), max_y))
         }
     };
@@ -330,6 +365,7 @@ impl<T: Entry> Stack<T> {
         match key {
             "up" => level.step(-1),
             "down" => level.step(1),
+            "home" | "end" | "pageup" | "pagedown" => level.jump(key),
             "right" => {
                 return match level.highlight.filter(|r| level.items[*r].opens_submenu()) {
                     Some(row) => Nav::Open(row),
@@ -371,6 +407,7 @@ pub fn separator() -> AnyElement {
         .h(px_size(Size::Hairline))
         .bg(theme::color(ColorRole::Border));
     div()
+        .flex_none()
         .py(px_space(Space::Xxs))
         .child(line)
         .into_any_element()
@@ -381,9 +418,9 @@ pub fn separator() -> AnyElement {
 pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
     let lit = lit && spec.enabled;
     let (ink, faint) = if spec.enabled {
-        (ColorRole::Foreground, ColorRole::Muted)
+        (ColorRole::Foreground, tk::row_detail(lit))
     } else {
-        (ColorRole::Muted, ColorRole::Faint)
+        (ColorRole::Muted, tk::color(ColorRole::Faint))
     };
     let side = px_size(Size::Icon);
     let lead = div()
@@ -394,6 +431,7 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
         .justify_center();
     let lead = match spec.mark {
         Mark::None => lead,
+        Mark::Icon(glyph) => lead.child(icon(glyph, Size::Icon, ink)),
         Mark::Check(on) => lead.when(on, |d| {
             d.child(icon(Icon::Check, Size::Icon, ColorRole::Foreground))
         }),
@@ -415,7 +453,7 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
         spec.shortcut.clone().map(|s| {
             div()
                 .type_role(TypeRole::UiSmall)
-                .text_color(theme::color(faint))
+                .text_color(theme::hsla(faint))
                 .child(s)
                 .into_any_element()
         })
@@ -426,6 +464,7 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
     };
     div()
         .id(id)
+        .debug_selector(|| format!("menu-row-{}", spec.label))
         .role(role)
         .aria_label(spec.label.clone())
         .when_some(spec.shortcut.clone(), |d, s| d.aria_keyshortcuts(s))
@@ -438,6 +477,8 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
         )
         .when(spec.submenu, |d| d.aria_expanded(false))
         .h(px_size(Size::Control))
+        // A menu taller than the window scrolls; its rows keep their height.
+        .flex_none()
         .px(px_space(Space::MenuItemX))
         .flex()
         .items_center()
@@ -485,7 +526,12 @@ pub fn place<T>(depth: usize, level: &Level<T>, body: impl IntoElement + 'static
         anchored()
             .position(level.origin)
             .snap_to_window_with_margin(margin())
-            .child(body),
+            .child(
+                div()
+                    .relative()
+                    .child(body)
+                    .child(crate::pick_list::scrollbar(&level.scroll)),
+            ),
     )
     .with_priority(1 + depth)
     .into_any_element()

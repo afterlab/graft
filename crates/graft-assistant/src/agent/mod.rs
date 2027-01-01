@@ -2,12 +2,15 @@
 //! documentation says how a window uses them.
 
 mod calls;
+mod describe;
 mod outside;
 mod stop;
 mod talk;
 mod tools;
 mod turn;
+mod views;
 
+pub use describe::{Describing, NoWords, Words};
 pub use talk::{Event, Snapshot, State, Talk};
 pub use tools::{OPS, TOOLS, definitions};
 
@@ -20,7 +23,7 @@ use crate::{
 use graft_core::{DocId, EngineApi, LocalEngine, StepRunner};
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak},
     time::Duration,
 };
 
@@ -55,6 +58,8 @@ struct Shared {
     talks: Mutex<Talks>,
     /// The documents each turn edited, in the order it came to them: Undo of a turn, in whatever chat is shown.
     edited: Mutex<BTreeMap<String, Vec<DocId>>>,
+    /// What each turn did to assets, for the same Undo.
+    assets: Mutex<BTreeMap<String, talk::TurnAssets>>,
     /// One turn at a time, in the order they came: there is one model.
     turn: tokio::sync::Mutex<()>,
     /// The model is being loaded ahead of a message ([`Talk::prepare`]).
@@ -134,7 +139,23 @@ fn script(choice: &Choice, _: &Pc) -> Result<Arc<Picked>, String> {
 
 /// The assistant of the app. Cheap to clone.
 #[derive(Clone)]
-pub struct Assistant(Arc<Shared>);
+pub struct Assistant(Arc<Shared>, #[allow(dead_code)] Arc<LastOne>);
+
+/// Goes with the last [`Assistant`]: the talks hold what they are kept in, so they are let go here.
+struct LastOne(Weak<Shared>);
+
+impl Drop for LastOne {
+    fn drop(&mut self) {
+        let Some(shared) = self.0.upgrade() else {
+            return;
+        };
+        // A program that waited for the next message ends; its goodbye needs the runtime.
+        let _inside = shared.engine.handle().enter();
+        lock(&shared.live).clear();
+        let talks = std::mem::take(&mut *lock(&shared.talks));
+        drop(talks);
+    }
+}
 
 impl Assistant {
     /// With the models on this PC, in Graft's own worker. `choice`: from the config (`Choice::from(&config.assistant)`).
@@ -195,7 +216,7 @@ impl Assistant {
         limits: Limits,
         outside: Agents,
     ) -> Self {
-        Self(Arc::new(Shared {
+        let shared = Arc::new(Shared {
             api: engine.clone(),
             chats: Chats::new(&engine.config.data_dir),
             engine,
@@ -206,11 +227,14 @@ impl Assistant {
             choice: Mutex::new(choice),
             talks: Mutex::default(),
             edited: Mutex::default(),
+            assets: Mutex::default(),
             turn: tokio::sync::Mutex::default(),
             preparing: Mutex::default(),
             outside,
             live: Mutex::default(),
-        }))
+        });
+        let last = Arc::new(LastOne(Arc::downgrade(&shared)));
+        Self(shared, last)
     }
 
     /// The chat an open workflow shows: the one shown last, else its newest. The same one until another is opened
@@ -406,6 +430,8 @@ impl Assistant {
     }
 }
 
+#[cfg(test)]
+mod asset_tests;
 #[cfg(test)]
 mod prepare_tests;
 #[cfg(test)]

@@ -46,6 +46,8 @@ pub struct Session {
     models: Arc<dyn ModelTypes>,
     path: Option<PathBuf>,
     dirty: bool,
+    /// The document as its file has it (or as it was opened): undo back to it leaves nothing to save.
+    clean: Option<Arc<GraphDoc>>,
 }
 
 /// The result of running a transaction on a copy of the document.
@@ -83,15 +85,18 @@ impl Session {
         let migrated = migrate_document(&mut doc, &*specs);
         fill(&mut doc);
         let relaid = migrate_layout(&mut doc);
+        let dirty = !migrated.is_empty() || relaid;
+        let doc = Arc::new(doc);
         let session = Session {
-            doc: Arc::new(doc),
+            clean: (!dirty).then(|| doc.clone()),
+            doc,
             revision: 0,
             history: History::default(),
             selection: Selection::default(),
             specs,
             models,
             path: None,
-            dirty: !migrated.is_empty() || relaid,
+            dirty,
         };
         let mut diagnostics = session.validate();
         let notes = migrated.iter().map(Migrated::diagnostic);
@@ -132,6 +137,7 @@ impl Session {
         // otherwise resolve against whatever folder the worker runs in.
         self.path = Some(std::path::absolute(&path).unwrap_or(path));
         self.dirty = false;
+        self.clean = Some(self.doc.clone());
     }
 
     /// The document's file was renamed or moved: its new path. Unsaved changes stay unsaved.
@@ -142,6 +148,7 @@ impl Session {
     /// The document holds work that is in no file although nothing was edited here (a copy of an open document).
     pub fn mark_unsaved(&mut self) {
         self.dirty = true;
+        self.clean = None;
     }
 
     fn run(&self, tx: &Transaction, trusted: bool) -> Result<Outcome, EditError> {
@@ -176,6 +183,16 @@ impl Session {
     ) -> Applied {
         let before = std::mem::replace(&mut self.doc, Arc::new(doc));
         self.revision += 1;
+        if let Some(words) = self.words_changed(&before) {
+            return Applied {
+                revision: self.revision,
+                inverse,
+                id_map,
+                changes: words.changes(before.assets != self.doc.assets),
+                diagnostics: words.news(),
+                fitting: Vec::new(),
+            };
+        }
         let changes = changes::diff(&before, &self.doc, &*self.specs, &*self.models);
         let structural = !(changes.nodes_added.is_empty()
             && changes.nodes_removed.is_empty()
@@ -281,6 +298,39 @@ impl Session {
         tx
     }
 
+    /// `tx` with the edits that bind the names of assets it writes, so that both are one undo step: every "@word" and every
+    /// Asset node that is new and that `library` knows (`crate::assets`). `find` gives the binding a name has in the
+    /// library. A transaction that is refused comes back as it is.
+    pub fn with_assets(
+        &self,
+        mut tx: Transaction,
+        library: &asset_names::KnownNames,
+        find: &dyn Fn(&str) -> Option<AssetBinding>,
+    ) -> Transaction {
+        let writes = |op: &EditOp| match op {
+            EditOp::BindAsset { .. } | EditOp::UnbindAsset { .. } => false,
+            EditOp::SetInput { to, .. } if to.port.as_str() == assets::NODE_NAME => true,
+            op => serde_json::to_string(op).is_ok_and(|t| t.contains('@')),
+        };
+        if library.is_empty() || !tx.ops.iter().any(writes) {
+            return tx;
+        }
+        // Typing on in a text whose names are all bound.
+        if let [EditOp::SetInput { to, value, .. }] = tx.ops.as_slice()
+            && to.port.as_str() != assets::NODE_NAME
+            && let Some(text) = value.as_str()
+            && assets::all_bound(text, library, &self.doc.assets)
+        {
+            return tx;
+        }
+        let Ok(out) = self.run(&tx, false) else {
+            return tx;
+        };
+        let ops = assets::binding_ops(&self.doc, &out.doc, library, find);
+        tx.ops.extend(ops);
+        tx
+    }
+
     /// The settings that fit the model wired into a Sampler, with the edits that give it all of them (the node menu's
     /// "Use the model's settings").
     pub fn model_settings(&self, scope: &Scope, node: &NodeId) -> Option<crate::Fitting> {
@@ -298,7 +348,7 @@ impl Session {
                 let applied = self.install(out.doc, out.id_map, entry.tx.clone());
                 self.selection = entry.selection_before.clone();
                 self.selection.prune(&self.doc);
-                self.dirty = true;
+                self.dirty = self.clean.as_ref() != Some(&self.doc);
                 self.history.push_redo(entry);
                 Some(applied)
             }
@@ -316,7 +366,7 @@ impl Session {
         match self.run(&entry.tx, true) {
             Ok(out) => {
                 let applied = self.install(out.doc, out.id_map, entry.inverse.clone());
-                self.dirty = true;
+                self.dirty = self.clean.as_ref() != Some(&self.doc);
                 self.history.push_undo(entry);
                 Some(applied)
             }
@@ -340,6 +390,17 @@ impl Session {
 
     pub fn validate(&self) -> Diagnostics {
         validate::validate(&self.doc, &*self.specs, &*self.models)
+    }
+
+    /// [`Self::validate`] to be made elsewhere, so that nobody waits for the document meanwhile.
+    pub fn validation(&self) -> impl FnOnce() -> Diagnostics + Send + use<> {
+        let (doc, specs, models) = (self.doc.clone(), self.specs.clone(), self.models.clone());
+        move || validate::validate(&doc, &*specs, &*models)
+    }
+
+    /// What changed since `before`, when that is only the words of one text and the assets its names mean.
+    pub fn words_changed(&self, before: &GraphDoc) -> Option<WordsChanged> {
+        words::changed(before, &self.doc, &*self.specs, &*self.models)
     }
 
     /// Socket types of one node instance after binding its variables from its links.

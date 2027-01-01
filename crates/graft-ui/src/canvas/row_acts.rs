@@ -41,6 +41,7 @@ impl CanvasView {
             }
             RowAct::PickModel(key) => self.request_model(key, cx),
             RowAct::PickFile(key) => self.pick_file(key, cx),
+            RowAct::FromAssets(key) => self.take_from_assets(key, window, cx),
             RowAct::PaintMask(key) => self.request_mask(key, cx),
             RowAct::CurveDown(key, at, clicks) => self.begin_curve(key, at, clicks, window, cx),
             RowAct::CurveChannel(key, channel) => {
@@ -53,12 +54,18 @@ impl CanvasView {
                 self.widgets.focus(key, window, cx);
                 cx.notify();
             }
+            RowAct::LargePrompt(key) => self.open_large_prompt(Some(key.0), window, cx),
+            RowAct::EditText(key, at, word) => {
+                self.widgets.focus_text(key, at, word, window, cx);
+                cx.notify();
+            }
             RowAct::PickRow(key, n) => self.request_row_model(key, n, cx),
             RowAct::Add(s) => self.add_at(s, window, cx),
             RowAct::Remove(s) => self.remove_at(s, window, cx),
             RowAct::SocketMenu(s) => self.open_socket_menu(s, window, cx),
             RowAct::EditNumber(spot) => self.edit_number(spot, window, cx),
             RowAct::EditFields(key) => self.request_fields(key, cx),
+            RowAct::Name(key, act) => self.name_act(key, act, window, cx),
             RowAct::Refresh => cx.notify(),
         }
     }
@@ -159,7 +166,6 @@ impl CanvasView {
             let label = format!("Choose {} for {} · {}", entry.name, self.node_title(&target.node), target.port);
             self.end_coalescing();
             self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx);
-            crate::models::picker::picked(entry, cx);
             return;
         }
         let to = InPortRef { node: NodeId::new(target.node.as_ref()), port: PortName::new(target.port.as_ref()) };
@@ -188,7 +194,6 @@ impl CanvasView {
         {
             self.notice(note);
         }
-        crate::models::picker::picked(entry, cx);
     }
 
     /// A model dropped on the canvas becomes its loader node at the drop point, one edit.

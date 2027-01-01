@@ -38,6 +38,10 @@ LoRA and VAE nodes.
 - The network is diffusers' `Flux2Transformer2DModel` with its block loops on the shared patch points (`flux2.pre_blocks`,
   `flux2.double.block.<i>.post`, `flux2.single.block.<i>.post`) and its attention on the shared call site.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: each picture of the asset is sized (1 megapixel, multiples of 16), encoded with the workflow's VAE and added as a reference behind those already wired, and the prompt gets `image 1`, `image 2` for it. The workflow has to load one VAE of this family.
+
 ## Limits
 
 No inpainting graphs. Text encoder LoRA keys are not applied (leave the LoRA node's clip input empty). A FLUX.2 kohya LoRA may be listed

@@ -128,7 +128,8 @@
     "args": {
       "<GRAPH>": {"place": 1, "value": true, "required": true},
       "<OUT>": {"place": 2, "value": true, "required": true},
-      "--vendor-plugins": {"value": false}
+      "--vendor-plugins": {"value": false},
+      "--assets": {"value": true, "choices": ["include", "leave-out"]}
     }
   },
   "graft graph import": {
@@ -223,6 +224,78 @@
       "<NAME>": {"place": 1, "value": true, "required": true}
     },
     "aliases": ["delete", "clear"]
+  },
+  "graft assets": {"args": {}},
+  "graft assets list": {
+    "args": {
+      "<QUERY>": {"place": 1, "value": true, "many": true},
+      "--kind": {"value": true},
+      "--tag": {"value": true},
+      "--json": {"value": false}
+    }
+  },
+  "graft assets show": {
+    "args": {
+      "<NAME>": {"place": 1, "value": true, "required": true},
+      "--json": {"value": false}
+    }
+  },
+  "graft assets add": {
+    "args": {
+      "<FILES>": {"place": 1, "value": true, "many": true, "required": true},
+      "--name": {"value": true, "required": true},
+      "--label": {"value": true, "many": true},
+      "--kind": {"value": true},
+      "--called": {"value": true},
+      "--description": {"value": true},
+      "--tag": {"value": true, "many": true},
+      "--link": {"value": false}
+    }
+  },
+  "graft assets edit": {
+    "args": {
+      "<NAME>": {"place": 1, "value": true, "required": true},
+      "--rename": {"value": true},
+      "--kind": {"value": true},
+      "--called": {"value": true},
+      "--description": {"value": true},
+      "--tag": {"value": true, "many": true},
+      "--add": {"value": true, "many": true},
+      "--label": {"value": true, "many": true},
+      "--remove": {"value": true, "many": true},
+      "--link": {"value": false},
+      "--yes": {"short": "-y", "value": false}
+    }
+  },
+  "graft assets delete": {
+    "args": {
+      "<NAME>": {"place": 1, "value": true, "required": true},
+      "--yes": {"short": "-y", "value": false}
+    }
+  },
+  "graft assets export": {
+    "args": {
+      "<NAMES>": {"place": 1, "value": true, "many": true, "required": true},
+      "--output": {"short": "-o", "value": true, "required": true},
+      "--all-versions": {"value": false}
+    }
+  },
+  "graft assets import": {
+    "args": {
+      "<FILE>": {"place": 1, "value": true, "required": true}
+    }
+  },
+  "graft storage": {"args": {}},
+  "graft storage status": {
+    "args": {
+      "--json": {"value": false}
+    }
+  },
+  "graft storage clear": {
+    "args": {
+      "<WHAT>": {"place": 1, "value": true, "required": true, "choices": ["previews", "cache"]},
+      "--yes": {"short": "-y", "value": false}
+    }
   },
   "graft vars delete": {
     "args": {

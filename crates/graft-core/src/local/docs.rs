@@ -2,14 +2,14 @@
 
 use super::LocalEngine;
 use crate::{
-    CoreError, DocId, DocInfo, DocSource, EngineEvent, Result,
+    CardView, CardViews, CoreError, DocId, DocInfo, DocSource, EngineEvent, Result, ScopeView,
     util::{io_err, lock, other, short_id, write_atomic},
 };
 use graft_graph::{
-    Applied, CoalesceKey, EditOp, GraphDoc, ModelTypes, Origin, Revision, SelectOp, Selection,
-    Session, SpecSource, Transaction, TurnEdits,
+    Applied, CoalesceKey, EditOp, GraphDoc, ModelTypes, Origin, Revision, Scope, SelectOp,
+    Selection, Session, SpecSource, Transaction, TurnEdits,
 };
-use graft_types::docfile;
+use graft_types::{NodeId, docfile};
 use std::{
     collections::BTreeMap,
     future::Future,
@@ -19,8 +19,14 @@ use std::{
 };
 
 #[cfg(test)]
+#[path = "card_view_tests.rs"]
+mod card_view_tests;
+#[cfg(test)]
 #[path = "rename_tests.rs"]
 mod rename_tests;
+
+/// What a window drew of one scope, and the workflow as it was then.
+pub(crate) type Drawn = (Arc<GraphDoc>, ScopeView);
 
 /// Renames the file of an open workflow by its name, as its tab does: `None` when no tab holds it.
 pub type Renamer = Arc<
@@ -236,6 +242,7 @@ impl LocalEngine {
         );
         let doc_dir = target.parent().map(PathBuf::from).unwrap_or_default();
         let (changes, missing) = self.collect_inputs(&graph, &doc_dir, old_dir.as_deref())?;
+        self.take_assets_along(&graph, &doc_dir, old_dir.as_deref())?;
         for site in &missing {
             tracing::warn!(
                 "saving {}: input {} ({}) is missing",
@@ -260,6 +267,7 @@ impl LocalEngine {
         // The plugins it uses are recorded as installed now (source, version, commit).
         let mut snapshot = (*entry.session.snapshot()).clone();
         self.stamp_requires(&mut snapshot);
+        snapshot.drop_unused_assets();
         write_atomic(&target, snapshot.to_json_pretty().as_bytes())
             .map_err(|e| io_err(target.display(), e))?;
         entry.session.mark_saved(target.clone());
@@ -325,11 +333,75 @@ impl LocalEngine {
         Ok(new)
     }
 
+    /// A window says how it draws the cards of a scope, whenever their sizes or pictures change.
+    pub fn set_card_views(
+        &self,
+        doc: &DocId,
+        scope: &Scope,
+        from: Arc<GraphDoc>,
+        cards: ScopeView,
+    ) {
+        lock(&self.drawn).insert((doc.clone(), scope.clone()), (from, cards));
+    }
+
+    /// [`crate::EngineApi::card_views`]: what the window said, without the sizes of nodes that changed since.
+    pub(crate) fn cards_of(&self, doc: &DocId) -> Result<CardViews> {
+        let now = self
+            .with_session(doc, |s| s.snapshot())
+            .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+        let drawn = lock(&self.drawn);
+        let mut out = CardViews::default();
+        for ((_, scope), (then, cards)) in drawn.iter().filter(|((d, _), _)| d == doc) {
+            let shape = |g: &GraphDoc, id: &NodeId| {
+                let l = g.scope_layout(scope).and_then(|l| l.nodes.get(id));
+                l.map(|l| (l.width, l.height, l.collapsed, l.rows.clone()))
+            };
+            let same = |id: &NodeId| {
+                then.node(scope, id) == now.node(scope, id)
+                    && shape(then, id).unwrap_or_default() == shape(&now, id).unwrap_or_default()
+            };
+            let arranged = |g: &GraphDoc| {
+                let l = g.scope_layout(scope).cloned().unwrap_or_default();
+                let nodes = l.nodes.into_iter().map(|(id, n)| (id, n.pos));
+                (nodes.collect::<Vec<_>>(), l.frames)
+            };
+            let all_same = now
+                .scope_nodes(scope)
+                .into_iter()
+                .all(|n| n.keys().all(same));
+            let still = all_same && arranged(then) == arranged(&now);
+            let there = cards
+                .nodes
+                .iter()
+                .filter(|(id, _)| now.node(scope, id).is_some());
+            let shown = there.map(|(id, card)| {
+                let size = card.size.filter(|_| same(id));
+                let picture = card.picture.clone();
+                let down = if still { card.down } else { 0.0 };
+                (
+                    id.clone(),
+                    CardView {
+                        size,
+                        down,
+                        picture,
+                    },
+                )
+            });
+            let view = ScopeView {
+                nodes: shown.collect(),
+                frames: cards.frames.clone().into_iter().filter(|_| still).collect(),
+            };
+            out.0.insert(scope.to_string(), view);
+        }
+        Ok(out)
+    }
+
     /// Closes a document (the caller checked for unsaved changes) and removes its recovery file.
     pub fn close_document(&self, doc: &DocId) -> Result<()> {
         lock(&self.docs)
             .remove(doc)
             .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+        lock(&self.drawn).retain(|(d, _), _| d != doc);
         self.remove_recovery_file(doc);
         self.hub
             .publish(EngineEvent::DocClosed { doc: doc.clone() });
@@ -388,6 +460,7 @@ impl LocalEngine {
             .get_mut(doc)
             .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
         let before = entry.session.revision();
+        let tx = self.bind_assets(&entry.session, tx);
         let applied = entry
             .session
             .apply(tx, origin.clone(), base)

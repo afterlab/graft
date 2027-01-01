@@ -25,6 +25,7 @@ def _device(ctx: g.Context) -> torch.device:
 
 @g.node(
     id="OmniVoiceSpeak",
+    references=g.refs.spoken(sound="reference", said="reference_text", said_needed=True),
     version="1.0",
     title="OmniVoice speak",
     category="audio/speech",

@@ -17,5 +17,5 @@ mod viewer;
 mod opacity_tests;
 
 pub use diff::Gain;
-pub use mode::{CompareMedia, CompareMode};
+pub use mode::{CompareMedia, CompareMode, same_shape};
 pub use viewer::CompareView;

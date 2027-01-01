@@ -4,6 +4,7 @@ tensor two values share is found to be the same one. Models are not followed: th
 from __future__ import annotations
 
 import functools
+import os
 import sys
 import types
 import weakref
@@ -19,7 +20,7 @@ LONG_LIST = 10_000  # a longer list holds numbers or text: its own table is coun
 SMALL = 4096  # text and byte strings under this are not worth an entry
 
 _LEAVES = (bool, int, float, complex, type(None), type, types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType,
-           types.GeneratorType, functools.partial, weakref.ReferenceType, PurePath, g.ModelHandle, g.ModelFileRef, g.ModelDirRef, g.FileValue)
+           types.GeneratorType, functools.partial, weakref.ReferenceType, g.ModelHandle, g.ModelFileRef, g.ModelDirRef)
 
 
 def _attributes(v: Any) -> list[Any]:
@@ -64,8 +65,10 @@ def _array(np: Any, a: Any, found: dict[Any, Block], more: list[Any]) -> None:
         found[("cpu", int(a.__array_interface__["data"][0]))] = (int(a.nbytes), False)
 
 
-def blocks(value: Any) -> dict[Any, Block]:
-    """Every block of memory `value` holds, by a key that is the same for every value holding it."""
+def blocks(value: Any, temp: str = "", files: set[str] | None = None) -> dict[Any, Block]:
+    """Every block of memory `value` holds, by a key that is the same for every value holding it. `files` gets the paths
+    under the folder `temp` it refers to."""
+    inside = os.path.join(temp, "") if temp and files is not None else None
     torch, np = sys.modules.get("torch"), sys.modules.get("numpy")
     found: dict[Any, Block] = {}
     seen: set[int] = set()
@@ -75,6 +78,11 @@ def blocks(value: Any) -> dict[Any, Block]:
         if isinstance(v, _LEAVES) or id(v) in seen:
             continue
         seen.add(id(v))
+        path = v.path if isinstance(v, g.FileValue) else v
+        if inside and isinstance(path, (str, PurePath)) and str(path).startswith(inside):
+            files.add(str(path))
+        if isinstance(v, (PurePath, g.FileValue)):
+            continue
         if torch is not None and isinstance(v, torch.Tensor):
             _tensor(torch, v, found, todo)
         elif torch is not None and isinstance(v, torch.nn.Module):

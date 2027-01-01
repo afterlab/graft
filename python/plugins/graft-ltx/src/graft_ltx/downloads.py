@@ -5,14 +5,13 @@ fit every card in several. Of those that fit an input Graft offers the largest o
 
 import graft as g
 
-# Licence: name, page (empty: the page of the files) and what it leaves out.
-_LTX = ("ltx-2.x-community-license", "https://huggingface.co/Lightricks/LTX-2.5", "a paid licence from 10 million USD yearly revenue")
+# Licence: name, page (empty: the page of the files) and a note, where there is more to say than its sentence in graft.licences.
+_LTX = ("ltx-2.x-community-license", "https://huggingface.co/Lightricks/LTX-2.5", "")
 _APACHE = ("apache-2.0", "https://www.apache.org/licenses/LICENSE-2.0", "")
 # SANA-Video 2.5: NVIDIA's card says Apache 2.0 for both models; NVlabs' docs/sana_video25.md puts the few-step model under the MiniMax H3
 # Community License, and the repack's card says so too. Graft labels the few-step files with the stricter reading, the base file Apache 2.0
 # (docs/families/sana-video-2.5.md).
-_SANA_FEWSTEP = ("minimax-h3-community-license", "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-                 "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue")
+_SANA_FEWSTEP = ("minimax-h3-community-license", "https://huggingface.co/MiniMaxAI/MiniMax-H3", "")
 
 # A repository at a commit, with (id, title, kind, arch, file, size, sha256) of each file and what else its declaration says.
 _FILES = (

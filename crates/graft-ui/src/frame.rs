@@ -27,7 +27,7 @@ use std::{
 use crate::actions;
 use crate::arrangement::PanelMove;
 use crate::chrome::icon_button;
-use crate::icons::Icon;
+use crate::icons::{Icon, icon};
 use crate::layout_store::LAYOUT_VERSION;
 use crate::panels::{PanelKind, PanelSet};
 use crate::popup::{self, Item};
@@ -137,6 +137,53 @@ pub struct HeaderKeys {
     cursor: RefCell<HashMap<DockPlacement, PanelKind>>,
     /// Where each header was drawn, for the menu the keyboard opens.
     places: RefCell<HashMap<DockPlacement, Bounds<Pixels>>>,
+    /// The room each header had for its tabs.
+    rooms: RefCell<HashMap<DockPlacement, Pixels>>,
+}
+
+/// How a tab stands in its header.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Face {
+    Name,
+    Icon,
+    /// There is no room for it; the status bar's buttons show its panel.
+    Out,
+}
+
+/// How the tabs stand in `room`: with their names, else the shown one with its name and the others as icons, else all as
+/// icons a little closer, as many as there is room for with the shown one among them. Nothing is ever cut.
+fn faces(names: &[f32], active: Option<usize>, icon: f32, room: f32) -> Vec<Face> {
+    let (gap, close) = (tk::space(tk::Space::L), tk::space(tk::Space::S));
+    let fits = |on: &dyn Fn(usize) -> bool| {
+        let width = |(ix, name): (usize, &f32)| if on(ix) { *name } else { icon };
+        let gaps = gap * names.len() as f32;
+        names.iter().enumerate().map(width).sum::<f32>() + gaps <= room
+    };
+    let all = |_: usize| true;
+    let shown = |ix: usize| Some(ix) == active;
+    let count = names.len();
+    if fits(&all) {
+        return vec![Face::Name; count];
+    }
+    if fits(&shown) {
+        let face = |ix| if shown(ix) { Face::Name } else { Face::Icon };
+        return (0..count).map(face).collect();
+    }
+    let places = (((room + close) / (icon + close)) as usize).max(1);
+    let others = places - active.map_or(0, |_| 1);
+    let mut before = 0;
+    let face = |ix| {
+        if shown(ix) {
+            return Face::Icon;
+        }
+        before += 1;
+        if before <= others {
+            Face::Icon
+        } else {
+            Face::Out
+        }
+    };
+    (0..count).map(face).collect()
 }
 
 /// The place under a dragged panel tab: a tab (it goes before it), the room after a header's tabs, or a region's
@@ -425,8 +472,13 @@ fn within_limits(
             .unwrap_or(Pixels::ZERO)
     };
     let bounds = area.bounds();
-    let min = px(tk::dock::SIDEBAR_MIN);
-    let room = |other| (bounds.size.width - open(other) - px(tk::dock::WORKSPACE_MIN)).max(min);
+    let min = theme::scaled(tk::dock::SIDEBAR_MIN);
+    let width = f32::from(bounds.size.width) / theme::ui_scale();
+    let room = |other| {
+        let other = open(other);
+        let count = if other > Pixels::ZERO { 2 } else { 1 };
+        (theme::scaled(crate::arrangement::room(width, count)) - other).max(min)
+    };
     match placement {
         DockPlacement::Left => {
             let most = bounds.left() + room(DockPlacement::Right);
@@ -435,6 +487,10 @@ fn within_limits(
         DockPlacement::Right => {
             let most = bounds.right() - room(DockPlacement::Left);
             at.x = at.x.min(bounds.right() - min).max(most);
+        }
+        DockPlacement::Bottom => {
+            let workspace = bounds.size.height * tk::dock::WORKSPACE_SHARE;
+            at.y = at.y.max(bounds.top() + workspace);
         }
         _ => {}
     }
@@ -477,25 +533,47 @@ impl RegionFrame {
         placement: DockPlacement,
         group: &TabGroupContext,
         actions: Vec<AnyElement>,
-        window: &Window,
+        window: &mut Window,
         cx: &App,
     ) -> Stateful<Div> {
         let kinds = kinds(group, cx);
         let active = kind_at(group, group.active_ix(), cx);
         let focus = self.keys.focus(placement, cx);
+        let alone = kinds.len() == 1;
+        let widths: Vec<f32> = (kinds.iter())
+            .map(|k| crate::canvas::measure(window, k.title(), tk::TypeRole::Ui).ceil())
+            .collect();
+        let at = kinds.iter().position(|k| Some(*k) == active);
+        let faces = move |room: Pixels| {
+            let room = f32::from(room) / theme::ui_scale();
+            faces(&widths, at, tk::size(tk::Size::Icon), room)
+        };
+        // The room is known once the header was laid out; the first time there is enough.
+        let room = self.keys.rooms.borrow().get(&placement).copied();
+        let drawn = faces(room.unwrap_or(Pixels::MAX));
+        let (rooms, named) = (self.keys.clone(), drawn.contains(&Face::Name));
+        let seen = kinds.iter().copied().zip(drawn.iter().copied());
+        let seen: Vec<_> = seen.filter(|(_, face)| *face != Face::Out).collect();
         let ring = focus.is_focused(window).then(|| {
             let cursor = self.keys.cursor.borrow().get(&placement).copied();
-            cursor.filter(|k| kinds.contains(k)).or(active)
+            cursor
+                .filter(|k| seen.iter().any(|(kind, _)| kind == k))
+                .or(active)
         });
-        let alone = kinds.len() == 1;
-        let tabs = kinds.iter().map(|kind| Tab {
+        let tabs = seen.iter().map(|(kind, face)| Tab {
+            named: *face == Face::Name,
             kind: *kind,
             region: placement,
             active: Some(*kind) == active,
             alone,
             ring: ring == Some(Some(*kind)),
         });
+        // Room before the first tab for the line of a tab that lands there.
+        let room = theme::px_size(tk::Size::SelectionEdge) * 2.0;
         let names = div()
+            .debug_selector(move || format!("panel-tabs {}", region_name(placement)))
+            .ml(-room)
+            .pl(room)
             // A press there leaves the keyboard where it is, as on a tab.
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .flex_1()
@@ -504,14 +582,25 @@ impl RegionFrame {
             .flex()
             .items_center()
             .overflow_hidden()
-            .gap(theme::px_space(tk::Space::L))
+            .gap(theme::px_space(match named {
+                true => tk::Space::L,
+                false => tk::Space::S,
+            }))
             .children(tabs.map(|tab| self.panel_tab(tab, &kinds)))
-            .child(self.end_place(placement));
+            .child(self.end_place(placement))
+            .on_prepaint(move |b, window, _| {
+                let room = b.size.width - room;
+                rooms.rooms.borrow_mut().insert(placement, room);
+                if faces(room) != drawn {
+                    window.on_next_frame(|window, _| window.refresh());
+                }
+            });
         let close = hint(
             &format!("Close {}", region_name(placement)),
             toggle_action(placement).as_ref(),
         );
         let (keys, shell, places) = (self.keys.clone(), self.shell.clone(), self.keys.clone());
+        let kinds: Vec<PanelKind> = seen.iter().map(|(kind, _)| *kind).collect();
         div()
             .id(("region-header", placement as usize))
             .role(Role::TabList)
@@ -575,6 +664,7 @@ impl RegionFrame {
             region,
             active,
             alone,
+            named,
             ring,
         } = tab;
         let ink = if active || alone {
@@ -625,7 +715,14 @@ impl RegionFrame {
                 let to = PanelMove::To(region, Some(kind));
                 move_panel(&shell, &keys, drag.0, to, false, window, cx);
             })
-            .child(kind.title())
+            .map(|d| match named {
+                true => d.child(kind.title()),
+                false => {
+                    let hint = hint(kind.title(), kind.show_action().as_ref());
+                    d.child(icon(kind.icon(), tk::Size::Icon, ink))
+                        .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+                }
+            })
             .when(self.keys.lands(Landing::Tab(kind)), |d| {
                 d.child(landing(first))
             })
@@ -685,6 +782,8 @@ struct Tab {
     region: DockPlacement,
     active: bool,
     alone: bool,
+    /// Its name stands on it, else its icon.
+    named: bool,
     /// The keyboard's ring is on it.
     ring: bool,
 }
@@ -692,9 +791,9 @@ struct Tab {
 /// The line that shows where a dragged tab lands: before a tab, or after the last one. It takes no room.
 fn landing(first: bool) -> Div {
     let width = theme::px_size(tk::Size::SelectionEdge);
-    // In the middle of the gap before its place; the first tab has none before it.
+    // In the middle of the gap before its place; before the first tab there is only a little room.
     let gap = if first {
-        Pixels::ZERO
+        width
     } else {
         theme::px_space(tk::Space::L) / 2.0
     };
@@ -847,7 +946,34 @@ impl TabGroupRenderer for RegionFrame {
                         move_panel(&shell, &keys, drag.0, to, false, window, cx);
                     })
             })
-            .child(panel.cached(StyleRefinement::default().absolute().size_full()))
+            .child(match region {
+                Some(_) => {
+                    crate::kept::kept(panel, StyleRefinement::default().absolute().size_full())
+                        .into_any_element()
+                }
+                // The workspace keeps its own parts: a frame of what moves on the canvas must not draw all of it.
+                None => div().absolute().size_full().child(panel).into_any_element(),
+            })
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Face::{Icon, Name, Out};
+    use super::faces;
+
+    #[test]
+    fn tabs_show_whole_names_or_icons() {
+        let names = [50.0, 48.0, 60.0];
+        let at = |room| faces(&names, Some(2), 16.0, room);
+        assert_eq!(at(206.0), [Name; 3]);
+        assert_eq!(at(205.0), [Icon, Icon, Name]);
+        assert_eq!(at(140.0), [Icon, Icon, Name]);
+        assert_eq!(at(139.0), [Icon; 3]);
+        assert_eq!(at(64.0), [Icon; 3]);
+        // The shown one is never the one that has no room.
+        assert_eq!(at(63.0), [Icon, Out, Icon]);
+        assert_eq!(at(20.0), [Out, Out, Icon]);
     }
 }

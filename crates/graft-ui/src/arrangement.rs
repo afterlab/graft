@@ -2,7 +2,7 @@
 //! left sidebar, the right sidebar and the bottom panel. Every panel tab can be docked in any region in any order
 //! ([`Arrangement`]); a panel's home ([`PanelKind::home`]) is only where the first layout puts it.
 //! All three regions start closed; the region that holds Outputs opens by itself once, at the first output, and
-//! the one that holds the Queue at the first job or log error.
+//! the one that holds the Log at the first log error.
 //!
 //! Opening a region builds it when the layout has none, so a toggle or a Window menu item never depends
 //! on what a saved layout holds. A built region always holds the tabs the arrangement gives it, in its order.
@@ -255,7 +255,6 @@ pub fn set_open(
     } else if area.is_dock_open(region) != open {
         area.toggle_dock(region, window, cx);
     }
-    fit(area, window, cx);
 }
 
 /// The panels of a region's layout, in tab order.
@@ -310,7 +309,6 @@ pub fn show(
             // Text to read wants more width than a list of files, in whichever sidebar the Assistant is.
             let size = default_size(region, window).max(theme::px_size(tk::Size::ChatPanelWidth));
             area.set_dock_size(region, size, window, cx);
-            fit(area, window, cx);
         }
     }
     area.select_panel(PanelId::from(panels.entity_id(kind)), window, cx);
@@ -396,63 +394,124 @@ pub fn install_default(
     }
 }
 
-/// The widths both sidebars get in a window `width` wide: as asked, or shrunk in proportion until the
-/// workspace keeps its smallest width.
-fn fitted(width: f32, left: f32, right: f32) -> (f32, f32) {
-    let room = (width - tk::dock::WORKSPACE_MIN).max(0.0);
-    let total = left + right;
-    if total <= room || total <= 0.0 {
-        return (left, right);
-    }
-    let shrink = room / total;
-    (left * shrink, right * shrink)
+/// What `count` open sidebars may take together of a window `width` wide (design px): the workspace keeps its share.
+/// At a large scale in a small window the sidebars keep what they need, up to half of it.
+pub fn room(width: f32, count: usize) -> f32 {
+    use tk::dock::{SIDEBAR_MIN, WORKSPACE_MIN, WORKSPACE_SHARE};
+    let workspace = WORKSPACE_MIN.max(width * WORKSPACE_SHARE);
+    let least = (SIDEBAR_MIN * count as f32).min(width / 2.0);
+    (width - workspace).max(least)
 }
 
-/// Keep the open sidebars from squeezing the workspace out (a smaller window, a layout saved on a
-/// larger screen).
-pub fn fit(area: &mut DockArea, window: &mut Window, cx: &mut Context<DockArea>) {
-    let width = |region| match area.is_dock_open(region) {
-        true => area.dock_size(region).map_or(0.0, f32::from),
-        false => 0.0,
+/// The widths both sidebars get in a window `width` wide (design px; a closed one is 0): as asked, or the wider one
+/// gives way first until the workspace has its share.
+fn fitted(width: f32, left: f32, right: f32) -> (f32, f32) {
+    let open = [left, right].iter().filter(|w| **w > 0.0).count();
+    let room = room(width, open);
+    if left + right <= room {
+        return (left, right);
+    }
+    let half = room / 2.0;
+    match (left <= half, right <= half) {
+        (true, _) => (left, room - left),
+        (_, true) => (room - right, right),
+        _ => (half, half),
+    }
+}
+
+/// The sizes the user gave the regions. A window that cannot afford one shows it smaller; it is kept here and saved, so
+/// it comes back in a larger window.
+#[derive(Debug, Default)]
+pub struct Wishes([Option<Wish>; 3]);
+
+#[derive(Clone, Copy, Debug)]
+struct Wish {
+    size: Pixels,
+    /// What the region got for it. Another size in the layout is a new wish.
+    given: Pixels,
+}
+
+impl Wishes {
+    /// Takes over what the user changed (a dragged divider, a region just built).
+    pub fn follow(&mut self, area: &DockArea) {
+        for (region, wish) in REGIONS.into_iter().zip(&mut self.0) {
+            let now = area.has_dock(region).then(|| area.dock_size(region));
+            let Some(now) = now.flatten() else {
+                *wish = None;
+                continue;
+            };
+            if !wish.is_some_and(|w| (w.given - now).abs() < px(0.5)) {
+                *wish = Some(Wish {
+                    size: now,
+                    given: now,
+                });
+            }
+        }
+    }
+
+    pub fn of(&self, region: DockPlacement) -> Option<Pixels> {
+        Some(self.0[slot(region)?]?.size)
+    }
+}
+
+/// Gives every open region what the user wants of it, as far as the window can afford it: the workspace is never
+/// squeezed out by a layout of a larger screen.
+pub fn fit(
+    area: &mut DockArea,
+    wishes: &mut Wishes,
+    window: &mut Window,
+    cx: &mut Context<DockArea>,
+) {
+    wishes.follow(area);
+    let (view, scale) = (window.viewport_size(), theme::ui_scale());
+    let want = |region| match (area.is_dock_open(region), wishes.of(region)) {
+        (true, Some(size)) => f32::from(size) / scale,
+        _ => 0.0,
     };
-    let (left, right) = (width(DockPlacement::Left), width(DockPlacement::Right));
-    let (l, r) = fitted(f32::from(window.viewport_size().width), left, right);
-    for (region, was, now) in [
-        (DockPlacement::Left, left, l),
-        (DockPlacement::Right, right, r),
-    ] {
-        if now < was {
-            area.set_dock_size(region, px(now), window, cx);
+    let [left, right, bottom] = REGIONS.map(want);
+    // A width saved at a smaller scale is too little to read at a larger one.
+    let [left, right] = [left, right].map(|w| match w > 0.0 {
+        true => w.max(tk::dock::SIDEBAR_MIN),
+        false => w,
+    });
+    let (left, right) = fitted(f32::from(view.width) / scale, left, right);
+    let height = f32::from(view.height) / scale * (1.0 - tk::dock::WORKSPACE_SHARE);
+    let sizes = [left, right, bottom.min(height)];
+    for ((region, wish), size) in REGIONS.into_iter().zip(&mut wishes.0).zip(sizes) {
+        let (Some(wish), true) = (wish, size > 0.0) else {
+            continue;
+        };
+        let size = theme::scaled(size);
+        if (size - wish.given).abs() >= px(0.5) {
+            area.set_dock_size(region, size, window, cx);
+            wish.given = area.dock_size(region).unwrap_or(size);
         }
     }
 }
 
 impl crate::shell::Shell {
-    /// The region of the Queue opens on it at the first job, or the region of the Log on it at the first error, when
-    /// the Queue's region has not been open yet.
+    /// The region of the Log opens on it at the first error, when the bottom panel has not been open yet. A run opens
+    /// nothing, not even when it fails or cannot start: the Run widget says so, and must not move away from the pointer.
     pub(crate) fn open_bottom_on_activity(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(seen) = self.bottom_waiting else {
             return;
         };
         let bridge = self.bridge.read(cx);
-        let jobs = bridge.board().jobs().next().is_some();
         let len = bridge.log_len();
         let error = (seen..len).any(|i| {
             bridge
                 .log_line(i)
-                .is_some_and(|l| l.severity == crate::bridge::Severity::Error)
+                .is_some_and(|l| l.severity == crate::bridge::Severity::Error && l.source != "run")
         });
         self.bottom_waiting = Some(len);
-        let panel = if jobs {
-            PanelKind::Queue
-        } else if error {
-            PanelKind::Log
-        } else {
+        let runs = bridge.board().jobs().next().is_some();
+        // What a run did wrong the widget says, with a button that shows it.
+        if !error || runs {
             return;
-        };
+        }
         self.bottom_waiting = None;
-        if !self.panel_region_open(panel, cx) {
-            self.show_panel(panel, window, cx);
+        if !self.panel_region_open(PanelKind::Log, cx) {
+            self.show_panel(PanelKind::Log, window, cx);
         }
     }
 
@@ -607,5 +666,12 @@ mod tests {
         assert_eq!(l, r);
         assert!((900.0 - l - r - WORKSPACE_MIN).abs() < 0.01);
         assert_eq!(fitted(900.0, 0.0, 0.0), (0.0, 0.0));
+        // A layout of a 4K window in a small one: the wide panel gives way, the canvas keeps two fifths.
+        let (l, r) = fitted(1896.0, 286.0, 1240.0);
+        assert_eq!(l, 286.0);
+        assert!((r - (1896.0 * 0.6 - 286.0)).abs() < 0.01, "{r}");
+        assert_eq!(fitted(3840.0, 286.0, 1240.0), (286.0, 1240.0));
+        // At 200 % in a small window a panel can still be read.
+        assert_eq!(fitted(550.0, 0.0, 300.0), (0.0, 220.0));
     }
 }

@@ -20,29 +20,29 @@ It is one native app: no browser tab, no server to start, no Python to install, 
 **0.1.0 is the first release that promises to stay compatible:** your workflows, plugins and scripts keep working in every 0.1.x
 ([the promise](#what-you-can-build-on)).
 
-**New in 0.1.4:** 3D Gaussian splats (Apple Sharp, Apple FLiTo, splat training and H3 Image to Splat) with their own viewer, PBR materials
-with Comfy Tatami, an SVG viewer and Unlimited-SVG, editable 3D models with Sand3D and Dust, remeshing to quads, display modes in the 3D
-viewer, and in the window chat threads, dockable panels and a tool that tidies a workflow ([changelog](CHANGELOG.md)).
+**New in 0.1.5**
 
-**New in 0.1.3:** video with sound and speech from SANA-Video 2.5, pictures made, edited and self-corrected by SenseNova U1.6, video
-upscaling with TaoMate-RefVSR and ObsSplat, replacing the person in a video with Loxi-Edit, sound effects from text with MOSS-SoundEffect,
-and repair of compressed audio with Overtone ([changelog](CHANGELOG.md)).
+- **Your first picture with one button.** The new Start page picks a model that fits your graphics card, fetches it with everything it needs and opens
+  the workflow. When you come back, your last workflows are there.
+- **A model library.** See what each model makes, in pictures, films and sounds, and press Try it. It also shows what you have installed and what you no
+  longer use.
+- **Long batches you can leave alone.** Pause and resume them, also after a restart, run only the failed ones again, and go through the results with two keys:
+  keep or reject.
+- **Your characters, places and styles by name.** Save them once and write @mira in a prompt.
+- **A calmer window.** Only what moves is drawn again while a workflow runs, settings save themselves, and Ctrl+K finds every action.
 
-**New in 0.1.2:** picture and video upscaling with Kandinsky ImageSR and Kandinsky VSR, Direct3D-V3 for detailed 3D models from a photo,
-speech to text with word timestamps (Cohere Transcribe 2.0), text to speech in 30 languages at 48 kHz (VoxCPM2) and in more than 600
-languages (OmniVoice), Ideogram 4.6 for text to image and picture editing, and Qwen4 35B-A3B in the Assistant's model list ([changelog](CHANGELOG.md)).
+Everything else, and the versions before it, is in the [changelog](CHANGELOG.md).
 
-**New in 0.1.1: the Assistant.** Describe what you want in a chat beside the canvas. It builds, changes, repairs, explains and runs the
-workflow on screen, and every answer is one Undo. It runs on your own graphics card and sends nothing anywhere, or it can use the Claude
-Code or Codex you already have. Ask it to install what a workflow needs, and it fetches the missing models after one question
+**The Assistant** builds, changes, repairs, explains and runs the workflow on screen from what you write in a chat beside the canvas, and every answer is
+one Undo. It runs on your own graphics card and sends nothing anywhere, or it can use the Claude Code or Codex you already have
 ([The Assistant](docs/assistant.md)).
 
 | In the box | |
 |---|---|
-| **150 templates** | ready workflows, grouped by 55 model families; with the examples there are 348 |
-| **[558 nodes](docs/nodes.md)** in 17 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
-| **[32 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
-| **[34 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
+| **154 templates** | ready workflows, grouped by 55 model families; with the examples there are 352 |
+| **[560 nodes](docs/nodes.md)** in 17 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
+| **[41 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
+| **[43 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
 
 <p align="center">
   <img src="docs/images/hero.jpg" alt="The Graft window after a text-to-image run. The workflow reads from left to right: model, text encoder, prompt, sampler, decode and save. The result, a ramen bar on a rainy night with a red neon sign that says GRAFT, is large in its node and in Outputs, above thumbnails of other pictures, two clips and a 3D model" width="100%">
@@ -74,8 +74,8 @@ Code or Codex you already have. Ask it to install what a workflow needs, and it 
 </p>
 
 <p align="center">
-  <img src="docs/images/canvas.jpg" alt="The window with everything open: the list of workflows on the left, a text-to-image workflow with its result, a paper village at night, in the middle, Outputs on the right, and the Queue with earlier runs and their times below" width="100%">
-  <br><sub><b>Everything in one window:</b> your workflows, what you made, and every run with its time. <a href="docs/window.md">How the window works</a>.</sub>
+  <img src="docs/images/canvas.jpg" alt="The window: the list of workflows on the left, a text-to-image workflow with its result, a paper village at night, in the middle with the Run widget and the minimap, and Outputs on the right" width="100%">
+  <br><sub><b>Everything in one window:</b> your workflows, the one you work on with a map of it, and what you made. <a href="docs/window.md">How the window works</a>.</sub>
 </p>
 
 ## Why try it
@@ -251,7 +251,7 @@ comes from your package manager. Graft keeps itself up to date.
 ## Your first picture
 
 1. **Set up Python.** Graft shows what it will download and how large it is. Choose **Set up**. This happens once.
-2. **Get a model.** Open **Models** on the right and download a starter model, or add the folder your models are in. Stable Diffusion 1.5 is the
+2. **Get a model.** Open **Models** on the right and download one, or add the folder your models are in. Stable Diffusion 1.5 is the
    smallest (2.1 GB).
 3. **Open a template.** Open **Templates** on the left and pick one for your model, such as "SD 1.5 text to image".
 4. **Press Run**, or Ctrl+Enter. The picture appears in its node and in **Outputs**: about

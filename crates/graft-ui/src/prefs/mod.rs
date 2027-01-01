@@ -1,47 +1,50 @@
-//! Preferences (Edit > Preferences…, Ctrl+,): a window of its own beside the main one. A search field over the
-//! list of pages at the left, one setting per row at the right (`rows`). Every change takes effect and is saved at
-//! once (the user config file, the canvas settings file, the OS keychain); a text field is saved with Enter or when
-//! it is left. Each page is a module that gives its sections.
+//! Preferences (Edit > Preferences…, Ctrl+,): a window of its own beside the main one. The search and the list of pages
+//! stand at the left, one setting per row at the right (`rows`, drawn by `frame`).
+//!
+//! One pattern for saving: a switch, a choice or a shortcut is saved at once and its row says so; what is typed (a
+//! folder, an address, a key, a variable) opens a dialog with Cancel and Save (`crate::dialog`). Nothing is saved by
+//! leaving a field. Each page is a module that gives its sections.
 
 mod agent_config;
 mod agents;
 pub(crate) mod appearance;
 mod approvals;
 mod canvas;
+mod frame;
 mod general;
+mod index;
 pub(crate) mod keymap;
 mod keys;
 mod media;
+mod memory;
 mod models;
 mod network;
 mod performance;
 mod plugins;
 mod python;
 mod rows;
-pub(crate) mod variables;
+mod storage;
 pub(crate) mod store;
 #[cfg(test)]
 mod tests;
+pub(crate) mod variables;
 mod window;
 
+pub(crate) use index::SETTINGS;
 pub(crate) use window::Open;
 
-use gpui_kit::component::{
-    Sizable as _,
-    button::Button,
-    input::{InputEvent, InputState},
-    setting::{SelectIndex, SettingGroup, SettingPage, Settings, SettingsState},
-};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
-use graft_core::{LocalEngine, config::Layers, sources::NetworkSettings};
+use graft_core::{LocalEngine, StorageLimits, StorageState, config::Layers, sources::NetworkSettings};
 use graft_tokens as tk;
-use std::{collections::HashMap, path::PathBuf, sync::Arc};
+use std::{collections::HashMap, future::Future, path::PathBuf, sync::Arc};
 
-use crate::actions::{self, ctx};
-use crate::bridge::EngineBridge;
+use crate::bridge::{EngineBridge, Severity};
 use crate::canvas::{CanvasView, settings::CanvasSettings};
-use crate::theme::{self, StyledExt};
-use rows::Row;
+use crate::dialog::form::Problem;
+use crate::follow::Follow;
+use crate::icons::Icon;
+use rows::{Row, Section};
 
 /// The Preferences pages, in the order of the list. Approvals is a section of the Agents page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +53,7 @@ pub enum Page {
     Appearance,
     Canvas,
     Models,
+    Storage,
     Performance,
     Python,
     Plugins,
@@ -61,7 +65,20 @@ pub enum Page {
 }
 
 impl Page {
-    const LIST: [Page; 11] = [Page::General, Page::Appearance, Page::Canvas, Page::Models, Page::Performance, Page::Python, Page::Plugins, Page::Agents, Page::Variables, Page::Network, Page::Keys];
+    pub(crate) const LIST: [Page; 12] = [
+        Page::General,
+        Page::Appearance,
+        Page::Canvas,
+        Page::Models,
+        Page::Storage,
+        Page::Performance,
+        Page::Python,
+        Page::Plugins,
+        Page::Agents,
+        Page::Variables,
+        Page::Network,
+        Page::Keys,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -69,6 +86,7 @@ impl Page {
             Page::Appearance => "Appearance",
             Page::Canvas => "Canvas",
             Page::Models => "Models",
+            Page::Storage => "Storage",
             Page::Performance => "Performance",
             Page::Python => "Python and Media",
             Page::Plugins => "Plugins",
@@ -79,9 +97,21 @@ impl Page {
         }
     }
 
-    fn index(self) -> SelectIndex {
-        let list = if self == Page::Approvals { Page::Agents } else { self };
-        SelectIndex { page_ix: Page::LIST.iter().position(|p| *p == list).unwrap_or(0), group_ix: (self == Page::Approvals).then_some(agents::APPROVALS_SECTION) }
+    fn icon(self) -> Icon {
+        match self {
+            Page::General => Icon::Settings,
+            Page::Appearance => Icon::Eye,
+            Page::Canvas => Icon::Grid,
+            Page::Models => Icon::Models,
+            Page::Storage => Icon::Stack,
+            Page::Performance => Icon::Bolt,
+            Page::Python => Icon::Terminal,
+            Page::Plugins => Icon::Plug,
+            Page::Agents | Page::Approvals => Icon::Shield,
+            Page::Variables => Icon::Lock,
+            Page::Network => Icon::Globe,
+            Page::Keys => Icon::Keyboard,
+        }
     }
 
     /// A page by its short name (the dev launcher's `--preferences <page>`).
@@ -97,26 +127,6 @@ impl Page {
     }
 }
 
-/// The text fields.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) enum Field {
-    Workflows,
-    Outputs,
-    Downloads,
-    /// A model folder to add.
-    NewFolder,
-    HfToken,
-    CivitaiKey,
-    Ffmpeg,
-    Ffprobe,
-    HfMirror,
-    PypiMirror,
-    /// The Variables form: NAME, value, and a secret's "Only send to" sites.
-    VarName,
-    VarValue,
-    VarSites,
-}
-
 /// What the window asks the shell for.
 pub enum PrefsEvent {
     /// Open the Python setup screen (Run Setup, after a Rebuild).
@@ -128,83 +138,81 @@ pub enum PrefsEvent {
 
 impl EventEmitter<PrefsEvent> for PrefsWindow {}
 
+/// What a row says when a change could not be written; the reason goes to the Log.
+const NOT_SAVED: &str = "This could not be saved. The Log has the reason.";
+
 pub struct PrefsWindow {
     bridge: Entity<EngineBridge>,
     canvas: Entity<CanvasView>,
-    /// The page on screen and the search.
-    settings: Entity<SettingsState>,
+    /// The page on screen, unless the search has words.
+    page: Page,
+    search: Entity<InputState>,
+    /// The section to scroll to at the next draw.
+    go_to: Option<SharedString>,
+    follow: Follow,
     focus: FocusHandle,
+    /// The list of pages: one stop for Tab, the arrows go from page to page.
+    list: FocusHandle,
+    list_scroll: ScrollHandle,
+    page_focus: FocusHandle,
     /// The user config file every page writes (none: this platform names no config folder).
     user_file: Option<PathBuf>,
     /// What replaces a setting (environment, development config), by the id of its row.
     overrides: HashMap<&'static str, String>,
     /// What the last change of a row said, shown in the row.
     said: HashMap<SharedString, (String, tk::ColorRole)>,
-    fields: HashMap<Field, Entity<InputState>>,
-    /// The text each field stands for when nobody types in it, and the text last tried.
-    saved: HashMap<Field, String>,
-    tried: HashMap<Field, String>,
-    /// Field texts to set at the next draw.
-    refill: Vec<(Field, String)>,
+    /// The rows that say "Saved" now, each with the number of its change.
+    fresh: HashMap<SharedString, u64>,
+    changes: u64,
     /// Whether each secret is stored (`Err`: the keychain did not answer), by its row.
     secrets: HashMap<&'static str, Result<bool, String>>,
     net: NetworkSettings,
+    media: crate::media::MediaConfig,
     /// The ffmpeg the media layer found.
     media_found: Option<(String, tk::ColorRole)>,
     perf: performance::Performance,
+    /// Why Python was not restarted.
+    restart_said: Option<String>,
+    /// A test's Python that runs.
+    #[cfg(test)]
+    python_on: bool,
+    limits: StorageLimits,
+    storage: Option<StorageState>,
+    /// The questions about the storage so far, and the latest of them that was answered.
+    storage_asked: u64,
+    storage_heard: u64,
+    /// What the bridge had last: it speaks of other things too, and then its state is an old one.
+    storage_told: Option<StorageState>,
     /// The client the Agents page shows the configuration of, and whether it was just copied.
     agent_client: agents::Client,
     copied: bool,
     /// The remembered approvals (`None` until they are read).
     remembered: Option<Vec<graft_core::RememberedApproval>>,
     busy: bool,
-    /// The Python environments nothing uses, and whether Remove… was clicked.
+    /// The Python environments nothing uses.
     old_envs: Vec<graft_core::OldEnv>,
-    old_envs_confirm: bool,
-    /// Variables: the list (`None` until read), the form's Secret switch, the saved variable being edited, the one
-    /// Delete was clicked on once, and what the value field shows.
+    /// The variables (`None` until read).
     vars: Option<Result<Vec<graft_core::variables::VariableInfo>, String>>,
-    var_secret: bool,
-    var_editing: Option<String>,
-    var_confirm: Option<String>,
-    var_mask_dirty: bool,
-    var_hint: &'static str,
     /// The Keyboard Shortcuts row waiting for its new keys (an index into the default keymap).
     key_recording: Option<usize>,
     canvas_seen: CanvasSettings,
     place: Option<window::Place>,
-    /// The page the window opened with: its sections are unfolded in the list.
-    first: Page,
     _subscriptions: Vec<Subscription>,
 }
 
 impl PrefsWindow {
     pub(crate) fn new(bridge: Entity<EngineBridge>, canvas: Entity<CanvasView>, layers: Layers, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let settings = cx.new(|cx| SettingsState::new(window, cx));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search settings"));
         let engine = bridge.read(cx).engine().cloned();
         // The files as they are now: the engine's own copy is from its start.
         let config = graft_core::Config::load_from(&layers).map(|(c, _)| c).ok().or_else(|| engine.as_ref().map(|e| e.config.clone()));
-        let net = NetworkSettings::load();
-        let shown = |p: Option<PathBuf>| p.map(|p| p.display().to_string()).unwrap_or_default();
         let media = config.as_ref().map(|c| c.media.clone()).unwrap_or_default();
-        let texts = [
-            (Field::Workflows, "Graft Workflows in your documents", shown(engine.as_ref().map(|e| e.workflows_folder()))),
-            (Field::Outputs, "Graft's own folder", shown(engine.as_ref().map(|e| e.outputs_folder()))),
-            (Field::Downloads, "Graft's own folder", shown(engine.as_ref().map(|e| e.download_folder()))),
-            (Field::NewFolder, "Type a folder and press Enter", String::new()),
-            (Field::HfToken, "Paste a token with read access", String::new()),
-            (Field::CivitaiKey, "Paste a key", String::new()),
-            (Field::Ffmpeg, "Found automatically", shown(media.ffmpeg)),
-            (Field::Ffprobe, "Found automatically", shown(media.ffprobe)),
-            (Field::HfMirror, graft_core::sources::network::DEFAULT_HF_ENDPOINT, net.hf_endpoint.clone().unwrap_or_default()),
-            (Field::PypiMirror, "https://pypi.org/simple", net.pypi_index.clone().unwrap_or_default()),
-            (Field::VarName, variables::field_hints()[0].1, String::new()),
-            (Field::VarValue, variables::field_hints()[1].1, String::new()),
-            (Field::VarSites, variables::field_hints()[2].1, String::new()),
-        ];
-        let mut subscriptions = vec![
-            cx.observe(&bridge, |this, _, cx| {
-                this.follow_folders(cx);
+        let subscriptions = vec![
+            cx.observe(&bridge, |this, bridge, cx| {
+                let told = bridge.read(cx).storage().cloned();
+                if told.is_some() && told != this.storage_told {
+                    (this.storage, this.storage_told) = (told.clone(), told);
+                }
                 cx.notify();
             }),
             cx.observe(&canvas, |this, canvas, cx| {
@@ -213,64 +221,66 @@ impl PrefsWindow {
                     cx.notify();
                 }
             }),
+            cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.follow.scroll.set_offset(Point::default());
+                    cx.notify();
+                }
+            }),
             // Approvals may have been answered, and options switched in a menu, in the main window.
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.load_remembered(cx);
                     this.load_variables(cx);
+                    this.load_storage(cx);
                     cx.notify();
                 }
             }),
         ];
-        let (mut fields, mut saved) = (HashMap::new(), HashMap::new());
-        for (field, hint, text) in texts {
-            let secret = matches!(field, Field::HfToken | Field::CivitaiKey);
-            let state = cx.new(|cx| InputState::new(window, cx).placeholder(hint).default_value(text.clone()).masked(secret));
-            subscriptions.push(cx.subscribe(&state, move |this, _, event: &InputEvent, cx| match event {
-                InputEvent::PressEnter { .. } => this.commit(field, true, cx),
-                InputEvent::Blur => this.commit(field, false, cx),
-                _ => {}
-            }));
-            fields.insert(field, state);
-            saved.insert(field, text);
-        }
         let mut this = Self {
             canvas_seen: canvas.read(cx).canvas_settings(),
+            limits: engine.as_ref().map(|e| e.storage_limits()).unwrap_or_default(),
             bridge,
             canvas,
-            settings,
+            page: Page::General,
+            search,
+            go_to: None,
+            follow: Follow::default(),
             focus: cx.focus_handle(),
+            list: cx.focus_handle().tab_stop(true),
+            list_scroll: ScrollHandle::new(),
+            page_focus: cx.focus_handle(),
             overrides: store::overrides(&layers),
             user_file: layers.user_file,
             said: HashMap::new(),
-            fields,
-            saved,
-            tried: HashMap::new(),
-            refill: Vec::new(),
+            fresh: HashMap::new(),
+            changes: 0,
             secrets: HashMap::new(),
-            net,
+            net: NetworkSettings::load(),
+            media: crate::media::MediaConfig { ffmpeg: media.ffmpeg, ffprobe: media.ffprobe },
             media_found: None,
             perf: performance::Performance::of(config.as_ref()),
+            restart_said: None,
+            #[cfg(test)]
+            python_on: false,
+            storage: None,
+            storage_asked: 0,
+            storage_heard: 0,
+            storage_told: None,
             agent_client: agents::Client::default(),
             copied: false,
             remembered: None,
             busy: false,
             old_envs: Vec::new(),
-            old_envs_confirm: false,
             vars: None,
-            var_secret: false,
-            var_editing: None,
-            var_confirm: None,
-            var_mask_dirty: false,
-            var_hint: "",
             key_recording: None,
             place: None,
-            first: Page::General,
             _subscriptions: subscriptions,
         };
         this.check_media(cx);
         this.load_remembered(cx);
         this.load_variables(cx);
+        this.load_storage(cx);
         this.load_old_envs(cx);
         for secret in models::SECRETS {
             this.read_secret(secret, cx);
@@ -282,13 +292,48 @@ impl PrefsWindow {
         self.bridge.read(cx).engine().cloned()
     }
 
+    /// The words of the search, in lower case.
+    fn query(&self, cx: &App) -> String {
+        self.search.read(cx).value().trim().to_lowercase()
+    }
+
     /// Shows a page, with the search cleared.
     pub(crate) fn show_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
-        self.settings.update(cx, |s, cx| {
-            s.set_query("", window, cx);
-            s.set_selected_index(page.index(), cx);
-        });
+        self.search.update(cx, |s, cx| s.set_value("", window, cx));
+        self.page = if page == Page::Approvals { Page::Agents } else { page };
+        self.go_to = (page == Page::Approvals).then(|| agents::APPROVALS.into());
+        self.follow.scroll.set_offset(Point::default());
+        self.list_scroll.scroll_to_item(Page::LIST.iter().position(|p| *p == self.page).unwrap_or(0));
         cx.notify();
+    }
+
+    /// Shows one setting: the page it is on, narrowed to it by the search.
+    pub(crate) fn show_setting(&mut self, page: Page, title: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_page(page, window, cx);
+        self.search.update(cx, |s, cx| s.set_value(title.to_owned(), window, cx));
+    }
+
+    /// The page, and what the search says.
+    #[cfg(test)]
+    pub(crate) fn shows(&self, cx: &App) -> (Page, String) {
+        (self.page, self.search.read(cx).value().to_string())
+    }
+
+    fn sections(&self, page: Page, cx: &Context<Self>) -> Vec<Section> {
+        match page {
+            Page::General => self.general_page(cx),
+            Page::Appearance => self.appearance_page(cx),
+            Page::Canvas => self.canvas_page(cx),
+            Page::Models => self.models_page(cx),
+            Page::Storage => self.storage_page(cx),
+            Page::Performance => self.performance_page(cx),
+            Page::Python => self.python_page(cx),
+            Page::Plugins => self.plugins_page(cx),
+            Page::Agents | Page::Approvals => self.agents_page(cx),
+            Page::Variables => self.variables_page(cx),
+            Page::Network => self.network_page(cx),
+            Page::Keys => self.keys_page(cx),
+        }
     }
 
     /// A row, with what its last change said and what replaces it.
@@ -296,7 +341,7 @@ impl PrefsWindow {
         let id = id.into();
         let said = self.said.get(&id).cloned();
         let replaced = self.overrides.get(id.as_ref()).cloned();
-        let mut row = Row::new(cx.entity(), id, title, about);
+        let mut row = Row::new(cx.entity(), id.clone(), title, about).saved(self.fresh.contains_key(&id));
         if let Some((text, ink)) = said {
             row = row.note(text, ink);
         }
@@ -311,79 +356,61 @@ impl PrefsWindow {
         cx.notify();
     }
 
-    /// Writes the user config file; the row says why when it could not.
+    /// The change of a row is kept: it says "Saved" for a moment, in place of what it said before.
+    fn saved(&mut self, row: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let row = row.into();
+        self.changes += 1;
+        let change = self.changes;
+        self.said.remove(&row);
+        self.fresh.insert(row.clone(), change);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(tk::timing::SAVED_NOTE).await;
+            this.update(cx, |this, cx| {
+                if this.fresh.get(&row) == Some(&change) {
+                    this.fresh.remove(&row);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Says in the row whether its change was kept; the reason of a failure goes to the Log.
+    fn done(&mut self, row: impl Into<SharedString>, result: Result<(), String>, cx: &mut Context<Self>) {
+        let row = row.into();
+        match result {
+            Ok(()) => self.saved(row, cx),
+            // It holds until Graft quits, and says so.
+            Err(why) if why == crate::folders::NOT_KEPT => self.say(row, why, tk::ColorRole::Warn, cx),
+            Err(why) => {
+                let line = format!("{row} was not saved: {why}");
+                self.bridge.update(cx, |b, cx| b.note(Severity::Error, "preferences", line, cx));
+                self.say(row, NOT_SAVED, tk::ColorRole::Error, cx);
+            }
+        }
+    }
+
+    /// Writes the user config file; the row says how it went.
     fn save_config(&mut self, row: &'static str, cx: &mut Context<Self>, change: impl FnOnce(&mut toml_edit::DocumentMut)) {
-        let done = match &self.user_file {
+        let result = match &self.user_file {
             Some(file) => store::update(file, change),
             None => Err(crate::folders::NOT_KEPT.into()),
         };
-        match done {
-            Ok(()) => {
-                self.said.remove(row);
-                cx.notify();
-            }
-            Err(e) => self.say(row, e, tk::ColorRole::Error, cx),
-        }
+        self.done(row, result, cx);
     }
 
-    fn text(&self, field: Field, cx: &App) -> String {
-        self.fields[&field].read(cx).value().trim().to_owned()
-    }
-
-    /// Puts a text into a field as the one it stands for.
-    fn fill(&mut self, field: Field, text: String) {
-        self.saved.insert(field, text.clone());
-        self.tried.remove(&field);
-        self.refill.push((field, text));
-    }
-
-    /// Saves a field: with Enter, or when it is left with another text than the one it stands for.
-    fn commit(&mut self, field: Field, enter: bool, cx: &mut Context<Self>) {
-        let text = self.text(field, cx);
-        if !enter && (self.saved.get(&field) == Some(&text) || self.tried.get(&field) == Some(&text)) {
-            return;
-        }
-        self.tried.insert(field, text.clone());
-        match field {
-            Field::Workflows | Field::Outputs | Field::Downloads => self.save_folder(field, text, cx),
-            Field::Ffmpeg | Field::Ffprobe => self.save_media(field, text, cx),
-            Field::HfMirror | Field::PypiMirror => self.save_mirror(field, &text, cx),
-            Field::NewFolder if enter => self.add_typed_folder(text, cx),
-            Field::HfToken | Field::CivitaiKey if enter => self.save_secret(field, cx),
-            Field::VarName | Field::VarValue | Field::VarSites if enter => self.save_variable(cx),
-            Field::NewFolder | Field::HfToken | Field::CivitaiKey | Field::VarName | Field::VarValue | Field::VarSites => {}
-        }
-    }
-
-    /// The window goes: what is typed is saved like a field that is left.
-    fn commit_all(&mut self, cx: &mut Context<Self>) {
-        for field in self.fields.keys().copied().collect::<Vec<_>>() {
-            self.commit(field, false, cx);
-        }
-    }
-
-    /// Esc: a text that was typed goes back; with nothing being edited the window closes.
+    /// Esc: the search is cleared; with nothing in it the window closes.
     fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.key_recording.is_some() {
             return cx.propagate();
         }
-        let editing = self.fields.iter().find(|(f, s)| s.focus_handle(cx).is_focused(window) && self.saved[f] != self.text(**f, cx)).map(|(f, _)| *f);
-        match editing {
-            Some(field) => {
-                let text = self.saved[&field].clone();
-                self.fill(field, text);
-                cx.notify();
-            }
-            None => window.remove_window(),
+        if self.query(cx).is_empty() {
+            return window.remove_window();
         }
-    }
-
-    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.key_recording.is_some() {
-            return cx.propagate();
-        }
-        self.commit_all(cx);
-        window.remove_window();
+        self.search.update(cx, |s, cx| s.set_value("", window, cx));
+        cx.notify();
     }
 
     /// Opens the config file in the system's editor (made when there is none yet).
@@ -394,80 +421,20 @@ impl PrefsWindow {
         }
         cx.open_with_system(&file);
     }
-
-    fn page(&self, page: Page, cx: &Context<Self>) -> SettingPage {
-        let sections: Vec<SettingGroup> = match page {
-            Page::General => self.general_page(cx),
-            Page::Appearance => self.appearance_page(cx),
-            Page::Canvas => self.canvas_page(cx),
-            Page::Models => self.models_page(cx),
-            Page::Performance => self.performance_page(cx),
-            Page::Python => self.python_page(cx),
-            Page::Plugins => self.plugins_page(cx),
-            Page::Agents | Page::Approvals => self.agents_page(cx),
-            Page::Variables => self.variables_page(cx),
-            Page::Network => self.network_page(cx),
-            Page::Keys => self.keys_page(cx),
-        };
-        let title = tk::font(tk::TypeRole::NodeTitle);
-        let header = StyleRefinement::default()
-            .border_b_0()
-            .pl(theme::px_space(tk::Space::Xxl))
-            .pt(theme::px_space(tk::Space::Xl))
-            .pr(theme::scaled(tk::prefs::HEADER_BUTTON))
-            .text_size(theme::scaled(title.size))
-            .font_weight(FontWeight(f32::from(title.weight)));
-        SettingPage::new(page.title()).default_open(page.index().page_ix == self.first.index().page_ix).header_style(&header).groups(sections)
-    }
 }
 
-impl Render for PrefsWindow {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        for (field, text) in std::mem::take(&mut self.refill) {
-            self.fields[&field].update(cx, |s, cx| s.set_value(text, window, cx));
-        }
-        self.variables_draw(window, cx);
-        let pages: Vec<SettingPage> = Page::LIST.into_iter().map(|p| self.page(p, cx)).collect();
-        let open = self.user_file.is_some().then(|| {
-            div()
-                .absolute()
-                .top(theme::px_space(tk::Space::L))
-                .right(theme::px_space(tk::Space::Xxl))
-                .child(Button::new("prefs-open-config").label("Open config.toml").outline().small().on_click(cx.listener(|this, _, _, cx| this.open_config(cx))))
-        });
-        div()
-            .id("prefs-window")
-            .role(Role::Group)
-            .aria_label("Preferences")
-            .key_context(ctx::SHELL)
-            .track_focus(&self.focus)
-            .capture_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| this.record_key(e, cx)))
-            .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| this.escape(window, cx)))
-            .on_action(cx.listener(|this, _: &actions::CloseWorkflow, window, cx| this.close(window, cx)))
-            .on_action(cx.listener(|this, a: &actions::ShowPreferences, window, cx| match this.key_recording {
-                Some(_) => cx.propagate(),
-                None => this.show_page(a.page, window, cx),
-            }))
-            .on_action(cx.listener(|this, _: &actions::Quit, _, cx| match this.key_recording {
-                Some(_) => cx.propagate(),
-                None => cx.emit(PrefsEvent::Quit),
-            }))
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(theme::color(tk::ColorRole::Background))
-            .text_color(theme::color(tk::ColorRole::Foreground))
-            .type_role(tk::TypeRole::Ui)
-            // Windows: the title bar is ours (the same bar as the main window's).
-            .children(cfg!(target_os = "windows").then(|| crate::titlebar::window_title_bar(div().type_role(tk::TypeRole::Title).child("Preferences"))))
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .child(Settings::new("prefs").state(&self.settings).sidebar_width(theme::scaled(tk::prefs::SIDEBAR)).sidebar_size_range(theme::scaled(tk::prefs::SIDEBAR_MIN)..theme::scaled(tk::prefs::SIDEBAR_MAX)).pages(pages))
-                    .children(open),
-            )
-    }
+/// The Save of a dialog: `work` runs off the window's thread; what it gives goes to `then`, and a problem stays in the
+/// dialog, which stays open.
+fn answer<T: Send + 'static>(
+    view: &WeakEntity<PrefsWindow>,
+    cx: &mut App,
+    work: impl Future<Output = Result<T, Problem>> + Send + 'static,
+    then: impl FnOnce(&mut PrefsWindow, T, &mut Context<PrefsWindow>) + 'static,
+) -> Task<Result<(), Problem>> {
+    let (got, view) = (crate::rt::spawn(work), view.clone());
+    cx.spawn(async move |cx| {
+        let got = got.recv().await.unwrap_or_else(|_| Err(Problem::of("This did not work. Try again.")))?;
+        view.update(cx, |this, cx| then(this, got, cx)).ok();
+        Ok(())
+    })
 }

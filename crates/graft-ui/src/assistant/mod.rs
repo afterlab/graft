@@ -7,6 +7,8 @@
 //! | `transcript` | how each row looks |
 //! | `lines` | the words for what the assistant does and changed (pure) |
 //! | `links` | node titles in an answer as links (pure) |
+//! | `room` | the room under the last message, the newest question at the top (pure) |
+//! | `attach` | what can be attached, its tiles, the large view, the target of a drag |
 //! | `composer` | the message box: writing, pictures, "@", sending, changing a message |
 //! | `slots` | the places other parts of the assistant fill: the model's button, the first screen, questions, run cards, chats |
 //! | `cards` | questions, the list of what a workflow needs and its progress, a run with its results |
@@ -14,20 +16,25 @@
 //! | `entry` | the ways into the chat from elsewhere: a node, an error, "install what this needs" |
 //! | `models` | the model picker, the first screen, the sentences of a failure, the choice in the config (what the first four slots show) |
 
-mod cards;
+pub(crate) mod attach;
+pub(crate) mod cards;
 mod composer;
 mod entry;
 mod history;
 mod lines;
 mod links;
 mod models;
+mod named;
 mod panel;
+mod room;
 mod rows;
 mod slots;
 #[cfg(test)]
 mod tests;
 mod transcript;
 
+pub use attach::drop_results;
+pub(crate) use cards::asset::pictures as asset_pictures;
 pub use entry::{Ask, ask};
 pub use panel::AssistantPanel;
 

@@ -5,6 +5,7 @@ use gpui_kit::*;
 use std::sync::Arc;
 
 use super::{PluginPrompt, PluginsEvent, PluginsWindow, PromptEvent};
+use crate::bridge::Severity;
 use crate::shell::Shell;
 
 impl Shell {
@@ -21,6 +22,13 @@ impl Shell {
             |this, _, event: &PluginsEvent, window, cx| match event {
                 PluginsEvent::Closed => this.close_plugins(window, cx),
                 PluginsEvent::Reload => this.reload_plugins(cx),
+                PluginsEvent::Raw(line) => this.bridge.update(cx, |b, cx| {
+                    b.note(Severity::Error, "plugins", line.clone(), cx)
+                }),
+                PluginsEvent::Help(help) => {
+                    this.close_plugins(window, cx);
+                    window.dispatch_action(help.action(), cx);
+                }
             },
         )
         .detach();
@@ -37,8 +45,6 @@ impl Shell {
             })
             .detach();
         });
-        let focus = dialog.read(cx).focus_handle();
-        window.focus(&focus, cx);
         self.plugins_window = Some(dialog);
         cx.notify();
     }
@@ -90,7 +96,7 @@ impl Shell {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
-        let prompt = cx.new(|cx| PluginPrompt::new(engine, (*graph).clone(), title, check, cx));
+        let prompt = cx.new(|_| PluginPrompt::new(engine, (*graph).clone(), title, check));
         cx.subscribe(&prompt, |this, _, event: &PromptEvent, cx| {
             let PromptEvent::Closed { installed } = event;
             this.plugin_prompt = None;

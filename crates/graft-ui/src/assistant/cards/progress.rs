@@ -113,7 +113,7 @@ pub(in crate::assistant) fn progress(panel: &AssistantPanel, id: &str, cx: &mut 
                     Offer::Retry => act("prepare-retry", "Retry", true, PrepareAction::Resume),
                     Offer::Cancel => act("prepare-cancel", "Cancel", false, PrepareAction::Cancel),
                     Offer::Run => button("prepare-run", "Run", true).on_click(|_, window, cx| {
-                        window.dispatch_action(Box::new(crate::actions::RunGraph), cx)
+                        window.dispatch_action(Box::new(crate::actions::RunOnce), cx)
                     }),
                 }))
                 .children(helper(&help, &me)),
@@ -150,12 +150,14 @@ fn title(card: &Preparation) -> (Icon, tk::ColorRole, String) {
     use tk::ColorRole as C;
     match (card.state, card.ready) {
         (PrepareState::Downloading, _) => (
-            Icon::Cube,
+            Icon::Models,
             C::Muted,
             format!("Getting {} ready", card.title),
         ),
         (PrepareState::Paused, _) => (Icon::Pause, C::Muted, "Paused".to_owned()),
-        (PrepareState::Finishing, _) => (Icon::Cube, C::Muted, "Filling in the models".to_owned()),
+        (PrepareState::Finishing, _) => {
+            (Icon::Models, C::Muted, "Filling in the models".to_owned())
+        }
         (PrepareState::Done, true) => (Icon::Check, C::Ok, "Ready to run".to_owned()),
         (PrepareState::Done, false) => (
             Icon::Warning,
@@ -180,7 +182,7 @@ fn file_row(file: &PrepareFile) -> Div {
     use tk::ColorRole as C;
     let (glyph, ink) = match file.state {
         PrepareFileState::Done => (Icon::Check, C::Ok),
-        PrepareFileState::Downloading => (Icon::Cube, C::Foreground),
+        PrepareFileState::Downloading => (Icon::Models, C::Foreground),
         PrepareFileState::Waiting => (Icon::Clock, C::Faint),
         PrepareFileState::Failed => (Icon::ErrorCircle, C::Error),
     };
@@ -311,7 +313,7 @@ fn waiting() -> Div {
                 .type_role(tk::TypeRole::Ui)
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .icon(MarkerIcon::new().child(icon(
-                    Icon::Cube,
+                    Icon::Models,
                     tk::Size::ChatIcon,
                     tk::ColorRole::Muted,
                 )))

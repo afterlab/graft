@@ -22,6 +22,8 @@ impl CanvasView {
         match g {
             Gesture::Pending(p) => self.click(p, window, cx),
             Gesture::Marquee { from, to, additive } => self.finish_marquee(from, to, additive, cx),
+            // Let go over the Assistant: it gets the results, and the nodes stay where they were.
+            Gesture::Move(m) if crate::assistant::drop_results(self.results_of(&m), window, cx) => self.refresh(cx),
             Gesture::Move(m) => self.finish_move(m, cx),
             Gesture::Resize(r) => self.finish_resize(&r, cx),
             Gesture::Wire(w) => self.finish_wire(w, at, canvas, window, cx),
@@ -207,6 +209,10 @@ impl CanvasView {
             }
             let (from_name, to_name) = (labels::output(&graph, &from), labels::input(&graph, &to));
             drop(graph);
+            let refused = self.connectable(w.fixed, s).is_none_or(|c| !c.is_allowed());
+            if let Some(between) = refused.then(|| self.between_wired(w.fixed, s)).flatten() {
+                return self.wire_between(&between, from, &to, picked_to, cx);
+            }
             let (ops, label) = match picked_to {
                 Some(old) if old == to => {
                     self.refresh(cx);

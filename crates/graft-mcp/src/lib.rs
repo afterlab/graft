@@ -5,19 +5,27 @@
 //! - [`call_tool`]: one tool by name, for a [`call::Caller`]: an MCP client's request, or the assistant in the app.
 //! - [`tools`]: the static tool definitions. [`statics`], [`jobs`], [`outputs`]: their bodies.
 //! - [`wait`]: waiting for jobs with progress notifications and client cancellation.
+//! - [`assets`]: the user's library, and what of it a caller may see; [`names`]: what "@name" in a workflow became;
+//!   [`shown`]: results that are an asset as it is.
+//! - [`tidy`], [`picture`]: how a workflow is arranged, and a picture of it.
 //! - [`recipes`]: dynamic recipe tools and the `tools/list_changed` watcher.
 
 mod args;
+mod arranged;
+pub mod assets;
 pub mod call;
 mod handler;
 pub mod jobs;
 pub mod models;
+pub mod names;
 pub mod outputs;
+pub mod picture;
 pub mod plugins;
 pub mod prepare;
 pub mod recipes;
 pub mod reply;
 pub mod results;
+pub mod shown;
 pub mod statics;
 pub mod tidy;
 pub mod tools;
@@ -40,13 +48,19 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "get_graph",
     "edit_graph",
     "tidy_workflow",
+    "view_workflow",
     "set_selection",
     "validate_graph",
     "save_graph",
     "run",
     "job_status",
     "cancel_job",
+    "queue",
     "get_outputs",
+    "list_assets",
+    "edit_asset",
+    "list_outputs",
+    "mark_outputs",
     "close_document",
     "set_active_document",
     "export_workflow",
@@ -61,14 +75,19 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "list_models",
     "list_variables",
     "list_declared_models",
+    "list_model_cards",
+    "installed_models",
     "download_models",
     "prepare_workflow",
+    "list_downloads",
 ];
 
 #[derive(Default)]
 pub(crate) struct Shared {
     /// Fingerprint of the recipe tools last sent to the client.
     pub(crate) fingerprint: Arc<Mutex<u64>>,
+    /// What this client may see of the user's assets.
+    pub(crate) assets: assets::Access,
     watcher: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
@@ -96,6 +115,28 @@ pub(crate) type ClientHook = Arc<dyn Fn(&str, &str) + Send + Sync>;
 pub async fn call_tool(
     c: &Call<'_>,
     name: &str,
+    mut args: Option<serde_json::Map<String, serde_json::Value>>,
+) -> Option<ToolResult> {
+    if let Err(refused) = assets::refill(c, &mut args).await {
+        return Some(Err(refused));
+    }
+    let answer = route(c, name, args).await?;
+    if !c.assets.leaves() {
+        return Some(answer);
+    }
+    let fine = answer.is_ok();
+    let (Ok(mut reply) | Err(mut reply)) = answer;
+    for block in &mut reply.content {
+        if let rmcp::model::ContentBlock::Text(t) = block {
+            t.text = assets::without_places(c.engine, c.assets, &t.text).await;
+        }
+    }
+    Some(if fine { Ok(reply) } else { Err(reply) })
+}
+
+async fn route(
+    c: &Call<'_>,
+    name: &str,
     args: Option<serde_json::Map<String, serde_json::Value>>,
 ) -> Option<ToolResult> {
     Some(match name {
@@ -108,13 +149,19 @@ pub async fn call_tool(
         "get_graph" => statics::get_graph(c, args).await,
         "edit_graph" => statics::edit_graph(c, args).await,
         "tidy_workflow" => tidy::tidy_workflow(c, args).await,
+        "view_workflow" => picture::view_workflow(c, args).await,
         "set_selection" => statics::set_selection(c, args).await,
         "validate_graph" => statics::validate_graph(c, args).await,
         "save_graph" => statics::save_graph(c, args).await,
         "run" => jobs::run(c, args).await,
         "job_status" => jobs::job_status(c, args).await,
         "cancel_job" => jobs::cancel_job(c, args).await,
+        "queue" => jobs::queue(c, args).await,
         "get_outputs" => outputs::get_outputs(c, args).await,
+        "list_assets" => assets::list_assets(c, args).await,
+        "edit_asset" => assets::edit_asset(c, args).await,
+        "list_outputs" => outputs::list_outputs(c, args).await,
+        "mark_outputs" => outputs::mark_outputs(c, args).await,
         "list_models" => statics::list_models(c, args).await,
         "list_variables" => statics::list_variables(c, args).await,
         "close_document" => statics::close_document(c, args).await,
@@ -123,8 +170,11 @@ pub async fn call_tool(
         "list_plugins" => statics::list_plugins(c, args).await,
         "reload_plugins" => statics::reload_plugins(c, args).await,
         "list_declared_models" => models::list_declared_models(c, args).await,
+        "list_model_cards" => models::list_model_cards(c, args).await,
+        "installed_models" => models::installed_models(c, args).await,
         "download_models" => models::download_models(c, args).await,
         "prepare_workflow" => prepare::prepare_workflow(c, args).await,
+        "list_downloads" => prepare::list_downloads(c, args).await,
         "plugin_versions" => plugins::plugin_versions(c, args).await,
         "plugin_capabilities" => plugins::plugin_capabilities(c, args).await,
         "plugin_gc" => plugins::plugin_gc(c, args).await,

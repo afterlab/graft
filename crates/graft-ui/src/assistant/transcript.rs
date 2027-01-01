@@ -17,12 +17,13 @@ use graft_assistant::State;
 use graft_assistant::chats::{End, Entry, Part, ToolState, ToolUse, Turn};
 use graft_graph::TurnEdits;
 use graft_tokens as tk;
-use std::path::PathBuf;
 
 use super::panel::AssistantPanel;
 use super::rows::{Gap, Key, Kind, Row};
 use super::{lines, links, slots};
+use crate::bridge::Severity;
 use crate::icons::{Icon, icon};
+use crate::snack;
 use crate::theme::{self, StyledExt as _};
 
 /// A small button with an icon: under a message, over and in the box.
@@ -48,11 +49,12 @@ pub(super) fn press(id: impl Into<ElementId>, glyph: Icon, label: &'static str) 
 }
 
 /// A small button with words.
-pub(super) fn words(id: impl Into<ElementId>, label: &'static str) -> Stateful<Div> {
+pub(super) fn words(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+    let label: SharedString = label.into();
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(label.clone())
         .tab_index(1)
         .h(theme::px_size(tk::Size::ChatAction))
         .flex_none()
@@ -94,6 +96,27 @@ pub(super) fn line(glyph: Icon, text: impl Into<SharedString>, live: bool) -> Ma
         )
 }
 
+/// What stands in the middle of an empty chat; in a low panel it scrolls and nothing is cut off.
+pub(super) fn centred(id: &'static str, inside: Div) -> AnyElement {
+    div()
+        .id(id)
+        .size_full()
+        .overflow_y_scroll()
+        .child(
+            div()
+                .min_h_full()
+                .w_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .px(theme::px_space(tk::Space::Xl))
+                .py(theme::px_space(tk::Space::L))
+                .child(inside),
+        )
+        .into_any_element()
+}
+
 /// A quiet frame in the transcript: what changed, what went wrong.
 pub(super) fn card() -> Div {
     div()
@@ -119,39 +142,6 @@ pub(super) fn card_text(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
-/// Pictures of a message or a run; a click opens one in the system's viewer.
-pub(super) fn picture_row(pictures: &[PathBuf], of: &str) -> Div {
-    let side = theme::px_size(tk::Size::ChatPicture);
-    let cards = pictures.iter().enumerate().map(|(i, path)| {
-        let file = path.clone();
-        div()
-            .id(ElementId::Name(format!("picture-{of}-{i}").into()))
-            .role(Role::Button)
-            .aria_label(format!("Open {}", super::composer::name_of(path)))
-            .size(side)
-            .flex_none()
-            .overflow_hidden()
-            .rounded(theme::px_radius(tk::Radius::Medium))
-            .border_1()
-            .border_color(theme::color(tk::ColorRole::Border))
-            .tab_index(1)
-            .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)))
-            .cursor_pointer()
-            .child(
-                img(path.clone())
-                    .size_full()
-                    .rounded(theme::px_radius(tk::Radius::Medium))
-                    .object_fit(ObjectFit::Cover),
-            )
-            .on_click(move |_, _, cx| cx.open_with_system(&file))
-    });
-    div()
-        .flex()
-        .flex_wrap()
-        .gap(theme::px_space(tk::Space::Xs))
-        .children(cards)
-}
-
 /// Markdown in the panel's type.
 fn reading(
     state: &Entity<TextViewState>,
@@ -166,7 +156,9 @@ fn reading(
         .bg(theme::color(tk::ColorRole::SurfaceSunken))
         .border_1()
         .border_color(theme::color(tk::ColorRole::Border))
-        .rounded(theme::px_radius(tk::Radius::Medium));
+        .rounded(theme::px_radius(tk::Radius::Medium))
+        // The copy button stands in this room, over no code.
+        .pt(theme::px_size(tk::Size::ControlRoomy));
     let style = TextViewStyle::default()
         .paragraph_gap(theme::rem_of(tk::chat::PARAGRAPH_GAP))
         .heading_font_size(heading)
@@ -240,12 +232,16 @@ impl AssistantPanel {
         let (over, inside) = match row.gap {
             Gap::None => (none, none),
             Gap::Part => (none, theme::px_space(tk::Space::S)),
-            Gap::Turn => (theme::px_space(tk::Space::L), none),
+            Gap::Turn => (theme::px_space(tk::Space::Xl), none),
         };
         let turn = row.key.turn.clone();
         let marked = self.marked(window).is_some_and(|t| *t == turn)
             && !matches!(row.key.kind, Kind::Earlier | Kind::Switched);
-        let body = self.row_body(&row, marked, cx);
+        let body = self.row_body(&row, marked, window, cx);
+        let body = match row.inside {
+            true => under(inside, body).into_any_element(),
+            false => body,
+        };
         div()
             .id(ElementId::Name(
                 format!("{turn}-{:?}-{}", row.key.kind, row.key.part).into(),
@@ -275,7 +271,13 @@ impl AssistantPanel {
             .into_any_element()
     }
 
-    fn row_body(&mut self, row: &Row, marked: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn row_body(
+        &mut self,
+        row: &Row,
+        marked: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let Some(now) = self.shown.clone() else {
             return div().into_any_element();
         };
@@ -303,15 +305,13 @@ impl AssistantPanel {
             }
             (Kind::Thinking, Some(Part::Thinking { text })) => self.thinking(row, text, cx),
             (Kind::Tool, Some(Part::Tool(tool))) => self.tool_line(row, tool, cx),
-            (Kind::Run, Some(Part::Tool(tool))) => slots::run_card(self, row, tool, cx),
+            (Kind::Run, Some(Part::Tool(tool))) => slots::run_card(self, row, tool, window, cx),
             (Kind::Steps, _) => {
-                let tools = turn.parts[row.key.part..row.until].iter();
-                let n = tools.filter(|p| matches!(p, Part::Tool(_))).count();
-                let text = format!("Worked in {}", lines::count(n, "step"));
+                let text = lines::worked(&turn.parts[row.key.part..row.until]);
                 self.fold_line(row, Icon::Bolt, text, cx).into_any_element()
             }
             (Kind::Status, _) => self.status(&now.state),
-            (Kind::Question, _) => slots::question(self, cx),
+            (Kind::Question, _) => slots::question(self, window, cx),
             (Kind::Answered, _) => {
                 let said = self
                     .cards
@@ -330,6 +330,7 @@ impl AssistantPanel {
     /// The user's message: pictures over a bubble on the right, Copy and Edit under it.
     fn message(&self, turn: &Turn, marked: bool, cx: &mut Context<Self>) -> AnyElement {
         let draft = &turn.draft;
+        let pieces = super::attach::pieces(draft);
         let lit = marked || self.hovers(&turn.id);
         let id = turn.id.clone();
         let text = (!draft.text.is_empty()).then(|| {
@@ -354,8 +355,9 @@ impl AssistantPanel {
             .flex_col()
             .items_end()
             .gap(theme::px_space(tk::Space::Xxs))
-            .when(!draft.pictures.is_empty(), |m| {
-                m.child(picture_row(&draft.pictures, &turn.id).justify_end())
+            .when(!pieces.is_empty(), |m| {
+                let tiles = self.shown_pieces(pieces, &turn.id, cx).justify_end();
+                m.child(tiles.pb(theme::px_space(tk::Space::Xs)))
             })
             .children(text)
             .child(bar(lit).when(lit, |b| {
@@ -418,7 +420,6 @@ impl AssistantPanel {
             .w_full()
             .flex()
             .gap(theme::px_space(tk::Space::Xs))
-            .when(row.inside, |l| l.pl(theme::px_space(tk::Space::L)))
             .tab_index(1)
             .rounded(theme::px_radius(tk::Radius::Small))
             .focus_visible(|s| s.bg(theme::color(tk::ColorRole::Field)))
@@ -441,6 +442,18 @@ impl AssistantPanel {
                         tk::ColorRole::Muted,
                     )),
             )
+            .on_key_down(cx.listener({
+                let key = key.clone();
+                move |this, e: &KeyDownEvent, _, cx| {
+                    use crate::rows::Turn;
+                    if let Some(Turn::Open | Turn::Close) =
+                        crate::rows::turn(&e.keystroke.key, Some(open))
+                    {
+                        this.unfold(&key, cx);
+                        cx.stop_propagation();
+                    }
+                }
+            }))
             .on_click(cx.listener(move |this, _, _, cx| this.unfold(&key, cx)))
     }
 
@@ -490,7 +503,20 @@ impl AssistantPanel {
         if open {
             whole = whole.content(self.details(tool, &lines::sent(tool, &names), &row.key, cx));
         }
-        whole.into_any_element()
+        if tool.name != "view_workflow" || tool.pictures.is_empty() {
+            return whole.into_any_element();
+        }
+        // What it saw of the workflow.
+        let of = format!("{}-{}", row.key.turn, row.key.part);
+        let pieces = super::attach::pieces_of(&tool.pictures);
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(theme::px_space(tk::Space::Xs))
+            .child(whole)
+            .child(self.shown_pieces(pieces, &of, cx))
+            .into_any_element()
     }
 
     fn status(&self, state: &State) -> AnyElement {
@@ -515,7 +541,7 @@ impl AssistantPanel {
                 false,
             ),
             State::Loading { done, of } => (
-                Icon::Cube,
+                Icon::Models,
                 format!("Loading {model}{}", percent(*done, *of)),
                 true,
             ),
@@ -541,10 +567,7 @@ impl AssistantPanel {
         let names = self.names(cx);
         let what = self.changed.get(&turn.id).cloned();
         let what = what.unwrap_or_else(|| lines::changed_by(tools(), &names));
-        let text = match what.as_str() {
-            "" => "Changed the workflow".to_owned(),
-            what => format!("Changed the workflow: {what}"),
-        };
+        let text = lines::did(turn.changes, &what, tools());
         let nodes = lines::nodes_of(tools());
         let there = nodes.iter().any(|id| names.node(id).is_some());
         let id = turn.id.clone();
@@ -560,9 +583,12 @@ impl AssistantPanel {
         let button = |label| {
             words(("undo-turn", hash(&id)), label).on_click(cx.listener(move |this, _, _, cx| {
                 let Some(talk) = &this.talk else { return };
-                match redo {
+                let stays = match redo {
                     true => talk.redo(&id),
                     false => talk.undo(&id),
+                };
+                if let Some(stays) = stays {
+                    snack::show(Severity::Info, stays, Vec::new(), cx);
                 }
                 cx.notify();
             }))
@@ -590,7 +616,11 @@ impl AssistantPanel {
             }
         });
         card()
-            .child(icon(Icon::Tree, tk::Size::ChatIcon, tk::ColorRole::Muted))
+            .child(icon(
+                Icon::Workflow,
+                tk::Size::ChatIcon,
+                tk::ColorRole::Muted,
+            ))
             .child(card_text(text))
             .child(
                 // Together beside the sentence, or together under it.
@@ -636,7 +666,7 @@ impl AssistantPanel {
     }
 }
 
-const OLDER: &str = "You changed the graph after this. Use Undo (Ctrl+Z)";
+const OLDER: &str = "You changed the workflow after this. Use Undo (Ctrl+Z)";
 
 /// A chat that is being read: a message and the lines of an answer, as grey shapes.
 pub(super) fn skeleton() -> Div {
@@ -705,20 +735,33 @@ fn separator(text: impl Into<SharedString>) -> Marker {
         .content(MarkerContent::new().text(text).flex_shrink_1().min_w_0())
 }
 
-/// What a line opens: under its words, with a line at the left.
-fn behind(inside: impl IntoElement) -> Div {
+/// A row under the words of the line around it, with a line down from that line's icon. `gap`: the space over the row,
+/// which the line crosses.
+fn under(gap: Pixels, row: impl IntoElement) -> Div {
+    let icon = theme::px_size(tk::Size::ChatIcon);
     div()
+        .relative()
         .w_full()
-        .pl(theme::px_space(tk::Space::Gutter))
-        .py(theme::px_space(tk::Space::Xs))
+        .pl(icon + theme::px_space(tk::Space::S))
         .child(
             div()
-                .w_full()
-                .pl(theme::px_space(tk::Space::L))
+                .absolute()
+                .top(-gap)
+                .bottom_0()
+                .left(icon / 2.0)
                 .border_l_1()
-                .border_color(theme::color(tk::ColorRole::Border))
-                .child(inside),
+                .border_color(theme::color(tk::ColorRole::Border)),
         )
+        .child(row)
+}
+
+/// What a line opens: under its words, with a line at the left.
+fn behind(inside: impl IntoElement) -> Div {
+    let inside = div()
+        .w_full()
+        .py(theme::px_space(tk::Space::Xs))
+        .child(inside);
+    under(Pixels::ZERO, inside)
 }
 
 impl AssistantPanel {

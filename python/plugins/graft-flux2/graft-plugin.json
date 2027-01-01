@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.flux2",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "title": "FLUX.2 and FLUX 3",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -450,7 +450,8 @@
         "layout box",
         "place object",
         "region prompt"
-      ]
+      ],
+      "names_in": []
     },
     {
       "id": "Flux3PromptUpsample",
@@ -1483,7 +1484,26 @@
         "negative prompt",
         "prompt",
         "qwen3 prompt"
-      ]
+      ],
+      "references": {
+        "shape": "after",
+        "node": "graft.core/ReferenceLatent",
+        "latent": "latent",
+        "size": {
+          "node": "graft.core/ImageScale",
+          "input": "image",
+          "output": "image",
+          "set": {
+            "mode": "megapixels",
+            "megapixels": 1.0,
+            "divisible_by": 16,
+            "round": "down"
+          }
+        },
+        "words": {
+          "picture": "image {n}"
+        }
+      }
     },
     {
       "id": "TextEncodeFlux3",
@@ -1565,7 +1585,26 @@
         "negative prompt",
         "prompt",
         "qwen3-vl prompt"
-      ]
+      ],
+      "references": {
+        "shape": "after",
+        "node": "graft.core/ReferenceLatent",
+        "latent": "latent",
+        "size": {
+          "node": "Flux3ReferenceImage",
+          "input": "image",
+          "output": "image",
+          "set": {
+            "references": "one"
+          },
+          "set_several": {
+            "references": "several"
+          }
+        },
+        "words": {
+          "picture": "the {nth} image"
+        }
+      }
     }
   ],
   "subgraph_nodes": [],
@@ -1982,7 +2021,9 @@
       "license": {
         "name": "flux-dev-non-commercial-license",
         "url": "https://huggingface.co/black-forest-labs/FLUX.2-dev",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only; the pictures may be used commercially",
+        "plain": "Non-commercial use only; the pictures may be used commercially",
+        "terms": "non_commercial"
       }
     },
     {
@@ -2008,7 +2049,9 @@
       "license": {
         "name": "flux-dev-non-commercial-license",
         "url": "https://huggingface.co/black-forest-labs/FLUX.2-dev",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only; the pictures may be used commercially",
+        "plain": "Non-commercial use only; the pictures may be used commercially",
+        "terms": "non_commercial"
       }
     },
     {
@@ -2033,7 +2076,9 @@
       "arch": "mistral3_24b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -2058,7 +2103,9 @@
       "arch": "flux2.klein4b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -2084,7 +2131,9 @@
       "license": {
         "name": "flux-kommunity-license",
         "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein",
-        "note": "non-commercial use only; the pictures may be used commercially below 5 million USD yearly revenue"
+        "note": "Non-commercial use only; the pictures may be used commercially below 5 million USD yearly revenue",
+        "plain": "Non-commercial use only; the pictures may be used commercially below 5 million USD yearly revenue",
+        "terms": "non_commercial"
       }
     },
     {
@@ -2110,10 +2159,90 @@
       "license": {
         "name": "flux-kommunity-license",
         "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein",
-        "note": "non-commercial use only; the pictures may be used commercially below 5 million USD yearly revenue"
+        "note": "Non-commercial use only; the pictures may be used commercially below 5 million USD yearly revenue",
+        "plain": "Non-commercial use only; the pictures may be used commercially below 5 million USD yearly revenue",
+        "terms": "non_commercial"
       }
     }
   ],
-  "manifest_hash": "e12f5213fbee0620176995a2c81fd2a1b731a197927b228bf367ac2c1cc1c053",
-  "code_hash": "a70b82d1241df15979533f57e8760bdf5947bc0169b11708ce51a70c5bd96680"
+  "cards": [
+    {
+      "id": "flux-2-dev",
+      "title": "FLUX.2 dev",
+      "maker": "Black Forest Labs",
+      "section": "pictures",
+      "summary": "The large FLUX.2: draws, edits and combines pictures",
+      "tags": [
+        "edit",
+        "references"
+      ],
+      "versions": [
+        {
+          "label": "Q4",
+          "models": [
+            "flux2-dev-q4"
+          ]
+        },
+        {
+          "label": "Q3",
+          "models": [
+            "flux2-dev-q3"
+          ]
+        }
+      ],
+      "template": "flux2-dev-text-to-image"
+    },
+    {
+      "id": "flux-2-klein",
+      "title": "FLUX.2 klein 4B",
+      "maker": "Black Forest Labs",
+      "section": "pictures",
+      "summary": "Pictures and edits in 4 steps, for cards with less memory",
+      "tags": [
+        "edit",
+        "few steps",
+        "small"
+      ],
+      "versions": [
+        {
+          "label": "bf16",
+          "models": [
+            "flux2-klein-4b"
+          ]
+        }
+      ],
+      "template": "flux2-klein-text-to-image",
+      "pick": true
+    },
+    {
+      "id": "flux-3-klein",
+      "title": "FLUX 3 Image Klein",
+      "maker": "Black Forest Labs",
+      "section": "pictures",
+      "summary": "Reads long, detailed descriptions and draws in 16 steps",
+      "tags": [
+        "layout",
+        "references",
+        "edit"
+      ],
+      "versions": [
+        {
+          "label": "Q8",
+          "models": [
+            "flux3-klein-q8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "flux3-klein-q4"
+          ]
+        }
+      ],
+      "template": "flux3-klein-text-to-image",
+      "pick": true
+    }
+  ],
+  "manifest_hash": "f6a33ce21f7baf773906fda6099d3f9c42f2c6df97b43ac82eeedc5cb8999d1c",
+  "code_hash": "5fc9cbb45f05e02db8d61ebb1df5ecdc931703cf2ae4d93946922fcc5b018761"
 }

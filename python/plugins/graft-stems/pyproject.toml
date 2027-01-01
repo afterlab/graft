@@ -1,6 +1,6 @@
 [project]
 name = "graft-stems-nodes"
-version = "0.1.4"
+version = "0.1.5"
 description = "Graft stem separation nodes: BS-RoFormer, Mel-Band RoFormer and Demucs v4 (more audio models join this pack)."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
@@ -30,7 +30,7 @@ name = "graft.stems"
 title = "Graft stems"
 license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
-modules = ["graft_stems.nodes"]
+modules = ["graft_stems.nodes", "graft_stems.cards"]
 # The nodes use the core pack's audio operations (resampling, mixing).
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }

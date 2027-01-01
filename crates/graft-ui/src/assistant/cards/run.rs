@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use super::time_left;
 use crate::assistant::panel::AssistantPanel;
 use crate::assistant::rows::Row;
-use crate::assistant::{lines, transcript};
+use crate::assistant::{attach, lines, transcript};
 use crate::icons::{Icon, icon};
 use crate::runs::JobRun;
 use crate::theme::{self, StyledExt as _};
@@ -54,7 +54,7 @@ impl Kind {
             Kind::Picture => Icon::Image,
             Kind::Sound => Icon::Waveform,
             Kind::Clip => Icon::Play,
-            Kind::Model => Icon::Cube,
+            Kind::Model => Icon::Mesh,
             Kind::Other => Icon::Frame,
         }
     }
@@ -77,11 +77,32 @@ pub(in crate::assistant) fn run(
         .into_iter()
         .partition(|(_, name, mime)| Kind::of(mime, name) == Kind::Picture);
     let pictures: Vec<PathBuf> = pictures.into_iter().map(|(path, ..)| path).collect();
-    // The run made something, and its files have not been listed yet.
-    let coming = run.state == ToolState::Done
-        && pictures.is_empty()
-        && others.is_empty()
-        && panel.job_of(run, cx).is_some_and(|j| j.outputs > 0);
+    // The run saved a picture, and Outputs has not listed it yet: for a moment. What it never lists leaves no empty
+    // shape: of the preview of a text its first lines stand here.
+    let job = panel
+        .job_of(run, cx)
+        .filter(|_| run.state == ToolState::Done);
+    let nothing = pictures.is_empty() && others.is_empty();
+    let coming = nothing
+        && lines::made_pictures(run)
+        && (job.as_ref()).is_some_and(|j| {
+            let ended = j
+                .finished
+                .is_some_and(|at| at.elapsed() < tk::chat::RESULTS_WITHIN);
+            j.saved > 0 && ended
+        });
+    if coming {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(tk::chat::RESULTS_WITHIN)
+                .await;
+            this.update(cx, |_, cx| cx.notify()).ok();
+        })
+        .detach();
+    }
+    let text = job.filter(|_| nothing && !coming).and_then(|j| j.text);
+    // While the user is asked whether it may run, nothing runs.
+    let running = running && panel.asking_request().is_none();
     let live = running.then(|| live(panel, run, cx));
     div()
         .w_full()
@@ -95,8 +116,11 @@ pub(in crate::assistant) fn run(
             let empty = Skeleton::new().size(side);
             card.child(empty.rounded(theme::px_radius(tk::Radius::Medium)))
         })
+        .children(text.filter(|t| !t.trim().is_empty()).map(text_result))
         .when(!pictures.is_empty(), |card| {
-            card.child(transcript::picture_row(&pictures, &row.key.turn))
+            let pieces = attach::pieces_of(&pictures);
+            let of = format!("{}-{}", row.key.turn, row.key.part);
+            card.child(panel.shown_pieces(pieces, &of, cx))
         })
         .when(!others.is_empty(), |card| {
             card.child(
@@ -214,10 +238,22 @@ fn live(panel: &AssistantPanel, run: &ToolUse, cx: &mut Cx) -> Option<Div> {
     )
 }
 
+/// The start of a text the run made.
+fn text_result(text: String) -> Div {
+    transcript::card().child(
+        div()
+            .w_full()
+            .max_h(theme::px_size(tk::Size::ChatPicture))
+            .overflow_hidden()
+            .text_color(theme::color(tk::ColorRole::Muted))
+            .child(text),
+    )
+}
+
 /// A result that is not a picture: its kind and name, and a click that shows it in Outputs.
 fn tile(ix: usize, path: PathBuf, name: String, kind: Kind, cx: &mut Cx) -> Stateful<Div> {
     let (me, shown) = (cx.entity(), path.clone());
-    div()
+    let tile = div()
         .id(("result", ix))
         .role(Role::Button)
         .aria_label(format!("Show {name} in Outputs"))
@@ -240,7 +276,8 @@ fn tile(ix: usize, path: PathBuf, name: String, kind: Kind, cx: &mut Cx) -> Stat
         .on_click(move |_, window, cx| {
             me.update(cx, |this, cx| this.show_result(shown.clone(), cx));
             window.dispatch_action(Box::new(crate::actions::ShowOutputs), cx);
-        })
+        });
+    crate::assets_tab::from::offer(tile, vec![path])
 }
 
 impl AssistantPanel {

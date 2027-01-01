@@ -7,6 +7,7 @@ const TERMS: &[(&str, &str)] = &[
     ("vae", "VAE"),
     ("cfg", "CFG"),
     ("lora", "LoRA"),
+    ("chinese", "Chinese"),
     ("loras", "LoRAs"),
     ("lycoris", "LyCORIS"),
     ("loha", "LoHa"),
@@ -90,6 +91,25 @@ fn word(w: &str) -> String {
     term(w).map_or_else(|| capitalise(w), str::to_owned)
 }
 
+/// The same inside a sentence: "text encoder", "LoRA".
+pub fn sentence(id: &str) -> String {
+    let small = |w: &str| match term(w) {
+        Some(shown) => shown.to_owned(),
+        None => w.to_lowercase(),
+    };
+    words(id)
+        .split(' ')
+        .map(small)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Tags as one phrase: "Few steps, Chinese, LoRA".
+pub fn tags(ids: &[String]) -> String {
+    let all: Vec<String> = ids.iter().map(|id| sentence(id)).collect();
+    capitalise(&all.join(", "))
+}
+
 /// A name made of words: `_`, spaces and `.` separate (`image.2` is "Image 2"); a hyphenated name that is a
 /// known term (`ip-adapter`) stays one word, any other hyphen separates words too.
 pub fn words(id: &str) -> String {
@@ -101,97 +121,6 @@ pub fn words(id: &str) -> String {
         .map(|w| {
             term(w).map_or_else(
                 || w.split('-').map(word).collect::<Vec<_>>().join("-"),
-                str::to_owned,
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Tags with a fixed spelling (model families and terms that title-casing gets wrong).
-const TAGS: &[(&str, &str)] = &[
-    ("qwen-image-2.1", "Qwen-Image 2.1"),
-    ("qwen-image", "Qwen-Image"),
-    ("sd15", "SD 1.5"),
-    ("sd-1.5", "SD 1.5"),
-    ("zimage", "Z-Image"),
-    ("z-image", "Z-Image"),
-    ("krea-2", "Krea 2"),
-    ("krea2", "Krea 2"),
-    ("flito", "Apple FLiTo"),
-    ("flux1", "FLUX.1"),
-    ("xy-grid", "XY Grid"),
-    ("xy grid", "XY Grid"),
-    ("flux2", "FLUX.2"),
-    ("flux3", "FLUX 3"),
-    ("img2img", "img2img"),
-    ("text-to-image", "Text to Image"),
-    ("hires-fix", "Hires Fix"),
-    ("apg", "APG"),
-    ("nag", "NAG"),
-    ("2k", "2K"),
-    ("ace_flash", "ACE Music V1 Flash"),
-    ("ace_step", "ACE-Step"),
-    ("birefnet", "BiRefNet"),
-    ("dype", "DyPE"),
-    ("h3_image", "H3 Image"),
-    ("humo", "HuMo"),
-    ("hunyuan3d", "Hunyuan3D"),
-    ("ic-lora", "IC-LoRA"),
-    ("ltx", "LTX"),
-    ("magref", "MAGREF"),
-    ("minimax_music3", "MiniMax Music 3"),
-    ("moss", "MOSS"),
-    ("moss_sfx", "MOSS-SoundEffect"),
-    ("obssplat", "ObsSplat"),
-    ("loxi-edit", "Loxi-Edit"),
-    ("overtone", "Overtone"),
-    ("pixal3d", "Pixal3D"),
-    ("direct3d-v3", "Direct3D-V3"),
-    ("dust", "Dust"),
-    ("qwen3_tts", "Qwen3-TTS"),
-    ("relayvsr", "RelayVSR"),
-    ("sam3", "SAM 3"),
-    ("sand3d", "Sand3D"),
-    ("tatami", "Comfy Tatami"),
-    ("pbr", "PBR"),
-    ("sharp", "Apple Sharp"),
-    ("seedvr2", "SeedVR2"),
-    ("trellis2", "TRELLIS.2"),
-    ("vace", "VACE"),
-    ("yue2", "YuE2"),
-];
-
-/// A template or graph tag as a chip shows it: a family or term from the table (`qwen-image-2.1` reads
-/// "Qwen-Image 2.1"), else the tag's words. A `.` inside a tag is part of a version and never splits it.
-pub fn tag(tag: &str) -> String {
-    let lower = tag.trim().to_ascii_lowercase();
-    if let Some((_, shown)) = TAGS.iter().find(|(id, _)| *id == lower) {
-        return (*shown).to_owned();
-    }
-    if let Some(shown) = term(&lower) {
-        return shown.to_owned();
-    }
-    lower
-        .split(['_', ' '])
-        .filter(|w| !w.is_empty())
-        .enumerate()
-        .map(|(i, w)| {
-            let part = |(k, p): (usize, &str)| {
-                if i + k > 0 && SMALL.contains(&p) {
-                    p.to_owned()
-                } else {
-                    word(p)
-                }
-            };
-            term(w).map_or_else(
-                || {
-                    w.split('-')
-                        .enumerate()
-                        .map(part)
-                        .collect::<Vec<_>>()
-                        .join("-")
-                },
                 str::to_owned,
             )
         })
@@ -426,7 +355,7 @@ fn replace_words(text: &str, shown: impl Fn(&str) -> Option<String>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{concrete_type, missing_model, port, prose, tag, title, words};
+    use super::{concrete_type, missing_model, port, prose, tags, title, words};
 
     #[test]
     fn a_missing_model_is_named_in_words_and_its_file_as_it_is() {
@@ -457,18 +386,15 @@ mod tests {
     }
 
     #[test]
-    fn terms_tags_and_descriptions_are_written_as_people_write_them() {
+    fn tags_are_one_phrase() {
+        let ids = ["few steps", "chinese", "lora"].map(str::to_owned);
+        assert_eq!(tags(&ids), "Few steps, Chinese, LoRA");
+    }
+
+    #[test]
+    fn terms_and_descriptions_are_written_as_people_write_them() {
         assert_eq!(words("bpm"), "BPM");
         assert_eq!(words("prores_profile"), "ProRes Profile");
-        for (id, shown) in [
-            ("image to 3d", "Image to 3D"),
-            ("audio-to-video", "Audio-to-Video"),
-            ("seedvr2", "SeedVR2"),
-            ("api", "API"),
-            ("text-to-image", "Text to Image"),
-        ] {
-            assert_eq!(tag(id), shown);
-        }
         let ports = [("every_nth".to_owned(), None)];
         assert_eq!(
             prose("Takes `every_nth` frame of `file`.", &ports),

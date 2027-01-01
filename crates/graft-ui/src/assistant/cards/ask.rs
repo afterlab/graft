@@ -1,11 +1,12 @@
 //! What a question of the chat says: its title, the facts under it, the two buttons, and what is left behind once
 //! it is answered. Pure, so the words are tested without a window.
 
-use graft_core::{ApprovalKind, ApprovalRequest};
+use graft_core::{ApprovalKind, ApprovalRequest, AssetAction};
 use graft_graph::{GraphDoc, Input};
 use graft_types::NodeTypeRef;
 use graft_types::fs_util::size_label;
 
+use crate::approvals::text;
 use crate::icons::Icon;
 
 /// One question in the words of the chat.
@@ -49,7 +50,7 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
                 facts.push(("Licence", license.clone()));
             }
             Asked {
-                glyph: Icon::Cube,
+                glyph: Icon::Models,
                 title: match &what {
                     Some(what) => format!("Download {what}?"),
                     None => "Download files?".to_owned(),
@@ -86,9 +87,11 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
                 [one] => format!("This run sends something to {one}. Allow?"),
                 many => format!("This run sends something to {}. Allow?", many.join(", ")),
             };
-            let mut facts = vec![("Node", short_type(node))];
-            if !effect.is_empty() {
-                facts.push(("What", effect.clone()));
+            let mut facts = vec![("Node", titles_of(doc, node))];
+            match effect.as_str() {
+                "" => {}
+                "network" => facts.push(("What", "Sends over the network".to_owned())),
+                other => facts.push(("What", crate::display::words(other))),
             }
             Asked {
                 glyph: Icon::Warning,
@@ -161,6 +164,95 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
                 remember: false,
             }
         }
+        ApprovalKind::TrashModels { title, bytes } => Asked {
+            glyph: Icon::Trash,
+            title: format!("Move {title} to the trash?"),
+            facts: vec![("Size", graft_types::fs_util::size_label(*bytes))],
+            note: Some(
+                "Workflows that use them do not run until you restore them in the Model library."
+                    .into(),
+            ),
+            page: None,
+            yes: "Move to trash",
+            no: "Not now",
+            allowed: format!("{title} went to the trash"),
+            refused: "The models stay".into(),
+            remember: false,
+        },
+        ApprovalKind::AssetChange {
+            action,
+            name,
+            files,
+            ..
+        } => {
+            let (_, note, yes) = text::asset_change(*action);
+            let what = files.join(", ");
+            let title = match action {
+                AssetAction::Delete => format!("Delete @{name}?"),
+                AssetAction::RemoveFiles => format!("Remove {what} from @{name}?"),
+                AssetAction::ReplaceFiles => format!("Replace {what} of @{name}?"),
+            };
+            Asked {
+                glyph: match action {
+                    AssetAction::ReplaceFiles => Icon::Edit,
+                    _ => Icon::Trash,
+                },
+                title,
+                facts: text::used_by(&req.details)
+                    .into_iter()
+                    .map(|w| ("Used in", w))
+                    .collect(),
+                note: Some(note.into()),
+                page: None,
+                yes,
+                no: "Not now",
+                allowed: match action {
+                    AssetAction::Delete => format!("You allowed deleting @{name}"),
+                    AssetAction::RemoveFiles => format!("You allowed removing {what} from @{name}"),
+                    AssetAction::ReplaceFiles => format!("You allowed replacing {what} of @{name}"),
+                },
+                refused: format!("@{name} stays as it is"),
+                remember: false,
+            }
+        }
+        ApprovalKind::AssetRead {
+            agent,
+            goes_to,
+            name,
+            ..
+        } => {
+            let to = goes_to.clone().unwrap_or_else(|| "that program".into());
+            let (title, what, facts) = match name {
+                None => (
+                    format!("{agent} wants to read your asset list"),
+                    "your asset list".to_owned(),
+                    vec![
+                        ("What", text::LISTED.to_owned()),
+                        ("Not sent", "Pictures, sounds, texts and files".to_owned()),
+                    ],
+                ),
+                Some(name) => (
+                    format!("{agent} wants to look at @{name}"),
+                    format!("@{name}"),
+                    text::shown(&req.details)
+                        .into_iter()
+                        .map(|w| ("Sends", w))
+                        .collect(),
+                ),
+            };
+            Asked {
+                glyph: Icon::Eye,
+                title,
+                facts,
+                note: Some(format!("It goes to {to}. A yes lasts for this chat.")),
+                page: None,
+                yes: "Allow",
+                no: "Not now",
+                allowed: format!("You let {agent} read {what}"),
+                refused: format!("{agent} did not get {what}"),
+                remember: false,
+            }
+        }
     }
 }
 
@@ -186,6 +278,28 @@ pub fn host_of(address: &str) -> String {
 /// "graft.core@0.1/HttpPost" as "HttpPost".
 fn short_type(ty: &str) -> String {
     crate::display::words(ty.rsplit('/').next().unwrap_or(ty))
+}
+
+/// The titles the nodes of this type have in the workflow, else the name of the type.
+fn titles_of(doc: Option<&GraphDoc>, ty: &str) -> String {
+    let mut titles: Vec<String> = Vec::new();
+    for scope in doc.iter().flat_map(|d| d.scopes()) {
+        let nodes = doc.and_then(|d| d.scope_nodes(&scope)).into_iter();
+        for node in nodes
+            .flat_map(|n| n.values())
+            .filter(|n| is_type(&n.ty, ty))
+        {
+            let title = node.title.clone().filter(|t| !t.trim().is_empty());
+            let title = title.unwrap_or_else(|| short_type(ty));
+            if !titles.contains(&title) {
+                titles.push(title);
+            }
+        }
+    }
+    match titles.is_empty() {
+        true => short_type(ty),
+        false => titles.join(", "),
+    }
 }
 
 fn is_type(node: &NodeTypeRef, ty: &str) -> bool {
@@ -300,10 +414,59 @@ mod tests {
     }
 
     #[test]
+    fn a_question_about_an_asset_shows_what_goes_and_where() {
+        let read = |name: Option<&str>| ApprovalKind::AssetRead {
+            agent: "Claude Agent".into(),
+            goes_to: Some("Anthropic".into()),
+            name: name.map(str::to_owned),
+            files: vec!["face".into(), "story".into()],
+        };
+        let list = asked(&request(read(None), ""), None);
+        assert_eq!(list.title, "Claude Agent wants to read your asset list");
+        assert_eq!(list.facts[0].1, "Names, types, tags and short descriptions");
+        let note = list.note.unwrap();
+        assert_eq!(note, "It goes to Anthropic. A yes lasts for this chat.");
+        assert!(!list.remember);
+        let look = ApprovalRequest {
+            details: json!({"files": [{"label": "face"}], "texts": [{"label": "story", "text": "She drives."}]}),
+            ..request(read(Some("mira")), "")
+        };
+        let look = asked(&look, None);
+        assert_eq!(look.title, "Claude Agent wants to look at @mira");
+        let sends = ["Small pictures (512 pixels): face", "story: She drives."];
+        assert!(look.facts.iter().map(|(_, w)| w).eq(sends));
+    }
+
+    #[test]
+    fn deleting_an_asset_names_it_and_where_it_is_used() {
+        let kind = ApprovalKind::AssetChange {
+            action: AssetAction::Delete,
+            name: "mira".into(),
+            asset: "0123".into(),
+            files: Vec::new(),
+        };
+        let req = ApprovalRequest {
+            details: json!({"used_by": ["Film", "Poster"]}),
+            ..request(kind, "")
+        };
+        assert!(
+            crate::approvals::text::takes_away(&req.kind),
+            "a red button"
+        );
+        let asked = asked(&req, None);
+        assert_eq!(
+            (asked.title.as_str(), asked.yes),
+            ("Delete @mira?", "Delete")
+        );
+        assert_eq!(asked.facts, [("Used in", "Film, Poster".to_owned())]);
+        assert!(asked.note.unwrap().contains("30 days"));
+    }
+
+    #[test]
     fn the_address_of_a_node_that_sends_is_read_from_the_workflow() {
         let graph = json!({
             "format": "graft.graph", "version": 1, "id": "g", "nodes": {
-                "post": {"type": "graft.core@0.1/HttpPost", "inputs": {
+                "post": {"type": "graft.core@0.1/HttpPost", "title": "Send result", "inputs": {
                     "url": {"value": "https://user:pw@hooks.example.com:8443/in?x=1"},
                     "text": {"value": "no address"}}},
                 "other": {"type": "graft.core@0.1/Sampler", "inputs": {
@@ -325,6 +488,12 @@ mod tests {
             "This run sends something to hooks.example.com. Allow?"
         );
         assert_eq!(asked.yes, "Allow once");
+        // In the words of the canvas, not in ids.
+        let facts = [
+            ("Node", "Send result".to_owned()),
+            ("What", "Sends over the network".to_owned()),
+        ];
+        assert_eq!(asked.facts, facts);
         // Without the workflow it still says that something is sent.
         assert_eq!(
             self::asked(&request(kind, ""), None).title,

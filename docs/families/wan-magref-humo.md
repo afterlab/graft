@@ -56,6 +56,10 @@ Each step runs three passes (17B, pictures and audio; four in the first steps) o
 Limits: clips longer than 97 frames may lose quality (the release's note); the release's optional vocal separation is not
 included (use a voice-only track). No watermark is applied by either upstream.
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: MAGREF takes up to eight pictures, HuMo up to four and the asset's sound. The prompt says what the asset is called and describes it at the first mention, because these models have no names for pictures.
+
 ## Measured for 0.1.0
 
  What the columns mean: [times and memory](../models.md#times-and-memory).

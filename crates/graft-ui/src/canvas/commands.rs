@@ -168,7 +168,8 @@ impl CanvasView {
     /// Locked nodes stay where they are and are not deleted: say so.
     pub(super) fn refuse_locked(&mut self, locked: &[NodeId]) {
         let verb = if locked.len() == 1 { "is" } else { "are" };
-        let msg = format!("{} {verb} locked (unlock with Ctrl+L)", self.named(locked));
+        let keys = crate::actions::action_shortcut(&crate::actions::LockNodes).map_or_else(String::new, |k| format!(" (unlock with {k})"));
+        let msg = format!("{} {verb} locked{keys}", self.named(locked));
         self.notice(msg);
     }
 
@@ -238,6 +239,7 @@ impl CanvasView {
         let op = EditOp::CollapseToSubgraph { scope: scope.clone(), ids, subgraph: Some(subgraph), call: Some(call.clone()), title: "Subgraph".into() };
         if self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx).is_some() {
             self.select(SelectOp::Set(vec![Item::Node(scope, call)]), cx);
+            self.name_new = true;
         }
     }
 
@@ -288,6 +290,7 @@ impl CanvasView {
         let op = EditOp::AddFrame { scope: scope.clone(), id: Some(id.clone()), frame };
         if self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx).is_some() {
             self.select(SelectOp::Set(vec![Item::Frame(scope, id)]), cx);
+            self.name_new = true;
         }
     }
 
@@ -360,7 +363,7 @@ impl CanvasView {
                 self.open_rename(window, cx);
                 true
             }
-            Hit::Node(ix) if self.shared.graph.borrow().nodes[ix as usize].call.is_some() => {
+            Hit::Node(ix) if self.shared.graph.borrow().nodes[ix as usize].call.is_some() && !self.on_result(ix, at, canvas) => {
                 self.open_group(ix, cx);
                 true
             }
@@ -374,6 +377,12 @@ impl CanvasView {
         let graph = self.shared.graph.borrow();
         let n = &graph.nodes[ix as usize];
         p.y >= n.pos.y && p.y <= n.pos.y + geometry::title_band()
+    }
+
+    /// Whether screen point `at` lies on the result shown on node `ix`: a double click there opens its file.
+    fn on_result(&self, ix: u32, at: Point<Pixels>, canvas: Bounds<Pixels>) -> bool {
+        let p = self.viewport.to_graph(at, canvas);
+        self.media_slots.host(ix).is_some() && geometry::media_rect(&self.shared.graph.borrow().nodes[ix as usize]).is_some_and(|b| b.contains(&p))
     }
 
     /// Opens the subgraph a subgraph node calls in its own tab.

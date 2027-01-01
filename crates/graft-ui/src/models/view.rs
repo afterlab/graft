@@ -366,10 +366,6 @@ impl Row {
     pub fn sha(&self) -> Option<&str> {
         self.entry.sha256.as_ref().map(|s| s.as_str())
     }
-
-    pub fn short_sha(&self) -> Option<String> {
-        self.sha().map(|s| s.chars().take(8).collect())
-    }
 }
 
 /// File names that say nothing about the model (diffusers and Hugging Face folders all use them).

@@ -81,8 +81,8 @@ pub(super) fn compare_view(
     }
     let view = cx.new(|cx| {
         let mut view = CompareView::new(size.player(), cx);
-        // A node's mode input picks the mode; only the dock viewer has mode buttons.
-        view.set_mode_bar(size == HostSize::Dock, cx);
+        // A node's mode input picks the mode, and the Outputs panel has its own switcher over the view.
+        view.set_mode_bar(false, cx);
         view
     });
     *body = Body::Compare(view.clone());

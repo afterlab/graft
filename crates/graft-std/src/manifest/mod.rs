@@ -26,12 +26,20 @@ static STD: LazyLock<PluginManifest> = LazyLock::new(|| {
         "Primitives, text, wildcards, math, lists, memory control and publishing",
         nodes,
     );
-    m.opaque_types = vec![OpaqueTypeSpec {
+    m.opaque_types = vec![
+        OpaqueTypeSpec {
+            kind: OpaqueKind::new(WHOLE_ASSET_KIND),
+            title: "Asset".to_owned(),
+            description: "A whole asset with all its files, for a node that takes them together.".to_owned(),
+            handle: false,
+        },
+        OpaqueTypeSpec {
         kind: OpaqueKind::new(SECRET_KIND),
         title: "Secret".to_owned(),
         description: "A variable's secret, carried by name: its value is read from the system keychain only when a request is sent.".to_owned(),
         handle: false,
-    }];
+    },
+    ];
     m
 });
 static FLOW: LazyLock<PluginManifest> = LazyLock::new(|| {
@@ -78,6 +86,7 @@ fn manifest(name: &str, title: &str, mut nodes: Vec<Value>) -> PluginManifest {
         archs: Vec::new(),
         opaque_types: Vec::new(),
         models: Vec::new(),
+        cards: Vec::new(),
         nodes,
         subgraph_nodes: Vec::new(),
         category_labels,

@@ -45,8 +45,15 @@ pub struct Notes {
     pub drag: Option<NoteDrag>,
 }
 
+impl Notes {
+    /// Where the open editor is, when its text is longer than the note.
+    pub fn scrolls(&self, cx: &App) -> Option<Bounds<Pixels>> {
+        super::controls::overflowing(self.edit.as_ref()?.input.read(cx))
+    }
+}
+
 impl CanvasView {
-    fn notes_of_scope(&self) -> Vec<(NoteId, Note)> {
+    pub(super) fn notes_of_scope(&self) -> Vec<(NoteId, Note)> {
         let doc = self.editor.doc();
         doc.scope_layout(self.editor.scope())
             .map(|l| {

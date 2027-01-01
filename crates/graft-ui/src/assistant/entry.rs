@@ -22,11 +22,6 @@ pub struct Ask {
 }
 
 impl Ask {
-    /// The Assistant with the cursor in the box, and no words.
-    pub fn blank() -> Self {
-        Self::default()
-    }
-
     pub fn about_node(id: &str) -> Self {
         Self {
             text: format!("What does {NODE} do?"),
@@ -86,8 +81,8 @@ impl Ask {
         }
         Draft {
             text,
-            pictures: Vec::new(),
             nodes,
+            ..Draft::default()
         }
     }
 }
@@ -111,7 +106,7 @@ impl AssistantPanel {
                 true => new,
                 false => {
                     let old = self.draft(cx);
-                    let mut nodes = old.nodes;
+                    let mut nodes = old.nodes.clone();
                     for node in new.nodes {
                         if !nodes.contains(&node) {
                             nodes.push(node);
@@ -119,8 +114,8 @@ impl AssistantPanel {
                     }
                     Draft {
                         text: format!("{}\n{}", old.text, new.text),
-                        pictures: old.pictures,
                         nodes,
+                        ..old
                     }
                 }
             };

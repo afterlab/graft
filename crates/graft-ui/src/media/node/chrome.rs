@@ -6,9 +6,11 @@ use std::sync::Mutex;
 
 use gpui_kit::*;
 use graft_tokens as tk;
+use graft_types::FileKind;
 
 use super::{MediaHost, body::Body, loader::Loader};
 use crate::canvas::viewport::Lod;
+use crate::media::MediaKind;
 use crate::media::{
     MediaEvent, MediaSource,
     video::transport_height,
@@ -121,16 +123,24 @@ impl MediaHost {
                 .flex()
                 .items_center()
                 .gap(side)
-                .py(side)
+                .p(side)
                 .child(div().flex_1().min_w_0().overflow_hidden().child(ui_text(name, role).whitespace_nowrap().text_ellipsis_start()))
                 .child(
                     button("choose-file", false)
+                        .px(side)
                         .child(ui_text("Choose file", tk::ColorRole::Foreground))
                         .on_click(cx.listener(|this, _, _, cx| this.pick(cx))),
+                )
+                .child(
+                    button("from-assets", false)
+                        .px(side)
+                        .debug_selector(|| "loader-from-assets".into())
+                        .child(ui_text("From Assets…", tk::ColorRole::Foreground))
+                        .on_click(cx.listener(|this, _, window, cx| this.pick_asset(window, cx))),
                 ),
         );
         if let Some(text) = loader.range.as_ref().filter(|_| loader.path.is_some()).and_then(|r| r.label()) {
-            column = column.child(ui_text(text, tk::ColorRole::Muted));
+            column = column.child(ui_text(text, tk::ColorRole::Muted).px(side));
         }
         column
     }
@@ -151,6 +161,23 @@ impl MediaHost {
             this.update(cx, |host, cx| host.choose(path, cx)).ok();
         })
         .detach();
+    }
+
+    /// "From Assets…": the file of an asset, as if it had been picked.
+    fn pick_asset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(loader) = &self.loader else { return };
+        let holds = match loader.kind {
+            MediaKind::Image => Some(FileKind::Picture),
+            MediaKind::Video => Some(FileKind::Video),
+            MediaKind::Audio => Some(FileKind::Sound),
+            MediaKind::Text | MediaKind::Material => Some(FileKind::Text),
+            _ => Some(FileKind::Other),
+        };
+        let extensions = loader.extensions.clone();
+        let host = cx.weak_entity();
+        crate::assets_tab::from::choose_file(holds, extensions, window, cx, move |path, _, cx| {
+            host.update(cx, |host, cx| host.choose(path.clone(), cx)).ok();
+        });
     }
 
     /// A file arrived by pick or drop: check its family, show it, tell the host.

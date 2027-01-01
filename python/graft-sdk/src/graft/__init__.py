@@ -12,9 +12,11 @@ from graft.decl import (
     category_label,
     comfy,
     declarations,
+    declare_card,
     declare_model,
     model_rule,
     node,
+    refs,
     seed,
     tvar,
     views,
@@ -49,7 +51,8 @@ from graft.values import (
 __version__ = "0.1.0"
 
 # For every plugin to try, and not promised: the next 0.1.x may change them, and its changelog then says so. `Context.stream` and `Out.when` are members.
-PROVISIONAL = ("Context.audio_chunk", "Context.stream", "In.plugin_choices", "Out.when", "comfy", "hold_cache", "lookup_loader", "model_folders")
+PROVISIONAL = ("Context.audio_chunk", "Context.stream", "In.plugin_choices", "Out.when", "comfy", "hold_cache", "lookup_loader", "model_folders", "node.names_in",
+               "node.references", "node.text_through", "refs")
 
 # `Bundle`, `declarations` and `opaque_classes` can still be imported, but they are plumbing and not promised.
 # `__version__` is promised as a name: the SDK's version, `major.minor.patch`.
@@ -87,6 +90,7 @@ __all__ = [
     "arch",
     "arch_spec",
     "category_label",
+    "declare_card",
     "declare_model",
     "deprecated",
     "is_out_of_memory",

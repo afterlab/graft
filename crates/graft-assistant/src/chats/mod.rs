@@ -7,9 +7,10 @@ mod store;
 pub use store::{Chats, Head};
 
 use crate::outside::{Agent, Steps};
+use graft_core::types::AssetId;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// One conversation about one workflow.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -39,7 +40,7 @@ pub struct Turn {
     pub parts: Vec<Part>,
     /// `None` while it goes on. One the app was closed in is `Stopped` when it is read again.
     pub end: Option<End>,
-    /// How many edits it made, for "Changed the workflow".
+    /// How many edits it made to the workflow and to assets: more than none has an Undo.
     pub changes: u32,
     /// What the model wrote for it, and in how many seconds.
     pub tokens: u64,
@@ -54,6 +55,89 @@ pub struct Draft {
     pub pictures: Vec<PathBuf>,
     /// Nodes named with @, by id.
     pub nodes: Vec<String>,
+    /// Text files, with what stood in them when they were attached.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<TextFile>,
+}
+
+/// A text or code file in a message. Its text is kept, so that the chat stays the same when the file changes or goes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TextFile {
+    pub path: PathBuf,
+    pub text: String,
+    /// Bytes of the whole file.
+    pub size: u64,
+}
+
+impl TextFile {
+    /// Bytes of text one message may bring: about a quarter of the smallest model's memory for a chat.
+    pub const MOST: usize = 24 << 10;
+
+    /// The start of a file, at most `most` bytes. `None`: it is no text.
+    pub fn read(path: &Path, most: usize) -> std::io::Result<Option<Self>> {
+        use std::io::Read as _;
+        let file = std::fs::File::open(path)?;
+        let size = file.metadata()?.len();
+        let mut bytes = Vec::new();
+        file.take(most as u64).read_to_end(&mut bytes)?;
+        let end = match std::str::from_utf8(&bytes) {
+            Ok(_) => bytes.len(),
+            // The cut went through a letter.
+            Err(e) if e.error_len().is_none() && size > bytes.len() as u64 => e.valid_up_to(),
+            Err(_) => return Ok(None),
+        };
+        bytes.truncate(end);
+        let text = String::from_utf8(bytes).unwrap_or_default();
+        Ok((!text.contains('\0')).then(|| Self {
+            path: path.to_owned(),
+            text,
+            size,
+        }))
+    }
+
+    /// Only the start of the file is here.
+    pub fn is_cut(&self) -> bool {
+        (self.text.len() as u64) < self.size
+    }
+
+    pub fn name(&self) -> String {
+        let name = self.path.file_name().unwrap_or_default();
+        name.to_string_lossy().into_owned()
+    }
+}
+
+impl Draft {
+    pub fn is_empty(&self) -> bool {
+        self.text.trim().is_empty() && self.pictures.is_empty() && self.files.is_empty()
+    }
+
+    /// The files of the message: its pictures, then its texts.
+    pub fn attached(&self) -> Vec<PathBuf> {
+        let texts = self.files.iter().map(|f| f.path.clone());
+        self.pictures.iter().cloned().chain(texts).collect()
+    }
+
+    /// What the model reads: the words, then each text file between marks.
+    pub fn said(&self) -> String {
+        let mut out = self.text.trim().to_owned();
+        for file in &self.files {
+            if !out.is_empty() {
+                out.push_str("\n\n");
+            }
+            let name = file.name().replace('"', "'");
+            // What stands in it cannot end it.
+            let text = file.text.trim_end().replace("</file>", r"<\/file>");
+            out.push_str(&format!("<file name=\"{name}\">\n{text}\n</file>"));
+            if file.is_cut() {
+                let (read, size) = (file.text.len(), file.size);
+                out.push_str(&format!(
+                    "\n(Only the first {read} of {size} bytes of {name} are here.)"
+                ));
+            }
+        }
+        out
+    }
 }
 
 impl From<&str> for Draft {
@@ -103,7 +187,18 @@ pub struct ToolUse {
     /// The preparation it began ([`graft_core::Preparation`]): its card stands here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preparation: Option<String>,
+    /// The assets it made or changed, for their pictures.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assets: Vec<AssetTouch>,
     pub seconds: f64,
+}
+
+/// An asset a tool changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssetTouch {
+    pub id: AssetId,
+    /// As it was called after that.
+    pub name: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,6 +280,11 @@ impl Chat {
             Entry::Turn(t) => Some(t),
             Entry::Switched { .. } => None,
         })
+    }
+
+    /// Every file attached in it, in order: `attachment:1` is the first.
+    pub fn attached(&self) -> Vec<PathBuf> {
+        self.turns().flat_map(|t| t.draft.attached()).collect()
     }
 
     pub fn turn_mut(&mut self, id: &str) -> Option<&mut Turn> {

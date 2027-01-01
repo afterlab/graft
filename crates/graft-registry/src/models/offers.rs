@@ -110,11 +110,27 @@ fn role(d: &DeclaredEntry, kind: &ModelKind) -> ModelEntry {
 
 impl Room {
     /// Weights up to three quarters of the card's memory leave room for the work itself.
-    fn holds(&self, bytes: u64) -> bool {
+    pub fn holds(&self, bytes: u64) -> bool {
         self.card
             .as_ref()
             .is_some_and(|(_, card)| bytes <= card / 4 * 3)
             && self.ram.is_none_or(|ram| bytes <= ram)
+    }
+
+    /// The smaller, the better a file is for this machine.
+    fn order(&self, size: u64, gated: bool) -> (bool, bool, u64) {
+        let fits = self.holds(size);
+        let by_size = if fits { u64::MAX - size } else { size };
+        (gated && !self.token, !fits, by_size)
+    }
+
+    /// Which of several versions of one model is for this machine, by the largest file of each and whether it is gated:
+    /// the rule of [`Self::pick`]. Equals: the first.
+    pub fn best(&self, versions: impl IntoIterator<Item = (u64, bool)>) -> Option<usize> {
+        let versions = versions.into_iter().enumerate();
+        versions
+            .min_by_key(|(_, (size, gated))| self.order(*size, *gated))
+            .map(|(at, _)| at)
     }
 
     /// Of the models nearest to what the slot asks for, the largest that fits the card and the memory, for a larger file
@@ -130,12 +146,8 @@ impl Room {
             .filter_map(|(d, e)| (d == nearest).then_some(e))
             .collect();
         same.sort_by_key(|e| {
-            let size = e.role.size;
-            let fits = self.holds(size);
             (
-                e.declared.model.gated && !self.token,
-                !fits,
-                if fits { u64::MAX - size } else { size },
+                self.order(e.role.size, e.declared.model.gated),
                 e.role.format == FileFormat::Gguf,
             )
         });
@@ -157,7 +169,8 @@ impl Room {
         }
     }
 
-    fn why(&self, bytes: u64, choice: bool) -> String {
+    /// Why this file, in a few words; `choice`: there were others.
+    pub fn why(&self, bytes: u64, choice: bool) -> String {
         let Some((card, total)) = &self.card else {
             return match choice {
                 true => "the smallest, as Graft found no graphics card".into(),
@@ -170,8 +183,8 @@ impl Room {
         let slower = "part of it waits in memory, so it runs slower";
         match (self.holds(bytes), choice) {
             (true, true) => format!(
-                "the best that fits your {short} ({} GB)",
-                total.div_ceil(1 << 30)
+                "the best that fits your {short} ({})",
+                graft_types::fs_util::card_label(*total)
             ),
             (true, false) => String::new(),
             (false, true) => format!("the smallest; on your {short} {slower}"),

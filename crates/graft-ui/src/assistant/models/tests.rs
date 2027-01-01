@@ -609,3 +609,24 @@ fn the_first_screen_offers_what_the_card_runs_and_nothing_without_a_card(cx: &mu
         "nor the one chosen on a PC with a card"
     );
 }
+
+/// A press on a row that is not here, by the mouse or Enter, starts nothing: up to 33 GB hang on it. Its button does.
+#[gpui_kit::test]
+fn only_the_download_button_starts_a_download(cx: &mut TestAppContext) {
+    let rig = rig("row", 24, cx);
+    until(cx, "the PC was asked", |cx| {
+        rig.hub.read_with(cx, |h, _| h.pc.is_some())
+    });
+    let away = rig.hub.read_with(cx, |h, cx| {
+        let mut all = h.items(None, cx).into_iter();
+        let is = |i: &super::list::Item| i.pick == super::list::Pick::Listed(A.into());
+        all.find(is).expect("it is listed")
+    });
+    rig.hub.update(cx, |h, cx| h.pick(&away, cx));
+    cx.run_until_parked();
+    assert_eq!(dl(&rig, A, cx), Dl::Idle);
+    assert!(rig.engine.preparations().is_empty());
+    assert_eq!(rig.assistant.choice(), Choice::Recommended);
+    rig.hub.update(cx, |h, cx| h.download(A, cx));
+    assert_ne!(dl(&rig, A, cx), Dl::Idle);
+}

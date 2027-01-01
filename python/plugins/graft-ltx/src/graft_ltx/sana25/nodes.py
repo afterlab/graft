@@ -206,6 +206,7 @@ def _lines(text: str, shots: int) -> list[list[P.Line]]:
         In("music", "String", default="", multiline=True, description="Background score the characters cannot hear (empty: none)."),
         In("seconds", "Int", default=5, min=1, max=15, description="The clip's length (the times of the cuts)."),
     ],
+    names_in=[],
     outputs=[Out("text", "String")],
     device="cpu",
 )

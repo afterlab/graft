@@ -1,71 +1,145 @@
-//! The floating Run widget: a card inside the canvas with the node cards' radius and a drop shadow. Left to right
-//! (top to bottom on the left and right edges): Run (Stop, red, while its runs go), a divider, minus, the Run count
-//! as a number field (type any number; Enter applies, Up and Down and the wheel step it), plus and the more button
-//! (three vertical dots) that opens the Run menu. The canvas places it in one of eight places (`canvas::run_dock`);
-//! dragging it shows the places it may take (not the minimap group's) and it snaps to the nearest on release.
+//! The floating Run widget: where the user commits to a run. One card of two decks inside the canvas. The Run row
+//! commits: Run, then how many (minus halves, the number, plus doubles) and the Run menu. It never moves and never
+//! does anything else: while runs go its word is Add, and a press queues that many more. The deck beyond it, away from
+//! the canvas edge, says what goes on and holds everything that pauses or stops ([`deck`], drawn in `deck`). On the left
+//! and right edges the row is a column and the deck stands beside it.
+//!
+//! The widget knows only its own state ([`RunState`]), which `feed` reads from the app at most four times a second,
+//! and hands what is pressed to its [`RunActions`]. The canvas places it in one of eight places (`canvas::run_dock`);
+//! dragging it shows the places it may take and it snaps to the nearest on release.
 
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::tooltip::Tooltip;
+mod act;
+mod count;
+mod deck;
+#[cfg(any(test, feature = "dev"))]
+pub(crate) mod demo;
+mod feed;
+mod row;
+mod state;
+mod tally;
+#[cfg(test)]
+mod tests;
+
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use graft_tokens::{
-    self as tk, ColorRole, Elevation, Radius, Size, TypeRole, canvas::run_pill as pill,
-};
-use std::time::Duration;
+use graft_tokens::{ColorRole, Elevation, Radius, TypeRole, canvas::run_pill as pill};
+use std::rc::Rc;
+use std::time::Instant;
 
 use crate::bridge::EngineBridge;
-use crate::canvas::run_dock::pill_size;
-use crate::canvas::widgets::{Press, tracker};
+use crate::canvas::run_dock::{RunExtent, narrow, pill_size};
+use crate::canvas::widgets::{Press, drop_places, tracker};
 use crate::canvas::{CanvasView, RunDock};
-use crate::icons::{Icon, icon};
+use crate::icons::Icon;
 use crate::shell::Shell;
 use crate::theme::{self, StyledExt, scaled};
+use act::{RunActions, ShellActions};
+use count::Typed;
+use feed::RunFeed;
+pub(crate) use state::left;
+use state::{Act, Deck, Phase, RunState};
 
-/// What a typed Run count means: a whole number, held to 1 and the most the queue takes; none for anything else.
-pub(crate) fn parse_count(text: &str) -> Option<u32> {
-    let digits = text.trim();
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
+/// The keys a field needs for itself with Ctrl held; every other shortcut is the app's.
+const FIELD_KEYS: [&str; 14] = [
+    "a",
+    "c",
+    "v",
+    "x",
+    "y",
+    "z",
+    "left",
+    "right",
+    "up",
+    "down",
+    "home",
+    "end",
+    "backspace",
+    "delete",
+];
+
+/// What a button without a word says when the pointer rests on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Hint {
+    Minus,
+    Count,
+    Plus,
+    Menu,
+    /// A button of the deck.
+    Deck(&'static str),
+    /// The deck's second line, whole: beside two buttons it is cut.
+    Line,
+}
+
+impl Hint {
+    fn text(self) -> SharedString {
+        match self {
+            Hint::Minus => "Half as many".into(),
+            Hint::Plus => "Twice as many".into(),
+            Hint::Count => format!(
+                "1 to {}: type, scroll, or press Up and Down",
+                graft_graph::MAX_RUN_COUNT
+            )
+            .into(),
+            Hint::Menu => "More ways to run".into(),
+            Hint::Deck("Stop") => crate::frame::hint("Stop", &crate::actions::CancelRun).into(),
+            Hint::Deck(text) => text.into(),
+            Hint::Line => SharedString::default(),
+        }
     }
-    // More digits than the limit has are past it.
-    let n = digits.parse::<u64>().unwrap_or(u64::MAX);
-    Some(n.clamp(1, u64::from(graft_graph::MAX_RUN_COUNT)) as u32)
 }
 
-/// `by` steps up (or down) from `count`, held to 1 and the limit.
-pub(crate) fn stepped(count: u32, by: i64) -> u32 {
-    (i64::from(count) + by).clamp(1, i64::from(graft_graph::MAX_RUN_COUNT)) as u32
+/// How the deck opens: from one height to the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Opening {
+    turn: u64,
+    from: f32,
+    to: f32,
 }
-
-/// How long minus or plus is held before it repeats, and the time between repeats.
-const HOLD_DELAY: Duration = Duration::from_millis(400);
-const HOLD_REPEAT: Duration = Duration::from_millis(70);
 
 pub struct RunWidget {
-    shell: WeakEntity<Shell>,
     canvas: Entity<CanvasView>,
-    bridge: Entity<EngineBridge>,
-    /// The count field.
+    shell: WeakEntity<Shell>,
+    actions: Rc<dyn RunActions>,
+    /// Reads the app; none while a made-up state is shown.
+    feed: Option<Entity<RunFeed>>,
+    state: RunState,
+    /// The deck for the state, kept so that the canvas knows its height before anything is drawn.
+    deck: Option<Deck>,
+    opening: Opening,
+    extent: Rc<RunExtent>,
+    /// The count field, and whether it holds more runs than one press may queue.
     input: Entity<InputState>,
+    too_many: bool,
+    /// Something was typed that is not applied yet: a panel that takes the keyboard draws the window before the field
+    /// hears that it lost it.
+    unkept: bool,
+    /// The list of counts is open.
+    list: bool,
+    /// "Until stopped" was chosen in place of a number.
+    endless: bool,
+    /// Stop asked which runs; each time it asks has its number, so an old timer closes nothing.
+    asking: bool,
+    asked: u64,
+    /// The time so far is shown in place of the time left.
+    so_far: bool,
+    /// The button without a word under the pointer, and its hint once the pointer rested there.
+    pointed: Option<Hint>,
+    hint: Option<Hint>,
+    hints: u64,
     drag: Option<Press>,
     /// The drag that just ended ate the click its release would make.
     eaten: bool,
     /// Counts the presses of minus and plus; a held press repeats until the count moves on.
     hold: u64,
+    pressed: Option<Instant>,
+    /// The bar sweeps, and the pictures for it are being asked for.
+    sweeps: bool,
+    sweeping: bool,
+    /// The keyboard's places: Run, minus, plus, menu; then the deck's buttons.
+    row_focus: [FocusHandle; 4],
+    deck_focus: [FocusHandle; 5],
     _watch: Vec<Subscription>,
-}
-
-fn slot(id: &'static str) -> Stateful<Div> {
-    let side = scaled(pill::STEP);
-    div()
-        .id(id)
-        .size(side)
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(theme::px_radius(Radius::Small))
-        .cursor_pointer()
 }
 
 impl RunWidget {
@@ -80,15 +154,22 @@ impl RunWidget {
         let me = cx.weak_entity();
         // Enter and leaving the field apply what was typed.
         let on_input = window.subscribe(&input, cx, move |_, e: &InputEvent, window, cx| {
-            let keep = match e {
-                InputEvent::PressEnter { .. } => Some(true),
-                InputEvent::Blur => Some(false),
-                _ => None,
-            };
-            if let Some(refocus) = keep {
-                me.update(cx, |this, cx| this.commit(refocus, window, cx))
-                    .ok();
-            }
+            let e = e.clone();
+            me.update(cx, |this, cx| match e {
+                InputEvent::PressEnter { .. } => {
+                    this.commit(true, window, cx);
+                }
+                InputEvent::Blur => {
+                    this.list = false;
+                    this.commit(false, window, cx);
+                }
+                InputEvent::Change => {
+                    this.unkept = this.typing(window, cx);
+                    this.typed(cx)
+                }
+                InputEvent::Focus => {}
+            })
+            .ok();
         });
         // Before the field's own keys and the app's shortcuts: Up and Down step, Escape drops what was typed, and
         // Run (Ctrl+Enter) must find the typed count kept.
@@ -103,42 +184,165 @@ impl RunWidget {
                 cx.stop_propagation();
             }
         });
-        // The Run state follows the jobs (bridge) and Run Until Cancelled and the count (shell).
-        let watch = vec![
-            cx.observe(shell, |_, _, cx| cx.notify()),
-            cx.observe(&bridge, |_, _, cx| cx.notify()),
-            on_input,
-            keys,
-        ];
+        let feed = {
+            let (canvas, widget) = (canvas.clone(), cx.weak_entity());
+            cx.new(|cx| RunFeed::new(shell, canvas, bridge, widget, cx))
+        };
+        let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
         Self {
-            shell: shell.downgrade(),
             canvas,
-            bridge,
+            shell: shell.downgrade(),
+            actions: Rc::new(ShellActions {
+                shell: shell.downgrade(),
+                feed: feed.clone(),
+            }),
+            feed: Some(feed),
+            state: RunState::default(),
+            deck: None,
+            opening: Opening::default(),
+            extent: Rc::default(),
             input,
+            too_many: false,
+            unkept: false,
+            list: false,
+            endless: false,
+            asking: false,
+            asked: 0,
+            so_far: false,
+            pointed: None,
+            hint: None,
+            hints: 0,
             drag: None,
             eaten: false,
             hold: 0,
-            _watch: watch,
+            pressed: None,
+            sweeps: false,
+            sweeping: false,
+            row_focus: std::array::from_fn(|_| stop(cx)),
+            deck_focus: std::array::from_fn(|_| stop(cx)),
+            _watch: vec![on_input, keys],
         }
     }
 
-    fn shell_do(&self, cx: &mut Context<Self>, f: impl FnOnce(&mut Shell, &mut Context<Shell>)) {
-        if let Some(shell) = self.shell.upgrade() {
-            shell.update(cx, f);
+    /// Cancelled runs were queued again: they go on in their count.
+    pub(crate) fn came_back(
+        &mut self,
+        jobs: Vec<(graft_engine::JobId, graft_engine::JobId)>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(feed) = &self.feed {
+            feed.update(cx, |f, _| f.came_back(jobs));
         }
     }
 
-    fn count(&self, cx: &App) -> u32 {
-        self.shell.upgrade().map_or(1, |s| s.read(cx).run_count(cx))
+    /// What the deck says, its second line, its words and its time, for a test.
+    #[cfg(test)]
+    pub(crate) fn said(&self) -> String {
+        let Some(deck) = &self.deck else {
+            return String::new();
+        };
+        let line = deck.line.iter().map(|p| match p {
+            state::Piece::Plain(t) | state::Piece::Failed(t) | state::Piece::Bright(t) => t,
+            state::Piece::Link(_, t) => t,
+        });
+        let words = deck.words.iter().map(|w| &w.label);
+        let all = std::iter::once(&deck.title).chain(line).chain(words);
+        let all: Vec<&str> = (all.chain(&deck.time)).map(|t| t.as_ref()).collect();
+        all.join(" | ")
+    }
+
+    /// Whether another run of the workflow in this tab makes something new; none when that is not known.
+    pub(crate) fn varies(&mut self, uid: u64, cx: &mut Context<Self>) -> Option<bool> {
+        let feed = self.feed.clone()?;
+        feed.update(cx, |f, cx| f.varies(uid, cx))
+    }
+
+    /// Run until stopped ended because of that.
+    pub(crate) fn repeated(&mut self, uid: u64, cx: &mut Context<Self>) {
+        if let Some(feed) = &self.feed {
+            feed.update(cx, |f, cx| {
+                f.repeated(uid);
+                f.tell_now(cx);
+            });
+        }
+    }
+
+    /// What the canvas needs to know to place it.
+    pub fn extent(&self) -> Rc<RunExtent> {
+        self.extent.clone()
+    }
+
+    /// The app has something new to show; false when it is what is shown already.
+    fn set_state(&mut self, state: RunState, cx: &mut Context<Self>) -> bool {
+        if self.state == state {
+            return false;
+        }
+        if self.state.count != state.count {
+            self.endless = false;
+        }
+        self.state = state;
+        if self.asking && !state::stop_asks(&self.state.phase) {
+            self.asking = false;
+        }
+        self.changed(cx);
+        true
+    }
+
+    /// The state, or what was chosen in the widget, is different: the deck follows.
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        self.deck = state::deck(&self.state.phase, self.asking, self.so_far);
+        let height = self.deck.as_ref().map_or(0.0, Deck::height);
+        if height != self.opening.to {
+            self.opening = Opening {
+                turn: self.opening.turn + 1,
+                from: self.opening.to,
+                to: height,
+            };
+            self.extent.deck.set(scaled(height));
+        }
+        let sweeps = (self.deck.as_ref())
+            .and_then(|d| d.bar)
+            .is_some_and(|b| b.share.part().is_none() && !b.held);
+        self.sweeps = sweeps && !cx.reduce_motion();
+        self.sweep(cx);
+        cx.notify();
+    }
+
+    /// While the bar has no share to show it moves. The canvas keeps the widget from picture to picture, also while a
+    /// node glows, so the widget asks for its own.
+    fn sweep(&mut self, cx: &mut Context<Self>) {
+        if self.sweeping || !self.sweeps {
+            return;
+        }
+        self.sweeping = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(pill::SWEEP).await;
+                let goes = this.update(cx, |this, cx| {
+                    this.sweeping = this.sweeps;
+                    if this.sweeping {
+                        cx.notify();
+                    }
+                    this.sweeping
+                });
+                if !goes.unwrap_or(false) {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     fn typing(&self, window: &Window, cx: &App) -> bool {
         self.input.read(cx).focus_handle(cx).is_focused(window)
     }
 
-    /// Run > Run Count…: the keyboard goes to the field with its number selected.
+    /// Run > Run Count…: the keyboard goes to the field with its number selected, and the list opens.
     pub fn focus_count(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.list = true;
+        self.hush();
         crate::numeric::focus_all(&self.input, window, cx);
+        cx.notify();
     }
 
     fn show(&self, count: u32, window: &mut Window, cx: &mut Context<Self>) {
@@ -146,34 +350,76 @@ impl RunWidget {
             .update(cx, |s, cx| s.set_value(count.to_string(), window, cx));
     }
 
-    /// Applies what is typed (an unreadable text goes back to the count), and gives the keyboard back to the canvas
-    /// when asked to.
-    fn commit(&mut self, refocus: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let typed = self.input.read(cx).value();
-        let was = self.count(cx);
-        let now = parse_count(&typed).unwrap_or(was);
-        if now != was {
-            self.shell_do(cx, |s, cx| s.set_run_count(now, cx));
+    fn to_canvas(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = self.canvas.read(cx).focus_handle(cx);
+        window.focus(&focus, cx);
+    }
+
+    fn typed(&mut self, cx: &mut Context<Self>) {
+        let over = count::typed(&self.input.read(cx).value()) == Typed::TooMany;
+        if self.too_many != over {
+            self.too_many = over;
+            cx.notify();
         }
-        if typed.as_ref() != now.to_string() {
+    }
+
+    fn set_count(&mut self, count: u32, cx: &mut Context<Self>) {
+        self.endless = false;
+        if count == self.state.count {
+            return;
+        }
+        self.state.count = count;
+        if self.feed.is_some()
+            && let Some(shell) = self.shell.upgrade()
+        {
+            shell.update(cx, |s, cx| s.set_run_count(count, cx));
+        }
+    }
+
+    /// Applies what is typed (an unreadable text goes back to the count, a number past the limit stays and is not
+    /// used), and gives the keyboard back to the canvas when asked to. False when there is no number to use.
+    fn commit(&mut self, refocus: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.unkept = false;
+        let text = self.input.read(cx).value();
+        let now = match count::typed(&text) {
+            Typed::TooMany => {
+                self.too_many = true;
+                cx.notify();
+                return false;
+            }
+            Typed::Count(n) if !(self.endless && n == self.state.count) => n,
+            _ => self.state.count,
+        };
+        self.too_many = false;
+        if now != self.state.count {
+            self.set_count(now, cx);
+        }
+        if text.as_ref() != now.to_string() {
             self.show(now, window, cx);
         }
         if refocus {
-            let focus = self.canvas.read(cx).focus_handle(cx);
-            window.focus(&focus, cx);
+            self.list = false;
+            self.to_canvas(window, cx);
         }
         cx.notify();
+        true
     }
 
-    /// `by` steps from the typed number (or the count); the field shows the result.
-    fn bump(&mut self, by: i64, window: &mut Window, cx: &mut Context<Self>) {
-        let from = parse_count(&self.input.read(cx).value())
-            .filter(|_| self.typing(window, cx))
-            .unwrap_or_else(|| self.count(cx));
-        let to = stepped(from, by);
-        if to != self.count(cx) {
-            self.shell_do(cx, |s, cx| s.set_run_count(to, cx));
-        }
+    /// Changes the typed number (or the count); the field shows the result.
+    fn change(
+        &mut self,
+        how: impl FnOnce(u32) -> u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let from = match count::typed(&self.input.read(cx).value()) {
+            Typed::Count(n) if self.typing(window, cx) => n,
+            Typed::TooMany => graft_graph::MAX_RUN_COUNT,
+            _ => self.state.count,
+        };
+        let to = how(from);
+        self.too_many = false;
+        self.set_count(to, cx);
         self.show(to, window, cx);
         if self.typing(window, cx) {
             crate::numeric::focus_all(&self.input, window, cx);
@@ -181,7 +427,8 @@ impl RunWidget {
         cx.notify();
     }
 
-    /// The field's keys, while it has the keyboard; true when handled here.
+    /// The widget's keys: the field's while it has the keyboard, the arrows between buttons, Escape. True when
+    /// handled here.
     fn key(
         &mut self,
         key: &str,
@@ -190,69 +437,88 @@ impl RunWidget {
         cx: &mut Context<Self>,
     ) -> bool {
         if !self.typing(window, cx) {
-            return false;
+            return !m.modified() && self.arrow(key, window, cx);
         }
         if m.control || m.platform {
             // A shortcut of the app (Run, Save, Undo...): it finds the typed count kept. The field's own editing
             // keys stay the field's.
-            if ![
-                "a",
-                "c",
-                "v",
-                "x",
-                "y",
-                "z",
-                "left",
-                "right",
-                "up",
-                "down",
-                "home",
-                "end",
-                "backspace",
-                "delete",
-            ]
-            .contains(&key)
-            {
+            if !FIELD_KEYS.contains(&key) {
                 self.commit(false, window, cx);
             }
             return false;
         }
         let by = if m.shift { 10 } else { 1 };
         match key {
-            "up" if !m.alt => self.bump(by, window, cx),
-            "down" if !m.alt => self.bump(-by, window, cx),
+            "up" if !m.alt => self.change(|n| count::stepped(n, by), window, cx),
+            "down" if !m.alt => self.change(|n| count::stepped(n, -by), window, cx),
             "escape" => {
-                let n = self.count(cx);
-                self.show(n, window, cx);
-                let focus = self.canvas.read(cx).focus_handle(cx);
-                window.focus(&focus, cx);
+                self.too_many = false;
+                self.list = false;
+                self.show(self.state.count, window, cx);
+                self.to_canvas(window, cx);
+                cx.notify();
             }
             _ => return false,
         }
         true
     }
 
+    /// The arrows go from button to button while one has the keyboard, Escape goes back to the canvas.
+    fn arrow(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let at = |list: &[FocusHandle]| list.iter().position(|f| f.is_focused(window));
+        let (row, deck) = (at(&self.row_focus), at(&self.deck_focus));
+        if key == "escape" {
+            if self.asking {
+                self.stop_asking(window, cx);
+                return true;
+            }
+            if row.is_none() && deck.is_none() {
+                return false;
+            }
+            self.to_canvas(window, cx);
+            return true;
+        }
+        let step = |at: usize, len: usize| match key {
+            "left" | "up" => at.checked_sub(1),
+            "right" | "down" => Some(at + 1).filter(|n| *n < len),
+            _ => None,
+        };
+        let buttons = self.deck.as_ref().map_or(0, Deck::buttons);
+        let next = match (row, deck) {
+            (Some(at), _) => step(at, self.row_focus.len()).map(|n| &self.row_focus[n]),
+            (_, Some(at)) => step(at, buttons).map(|n| &self.deck_focus[n]),
+            _ => return false,
+        };
+        if !["left", "right", "up", "down"].contains(&key) {
+            return false;
+        }
+        if let Some(next) = next.cloned() {
+            window.focus(&next, cx);
+            cx.notify();
+        }
+        true
+    }
+
     /// A press of minus or plus: one step now, and more while it is held.
     fn press_step(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.bump(if up { 1 } else { -1 }, window, cx);
+        let step = if up { count::more } else { count::fewer };
+        self.change(step, window, cx);
         self.hold += 1;
         let token = self.hold;
         cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(HOLD_DELAY).await;
+            cx.background_executor().timer(pill::HOLD_DELAY).await;
             loop {
-                let again = this
-                    .update_in(cx, |this, window, cx| {
-                        let go = this.hold == token;
-                        if go {
-                            this.bump(if up { 1 } else { -1 }, window, cx);
-                        }
-                        go
-                    })
-                    .unwrap_or(false);
-                if !again {
+                let again = this.update_in(cx, |this, window, cx| {
+                    let go = this.hold == token;
+                    if go {
+                        this.change(step, window, cx);
+                    }
+                    go
+                });
+                if !again.unwrap_or(false) {
                     break;
                 }
-                cx.background_executor().timer(HOLD_REPEAT).await;
+                cx.background_executor().timer(pill::HOLD_REPEAT).await;
             }
         })
         .detach();
@@ -262,8 +528,106 @@ impl RunWidget {
         self.hold += 1;
     }
 
+    /// Whether Run queues anything now: the workflow is not known to be unable to run.
+    fn runs_now(&self) -> bool {
+        !matches!(
+            self.state.phase,
+            Phase::Blocked { .. } | Phase::NoEngine { .. }
+        )
+    }
+
+    /// Runs wait or go (or are kept): one more press adds to them.
+    fn adds(&self) -> bool {
+        matches!(
+            self.state.phase,
+            Phase::Live(_) | Phase::Waiting { .. } | Phase::Stopping { .. } | Phase::Paused { .. }
+        )
+    }
+
+    /// Run, by the button or by its shortcut. A second press right after the first is the same press, so a double
+    /// click never queues twice as many.
+    pub fn press_run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.commit(self.typing(window, cx), window, cx) {
+            crate::numeric::focus_all(&self.input, window, cx);
+            return;
+        }
+        let now = cx.background_executor().now();
+        if (self.pressed).is_some_and(|p| now.saturating_duration_since(p) < pill::DOUBLE_PRESS) {
+            return;
+        }
+        self.pressed = Some(now);
+        self.list = false;
+        let act = match std::mem::take(&mut self.endless) {
+            true => Act::RunUntilStopped,
+            false => Act::Run,
+        };
+        if act == Act::Run
+            && let Some(feed) = &self.feed
+        {
+            let runs = self.state.count;
+            feed.update(cx, |f, _| f.used(runs));
+        }
+        self.act(act, window, cx);
+        cx.notify();
+    }
+
+    fn act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
+        self.hush();
+        // Not while this widget is being updated: what the shell does with it may come back to the widget.
+        let actions = self.actions.clone();
+        window.defer(cx, move |window, cx| actions.act(act, window, cx));
+    }
+
+    /// Stop, by the button or by its shortcut: one run stops at once, more than one asks which. False when the
+    /// workflow on screen has nothing to stop.
+    pub fn press_stop(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // The shortcut may come before the widget was told of runs just queued.
+        if let Some(feed) = self.feed.clone() {
+            let state = feed.update(cx, |f, cx| f.state(cx));
+            self.set_state(state, cx);
+        }
+        match &self.state.phase {
+            phase if state::stop_asks(phase) => self.ask_stop(window, cx),
+            Phase::Live(_) | Phase::Waiting { .. } | Phase::Paused { .. } => {
+                self.act(Act::StopAll, window, cx)
+            }
+            Phase::Stopping { .. } => {}
+            _ => return false,
+        }
+        true
+    }
+
+    fn ask_stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.hush();
+        self.asking = true;
+        self.asked += 1;
+        let asked = self.asked;
+        self.changed(cx);
+        // The milder answer has the keyboard.
+        window.focus(&self.deck_focus[0], cx);
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(pill::CHOICE).await;
+            this.update_in(cx, |this, window, cx| {
+                if this.asking && this.asked == asked {
+                    this.stop_asking(window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn stop_asking(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.asking = false;
+        self.changed(cx);
+        if self.deck_focus.iter().any(|f| f.is_focused(window)) {
+            self.to_canvas(window, cx);
+        }
+    }
+
     fn drag_move(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         if self.drag.as_mut().is_some_and(|d| d.follow(at)) {
+            self.hush();
             cx.notify();
         }
     }
@@ -273,9 +637,9 @@ impl RunWidget {
         let Some(d) = self.drag.take() else { return };
         self.eaten = d.moved;
         if d.moved {
-            let sz = pill_size(self.canvas.read(cx).run_dock().vertical());
-            let center = d.center(sz);
             self.canvas.update(cx, |c, cx| {
+                let wide = c.canvas_bounds().map_or(Pixels::MAX, |b| b.size.width);
+                let center = d.center(pill_size(c.run_dock().vertical(), wide));
                 let dock = c.nearest_run_dock(center);
                 c.set_run_dock(dock, cx);
             });
@@ -285,13 +649,20 @@ impl RunWidget {
 
     /// The more button's Run menu, beside the widget.
     fn open_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if std::mem::take(&mut self.eaten) {
-            return;
-        }
+        self.hush();
         let canvas = self.canvas.read(cx);
-        let Some((anchor, _)) = canvas.run_widget_rect(canvas.run_dock()) else {
+        let dock = canvas.run_dock();
+        let Some((mut anchor, vertical)) = canvas.run_widget_rect(dock) else {
             return;
         };
+        // The menu leaves the deck in sight.
+        if !vertical {
+            let deck = self.extent.deck.get();
+            anchor.size.height += deck;
+            if dock.grows_up() {
+                anchor.origin.y -= deck;
+            }
+        }
         let Some(bar) = self.shell.upgrade().map(|s| s.read(cx).menu_bar.clone()) else {
             return;
         };
@@ -300,24 +671,125 @@ impl RunWidget {
             bar.update(cx, |bar, cx| bar.open_run_menu(anchor, window, cx))
         });
     }
+
+    /// The pointer came to a button without a word, or left it.
+    fn hover(&mut self, hint: Hint, over: bool, cx: &mut Context<Self>) {
+        // The next button hears of the pointer before the last one loses it: only its own hint goes with it.
+        if !over && self.pointed != Some(hint) {
+            return;
+        }
+        if self.hint.is_some() {
+            cx.notify();
+        }
+        self.hush();
+        if !over {
+            return;
+        }
+        self.pointed = Some(hint);
+        let turn = self.hints;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(pill::HINT_DELAY).await;
+            this.update(cx, |this, cx| {
+                if this.hints == turn {
+                    this.hint = Some(hint);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn hush(&mut self) {
+        self.hints += 1;
+        (self.pointed, self.hint) = (None, None);
+    }
+
+    /// A button of the widget: pressed by the mouse without taking the keyboard from where it is, reached with Tab
+    /// and the arrows, with the Accent border while it has the keyboard.
+    fn button(
+        &self,
+        id: &'static str,
+        name: impl Into<SharedString>,
+        focus: &FocusHandle,
+    ) -> Stateful<Div> {
+        div()
+            .id(id)
+            .debug_selector(move || id.to_owned())
+            .track_focus(focus)
+            .aria_label(name)
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(theme::px_radius(Radius::Small))
+            .border_1()
+            .border_color(theme::color(ColorRole::Accent).opacity(0.0))
+            .focus_visible(|s| s.border_color(theme::color(ColorRole::Accent)))
+            .cursor_pointer()
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+    }
+}
+
+/// Where the widget is drawn and which way it grows.
+struct Frame {
+    /// The Run row's size, hairlines included.
+    size: gpui_kit::Size<Pixels>,
+    vertical: bool,
+    short: bool,
+    /// The deck is above the row (else below it).
+    up: bool,
+    /// The deck is right of the column (else left of it).
+    rightwards: bool,
+    /// The deck beside the column.
+    deck_length: Pixels,
+}
+
+/// The surface of the widget's cards.
+fn card() -> Div {
+    div()
+        .bg(theme::color(ColorRole::SurfaceRaised))
+        .border_1()
+        .border_color(theme::color(ColorRole::Border))
+        .rounded(theme::px_radius(Radius::Medium))
+        .elevation(Elevation::Popup)
+}
+
+fn glyph(icon: Icon, size: f32, ink: Hsla) -> Svg {
+    svg()
+        .path(icon.path())
+        .size(scaled(size))
+        .flex_none()
+        .text_color(ink)
 }
 
 impl Render for RunWidget {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let canvas = self.canvas.read(cx);
         let dock = canvas.run_dock();
-        let Some((rect, vertical)) = canvas.run_widget_rect(dock) else {
+        let (Some((rect, vertical)), Some(bounds)) =
+            (canvas.run_widget_rect(dock), canvas.canvas_bounds())
+        else {
             return div().into_any_element();
+        };
+        let wide = bounds.size.width;
+        let beside = rect.size.width + scaled(pill::BESIDE + 2.0 * pill::INSET);
+        let frame = Frame {
+            size: rect.size,
+            vertical,
+            short: narrow(wide),
+            up: dock.grows_up(),
+            rightwards: dock == RunDock::Left,
+            deck_length: scaled(pill::DECK_LENGTH).min(wide - beside),
         };
         let dragging = self.drag.filter(|d| d.moved);
         // Offsets from the dock's place (the canvas puts this view there).
         let offset = dragging.map_or(point(Pixels::ZERO, Pixels::ZERO), |d| {
             d.at - d.grab - rect.origin
         });
-        let sz = pill_size(vertical);
         let targets: Vec<(bool, Bounds<Pixels>)> = match dragging {
             Some(d) => {
-                let near = canvas.nearest_run_dock(d.center(sz));
+                let near = canvas.nearest_run_dock(d.center(rect.size));
                 RunDock::ALL
                     .into_iter()
                     .filter(|p| canvas.run_dock_offered(*p))
@@ -326,283 +798,99 @@ impl Render for RunWidget {
             }
             None => Vec::new(),
         };
-        let Some(shell) = self.shell.upgrade() else {
-            return div().into_any_element();
-        };
-        let state = shell.read(cx).run_state(cx);
-        let until_runs = shell.read(cx).until.as_ref().map_or(0, |u| u.runs());
-        let engine = self.bridge.read(cx).engine().is_some();
-        let count = state.count;
-        // The field shows the count unless somebody is typing in it.
-        if !self.typing(window, cx) && self.input.read(cx).value().as_ref() != count.to_string() {
-            self.show(count, window, cx);
+        // The field shows the count unless somebody is typing in it, or left a number there that is too large.
+        let shown = self.input.read(cx).value();
+        if !self.typing(window, cx)
+            && !self.too_many
+            && shown.as_ref() != self.state.count.to_string()
+        {
+            if self.unkept {
+                cx.defer_in(window, |this, window, cx| {
+                    this.commit(false, window, cx);
+                });
+            } else {
+                self.show(self.state.count, window, cx);
+            }
         }
-        // While its runs go, the main button is Stop: it cancels the running job, the rest of the batch and
-        // Run Until Cancelled (Queue Another Run is in the more menu).
-        let running = state.live > 0 || state.until;
-        let tip = match (engine, running, state.until) {
-            (false, _, _) => "No engine is attached".to_owned(),
-            (true, true, true) => {
-                format!("Stop (Esc, Ctrl+.): running until cancelled, run {until_runs}")
-            }
-            (true, true, false) => format!("Stop (Esc, Ctrl+.): {} queued or running", state.live),
-            (true, false, _) if count == 1 => "Run (Ctrl+Enter)".to_owned(),
-            (true, false, _) => format!("Run ×{count} (Ctrl+Enter)"),
-        };
-        let (fill, glyph) = match (running, engine) {
-            (true, _) => (theme::color(ColorRole::Error), Icon::Stop),
-            (false, true) => (theme::color(ColorRole::Foreground), Icon::Play),
-            (false, false) => (
-                theme::color(ColorRole::Foreground).opacity(pill::DISABLED_ALPHA),
-                Icon::Play,
-            ),
-        };
-        let button = scaled(pill::BUTTON);
-        let run = slot(if running {
-            "run-widget-stop"
-        } else {
-            "run-widget-run"
-        })
-        .size(button)
-        .rounded(theme::px_radius(Radius::Small))
-        .bg(fill)
-        .child(
-            icon(glyph, Size::Icon, ColorRole::Canvas)
-                .size(scaled(pill::ICON))
-                .text_color(theme::color(ColorRole::Canvas)),
-        )
-        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-        .on_click(cx.listener(move |this, _, _, cx| {
-            if std::mem::take(&mut this.eaten) {
-                return;
-            }
-            this.shell_do(cx, |s, cx| {
-                if running {
-                    s.cancel_run(cx)
-                } else {
-                    s.run_graph(cx)
-                }
-            });
-        }));
-        let hover =
-            |d: Stateful<Div>| d.hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))));
-        let ink = theme::color(ColorRole::Foreground);
-        let step_button =
-            |id: &'static str, glyph: Icon, up: bool, tip: &'static str, cx: &mut Context<Self>| {
-                let dim = !up && count <= 1;
-                hover(slot(id))
-                    .child(
-                        icon(glyph, Size::Icon, ColorRole::Foreground)
-                            .size(scaled(pill::ICON))
-                            .text_color(if dim {
-                                ink.opacity(pill::DISABLED_ALPHA)
-                            } else {
-                                ink
-                            }),
-                    )
-                    .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                            this.eaten = false;
-                            cx.stop_propagation();
-                            this.press_step(up, window, cx);
-                        }),
-                    )
-                    .on_mouse_up(
-                        MouseButton::Left,
-                        cx.listener(|this, _: &MouseUpEvent, _, _| this.release_step()),
-                    )
-                    .on_mouse_up_out(
-                        MouseButton::Left,
-                        cx.listener(|this, _: &MouseUpEvent, _, _| this.release_step()),
-                    )
-            };
-        let minus = step_button(
-            "run-widget-minus",
-            Icon::Minus,
-            false,
-            "One fewer run (hold to repeat)",
-            cx,
-        );
-        let plus = step_button(
-            "run-widget-plus",
-            Icon::Plus,
-            true,
-            "One more run (hold to repeat)",
-            cx,
-        );
-        let more = hover(slot("run-widget-menu"))
-            .child(
-                icon(Icon::MoreVertical, Size::Icon, ColorRole::Foreground)
-                    .size(scaled(pill::ICON))
-                    .text_color(ink),
-            )
-            .tooltip(|window, cx| Tooltip::new("Run menu").build(window, cx))
-            .on_click(cx.listener(|this, _, window, cx| this.open_menu(window, cx)));
-        let font = tk::font(TypeRole::Value);
-        let field = div()
-            .id("run-widget-count")
-            .flex_none()
-            .when(vertical, |d| d.w(button).h(scaled(pill::FIELD_TALL)))
-            .when(!vertical, |d| {
-                d.w(scaled(pill::FIELD)).h(scaled(pill::STEP))
-            })
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(theme::px_radius(Radius::Small))
-            .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-            .tooltip(|window, cx| {
-                Tooltip::new(format!(
-                    "Run count, 1 to {} (type, scroll or use the arrow keys)",
-                    graft_graph::MAX_RUN_COUNT
-                ))
-                .build(window, cx)
-            })
-            // A press in the field types; it never starts a drag of the widget.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_scroll(cx.listener(|this, e: &ScrollEvent, window, cx| {
-                let dy = match e.delta {
-                    ScrollDelta::Lines(d) => d.y,
-                    ScrollDelta::Pixels(d) => f32::from(d.y) / f32::from(window.line_height()),
-                };
-                if dy.abs() >= 0.5 {
-                    this.bump(if dy > 0.0 { 1 } else { -1 }, window, cx);
-                }
-            }))
-            .child(
-                Input::new(&self.input)
-                    .appearance(false)
-                    .aria_label("Run count")
-                    .h_full()
-                    .px(Pixels::ZERO)
-                    .py(Pixels::ZERO)
-                    .text_align(TextAlign::Center)
-                    .font_family(font.family)
-                    .text_size(scaled(font.size))
-                    .line_height(scaled(font.line_height)),
-            );
-        let divider = div()
-            .flex_none()
-            .bg(theme::color(ColorRole::Divider))
-            .when(vertical, |d| {
-                d.w(scaled(pill::ICON))
-                    .h(scaled(pill::DIVIDER))
-                    .my(scaled(pill::SEPARATION - pill::GAP))
-            })
-            .when(!vertical, |d| {
-                d.h(scaled(pill::ICON))
-                    .w(scaled(pill::DIVIDER))
-                    .mx(scaled(pill::SEPARATION - pill::GAP))
-            });
+        let row = self.row(vertical, frame.short, window, cx);
+        let deck = self.deck_element(&frame, cx);
+        let (up, long) = (frame.up, rect.size.width);
         let origin = rect.origin;
-        let card = div()
+        let press = cx.listener(move |this, e: &MouseDownEvent, _, cx| {
+            this.eaten = false;
+            this.drag = Some(Press::new(e.position, origin));
+            cx.notify();
+        });
+        let body = card()
             .id("run-widget")
+            .debug_selector(|| "run-widget".to_owned())
             .occlude()
+            .absolute()
+            .w(long)
+            .on_mouse_down(MouseButton::Left, press);
+        let list = (self.list || self.too_many).then(|| self.count_list(cx));
+        let (list_gap, deck_high) = (scaled(pill::LIST_GAP), self.extent.deck.get());
+        let place = div()
             .absolute()
             .left(offset.x)
             .top(offset.y)
-            .w(sz.width)
-            .h(sz.height)
-            .flex()
-            .when(vertical, |d| d.flex_col())
-            .items_center()
-            .p(scaled(pill::PAD))
-            .gap(scaled(pill::GAP))
-            .rounded(theme::px_radius(Radius::Medium))
-            .bg(theme::color(ColorRole::SurfaceRaised))
-            .border_1()
-            .border_color(theme::color(ColorRole::Border))
-            .elevation(Elevation::Popup)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, e: &MouseDownEvent, _, cx| {
-                    this.eaten = false;
-                    this.drag = Some(Press::new(e.position, origin));
-                    cx.notify();
-                }),
-            )
-            .child(run)
-            .child(divider)
-            .child(minus)
-            .child(field)
-            .child(plus)
-            .child(more);
-        let mut root = div().size_full().relative();
-        for (lit, r) in targets {
-            let at = r.origin - rect.origin;
-            let accent = theme::color(ColorRole::Accent);
-            root = root.child(
-                div()
-                    .absolute()
-                    .left(at.x)
-                    .top(at.y)
-                    .w(r.size.width)
-                    .h(r.size.height)
-                    .rounded(theme::px_radius(Radius::Medium))
-                    .border_2()
-                    .border_color(if lit {
-                        accent
-                    } else {
-                        theme::color(ColorRole::Border).opacity(pill::TARGET_ALPHA * 2.0)
-                    })
-                    .bg(accent.opacity(if lit { pill::TARGET_ALPHA } else { 0.0 })),
-            );
-        }
-        root.child(card)
+            .w(rect.size.width)
+            .h(rect.size.height);
+        let place =
+            if vertical {
+                let beyond = rect.size.width + scaled(pill::BESIDE);
+                let side = |d: Div| match frame.rightwards {
+                    true => d.left(beyond),
+                    false => d.right(beyond),
+                };
+                let below = match deck.is_some() {
+                    true => deck_high + scaled(2.0 * pill::HAIRLINE) + list_gap,
+                    false => Pixels::ZERO,
+                };
+                place
+                    .child(body.top_0().left_0().h(rect.size.height).child(row))
+                    .children(deck.map(|deck| {
+                        side(div().absolute().top_0().w(frame.deck_length))
+                            .child(card().id("run-widget-deck-card").occlude().child(deck))
+                    }))
+                    .children(list.map(|list| {
+                        side(div().absolute().top(below).w(frame.deck_length)).child(list)
+                    }))
+            } else {
+                let beyond = rect.size.height + deck_high + list_gap;
+                place
+                    .child(
+                        body.left_0()
+                            .map(|d| if up { d.bottom_0() } else { d.top_0() })
+                            .flex()
+                            .flex_col()
+                            .map(|d| match up {
+                                true => d.children(deck).child(row),
+                                false => d.child(row).children(deck),
+                            }),
+                    )
+                    .children(list.map(|list| {
+                        div()
+                            .absolute()
+                            .left_0()
+                            .w(long)
+                            .map(|d| if up { d.bottom(beyond) } else { d.top(beyond) })
+                            .child(list)
+                    }))
+            };
+        let place = place.children(self.hint.map(|h| self.hint_element(h, &frame)));
+        let root = div()
+            .size_full()
+            .relative()
+            .text_color(theme::color(ColorRole::Foreground))
+            .type_role(TypeRole::Ui)
+            .children(drop_places(targets, rect.origin));
+        root.child(place)
             .children(
                 self.drag
                     .is_some()
                     .then(|| tracker(cx.weak_entity(), RunWidget::drag_move, RunWidget::drag_end)),
             )
             .into_any_element()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{TypeRole, parse_count, pill, stepped, tk};
-
-    #[test]
-    fn a_typed_count_is_a_whole_number_held_to_the_limit() {
-        let max = graft_graph::MAX_RUN_COUNT;
-        assert_eq!(parse_count("7"), Some(7));
-        assert_eq!(parse_count(" 250 "), Some(250));
-        assert_eq!(parse_count("0"), Some(1));
-        assert_eq!(parse_count("007"), Some(7));
-        assert_eq!(parse_count(&max.to_string()), Some(max));
-        assert_eq!(parse_count(&(max + 1).to_string()), Some(max));
-        assert_eq!(parse_count("99999999999999999999999"), Some(max));
-        for bad in ["", "  ", "abc", "1.5", "-3", "4x", "٣"] {
-            assert_eq!(parse_count(bad), None, "{bad:?}");
-        }
-    }
-
-    #[test]
-    fn minus_and_plus_stay_inside_one_and_the_limit() {
-        let max = graft_graph::MAX_RUN_COUNT;
-        assert_eq!((stepped(1, -1), stepped(2, -1), stepped(1, 1)), (1, 1, 2));
-        assert_eq!(
-            (
-                stepped(max, 1),
-                stepped(max - 1, 1),
-                stepped(5, 10),
-                stepped(5, -10)
-            ),
-            (max, max, 15, 1)
-        );
-    }
-
-    #[test]
-    fn the_widget_does_not_change_width_with_the_count() {
-        // The field has one fixed length for 1 to 9999.
-        assert!(pill::MAX_DIGITS as u32 >= graft_graph::MAX_RUN_COUNT.to_string().len() as u32);
-        let digits =
-            pill::MAX_DIGITS as f32 * tk::canvas::MONO_ADVANCE * tk::font(TypeRole::Value).size;
-        assert!(
-            digits < pill::FIELD_TALL.max(pill::BUTTON),
-            "four digits fit the field"
-        );
     }
 }

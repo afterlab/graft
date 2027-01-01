@@ -85,13 +85,14 @@ you run. You do not have to know which one you need:
 - **The workflow travels with the image.** Every PNG from Save Image carries the graph and a run manifest (models
   with hashes, seeds, timings). Drop the PNG on the window to get the graph back.
 - **Several workflows, one window.** Each workflow is a tab; File > Open, the Workflows and Templates tabs and the
-  start screen open more.
+  Start page open more.
 - **Any size.** Width and height need not be multiples of 8 or 16. Ask for 1920x1080 and the picture is 1920x1080
   ([exact sizes](workflows.md#exact-sizes)).
 - **Missing models are named on the node.** It says which file it needs, and for many models its list has the download.
 - **Merging is one node.** Merge Checkpoints does what ModelMergeSimple or ModelMergeAdd and CheckpointSave do together, and Bake LoRAs
   Into Checkpoint writes LoRAs into a file. The new checkpoint is in the pickers when the run ends.
-- **Run count.** The number between minus and plus in the Run widget queues that many runs, each with its own seeds.
+- **Run count.** The number between minus and plus in the Run widget queues that many runs, each with its own seeds. Plus doubles it and
+  minus halves it.
 
 ## Where things are in the window
 
@@ -99,10 +100,11 @@ you run. You do not have to know which one you need:
 |---|---|
 | Add a node | Space, Shift+A or double-click the canvas; dropping a wire on an empty spot opens it and connects the pick |
 | Find a node already in the graph | Ctrl+F |
-| Queue a run | Ctrl+Enter or the play button of the Run widget |
-| Cancel | Ctrl+. or Esc on the canvas |
-| A starter graph | the Templates tab (Ctrl+8), grouped by model family, or the start screen |
+| Queue a run | Ctrl+Enter or Run in the Run widget; pressed again while runs go, it adds more |
+| Cancel | Stop in the Run widget or Ctrl+. for this workflow's runs, Stop Run in the Queue for one; Esc stops nothing |
+| A starter graph | the Templates tab (Ctrl+8), grouped by model family, or the Start page (Ctrl+Shift+N) |
 | Your own workflows | the Workflows tab (Ctrl+6): recent ones, your workflows folder and the folders you opened |
 | Past results | the Outputs panel (Ctrl+3) |
 | Installed models | Window > Models (Ctrl+5) |
-| Check a graph without running it | Graph > Validate |
+| Check a workflow without running it | Workflow > Validate |
+| Anything else, by its name | Ctrl+K |

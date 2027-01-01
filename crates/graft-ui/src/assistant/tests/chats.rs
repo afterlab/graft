@@ -247,8 +247,8 @@ fn a_chat_is_renamed_in_place_and_escape_leaves_its_name(cx: &mut TestAppContext
     assert!(w.read(|p| p.renaming().is_none()), "Escape leaves");
     assert!(w.read(|p| p.history.open), "and the list stays");
     w.wait("the list", |w| w.listed().iter().any(|r| r.2 == "old name"));
+    // The name is selected: typing replaces it.
     w.act(|p, window, cx| p.start_rename(&head, window, cx));
-    w.keys("ctrl-a");
     w.write("new name");
     w.keys("enter");
     assert!(w.read(|p| p.renaming().is_none()));

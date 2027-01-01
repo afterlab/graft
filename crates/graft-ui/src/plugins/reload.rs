@@ -24,13 +24,7 @@ impl Shell {
             async move { engine.reload_plugins(ReloadOptions::default()).await },
             |this, result, cx| match result {
                 Ok(report) => this.reloaded(report, cx),
-                Err(e) => {
-                    let text = format!("Reload Plugins failed: {e}");
-                    this.bridge.update(cx, |b, cx| {
-                        b.note(Severity::Error, "plugins", text.clone(), cx)
-                    });
-                    this.tell(text, cx);
-                }
+                Err(e) => this.failed("Could not reload the plugins", &e, cx),
             },
         );
     }

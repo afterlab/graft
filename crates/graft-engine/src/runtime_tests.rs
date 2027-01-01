@@ -52,6 +52,19 @@ async fn a_long_session_keeps_the_last_jobs_only() {
         .count();
     assert_eq!(with_manifest, KEEP_MANIFESTS);
     assert!(rt.manifest(&job(count - 1)).is_some());
+    // Jobs cancelled before they ran push no manifest out.
+    for n in 0..KEEP_MANIFESTS + 5 {
+        let state = Arc::new(JobState::new(JobId(format!("k{n}")), String::new(), 0));
+        rt.inner.retire(&state);
+    }
+    assert!(rt.manifest(&job(count - 1)).is_some());
+    drop(rt);
+    let rt = runtime(&dir, 0);
+    for n in 0..count {
+        let state = Arc::new(JobState::new(job(n), String::new(), 0));
+        crate::lock(&rt.inner.jobs).insert(state.id.clone(), state.clone());
+        rt.inner.retire(&state);
+    }
     assert!(rt.snapshot(&job(count - KEEP_JOBS)).is_some());
     assert!(rt.snapshot(&job(count - KEEP_JOBS - 1)).is_none());
     drop(rt);
@@ -71,6 +84,8 @@ async fn a_job_that_ended_before_anybody_waited_is_not_waited_for() {
         input_dir: None,
         outputs_dir: None,
         batch: None,
+        doc: None,
+        files: Vec::new(),
     });
     while rt.snapshot(&job).unwrap().status != JobStatus::Failed {
         tokio::time::sleep(Duration::from_millis(1)).await;
@@ -203,13 +218,17 @@ fn ball(n: usize) -> String {
 }
 
 fn remesh_job(dir: &Path, inputs: serde_json::Value) -> JobSpec {
-    use graft_compile::*;
-    let folder = dir.to_path_buf();
-    let doc: graft_graph::GraphDoc = serde_json::from_value(serde_json::json!({
+    let doc = serde_json::json!({
         "format": "graft.graph", "version": 1, "id": "t",
         "nodes": {"n_remesh": {"type": "graft.std@1.0/Remesh", "inputs": inputs}},
-    }))
-    .unwrap();
+    });
+    job_of(dir, doc, graft_std::std_manifest())
+}
+
+fn job_of(dir: &Path, doc: serde_json::Value, std: graft_types::PluginManifest) -> JobSpec {
+    use graft_compile::*;
+    let folder = dir.to_path_buf();
+    let doc: graft_graph::GraphDoc = serde_json::from_value(doc).unwrap();
     struct NoModels;
     impl ModelResolver for NoModels {
         fn resolve(&self, _: &graft_types::ModelRef) -> Option<ResolvedModel> {
@@ -217,7 +236,7 @@ fn remesh_job(dir: &Path, inputs: serde_json::Value) -> JobSpec {
         }
     }
     let compile = move || {
-        let registry = NodeRegistry::load(vec![graft_std::std_manifest()], &[]).unwrap();
+        let registry = NodeRegistry::load(vec![std, graft_std::flow_manifest()], &[]).unwrap();
         let hashes = registry
             .plugins()
             .map(|p| (p.manifest.name.clone(), p.impl_hash.clone()))
@@ -245,6 +264,8 @@ fn remesh_job(dir: &Path, inputs: serde_json::Value) -> JobSpec {
         input_dir: Some(dir.to_path_buf()),
         outputs_dir: None,
         batch: None,
+        doc: None,
+        files: Vec::new(),
     }
 }
 
@@ -336,6 +357,60 @@ async fn remesh_stops_and_says_what_is_wrong() {
         assert_eq!(end.status, JobStatus::Failed);
         assert!(format!("{:?}", end).contains(says), "{end:?}");
     }
+    drop(rt);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A name of an asset in a text that is only known during the run stays text, and the node that reads it says so once. One
+/// that the workflow writes is in the manifest: which asset, and the text as it was sent.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_name_written_during_the_run_is_told_and_the_manifest_lists_the_assets() {
+    let dir = std::env::temp_dir().join(format!("graft-names-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // A node that reads a prompt, without Python: PreviewText as if it were one.
+    let mut std = graft_std::std_manifest();
+    let show = std.nodes.iter_mut().find(|n| n.id == "PreviewText");
+    show.unwrap().names_in = Some(vec!["text".into()]);
+    let id = format!("as_{:032x}", 1);
+    let doc = serde_json::json!({
+        "format": "graft.graph", "version": 1, "id": "t",
+        "assets": {"mira": {"id": id, "version": 3, "kind": "character", "files": [], "called": "the woman",
+            "description": "a woman with a green raincoat"}},
+        "nodes": {
+            "n_list": {"type": "graft.std@1.0/MakeList", "inputs": {"items.0": {"value": "@mira and @mira"}, "items.1": {"value": "@mira"}}},
+            "n_each": {"type": "graft.flow@1.0/Map", "props": {"body": "sg_show", "over": ["text"]}, "inputs": {"text": {"from": "n_list:list"}}},
+            "n_show": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"value": "@mira walks"}}},
+            "n_end": {"type": "graft.std@1.0/PreviewAny", "inputs": {"value": {"from": "n_each:file"}}}
+        },
+        "subgraphs": {"sg_show": {"title": "Show", "inputs": [{"name": "text", "type": "String"}], "outputs": [{"name": "file", "type": "File<text/plain>", "from": "n_say:file"}],
+            "nodes": {"n_say": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": "$in:text"}}}}}}
+    });
+    let rt = runtime(&dir, 0);
+    let mut events = rt.subscribe();
+    let job = rt.enqueue(job_of(&dir, doc, std));
+    let end = rt.wait(&job).await.unwrap();
+    assert_eq!(end.status, JobStatus::Succeeded, "{end:?}");
+    let mut told = Vec::new();
+    while let Ok(e) = events.try_recv() {
+        if let RunEvent::NodeWarning { node, message, .. } = e {
+            told.push((node, message));
+        }
+    }
+    let message = "@mira was written during the run and stays text. Wire an Asset node";
+    assert_eq!(told, [("n_each/n_say".to_owned(), message.to_owned())]);
+    let manifest = rt.manifest(&job).unwrap();
+    assert_eq!(
+        (manifest.assets[0].name.as_str(), manifest.assets[0].version),
+        ("mira", 3)
+    );
+    assert_eq!(manifest.prompts.len(), 1);
+    assert_eq!(
+        manifest.prompts[0].text,
+        "a woman with a green raincoat walks"
+    );
+    // The graph keeps the name and the table, for Restore Graph.
+    let kept = manifest.graph.to_string();
+    assert!(kept.contains("@mira walks") && kept.contains(&id));
     drop(rt);
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -21,6 +21,7 @@ use crate::media::{
     pool,
     widgets::{button, label, same_extra},
 };
+use crate::opener;
 use crate::popup::{self, Item};
 use crate::theme::{self, StyledExt};
 
@@ -350,17 +351,18 @@ impl MaterialViewer {
         self.rendering = job.is_ok();
     }
 
-    fn reset(&mut self, cx: &mut Context<Self>) {
+    /// Whether it was turned, moved or zoomed, or lit from elsewhere.
+    pub fn moved(&self) -> bool {
+        self.camera != self.look.shape.camera() || self.look.light != [0.0; 2]
+    }
+
+    pub fn reset(&mut self, cx: &mut Context<Self>) {
         self.camera = self.look.shape.camera();
         self.look.light = [0.0; 2];
         cx.notify();
     }
 
     fn pointer_down(&mut self, drag: Drag, e: &MouseDownEvent, cx: &mut Context<Self>) {
-        if e.button == MouseButton::Left && e.click_count == 2 {
-            self.reset(cx);
-            return;
-        }
         let drag = if e.modifiers.shift { Drag::Light } else { drag };
         self.drag = Some((drag, e.position));
         cx.notify();
@@ -564,6 +566,8 @@ impl MaterialViewer {
                     ),
             );
         }
+        // A double click opens the file in its own app; the button and F put the view back.
+        let picture = opener::opens(picture, self.source.as_ref().map(|s| s.path.clone()));
         if !self.layout.dock {
             return picture;
         }
@@ -603,7 +607,7 @@ impl MaterialViewer {
             button("material-reset", false)
                 .child(icon_rem(Icon::Fit, tk::Size::IconSmall, tk::ColorRole::Foreground))
                 .aria_label("Reset view and light")
-                .tooltip(|window, cx| popup::tooltip("Reset view and light", window, cx))
+                .tooltip(|window, cx| popup::tooltip("Reset view and light (F)", window, cx))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.reset(cx))),
         );
         for kind in ShapeKind::ALL {
@@ -657,7 +661,15 @@ impl MaterialViewer {
                             },
                         )),
                     )
-                    .child(div().flex_1().min_w_0().child(label(facts, tk::ColorRole::Muted).truncate()))
+                    .child({
+                        let tip = SharedString::from(facts.clone());
+                        div()
+                            .id("material-facts")
+                            .flex_1()
+                            .min_w_0()
+                            .tooltip(move |window, cx| popup::tooltip(tip.clone(), window, cx))
+                            .child(label(facts, tk::ColorRole::Muted).truncate())
+                    })
                     .child(
                         text("material-save".into(), "Save\u{2026}".to_owned(), "Save the maps", false).on_click(cx.listener(
                             |this, e: &ClickEvent, window, cx| {

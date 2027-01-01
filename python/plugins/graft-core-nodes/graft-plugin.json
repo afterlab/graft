@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.core",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "title": "Graft core nodes",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -3311,6 +3311,9 @@
         "qwen3-vl",
         "vision language"
       ],
+      "names_in": [
+        "prompt"
+      ],
       "category_labels": {
         "text": "Text and Prompts",
         "text/llm": "Language Model"
@@ -4787,6 +4790,24 @@
         "kontext reference",
         "ReferenceLatent"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "latent"
+        ],
+        "words": {
+          "picture": "image {n}"
+        },
+        "most": {
+          "picture": 1
+        },
+        "latent": "latent",
+        "size": {
+          "node": "FluxKontextImageScale",
+          "input": "image",
+          "output": "image"
+        }
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/guidance": "Guidance"
@@ -5348,6 +5369,7 @@
         "json prompt",
         "structured prompt"
       ],
+      "names_in": [],
       "category_labels": {
         "text": "Text and Prompts"
       }
@@ -7089,6 +7111,9 @@
         "rewrite prompt",
         "text generation",
         "upsampler"
+      ],
+      "names_in": [
+        "prompt"
       ],
       "category_labels": {
         "text": "Text and Prompts",
@@ -12586,6 +12611,12 @@
         "swap character",
         "video edit"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference"
+        ]
+      },
       "category_labels": {
         "video": "Video",
         "video/loxi-edit": "Loxi-Edit"
@@ -12855,6 +12886,83 @@
       }
     },
     {
+      "id": "MiniMaxH3AssetReference",
+      "version": "1.0",
+      "title": "MiniMax H3 references of an asset",
+      "category": "conditioning/video",
+      "description": "Add a whole asset to a MiniMax H3 Ref2VA list: wire the Asset output of an Asset node, and every picture, video and sound of it becomes a reference, in its order. In the prompt, @name calls them by their numbers. Before a run Graft puts one MiniMax H3 reference node for each file in its place. At most 9 pictures, 3 videos, 3 audio clips and 12 references in all.",
+      "inputs": [
+        {
+          "name": "references",
+          "ty": "Opaque<graft.core.h3_references>",
+          "description": "References to add to (none: a new list).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "asset",
+          "ty": "Opaque<graft.asset>",
+          "description": "The Asset output of an Asset node.",
+          "constraints": {}
+        },
+        {
+          "name": "video_sound",
+          "ty": "Bool",
+          "description": "Condition on the sound of its videos too.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "references",
+          "ty": "Opaque<graft.core.h3_references>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3.nodes:minimax_h3_asset_reference",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "asset",
+        "character",
+        "element",
+        "h3",
+        "identity",
+        "minimax",
+        "ref2va",
+        "subject reference",
+        "voice reference"
+      ],
+      "references": {
+        "shape": "link",
+        "input": "references",
+        "asset": "asset",
+        "node": "MiniMaxH3Reference"
+      },
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "video": "Video"
+      }
+    },
+    {
       "id": "MiniMaxH3ImageCanvas",
       "version": "1.0",
       "title": "Canvas (MiniMax H3-Image)",
@@ -12952,7 +13060,7 @@
       "version": "1.0",
       "title": "MiniMax H3 reference (Ref2VA)",
       "category": "conditioning/video",
-      "description": "Add one reference to a MiniMax H3 Ref2VA list: a picture (subject, style or scene; a batch adds one reference per picture), a video (motion and camera, with its own sound unless video sound is off) or an audio clip (voice or music; never alone). The order is the meaning: references are labelled Picture 1, Video 1, Audio 1 (numbered per kind, a video's sound labelled just before it) in the order they are added, and the prompt refers to them by those names. At most 9 pictures, 3 videos, 3 audio clips and 12 references in all; videos and sound are cut to the generated clip's length.",
+      "description": "Add one reference to a MiniMax H3 Ref2VA list: a picture (subject, style or scene; a batch adds one reference per picture), a video (motion and camera, with its own sound unless video sound is off) or an audio clip (voice or music; never alone). The order is the meaning: references are labelled <Picture 1>, <Video 1>, <Audio 1> (numbered per kind, a video's sound labelled just before it) in the order they are added, and the prompt refers to them by those names. At most 9 pictures, 3 videos, 3 audio clips and 12 references in all; videos and sound are cut to the generated clip's length.",
       "inputs": [
         {
           "name": "references",
@@ -13032,6 +13140,26 @@
         "subject reference",
         "voice reference"
       ],
+      "references": {
+        "shape": "link",
+        "input": "references",
+        "picture": [
+          "image"
+        ],
+        "video": [
+          "video"
+        ],
+        "sound": [
+          "audio"
+        ],
+        "video_sound": "video_sound",
+        "most": {
+          "picture": 9,
+          "video": 3,
+          "sound": 3
+        },
+        "all": 12
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -13986,6 +14114,9 @@
         "LoraTagLoader",
         "prompt lora"
       ],
+      "text_through": {
+        "text": "text"
+      },
       "category_labels": {
         "loaders": "Loaders",
         "loaders/lora": "LoRA"
@@ -14306,7 +14437,7 @@
       "version": "1.0",
       "title": "Reference latent",
       "category": "conditioning/guidance",
-      "description": "Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. FLUX.2, FLUX 3, Krea 2, Qwen-Image Edit, MOSS-Image and MiniMax H3-Image read them. FLUX.1 Kontext has its own node, FLUX.1 Kontext reference.",
+      "description": "Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. FLUX.2, FLUX 3, Krea 2, Qwen-Image Edit, MOSS-Image and MiniMax H3-Image read them. FLUX.1 Kontext has its own node, FLUX.1 Kontext reference. The prompt calls them image 1, image 2 ... in this order (FLUX 3: the first image, the second image).",
       "inputs": [
         {
           "name": "conditioning",
@@ -15547,6 +15678,12 @@
         "scail-2",
         "WanSCAILToVideo"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -16123,6 +16260,19 @@
         "sensenova",
         "sensenova u1.6"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "image",
+          "image_2",
+          "image_3",
+          "image_4"
+        ],
+        "words": {
+          "picture": "<image>"
+        },
+        "more": "more_images"
+      },
       "category_labels": {
         "image": "Image",
         "image/sensenova": "SenseNova U1.6"
@@ -17641,6 +17791,19 @@
         "prompt",
         "qwen3-vl"
       ],
+      "references": {
+        "shape": "after",
+        "node": "ReferenceLatent",
+        "latent": "latent",
+        "size": {
+          "node": "FitIdeogram46Reference",
+          "input": "image",
+          "output": "image"
+        },
+        "words": {
+          "picture": "image {n}"
+        }
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -17718,6 +17881,10 @@
         "prompt",
         "qwen3-vl"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeKrea2Edit"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -17823,6 +17990,26 @@
         "qwen3-vl",
         "reference edit"
       ],
+      "references": {
+        "shape": "after",
+        "node": "Krea2EditReference",
+        "picture": [
+          "image"
+        ],
+        "vae": "vae",
+        "target": "target",
+        "words": {
+          "picture": "image {n}"
+        },
+        "most": {
+          "picture": 2
+        },
+        "also": [
+          "image",
+          "image_2"
+        ],
+        "pairs": true
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -17890,6 +18077,10 @@
         "t2va",
         "video prompt"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeMiniMaxH3References"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -17955,6 +18146,10 @@
         "prompt",
         "qwen3-vl"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeMiniMaxH3ImageEdit"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18065,6 +18260,18 @@
         "reference",
         "TextEncodeQwenImageEditPlus"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "image_1",
+          "image_2",
+          "image_3",
+          "image_4"
+        ],
+        "words": {
+          "picture": "Picture {n}"
+        }
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18166,7 +18373,7 @@
       "version": "1.1",
       "title": "Text encode with references (MiniMax H3 Ref2VA)",
       "category": "conditioning/text-encode",
-      "description": "Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The latent sets the canvas and length (references never do). Frame guides (role keyframe, at frame 0 and/or -1) pin the clip's first and last frame besides: each is put on the canvas (cover-cropped), encoded by the video VAE and held at its frame, as MiniMax H3 guides are; the prompt does not see them.",
+      "description": "Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, all held as anchors of the whole run. Refer to the references as <Picture 1>, <Video 1>, <Audio 1> in the prompt. The latent sets the canvas and length (references never do). Frame guides (role keyframe, at frame 0 and/or -1) pin the clip's first and last frame besides: each is put on the canvas (cover-cropped), encoded by the video VAE and held at its frame, as MiniMax H3 guides are; the prompt does not see them.",
       "inputs": [
         {
           "name": "clip",
@@ -18280,6 +18487,24 @@
         "subject to video",
         "voice clone video"
       ],
+      "references": {
+        "shape": "list",
+        "node": "MiniMaxH3Reference",
+        "input": "references",
+        "words": {
+          "picture": "<Picture {n}>",
+          "video": "<Video {n}>",
+          "sound": "<Audio {n}>"
+        },
+        "most": {
+          "picture": 9,
+          "video": 3,
+          "sound": 3
+        },
+        "all": 12,
+        "subject": "<Subject {n}>",
+        "sound_needs_picture": true
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18347,6 +18572,26 @@
         "negative prompt",
         "qwen3.5 prompt"
       ],
+      "references": {
+        "shape": "after",
+        "node": "ReferenceLatent",
+        "latent": "latent",
+        "size": {
+          "node": "ImageScale",
+          "input": "image",
+          "output": "image",
+          "set": {
+            "mode": "megapixels",
+            "megapixels": 1.0,
+            "divisible_by": 16,
+            "round": "down"
+          }
+        },
+        "words": {
+          "picture": "image {n}"
+        },
+        "pairs": true
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18423,6 +18668,10 @@
         "qwen image",
         "qwen2.5-vl"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeQwenImageEdit"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18499,6 +18748,10 @@
         "qwen image 2.1",
         "qwen3-vl"
       ],
+      "references": {
+        "shape": "none",
+        "instead": "TextEncodeQwenImage21Edit"
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18714,6 +18967,21 @@
         "TextEncodeQwenImageEditPlus",
         "ti2i"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "image_1",
+          "image_2",
+          "image_3",
+          "image_4",
+          "image_5",
+          "image_6"
+        ],
+        "words": {
+          "picture": "the {nth} image"
+        },
+        "pairs": true
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -18820,6 +19088,18 @@
         "reference image",
         "TextEncodeQwenImageEditPlus"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "image_1",
+          "image_2",
+          "image_3"
+        ],
+        "words": {
+          "picture": "Picture {n}"
+        },
+        "pairs": true
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/text-encode": "Text Encode"
@@ -21242,6 +21522,12 @@
         "motion transfer",
         "wan"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -21692,6 +21978,12 @@
         "wan",
         "WanAnimateToVideo"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -22020,6 +22312,12 @@
         "WanCameraImageToVideo",
         "WanFunControlToVideo"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -22219,6 +22517,15 @@
         "text image audio",
         "wan"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "references"
+        ],
+        "sound": [
+          "audio"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -22830,6 +23137,16 @@
         "WanInfiniteTalkToVideo",
         "wav2vec2"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ],
+        "sound": [
+          "audio",
+          "audio_2"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -22991,6 +23308,12 @@
         "subject to video",
         "wan"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "references"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -23260,6 +23583,15 @@
         "WanSoundImageToVideoExtend",
         "wav2vec2"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ],
+        "sound": [
+          "audio"
+        ]
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -23441,6 +23773,30 @@
         "wan vace",
         "WanVaceToVideo"
       ],
+      "references": {
+        "shape": "slots",
+        "picture": [
+          "reference_image"
+        ],
+        "most": {
+          "picture": 4
+        },
+        "batch": true,
+        "size": {
+          "node": "ImageScale",
+          "input": "image",
+          "output": "image",
+          "set": {
+            "mode": "to_size",
+            "pad": true,
+            "pad_color": "#ffffff"
+          },
+          "take": [
+            "width",
+            "height"
+          ]
+        }
+      },
       "category_labels": {
         "conditioning": "Conditioning",
         "video": "Video"
@@ -28107,7 +28463,9 @@
       "license": {
         "name": "cc-by-nc-4.0",
         "url": "https://huggingface.co/Sandflow/dust-research-v1-9b",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only",
+        "plain": "Non-commercial use only",
+        "terms": "non_commercial"
       }
     },
     {
@@ -28133,7 +28491,9 @@
       "license": {
         "name": "cc-by-nc-4.0",
         "url": "https://huggingface.co/Sandflow/dust-research-v1-9b",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only",
+        "plain": "Non-commercial use only",
+        "terms": "non_commercial"
       }
     },
     {
@@ -28159,7 +28519,9 @@
       "license": {
         "name": "cc-by-nc-4.0",
         "url": "https://huggingface.co/Sandflow/dust-research-v1-9b",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only",
+        "plain": "Non-commercial use only",
+        "terms": "non_commercial"
       }
     },
     {
@@ -28185,7 +28547,9 @@
       "license": {
         "name": "cc-by-nc-4.0",
         "url": "https://huggingface.co/Sandflow/dust-research-v1-9b",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only",
+        "plain": "Non-commercial use only",
+        "terms": "non_commercial"
       }
     },
     {
@@ -28211,7 +28575,9 @@
       "license": {
         "name": "cc-by-nc-4.0",
         "url": "https://huggingface.co/Sandflow/dust-research-v1-9b",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only",
+        "plain": "Non-commercial use only",
+        "terms": "non_commercial"
       }
     },
     {
@@ -28237,7 +28603,9 @@
       "license": {
         "name": "cc-by-nc-4.0",
         "url": "https://huggingface.co/Sandflow/dust-research-v1-9b",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only",
+        "plain": "Non-commercial use only",
+        "terms": "non_commercial"
       }
     },
     {
@@ -28263,7 +28631,9 @@
       "license": {
         "name": "creativeml-openrail-m",
         "url": "https://huggingface.co/spaces/CompVis/stable-diffusion-license",
-        "note": "its use restrictions apply to the pictures too"
+        "note": "Commercial use is allowed; its list of forbidden uses applies to the pictures too",
+        "plain": "Commercial use is allowed; its list of forbidden uses applies to the pictures too",
+        "terms": "limits"
       }
     },
     {
@@ -28289,7 +28659,9 @@
       "license": {
         "name": "openrail++",
         "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md",
-        "note": "its use restrictions apply to the pictures too"
+        "note": "Commercial use is allowed; its list of forbidden uses applies to the pictures too",
+        "plain": "Commercial use is allowed; its list of forbidden uses applies to the pictures too",
+        "terms": "limits"
       }
     },
     {
@@ -28315,7 +28687,9 @@
       "license": {
         "name": "flux-1-dev-non-commercial-license",
         "url": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only; the pictures may be used commercially",
+        "plain": "Non-commercial use only; the pictures may be used commercially",
+        "terms": "non_commercial"
       }
     },
     {
@@ -28341,7 +28715,9 @@
       "license": {
         "name": "flux-1-dev-non-commercial-license",
         "url": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only; the pictures may be used commercially",
+        "plain": "Non-commercial use only; the pictures may be used commercially",
+        "terms": "non_commercial"
       }
     },
     {
@@ -28366,7 +28742,9 @@
       "arch": "flux1.schnell",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28391,7 +28769,9 @@
       "arch": "flux1.schnell",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28417,7 +28797,9 @@
       "license": {
         "name": "flux-1-dev-non-commercial-license",
         "url": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only; the pictures may be used commercially",
+        "plain": "Non-commercial use only; the pictures may be used commercially",
+        "terms": "non_commercial"
       }
     },
     {
@@ -28443,7 +28825,9 @@
       "license": {
         "name": "flux-1-dev-non-commercial-license",
         "url": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only; the pictures may be used commercially",
+        "plain": "Non-commercial use only; the pictures may be used commercially",
+        "terms": "non_commercial"
       }
     },
     {
@@ -28469,7 +28853,9 @@
       "license": {
         "name": "flux-1-dev-non-commercial-license",
         "url": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only; the pictures may be used commercially",
+        "plain": "Non-commercial use only; the pictures may be used commercially",
+        "terms": "non_commercial"
       }
     },
     {
@@ -28495,7 +28881,9 @@
       "license": {
         "name": "flux-1-dev-non-commercial-license",
         "url": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only; the pictures may be used commercially",
+        "plain": "Non-commercial use only; the pictures may be used commercially",
+        "terms": "non_commercial"
       }
     },
     {
@@ -28520,7 +28908,9 @@
       "arch": "clip_l",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28545,7 +28935,9 @@
       "arch": "t5xxl",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28570,7 +28962,9 @@
       "arch": "t5xxl",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28595,7 +28989,9 @@
       "arch": "flux1",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28620,7 +29016,9 @@
       "arch": "zimage",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28645,7 +29043,9 @@
       "arch": "zimage",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28670,7 +29070,9 @@
       "arch": "zimage",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28695,7 +29097,9 @@
       "arch": "qwen3_4b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28720,7 +29124,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28745,7 +29151,9 @@
       "arch": "qwen25vl_7b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28770,7 +29178,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28795,7 +29205,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28820,7 +29232,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28845,7 +29259,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28870,7 +29286,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28895,7 +29313,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28920,7 +29340,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28945,7 +29367,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28970,7 +29394,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -28995,7 +29421,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29020,7 +29448,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29045,7 +29475,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29070,7 +29502,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29095,7 +29529,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29120,7 +29556,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29145,7 +29583,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29170,7 +29610,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29195,7 +29637,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29220,7 +29664,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29245,7 +29691,9 @@
       "arch": "qwen_image.layered",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29270,7 +29718,9 @@
       "arch": "qwen_image.layered",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29295,7 +29745,9 @@
       "arch": "qwen_image.layered",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29320,7 +29772,9 @@
       "arch": "qwen_image.layered",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29346,7 +29800,9 @@
       "license": {
         "name": "qwen-research",
         "url": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only",
+        "plain": "Non-commercial use only",
+        "terms": "non_commercial"
       }
     },
     {
@@ -29372,7 +29828,9 @@
       "license": {
         "name": "qwen-research",
         "url": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only",
+        "plain": "Non-commercial use only",
+        "terms": "non_commercial"
       }
     },
     {
@@ -29398,7 +29856,9 @@
       "license": {
         "name": "krea-2-community-license",
         "url": "https://huggingface.co/krea/Krea-2-Turbo/blob/main/LICENSE.pdf",
-        "note": "commercial use only below 1 million USD yearly revenue"
+        "note": "Commercial use only below 1 million USD yearly revenue",
+        "plain": "Commercial use only below 1 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -29424,7 +29884,9 @@
       "license": {
         "name": "krea-2-community-license",
         "url": "https://huggingface.co/krea/Krea-2-Turbo/blob/main/LICENSE.pdf",
-        "note": "commercial use only below 1 million USD yearly revenue"
+        "note": "Commercial use only below 1 million USD yearly revenue",
+        "plain": "Commercial use only below 1 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -29450,7 +29912,9 @@
       "license": {
         "name": "krea-2-community-license",
         "url": "https://huggingface.co/krea/Krea-2-Turbo/blob/main/LICENSE.pdf",
-        "note": "commercial use only below 1 million USD yearly revenue"
+        "note": "Commercial use only below 1 million USD yearly revenue",
+        "plain": "Commercial use only below 1 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -29475,8 +29939,10 @@
       "arch": "krea2",
       "license": {
         "name": "krea-2-identity-edit-v2-license",
-        "url": "https://huggingface.co/conradlocke/krea2-identity-edit",
-        "note": "read the licence before commercial use"
+        "url": "https://huggingface.co/conradlocke/krea2-identity-edit/blob/main/LICENSE_V2.md",
+        "note": "Non-commercial use only; commercial use needs a paid licence from its author",
+        "plain": "Non-commercial use only; commercial use needs a paid licence from its author",
+        "terms": "non_commercial"
       }
     },
     {
@@ -29502,7 +29968,9 @@
       "license": {
         "name": "circlestone-labs-non-commercial-license",
         "url": "https://huggingface.co/circlestone-labs/Anima",
-        "note": "non-commercial use only; the pictures may be used commercially"
+        "note": "Non-commercial use only; the pictures may be used commercially",
+        "plain": "Non-commercial use only; the pictures may be used commercially",
+        "terms": "non_commercial"
       }
     },
     {
@@ -29526,9 +29994,10 @@
       ],
       "arch": "qwen3_06b",
       "license": {
-        "name": "circlestone-labs-non-commercial-license",
-        "url": "https://huggingface.co/circlestone-labs/Anima",
-        "note": "non-commercial use only; the pictures may be used commercially"
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-0.6B-Base",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29553,7 +30022,9 @@
       "arch": "moss",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29578,7 +30049,9 @@
       "arch": "moss",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29603,7 +30076,9 @@
       "arch": "qwen35_9b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29628,7 +30103,9 @@
       "arch": "moss",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29653,7 +30130,9 @@
       "arch": "moss",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29678,7 +30157,9 @@
       "arch": "flux2",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29705,7 +30186,9 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token"
+        "note": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "plain": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "terms": "limits"
       }
     },
     {
@@ -29732,7 +30215,9 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token"
+        "note": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "plain": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "terms": "limits"
       }
     },
     {
@@ -29762,7 +30247,9 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token"
+        "note": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "plain": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "terms": "limits"
       }
     },
     {
@@ -29789,7 +30276,9 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token"
+        "note": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "plain": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "terms": "limits"
       }
     },
     {
@@ -29815,7 +30304,9 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it (made from Ideogram 4.6 dev)"
+        "note": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "plain": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "terms": "limits"
       }
     },
     {
@@ -29841,7 +30332,9 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it (made from Ideogram 4.6 dev)"
+        "note": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "plain": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "terms": "limits"
       }
     },
     {
@@ -29867,7 +30360,9 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it (made from Ideogram 4.6 dev)"
+        "note": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "plain": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "terms": "limits"
       }
     },
     {
@@ -29895,7 +30390,9 @@
       ],
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29923,7 +30420,9 @@
       ],
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29948,7 +30447,9 @@
       "arch": "sensenova_u16",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -29973,7 +30474,9 @@
       "arch": "sensenova_u16",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30001,7 +30504,9 @@
       ],
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30027,7 +30532,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -30053,7 +30560,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -30079,7 +30588,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -30105,7 +30616,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -30131,7 +30644,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -30157,7 +30672,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -30183,7 +30700,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -30209,7 +30728,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -30235,7 +30756,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -30261,7 +30784,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -30287,7 +30812,9 @@
       "license": {
         "name": "minimax-h3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -30313,7 +30840,9 @@
       "license": {
         "name": "minimax-h3-image-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service",
+        "terms": "limits"
       }
     },
     {
@@ -30339,7 +30868,9 @@
       "license": {
         "name": "minimax-h3-image-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service",
+        "terms": "limits"
       }
     },
     {
@@ -30365,7 +30896,9 @@
       "license": {
         "name": "minimax-h3-image-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image",
-        "note": "not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service"
+        "note": "Not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service",
+        "plain": "Not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service",
+        "terms": "limits"
       }
     },
     {
@@ -30390,7 +30923,9 @@
       "arch": "wan21.t2v1_3b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30415,7 +30950,9 @@
       "arch": "wan21.i2v14b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30440,7 +30977,9 @@
       "arch": "wan21.flf2v14b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30465,7 +31004,9 @@
       "arch": "wan21.vace1_3b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30490,7 +31031,9 @@
       "arch": "umt5_xxl",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30515,7 +31058,9 @@
       "arch": "vit_h",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30540,7 +31085,9 @@
       "arch": "qwen_image",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30565,7 +31112,9 @@
       "arch": "wan21.i2v14b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30590,7 +31139,9 @@
       "arch": "wan21.flf2v14b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30615,7 +31166,9 @@
       "arch": "wan21.magref14b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://github.com/MAGREF-Video/MAGREF"
+        "url": "https://github.com/MAGREF-Video/MAGREF",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30640,7 +31193,9 @@
       "arch": "wan21.humo17b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30665,7 +31220,9 @@
       "arch": "whisper_large",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30690,7 +31247,9 @@
       "arch": "wan21.scail2",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/Comfy-Org/SCAIL-2"
+        "url": "https://huggingface.co/Comfy-Org/SCAIL-2",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30715,7 +31274,9 @@
       "arch": "wan21.scail2",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/Comfy-Org/SCAIL-2"
+        "url": "https://huggingface.co/Comfy-Org/SCAIL-2",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30740,7 +31301,9 @@
       "arch": "wan21.infinitetalk",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30765,7 +31328,9 @@
       "arch": "wan22.ti2v5b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30790,7 +31355,9 @@
       "arch": "wan22.fun_control5b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30815,7 +31382,9 @@
       "arch": "wan21.a14b_i2v",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30840,7 +31409,9 @@
       "arch": "wan21.a14b_i2v",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30865,7 +31436,9 @@
       "arch": "wan21.a14b_t2v",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30890,7 +31463,9 @@
       "arch": "wan21.a14b_t2v",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30915,7 +31490,9 @@
       "arch": "wan21.s2v",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30940,7 +31517,9 @@
       "arch": "wan21.animate",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30965,7 +31544,9 @@
       "arch": "wan21",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -30990,7 +31571,9 @@
       "arch": "wan22",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31015,7 +31598,9 @@
       "arch": "wav2vec2_large",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31040,7 +31625,9 @@
       "arch": "wan21.a14b_i2v",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31065,7 +31652,9 @@
       "arch": "wan21.a14b_i2v",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31090,7 +31679,9 @@
       "arch": "wan21.a14b_t2v",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31115,7 +31706,9 @@
       "arch": "wan21.a14b_t2v",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31140,7 +31733,9 @@
       "arch": "wan21",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31165,7 +31760,9 @@
       "arch": "wan21",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31191,7 +31788,9 @@
       "license": {
         "name": "agpl-3.0",
         "url": "https://huggingface.co/jameslahm/yolov10m",
-        "note": "software you offer with it has to be open source under the same licence"
+        "note": "Software you offer with it has to be open source under the same licence",
+        "plain": "Software you offer with it has to be open source under the same licence",
+        "terms": "limits"
       }
     },
     {
@@ -31215,7 +31814,65 @@
       ],
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
+      }
+    },
+    {
+      "id": "vitpose-h-wholebody",
+      "title": "ViTPose-H whole-body pose (ONNX)",
+      "kind": "annotator",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Kijai/vitpose_comfy",
+        "revision": "ae68f4e542151cebec0995b8469c70b07b8c3df4",
+        "patterns": [
+          "onnx/vitpose_h_wholebody_model.onnx"
+        ]
+      },
+      "files": [
+        {
+          "path": "onnx/vitpose_h_wholebody_model.onnx",
+          "size": 420252,
+          "sha256": "f21466cd6c93d0066782ad5923c14a4e6569133def212dc2895c73596c2e553b"
+        }
+      ],
+      "arch": "dwpose_pose",
+      "needs": [
+        "vitpose-h-wholebody-data"
+      ],
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Kijai/vitpose_comfy",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
+      }
+    },
+    {
+      "id": "vitpose-h-wholebody-data",
+      "title": "ViTPose-H whole-body tensors",
+      "kind": "annotator",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Kijai/vitpose_comfy",
+        "revision": "ae68f4e542151cebec0995b8469c70b07b8c3df4",
+        "patterns": [
+          "onnx/vitpose_h_wholebody_data.bin"
+        ]
+      },
+      "files": [
+        {
+          "path": "onnx/vitpose_h_wholebody_data.bin",
+          "size": 2548958740,
+          "sha256": "f6a9e7cb3a87ed65a098b096029e70150408acfafc3d695019a66b289d7719e1"
+        }
+      ],
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Kijai/vitpose_comfy",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31261,7 +31918,137 @@
       "folder": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://huggingface.co/Soul-AILab/Loxi-Edit"
+        "url": "https://huggingface.co/Soul-AILab/Loxi-Edit",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
+      }
+    },
+    {
+      "id": "florence-2-large",
+      "title": "Florence-2 large (captions, OCR, boxes)",
+      "kind": "annotator",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "florence-2-large.safetensors",
+          "size": 1553563458,
+          "sha256": "4f38ce741c6b71188fe2b3419a55e11917a8a7b321ae2e63c61da0191b0ebad7",
+          "url": "https://huggingface.co/microsoft/Florence-2-large/resolve/21a599d414c4d928c9032694c424fb94458e3594/model.safetensors"
+        }
+      ],
+      "arch": "florence2",
+      "needs": [
+        "florence-2-large-config"
+      ],
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/microsoft/Florence-2-large",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
+      }
+    },
+    {
+      "id": "florence-2-large-config",
+      "title": "Florence-2 large (captions, OCR, boxes): its config",
+      "kind": "annotator",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 2445,
+          "sha256": "6f8a8f92a74ce18b5c1e5646b4a8222477dd1ac49f31b953e75d6fc3e0f8583a",
+          "url": "https://huggingface.co/microsoft/Florence-2-large/resolve/21a599d414c4d928c9032694c424fb94458e3594/config.json"
+        },
+        {
+          "path": "generation_config.json",
+          "size": 51,
+          "sha256": "30e9865458ecc8ee931eeeb43f44f1d169c5ab95be39e0072142a7a6b8f31990",
+          "url": "https://huggingface.co/microsoft/Florence-2-large/resolve/21a599d414c4d928c9032694c424fb94458e3594/generation_config.json"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "size": 806,
+          "sha256": "2f5921bbc53c7cc04251e1027b45b1cec726276be6db23d1bb40641bfbe2cf29",
+          "url": "https://huggingface.co/microsoft/Florence-2-large/resolve/21a599d414c4d928c9032694c424fb94458e3594/preprocessor_config.json"
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 1355863,
+          "sha256": "847bbeab6174d66a88898f729d52fa8d355fafe1bea101cf960dd404581df70e",
+          "url": "https://huggingface.co/microsoft/Florence-2-large/resolve/21a599d414c4d928c9032694c424fb94458e3594/tokenizer.json"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 34,
+          "sha256": "79ffcf43af8ebda99d165f61d243180da2e2639952e41e71e11611c18770489c",
+          "url": "https://huggingface.co/microsoft/Florence-2-large/resolve/21a599d414c4d928c9032694c424fb94458e3594/tokenizer_config.json"
+        },
+        {
+          "path": "vocab.json",
+          "size": 1099884,
+          "sha256": "394fdc63c71aabe0a9b97117f5d62fb5fcc4d59b2b3ea929a3929e6a53217b3c",
+          "url": "https://huggingface.co/microsoft/Florence-2-large/resolve/21a599d414c4d928c9032694c424fb94458e3594/vocab.json"
+        }
+      ],
+      "folder": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/microsoft/Florence-2-large",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
+      }
+    },
+    {
+      "id": "wd-eva02-large-tagger-v3",
+      "title": "WD EVA02 large tagger v3",
+      "kind": "annotator",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "wd-eva02-large-tagger-v3.safetensors",
+          "size": 1260796004,
+          "sha256": "74f05b0aad869d9f91fbc597bc8d157d98abdead573d5c23509a195dbb8a7ef5",
+          "url": "https://huggingface.co/SmilingWolf/wd-eva02-large-tagger-v3/resolve/b25b82a03f7282e41aa2f257a52c7583b710bd1c/model.safetensors"
+        }
+      ],
+      "arch": "wd_tagger",
+      "needs": [
+        "wd-eva02-large-tagger-v3-tags"
+      ],
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/SmilingWolf/wd-eva02-large-tagger-v3",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
+      }
+    },
+    {
+      "id": "wd-eva02-large-tagger-v3-tags",
+      "title": "WD EVA02 large tagger v3: its tags",
+      "kind": "annotator",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "selected_tags.csv",
+          "size": 308468,
+          "sha256": "298633d94d0031d2081c0893f29c82eab7f0df00b08483ba8f29d1e979441217",
+          "url": "https://huggingface.co/SmilingWolf/wd-eva02-large-tagger-v3/resolve/b25b82a03f7282e41aa2f257a52c7583b710bd1c/selected_tags.csv"
+        }
+      ],
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/SmilingWolf/wd-eva02-large-tagger-v3",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31282,7 +32069,9 @@
       "arch": "wav2vec2_base",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/TencentGameMate/chinese-wav2vec2-base"
+        "url": "https://huggingface.co/TencentGameMate/chinese-wav2vec2-base",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31304,7 +32093,9 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it (made from Ideogram 4.6 dev)"
+        "note": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "plain": "Free below 1 million USD yearly revenue, a licence from Ideogram above it",
+        "terms": "limits"
       }
     },
     {
@@ -31361,7 +32152,9 @@
       "folder": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31425,7 +32218,9 @@
       "folder": true,
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/baidu/Unlimited-SVG"
+        "url": "https://huggingface.co/baidu/Unlimited-SVG",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31450,9 +32245,10 @@
       "description": "Qwen3-VL-8B text encoder (int8) for the families whose text slot reads qwen3vl_8b.",
       "arch": "qwen3vl_8b",
       "license": {
-        "name": "qwen-research",
-        "url": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE",
-        "note": "read the licence before commercial use"
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31477,9 +32273,10 @@
       "description": "Qwen3-VL-4B text encoder (int8) for the families whose text slot reads qwen3vl_4b.",
       "arch": "qwen3vl_4b",
       "license": {
-        "name": "krea-2-community-license",
-        "url": "https://huggingface.co/krea/Krea-2-Turbo/blob/main/LICENSE.pdf",
-        "note": "read the licence before commercial use"
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -31505,10 +32302,1101 @@
       "arch": "qwen3_4b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     }
   ],
-  "manifest_hash": "7721c355fe4536c58e9cc74358ea5c9bc35ce116eb7e2ad5cb943f7a35674a7f",
-  "code_hash": "e6b9caf9ada064f9a95d9b7b1dd5401ecf1bbd53500d4a3d93df85cc02df0967"
+  "cards": [
+    {
+      "id": "z-image-turbo",
+      "title": "Z-Image Turbo",
+      "maker": "Tongyi-MAI",
+      "section": "pictures",
+      "summary": "Photos and pictures with lettering, in 8 steps",
+      "tags": [
+        "photo",
+        "text in pictures",
+        "chinese"
+      ],
+      "versions": [
+        {
+          "label": "int8",
+          "models": [
+            "zimage-turbo-int8"
+          ]
+        },
+        {
+          "label": "nvfp4",
+          "models": [
+            "zimage-turbo-nvfp4"
+          ]
+        }
+      ],
+      "template": "zimage-turbo",
+      "pick": true
+    },
+    {
+      "id": "z-image",
+      "title": "Z-Image Base",
+      "maker": "Tongyi-MAI",
+      "section": "pictures",
+      "summary": "Slower than Turbo: more variety, and takes a negative prompt",
+      "tags": [
+        "photo",
+        "negative prompt"
+      ],
+      "versions": [
+        {
+          "label": "int8",
+          "models": [
+            "zimage-int8"
+          ]
+        }
+      ],
+      "template": "zimage-base"
+    },
+    {
+      "id": "flux-1-dev",
+      "title": "FLUX.1 dev",
+      "maker": "Black Forest Labs",
+      "section": "pictures",
+      "summary": "Pictures from long descriptions in plain sentences",
+      "tags": [
+        "photo",
+        "illustration"
+      ],
+      "versions": [
+        {
+          "label": "Q8",
+          "models": [
+            "flux1-dev-q8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "flux1-dev-q4"
+          ]
+        }
+      ],
+      "template": "flux-dev"
+    },
+    {
+      "id": "flux-1-schnell",
+      "title": "FLUX.1 schnell",
+      "maker": "Black Forest Labs",
+      "section": "pictures",
+      "summary": "FLUX.1 pictures in four steps",
+      "tags": [
+        "few steps"
+      ],
+      "versions": [
+        {
+          "label": "Q8",
+          "models": [
+            "flux1-schnell-q8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "flux1-schnell-q4"
+          ]
+        }
+      ],
+      "template": "flux-schnell"
+    },
+    {
+      "id": "flux-1-krea",
+      "title": "FLUX.1 Krea dev",
+      "maker": "Black Forest Labs and Krea",
+      "section": "pictures",
+      "summary": "FLUX.1 pictures with a focus on photography",
+      "tags": [
+        "photo"
+      ],
+      "versions": [
+        {
+          "label": "Q8",
+          "models": [
+            "flux1-krea-dev-q8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "flux1-krea-dev-q4"
+          ]
+        }
+      ],
+      "template": "flux-krea-dev"
+    },
+    {
+      "id": "flux-1-kontext",
+      "title": "FLUX.1 Kontext dev",
+      "maker": "Black Forest Labs",
+      "section": "pictures",
+      "summary": "Edits a picture from a written instruction",
+      "tags": [
+        "edit"
+      ],
+      "versions": [
+        {
+          "label": "Q8",
+          "models": [
+            "flux1-kontext-q8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "flux1-kontext-q4"
+          ]
+        }
+      ],
+      "template": "flux-kontext-edit"
+    },
+    {
+      "id": "qwen-image",
+      "title": "Qwen-Image 2512",
+      "maker": "Qwen (Alibaba)",
+      "section": "pictures",
+      "summary": "Posters and pictures with lettering",
+      "tags": [
+        "text in pictures",
+        "poster"
+      ],
+      "versions": [
+        {
+          "label": "fp8",
+          "models": [
+            "qwen-image-2512-fp8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "qwen-image-2512-q4"
+          ]
+        },
+        {
+          "label": "Q3",
+          "models": [
+            "qwen-image-2512-q3"
+          ]
+        }
+      ],
+      "template": "qwen-image-text-to-image"
+    },
+    {
+      "id": "qwen-image-edit",
+      "title": "Qwen-Image-Edit",
+      "maker": "Qwen (Alibaba)",
+      "section": "pictures",
+      "summary": "Edits a picture from an instruction and combines up to three",
+      "tags": [
+        "edit",
+        "references",
+        "combine"
+      ],
+      "versions": [
+        {
+          "label": "2511 Q8",
+          "models": [
+            "qwen-image-edit-2511-q8"
+          ]
+        },
+        {
+          "label": "2511 Q4",
+          "models": [
+            "qwen-image-edit-2511-q4"
+          ]
+        },
+        {
+          "label": "2511 Q3",
+          "models": [
+            "qwen-image-edit-2511-q3"
+          ]
+        },
+        {
+          "label": "2509 int8, older",
+          "models": [
+            "qwen-image-edit-2509-int8"
+          ],
+          "by_hand": true
+        },
+        {
+          "label": "2509 Q4, older",
+          "models": [
+            "qwen-image-edit-2509-q4"
+          ],
+          "by_hand": true
+        }
+      ],
+      "template": "qwen-image-edit",
+      "pick": true
+    },
+    {
+      "id": "qwen-image-layered",
+      "title": "Qwen-Image-Layered",
+      "maker": "Qwen (Alibaba)",
+      "section": "pictures",
+      "summary": "Splits a picture into transparent layers",
+      "tags": [
+        "layers",
+        "transparent"
+      ],
+      "versions": [
+        {
+          "label": "fp8",
+          "models": [
+            "qwen-image-layered-fp8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "qwen-image-layered-q4"
+          ]
+        },
+        {
+          "label": "Q3",
+          "models": [
+            "qwen-image-layered-q3"
+          ]
+        }
+      ],
+      "template": "qwen-image-layered"
+    },
+    {
+      "id": "qwen-image-2-1",
+      "title": "Qwen-Image 2.1 Turbo",
+      "maker": "Qwen (Alibaba)",
+      "section": "pictures",
+      "summary": "Pictures and edits in 8 steps, transparent background too",
+      "tags": [
+        "edit",
+        "transparent",
+        "few steps"
+      ],
+      "versions": [
+        {
+          "label": "int8",
+          "models": [
+            "qwen-image-21-turbo-int8"
+          ]
+        }
+      ],
+      "template": "qwen-image-21-text-to-image"
+    },
+    {
+      "id": "krea-2-turbo",
+      "title": "Krea 2 Turbo",
+      "maker": "Krea",
+      "section": "pictures",
+      "summary": "Photos and pictures in many styles, in 8 steps",
+      "tags": [
+        "photo",
+        "style",
+        "few steps"
+      ],
+      "versions": [
+        {
+          "label": "fp8",
+          "models": [
+            "krea2-turbo-fp8"
+          ]
+        },
+        {
+          "label": "nvfp4",
+          "models": [
+            "krea2-turbo-nvfp4"
+          ]
+        }
+      ],
+      "extras": [
+        "krea2-edit-lora"
+      ],
+      "template": "krea-2-text-to-image",
+      "pick": true
+    },
+    {
+      "id": "krea-2-raw",
+      "title": "Krea 2 Raw",
+      "maker": "Krea",
+      "section": "pictures",
+      "summary": "The undistilled Krea 2, a base for training; 28 to 52 steps",
+      "tags": [
+        "base model",
+        "training"
+      ],
+      "versions": [
+        {
+          "label": "int8",
+          "models": [
+            "krea2-raw-int8"
+          ]
+        }
+      ],
+      "template": "krea-2-raw-28-steps"
+    },
+    {
+      "id": "anima",
+      "title": "Anima",
+      "maker": "CircleStone Labs and Comfy Org",
+      "section": "pictures",
+      "summary": "Anime and illustration, from tags or plain words",
+      "tags": [
+        "anime",
+        "illustration",
+        "tags"
+      ],
+      "versions": [
+        {
+          "label": "base",
+          "models": [
+            "anima-base"
+          ]
+        }
+      ],
+      "template": "anima-text-to-image",
+      "pick": true
+    },
+    {
+      "id": "moss-image",
+      "title": "MOSS-Image",
+      "maker": "OpenMOSS",
+      "section": "pictures",
+      "summary": "Pictures from words, tags or a layout with boxes",
+      "tags": [
+        "layout",
+        "tags"
+      ],
+      "versions": [
+        {
+          "label": "SFT int8",
+          "models": [
+            "moss-image-sft-int8"
+          ]
+        }
+      ],
+      "extras": [
+        "moss-image-edit-lora"
+      ],
+      "template": "moss-text-to-image"
+    },
+    {
+      "id": "kromoss",
+      "title": "Kromoss",
+      "maker": "lodestones",
+      "section": "pictures",
+      "summary": "A MOSS-Image fine-tune that draws in 8 steps",
+      "tags": [
+        "few steps"
+      ],
+      "versions": [
+        {
+          "label": "int8",
+          "models": [
+            "kromoss-int8"
+          ]
+        }
+      ],
+      "template": "kromoss-dmd-8-steps"
+    },
+    {
+      "id": "ideogram-4-6",
+      "title": "Ideogram 4.6 dev",
+      "maker": "Ideogram",
+      "section": "pictures",
+      "summary": "Lettering, logos and layouts; also edits a picture",
+      "tags": [
+        "text in pictures",
+        "logo",
+        "poster",
+        "edit",
+        "layout"
+      ],
+      "versions": [
+        {
+          "label": "bf16",
+          "models": [
+            "ideogram-4.6-dev-bf16"
+          ]
+        },
+        {
+          "label": "int8",
+          "models": [
+            "ideogram-4.6-dev-int8"
+          ]
+        }
+      ],
+      "extras": [
+        "ideogram-4.6-edmd-3step-lora",
+        "ideogram-4.6-dmd2-2step-lora",
+        "ideogram-4.6-outpaint-lora",
+        "ideogram-4.6-upscale-lora",
+        "ideogram-4.6-magic-prompt-lora",
+        "ideogram-4.6-magic-prompt-system-prompts"
+      ],
+      "template": "ideogram-4.6-text-to-image"
+    },
+    {
+      "id": "sensenova-u1-6",
+      "title": "SenseNova U1.6",
+      "maker": "SenseNova",
+      "section": "pictures",
+      "summary": "One model that reads, draws and edits pictures",
+      "tags": [
+        "edit",
+        "describe"
+      ],
+      "versions": [
+        {
+          "label": "bf16",
+          "models": [
+            "sensenova-u1.6-bf16"
+          ]
+        },
+        {
+          "label": "int8",
+          "models": [
+            "sensenova-u1.6-int8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "sensenova-u1.6-q4"
+          ]
+        }
+      ],
+      "extras": [
+        "sensenova-u1.6-8step-lora",
+        "sensenova-u1.6-4step-lora"
+      ],
+      "template": "sensenova-u1.6-text-to-image"
+    },
+    {
+      "id": "h3-image",
+      "title": "MiniMax H3-Image",
+      "maker": "MiniMax",
+      "section": "pictures",
+      "summary": "Large pictures of 4 megapixels and more, in 6 steps",
+      "tags": [
+        "large",
+        "few steps"
+      ],
+      "versions": [
+        {
+          "label": "int8",
+          "models": [
+            "h3-image-int8"
+          ]
+        },
+        {
+          "label": "4-bit",
+          "models": [
+            "h3-image-w4a8"
+          ]
+        }
+      ],
+      "template": "h3-image-text-to-image"
+    },
+    {
+      "id": "sdxl",
+      "title": "SDXL 1.0",
+      "maker": "Stability AI",
+      "section": "pictures",
+      "summary": "1024 px pictures; the base of many community models and LoRAs",
+      "tags": [
+        "community",
+        "lora",
+        "checkpoint"
+      ],
+      "versions": [
+        {
+          "label": "base",
+          "models": [
+            "sdxl-base"
+          ]
+        }
+      ],
+      "template": "sdxl-text-to-image",
+      "pick": true
+    },
+    {
+      "id": "sd-1-5",
+      "title": "Stable Diffusion 1.5",
+      "maker": "Runway and CompVis",
+      "section": "pictures",
+      "summary": "Small, for 512 px pictures; many community models build on it",
+      "tags": [
+        "small",
+        "community",
+        "lora",
+        "checkpoint"
+      ],
+      "versions": [
+        {
+          "label": "fp16",
+          "models": [
+            "sd15"
+          ]
+        }
+      ],
+      "template": "sd15-text-to-image"
+    },
+    {
+      "id": "tatami",
+      "title": "Comfy Tatami materials",
+      "maker": "Comfy Org",
+      "section": "pictures",
+      "summary": "Turns a picture of a surface into a full PBR material",
+      "tags": [
+        "material",
+        "texture",
+        "pbr"
+      ],
+      "versions": [
+        {
+          "label": "five maps",
+          "models": [
+            "tatami-basecolor-lora",
+            "tatami-normal-lora",
+            "tatami-height-lora",
+            "tatami-roughness-lora",
+            "tatami-ao-lora"
+          ]
+        }
+      ],
+      "template": "tatami-image-to-material"
+    },
+    {
+      "id": "unlimited-svg",
+      "title": "Unlimited-SVG",
+      "maker": "Baidu",
+      "section": "pictures",
+      "summary": "Redraws a picture as an SVG you can edit",
+      "tags": [
+        "vector",
+        "svg",
+        "logo"
+      ],
+      "versions": [
+        {
+          "label": "bf16",
+          "models": [
+            "unlimited-svg"
+          ]
+        }
+      ],
+      "template": "unlimited-svg-image-to-svg"
+    },
+    {
+      "id": "minimax-h3",
+      "title": "MiniMax H3",
+      "maker": "MiniMax",
+      "section": "video",
+      "summary": "Video with sound from text, or from a first and last picture",
+      "tags": [
+        "sound",
+        "text to video",
+        "image to video"
+      ],
+      "versions": [
+        {
+          "label": "int8",
+          "models": [
+            "h3-fl2va-int8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "h3-fl2va-q4"
+          ]
+        },
+        {
+          "label": "Q3",
+          "models": [
+            "h3-fl2va-q3"
+          ]
+        }
+      ],
+      "extras": [
+        "h3-regenerate-2k-lora"
+      ],
+      "template": "h3-text-to-video",
+      "pick": true
+    },
+    {
+      "id": "minimax-h3-references",
+      "title": "MiniMax H3 with references",
+      "maker": "MiniMax",
+      "section": "video",
+      "summary": "Keeps the people, places and voices of your references",
+      "tags": [
+        "sound",
+        "references",
+        "character",
+        "voice"
+      ],
+      "versions": [
+        {
+          "label": "int8",
+          "models": [
+            "h3-ref2va-int8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "h3-ref2va-q4"
+          ]
+        },
+        {
+          "label": "Q3",
+          "models": [
+            "h3-ref2va-q3"
+          ]
+        }
+      ],
+      "extras": [
+        "graft.mesh3d/minimax-h3-dmad-4step-lora"
+      ],
+      "template": "h3-reference-to-video"
+    },
+    {
+      "id": "wan-2-2-picture",
+      "title": "Wan 2.2 A14B, from a picture",
+      "maker": "Wan (Alibaba)",
+      "section": "video",
+      "summary": "Animates a picture in 4 steps with the large Wan 2.2",
+      "tags": [
+        "image to video",
+        "few steps"
+      ],
+      "versions": [
+        {
+          "label": "fp8",
+          "models": [
+            "wan22-i2v-high-fp8",
+            "wan22-i2v-low-fp8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "wan22-i2v-high-q4",
+            "wan22-i2v-low-q4"
+          ]
+        }
+      ],
+      "template": "wan22-image-to-video-a14b-4-step",
+      "pick": true
+    },
+    {
+      "id": "wan-2-2-text",
+      "title": "Wan 2.2 A14B, from text",
+      "maker": "Wan (Alibaba)",
+      "section": "video",
+      "summary": "Clips from a prompt with the large Wan 2.2",
+      "tags": [
+        "text to video"
+      ],
+      "versions": [
+        {
+          "label": "fp8",
+          "models": [
+            "wan22-t2v-high-fp8",
+            "wan22-t2v-low-fp8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "wan22-t2v-high-q4",
+            "wan22-t2v-low-q4"
+          ]
+        }
+      ],
+      "template": "wan22-text-to-video-a14b"
+    },
+    {
+      "id": "wan-2-2-5b",
+      "title": "Wan 2.2 5B",
+      "maker": "Wan (Alibaba)",
+      "section": "video",
+      "summary": "704p clips from text or a picture, for cards with less memory",
+      "tags": [
+        "text to video",
+        "image to video",
+        "small"
+      ],
+      "versions": [
+        {
+          "label": "Q8",
+          "models": [
+            "wan22-ti2v-5b-q8"
+          ]
+        }
+      ],
+      "template": "wan22-ti2v-image-to-video"
+    },
+    {
+      "id": "wan-2-2-fun-control",
+      "title": "Wan 2.2 Fun Control",
+      "maker": "Alibaba PAI",
+      "section": "video",
+      "summary": "A new clip that follows the movement of yours",
+      "tags": [
+        "motion",
+        "control",
+        "depth"
+      ],
+      "versions": [
+        {
+          "label": "5B",
+          "models": [
+            "wan22-fun-control-5b"
+          ]
+        }
+      ],
+      "template": "wan22-fun-control"
+    },
+    {
+      "id": "wan-2-2-animate",
+      "title": "Wan 2.2 Animate",
+      "maker": "Wan (Alibaba)",
+      "section": "video",
+      "summary": "Puts a character in the place of a person in a clip",
+      "tags": [
+        "character",
+        "replace",
+        "motion"
+      ],
+      "versions": [
+        {
+          "label": "int8",
+          "models": [
+            "wan22-animate-14b-int8"
+          ]
+        }
+      ],
+      "template": "wan22-animate-replace"
+    },
+    {
+      "id": "wan-2-2-speech",
+      "title": "Wan 2.2 S2V",
+      "maker": "Wan (Alibaba)",
+      "section": "video",
+      "summary": "A picture speaks the words of a recording",
+      "tags": [
+        "speech",
+        "talking",
+        "lip sync"
+      ],
+      "versions": [
+        {
+          "label": "fp8",
+          "models": [
+            "wan22-s2v-14b-fp8"
+          ]
+        }
+      ],
+      "template": "wan22-s2v-speech-to-video"
+    },
+    {
+      "id": "wan-2-1-small",
+      "title": "Wan 2.1 1.3B",
+      "maker": "Wan (Alibaba)",
+      "section": "video",
+      "summary": "480p clips from text with a small model",
+      "tags": [
+        "text to video",
+        "small"
+      ],
+      "versions": [
+        {
+          "label": "1.3B",
+          "models": [
+            "wan21-t2v-1.3b"
+          ]
+        }
+      ],
+      "template": "wan21-text-to-video"
+    },
+    {
+      "id": "wan-2-1-picture",
+      "title": "Wan 2.1 14B, from a picture",
+      "maker": "Wan (Alibaba)",
+      "section": "video",
+      "summary": "Animates a picture at 480p",
+      "tags": [
+        "image to video"
+      ],
+      "versions": [
+        {
+          "label": "fp8",
+          "models": [
+            "wan21-i2v-14b-fp8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "wan21-i2v-14b-q4"
+          ]
+        }
+      ],
+      "template": "wan21-image-to-video"
+    },
+    {
+      "id": "wan-2-1-first-last",
+      "title": "Wan 2.1 first and last frame",
+      "maker": "Wan (Alibaba)",
+      "section": "video",
+      "summary": "Fills in the movement between two pictures",
+      "tags": [
+        "first and last frame",
+        "image to video"
+      ],
+      "versions": [
+        {
+          "label": "fp8",
+          "models": [
+            "wan21-flf2v-14b-fp8"
+          ]
+        },
+        {
+          "label": "Q4",
+          "models": [
+            "wan21-flf2v-14b-q4"
+          ]
+        }
+      ],
+      "template": "wan21-first-last-frame"
+    },
+    {
+      "id": "wan-2-1-vace",
+      "title": "Wan 2.1 VACE",
+      "maker": "Wan (Alibaba)",
+      "section": "video",
+      "summary": "A subject from a picture, the motion from a clip",
+      "tags": [
+        "references",
+        "motion",
+        "control"
+      ],
+      "versions": [
+        {
+          "label": "1.3B",
+          "models": [
+            "wan21-vace-1.3b"
+          ]
+        }
+      ],
+      "template": "wan-vace"
+    },
+    {
+      "id": "magref",
+      "title": "MAGREF",
+      "maker": "MAGREF-Video",
+      "section": "video",
+      "summary": "Keeps several people or things from pictures in one clip",
+      "tags": [
+        "references",
+        "character"
+      ],
+      "versions": [
+        {
+          "label": "fp8",
+          "models": [
+            "wan21-magref-14b-fp8"
+          ]
+        }
+      ],
+      "template": "wan21-magref-reference-to-video"
+    },
+    {
+      "id": "humo",
+      "title": "HuMo",
+      "maker": "Tsinghua University and ByteDance",
+      "section": "video",
+      "summary": "A person from a picture speaks your recording",
+      "tags": [
+        "speech",
+        "talking",
+        "lip sync",
+        "references"
+      ],
+      "versions": [
+        {
+          "label": "17B fp8",
+          "models": [
+            "wan21-humo-17b-fp8"
+          ]
+        }
+      ],
+      "template": "wan-humo-text-image-audio-to-video"
+    },
+    {
+      "id": "scail-2",
+      "title": "SCAIL-2",
+      "maker": "Z.ai",
+      "section": "video",
+      "summary": "A character from a picture moves like the person in a clip",
+      "tags": [
+        "character",
+        "motion",
+        "dance"
+      ],
+      "versions": [
+        {
+          "label": "int8",
+          "models": [
+            "wan21-scail2-int8"
+          ]
+        },
+        {
+          "label": "nvfp4",
+          "models": [
+            "wan21-scail2-nvfp4"
+          ]
+        }
+      ],
+      "template": "scail2-animate"
+    },
+    {
+      "id": "infinitetalk",
+      "title": "InfiniteTalk",
+      "maker": "MeiGen-AI",
+      "section": "video",
+      "summary": "A picture or a clip speaks your recording",
+      "tags": [
+        "speech",
+        "talking",
+        "lip sync",
+        "dubbing"
+      ],
+      "versions": [
+        {
+          "label": "one speaker",
+          "models": [
+            "wan21-infinitetalk"
+          ]
+        }
+      ],
+      "template": "wan21-infinitetalk-talking-video"
+    },
+    {
+      "id": "loxi-edit",
+      "title": "Loxi-Edit",
+      "maker": "Soul AILab",
+      "section": "video",
+      "summary": "Swaps the person in a clip for another character, in 4 steps",
+      "tags": [
+        "character",
+        "replace",
+        "edit",
+        "few steps"
+      ],
+      "versions": [
+        {
+          "label": "bf16",
+          "models": [
+            "loxi-edit"
+          ]
+        }
+      ],
+      "template": "loxi-edit-replace-character"
+    },
+    {
+      "id": "qwen3-vl",
+      "title": "Qwen3-VL",
+      "maker": "Qwen (Alibaba)",
+      "section": "language",
+      "summary": "Describes pictures and rewrites your prompts",
+      "tags": [
+        "caption",
+        "describe",
+        "prompt"
+      ],
+      "versions": [
+        {
+          "label": "8B int8",
+          "models": [
+            "qwen3vl-8b-int8"
+          ]
+        },
+        {
+          "label": "4B int8",
+          "models": [
+            "qwen3vl-4b-int8"
+          ]
+        }
+      ],
+      "extras": [
+        "florence-2-large",
+        "wd-eva02-large-tagger-v3"
+      ],
+      "template": "describe-picture"
+    },
+    {
+      "id": "dust",
+      "title": "Dust",
+      "maker": "Sandflow",
+      "section": "3d",
+      "summary": "Writes an editable 3D program from a picture or a text",
+      "tags": [
+        "mesh",
+        "text to 3d",
+        "image to 3d"
+      ],
+      "versions": [
+        {
+          "label": "9B int8",
+          "models": [
+            "dust-9b-int8"
+          ]
+        },
+        {
+          "label": "9B 4-bit",
+          "models": [
+            "dust-9b-w4a8"
+          ]
+        },
+        {
+          "label": "9B bf16",
+          "models": [
+            "dust-9b-bf16"
+          ]
+        },
+        {
+          "label": "4B int8",
+          "models": [
+            "dust-4b-int8"
+          ]
+        },
+        {
+          "label": "4B bf16",
+          "models": [
+            "dust-4b-bf16"
+          ]
+        },
+        {
+          "label": "2B bf16",
+          "models": [
+            "dust-2b-bf16"
+          ]
+        }
+      ],
+      "template": "dust-text-to-3d"
+    }
+  ],
+  "manifest_hash": "6007125234933a59d6acfdad515c34d94623a6049d9e66faddb76659f2b7f8ef",
+  "code_hash": "2de5ce8b7a1dfb5f80e27cf0ea24a70ce7691d13b5bb2147d26730aadffda255"
 }

@@ -24,6 +24,7 @@ def _device(ctx: g.Context) -> torch.device:
 
 @g.node(
     id="VoxCPM2Speak",
+    references=g.refs.spoken(sound="reference", said="reference_text"),
     version="1.0",
     title="VoxCPM2 speak",
     category="audio/speech",

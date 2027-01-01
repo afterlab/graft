@@ -6,14 +6,19 @@ pub mod agents;
 pub mod api;
 pub mod approval_policy;
 pub mod approvals;
+pub mod assets;
 pub mod bundle;
+pub mod cards;
 pub mod config;
 pub mod credentials;
 pub mod download;
 pub mod events;
 pub mod gitsrc;
 pub mod hub;
+pub mod installed;
+pub mod library_art;
 pub mod local;
+pub mod marks;
 pub mod models;
 pub mod plugin_caps;
 pub mod plugin_git;
@@ -28,6 +33,7 @@ pub mod remembered;
 pub mod save_folders;
 pub mod sources;
 pub mod templates;
+pub mod trash_bin;
 mod util;
 pub mod variables;
 
@@ -37,11 +43,17 @@ pub(crate) use agents::AgentsSection;
 pub use api::*;
 pub use approval_policy::{ApprovalMode, ApprovalRow, ApprovalsSection};
 pub use approvals::*;
+pub use assets::{Assets, AssetsExt};
 pub use bundle::{BUNDLE_DOC, BundleReport};
+pub use cards::*;
 pub use config::*;
 pub use credentials::CredentialStore;
 pub use events::*;
+/// What `EngineApi::asset_report` says.
+pub use graft_graph::AssetReport;
+pub use installed::*;
 pub use local::*;
+pub use marks::OutputMarks;
 pub use models::*;
 pub use plugin_caps::*;
 pub use plugin_git::*;
@@ -55,13 +67,15 @@ pub use remembered::subject_hash;
 pub use variables::{VariableError, VariableInfo, VariableName, Variables};
 
 pub use graft_engine::{
-    CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, MemUse, MemoryState, NodeRunState,
-    OutputKind, OutputRecord, ResidentModel, StepEvent, StepRequest, StepRun, StepStop, StepWriter,
+    CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, MemUse, MemoryState, NO_LONGER_KEPT,
+    NodeRunState, OutputKind, OutputRecord, PauseReason, QueueFault, QueuePause, ResidentModel,
+    StepEvent, StepRequest, StepRun, StepStop, StepWriter, StorageCleared, StorageLimits,
+    StorageState, StorageUse,
 };
 pub use graft_graph as graph;
 pub use graft_protocol::{ErrorInfo, ErrorKind, FreeMode, Residency, Tier};
 pub use graft_registry::{
-    ASSISTANT_FOLDERS, LanguageModel, ModelEntry, ModelQuery, NodeQuery, NodeSummary,
+    ASSISTANT_FOLDERS, HashState, LanguageModel, ModelEntry, ModelQuery, NodeQuery, NodeSummary,
     language_model,
 };
 pub use graft_types as types;

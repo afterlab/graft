@@ -84,6 +84,9 @@ pub fn print_events(engine: &LocalEngine) -> tokio::task::JoinHandle<()> {
                 EngineEvent::ModelsChanged => say("event models_changed"),
                 EngineEvent::FoldersChanged => say("event folders_changed"),
                 EngineEvent::RecipesChanged => say("event recipes_changed"),
+                EngineEvent::AssetsChanged { ids } => {
+                    say(format!("event assets_changed {}", ids.len()))
+                }
                 EngineEvent::ApprovalRequested { req } => say(format!(
                     "event approval_requested {} {}: {}",
                     req.id,
@@ -107,6 +110,16 @@ pub fn print_events(engine: &LocalEngine) -> tokio::task::JoinHandle<()> {
                     "event preparation {}: {:?}, {} of {} bytes",
                     p.title, p.state, p.done_bytes, p.total_bytes
                 )),
+                EngineEvent::Storage { state, removed } => say(format!(
+                    "event storage: temp {} bytes, cache {} bytes, {} preview(s) removed, paused: {}",
+                    state.temp.bytes,
+                    state.cache.bytes,
+                    removed.len(),
+                    state.paused.is_some()
+                )),
+                EngineEvent::OutputsMarked { paths, mark } => {
+                    say(format!("event {} output(s) marked: {mark:?}", paths.len()))
+                }
                 EngineEvent::Memory { state } => say(format!(
                     "event memory: vram {:?}, {} model(s) resident, pinned host {} MiB",
                     state.vram.map(|v| (v.used >> 20, v.total >> 20)),

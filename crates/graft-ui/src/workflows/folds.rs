@@ -1,4 +1,4 @@
-//! Which headings and folders of the Workflows and Templates panels are folded, kept in `workflows.json` next to
+//! Which headings and folders of the panels (Workflows, Templates, Models, Queue) are folded, kept in `workflows.json` next to
 //! the layout file. The file holds what the user changed; each panel says how the others start.
 
 use std::{

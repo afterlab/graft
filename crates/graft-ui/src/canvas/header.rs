@@ -1,8 +1,8 @@
-//! The node header's split between the title and the category. The title keeps the room it needs up to
-//! `1 - CATEGORY_SHARE` of the header; the category takes everything the title leaves free. The header
-//! always shows the category's last segment ("Conditioning / Text Encode" shows "Text Encode"; the hover
-//! card has the whole path), ending in an ellipsis only when even that does not fit. The card, the
-//! painted compact header, the rename field and the step count over the category share this one fit.
+//! The node header's split between the title and the category. The title always wins: the category (the last segment
+//! of its path, "Conditioning / Text Encode" shows "Text Encode"; the hover card has the whole path) stands beside it
+//! only where the whole title and the whole category fit, and not where it says what the title says. Both are measured
+//! at the size they are drawn at, for small text runs wider than large. The card, the painted compact header, the rename
+//! field and the step count over the category share this one fit.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -15,7 +15,9 @@ use super::model::CanvasNode;
 
 /// Shaped text runs a little wider at some zooms than at 1.0 (hinting): the fit keeps this margin, so
 /// a path that fits at one zoom is not cut at another.
-const SLACK: f32 = 1.06;
+const SLACK: f32 = 1.02;
+/// Zooms closer than this share a fit.
+const ZOOM_STEP: f32 = 0.02;
 /// Fits kept before the cache starts over.
 const CACHE_MAX: usize = 4096;
 const SEPARATOR: &str = " / ";
@@ -31,24 +33,24 @@ pub struct HeaderFit {
     pub title_width: f32,
 }
 
-type Key = (SharedString, SharedString, u32, bool, bool);
+type Key = (SharedString, SharedString, u32, u32, bool, bool);
 
 thread_local! {
     static FITS: RefCell<HashMap<Key, HeaderFit>> = RefCell::new(HashMap::new());
 }
 
-fn key(node: &CanvasNode) -> Key {
-    (node.title.clone(), node.category.clone(), node.width.to_bits(), node.marked(), node.summary.is_empty())
+fn key(node: &CanvasNode, zoom: f32) -> Key {
+    (node.title.clone(), node.category.clone(), node.width.to_bits(), (zoom / ZOOM_STEP).round() as u32, node.marked(), node.summary.is_empty())
 }
 
-/// The header's fit for `node`, measured with the window's text system (once per title, category,
-/// width and lock state).
-pub fn fit(window: &mut Window, node: &CanvasNode) -> HeaderFit {
-    let k = key(node);
+/// The header's fit for `node` drawn at `zoom`, measured with the window's text system (once per title, category,
+/// width, zoom and lock state).
+pub fn fit(window: &mut Window, node: &CanvasNode, zoom: f32) -> HeaderFit {
+    let k = key(node, zoom);
     if let Some(f) = FITS.with(|m| m.borrow().get(&k).cloned()) {
         return f;
     }
-    let f = compute(node, |s, role| measure(window, s, role));
+    let f = compute(node, |s, role| measure_at(window, s, role, zoom));
     FITS.with(|m| {
         let mut m = m.borrow_mut();
         if m.len() >= CACHE_MAX {
@@ -60,14 +62,19 @@ pub fn fit(window: &mut Window, node: &CanvasNode) -> HeaderFit {
 }
 
 /// The fit the card or the painter last measured for `node` as it is now, if any.
-pub fn cached(node: &CanvasNode) -> Option<HeaderFit> {
-    FITS.with(|m| m.borrow().get(&key(node)).cloned())
+pub fn cached(node: &CanvasNode, zoom: f32) -> Option<HeaderFit> {
+    FITS.with(|m| m.borrow().get(&key(node, zoom)).cloned())
 }
 
-/// The title's room when nothing was measured yet: the fixed share the category used to take.
+/// Where the title ends as it is drawn at `zoom`, from the card's left edge in graph units.
+pub fn title_end(window: &mut Window, node: &CanvasNode, zoom: f32) -> f32 {
+    let room = fit(window, node, zoom).title_width;
+    geometry::title_left() + measure_at(window, &node.title, tk::canvas::NODE_TITLE_TYPE, zoom).min(room)
+}
+
+/// The title's room when nothing was measured yet.
 pub fn fallback_title_width(node: &CanvasNode) -> f32 {
-    let room = inner(node);
-    if node.category.is_empty() { room } else { (room - tk::space(Space::S)) * (1.0 - tk::canvas::CATEGORY_SHARE) }
+    inner(node)
 }
 
 /// The header from the title's left edge (after the chevron) to its tail (info icon, lock glyph, padding).
@@ -77,20 +84,28 @@ fn inner(node: &CanvasNode) -> f32 {
 
 fn compute(node: &CanvasNode, mut measure: impl FnMut(&str, TypeRole) -> f32) -> HeaderFit {
     let room = inner(node);
-    if node.category.is_empty() {
-        return HeaderFit { category: SharedString::default(), category_width: 0.0, title_width: room };
+    let alone = HeaderFit { category: SharedString::default(), category_width: 0.0, title_width: room };
+    let text = node.category.rsplit(SEPARATOR).next().unwrap_or_default();
+    if text.is_empty() || text.eq_ignore_ascii_case(&node.title) {
+        return alone;
     }
     // The gap between the title and the category.
     let room = (room - tk::space(Space::S)).max(0.0);
     let title = measure(&node.title, tk::canvas::NODE_TITLE_TYPE) * SLACK;
-    let cat_room = room - title.min(room * (1.0 - tk::canvas::CATEGORY_SHARE));
-    let text = node.category.rsplit(SEPARATOR).next().unwrap_or_default();
-    let width = (measure(text, tk::canvas::NODE_CATEGORY_TYPE) * SLACK).min(cat_room.max(0.0));
-    HeaderFit { category: text.to_owned().into(), category_width: width, title_width: (room - width).max(0.0) }
+    let width = measure(text, tk::canvas::NODE_CATEGORY_TYPE) * SLACK;
+    if title + width > room {
+        return alone;
+    }
+    HeaderFit { category: text.to_owned().into(), category_width: width, title_width: room - width }
 }
 
 /// A text's width in graph units: shaped at the role's own size (zoom 1.0).
 pub fn measure(window: &mut Window, s: &str, role: TypeRole) -> f32 {
+    measure_at(window, s, role, 1.0)
+}
+
+/// The width in graph units of a text shaped at the size it has at `zoom`.
+fn measure_at(window: &mut Window, s: &str, role: TypeRole, zoom: f32) -> f32 {
     if s.is_empty() {
         return 0.0;
     }
@@ -98,5 +113,28 @@ pub fn measure(window: &mut Window, s: &str, role: TypeRole) -> f32 {
     let font = Font { weight: FontWeight(f32::from(f.weight)), ..gpui_kit::font(f.family) };
     let text = super::paint::one_line(&s.to_owned().into());
     let run = TextRun { len: text.len(), font, color: transparent_black(), background_color: None, underline: None, strikethrough: None };
-    f32::from(window.text_system().shape_line(text, px(f.size), &[run], None).width)
+    f32::from(window.text_system().shape_line(text, px(f.size * zoom), &[run], None).width) / zoom
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HeaderFit, compute};
+
+    /// Ten units a letter, at any size.
+    fn fit_of(title: &str, category: &str, width: f32) -> HeaderFit {
+        let mut node = crate::canvas::model::CanvasNode::default();
+        (node.title, node.category, node.width) = (title.to_owned().into(), category.to_owned().into(), width);
+        compute(&node, |s, _| s.len() as f32 * 10.0)
+    }
+
+    #[test]
+    fn the_title_wins_over_the_category() {
+        let both = fit_of("Sampler", "Sampling / Core", 400.0);
+        assert_eq!(both.category.as_ref(), "Core");
+        assert!(both.title_width >= 70.0);
+        let cut = fit_of("Text Encode (SDXL)", "Conditioning / Text", 240.0);
+        assert!(cut.category.is_empty(), "the whole title first: {cut:?}");
+        assert!(cut.title_width >= 180.0, "{cut:?}");
+        assert!(fit_of("Empty Latent", "Latent / Empty latent", 600.0).category.is_empty(), "it would say the same twice");
+    }
 }

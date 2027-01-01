@@ -96,6 +96,11 @@ pub enum Size {
     ProgressTrack,
     TooltipMaxWidth,
     MenuMinWidth,
+    /// The shared list (dropdowns, completions): the tallest its rows get before they scroll, its widest, and a row
+    /// with a picture.
+    PickListMax,
+    PickListMaxWidth,
+    PickListPictureRow,
     PanelMinWidth,
     PropertiesLabelWidth,
     SetupProgressWidth,
@@ -140,6 +145,8 @@ pub enum Size {
     OutputViewMin,
     /// The least height the search and one row of thumbnails keep when the divider is dragged down.
     OutputGridMin,
+    /// A thumbnail of the strip under the full view of an output.
+    OutputStrip,
     SelectionEdge,
     Hairline,
     WireWidth,
@@ -147,8 +154,8 @@ pub enum Size {
     FocusRing,
     DragThreshold,
     SnapRadius,
-    MinimapWidth,
-    MinimapHeight,
+    /// How near the edge of the canvas a drag pulls the view along (screen px).
+    EdgePanZone,
     /// Controls inside a node row (slider, number, select trigger, seed, text).
     NodeControl,
     /// Empty media slot of a loader node (room for the pick-or-drop prompt).
@@ -161,8 +168,6 @@ pub enum Size {
     NodeStepButton,
     /// Value cell beside a node slider.
     NodeSliderValue,
-    /// The zoom controls' percentage button: wide enough for "100%" in the mono face, so it never changes width.
-    ZoomPercent,
     ToggleTrackWidth,
     ToggleTrackHeight,
     ToggleKnob,
@@ -170,12 +175,13 @@ pub enum Size {
     ContextLabelColumn,
     /// Widest category tail beside a palette result.
     PaletteTailMax,
+    /// The node search list.
+    PaletteWidth,
+    /// The larger prompt editor.
+    LargePromptWidth,
+    LargePromptHeight,
     /// Level column of a log line.
     LogLevelColumn,
-    /// A template card on the start screen.
-    StartCardWidth,
-    /// Widest content column of the start screen.
-    StartContentMax,
     /// Label column of the viewer metadata tables.
     ViewerLabelColumn,
     /// Tallest metadata block in the viewer before it scrolls.
@@ -215,6 +221,11 @@ pub enum Size {
     QueueNodeColumn,
     /// Duration column of the queue timeline.
     QueueTimeColumn,
+    /// The room a label of the timeline's ruler needs.
+    QueueRulerLabel,
+    /// One run in the list of a batch's runs, and the most that list takes of the details before it scrolls.
+    QueueRunCell,
+    QueueRunsMax,
     /// The widest the Assistant's messages and its box get; a wider panel centres them.
     ChatColumn,
     /// A line of work in the chat ("Added 3 nodes"): its whole row.
@@ -229,6 +240,12 @@ pub enum Size {
     ChatStop,
     /// A picture in a message, and a result in the chat.
     ChatPicture,
+    /// The height of the picture on an attachment's tile (its width: `ChatPicture`).
+    ChatTile,
+    /// The × on it.
+    ChatTileClose,
+    /// The longer side of the one picture of a sent message.
+    ChatSent,
     /// The label column of a line's details.
     ChatDetailLabel,
     /// The tallest the list of nodes and results over the box gets.
@@ -268,6 +285,9 @@ pub fn size(s: Size) -> f32 {
         ProgressTrack => 6.0,
         TooltipMaxWidth => 320.0,
         MenuMinWidth => 200.0,
+        PickListMax => 468.0,
+        PickListMaxWidth => 480.0,
+        PickListPictureRow => 40.0,
         PanelMinWidth => 300.0,
         PropertiesLabelWidth => 96.0,
         SetupProgressWidth => 144.0,
@@ -301,6 +321,7 @@ pub fn size(s: Size) -> f32 {
         OutputThumbMin => 84.0,
         OutputViewMin => 180.0,
         OutputGridMin => 110.0,
+        OutputStrip => 72.0,
         SelectionEdge => 2.0,
         Hairline => 1.0,
         WireWidth => 1.0,
@@ -308,23 +329,22 @@ pub fn size(s: Size) -> f32 {
         FocusRing => 1.5,
         DragThreshold => 4.0,
         SnapRadius => 24.0,
-        MinimapWidth => 200.0,
-        MinimapHeight => 140.0,
+        EdgePanZone => 32.0,
         NodeControl => 22.0,
         MediaSlotLoaderEmpty => 66.0,
         MediaSlotEmpty => 44.0,
         CompareRoomyWidth => 450.0,
         NodeStepButton => 16.0,
         NodeSliderValue => 42.0,
-        ZoomPercent => 48.0,
         ToggleTrackWidth => 28.0,
         ToggleTrackHeight => 16.0,
         ToggleKnob => 12.0,
         ContextLabelColumn => 45.0,
         PaletteTailMax => 120.0,
+        PaletteWidth => 380.0,
+        LargePromptWidth => 920.0,
+        LargePromptHeight => 420.0,
         LogLevelColumn => 43.2,
-        StartCardWidth => 270.0,
-        StartContentMax => 1200.0,
         ViewerLabelColumn => 153.6,
         ViewerMetaMax => 600.0,
         ModelsInfoWidth => 420.0,
@@ -345,6 +365,9 @@ pub fn size(s: Size) -> f32 {
         QueueLinesMin => 96.0,
         QueueNodeColumn => 200.0,
         QueueTimeColumn => 100.0,
+        QueueRulerLabel => 72.0,
+        QueueRunCell => 64.0,
+        QueueRunsMax => 112.0,
         ChatColumn => 680.0,
         ChatLine => 24.0,
         ChatIcon => 14.0,
@@ -352,6 +375,9 @@ pub fn size(s: Size) -> f32 {
         ChatSend => 26.0,
         ChatStop => 10.0,
         ChatPicture => 96.0,
+        ChatTile => 72.0,
+        ChatTileClose => 18.0,
+        ChatSent => 200.0,
         ChatDetailLabel => 84.0,
         ChatListMax => 240.0,
         ChatPanelWidth => 360.0,
@@ -359,7 +385,7 @@ pub fn size(s: Size) -> f32 {
         ChatThreadsWidth => 240.0,
         ChatThreadsMin => 180.0,
         ChatThreadsMax => 400.0,
-        ChatPicker => 340.0,
+        ChatPicker => 380.0,
         ChatPickerMax => 420.0,
     }
 }
@@ -382,6 +408,10 @@ pub enum TypeRole {
     NodeLabel,
     /// Inter 13/400 on a 20 px line: text to read, the messages of the Assistant.
     Read,
+    /// Inter 20/600: the name of a page (Preferences, the Model library).
+    PageTitle,
+    /// Inter 12/600: the name of a row in a card.
+    RowTitle,
 }
 
 pub const FONT_UI: &str = "Inter";
@@ -405,6 +435,8 @@ pub fn font(role: TypeRole) -> Font {
         TypeRole::NodeTitle => (FONT_UI, 14.0, 600),
         TypeRole::NodeLabel => (FONT_UI, 13.0, 500),
         TypeRole::Read => (FONT_UI, 13.0, 400),
+        TypeRole::PageTitle => (FONT_UI, 20.0, 600),
+        TypeRole::RowTitle => (FONT_UI, 12.0, 600),
     };
     let leading = match role {
         TypeRole::Read => 1.55,
@@ -513,7 +545,10 @@ pub mod zoom {
     /// At or above: painted labels and values, no widget entities.
     pub const LOD_COMPACT: f32 = 0.3;
     /// Below `LOD_COMPACT`: silhouettes (header bar + body) and straight wires.
-    pub const WHEEL_STEP: f32 = 1.1;
+    /// The zoom of one line of the wheel; a notch is three lines, about 12 %.
+    pub const WHEEL_STEP: f32 = 1.04;
+    /// A notch of the wheel, and a step of the zoom keys.
+    pub const NOTCH: f32 = WHEEL_STEP * WHEEL_STEP * WHEEL_STEP;
 }
 
 /// Window-width breakpoints (logical px).
@@ -562,6 +597,10 @@ pub mod dock {
     pub const SIDEBAR_MIN: f32 = 220.0;
     /// The sidebars leave the workspace (workflow tabs and canvas) at least this much width.
     pub const WORKSPACE_MIN: f32 = 360.0;
+    /// And at least this share of the window's width; the bottom panel leaves it the same share of the height.
+    pub const WORKSPACE_SHARE: f32 = 0.4;
+    /// The search field in a panel's row of filters; with less room the filters go to a line of their own.
+    pub const SEARCH_MIN: f32 = 160.0;
     /// The width of the strip over a divider that takes the pointer.
     pub const DIVIDER_HIT: f32 = 7.0;
     /// A divider's width while the pointer is over it or drags it.
@@ -581,6 +620,8 @@ pub mod dock {
     pub const SWITCHER_WIDTH: f32 = 420.0;
     /// The space kept above and below the workflow switcher.
     pub const SWITCHER_TOP: f32 = 112.0;
+    /// How far under the top of the window Find an Action opens.
+    pub const FINDER_TOP: f32 = 72.0;
     /// The interface and recipe dialog.
     pub const DIALOG_WIDTH: f32 = 560.0;
     /// While a panel tab is dragged, a closed region shows a drop place this deep at its edge of the window.
@@ -595,27 +636,197 @@ pub mod window {
     pub const MIN_HEIGHT: f32 = 600.0;
 }
 
+/// Dialogs: how wide a question, a form and a list are. A smaller window makes them narrower.
+pub mod dialog {
+    pub const SMALL: f32 = 440.0;
+    pub const MEDIUM: f32 = 560.0;
+    pub const LARGE: f32 = 760.0;
+    /// The least height a dialog beside something on screen gets; with less room it stands in the middle.
+    pub const BESIDE_MIN: f32 = 180.0;
+}
+
+/// The Start page.
+pub mod start {
+    /// Under it the sections stand over the page, not in a list at the left.
+    pub const NARROW: f32 = 720.0;
+    pub const CONTENT_MAX: f32 = 1336.0;
+    pub const SEARCH: f32 = 240.0;
+    /// The least width of a template's card and of a recent workflow's.
+    pub const CARD: f32 = 250.0;
+    pub const RECENT: f32 = 196.0;
+    pub const RECENT_PICTURE: f32 = 110.0;
+    /// The card of the first picture has its own picture from this width on.
+    pub const HERO: f32 = 640.0;
+}
+
+/// The model library: its cards, its lists and the downloads.
+pub mod library {
+    /// The tile with a maker's initials: in a list, on a card, on a download, on the model's page.
+    pub const TILE_LIST: f32 = 28.0;
+    pub const TILE_CARD: f32 = 32.0;
+    pub const TILE_DOWNLOAD: f32 = 40.0;
+    pub const TILE_PAGE: f32 = 56.0;
+    /// How much of its colour fills a tile.
+    pub const TILE_FILL: f32 = 0.16;
+    /// The list of places at the left, and the same with icons only in a page narrower than `NARROW`.
+    pub const SIDE_WIDTH: f32 = 208.0;
+    pub const SIDE_ICONS: f32 = 48.0;
+    pub const SIDE_ROW: f32 = 32.0;
+    pub const NARROW: f32 = 720.0;
+    /// What a card is at least wide, its picture's height by its width, and the same for the pictures of a page.
+    pub const CARD_MIN: f32 = 260.0;
+    pub const COVER_RATIO: f32 = 33.0 / 80.0;
+    /// About what stands under the picture of a card is high: how long the list is before its rows were drawn.
+    pub const CARD_WORDS: f32 = 165.0;
+    pub const PAGE_RATIO: f32 = 0.55;
+    /// The room left and right of a page, and what it takes at most.
+    pub const MARGIN: f32 = 32.0;
+    pub const MARGIN_NARROW: f32 = 16.0;
+    /// Rows built above and below what is in view.
+    pub const OVERDRAW: f32 = 200.0;
+    /// Two lines of what a model is good for.
+    pub const SUMMARY: f32 = 34.0;
+    /// The search field, at its widest and narrowest.
+    pub const SEARCH: f32 = 330.0;
+    pub const SEARCH_MIN: f32 = 200.0;
+    /// The right column of a model's page, the same in a middling window, and the width under which it stands below.
+    pub const ASIDE: f32 = 400.0;
+    pub const ASIDE_SMALL: f32 = 300.0;
+    pub const ASIDE_FROM: f32 = 1040.0;
+    pub const STACKED: f32 = 700.0;
+    /// The three cards of a library with nothing in it.
+    pub const EMPTY: f32 = 900.0;
+    /// The dot of a choice of one, and the same when it is not chosen.
+    pub const RADIO: f32 = 14.0;
+    pub const RADIO_LINE: f32 = 4.0;
+    /// The round play button and the waveform on a picture; a bar takes this much of its step.
+    pub const PLAY: f32 = 30.0;
+    pub const WAVE: f32 = 26.0;
+    pub const WAVE_FILL: f32 = 0.6;
+    /// How dark the field under words on a picture is, and how strong the words of a quiet mark.
+    pub const SHADE: f32 = 0.75;
+    pub const MARK_INK: f32 = 0.85;
+    /// The column of sizes in a table of files.
+    pub const SIZE_COLUMN: f32 = 72.0;
+    /// Installed: a line of the table and its columns, and the bar of what is chosen.
+    pub const TABLE_ROW: f32 = 52.0;
+    /// A model in the side panel.
+    pub const SIDE_ITEM: f32 = 44.0;
+    pub const COL_MAKES: f32 = 130.0;
+    pub const COL_SIZE: f32 = 72.0;
+    pub const COL_USED: f32 = 96.0;
+    pub const COL_BY: f32 = 96.0;
+    pub const COL_FOLDER: f32 = 120.0;
+    pub const COL_PRESS: f32 = 96.0;
+    pub const CHOSEN_BAR: f32 = 48.0;
+    /// The field with the icon of its kind on the page of a file without a picture.
+    pub const FILE_COVER: f32 = 160.0;
+}
+
+/// The Assets tab: its cards, the page of an asset and the dialog. The list at the left and the margins are the library's.
+pub mod assets {
+    /// What a card is at least wide, and its picture's height by its width.
+    pub const CARD_MIN: f32 = 240.0;
+    pub const PICTURE_RATIO: f32 = 0.67;
+    /// What stands under the picture of a card is high; the line of its tags, which every card has.
+    pub const CARD_WORDS: f32 = 84.0;
+    pub const TAG_ROW: f32 = 18.0;
+    /// The ring round the card the keyboard is on.
+    pub const RING: f32 = 2.0;
+    pub const SEARCH: f32 = 280.0;
+    /// Under this width of the page the list of places is a dropdown.
+    pub const ONE_COLUMN: f32 = 620.0;
+    /// The round play sign on a film.
+    pub const PLAY: f32 = 48.0;
+    /// How strong the words of a text and the names of fields are.
+    pub const TEXT_INK: f32 = 0.8;
+    /// How much of the colour of sounds is in the field behind a waveform, and a bar with the room after it.
+    pub const WAVE_FIELD: f32 = 0.08;
+    pub const WAVE_STEP: f32 = 5.0;
+    /// How far an Asset node goes from another at the same place.
+    pub const NODE_STEP: f32 = 40.0;
+    /// The dialog: the height of a field, a file's small picture, its label, the name of an asset of one file.
+    pub const FIELD: f32 = 30.0;
+    pub const ROW_PICTURE: f32 = 64.0;
+    pub const ROW_PICTURE_HIGH: f32 = 48.0;
+    pub const ROW_LABEL: f32 = 130.0;
+    pub const ROW_NAME: f32 = 200.0;
+    /// The list in the question of Export Workflow before it scrolls.
+    pub const SHARE_LIST_HEIGHT: f32 = 320.0;
+    /// The place to drop files on, while there are none.
+    pub const DROP: f32 = 96.0;
+    /// Under this width of the window its fields stand under each other.
+    pub const DIALOG_NARROW: f32 = 680.0;
+    pub const DESCRIPTION_ROWS: usize = 6;
+    pub const TAG_FIELD: f32 = 90.0;
+    /// So many tags of the library are offered under the field.
+    pub const TAGS_OFFERED: usize = 4;
+    pub const LORA_NAME: f32 = 140.0;
+    pub const LORA_STRENGTH: f32 = 64.0;
+    /// The strongest a LoRA is applied, either way.
+    pub const LORA_MOST: f64 = 4.0;
+    /// The page of an asset: its pictures, a sound, the round button of a sound.
+    pub const PAGE_PICTURE: f32 = 300.0;
+    /// The shapes of a full row together: two square pictures leave room, three fill the width.
+    pub const PAGE_ROW: f32 = 2.75;
+    pub const PAGE_WAVE: f32 = 40.0;
+    pub const PAGE_PLAY: f32 = 36.0;
+    pub const PAGE_TEXT: f32 = 160.0;
+    /// The page with nothing in it: its box, and its four small pictures.
+    pub const EMPTY: f32 = 900.0;
+    pub const EMPTY_TEXT: f32 = 560.0;
+    pub const SAMPLE: f32 = 112.0;
+    pub const SAMPLE_HIGH: f32 = 84.0;
+    /// The sample pictures by their usual size where the page is one column.
+    pub const SAMPLE_ALONE: f32 = 0.5;
+    /// The small cards of the dialog that chooses an asset, and how high its list is.
+    pub const CHOOSE_MIN: f32 = 150.0;
+    /// How much of the window's height the grid of the picker takes at most.
+    pub const CHOOSE_PART: f32 = 0.5;
+    pub const CHOOSE_HIGH: f32 = 420.0;
+    /// The bar with what to do with the ticked cards.
+    pub const BAR: f32 = 48.0;
+}
+
 /// The Preferences window.
 pub mod prefs {
     pub const WIDTH: f32 = 1000.0;
     pub const HEIGHT: f32 = 760.0;
     pub const MIN_WIDTH: f32 = 560.0;
     pub const MIN_HEIGHT: f32 = 360.0;
-    /// The list of pages, and how far it can be dragged.
-    pub const SIDEBAR: f32 = 230.0;
-    pub const SIDEBAR_MIN: f32 = 170.0;
-    pub const SIDEBAR_MAX: f32 = 340.0;
-    /// Room for the button right of a page's title.
-    pub const HEADER_BUTTON: f32 = 160.0;
+    /// The list of pages, and the same with icons only in a narrow window.
+    pub const SIDEBAR: f32 = 216.0;
+    pub const SIDEBAR_ICONS: f32 = 48.0;
+    /// Under this width the list shows icons only.
+    pub const NARROW: f32 = 680.0;
+    /// Under this width of the page a row's controls stand under its text.
+    pub const STACKED: f32 = 520.0;
+    /// The widest a page gets.
+    pub const PAGE_MAX: f32 = 880.0;
+    /// The least height of a row.
+    pub const ROW: f32 = 48.0;
 }
 
 /// Throttles that are timing tokens.
 pub mod timing {
     use std::time::Duration;
+    /// Letters typed on a card one after the other within this time are one word.
+    pub const TYPED: Duration = Duration::from_millis(1000);
     pub const PREVIEW_MIN_INTERVAL: Duration = Duration::from_millis(250);
     pub const TOAST: Duration = Duration::from_millis(4000);
+    /// How long a setting says "Saved" after a change.
+    pub const SAVED_NOTE: Duration = Duration::from_millis(2500);
+    /// Work in the background that takes longer than this says that it goes on.
+    pub const BUSY_AFTER: Duration = Duration::from_millis(400);
+    /// Typing that stops for this long and goes on is a new undo step.
+    pub const TYPING_PAUSE: Duration = Duration::from_millis(1000);
+    /// After an edit, this long without another one until the names of assets in the texts are looked at again.
+    pub const NAMES_SETTLE: Duration = Duration::from_millis(150);
     /// How often the memory picture is asked for besides the engine's change events (RAM moves without them).
     pub const MEMORY_POLL: Duration = Duration::from_millis(2000);
+    /// The engine's events reach the window in batches, one in this time at most: every second frame at 60 Hz, so a
+    /// chatty node leaves the frames between to what moves.
+    pub const EVENT_PACE: Duration = Duration::from_millis(32);
     /// How long the resident-model card stays after the pointer left both it and the status-bar segment
     /// (moving between them crosses a frame where neither is hovered).
     pub const MEMORY_GRACE: Duration = Duration::from_millis(250);
@@ -631,6 +842,8 @@ pub mod timing {
     pub const UPDATE_RECHECK: Duration = Duration::from_secs(12 * 60 * 60);
     /// How often `--frame-log` prints the overlay readings.
     pub const FRAME_LOG_INTERVAL: Duration = Duration::from_millis(1000);
+    /// How long the pointer rests on a card before its film starts.
+    pub const LOOP_DELAY: Duration = Duration::from_millis(150);
     /// How long the pointer rests on a menu row before its submenu opens.
     pub const SUBMENU_DELAY: Duration = Duration::from_millis(180);
     /// How long the pointer rests on a node before its hover card appears.

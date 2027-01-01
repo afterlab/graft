@@ -8,7 +8,7 @@ draws text well and edits from reference pictures. Ported from diffusers (Apache
 **Licence.** The weights are under the [Ideogram 4.6 Non-Commercial License](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL)<sup>R</sup>:
 the weights are free to use below 1 million USD yearly revenue, and above it you need a licence from Ideogram (not to offer it as a service for others; the licence has the exact terms). The community LoRAs below are made from it and carry the same licence. The files are gated: accept
 the terms on the model's Hugging Face page, then save a Hugging Face token in Preferences > Models. The download question
-names the gate and the licence. Ideogram 4.6 is in no starter set; it downloads only when a workflow asks for it.
+names the gate and the licence. It downloads only when you ask for it.
 
 ## Files
 
@@ -68,6 +68,10 @@ the result was looked at:
 - The 2-step and 3-step LoRA examples, the magic prompt (text to image, and an edit instruction from a picture), the outpaint
   example (the gray canvas is filled with more of the scene) and the restore example (640 x 360 to 2656 x 1488).
 - The bf16 transformer file was checked by its header only (every tensor has its place and format); it was not run.
+
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: each picture is fitted as the release does (**Fit Ideogram 4.6 reference**), encoded and added as `image 1`, `image 2`.
 
 ## Limits
 

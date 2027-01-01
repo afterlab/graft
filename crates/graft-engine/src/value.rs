@@ -5,10 +5,10 @@
 
 use crate::hold::{Hold, Holder};
 use graft_compile::canonical_const;
-use graft_protocol::{ValueDesc, ValueRepr};
+use graft_protocol::{ValueDesc, ValueMeta, ValueRepr};
 use graft_types::*;
 use graft_workers::{EnvId, HostValue};
-use std::{str::FromStr, sync::Arc};
+use std::{path::Path, str::FromStr, sync::Arc};
 
 pub(crate) type Ident = [u8; 32];
 
@@ -178,13 +178,41 @@ impl Value {
     }
 
     /// Worker values that a stale worker id makes unreadable: resident values without a descriptor.
-    /// False when the value names a file that is gone (a cached output of a workflow whose folder was
-    /// moved still points at the old input path): such a cache entry must not be reused.
+    /// False when the value names a file that is gone (a preview that made room for newer ones; a cached output of
+    /// a workflow whose folder was moved still points at the old input path): such a cache entry must not be reused.
+    /// A relative path is one of the input folder, which is looked up when the file is read.
     pub(crate) fn files_present(&self) -> bool {
         match &self.v {
-            Val::Worker { desc, .. } => repr_files_present(&desc.repr),
+            Val::Worker { desc, hold, .. } => {
+                let there = |p: &String| Path::new(p).exists();
+                repr_files_present(&desc.repr)
+                    && hold.as_ref().is_none_or(|h| h.files().iter().all(there))
+                    && match (&desc.meta, hold) {
+                        // What a node view plays of a sound this session made.
+                        (ValueMeta::Audio { preview, .. }, Some(_)) => {
+                            preview.as_ref().is_none_or(there)
+                        }
+                        _ => true,
+                    }
+            }
             Val::List(items) => items.iter().all(Value::files_present),
-            _ => true,
+            Val::Const(c) => const_files_present(c),
+            Val::Host(_) => true,
+        }
+    }
+
+    /// Visits the paths this value names or still reads from.
+    pub(crate) fn files(&self, f: &mut dyn FnMut(&str)) {
+        match &self.v {
+            Val::Worker { desc, hold, .. } => {
+                desc_files(desc, f);
+                if let Some(h) = hold {
+                    h.files().iter().for_each(|p| f(p));
+                }
+            }
+            Val::List(items) => items.iter().for_each(|i| i.files(f)),
+            Val::Const(c) => const_files(c, f),
+            Val::Host(_) => {}
         }
     }
 
@@ -203,6 +231,51 @@ impl Value {
             Val::List(items) => items.iter().for_each(|i| i.residents(out)),
             _ => {}
         }
+    }
+}
+
+fn const_files(c: &ConstValue, f: &mut dyn FnMut(&str)) {
+    match c {
+        ConstValue::File(file) => f(&file.path),
+        ConstValue::List(items) => items.iter().for_each(|c| const_files(c, f)),
+        _ => {}
+    }
+}
+
+fn const_files_present(c: &ConstValue) -> bool {
+    let mut there = true;
+    const_files(c, &mut |p| {
+        let path = Path::new(p);
+        there &= !path.is_absolute() || path.exists();
+    });
+    there
+}
+
+/// Every text in some JSON: a path can be anywhere in what a node says about its file (a poster, a texture).
+pub(crate) fn json_texts(v: &serde_json::Value, f: &mut dyn FnMut(&str)) {
+    match v {
+        serde_json::Value::String(s) => f(s),
+        serde_json::Value::Array(items) => items.iter().for_each(|v| json_texts(v, f)),
+        serde_json::Value::Object(map) => map.values().for_each(|v| json_texts(v, f)),
+        _ => {}
+    }
+}
+
+fn desc_files(desc: &ValueDesc, f: &mut dyn FnMut(&str)) {
+    if let ValueMeta::Audio {
+        preview: Some(p), ..
+    } = &desc.meta
+    {
+        f(p);
+    }
+    match &desc.repr {
+        ValueRepr::File { path, meta, .. } => {
+            f(path);
+            json_texts(meta, f);
+        }
+        ValueRepr::Inline { value } => json_texts(value, f),
+        ValueRepr::List { items } => items.iter().for_each(|d| desc_files(d, f)),
+        _ => {}
     }
 }
 

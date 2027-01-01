@@ -14,6 +14,8 @@ pub mod download;
 mod encoder_tests;
 mod fingerprint;
 mod hash;
+#[cfg(test)]
+mod hash_tests;
 mod header;
 mod hint;
 #[cfg(test)]
@@ -33,9 +35,9 @@ pub(crate) use declared::folder_digest;
 pub use detect::detect;
 pub use detect_plugin::PluginModelRule;
 pub(crate) use detect_plugin::rules_fingerprint;
-pub use hash::{hash_file, hash_folder};
-pub use header::Header;
+pub use hash::{HashState, hash_file, hash_folder};
 pub(crate) use header::TensorMeta;
+pub use header::{Header, is_cut};
 pub use hint::ASSISTANT_FOLDERS;
 pub use language::{LanguageModel, language_model};
 pub use offers::{Fill, OpenSlot, Room};

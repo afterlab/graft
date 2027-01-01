@@ -6,9 +6,11 @@
 use gpui_kit::*;
 use graft_tokens::{Size, Space, canvas::run_pill as pill};
 use serde::{Deserialize, Serialize};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
 
 use super::view::CanvasView;
-use super::widgets;
 use crate::theme::{px_size, px_space, scaled};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +66,11 @@ impl RunDock {
         matches!(self, RunDock::Left | RunDock::Right)
     }
 
+    /// The Run widget's deck stands above its row (else below it, at the top edge).
+    pub fn grows_up(self) -> bool {
+        self.anchor().1 > 0
+    }
+
     pub fn is_corner(self) -> bool {
         Self::CORNERS.contains(&self)
     }
@@ -83,26 +90,69 @@ impl RunDock {
     }
 }
 
-/// The widget's size in a dock.
-pub fn pill_size(vertical: bool) -> gpui_kit::Size<Pixels> {
-    let (long, thick) = (scaled(pill::length(vertical)), scaled(pill::THICKNESS));
+/// What the widget tells the canvas about itself without a redraw.
+#[derive(Default)]
+pub struct RunExtent {
+    /// How far the deck reaches beyond the Run row.
+    pub deck: Cell<Pixels>,
+}
+
+/// The Run widget as the canvas holds it.
+pub struct RunSlot {
+    pub view: AnyView,
+    pub extent: Rc<RunExtent>,
+}
+
+/// A canvas this narrow has the shorter card, without the word on Run.
+pub fn narrow(canvas_width: Pixels) -> bool {
+    canvas_width < scaled(pill::NARROW)
+}
+
+/// The size of the widget's Run row (its column on the left and right edges) in a canvas this wide. The deck comes on
+/// top of it, away from the canvas edge, and never moves it.
+pub fn pill_size(vertical: bool, canvas_width: Pixels) -> gpui_kit::Size<Pixels> {
     if vertical {
-        size(thick, long)
+        size(scaled(pill::COLUMN), scaled(pill::COLUMN_LENGTH))
     } else {
-        size(long, thick)
+        let long = match narrow(canvas_width) {
+            true => pill::LENGTH_SHORT,
+            false => pill::LENGTH,
+        };
+        size(scaled(long), scaled(pill::ROW + 2.0 * pill::HAIRLINE))
     }
 }
 
-/// The Run widget in its place, moved clear of `obstacles` (the minimap group, the breadcrumb strip): along a side
-/// edge up or down, along the top or bottom edge sideways while there is room, else above (or below) the obstacle.
-/// Never outside the canvas.
+/// What the Run widget can cover from its place `r`: its Run row or column, and the room its deck opens into.
+fn covers(canvas: Bounds<Pixels>, dock: RunDock, r: Bounds<Pixels>) -> [Bounds<Pixels>; 2] {
+    let deck = deck_room();
+    let room = match dock.anchor() {
+        (h, 0) => {
+            let beside = r.size.width + scaled(pill::BESIDE);
+            let long = scaled(pill::DECK_LENGTH).min(canvas.size.width - beside - scaled(2.0 * pill::INSET)).max(Pixels::ZERO);
+            let x = if h < 0 { r.left() + beside } else { r.right() - beside - long };
+            Bounds::new(point(x, r.top()), size(long, deck))
+        }
+        (_, 1) => Bounds::new(point(r.left(), r.top() - deck), size(r.size.width, deck)),
+        _ => Bounds::new(point(r.left(), r.bottom()), size(r.size.width, deck)),
+    };
+    [r, room]
+}
+
+/// The most room the deck takes beyond the Run row, or beside the column.
+pub(super) fn deck_room() -> Pixels {
+    scaled(pill::DECK + pill::BAR + 4.0 * pill::HAIRLINE)
+}
+
+/// The Run widget in its place, moved so that neither its row nor its deck covers one of `obstacles` (the minimap card,
+/// the breadcrumb strip): along a side edge up or down, along the top or bottom edge sideways while there is room, else
+/// above (or below) the obstacle. Never outside the canvas.
 pub fn place_run(
     canvas: Bounds<Pixels>,
     dock: RunDock,
     obstacles: &[Bounds<Pixels>],
 ) -> Bounds<Pixels> {
     let vertical = dock.vertical();
-    let sz = pill_size(vertical);
+    let sz = pill_size(vertical, canvas.size.width);
     let inset = scaled(pill::INSET);
     let (h, v) = dock.anchor();
     let place = |lo: Pixels, extent: Pixels, len: Pixels, a: i8| match a {
@@ -115,9 +165,11 @@ pub fn place_run(
         place(canvas.origin.y, canvas.size.height, sz.height, v),
     );
     let gap = px_space(Space::S);
-    for _ in 0..3 {
-        let rect = Bounds::new(at, sz);
-        let Some(hit) = obstacles.iter().find(|o| o.intersects(&rect)) else {
+    let deck = deck_room();
+    for _ in 0..4 {
+        let [row, room] = covers(canvas, dock, Bounds::new(at, sz));
+        let hits = |o: &&Bounds<Pixels>| o.intersects(&row) || o.intersects(&room);
+        let Some(hit) = obstacles.iter().find(hits) else {
             break;
         };
         let right_of_middle = hit.center().x > canvas.center().x;
@@ -128,13 +180,25 @@ pub fn place_run(
         } else if !vertical && h == 0 && !right_of_middle && right_room {
             at.x = hit.right() + gap;
         } else if hit.center().y > canvas.center().y {
-            at.y = hit.origin.y - gap - sz.height;
+            // Above it: with the whole column, or with the deck beside the column when only that is in the way.
+            let low = match vertical {
+                true if hit.intersects(&row) => sz.height,
+                true => deck,
+                false if v > 0 => sz.height,
+                false => sz.height + deck,
+            };
+            at.y = hit.origin.y - gap - low;
         } else {
-            at.y = hit.bottom() + gap;
+            at.y = hit.bottom() + gap + if !vertical && v > 0 { deck } else { Pixels::ZERO };
         }
     }
     at.x = at.x.min(canvas.right() - sz.width).max(canvas.origin.x);
     at.y = at.y.min(canvas.bottom() - sz.height).max(canvas.origin.y);
+    // A canvas so low that the column stands beside it.
+    if vertical && let Some(hit) = obstacles.iter().find(|o| o.size.width < canvas.size.width && o.intersects(&Bounds::new(at, sz))) {
+        at.x = if h < 0 { hit.right() + gap } else { hit.left() - gap - sz.width };
+        at.x = at.x.min(canvas.right() - sz.width).max(canvas.origin.x);
+    }
     Bounds::new(at, sz)
 }
 
@@ -148,6 +212,7 @@ impl CanvasView {
     pub fn set_run_dock(&mut self, dock: RunDock, cx: &mut Context<Self>) -> bool {
         let ok = self.settings.set_run_place(dock);
         if ok {
+            self.refit();
             self.save_settings();
         }
         cx.notify();
@@ -169,12 +234,9 @@ impl CanvasView {
         cx.notify();
     }
 
-    pub fn minimap_enabled(&self) -> bool {
-        self.settings.minimap
-    }
-
     pub fn set_minimap_enabled(&mut self, on: bool, cx: &mut Context<Self>) {
         self.settings.set_minimap_shown(on);
+        self.refit();
         self.save_settings();
         cx.notify();
     }
@@ -185,6 +247,7 @@ impl CanvasView {
 
     pub fn set_controls_shown(&mut self, on: bool, cx: &mut Context<Self>) {
         self.settings.set_controls_shown(on);
+        self.refit();
         self.save_settings();
         cx.notify();
     }
@@ -198,6 +261,7 @@ impl CanvasView {
     pub fn set_minimap_place(&mut self, place: RunDock, cx: &mut Context<Self>) -> bool {
         let ok = self.settings.set_group_place(place);
         if ok {
+            self.refit();
             self.save_settings();
         }
         cx.notify();
@@ -208,18 +272,58 @@ impl CanvasView {
         self.settings.group_place_offered(place)
     }
 
-    pub fn set_run_widget(&mut self, view: AnyView) {
-        self.run_widget = Some(view);
+    pub fn set_run_widget(&mut self, view: AnyView, extent: Rc<RunExtent>) {
+        self.run_widget = Some(RunSlot { view, extent });
     }
 
-    /// The minimap group as drawn now: the minimap only when it has something to show, the controls box when it is on.
-    pub(super) fn group_geometry(&self, canvas: Bounds<Pixels>) -> Option<widgets::Group> {
-        widgets::group(
-            canvas,
-            self.settings.minimap_place,
-            self.minimap_shown(),
-            self.settings.controls_shown,
-        )
+    /// The workflow on screen as it is now.
+    pub fn work(&self) -> Arc<graft_graph::GraphDoc> {
+        self.editor.doc()
+    }
+
+    #[cfg(test)]
+    pub fn work_revision(&self) -> graft_graph::Revision {
+        self.editor.revision()
+    }
+
+    /// The workflow a job runs, or ran a moment ago.
+    pub fn tab_of_run(&self, job: &graft_engine::JobId) -> Option<u64> {
+        self.owners.ran_in(job)
+    }
+
+    /// Runs of a workflow that were asked for and that the engine has not queued yet.
+    pub fn runs_on_their_way(&self, uid: u64) -> u32 {
+        self.owners.claimed(uid)
+    }
+
+    /// Whether a run of a workflow waits, goes or is on its way, as the canvas knows it: also in the moment between the
+    /// engine's answer to a Run and its first event.
+    pub fn has_runs(&self, uid: u64) -> bool {
+        self.owners.live(uid).is_some()
+    }
+
+    /// The nodes of the workflow on screen that need a plugin: the shell offers to install it.
+    pub fn ask_for_plugins(&mut self, cx: &mut Context<Self>) {
+        cx.emit(super::events::CanvasEvent::InstallPlugins);
+    }
+
+    /// Whether the Run widget, moved out of the way of `card`, keeps clear of it.
+    pub(super) fn run_clears(&self, canvas: Bounds<Pixels>, card: Bounds<Pixels>) -> bool {
+        if !self.settings.run_widget_shown {
+            return true;
+        }
+        let dock = self.run_dock();
+        let mut obstacles = vec![card];
+        obstacles.extend(self.crumb_strip(canvas));
+        let r = place_run(canvas, dock, &obstacles);
+        !covers(canvas, dock, r).iter().any(|part| part.intersects(&card) || part.top() < canvas.top())
+    }
+
+    /// What the Run widget covers: its row or column, and the room its deck opens into.
+    pub(super) fn run_covers(&self, canvas: Bounds<Pixels>) -> Option<[Bounds<Pixels>; 2]> {
+        self.run_widget.as_ref().filter(|_| self.settings.run_widget_shown)?;
+        let (r, _) = self.run_widget_rect(self.run_dock())?;
+        Some(covers(canvas, self.run_dock(), r))
     }
 
     /// The Run widget in its place (positions are the canvas's own: it follows the canvas's size).
@@ -227,7 +331,9 @@ impl CanvasView {
         if !self.settings.run_widget_shown {
             return None;
         }
-        let view = self.run_widget.clone()?;
+        let slot = self.run_widget.as_ref()?;
+        // The canvas draws often; the widget only when it has something new.
+        let view = crate::kept::kept(slot.view.clone(), StyleRefinement::default().size_full());
         let canvas = self.canvas_bounds()?;
         let (rect, _) = self.run_widget_rect(self.run_dock())?;
         let at = rect.origin - canvas.origin;
@@ -255,11 +361,13 @@ impl CanvasView {
             .map(|g| g.bounds)
             .into_iter()
             .collect();
-        if !self.crumbs().is_empty() {
-            let h = px_space(Space::S) + px_size(Size::Control) + px_space(Space::Xs) * 2.0;
-            out.push(Bounds::new(canvas.origin, size(canvas.size.width, h)));
-        }
+        out.extend(self.crumb_strip(canvas));
         out
+    }
+
+    fn crumb_strip(&self, canvas: Bounds<Pixels>) -> Option<Bounds<Pixels>> {
+        let h = px_space(Space::S) + px_size(Size::Control) + px_space(Space::Xs) * 2.0;
+        (!self.crumbs().is_empty()).then(|| Bounds::new(canvas.origin, size(canvas.size.width, h)))
     }
 
     /// The widget's place in `dock` (window coordinates) and whether it is vertical there.
@@ -288,7 +396,7 @@ impl CanvasView {
     }
 
     /// How far above the canvas bottom the toast sits: over the widgets on the bottom edge.
-    pub(super) fn notice_lift(&self) -> Pixels {
+    pub(crate) fn notice_lift(&self) -> Pixels {
         let base = px_space(Space::L);
         let Some(canvas) = self.canvas_bounds() else {
             return base;
@@ -299,7 +407,8 @@ impl CanvasView {
             && let Some((r, false)) = self.run_widget_rect(self.run_dock())
             && r.bottom() > near
         {
-            lift = lift.max(canvas.bottom() - r.origin.y + px_space(Space::S));
+            let deck = (self.run_widget.as_ref()).map_or(Pixels::ZERO, |w| w.extent.deck.get());
+            lift = lift.max(canvas.bottom() - r.origin.y + deck + px_space(Space::S));
         }
         lift
     }
@@ -307,7 +416,9 @@ impl CanvasView {
 
 #[cfg(test)]
 mod tests {
-    use super::{RunDock, Size, pill, pill_size, place_run, px_size, scaled, widgets};
+    use super::super::widgets;
+    use super::{RunDock, covers, pill_size, place_run};
+    use graft_tokens::canvas::minimap as mm;
     use gpui_kit::{Bounds, Pixels, point, px, size};
 
     fn canvas() -> Bounds<Pixels> {
@@ -315,10 +426,38 @@ mod tests {
     }
 
     #[test]
-    fn the_widget_is_as_wide_as_the_minimap_and_the_same_height_as_the_controls() {
-        assert_eq!(pill_size(false).width, px_size(Size::MinimapWidth));
-        assert_eq!(pill_size(false).height, scaled(pill::THICKNESS));
-        assert_eq!(pill_size(true).width, scaled(pill::THICKNESS));
+    fn a_narrow_canvas_has_the_shorter_card() {
+        let wide = |w: f32| f32::from(pill_size(false, px(w)).width);
+        assert_eq!((wide(1000.0), wide(340.0), wide(339.0)), (300.0, 300.0, 236.0));
+    }
+
+    /// Whatever the canvas' size, wherever both stand: neither the Run row nor its deck lies under the minimap card.
+    #[test]
+    fn neither_widget_covers_the_other() {
+        let sizes = [
+            (mm::MIN_CANVAS, 330.0, Some(mm::MIN)),
+            (mm::MIN_CANVAS, 420.0, Some(mm::SIZE)),
+            (1100.0, 620.0, Some(mm::MAX)),
+            (1600.0, 900.0, Some(mm::MAX)),
+            (3000.0, 700.0, Some(mm::SIZE)),
+            (360.0, 260.0, None),
+            (520.0, 300.0, None),
+            (700.0, 190.0, None),
+            (999.0, 500.0, None),
+        ];
+        for (w, h, map) in sizes {
+            let canvas = Bounds::new(point(px(40.0), px(30.0)), size(px(w), px(h)));
+            for corner in RunDock::CORNERS {
+                let g = widgets::group(canvas, corner, map, true).unwrap().bounds;
+                for dock in RunDock::ALL.into_iter().filter(|d| *d != corner) {
+                    let r = place_run(canvas, dock, &[g]);
+                    let covered = covers(canvas, dock, r).iter().any(|part| part.intersects(&g));
+                    // Where there is no room for both, the map folds (`CanvasView::run_clears`).
+                    assert!(!covered || map.is_some() && h < 500.0, "{corner:?} {dock:?} {w}x{h}: {r:?} {g:?}");
+                    assert_eq!(r.intersect(&canvas), r, "{corner:?} {dock:?} {w}x{h}");
+                }
+            }
+        }
     }
 
     #[test]
@@ -340,17 +479,17 @@ mod tests {
     #[test]
     fn a_narrow_canvas_moves_the_widget_clear_of_the_group() {
         let narrow = Bounds::new(point(px(0.0), px(0.0)), size(px(420.0), px(600.0)));
-        let g = widgets::group(narrow, RunDock::BottomRight, true, true)
+        let g = widgets::group(narrow, RunDock::BottomRight, Some(mm::SIZE), true)
             .unwrap()
             .bounds;
         let r = place_run(narrow, RunDock::Bottom, &[g]);
         assert!(!r.intersects(&g));
-        let g = widgets::group(narrow, RunDock::BottomLeft, true, true)
+        let g = widgets::group(narrow, RunDock::BottomLeft, Some(mm::SIZE), true)
             .unwrap()
             .bounds;
         let r = place_run(narrow, RunDock::Bottom, &[g]);
         assert!(!r.intersects(&g));
-        let g = widgets::group(narrow, RunDock::BottomRight, true, true)
+        let g = widgets::group(narrow, RunDock::BottomRight, Some(mm::SIZE), true)
             .unwrap()
             .bounds;
         let r = place_run(narrow, RunDock::Right, &[g]);

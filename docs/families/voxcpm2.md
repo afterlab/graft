@@ -42,6 +42,10 @@ of Chinese pieces into characters is done by Graft.
 - Example `python/plugins/graft-tts/examples/voxcpm2-clone.graft`: Kokoro speaks a 7 s reference line; VoxCPM2 clones it with a style
   description, and again with the transcript (ultimate cloning).
 
+## Assets (@name)
+
+With [assets](../contracts/core-api.md#11-assets-provisional), write `@name` in the prompt instead of wiring files: a name at the very start of the text chooses the voice (the sound goes to `reference`, its transcript to `reference_text` when that is empty) and is not spoken.
+
 ## Limits
 
 - One text per call. Not ported: text normalisation and the ZipEnhancer denoiser (both off by default upstream), LoRA fine-tuning.

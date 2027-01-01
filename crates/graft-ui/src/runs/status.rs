@@ -5,7 +5,6 @@ use gpui_kit::*;
 use graft_tokens::{ColorRole, Radius, Size, Space};
 
 use super::board::Running;
-use crate::canvas::duration_text;
 use crate::chrome::status_text;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, px_radius, px_size, px_space};
@@ -16,14 +15,14 @@ pub fn packs_missing() -> Stateful<Div> {
     crate::chrome::status_item("packs-missing")
         .tooltip(|window, cx| {
             gpui_kit::component::tooltip::Tooltip::new(
-                "Only the Rust nodes loaded. The Log says where Graft looked.",
+                "Most nodes cannot load. Your workflows keep them. Press to repair; the Log says where Graft looked.",
             )
             .build(window, cx)
         })
-        .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::actions::ShowLog), cx))
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::actions::RepairPython), cx))
         .child(crate::chrome::status_note(
             Icon::Warning,
-            "Built-in nodes not found",
+            crate::repair::PARTS_MISSING,
             true,
         ))
 }
@@ -31,6 +30,13 @@ pub fn packs_missing() -> Stateful<Div> {
 /// What a running node is doing: "decode 3/10" or "step 3/10" with a step count, else its activity,
 /// else "running" (a node that just started reports no activity yet).
 pub fn running_words(step: u32, total: u32, activity: &str) -> String {
+    // What a run does before its own work: the engine says "start" while a worker starts, the worker "load" (the
+    // Assistant also "place") while a model is read or moved to the card.
+    let activity = match activity {
+        "start" => return "Starting Python".to_owned(),
+        "load" | "place" => "loading",
+        other => other,
+    };
     match (total > 1, activity.is_empty()) {
         (true, true) => format!("step {step}/{total}"),
         (true, false) => format!("{activity} {step}/{total}"),
@@ -44,30 +50,37 @@ pub fn running_text(r: &Running, title: &str) -> String {
     format!("{title} · {}", running_words(r.step, r.total, &r.activity))
 }
 
-/// The clickable segment: pulse dot, text, bar, ETA, and "+N queued" when more jobs wait.
+/// What the segment says.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RunSegment {
+    pub text: String,
+    /// The bar; none for Run Until Cancelled, which has no end.
+    pub fraction: Option<f32>,
+    pub left: Option<String>,
+    /// The jobs behind this one, or behind its batch.
+    pub queued: usize,
+}
+
+/// The clickable segment: glyph, text, bar, the time left, and "+N queued" when more jobs wait.
 pub fn running_segment(
-    r: &Running,
-    title: &str,
-    waiting: usize,
+    now: RunSegment,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let frac = if r.total > 0 {
-        (r.step as f32 / r.total as f32).clamp(0.0, 1.0)
-    } else {
-        0.0
+    let bar = |fraction: f32| {
+        div()
+            .flex_none()
+            .w(px_size(Size::StatusProgressWidth))
+            .h(px_size(Size::StatusProgressHeight))
+            .rounded(px_radius(Radius::Small))
+            .bg(theme::color(ColorRole::ChromeLit))
+            .child(
+                div()
+                    .h_full()
+                    .w(relative(fraction.clamp(0.0, 1.0)))
+                    .rounded(px_radius(Radius::Small))
+                    .bg(theme::color(ColorRole::Foreground)),
+            )
     };
-    let bar = div()
-        .w(px_size(Size::StatusProgressWidth))
-        .h(px_size(Size::StatusProgressHeight))
-        .rounded(px_radius(Radius::Small))
-        .bg(theme::color(ColorRole::ChromeLit))
-        .child(
-            div()
-                .h_full()
-                .w(relative(frac))
-                .rounded(px_radius(Radius::Small))
-                .bg(theme::color(ColorRole::Foreground)),
-        );
     div()
         .id("status-running")
         .min_w_0()
@@ -78,14 +91,11 @@ pub fn running_segment(
         .cursor_pointer()
         .child(icon(Icon::Play, Size::IconSmall, ColorRole::Foreground))
         .child(
-            crate::chrome::status_text_shrink(running_text(r, title))
+            crate::chrome::status_text_shrink(now.text)
                 .text_color(theme::color(ColorRole::Foreground)),
         )
-        .child(bar)
-        .children(
-            r.eta_ms
-                .map(|ms| crate::chrome::status_value(format!("~{}", duration_text(ms)))),
-        )
-        .children((waiting > 0).then(|| status_text(format!("+{waiting} queued"))))
+        .children(now.fraction.map(bar))
+        .children(now.left.map(crate::chrome::status_value))
+        .children((now.queued > 0).then(|| status_text(format!("+{} queued", now.queued))))
         .on_click(on_click)
 }

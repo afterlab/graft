@@ -1,5 +1,12 @@
 //! Preparing a workflow from the question to "ready", with a file server on this PC and files of a few bytes.
 
+#[path = "alone_tests.rs"]
+mod alone;
+#[path = "cards_tests.rs"]
+mod cards;
+#[path = "shelf_tests.rs"]
+mod shelf;
+
 use super::*;
 use crate::{
     Config, DocId, DocSource, EngineApi, EngineEvent, GraphSource, PrepareAction, PrepareFileState,
@@ -251,6 +258,7 @@ fn request(doc: &DocId) -> PrepareRequest {
         turn: None,
         approvals: Vec::new(),
         asked: false,
+        card: None,
     }
 }
 
@@ -479,6 +487,50 @@ async fn a_row_can_be_left_out_and_another_size_taken() {
     engine.shutdown().await;
 }
 
+/// "Try it" of another size on the library's page, with one size here already: the chosen one comes and goes in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_size_is_taken_though_another_one_is_here() {
+    let mut home = Home::new("another-size");
+    two_files(&mut home);
+    home.model("net-q4", "diffusion_model", "net", 90, json!({}));
+    let engine = home.engine().await;
+    let take = |model: &str| PrepareRequest {
+        source: GraphSource::Graph {
+            graph: graph(json!({})).with_new_id(),
+        },
+        origin: Origin::Ui,
+        skip: Vec::new(),
+        instead: vec![("test.pack".to_owned(), model.to_owned())],
+        then_run: false,
+        turn: None,
+        approvals: Vec::new(),
+        asked: true,
+        card: Some("test.pack/net".into()),
+    };
+    let file = |id: &str| {
+        let graph = engine.prepared_workflow(id).expect("its workflow");
+        let node = graph.nodes.iter().find(|(id, _)| id.as_str() == "n_load");
+        let node = node.expect("the loader").1;
+        let file = node.inputs.iter().find(|(port, _)| port.as_str() == "file");
+        let value = serde_json::to_value(file.expect("its input").1).expect("json");
+        let found = value.pointer("/value/name").or(value.pointer("/name"));
+        found.and_then(Value::as_str).unwrap_or_default().to_owned()
+    };
+    for (size, new) in [("net-q4", 2), ("net", 1), ("net-q4", 0)] {
+        let p = engine.prepare(take(size)).await.expect("it begins");
+        let p = over(&engine, &p.id).await;
+        assert_eq!(
+            (p.state, p.files.len()),
+            (PrepareState::Done, new),
+            "{size}"
+        );
+        assert!(home.installed(size));
+        let file = file(&p.id);
+        assert!(file.ends_with(&format!("{size}.safetensors")), "{file}");
+    }
+    engine.shutdown().await;
+}
+
 /// A node that is turned off needs its file only once it is turned on.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_file_of_a_muted_node_is_offered_unticked() {
@@ -572,6 +624,7 @@ async fn changes_are_told_in_the_order_they_were_made() {
     });
     let mut last = 0;
     while let Ok(e) = events.try_recv() {
+        // Nothing from before: whoever has read a state has already been told it.
         if let EngineEvent::Preparation { preparation } = e {
             assert!(
                 preparation.bytes_per_sec > last,
@@ -583,6 +636,51 @@ async fn changes_are_told_in_the_order_they_were_made() {
     }
     assert!(last > 0);
     engine.shutdown().await;
+}
+
+/// The network is gone, and nobody closed the connection: the speed and the time left of before are not true any more.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_nothing_arrives_for_says_that_it_waits() {
+    let mut home = Home::new("silent");
+    two_files(&mut home);
+    home.model("net-big", "diffusion_model", "net", 3 << 20, json!({}));
+    home.files.hold("net-big.safetensors", 2 << 20);
+    let engine = home.engine().await;
+    let doc = opened(&engine, graph(json!({})));
+    let p = engine.prepare(clicked(&doc)).await.expect("it begins");
+    let waits = until("the word that it waits", || {
+        let mut all = engine.preparations().into_iter();
+        all.find(|p| p.files[0].note.as_deref() == Some("Waiting for the connection"))
+    })
+    .await;
+    assert_eq!((waits.bytes_per_sec, waits.seconds_left), (0, None));
+    assert!(waits.files[0].done_bytes >= 1 << 20, "{waits:?}");
+    home.files.release();
+    let p = over(&engine, &p.id).await;
+    assert!(p.ready && p.files[0].note.is_none(), "{p:?}");
+    engine.shutdown().await;
+}
+
+#[test]
+fn what_the_setup_does_is_said_without_package_names() {
+    use graft_workers::{SetupProgress, StepKey, StepState};
+    let at = |step, current: &str| {
+        let current = Some(current.to_owned());
+        super::job::python_note(&SetupProgress {
+            env: None,
+            step,
+            state: StepState::Running,
+            done: 0,
+            total: 0,
+            exact: true,
+            current,
+        })
+    };
+    assert_eq!(at(StepKey::Uv, "Downloading uv 0.13.12"), "Getting Python");
+    let packages = "Downloading hf-xet, tokenizers and 18 more";
+    assert_eq!(at(StepKey::Packages, packages), "Getting the Python parts");
+    let lost = "connection lost, retrying in 32 s (attempt 5 of 6); 1 MB of 20 MB kept";
+    assert_eq!(at(StepKey::Uv, lost), "Connection lost, trying again");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -640,16 +738,20 @@ async fn pause_keeps_what_is_here_and_resume_goes_on_from_there() {
         big.len() == 2 && big[0] == 0 && big[1] >= 1 << 20,
         "{asked:?}"
     );
-    // Everyone who listens heard of it, with the speed or without.
-    let mut seen = Vec::new();
-    while let Ok(e) = events.try_recv() {
-        if let EngineEvent::Preparation { preparation } = e
-            && seen.last() != Some(&preparation.state)
-        {
-            seen.push(preparation.state);
-        }
-    }
+    // Everyone who listens heard of it, with the speed or without. The last state is told just after it can be read.
     use PrepareState::{Done, Downloading, Finishing, Paused};
+    let mut seen = Vec::new();
+    until("the end to be told", || {
+        while let Ok(e) = events.try_recv() {
+            if let EngineEvent::Preparation { preparation } = e
+                && seen.last() != Some(&preparation.state)
+            {
+                seen.push(preparation.state);
+            }
+        }
+        (seen.last() == Some(&Done)).then_some(())
+    })
+    .await;
     assert_eq!(seen, [Downloading, Paused, Downloading, Finishing, Done]);
     engine.shutdown().await;
 }
@@ -1012,7 +1114,7 @@ async fn every_shipped_workflow_gets_a_whole_list() {
         assert!(plan.plugins.is_empty(), "{}: {:?}", t.name, plan.plugins);
     }
     assert!(rows > 250, "{rows} rows in {} workflows", templates.len());
-    assert_eq!(unknown.len(), 4, "{unknown:#?}");
+    assert_eq!(unknown.len(), 3, "{unknown:#?}");
     // Pictures, clips and sounds are the user's own.
     let own = |p: &String| p.ends_with(": nothing is chosen for file yet.");
     let other: Vec<&String> = problems.iter().filter(|p| !own(p)).collect();
@@ -1083,4 +1185,27 @@ async fn offline_the_setup_plan_asks_no_server() {
     std::fs::write(home.dir.join("data/network.toml"), "offline = false\n").expect("settings");
     engine.core_setup_plan().await;
     assert!(asked(), "online, the size is asked for");
+}
+
+/// The driver answers after the first workflow is on screen: what was offered without knowing the card is told to look again.
+#[tokio::test]
+async fn whoever_shows_an_offer_hears_when_the_card_is_known() {
+    let home = Home::new("room-known");
+    let engine = home.engine().await;
+    let events = engine.subscribe();
+    let changed = || {
+        let all = std::iter::from_fn(|| events.try_recv().ok());
+        all.filter(|e| matches!(e, crate::EngineEvent::ModelsChanged))
+            .count()
+    };
+    changed();
+    let room = Room {
+        card: Some(("NVIDIA GeForce RTX 5070".into(), 12 * GIB)),
+        ..engine.models().room()
+    };
+    engine.set_room(room.clone());
+    assert_eq!(engine.models().room(), room);
+    assert_eq!(changed(), 1);
+    engine.set_room(room);
+    assert_eq!(changed(), 0, "the same again is no news");
 }

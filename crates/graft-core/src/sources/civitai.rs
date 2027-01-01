@@ -5,7 +5,7 @@
 use super::http::{self, Bearer};
 use super::{Auth, Host, Resolution, ResolvedFile, ResolvedModel, SourceInput, safe_name};
 use graft_registry::download::{DownloadError, ErrorKind};
-use graft_types::LicenseInfo;
+use graft_types::{LicenseInfo, LicenseTerms};
 use serde_json::Value;
 
 const API: &str = "https://civitai.com/api/v1";
@@ -176,11 +176,11 @@ fn permissions(auth: &Auth, model_id: u64, page: &str) -> Option<LicenseInfo> {
         Value::String(s) => vec![s.as_str()],
         _ => Vec::new(),
     };
+    let none = commercial.is_empty() || commercial == ["None"];
     let mut note = Vec::new();
-    note.push(if commercial.is_empty() || commercial == ["None"] {
-        "no commercial use".to_owned()
-    } else {
-        format!("commercial use: {}", commercial.join(", "))
+    note.push(match none {
+        true => "no commercial use".to_owned(),
+        false => format!("commercial use: {}", commercial.join(", ")),
     });
     if m["allowNoCredit"].as_bool() == Some(false) {
         note.push("credit the creator".into());
@@ -191,6 +191,12 @@ fn permissions(auth: &Auth, model_id: u64, page: &str) -> Option<LicenseInfo> {
     Some(LicenseInfo {
         name: "Civitai creator permissions".into(),
         url: Some(page.to_owned()),
+        // Every one of these permissions is a list of what is held back.
+        terms: Some(match none {
+            true => LicenseTerms::NonCommercial,
+            false => LicenseTerms::Limits,
+        }),
         note: note.join("; "),
+        ..Default::default()
     })
 }

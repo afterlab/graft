@@ -36,9 +36,25 @@ pub enum EngineEvent {
     Memory {
         state: graft_engine::MemoryState,
     },
+    /// What Graft holds on the disk changed, or the queue paused for disk space or goes on (`state.paused`).
+    Storage {
+        state: graft_engine::StorageState,
+        /// Previews that are no longer kept.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        removed: Vec<std::path::PathBuf>,
+    },
+    /// Outputs were marked, or lost their mark (`mark_outputs`, the Outputs panel).
+    OutputsMarked {
+        paths: Vec<std::path::PathBuf>,
+        mark: Option<crate::OutputMark>,
+    },
     /// Plugins were reloaded, installed, updated or removed: node specs, categories and environments may differ.
     PluginsChanged,
     RecipesChanged,
+    /// Assets were made, changed, deleted or used, here or by another Graft on the same library. Empty: read all again.
+    AssetsChanged {
+        ids: Vec<graft_types::AssetId>,
+    },
     /// Progress of a declared model download (`download_models`).
     ModelDownload {
         progress: graft_registry::download::DownloadProgress,

@@ -18,7 +18,7 @@ use super::output::DeliveryStats;
 use super::{
     decode::decode_file,
     loudness::Loudness,
-    pcm::{MAX_DECODE_S, Pcm},
+    pcm::{MAX_DECODE_S, Pcm, PcmStream},
     spectrum::{self, SpectrumRequest},
     summary::Summary,
 };
@@ -156,6 +156,8 @@ pub struct AudioPlayer {
     pub(super) loudness_match: bool,
     /// A streamed preview is filling track 0 (`true`: it will get more chunks).
     pub(super) streaming: bool,
+    /// The sound of the streamed preview while it grows; track 0 shows its newest snapshot.
+    stream: Option<PcmStream>,
     /// A stems view: one lane per track (solo, mute, gain), the tracks played as one mix. Empty otherwise.
     pub(super) stems: Vec<StemLane>,
     /// Clips a `PlaceAt` node puts on the stems (a read-only lane).
@@ -205,6 +207,7 @@ impl AudioPlayer {
             active: 0,
             loudness_match: false,
             streaming: false,
+            stream: None,
             stems: Vec::new(),
             placed: Vec::new(),
             clock: PlaybackClock::new(),
@@ -257,6 +260,7 @@ impl AudioPlayer {
         self.tracks = vec![Track::default(); sides];
         self.active = 0;
         self.streaming = false;
+        self.stream = None;
         self.stems.clear();
         self.view = None;
         self.state = AudioState::Loading;
@@ -318,27 +322,28 @@ impl AudioPlayer {
     pub fn begin_stream(&mut self, rate: u32, channels: u16, cx: &mut Context<Self>) {
         self.reset(1);
         self.streaming = true;
-        let pcm = Pcm::empty(rate, channels);
+        let stream = PcmStream::new(rate, channels);
         self.tracks[0].summary = Some(Arc::new(Summary::new()));
-        self.tracks[0].pcm = Some(Arc::new(pcm));
+        self.tracks[0].pcm = Some(stream.snapshot());
+        self.stream = Some(stream);
         self.state = AudioState::Ready;
         cx.notify();
     }
 
-    /// Append a chunk of interleaved float samples to the streamed preview; the summary grows by the
-    /// new cells only, and a playing output keeps playing (it was waiting at the end: it resumes).
+    /// Append a chunk of interleaved float samples to the streamed preview: what is there is shared, not
+    /// copied, and the summary grows by the new cells only, and a playing output keeps playing (it was waiting at the end: it resumes).
     pub fn push_stream(&mut self, samples: &[f32], channels: usize, cx: &mut Context<Self>) {
         if !self.streaming {
             return;
         }
         let track = &mut self.tracks[0];
-        let (Some(pcm), Some(summary)) = (track.pcm.as_mut(), track.summary.as_mut()) else {
+        let (Some(stream), Some(summary)) = (self.stream.as_mut(), track.summary.as_mut()) else {
             return;
         };
-        let pcm = Arc::make_mut(pcm);
-        pcm.push_f32(samples, channels);
-        Arc::make_mut(summary).extend(pcm);
-        let pcm = track.pcm.clone().expect("stream pcm");
+        stream.push_f32(samples, channels);
+        let pcm = stream.snapshot();
+        Arc::make_mut(summary).extend(&pcm);
+        track.pcm = Some(pcm.clone());
         self.clock.swap_audio(pcm, 1.0);
         if std::mem::take(&mut self.want_play) {
             self.play(cx);
@@ -411,6 +416,7 @@ impl AudioPlayer {
                 track.error = None;
                 if side == self.active {
                     if std::mem::take(&mut self.streaming) {
+                        self.stream = None;
                         // The finished file replaces the stream at the same time.
                         let gain = self.gain(side);
                         self.clock.swap_audio(pcm, gain);
@@ -531,6 +537,10 @@ impl AudioPlayer {
     #[cfg(feature = "dev")]
     pub fn state(&self) -> AudioState {
         self.state
+    }
+
+    pub fn plays(&self) -> bool {
+        self.state == AudioState::Playing
     }
 
     /// The longest side's length (seconds).
@@ -965,7 +975,7 @@ impl AudioPlayer {
 
     /// Per frame, from `render`: while playing, end, loop (the region when there is one) or wait for
     /// the next chunk of a stream; a zoomed view pages along with the cursor.
-    pub(super) fn tick(&mut self, window: &mut Window) {
+    pub(crate) fn tick(&mut self, window: &mut Window) {
         if self.state != AudioState::Playing {
             return;
         }

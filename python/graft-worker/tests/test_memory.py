@@ -103,6 +103,22 @@ class Store(unittest.TestCase):
         clip["frames"] = None
         self.assertEqual([s.parts for s in self.store.sizes([vid])], [[]])
 
+    def test_a_clip_that_stays_in_its_file_names_the_file(self):
+        class Source:
+            path = None
+
+        class Clip(g.VideoValue):
+            def __init__(self, path):
+                self.source = Source()
+                self.source.path = path
+
+        with tempfile.TemporaryDirectory() as temp:
+            self.store.temp_dir = temp
+            inside = os.path.join(temp, "j1", "t3-1.mp4")
+            vid = self.store.put([Clip(inside), Path(temp) / "j1" / "t3-2.wav", "/videos/mine.mp4", temp + "-other/x.png"], "Any")
+            self.assertEqual([s.files for s in self.store.sizes([vid])], [[inside, os.path.join(temp, "j1", "t3-2.wav")]])
+            self.assertEqual(self.store.sizes([vid]), [])  # told once
+
     def test_handles_survive_a_release_and_do_not_pile_up(self):
         descriptor = {"key": "unet", "arch": "sdxl"}
         desc = values.encode(g.ModelHandle(descriptor=descriptor, key="unet", arch="sdxl"), "Model<sdxl>", "w1", self.store)
@@ -377,12 +393,12 @@ class NothingFits(unittest.TestCase):
 
     def test_the_message_names_other_programs_on_the_card(self):
         raw, ours = torch.OutOfMemoryError(FullCard.TEXT), ModelOutOfMemory("encoder.safetensors does not fit")
-        with mock.patch.object(errors, "card_use", lambda _device: (22_000_000_000, 24_000_000_000)):
+        with mock.patch.object(errors, "card_use", lambda _device: (22 << 30, 24_564 << 20)):
             said = [errors.error_info(e) for e in (raw, ours)]
             host = errors.error_info(MemoryError("no host memory"))
         for info in said:
             self.assertEqual(info.kind, "out_of_memory")
-            self.assertTrue(info.message.endswith("Other programs are using 22.0 GB of the card's 24.0 GB"), info.message)
+            self.assertTrue(info.message.endswith("Other programs are using 22.0 GB of the card's 24 GB"), info.message)
             self.assertIn("Close the other program", info.hint)
         self.assertTrue(said[0].message.startswith("The graphics card is out of memory"))
         self.assertTrue(said[1].message.startswith("encoder.safetensors does not fit"))
@@ -390,6 +406,49 @@ class NothingFits(unittest.TestCase):
         self.assertEqual((host.message, host.hint), ("no host memory", errors.HINTS["out_of_memory"]))
         with mock.patch.object(errors, "card_use", lambda _device: (2_000_000_000, 24_000_000_000)):
             self.assertTrue(errors.error_info(raw).message.startswith("CUDA out of memory"))
+
+
+class Loading(unittest.TestCase):
+    """What a task is told while its models are read and moved, for every loader in one place."""
+
+    def test_reading_and_moving_are_said_and_a_model_that_is_there_says_nothing(self):
+        m = ModelManager(torch, backend=SimulatedBackend(1 << 30))
+        said: list[bool] = []
+        with m.reporting(said.append):
+            entry = m.get("net", load=lambda: torch.nn.Linear(64, 64))
+            self.assertEqual(said, [True, False])
+            del said[:]
+            with m.use(entry):
+                pass
+            self.assertEqual(said, [True, False], "to the card")
+            del said[:]
+            with m.use(entry):
+                pass
+            self.assertEqual(said, [], "it is there already")
+        m.get("other", load=lambda: torch.nn.Linear(4, 4))
+        self.assertEqual(said, [], "nobody listens any more")
+
+    def test_loads_inside_a_load_are_one_and_a_failed_one_ends_it(self):
+        m = ModelManager(torch, backend=SimulatedBackend(1 << 30))
+        said: list[bool] = []
+
+        def both() -> torch.nn.Module:
+            m.get("part", load=lambda: torch.nn.Linear(4, 4))
+            raise OSError("broken file")
+
+        with m.reporting(said.append):
+            with self.assertRaises(OSError):
+                m.get("net", load=both)
+        self.assertEqual(said, [True, False])
+
+    def test_another_thread_says_nothing(self):
+        m = ModelManager(torch, backend=SimulatedBackend(1 << 30))
+        said: list[bool] = []
+        with m.reporting(said.append):
+            t = threading.Thread(target=lambda: m.get("net", load=lambda: torch.nn.Linear(4, 4)))
+            t.start()
+            t.join()
+        self.assertEqual(said, [])
 
 
 class ModuleDevice(unittest.TestCase):

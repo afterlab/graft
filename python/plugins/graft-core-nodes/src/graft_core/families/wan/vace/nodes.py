@@ -130,6 +130,8 @@ def fit_pad(image: torch.Tensor, width: int, height: int) -> torch.Tensor:
 
 @g.node(
     id="WanVace",
+    references=g.refs.slots(picture=["reference_image"], batch=True, most={"picture": 4},
+                            size=g.refs.sized("ImageScale", set={"mode": "to_size", "pad": True, "pad_color": "#ffffff"}, take=["width", "height"])),
     version="1.1",
     title="Wan VACE",
     category="conditioning/video",

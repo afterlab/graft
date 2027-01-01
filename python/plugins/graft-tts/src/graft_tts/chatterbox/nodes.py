@@ -62,6 +62,7 @@ def _device(ctx: g.Context) -> torch.device:
 
 @g.node(
     id="ChatterboxSpeak",
+    references=g.refs.spoken(sound="reference"),
     version="1.0",
     title="Chatterbox speak",
     category="audio/speech",

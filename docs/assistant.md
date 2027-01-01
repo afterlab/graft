@@ -15,13 +15,60 @@ The first time, one card sets up Graft's Python parts and the model together. Gr
 - 8 GB: Qwen3.5 9B
 - less: Qwen3.5 4B
 
-The model button under the message box opens the picker: the models on this PC, models to download (pause, resume, cancel, remove), a
-file of your own, and Claude Agent or Codex. Gemma 4 can also look at pictures you add to a message. Qwen4 35B-A3B is in the list too: it
-has 256 experts a layer and uses 8 of them for each word, keeps the ones it uses most on the card and the rest in RAM, and needs a 24 GB card
-and 64 GB of RAM. In Graft's 20 assistant tasks it solved as many as Qwen3.8 27B, in about twice the time, so it is not suggested by itself;
-thinking did not solve more and is off.
+Qwen4 35B-A3B is in the list too: it has 256 experts a layer and uses 8 of them for each word, keeps the ones it uses most on the card and the
+rest in RAM, and needs a 24 GB card and 64 GB of RAM. In Graft's 20 assistant tasks it solved as many as Qwen3.8 27B, in about twice the
+time, so it is not suggested by itself; thinking did not solve more and is off.
 
 No NVIDIA card? The Assistant can answer with your own Claude Code or Codex instead ([Claude Agent and Codex](outside-agents.md)).
+
+## Choose a model
+
+The button under the message box names the model that answers; an arrow in front of the name says that messages leave this PC. It opens the
+list, in this order:
+
+- **In use:** the model that answers now.
+- **Ready on this PC:** models you have, and files of your own.
+- **Your own programs:** Claude Agent and Codex, where your messages go, and whether you are signed in. Graft does not ask the program for the
+  sign-in: it knows it from the last answer, and gives you the command to copy when you are signed out.
+- **Download:** the size, whether the model fits your card and what it is good at. A download shows its progress in its row, with pause,
+  resume and cancel; the button under the box shows the percentage while no model answers yet. Only its Download button starts one, never a
+  click beside it. It is the same download as in the Models panel.
+- One line for the models this PC cannot run. Click it to see them.
+- **Use a model file…** for a language model you have as a file.
+
+Type to search. The arrow keys, Page Up, Page Down, Home and End move, Enter uses the model, Tab goes to its buttons
+(Download among them), Delete asks to move it to the trash,
+Escape closes the list.
+
+## Attach pictures and files
+
+The plus button, paste, or a drop anywhere on the panel: several files at once, from your file manager, from Outputs, or nodes dragged over
+from the canvas (their results are attached, the nodes stay where they were).
+
+- **Pictures:** PNG, JPEG, WebP, GIF, BMP and TIFF. Every model in the list can look at them. A model file of your own may not: the box says so
+  before you send, and offers a model that can.
+- **Text and code:** the message holds up to 24 KB of text. Of a longer file the beginning is sent, and the model is told so.
+- **Not:** video, sound, 3D files, PDF and office documents. The box says why and what to attach instead. For a workflow file it offers to open
+  it, since the Assistant works on the workflow on screen.
+
+Each attachment is a tile with its name and size. Click it, here or in a sent message, to see it large; there, the arrow keys go to the next
+one, and a double click or the button opens it in your system's app. The × removes a tile. With the keyboard: Backspace in an empty box goes to
+the last tile, the arrows move, Enter shows it large, Delete removes it, Escape goes back to the box. When a picture's file is gone, the box
+says so before you send.
+
+## Your assets
+
+The Assistant knows the pictures, voices and texts you keep under a name ([Assets](assets.md)). Write the name in a message or in a prompt: "put @mira on the
+beach". Or let it work for you: "which of my characters has a green coat?", "save the last picture as harbour", "the attached file is
+the voice of @mira", "call her Mira Holm". Making, renaming and describing happen at once, and Undo of the message takes them back, unless you
+changed the asset since. Before it deletes an asset, or removes or replaces a file of one, it asks. A model that cannot see pictures reads their descriptions instead,
+and says so when there are none.
+
+After an edit it knows what each name became: which picture or voice the model gets, or why it does not get one. A word such as "@mirra" that is no
+asset stays text, and it is told which asset is called almost so.
+
+With Claude Agent or Codex more questions come, because then something leaves this PC
+([what goes to them](outside-agents.md#what-of-your-assets-goes-to-it)).
 
 ## Chats
 
@@ -52,6 +99,15 @@ the step says which. The whole tidy is one Undo. A workflow that is not saved ye
 one gets its file renamed in its folder, as the tab's Rename does, after a question in the chat (that is not undone). A shipped example
 keeps its file. Its line reads "Tidied the workflow: 23 nodes in 3 stages", and it opens to the stages and their nodes.
 
+Frames go along. A new stage takes over the frame that held most of its nodes and keeps its color; an earlier stage, a frame left empty and one that would
+cut through the others are removed, and the step says so. A group of yours inside a stage stays. Ask for a frame by name, too: "put a blue frame round the
+two loaders", "rename Output to Result", "remove the frame, keep the nodes". A bypassed or muted frame keeps its nodes.
+
+"It is cluttered" is enough. The Assistant looks at the workflow first: a list of what overlaps, which frame is empty and which wires are hard to follow,
+and, when the model can see pictures, a picture of the canvas. That picture is at the line "Looked at the workflow" in the chat. It looks again after
+arranging and mends what is still wrong. For Claude Agent and Codex your results and the pictures of your assets are blank in it unless you showed them
+that one before.
+
 ## What it asks first
 
 Downloads, the Python setup, renaming a saved workflow's file and runs that send something out are questions in the chat, with the size, the source and the licence.
@@ -65,5 +121,5 @@ press Run.
 
 ## Other ways in
 
-Ask the Assistant from a node's menu, about a failed node or run, from the start screen or from the Help menu: the question is written
+Ask the Assistant from a node's menu, about a failed node or run, from the Start page or from the Help menu: the question is written
 into the message box for you, and nothing is sent until you press Enter.

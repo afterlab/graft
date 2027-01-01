@@ -13,12 +13,14 @@ use crate::rt;
 use crate::shell::Shell;
 use crate::viewer::png_meta::read_png_meta;
 
-/// A dev preset for the export target (the headless compositor has no file dialog).
-static EXPORT_TARGET: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+thread_local! {
+    /// A preset for the export target: neither a test nor the headless compositor has a file dialog.
+    static EXPORT_TARGET: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
 
-#[cfg(feature = "dev")]
+#[cfg(any(test, feature = "dev"))]
 pub(crate) fn preset_export_target(path: PathBuf) {
-    EXPORT_TARGET.set(path).ok();
+    EXPORT_TARGET.set(Some(path));
 }
 
 fn extension(path: &Path) -> String {
@@ -30,7 +32,7 @@ fn extension(path: &Path) -> String {
 impl Shell {
     pub(crate) fn tell(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
         let text = text.into();
-        if self.start_open {
+        if self.canvas_covered() {
             self.tell_over_start(text.clone(), cx);
         }
         self.graph_do(cx, |c, cx| c.tell(text, cx));
@@ -59,7 +61,11 @@ impl Shell {
 
     /// The notice over the start screen, which covers the canvas.
     pub(crate) fn start_notice_toast(&self) -> Option<AnyElement> {
-        let text = self.start_notice.1.clone().filter(|_| self.start_open)?;
+        let text = self
+            .start_notice
+            .1
+            .clone()
+            .filter(|_| self.canvas_covered())?;
         Some(crate::canvas::notice_toast(
             text,
             crate::theme::px_space(graft_tokens::Space::L),
@@ -134,21 +140,20 @@ impl Shell {
                 Ok(doc_path) => this.graph_do(cx, |c, cx| {
                     c.open_workflow_path(doc_path, cx);
                 }),
-                Err(e) => this.tell(format!("Could not open the bundle: {e}"), cx),
+                Err(e) => this.failed("Could not open the bundle", &e, cx),
             },
         );
     }
 
-    /// File > Import Workflow from PNG.
-    pub(crate) fn import_png_dialog(&mut self, cx: &mut Context<Self>) {
+    /// File > Import…: a workflow made in ComfyUI, or a picture that carries one.
+    pub(crate) fn import_dialog(&mut self, cx: &mut Context<Self>) {
         let dir = self.panels.graph().read(cx).workflow_dir();
-        let chosen = file_dialog::open_files(Purpose::OpenPng, false, &dir, cx);
+        let chosen = file_dialog::open_files(Purpose::Import, false, &dir, cx);
         cx.spawn(async move |this, cx| {
             if let Some(paths) = chosen.await
                 && let Some(path) = paths.into_iter().next()
             {
-                this.update(cx, |shell, cx| shell.import_png(&path, cx))
-                    .ok();
+                this.update(cx, |shell, cx| shell.open_any(path, cx)).ok();
             }
         })
         .detach();
@@ -170,7 +175,11 @@ impl Shell {
                 c.flag_outside(&doc);
                 c.open_workflow(doc, None, cx)
             }),
-            Err(e) => self.tell(format!("Could not import {}: {e}", path.display()), cx),
+            Err(e) => {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                let what = format!("Could not import {}", name.to_string_lossy());
+                self.failed(&what, &e, cx)
+            }
         }
     }
 
@@ -182,6 +191,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let at = window.mouse_position();
+        // On an input they are for it, whatever a picture carries.
+        let graph = self.panels.graph().clone();
+        if graph.update(cx, |canvas, cx| canvas.drop_on_input(paths, at, window, cx)) {
+            return;
+        }
         let mut rest = Vec::new();
         for path in paths {
             let ext = extension(path);
@@ -189,7 +204,7 @@ impl Shell {
             if has_graph
                 || ext == "zip"
                 || graft_types::docfile::is_workflow_file(path)
-                || ext == "json"
+                || (ext == "json" && !crate::media::material::load::is_material(path))
             {
                 self.open_any(path.clone(), cx);
             } else {
@@ -197,7 +212,6 @@ impl Shell {
             }
         }
         // The canvas takes what it handles (images become nodes); the outputs panel gets the rest.
-        let at = window.mouse_position();
         let rest = self
             .panels
             .graph()
@@ -209,20 +223,52 @@ impl Shell {
     }
 
     /// File > Export Workflow: the document and every input file it names, as a .zip.
-    pub(crate) fn export_workflow(&mut self, cx: &mut Context<Self>) {
-        self.export_workflow_with(false, cx);
+    pub(crate) fn export_workflow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.export_workflow_with(false, window, cx);
     }
 
     /// File > Export Workflow (with plugin sources when `vendor`: the bundle then opens and installs
     /// its git plugins without a network).
-    pub(crate) fn export_workflow_with(&mut self, vendor: bool, cx: &mut Context<Self>) {
-        let preset = EXPORT_TARGET.get().cloned();
+    /// One that uses assets asks first which of them go along.
+    pub(crate) fn export_workflow_with(
+        &mut self,
+        vendor: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let canvas = self.panels.graph().read(cx);
+        let mut graph = (*canvas.active_graph()).clone();
+        graph.drop_unused_assets();
+        let folder = canvas.workflow_folder();
+        if graph.assets.is_empty() || self.bridge.read(cx).engine().is_none() {
+            return self.export_with(vendor, Vec::new(), cx);
+        }
+        let me = cx.weak_entity();
+        window.defer(cx, move |window, cx| {
+            let folder = folder.as_deref();
+            crate::assets_tab::share::ask(&graph.assets, folder, window, cx, move |out, _, cx| {
+                me.update(cx, |this, cx| this.export_with(vendor, out, cx))
+                    .ok();
+            });
+        });
+    }
+
+    /// `leave`: the assets that stay out.
+    fn export_with(&mut self, vendor: bool, leave: Vec<String>, cx: &mut Context<Self>) {
+        let preset = EXPORT_TARGET.with_borrow(Clone::clone);
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             self.tell("Exporting a workflow needs the engine.", cx);
             return;
         };
         let mut graph = (*self.panels.graph().read(cx).active_graph()).clone();
         crate::models::downloads::stamp_models(&engine, &mut graph);
+        // The document that is written has no folder: files the workflow brought along are named in full.
+        if let Some(folder) = self.panels.graph().read(cx).workflow_folder() {
+            let files = graph.assets.values_mut().flat_map(|b| &mut b.files);
+            for path in files.filter_map(|f| f.path.as_mut()) {
+                *path = folder.join(&*path).to_string_lossy().into_owned();
+            }
+        }
         let name = format!("{}.zip", self.panels.graph().read(cx).workflow_title());
         let dir = self.panels.graph().read(cx).workflow_dir();
         let chosen = preset
@@ -245,6 +291,8 @@ impl Shell {
                         target.clone(),
                         graft_core::ExportOptions {
                             vendor_plugins: vendor,
+                            assets: Some(true),
+                            leave_assets: leave,
                         },
                     )
                     .await;
@@ -254,7 +302,7 @@ impl Shell {
             if let Ok(result) = done.recv().await {
                 this.update(cx, |shell, cx| match result {
                     Ok(target) => shell.tell(format!("Exported to {}", target.display()), cx),
-                    Err(e) => shell.tell(format!("Export failed: {e}"), cx),
+                    Err(e) => shell.failed("Could not export the workflow", &e, cx),
                 })
                 .ok();
             }
@@ -277,7 +325,7 @@ impl Shell {
                 let diagnostics = match result {
                     Ok(d) => d,
                     Err(CoreError::Invalid { diagnostics }) => diagnostics,
-                    Err(e) => return this.tell(format!("Could not validate: {e}"), cx),
+                    Err(e) => return this.failed("Could not check the workflow", &e, cx),
                 };
                 let block = this
                     .panels

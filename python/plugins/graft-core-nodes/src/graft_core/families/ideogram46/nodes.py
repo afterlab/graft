@@ -80,6 +80,7 @@ def load_ideogram46(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weigh
 
 @g.node(
     id="TextEncodeIdeogram46",
+    references=g.refs.after("ReferenceLatent", latent="latent", words={"picture": "image {n}"}, size=g.refs.sized("FitIdeogram46Reference")),
     version="1.0",
     title="Text encode (Ideogram 4.6)",
     category="conditioning/text-encode",
@@ -254,6 +255,7 @@ def ideogram46_magic_prompt(ctx: g.Context, *, llm: g.ModelHandle, lora: g.Model
         In("background", "String", default="", multiline=True),
         In("elements", "String", default="", multiline=True),
     ],
+    names_in=[],
     outputs=[Out("text", "String")],
     device="cpu",
 )

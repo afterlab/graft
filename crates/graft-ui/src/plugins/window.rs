@@ -9,17 +9,22 @@ use graft_core::{
 use graft_tokens as tk;
 use std::sync::Arc;
 
+use crate::dialog::{self, Ask, While};
 use crate::rt;
 
 pub enum PluginsEvent {
     Closed,
     /// The Reload Plugins button: the shell reloads and reports into the window.
     Reload,
+    /// What a library said when something did not work: a line for the Log.
+    Raw(String),
+    /// The button beside a problem.
+    Help(crate::plain::Help),
 }
 
 impl EventEmitter<PluginsEvent> for PluginsWindow {}
 
-/// What the confirmation box would install, and how.
+/// What the dialog would install, and how.
 #[derive(Clone)]
 pub(super) struct Pending {
     pub resolved: ResolvedPlugin,
@@ -32,7 +37,7 @@ pub(super) struct Pending {
     pub switch: bool,
 }
 
-/// What the review step knows about the plugin in the confirmation box.
+/// What the review step knows about the plugin in the dialog.
 #[derive(Clone)]
 pub(super) enum Review {
     Loading,
@@ -42,7 +47,9 @@ pub(super) enum Review {
 
 pub struct PluginsWindow {
     pub(super) engine: Option<Arc<LocalEngine>>,
-    pub(super) focus: FocusHandle,
+    pub(super) held: While,
+    pub(super) install_held: While,
+    pub(super) gc_held: While,
     pub(super) url: Entity<InputState>,
     pub(super) plugins: Vec<PluginInfo>,
     /// Tags and branches of the repository typed (or of the plugin being pinned).
@@ -55,6 +62,8 @@ pub struct PluginsWindow {
     /// "Remove unused versions": what would go, shown for confirmation.
     pub(super) gc: Option<PluginGcReport>,
     pub(super) status: Option<(String, tk::ColorRole)>,
+    /// The button beside the status: what helps when something did not work.
+    pub(super) help: Option<crate::plain::Help>,
     pub(super) busy: bool,
 }
 
@@ -65,13 +74,13 @@ impl PluginsWindow {
         cx: &mut Context<Self>,
     ) -> Self {
         let url = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(
-                "github.com/owner/repo, owner/repo, a URL or a git path (//folder, @version)",
-            )
+            InputState::new(window, cx).placeholder("github.com/owner/repo or a git address")
         });
         let mut this = Self {
             engine,
-            focus: cx.focus_handle(),
+            held: While::default(),
+            install_held: While::default(),
+            gc_held: While::default(),
             url,
             plugins: Vec::new(),
             versions: None,
@@ -80,14 +89,11 @@ impl PluginsWindow {
             review: None,
             gc: None,
             status: None,
+            help: None,
             busy: false,
         };
         this.refresh();
         this
-    }
-
-    pub fn focus_handle(&self) -> FocusHandle {
-        self.focus.clone()
     }
 
     pub(super) fn refresh(&mut self) {
@@ -109,8 +115,27 @@ impl PluginsWindow {
         cx: &mut Context<Self>,
     ) {
         self.status = Some((text.into(), ink));
+        self.help = None;
         self.busy = false;
         cx.notify();
+    }
+
+    /// Something did not work: why in plain words, with the button that helps; the raw words go to the Log.
+    pub(super) fn failed(
+        &mut self,
+        what: &str,
+        error: &dyn std::fmt::Display,
+        cx: &mut Context<Self>,
+    ) {
+        let raw = error.to_string();
+        let trouble = crate::plain::trouble(&raw);
+        cx.emit(PluginsEvent::Raw(format!("{what}: {raw}")));
+        self.say(
+            format!("{what}. {}", trouble.text),
+            tk::ColorRole::Error,
+            cx,
+        );
+        self.help = trouble.help;
     }
 
     fn typed(&self, cx: &App) -> String {
@@ -172,11 +197,7 @@ impl PluginsWindow {
                         cx,
                     );
                 }
-                Err(e) => this.say(
-                    format!("Could not list the versions: {e}"),
-                    tk::ColorRole::Error,
-                    cx,
-                ),
+                Err(e) => this.failed("Could not list the versions", &e, cx),
             },
         );
     }
@@ -231,11 +252,7 @@ impl PluginsWindow {
                         cx,
                     );
                 }
-                Err(e) => this.say(
-                    format!("Could not resolve that version: {e}"),
-                    tk::ColorRole::Error,
-                    cx,
-                ),
+                Err(e) => this.failed("Could not read the plugin", &e, cx),
             },
         );
     }
@@ -312,11 +329,7 @@ impl PluginsWindow {
                         cx,
                     );
                 }
-                Err(e) => this.say(
-                    format!("Could not check for updates: {e}"),
-                    tk::ColorRole::Error,
-                    cx,
-                ),
+                Err(e) => this.failed("Could not check for updates", &e, cx),
             },
         );
     }
@@ -330,7 +343,15 @@ impl PluginsWindow {
         self.pin_for = Some(name);
     }
 
-    pub(super) fn remove(&mut self, name: String, cx: &mut Context<Self>) {
+    pub(super) fn ask_remove(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let ask = Ask::new(format!("Remove {name}?"), "Remove").text("Its nodes no longer run in your workflows. Its files stay in the plugin store until you remove unused versions.");
+        let view = cx.entity();
+        dialog::confirm(ask, window, cx, move |_, cx| {
+            view.update(cx, |this, cx| this.remove(name, cx))
+        });
+    }
+
+    fn remove(&mut self, name: String, cx: &mut Context<Self>) {
         let Some(engine) = self.engine.clone() else {
             return;
         };
@@ -343,7 +364,7 @@ impl PluginsWindow {
                 this.refresh();
                 match result {
                 Ok(name) => this.say(format!("Removed {name} (its files stay in the plugin store for workflows that use that version; Remove unused versions frees them)."), tk::ColorRole::Ok, cx),
-                Err(e) => this.say(format!("Could not remove it: {e}"), tk::ColorRole::Error, cx),
+                Err(e) => this.failed("Could not remove it", &e, cx),
             }
             },
         );
@@ -395,7 +416,7 @@ impl PluginsWindow {
                             cx,
                         )
                     }
-                    Err(e) => this.say(format!("Not installed: {e}"), tk::ColorRole::Error, cx),
+                    Err(e) => this.failed("Not installed", &e, cx),
                 }
             },
         );

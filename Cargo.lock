@@ -3741,7 +3741,7 @@ dependencies = [
 
 [[package]]
 name = "graft"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -3770,8 +3770,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "graft-assets"
+version = "0.1.5"
+dependencies = [
+ "graft-registry",
+ "graft-types",
+ "image",
+ "imagesize",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "symphonia",
+ "tracing",
+ "uuid",
+ "zip 9.9.0",
+]
+
+[[package]]
 name = "graft-assistant"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "agent-client-protocol",
  "async-channel",
@@ -3783,6 +3800,7 @@ dependencies = [
  "graft-mcp",
  "graft-registry",
  "graft-types",
+ "image",
  "notify",
  "rmcp",
  "serde",
@@ -3798,7 +3816,7 @@ dependencies = [
 
 [[package]]
 name = "graft-compile"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "blake3",
  "graft-graph",
@@ -3816,13 +3834,14 @@ dependencies = [
 
 [[package]]
 name = "graft-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "async-channel",
  "async-trait",
  "blake3",
  "directories",
+ "graft-assets",
  "graft-compile",
  "graft-engine",
  "graft-graph",
@@ -3843,6 +3862,7 @@ dependencies = [
  "toml 0.8.23",
  "toml_edit 0.22.27",
  "tracing",
+ "trash",
  "uuid",
  "windows-sys 0.61.2",
  "zip 9.9.0",
@@ -3850,7 +3870,7 @@ dependencies = [
 
 [[package]]
 name = "graft-engine"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "blake3",
@@ -3875,7 +3895,7 @@ dependencies = [
 
 [[package]]
 name = "graft-graph"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "graft-tokens",
  "graft-types",
@@ -3890,7 +3910,7 @@ dependencies = [
 
 [[package]]
 name = "graft-ipc"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -3911,7 +3931,7 @@ dependencies = [
 
 [[package]]
 name = "graft-mcp"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -3919,8 +3939,11 @@ dependencies = [
  "graft-core",
  "graft-engine",
  "graft-ipc",
+ "graft-tokens",
  "image",
+ "imagesize",
  "png",
+ "resvg",
  "rmcp",
  "schemars 1.2.3",
  "serde",
@@ -3931,7 +3954,7 @@ dependencies = [
 
 [[package]]
 name = "graft-mesh"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "gltf",
  "image",
@@ -3942,7 +3965,7 @@ dependencies = [
 
 [[package]]
 name = "graft-protocol"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "graft-types",
@@ -3957,7 +3980,7 @@ dependencies = [
 
 [[package]]
 name = "graft-publish"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "graft-compile",
  "graft-engine",
@@ -3977,7 +4000,7 @@ dependencies = [
 
 [[package]]
 name = "graft-registry"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "blake3",
  "graft-graph",
@@ -3998,7 +4021,7 @@ dependencies = [
 
 [[package]]
 name = "graft-std"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "graft-compile",
  "graft-graph",
@@ -4017,14 +4040,14 @@ dependencies = [
 
 [[package]]
 name = "graft-tokens"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "graft-types",
 ]
 
 [[package]]
 name = "graft-types"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "schemars 1.2.3",
  "semver",
@@ -4033,19 +4056,22 @@ dependencies = [
  "sha2 0.10.9",
  "smol_str",
  "thiserror 2.0.21",
+ "unicode-normalization",
 ]
 
 [[package]]
 name = "graft-ui"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "ashpd",
  "async-channel",
+ "blake3",
  "cpal",
  "directories",
  "flate2",
  "gpui-kit",
+ "graft-assets",
  "graft-assistant",
  "graft-compile",
  "graft-core",
@@ -4059,6 +4085,7 @@ dependencies = [
  "graft-types",
  "image",
  "jiff 1.1.1",
+ "libc",
  "notify",
  "nvml-wrapper",
  "png",
@@ -4080,7 +4107,7 @@ dependencies = [
 
 [[package]]
 name = "graft-workers"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "blake3",
@@ -10659,7 +10686,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "graft-graph",

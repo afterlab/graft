@@ -7,11 +7,12 @@ use crate::{
     CoreError, DocId, EngineEvent, Result,
     util::{io_err, lock, other, rfc3339_now, write_atomic},
 };
-use graft_graph::GraphDoc;
+use graft_graph::{GraphDoc, Revision};
 use serde::{Deserialize, Serialize};
 use std::{
     fs, io,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
     time::{Duration, SystemTime},
 };
 
@@ -48,6 +49,34 @@ pub struct RecoveryInfo {
     pub bytes: u64,
 }
 
+/// A document as its recovery file is to hold it.
+struct Copy {
+    id: DocId,
+    title: String,
+    path: Option<PathBuf>,
+    graph: Arc<GraphDoc>,
+    /// What the file held when the copy was taken, and what it holds then.
+    before: Option<State>,
+    state: State,
+}
+
+impl Copy {
+    fn write(&self, to: &Path) -> io::Result<()> {
+        let file = RecoveryFile {
+            format: FORMAT.into(),
+            graft: Some(env!("CARGO_PKG_VERSION").into()),
+            doc: self.id.clone(),
+            title: self.title.clone(),
+            path: self.path.clone(),
+            saved_at: rfc3339_now(),
+            graph: (*self.graph).clone(),
+        };
+        write_atomic(to, &serde_json::to_vec(&file).map_err(io::Error::other)?)
+    }
+}
+
+type State = (Revision, Option<PathBuf>);
+
 impl LocalEngine {
     pub fn recovery_dir(&self) -> PathBuf {
         self.config.data_dir.join("recovery")
@@ -62,51 +91,74 @@ impl LocalEngine {
     }
 
     /// Writes every document that has unsaved changes and changed since its last recovery write, and removes
-    /// the file of one that has none any more. Returns how many files were written.
+    /// the file of one that has none any more. Returns how many files were written. The documents are free while the
+    /// files are written: the window does not wait for the disk.
     pub fn write_recovery(&self) -> usize {
-        let mut table = lock(&self.docs);
-        let docs = table.docs.iter_mut();
-        docs.filter_map(|(id, entry)| self.keep_copy(id, entry).then_some(()))
-            .count()
+        // One pass at a time: they would write the same files.
+        static PASS: Mutex<()> = Mutex::new(());
+        let _pass = lock(&PASS);
+        let mut copies = Vec::new();
+        for (id, entry) in &mut lock(&self.docs).docs {
+            copies.extend(self.copy_of(id, entry));
+        }
+        copies.into_iter().filter(|c| self.keep(c)).count()
     }
 
-    /// Brings the recovery file of one document up to date; true when it was written.
-    fn keep_copy(&self, id: &DocId, entry: &mut DocEntry) -> bool {
+    /// What the recovery file of a document has to hold; none when it is up to date.
+    fn copy_of(&self, id: &DocId, entry: &mut DocEntry) -> Option<Copy> {
         if !entry.session.is_dirty() {
             if entry.recovery.take().is_some() {
                 self.remove_recovery_file(id);
             }
-            return false;
+            return None;
         }
         let state = entry.state();
         if entry.recovery.as_ref() == Some(&state) {
-            return false;
+            return None;
         }
-        let file = RecoveryFile {
-            format: FORMAT.into(),
-            graft: Some(env!("CARGO_PKG_VERSION").into()),
-            doc: id.clone(),
+        Some(Copy {
+            id: id.clone(),
             title: entry.title(),
             path: entry.session.path().cloned(),
-            saved_at: rfc3339_now(),
-            graph: (*entry.session.snapshot()).clone(),
+            graph: entry.session.snapshot(),
+            before: entry.recovery.clone(),
+            state,
+        })
+    }
+
+    /// Brings the recovery file up to date while the document is held.
+    fn keep_now(&self, id: &DocId, entry: &mut DocEntry) {
+        let Some(copy) = self.copy_of(id, entry) else {
+            return;
         };
-        let path = self.recovery_path(id);
-        let written = serde_json::to_vec(&file)
-            .map_err(io::Error::other)
-            .and_then(|b| write_atomic(&path, &b));
-        match written {
-            Ok(()) => {
-                entry.recovery = Some(state);
-                tracing::debug!("recovery: wrote {}", path.display());
-                true
-            }
-            // The copy written before stays; the next pass tries again.
-            Err(e) => {
-                tracing::warn!("recovery: {}: {e}", path.display());
-                false
-            }
+        match copy.write(&self.recovery_path(id)) {
+            Ok(()) => entry.recovery = Some(copy.state),
+            Err(e) => tracing::warn!("recovery: {}: {e}", id.0),
         }
+    }
+
+    /// Writes a copy beside the recovery file, which it becomes unless the document was saved, given up or closed
+    /// meanwhile.
+    fn keep(&self, copy: &Copy) -> bool {
+        let path = self.recovery_path(&copy.id);
+        let new = path.with_extension("new");
+        let written = copy.write(&new).and_then(|()| {
+            let mut table = lock(&self.docs);
+            let entry = table.docs.get_mut(&copy.id);
+            match entry.filter(|e| e.session.is_dirty() && e.recovery == copy.before) {
+                Some(entry) => {
+                    fs::rename(&new, &path)?;
+                    entry.recovery = Some(copy.state.clone());
+                    Ok(true)
+                }
+                None => fs::remove_file(&new).map(|()| false),
+            }
+        });
+        // After an error the copy written before stays; the next pass tries again.
+        written.unwrap_or_else(|e| {
+            tracing::warn!("recovery: {}: {e}", path.display());
+            false
+        })
     }
 
     /// The document as it is now needs no recovery file: it was saved, or the user gave its changes up. A later
@@ -126,7 +178,8 @@ impl LocalEngine {
             let mut table = lock(&self.docs);
             let unknown = || CoreError::UnknownDocument { doc: doc.clone() };
             let entry = table.docs.get_mut(doc).ok_or_else(unknown)?;
-            self.keep_copy(doc, entry);
+            // The last chance: nothing may come between this copy and the end of the document.
+            self.keep_now(doc, entry);
             table.remove(doc);
         }
         self.hub
@@ -203,7 +256,7 @@ impl LocalEngine {
         session.mark_unsaved();
         let mut entry = DocEntry::new(session);
         entry.recovery = current.then(|| entry.state());
-        self.keep_copy(&doc, &mut entry);
+        self.keep_now(&doc, &mut entry);
         self.insert_entry(doc.clone(), entry);
         Ok(doc)
     }

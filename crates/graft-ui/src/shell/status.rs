@@ -2,19 +2,25 @@ use super::*;
 use crate::chrome::status_note;
 use crate::frame;
 use crate::models::Status;
+use crate::pages::PageKind;
+use crate::queue::{span, tally_text};
 use gpui_kit::component::tooltip::Tooltip;
+use graft_engine::{PauseReason, QueuePause};
 
-fn panel_icon(kind: PanelKind) -> Icon {
-    match kind {
-        PanelKind::Workflows => Icon::Tree,
-        PanelKind::Templates => Icon::Star,
-        PanelKind::Queue => Icon::Stack,
-        PanelKind::Log => Icon::Terminal,
-        PanelKind::Outputs => Icon::Image,
-        PanelKind::Models => Icon::Cube,
-        PanelKind::Assistant => Icon::Chat,
-        PanelKind::Graph => Icon::Grid,
-    }
+/// What the status bar says of the engine.
+#[derive(Default, PartialEq)]
+pub(super) struct StatusSeen {
+    engine: (bool, bool, bool),
+    pub(super) run: Option<runs::RunSegment>,
+    live: usize,
+    /// How many of them run: a tab turns its spinner when its run starts.
+    running: usize,
+    paused: Option<String>,
+    cancelled: (usize, bool),
+    failed: bool,
+    summary: Option<crate::queue::Summary>,
+    models: Status,
+    memory: u64,
 }
 
 /// The status bar is monochrome: only the neutral inks and surfaces. What is open, running, nearly full or
@@ -85,11 +91,37 @@ impl Shell {
                     .children(self.agent_badge(cx))
                     .child(self.approvals_badge(cx)),
             )
-            .child(group().children(right.into_iter().map(|k| match k {
-                PanelKind::Models => self.models_button(cx),
-                PanelKind::Assistant => self.assistant_button(cx),
-                _ => self.panel_button(k, cx),
+            .child(group().children(right.into_iter().flat_map(|k| {
+                let assets = (k == PanelKind::Models).then(|| self.assets_button(cx));
+                let button = match k {
+                    PanelKind::Models => self.models_button(cx),
+                    PanelKind::Assistant => self.assistant_button(cx),
+                    _ => self.panel_button(k, cx),
+                };
+                assets.into_iter().chain([button])
             })))
+    }
+
+    /// The button of the Assets tab, beside the one of the models.
+    fn assets_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let shown = self
+            .pages
+            .shown()
+            .is_some_and(|p| p.kind == PageKind::Assets);
+        let hint = frame::hint("Assets", &actions::ShowAssets);
+        chrome::panel_button("assets-button", Icon::Assets, shown)
+            .debug_selector(|| "assets-button".into())
+            .aria_label("Assets")
+            .aria_toggled(if shown { Toggled::True } else { Toggled::False })
+            .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+            // A second press leads back to the workflow, as it closes the panel of a button beside it.
+            .on_click(cx.listener(move |this, _, window, cx| match shown {
+                true => {
+                    this.pages.leave();
+                    this.show_panel(PanelKind::Graph, window, cx)
+                }
+                false => this.show_assets(None, window, cx),
+            }))
     }
 
     /// A panel's button: bright on a neutral fill while its region shows it, muted otherwise.
@@ -105,12 +137,14 @@ impl Shell {
     ) -> Stateful<Div> {
         let shown = self.panel_shown(kind, cx);
         let hint = frame::hint(label, kind.show_action().as_ref());
-        chrome::panel_button(("panel-button", kind as usize), panel_icon(kind), shown)
+        chrome::panel_button(("panel-button", kind as usize), kind.icon(), shown)
             .debug_selector(move || format!("panel-button {}", kind.name()))
             .aria_label(label.to_owned())
             .aria_toggled(if shown { Toggled::True } else { Toggled::False })
             .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
             .on_click(cx.listener(move |this, _, window, cx| this.press_panel(kind, window, cx)))
+            .relative()
+            .child(crate::help::mark(kind))
     }
 
     /// The Assistant's button; a mark breathes on it while a chat works, also when its panel is closed.
@@ -157,78 +191,242 @@ impl Shell {
             .child(chrome::status_text(said).text_color(theme::color(tk::ColorRole::Foreground)))
     }
 
-    /// The node running now (name, step, bar, ETA); a click pans the canvas to it. With nothing
-    /// running, the number of jobs waiting.
-    pub(super) fn run_segment(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// The engine said something: the window is drawn again when the bar says something else for it.
+    pub(super) fn redraw_if_said(&mut self, cx: &mut Context<Self>) {
+        let runs = self.bridge.read(cx).runs_changed();
+        // The time left creeps with the clock: only news of the runs brings a new one.
+        let run = match runs == self.status_seen.0 {
+            true => self.status_seen.1.run.clone(),
+            false => self.run_shown(cx).map(|(segment, _)| segment),
+        };
+        let now = self.status_seen(run, cx);
+        let before = std::mem::replace(&mut self.status_seen, (runs, now));
+        if before.1 != self.status_seen.1 {
+            cx.notify();
+        }
+    }
+
+    fn status_seen(&self, run: Option<runs::RunSegment>, cx: &App) -> StatusSeen {
         let bridge = self.bridge.read(cx);
         let board = bridge.board();
-        let Some(running) = board.running() else {
-            let live = board.live();
-            if live > 0 {
-                return Some(chrome::status_text(format!("{live} queued")).into_any_element());
-            }
-            // The newest run failed: said until the next run; a click opens the Queue with the reason.
-            let failed = board
+
+        let last = board.jobs().next();
+        StatusSeen {
+            engine: (
+                bridge.is_connected(),
+                bridge.events_seen() > 0,
+                bridge.missing_packs().is_some(),
+            ),
+            run,
+            live: board.live(),
+            running: board
                 .jobs()
-                .next()
-                .is_some_and(|j| j.status == graft_engine::JobStatus::Failed);
-            return failed.then(|| {
-                let why = chrome::status_item("status-failed")
-                    .tooltip(|window, cx| {
-                        Tooltip::new("Show what went wrong in the Queue").build(window, cx)
-                    })
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.show_panel(PanelKind::Queue, window, cx)
-                    }))
-                    .child(status_note(Icon::ErrorCircle, "Last run failed", true));
-                // The Assistant's box gets "Fix the last error"; nothing is sent.
-                let ask = PanelKind::Assistant.enabled().then(|| {
-                    chrome::status_item("status-ask")
-                        .tooltip(|window, cx| {
-                            Tooltip::new("Ask the Assistant about it").build(window, cx)
-                        })
-                        .on_click(|_, window, cx| {
-                            crate::assistant::ask(crate::assistant::Ask::last_error(), window, cx)
-                        })
-                        .child(status_note(Icon::Chat, "Ask the Assistant", false))
-                });
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .child(why)
-                    .children(ask)
-                    .into_any_element()
-            });
-        };
+                .filter(|j| j.status == graft_engine::JobStatus::Running)
+                .count(),
+            paused: bridge.queue_pause().map(|p| p.message.clone()),
+            cancelled: (bridge.cancelled(), bridge.cancelled_held()),
+            failed: last.is_some_and(|j| j.status == graft_engine::JobStatus::Failed),
+            summary: self.panels.queue().read(cx).summary().cloned(),
+            models: crate::models::status(bridge, cx),
+            memory: bridge.memory_changed(),
+        }
+    }
+
+    /// The node running now, or how far its batch is, with the job and the node.
+    fn run_now(&self, cx: &App) -> Option<(runs::RunSegment, graft_engine::JobId, String)> {
+        let board = self.bridge.read(cx).board();
+        let running = board.running()?;
         let title = self
             .panels
             .graph()
             .read(cx)
             .job_node_title(&running.job, &running.node)
             .map_or_else(|| running.node.clone(), |t| t.to_string());
-        // A run of a batch says which: "Run 3 of 10 · Sampler · step 12/28".
-        let title = match board.job(&running.job).and_then(|j| j.batch) {
-            Some(tag) => match tag.total {
-                Some(n) => format!("Run {} of {n} · {title}", tag.index),
-                None => format!("Run {} · {title}", tag.index),
-            },
-            None => title,
+        let tag = board.job(&running.job).and_then(|j| j.batch);
+        let batch = tag.and_then(|tag| Some((tag, board.progress(tag.id)?)));
+        let doing = match board.job(&running.job).is_some_and(|j| j.stopping) {
+            true => "Stopping…".to_owned(),
+            false => runs::running_text(&running, &title),
         };
-        let waiting = board.waiting();
-        let (node, job) = (running.node.clone(), running.job.clone());
+        let segment = match batch {
+            // "Run 124 of 300 · 2 failed · Sampler · step 12/28", the bar and the time left of the whole batch.
+            Some((tag, now)) => {
+                let run = match tag.total {
+                    Some(n) => format!("Run {} of {n}", tag.index),
+                    None => format!("Run {}", tag.index),
+                };
+                let failed = match now.tally.failed {
+                    0 => String::new(),
+                    n => format!(" · {n} failed"),
+                };
+                let text = format!("{run}{failed} · {}", doing);
+                runs::RunSegment {
+                    text,
+                    fraction: now.total.map(|_| now.fraction()),
+                    left: runs::time_left_words(now.total == Some(1), now.left_ms, Some(&running)),
+                    queued: board.waiting().saturating_sub(now.waiting),
+                }
+            }
+            None => runs::RunSegment {
+                text: doing,
+                fraction: Some(match running.total {
+                    0 => 0.0,
+                    total => running.step as f32 / total as f32,
+                }),
+                left: runs::time_left_words(true, None, Some(&running)),
+                queued: board.waiting(),
+            },
+        };
+        Some((segment, running.job.clone(), running.node.clone()))
+    }
+
+    /// `run_now`, and between two nodes or two runs what was said last: the bar does not blink with every node.
+    pub(crate) fn run_shown(
+        &self,
+        cx: &App,
+    ) -> Option<(runs::RunSegment, Option<(graft_engine::JobId, String)>)> {
+        if let Some((segment, job, node)) = self.run_now(cx) {
+            return Some((segment, Some((job, node))));
+        }
+        let bridge = self.bridge.read(cx);
+        let goes = bridge.board().live() > 0 && bridge.queue_pause().is_none();
+        let last = self.status_seen.1.run.clone().filter(|_| goes)?;
+        Some((last, None))
+    }
+
+    /// The node running now (name, step), or of a batch how far all of it is; a click pans the canvas to the node.
+    /// With nothing running, the number of jobs waiting, else what the queue came to (`ended_segment`).
+    pub(super) fn run_segment(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let bridge = self.bridge.read(cx);
+        let board = bridge.board();
+        let Some((segment, at)) = self.run_shown(cx) else {
+            let live = board.live();
+            let short = |p: &&QueuePause| p.reason == PauseReason::DiskSpace;
+            // A pause somebody made is said with an empty queue too: the next run would wait.
+            if let Some(pause) = bridge.queue_pause().filter(|p| live > 0 || !short(p)) {
+                let why = SharedString::from(runs::pause_words(&pause));
+                let (glyph, why_short) = match (short(&pause), crate::repair::of(pause)) {
+                    (true, _) => (Icon::Warning, ": disk space".to_owned()),
+                    (_, Some(fault)) => {
+                        let what = crate::repair::title(fault);
+                        (Icon::Warning, format!(": {what}"))
+                    }
+                    _ => (Icon::Pause, String::new()),
+                };
+                let text = match live {
+                    0 => format!("Paused{why_short}"),
+                    n => format!("Paused{why_short} ({n} queued)"),
+                };
+                return Some(
+                    chrome::status_item("status-paused")
+                        .debug_selector(|| "status-paused".into())
+                        .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.show_panel(PanelKind::Queue, window, cx)
+                        }))
+                        .child(status_note(glyph, text, true))
+                        .into_any_element(),
+                );
+            }
+            if live > 0 {
+                return Some(chrome::status_text(format!("{live} queued")).into_any_element());
+            }
+            return self.ended_segment(cx);
+        };
         let graph = self.panels.graph().clone();
         Some(
-            runs::running_segment(&running, &title, waiting, move |_, _, cx| {
-                graph.update(cx, |c, cx| c.reveal_job_node(&job, &node, cx))
+            runs::running_segment(segment, move |_, _, cx| {
+                if let Some((job, node)) = &at {
+                    graph.update(cx, |c, cx| c.reveal_job_node(job, node, cx))
+                }
             })
             .into_any_element(),
+        )
+    }
+
+    /// Nothing runs: "Portrait: 288 done, 12 failed, in 6 h 40 min" until somebody opens it, else that the last run
+    /// failed (until the next run). A click opens the Queue there. After a cancel, the way to take it back.
+    fn ended_segment(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let summary = self.panels.queue().read(cx).summary().map(|s| {
+            let title = s.title.as_deref().filter(|t| !t.is_empty());
+            let text = format!(
+                "{}: {}, in {}",
+                title.unwrap_or("All runs"),
+                tally_text(s.tally),
+                span(s.ms)
+            );
+            (text, s.tally.failed > 0)
+        });
+        let bridge = self.bridge.read(cx);
+        let back = match bridge.cancelled() {
+            0 | 1 => None,
+            _ => Some(runs::bring_back("status-bring-back", bridge)),
+        };
+        let last = bridge.board().jobs().next();
+        let failed = last.is_some_and(|j| j.status == graft_engine::JobStatus::Failed);
+        let why = match summary {
+            Some((text, failed)) => {
+                let glyph = if failed {
+                    Icon::ErrorCircle
+                } else {
+                    Icon::Check
+                };
+                Some(
+                    chrome::status_item("status-summary")
+                        .tooltip(|window, cx| {
+                            Tooltip::new("Show these runs in the Queue").build(window, cx)
+                        })
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.show_panel(PanelKind::Queue, window, cx);
+                            let queue = this.panels.queue().clone();
+                            queue.update(cx, |q, cx| q.open_summary(cx));
+                        }))
+                        .child(status_note(glyph, text, true)),
+                )
+            }
+            None if failed => Some(
+                chrome::status_item("status-failed")
+                    .tooltip(|window, cx| {
+                        Tooltip::new("Show what went wrong in the Queue").build(window, cx)
+                    })
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.show_panel(PanelKind::Queue, window, cx)
+                    }))
+                    .child(status_note(Icon::ErrorCircle, "Last run failed", true)),
+            ),
+            None => None,
+        };
+        // The Assistant's box gets "Fix the last error"; nothing is sent.
+        let ask = (failed && PanelKind::Assistant.enabled()).then(|| {
+            chrome::status_item("status-ask")
+                .tooltip(|window, cx| Tooltip::new("Ask the Assistant about it").build(window, cx))
+                .on_click(|_, window, cx| {
+                    crate::assistant::ask(crate::assistant::Ask::last_error(), window, cx)
+                })
+                .child(status_note(Icon::Chat, "Ask the Assistant", false))
+        });
+        if why.is_none() && back.is_none() {
+            return None;
+        }
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .children(why)
+                .children(ask)
+                .children(back)
+                .into_any_element(),
         )
     }
 
     /// The Python setup in the status bar while its screen is hidden: progress, a failure, or that
     /// it is needed; a click opens the screen.
     pub(super) fn setup_badge(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        // The first picture's card offers it, or does it, in sight.
+        if self.start_open && self.start.read(cx).sets_up_python(cx) {
+            return None;
+        }
         let (label, loud) = self
             .setup
             .read(cx)
@@ -265,9 +463,15 @@ impl Shell {
                 .text_color(theme::color(tk::ColorRole::Foreground))
                 .child(label)
         };
+        let repair = |id: &'static str| {
+            link(id, "Repair").on_click(|_, window, cx| {
+                window.dispatch_action(Box::new(actions::RepairPython), cx)
+            })
+        };
         // The one line says what is wrong and offers the fix beside it: Download / Locate for a model that is not
         // installed, Install for a node whose plugin is not installed.
         let actions: Vec<AnyElement> = match block.action.clone() {
+            Some(BlockAction::Repair) => vec![repair("run-blocked-repair").into_any_element()],
             Some(BlockAction::Install) => vec![
                 link("run-blocked-install", "Install plugin…")
                     .on_click(
@@ -284,10 +488,9 @@ impl Shell {
                 if let Some((plugin, model)) = download {
                     v.push(
                         link("run-blocked-download", "Download…")
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.bridge
-                                    .update(cx, |b, cx| b.download_model(&plugin, &model, cx))
-                            }))
+                            .on_click(move |_, window, cx| {
+                                crate::models::downloads::declared(&plugin, &model, window, cx)
+                            })
                             .into_any_element(),
                     );
                 }

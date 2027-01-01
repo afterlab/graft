@@ -8,6 +8,7 @@
 pub mod activity;
 pub mod canvas;
 pub mod chat;
+pub mod fonts;
 mod metrics;
 mod palette;
 

@@ -31,6 +31,7 @@ nothing is sent to anybody unless you choose one of these.
   whole command or file in it. No setting and no "remember" answers it for you. It starts in an empty folder in Graft's data
   folder, not in your home or a project. Codex's commands, web search, picture tool and connectors are off in
   Graft, because Codex uses them without a question; it asks before it changes a file.
+- **With your assets:** see the next section.
 - **What each use shows.** Every use of a tool of its own is a line in the chat: the command, the file, the address or the search,
   and for a tool of an MCP server of yours its server and name (`node_repl · js`). Open the line for what it was called with and
   what came back, or the error. The question before an MCP tool shows the same arguments.
@@ -41,6 +42,26 @@ nothing is sent to anybody unless you choose one of these.
 Switching in the middle of a chat is fine in both directions: the conversation so far goes along as text. What the program did with
 tools of its own stays in the chat and its file (their arguments whole, the last 4,000 characters of a result), but another model is
 not told of it.
+
+## What of your assets goes to it
+
+The program works with your [assets](assets.md) by their names, and Graft sends no more than this:
+
+| What | When |
+|---|---|
+| Name, type, labels and version of the assets the open workflow uses | with the workflow, which you agreed to before the first message |
+| Name, type, labels and description of an asset you write as @name in a message | with that message; the box says so before you send it |
+| The rest of the list: names, types, tags and the start of each description | after the question "Claude Agent wants to read your asset list", once per chat |
+| Pictures (512 pixels at most), what is said in sounds, whole texts and descriptions | after a question that shows them, for each asset, for this chat |
+| The files themselves, sound, video, where they are on this PC, what the files are called, earlier versions, which workflows use an asset | never |
+
+Only you answer these questions: "Agent actions: Allow" and "remember" do not count here. After a no the program is refused until your next
+message, without another question. Deleting an asset and removing or replacing its files is a question as well.
+
+The local model may read all of your library, because nothing leaves this PC. When you switch to a program in the middle of a chat, what its
+tools said of assets is left out of the conversation that goes along; what was said in the answers is part of it. A result of a run is
+part of the workflow: the program sees its pictures as it always did. Only a result that is the asset itself, with no model between (an Asset
+node wired to a preview), needs the same yes as looking at the asset. What the program does with something it was allowed to see is between you and its vendor.
 
 ## What Graft never does
 
@@ -64,4 +85,6 @@ For contributors; the code is `crates/graft-assistant/src/outside`.
   does not agree to that, it is not used. Yes is always "once", so nothing is written into the vendor's settings.
 - `agent/outside.rs` is the turn. The limits of the local model (20 tools, 5 minutes, the same refusal three times) are not applied: these programs have
   their own, and Stop ends everything within a second.
+- What a reader may see of the assets is decided in `crates/graft-mcp/src/assets.rs`, for these programs, for MCP clients and for the local model alike.
+  The tests read every line the program was sent, by Graft and by its tools, and look for what must not be there.
 - `tests/outside.rs` runs everything over both protocols with a scripted program (`tests/bin/scripted_agent.rs`); no vendor's program is needed.

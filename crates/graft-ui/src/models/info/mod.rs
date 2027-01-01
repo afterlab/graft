@@ -5,5 +5,7 @@
 
 mod panel;
 mod render;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use panel::InfoPane;

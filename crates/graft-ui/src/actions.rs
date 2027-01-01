@@ -16,16 +16,25 @@ pub mod ctx {
     /// The canvas while no text field in it has focus: for bindings without a modifier, which
     /// would otherwise take keystrokes from a node card's field. `Input` is the key context of
     /// gpui-kit's text input (also inside its number input); `!` checks the whole context stack.
-    pub const CANVAS_KEYS: &str = "Canvas && !Input && !CanvasMenu";
+    pub const CANVAS_KEYS: &str = "Canvas && !Input && !CanvasMenu && !TreeRow";
+    /// A row that folds inside something else: the arrow keys open, close and leave it.
+    pub const TREE_ROW: &str = "TreeRow";
     pub const OUTPUTS: &str = "Outputs";
     /// The Outputs panel while its search field does not have focus.
     pub const OUTPUTS_KEYS: &str = "Outputs && !Input";
+    /// The same while no button of the panel has the keyboard: for Enter and Space, which press a button.
+    pub const OUTPUTS_FREE: &str = "Outputs && !Input && !OutputsButton";
+    pub const OUTPUTS_BUTTON: &str = "OutputsButton";
+    /// The Assets tab while none of its text fields has focus.
+    pub const ASSETS_KEYS: &str = "Assets && !Input";
     pub const QUEUE: &str = "Queue";
     pub const MODELS: &str = "Models";
     pub const LOG: &str = "Log";
     pub const ASSISTANT: &str = "Assistant";
     /// The start screen: a modal-ish full-content view.
     pub const START: &str = "Start";
+    /// An open dialog: the shortcuts of the window rest while it has the keyboard.
+    pub const DIALOG: &str = "GraftDialog";
     /// The add-node palette: arrows and Enter belong to its list.
     pub const PALETTE: &str = "Palette";
 }
@@ -41,7 +50,7 @@ actions!(
         OpenFolder,
         SaveDocument,
         SaveDocumentAs,
-        ImportWorkflowPng,
+        ImportWorkflow,
         ExportWorkflow,
         ExportWorkflowWithPlugins,
         // Workflow tabs.
@@ -57,6 +66,8 @@ actions!(
         // The switcher (most recently used first), and back and forward through the workflows visited.
         SwitchWorkflow,
         SwitchWorkflowBack,
+        // Help > Find an Action…: the list of everything Graft can do, and of its settings.
+        FindAction,
         WorkflowBack,
         WorkflowForward,
         PinWorkflow,
@@ -76,8 +87,15 @@ actions!(
         ShowWorkflows,
         ShowTemplates,
         ShowOutputs,
+        // The selected output over the whole window; again: back.
+        ToggleFullView,
         ShowQueue,
         ShowModels,
+        // The Model library, a tab beside the workflows.
+        ShowModelLibrary,
+        // The user's own files under a name, a tab too; and a new one.
+        ShowAssets,
+        AddAsset,
         // The Assistant panel, with the cursor in its box; from there it closes the panel.
         ShowAssistant,
         ShowPlugins,
@@ -95,9 +113,24 @@ actions!(
         PickLoaderModel,
         // Run.
         RunGraph,
+        // Once, whatever the Run count says.
+        RunOnce,
         RunUntilCancelled,
         RunToSelected,
+        // Stop: the runs of the workflow on screen, with a question when there are several.
         CancelRun,
+        // Every run that waits or goes, whoever queued it.
+        CancelAllRuns,
+        // The run that goes now, and all runs of its batch.
+        CancelThisRun,
+        CancelThisBatch,
+        // No further run starts until Resume; the one that goes ends.
+        PauseQueue,
+        ResumeQueue,
+        // Puts back what is missing of Graft's own Python and tries it: the runs that wait for it go on.
+        RepairPython,
+        // What was cancelled last, queued again.
+        BringBackRuns,
         // Run menu: memory control. Window menu: the Plugins window and Reload Plugins.
         FreeVram,
         UnloadAllModels,
@@ -117,6 +150,10 @@ actions!(
         UngroupNodes,
         FrameSelection,
         AlignToGrid,
+        // Graph > Tidy Up: the selection or the whole graph, laid out by its links.
+        TidyUp,
+        // Graph > New: the larger editor of a node's prompts.
+        LargePrompt,
         BypassNodes,
         MuteNodes,
         // Node menu (canvas context).
@@ -130,6 +167,8 @@ actions!(
         RemovePart,
         NextSocket,
         OpenSocket,
+        NodeBefore,
+        NodeAfter,
         SocketUp,
         SocketDown,
         // Canvas navigation: Add Node… (the catalog) and Find Node… (the nodes of the graph on screen).
@@ -157,6 +196,53 @@ actions!(
         NudgeDown,
     ]
 );
+
+/// Where Graph > Align takes the selected nodes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlignHow {
+    Left,
+    CentreAcross,
+    Right,
+    Top,
+    CentreDown,
+    Bottom,
+    SpaceAcross,
+    SpaceDown,
+}
+
+impl AlignHow {
+    pub const ALL: [AlignHow; 8] = [
+        AlignHow::Left,
+        AlignHow::CentreAcross,
+        AlignHow::Right,
+        AlignHow::Top,
+        AlignHow::CentreDown,
+        AlignHow::Bottom,
+        AlignHow::SpaceAcross,
+        AlignHow::SpaceDown,
+    ];
+
+    /// The menu row.
+    pub fn label(self) -> &'static str {
+        match self {
+            AlignHow::Left => "Align Left",
+            AlignHow::CentreAcross => "Align Centres in a Column",
+            AlignHow::Right => "Align Right",
+            AlignHow::Top => "Align Top",
+            AlignHow::CentreDown => "Align Centres in a Row",
+            AlignHow::Bottom => "Align Bottom",
+            AlignHow::SpaceAcross => "Distribute Horizontally",
+            AlignHow::SpaceDown => "Distribute Vertically",
+        }
+    }
+}
+
+/// Graph > Align > a way to line the selected nodes up.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct AlignNodes {
+    pub how: AlignHow,
+}
 
 /// Open Preferences at a page: Edit > Preferences… (Ctrl+,), Window > Approvals…, Help > Keyboard
 /// Shortcuts… and Connect an AI Agent (MCP)…, the status bar's Approvals and Agent items, the start screen's
@@ -197,11 +283,55 @@ pub struct SetRunDock {
     pub dock: crate::canvas::RunDock,
 }
 
+/// Cancel these runs and no others (a card's Cancel, Remove in the Queue).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct CancelJobs {
+    pub jobs: Vec<graft_engine::JobId>,
+}
+
+/// Show this run in the Queue (a line of the Log that tells of it).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct ShowRun {
+    pub job: graft_engine::JobId,
+}
+
+/// Cancel all runs of this batch.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct CancelBatch {
+    pub batch: u64,
+}
+
+/// Run these failed runs of the history once more, with their inputs and seeds.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct RunAgain {
+    pub jobs: Vec<graft_engine::JobId>,
+}
+
 /// File > Open Recent > a workflow: opens it like File > Open (the tab it already has, if any).
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = graft, no_json)]
 pub struct OpenRecent {
     pub path: std::path::PathBuf,
+}
+
+/// Add the node that loads this model file to the workflow on screen.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct UseModel {
+    pub path: std::path::PathBuf,
+}
+
+/// Take one model out of memory: the environment of its worker, its key there, and its name.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct UnloadModel {
+    pub env: String,
+    pub key: String,
+    pub label: String,
 }
 
 /// Open this graph as a new workflow tab (the workflow an output was made with, a subgraph taken out; nothing is
@@ -212,6 +342,13 @@ pub struct OpenGraph {
     pub graph: std::sync::Arc<graft_graph::GraphDoc>,
 }
 
+/// The workflow a download was for, its files filled in: its tab when it is open, else a new one.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct OpenPrepared {
+    pub id: String,
+}
+
 /// A new workflow from a template of the Templates panel (nothing is on disk yet): in the preview tab, or in a
 /// tab of its own, which is the preview tab when that shows this template already.
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -220,6 +357,20 @@ pub struct OpenTemplate {
     pub graph: std::sync::Arc<graft_graph::GraphDoc>,
     pub name: String,
     pub preview: bool,
+}
+
+/// The Model library at one of its places: a model, a section, the downloads, what fits an input.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct OpenModelLibrary {
+    pub place: crate::models::library::Place,
+}
+
+/// The Assets tab at one of its places: a type, a tag, what is deleted, an asset.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct OpenAssets {
+    pub place: crate::assets_tab::Place,
 }
 
 /// Show a workflow file in the preview tab (a single click in the Workflows panel).
@@ -244,6 +395,13 @@ pub struct Shortcut {
     action: fn() -> Box<dyn Action>,
 }
 
+impl Shortcut {
+    /// Whether the row runs `action`.
+    pub fn runs(&self, action: &dyn Action) -> bool {
+        (self.action)().partial_eq(action)
+    }
+}
+
 macro_rules! shortcut {
     ($keys:literal, $ctx:expr, $label:literal, $action:expr) => {
         Shortcut { keys: $keys, context: $ctx, label: $label, action: || Box::new($action) }
@@ -254,21 +412,24 @@ macro_rules! shortcut {
 pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-q", None, "Quit", Quit),
     // Menus show an action's first row: File > New shows Ctrl+N; Ctrl+T works too.
-    shortcut!("secondary-n", Some(ctx::SHELL), "New graph", NewDocument),
-    shortcut!("secondary-t", Some(ctx::SHELL), "New graph", NewDocument),
+    shortcut!("secondary-n", Some(ctx::SHELL), "New workflow", NewDocument),
+    shortcut!("secondary-t", Some(ctx::SHELL), "New workflow", NewDocument),
     shortcut!("secondary-o", Some(ctx::SHELL), "Open", OpenDocument),
     shortcut!("", Some(ctx::SHELL), "Open folder", OpenFolder),
     shortcut!("secondary-s", Some(ctx::SHELL), "Save", SaveDocument),
     shortcut!("secondary-shift-s", Some(ctx::SHELL), "Save as", SaveDocumentAs),
-    shortcut!("secondary-j", Some(ctx::SHELL), "Bottom Panel", ToggleBottomPanel),
-    shortcut!("secondary-b", Some(ctx::SHELL), "Left Sidebar", ToggleLeftSidebar),
-    shortcut!("secondary-alt-b", Some(ctx::SHELL), "Right Sidebar", ToggleRightSidebar),
-    // The Window menu's order: Graph, Queue, Outputs, Log, then Models.
-    shortcut!("secondary-1", Some(ctx::SHELL), "Show graph", ShowGraph),
+    shortcut!("secondary-j", Some(ctx::SHELL), "Bottom panel", ToggleBottomPanel),
+    shortcut!("secondary-b", Some(ctx::SHELL), "Left sidebar", ToggleLeftSidebar),
+    shortcut!("secondary-alt-b", Some(ctx::SHELL), "Right sidebar", ToggleRightSidebar),
+    // The Window menu's order: Canvas, Queue, Outputs, Log, Models, Workflows, Templates.
+    shortcut!("secondary-1", Some(ctx::SHELL), "Show canvas", ShowGraph),
     shortcut!("secondary-2", Some(ctx::SHELL), "Show queue", ShowQueue),
     shortcut!("secondary-3", Some(ctx::SHELL), "Show outputs", ShowOutputs),
+    shortcut!("f11", Some(ctx::SHELL), "Full view of the output", ToggleFullView),
     shortcut!("secondary-4", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
+    shortcut!("", Some(ctx::SHELL), "Model library", ShowModelLibrary),
+        shortcut!("", Some(ctx::SHELL), "Assets", ShowAssets),
     shortcut!("secondary-i", Some(ctx::SHELL), "Show assistant", ShowAssistant),
     shortcut!("secondary-6", Some(ctx::SHELL), "Show workflows", ShowWorkflows),
     shortcut!("secondary-8", Some(ctx::SHELL), "Show templates", ShowTemplates),
@@ -302,22 +463,34 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("", Some(ctx::SHELL), "Duplicate workflow", DuplicateWorkflow),
     shortcut!("", Some(ctx::SHELL), "Copy workflow path", CopyWorkflowPath),
     shortcut!("", Some(ctx::SHELL), "Show workflow in folder", ShowWorkflowInFolder),
-    shortcut!("secondary-shift-i", Some(ctx::SHELL), "Import workflow from PNG", ImportWorkflowPng),
+    shortcut!("secondary-shift-i", Some(ctx::SHELL), "Import a workflow", ImportWorkflow),
     shortcut!("secondary-shift-e", Some(ctx::SHELL), "Export workflow", ExportWorkflow),
     shortcut!("secondary-alt-i", Some(ctx::CANVAS), "Interface and recipe", EditInterface),
-    shortcut!("secondary-shift-n", Some(ctx::SHELL), "Start screen", ShowStart),
+    shortcut!("secondary-k", Some(ctx::SHELL), "Find an action or a setting", FindAction),
+    shortcut!("secondary-shift-n", Some(ctx::SHELL), "Start page", ShowStart),
     shortcut!("secondary-,", Some(ctx::SHELL), "Preferences", ShowPreferences { page: crate::prefs::Page::General }),
     shortcut!("secondary-shift-a", Some(ctx::SHELL), "Approvals", ShowPreferences { page: crate::prefs::Page::Approvals }),
     shortcut!("secondary-shift-p", Some(ctx::SHELL), "Python setup", ShowSetup),
     shortcut!("escape", Some(ctx::SHELL), "Close Preferences, a dialog or the picker", CloseOverlay),
     shortcut!("secondary-7", Some(ctx::SHELL), "Choose the model of the selected loader node", PickLoaderModel),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
+    shortcut!("", Some(ctx::SHELL), "Run once, whatever the count says", RunOnce),
     shortcut!("secondary-shift-enter", Some(ctx::SHELL), "Run to selected", RunToSelected),
-    shortcut!("secondary-.", Some(ctx::SHELL), "Cancel run", CancelRun),
-    shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM", FreeVram),
+    shortcut!("secondary-.", Some(ctx::SHELL), "Stop", CancelRun),
+    shortcut!("", Some(ctx::SHELL), "Stop all runs", CancelAllRuns),
+    shortcut!("", Some(ctx::SHELL), "Stop the run that goes now", CancelThisRun),
+    shortcut!("", Some(ctx::SHELL), "Stop the batch that goes now", CancelThisBatch),
+    shortcut!("", Some(ctx::SHELL), "Pause the queue after this run", PauseQueue),
+    shortcut!("", Some(ctx::SHELL), "Resume the queue", ResumeQueue),
+    shortcut!("", Some(ctx::SHELL), "Repair Python", RepairPython),
+    shortcut!("", Some(ctx::SHELL), "Bring back the stopped runs", BringBackRuns),
+    shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM: move idle models from the graphics card to RAM", FreeVram),
+    shortcut!("", Some(ctx::SHELL), "Unload all models from memory", UnloadAllModels),
     shortcut!("secondary-alt-p", Some(ctx::SHELL), "Plugins", ShowPlugins),
     shortcut!("secondary-shift-r", Some(ctx::SHELL), "Reload plugins", ReloadPlugins),
     shortcut!("secondary-z", Some(ctx::CANVAS), "Undo", Undo),
+    shortcut!("secondary-z", Some(ctx::ASSETS_KEYS), "Undo the last change of an asset", Undo),
+    shortcut!("secondary-v", Some(ctx::ASSETS_KEYS), "Add what was copied as an asset", Paste),
     shortcut!("secondary-shift-z", Some(ctx::CANVAS), "Redo", Redo),
     shortcut!("secondary-y", Some(ctx::CANVAS), "Redo", Redo),
     shortcut!("secondary-x", Some(ctx::CANVAS), "Cut", Cut),
@@ -328,9 +501,9 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("backspace", Some(ctx::CANVAS_KEYS), "Delete", Delete),
     shortcut!("secondary-a", Some(ctx::CANVAS), "Select all", SelectAll),
     shortcut!("escape", Some(ctx::CANVAS_KEYS), "Clear selection", ClearSelection),
-    shortcut!("secondary-g", Some(ctx::CANVAS), "Convert to Subgraph", GroupNodes),
+    shortcut!("secondary-g", Some(ctx::CANVAS), "Convert to subgraph", GroupNodes),
     shortcut!("f1", Some(ctx::CANVAS_KEYS), "Node help", crate::help::ShowNodeHelp),
-    shortcut!("secondary-shift-g", Some(ctx::CANVAS), "Unpack Subgraph", UngroupNodes),
+    shortcut!("secondary-shift-g", Some(ctx::CANVAS), "Unpack subgraph", UngroupNodes),
     shortcut!("secondary-shift-f", Some(ctx::CANVAS), "Frame selection", FrameSelection),
     shortcut!("secondary-shift-b", Some(ctx::CANVAS), "Bypass", BypassNodes),
     shortcut!("secondary-m", Some(ctx::CANVAS), "Mute", MuteNodes),
@@ -341,12 +514,15 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("alt-a", Some(ctx::CANVAS), "Add part", AddPart),
     shortcut!("alt-shift-a", Some(ctx::CANVAS), "Remove last part", RemovePart),
     shortcut!("alt-i", Some(ctx::CANVAS), "Next subgraph socket", NextSocket),
-    shortcut!("enter", Some(ctx::CANVAS_KEYS), "Open the subgraph socket", OpenSocket),
+    shortcut!("enter", Some(ctx::CANVAS_KEYS), "Edit the node's fields, or open the subgraph socket", OpenSocket),
+    shortcut!("alt-left", Some(ctx::CANVAS_KEYS), "Go to the node wired into this one", NodeBefore),
+    shortcut!("alt-right", Some(ctx::CANVAS_KEYS), "Go to the node this one is wired into", NodeAfter),
     shortcut!("alt-up", Some(ctx::CANVAS_KEYS), "Move socket up", SocketUp),
     shortcut!("alt-down", Some(ctx::CANVAS_KEYS), "Move socket down", SocketDown),
     shortcut!("shift-a", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
     shortcut!("space", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
     shortcut!("secondary-f", Some(ctx::CANVAS), "Find node", FindNode),
+    shortcut!("secondary-e", Some(ctx::CANVAS), "Larger prompt editor", LargePrompt),
     shortcut!("secondary-=", Some(ctx::CANVAS), "Zoom in", ZoomIn),
     shortcut!("secondary--", Some(ctx::CANVAS), "Zoom out", ZoomOut),
     shortcut!("secondary-0", Some(ctx::CANVAS), "Zoom to 100%", ZoomReset),
@@ -396,7 +572,7 @@ pub fn keys_text(keys: &str) -> String {
 
 /// The first shortcut bound to `action`, as a menu shows it.
 pub fn action_shortcut(action: &dyn Action) -> Option<String> {
-    SHORTCUTS.iter().filter(|s| (s.action)().partial_eq(action)).map(crate::prefs::keymap::effective).find(|k| !k.is_empty()).map(|k| keys_text(&k))
+    SHORTCUTS.iter().filter(|s| s.runs(action)).map(crate::prefs::keymap::effective).find(|k| !k.is_empty()).map(|k| keys_text(&k))
 }
 
 /// Build the key bindings, one per [`SHORTCUTS`] row (`secondary` resolves against the host OS).
@@ -415,7 +591,10 @@ pub fn bindings(cx: &App) -> Vec<KeyBinding> {
             if keys.is_empty() {
                 return None;
             }
-            let context = s.context.map(|c| Rc::new(KeyBindingContextPredicate::parse(c).expect("valid context")));
+            // Behind an open dialog nothing runs, closes or opens; Escape is the dialog's Cancel.
+            let rests = s.context == Some(ctx::SHELL) && !(s.action)().partial_eq(&CloseOverlay);
+            let context = s.context.map(|c| if rests { format!("{c} && !{}", ctx::DIALOG) } else { c.to_owned() });
+            let context = context.map(|c| Rc::new(KeyBindingContextPredicate::parse(&c).expect("valid context")));
             // A keymap file's keys that gpui rejects fall back to the default.
             KeyBinding::load(&keys, (s.action)(), context.clone(), false, None, cx).or_else(|e| if s.keys.is_empty() { Err(e) } else { KeyBinding::load(s.keys, (s.action)(), context, false, None, cx) }).ok()
         })

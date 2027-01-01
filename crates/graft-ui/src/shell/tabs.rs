@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::canvas::{CloseTabs, WorkflowInfo};
+use crate::pages::PageKind;
 use crate::popup::Item;
 use crate::rows;
 use crate::tab_store::{SavedTabs, TabStore};
@@ -34,6 +35,7 @@ pub(crate) struct Switcher {
     /// It was opened with a modifier key down: letting go of it chooses.
     held: bool,
     focus: FocusHandle,
+    scroll: ScrollHandle,
 }
 
 /// Ctrl, Alt or the platform key: what a switcher's shortcut is held with. Shift only turns its direction.
@@ -57,8 +59,11 @@ impl Shell {
         self.focus_canvas(window, cx);
     }
 
-    /// Goes to workflow `uid`.
+    /// Goes to workflow `uid`, or to the page with that number.
     pub(crate) fn show_workflow(&mut self, uid: u64, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(page) = PageKind::of(uid) {
+            return self.show_page(page, window, cx);
+        }
         self.graph_do(cx, |c, cx| {
             if let Some(i) = c.tab_of(uid) {
                 c.activate_workflow(i, cx);
@@ -119,6 +124,11 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let on_page = uid.or(self.pages.shown().map(|p| p.kind.uid()));
+        let Some(which) = self.close_pages(which, uid, window, cx) else {
+            return;
+        };
+        let uid = uid.filter(|_| on_page.and_then(PageKind::of).is_none());
         let Some(i) = self.tab_or_active(uid, cx) else {
             return;
         };
@@ -128,7 +138,10 @@ impl Shell {
     }
 
     pub(crate) fn go_workflow(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.graph_do(cx, |c, cx| c.go(back, cx));
+        // Back from a page is the workflow it lies over.
+        if self.pages.shown().is_none() {
+            self.graph_do(cx, |c, cx| c.go(back, cx));
+        }
         self.show_canvas(window, cx);
     }
 
@@ -146,6 +159,9 @@ impl Shell {
     }
 
     fn duplicate_tab(&mut self, uid: u64, window: &mut Window, cx: &mut Context<Self>) {
+        if PageKind::of(uid).is_some() {
+            return;
+        }
         self.show_canvas(window, cx);
         self.graph_do(cx, |c, cx| c.duplicate_workflow(uid, cx));
     }
@@ -170,12 +186,15 @@ impl Shell {
         };
         match graft_types::fs_util::canonicalize(&path) {
             Ok(path) => cx.reveal_path(&path),
-            Err(e) => self.tell(format!("Cannot show {}: {e}", path.display()), cx),
+            Err(e) => self.failed("Could not show the workflow in its folder", &e, cx),
         }
     }
 
     /// The right-click menu of the tab of `uid`.
     pub(crate) fn tab_menu(&self, uid: u64, me: &Entity<Shell>, cx: &App) -> Vec<Item> {
+        if let Some(page) = PageKind::of(uid) {
+            return Self::page_menu(page, me);
+        }
         let canvas = self.panels.graph().read(cx);
         let Some(i) = canvas.tab_of(uid) else {
             return Vec::new();
@@ -257,7 +276,11 @@ impl Shell {
 
     /// The tab commands of the menus and the keymap, on the window's root.
     pub(super) fn tab_actions(&self, root: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
-        let on_screen = |this: &Self, cx: &App| this.panels.graph().read(cx).active_uid();
+        // With a page on screen these are not about the workflow behind it.
+        let on_screen = |this: &Self, cx: &App| match this.pages.shown() {
+            Some(page) => page.kind.uid(),
+            None => this.panels.graph().read(cx).active_uid(),
+        };
         root.on_action(cx.listener(|this, _: &actions::CloseWorkflow, w, cx| {
             this.close_workflows(CloseTabs::This, None, w, cx)
         }))
@@ -290,14 +313,10 @@ impl Shell {
                 this.graph_do(cx, |c, cx| c.reopen_closed(cx))
             }),
         )
-        .on_action(cx.listener(|this, _: &actions::NextWorkflow, w, cx| {
-            this.show_canvas(w, cx);
-            this.graph_do(cx, |c, cx| c.step_workflow(true, cx))
-        }))
-        .on_action(cx.listener(|this, _: &actions::PreviousWorkflow, w, cx| {
-            this.show_canvas(w, cx);
-            this.graph_do(cx, |c, cx| c.step_workflow(false, cx))
-        }))
+        .on_action(cx.listener(|this, _: &actions::NextWorkflow, w, cx| this.step_tab(true, w, cx)))
+        .on_action(
+            cx.listener(|this, _: &actions::PreviousWorkflow, w, cx| this.step_tab(false, w, cx)),
+        )
         .on_action(cx.listener(|this, a: &actions::GoToWorkflow, w, cx| {
             let number = a.number;
             this.show_canvas(w, cx);
@@ -362,7 +381,7 @@ impl Shell {
     /// Ctrl+Tab: opens the switcher at the workflow used before this one, or goes one further in it.
     fn switch(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.switcher.is_none() {
-            let tabs = self.panels.graph().read(cx).recently_used();
+            let tabs = self.tabs_by_use(cx);
             if tabs.len() < 2 {
                 return;
             }
@@ -373,6 +392,7 @@ impl Shell {
                 at: 0,
                 held: holds(&window.modifiers()),
                 focus,
+                scroll: ScrollHandle::new(),
             });
         }
         self.step_switcher(forward, cx);
@@ -382,6 +402,7 @@ impl Shell {
         if let Some(s) = &mut self.switcher {
             let n = s.tabs.len();
             s.at = (s.at + if forward { 1 } else { n - 1 }) % n;
+            s.scroll.scroll_to_item(s.at);
             cx.notify();
         }
     }
@@ -424,9 +445,13 @@ impl Shell {
             let folder = t.path.as_deref().and_then(|p| p.parent()?.file_name());
             let folder = folder.map(|f| f.to_string_lossy().into_owned());
             rows::row(("switcher", i), i == s.at)
+                .debug_selector(|| format!("switcher-{i}"))
                 .aria_label(t.title.clone())
                 .aria_selected(i == s.at)
                 .child(marks)
+                .child(rows::glyph(
+                    PageKind::of(t.uid).map_or(Icon::Workflow, PageKind::icon),
+                ))
                 .child(rows::name(t.title.clone()))
                 .children(folder.map(rows::note))
                 .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, _, cx| {
@@ -452,6 +477,7 @@ impl Shell {
             .max_w_full()
             .max_h_full()
             .overflow_y_scroll()
+            .track_scroll(&s.scroll)
             .py(theme::px_space(tk::Space::Xs))
             .rounded(theme::px_radius(tk::Radius::Medium))
             .border_1()
@@ -479,7 +505,16 @@ impl Shell {
                 .flex_col()
                 .items_center()
                 .py(theme::scaled(tk::dock::SWITCHER_TOP))
-                .child(card)
+                .child(
+                    div()
+                        .relative()
+                        .max_w_full()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .child(card)
+                        .child(crate::pick_list::scrollbar(&s.scroll)),
+                )
                 .into_any_element(),
         )
     }
@@ -497,8 +532,14 @@ impl Shell {
         count
     }
 
+    /// The pages of the last session after its workflows, the one that was on screen on it again. Whether there is one.
+    pub(crate) fn restore_pages(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let saved = self.tabs.written.as_ref().map(|t| t.pages.clone());
+        self.open_saved_pages(&saved.unwrap_or_default(), window, cx)
+    }
+
     /// The tabs changed: one write for a burst of changes. Run Until Cancelled ends with its workflow's tab.
-    pub(super) fn tabs_changed(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn tabs_changed(&mut self, cx: &mut Context<Self>) {
         self.end_until_closed(cx);
         if self.tabs.written.is_none() || std::mem::replace(&mut self.tabs.due, true) {
             return;
@@ -517,7 +558,8 @@ impl Shell {
         let Some(written) = &self.tabs.written else {
             return;
         };
-        let now = self.panels.graph().read(cx).saved_tabs();
+        let mut now = self.panels.graph().read(cx).saved_tabs();
+        now.pages = self.pages.saved(cx);
         if now == *written {
             return;
         }

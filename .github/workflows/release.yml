@@ -360,13 +360,14 @@ jobs:
       # The downloader against a local HTTP server (and, on Windows, the append-only handle that cannot be
       # truncated: the alpha.1 failure itself), the busy-file retries, the nvidia-smi lookup against a
       # stand-in (found outside PATH, run, timed out) and the no-driver reason, host RAM, the committed
-      # plugin manifests against their code as checked out.
+      # plugin manifests against their code as checked out. The library of assets: writers killed at any moment,
+      # four at once, and on Linux a volume that is full.
       - name: Downloader and file handling
         env:
           GRAFT_TEST_EXPECT_NO_GPU: "1"
         run: |
           cargo build --locked -p graft-workers --example fake_nvidia_smi
-          cargo test --locked -p graft-types -p graft-registry -p graft-workers --lib
+          cargo test --locked -p graft-tokens -p graft-types -p graft-registry -p graft-assets -p graft-workers --lib
 
       # One command, so the crates are built once for all of them:
       # - core: folder junctions for linked plugins (Windows), project files, the config file.

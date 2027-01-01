@@ -19,7 +19,8 @@ pub struct WorkersConfig {
     /// `None` (default): start-up never times out. Slow first imports (antivirus scans, cold disks)
     /// are reported as start-up progress; the user can stop a start that looks stuck.
     pub startup_timeout: Option<Duration>,
-    pub settings: WorkerSettings,
+    /// Read again at every worker start, so a change made while Graft runs reaches the next worker.
+    pub settings: Arc<Mutex<WorkerSettings>>,
     pub dirs: WorkerDirs,
     /// `debug` | `info` | `warning` | `error`.
     pub log_level: String,
@@ -42,7 +43,7 @@ impl WorkersConfig {
             unresponsive_after: Duration::from_secs(60),
             shutdown_grace: Duration::from_secs(5),
             startup_timeout: None,
-            settings: WorkerSettings {
+            settings: Arc::new(Mutex::new(WorkerSettings {
                 device_index: 0,
                 vram_budget_bytes: None,
                 ram_budget_bytes: None,
@@ -51,7 +52,7 @@ impl WorkersConfig {
                 attention: "sdpa".into(),
                 deterministic: false,
                 preview_method: "latent_rgb".into(),
-            },
+            })),
             dirs,
             log_level: "info".into(),
             extra_env: Vec::new(),
@@ -183,7 +184,7 @@ pub struct WorkerInfo {
 pub enum WorkerError {
     #[error("environment: {0}")]
     Env(#[from] crate::env::EnvError),
-    #[error("worker crashed (exit {exit:?}): {last_stderr}")]
+    #[error("worker crashed{}: {last_stderr}", .exit.map(|code| format!(" (exit {code})")).unwrap_or_default())]
     Crashed {
         exit: Option<i32>,
         last_stderr: String,
@@ -215,4 +216,19 @@ pub(crate) enum WorkerLaunch {
         python: std::path::PathBuf,
         env_dir: std::path::PathBuf,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_crash_is_said_in_words() {
+        let crash = |exit| {
+            let last_stderr = "no numpy".into();
+            WorkerError::Crashed { exit, last_stderr }.to_string()
+        };
+        assert_eq!(crash(Some(1)), "worker crashed (exit 1): no numpy");
+        assert_eq!(crash(None), "worker crashed: no numpy");
+    }
 }

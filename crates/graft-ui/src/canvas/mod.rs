@@ -21,7 +21,7 @@
 //! | `blocked` | a Run refused for a needed node: the status line, the socket pulse, the Log lines |
 //! | `activity`, `activity_paint`, `activity_edge`, `runinfo` | the run look of nodes (glow, outline, progress, tags, previews), the off-screen indicator, what the engine reported per node |
 //! | `recovered` | unsaved work of the last session: its tabs, the line that says so, Discard |
-//! | `minimap`, `zoom_controls`, `settings` | minimap, floating zoom controls, settings kept between sessions |
+//! | `map_card`, `minimap`, `zoom_controls`, `settings` | the minimap card, what its map shows, the canvas side of it, settings kept between sessions |
 //! | `geometry`, `header` | node, row and socket positions from tokens; the header's title and category split |
 //! | `media_slots`, `clearance` | previews, compares and loader files in node bodies; grown nodes push the nodes below them clear |
 //! | `viewport` | pan/zoom transform and level-of-detail bands |
@@ -37,11 +37,18 @@
 mod activity;
 mod agent;
 mod align;
+mod asset_drop;
+mod asset_link;
+mod asset_node;
+mod assets;
+mod result_assets;
 pub(crate) mod assist;
 mod blocked;
+mod work;
 mod activity_edge;
 mod activity_paint;
 mod card;
+mod card_views;
 mod clearance;
 mod commands;
 mod compact;
@@ -60,6 +67,8 @@ mod file_moves;
 mod find;
 mod finish;
 mod header;
+pub(crate) use activity_paint::clock;
+pub(crate) use header::measure;
 #[cfg(feature = "dev")]
 mod harness;
 mod frame_commands;
@@ -75,17 +84,25 @@ mod hovercard;
 mod index;
 mod jobs;
 mod interface;
-mod labels;
+pub(crate) mod labels;
+mod layers;
 mod live;
+mod living;
 mod loader;
+mod motion;
 pub mod locate;
 mod media_slots;
 mod menu_tree;
+mod map_card;
 mod minimap;
 pub mod model;
 mod node_commands;
 mod node_help;
+mod field_keys;
 mod number_edits;
+mod name_acts;
+mod name_dialogs;
+pub(crate) mod names;
 #[cfg(feature = "dev")]
 mod overlay;
 mod paint;
@@ -96,6 +113,12 @@ mod panes;
 mod borders;
 #[cfg(test)]
 mod borders_tests;
+#[cfg(test)]
+mod living_tests;
+#[cfg(test)]
+mod clear_tests;
+#[cfg(test)]
+mod map_tests;
 #[cfg(test)]
 mod number_tests;
 #[cfg(test)]
@@ -109,6 +132,8 @@ mod sockets_tests;
 #[cfg(test)]
 mod stage;
 mod tab_book;
+pub(crate) use self::assets::AssetUser;
+pub(crate) use drop::write_new;
 pub(crate) use file_moves::Move;
 pub(crate) use tab_book::tell_apart;
 mod tab_commands;
@@ -133,6 +158,12 @@ mod socket_control;
 mod sockets;
 pub mod settings;
 #[cfg(test)]
+mod arranging_tests;
+#[cfg(test)]
+pub(crate) mod editing_tests;
+#[cfg(test)]
+mod finding_tests;
+#[cfg(test)]
 mod fitting_tests;
 #[cfg(test)]
 mod settings_tests;
@@ -143,13 +174,20 @@ pub mod values;
 mod untouched_tests;
 mod view;
 mod viewer_hooks;
+mod arranging;
+mod prompt_panel;
+mod suggest;
+mod travel;
+#[cfg(test)]
+mod travel_tests;
 pub mod viewport;
 mod wires;
 mod workflows;
 mod zoom_controls;
 
-pub use blocked::{BlockAction, RunBlock};
+pub use blocked::{BlockAction, Here, RunBlock};
 pub use runinfo::duration_text;
+pub(crate) use runinfo::render_rgb;
 pub(crate) use notes::markdown;
 pub(crate) use panes::notice_toast;
 pub(crate) use runpaths::resolve as resolve_run_path;
@@ -165,6 +203,8 @@ pub use workflows::{TabActivity, WorkflowInfo};
 pub use view::{CanvasOptions, CanvasView};
 #[cfg(feature = "dev")]
 pub use harness::Harness;
+#[cfg(feature = "dev")]
+pub use fixture::NODES as FIXTURE_NODES;
 
 use gpui_kit::*;
 use graft_tokens::{self as tk, ColorRole, Space};
@@ -215,6 +255,12 @@ fn empty_state() -> impl IntoElement {
                         .child("Double-click the canvas or press")
                         .child(key("Space"))
                         .child("to add a node"),
+                )
+                .child(
+                    div()
+                        .text_size(theme::scaled(12.0))
+                        .text_color(theme::color(ColorRole::Faint))
+                        .child("Hold Space and drag to move around; the wheel zooms, Shift and the wheel move sideways"),
                 ),
         )
 }

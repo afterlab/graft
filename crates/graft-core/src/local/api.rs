@@ -5,9 +5,13 @@ use crate::{
     ApprovalDecision, ApprovalRequest, BundleReport, CoreError, DocId, DocInfo, DocSource,
     EngineApi, EventStream, FileTarget, GraphSource, ModelEntry, ModelQuery, NodeQuery,
     NodeSummary, Preparation, PrepareAction, PreparePlan, PrepareRequest, RecipeInfo, Result,
-    RunRequest, util::other,
+    RunRequest, StoragePart, util::other,
 };
-use graft_engine::{JobId, JobSnapshot, OutputRecord};
+use crate::{QueueAction, QueueStatus};
+use graft_engine::{
+    JobId, JobSnapshot, JobStatus, OutputRecord, PauseReason, QueuePause, StorageCleared,
+    StorageState,
+};
 use graft_graph::{
     Applied, Diagnostics, GraphDoc, Origin, Revision, SelectOp, Selection, Transaction,
 };
@@ -79,8 +83,9 @@ impl EngineApi for LocalEngine {
         let graph = source.graph.clone();
         let session = match &src {
             GraphSource::Doc { doc } => self
-                .with_session(doc, |s| s.validate())
-                .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?,
+                .with_session(doc, |s| s.validation())
+                .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?(
+            ),
             _ => self.new_session(graph).1.diagnostics,
         };
         self.check(source, session).await
@@ -94,21 +99,77 @@ impl EngineApi for LocalEngine {
         self.runtime
             .snapshot(&job)
             .ok_or_else(|| CoreError::UnknownJob { job: job.clone() })?;
-        self.runtime.cancel(&job);
+        self.cancel_runs(&[job]);
         Ok(())
     }
 
     async fn job_status(&self, job: JobId) -> Result<JobSnapshot> {
-        self.runtime
+        let snap = self
+            .runtime
             .snapshot(&job)
-            .ok_or(CoreError::UnknownJob { job })
+            .ok_or(CoreError::UnknownJob { job })?;
+        // Who asks for a finished job may read its files next.
+        if !matches!(
+            snap.status,
+            JobStatus::Queued | JobStatus::Compiling | JobStatus::Running
+        ) {
+            self.runtime.lease_files(&snap.outputs);
+        }
+        Ok(snap)
     }
 
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>> {
-        self.runtime
+        let snap = self
+            .runtime
             .snapshot(&job)
-            .map(|s| s.outputs)
-            .ok_or(CoreError::UnknownJob { job })
+            .ok_or(CoreError::UnknownJob { job })?;
+        self.runtime.lease_files(&snap.outputs);
+        Ok(snap.outputs)
+    }
+
+    async fn list_outputs(&self, q: crate::OutputQuery) -> Result<crate::OutputsPage> {
+        self.page_of_outputs(q).await
+    }
+
+    async fn mark_outputs(
+        &self,
+        paths: Vec<PathBuf>,
+        mark: Option<crate::OutputMark>,
+    ) -> Result<()> {
+        self.mark_saved(paths, mark).await
+    }
+
+    async fn storage(&self) -> Result<StorageState> {
+        Ok(self.storage_state().await)
+    }
+
+    async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared> {
+        Ok(self.clear_storage_part(part).await)
+    }
+
+    async fn queue(&self, action: QueueAction, origin: Origin) -> Result<QueueStatus> {
+        let agent = matches!(origin, Origin::Mcp { .. });
+        match action {
+            QueueAction::Status => {}
+            QueueAction::Pause => drop(self.pause_queue(agent)),
+            QueueAction::Resume => {
+                let theirs = |p: QueuePause| p.reason == PauseReason::User;
+                if agent && self.queue_pause().is_some_and(theirs) {
+                    return Err(CoreError::Denied {
+                        reason: "the user paused the queue: only they resume it (Resume in the Run widget of the Graft app)".into(),
+                    });
+                }
+                self.resume_queue().await;
+            }
+        }
+        let jobs = self.runtime.jobs();
+        let count =
+            |of: &[JobStatus]| jobs.iter().filter(|j| of.contains(&j.status)).count() as u32;
+        Ok(QueueStatus {
+            paused: self.queue_pause(),
+            running: count(&[JobStatus::Compiling, JobStatus::Running]),
+            waiting: count(&[JobStatus::Queued]),
+        })
     }
 
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
@@ -164,6 +225,22 @@ impl EngineApi for LocalEngine {
 
     async fn list_declared_models(&self) -> Result<Vec<crate::DeclaredModelInfo>> {
         Ok(self.declared_models())
+    }
+
+    async fn list_model_cards(&self) -> Result<Vec<crate::ModelCardInfo>> {
+        self.list_cards().await
+    }
+
+    async fn installed_models(&self) -> Result<crate::InstalledModels> {
+        self.installed().await
+    }
+
+    async fn trash_models(&self, req: crate::TrashModels) -> Result<crate::TrashReport> {
+        LocalEngine::trash_models(self, req).await
+    }
+
+    async fn restore_models(&self, id: String) -> Result<crate::TrashedModels> {
+        LocalEngine::restore_models(self, id).await
     }
 
     async fn download_models(
@@ -227,6 +304,18 @@ impl EngineApi for LocalEngine {
 
     async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf> {
         self.rename_doc(&doc, &name).await
+    }
+
+    async fn card_views(&self, doc: DocId) -> Result<crate::CardViews> {
+        self.cards_of(&doc)
+    }
+
+    async fn asset_report(&self, req: RunRequest) -> Result<graft_graph::AssetReport> {
+        self.report_assets(&req).await
+    }
+
+    async fn asset_call(&self, call: graft_types::AssetCall) -> Result<graft_types::AssetReply> {
+        self.call_assets(call).await
     }
 
     async fn export_workflow_with(

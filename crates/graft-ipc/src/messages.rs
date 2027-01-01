@@ -5,7 +5,12 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub(crate) const IPC_PROTOCOL: &str = "graft-ipc";
-pub(crate) const IPC_VERSION: (u16, u16) = (1, 1);
+pub(crate) const IPC_VERSION: (u16, u16) = (1, 2);
+/// The minor since which `asset_call`, `asset_report` and the event `assets_changed` exist: an older side cannot read them.
+pub(crate) const ASSETS_SINCE: u16 = 2;
+/// The minor since which `storage`, `clear_storage`, `queue`, `list_outputs`, `mark_outputs` and the events `storage` and
+/// `outputs_marked` exist: an older side cannot read them.
+pub(crate) const STORAGE_SINCE: u16 = 2;
 
 /// Largest frame either side accepts after the handshake.
 pub(crate) const MAX_FRAME: u32 = 64 * 1024 * 1024;
@@ -125,6 +130,21 @@ pub(crate) enum ApiCall {
     Outputs {
         job: JobId,
     },
+    ListOutputs {
+        q: OutputQuery,
+    },
+    MarkOutputs {
+        paths: Vec<PathBuf>,
+        mark: Option<OutputMark>,
+    },
+    Storage,
+    ClearStorage {
+        part: StoragePart,
+    },
+    Queue {
+        action: QueueAction,
+        origin: graph::Origin,
+    },
     ListModels {
         q: ModelQuery,
     },
@@ -167,6 +187,14 @@ pub(crate) enum ApiCall {
         name: String,
     },
     ListDeclaredModels,
+    ListModelCards,
+    InstalledModels,
+    TrashModels {
+        req: graft_core::TrashModels,
+    },
+    RestoreModels {
+        id: String,
+    },
     DownloadModels {
         req: graft_core::ModelDownloadRequest,
     },
@@ -213,6 +241,15 @@ pub(crate) enum ApiCall {
         doc: DocId,
         name: String,
     },
+    CardViews {
+        doc: DocId,
+    },
+    AssetReport {
+        req: RunRequest,
+    },
+    AssetCall {
+        asset: Box<types::AssetCall>,
+    },
 }
 
 impl ApiCall {
@@ -234,6 +271,11 @@ impl ApiCall {
             Self::Cancel { .. } => "cancel",
             Self::JobStatus { .. } => "job_status",
             Self::Outputs { .. } => "outputs",
+            Self::ListOutputs { .. } => "list_outputs",
+            Self::MarkOutputs { .. } => "mark_outputs",
+            Self::Storage => "storage",
+            Self::ClearStorage { .. } => "clear_storage",
+            Self::Queue { .. } => "queue",
             Self::ListModels { .. } => "list_models",
             Self::ListRecipes => "list_recipes",
             Self::ListVariables => "list_variables",
@@ -249,6 +291,10 @@ impl ApiCall {
             Self::UpdatePlugin { .. } => "update_plugin",
             Self::RemovePlugin { .. } => "remove_plugin",
             Self::ListDeclaredModels => "list_declared_models",
+            Self::ListModelCards => "list_model_cards",
+            Self::InstalledModels => "installed_models",
+            Self::TrashModels { .. } => "trash_models",
+            Self::RestoreModels { .. } => "restore_models",
             Self::DownloadModels { .. } => "download_models",
             Self::CancelModelDownload { .. } => "cancel_model_download",
             Self::PreparePlan { .. } => "prepare_plan",
@@ -263,6 +309,9 @@ impl ApiCall {
             Self::SyncPlugins { .. } => "sync_plugins",
             Self::ExportWorkflowWith { .. } => "export_workflow_with",
             Self::RenameDocument { .. } => "rename_document",
+            Self::CardViews { .. } => "card_views",
+            Self::AssetReport { .. } => "asset_report",
+            Self::AssetCall { .. } => "asset_call",
         }
     }
 }
@@ -301,6 +350,11 @@ pub(crate) async fn call_engine(
         ApiCall::Cancel { job } => value(engine.cancel(job).await?),
         ApiCall::JobStatus { job } => value(engine.job_status(job).await?),
         ApiCall::Outputs { job } => value(engine.outputs(job).await?),
+        ApiCall::ListOutputs { q } => value(engine.list_outputs(q).await?),
+        ApiCall::MarkOutputs { paths, mark } => value(engine.mark_outputs(paths, mark).await?),
+        ApiCall::Storage => value(engine.storage().await?),
+        ApiCall::ClearStorage { part } => value(engine.clear_storage(part).await?),
+        ApiCall::Queue { action, origin } => value(engine.queue(action, origin).await?),
         ApiCall::ListModels { q } => value(engine.list_models(q).await?),
         ApiCall::ListRecipes => value(engine.list_recipes().await?),
         ApiCall::ListVariables => value(engine.list_variables().await?),
@@ -325,6 +379,10 @@ pub(crate) async fn call_engine(
         ApiCall::UpdatePlugin { name } => value(engine.update_plugin(name).await?),
         ApiCall::RemovePlugin { name } => value(engine.remove_plugin(name).await?),
         ApiCall::ListDeclaredModels => value(engine.list_declared_models().await?),
+        ApiCall::ListModelCards => value(engine.list_model_cards().await?),
+        ApiCall::InstalledModels => value(engine.installed_models().await?),
+        ApiCall::TrashModels { req } => value(engine.trash_models(req).await?),
+        ApiCall::RestoreModels { id } => value(engine.restore_models(id).await?),
         ApiCall::DownloadModels { req } => value(engine.download_models(req).await?),
         ApiCall::CancelModelDownload { plugin, model } => {
             value(engine.cancel_model_download(plugin, model).await?)
@@ -343,5 +401,102 @@ pub(crate) async fn call_engine(
             value(engine.export_workflow_with(doc, target, opts).await?)
         }
         ApiCall::RenameDocument { doc, name } => value(engine.rename_document(doc, name).await?),
+        ApiCall::CardViews { doc } => value(engine.card_views(doc).await?),
+        ApiCall::AssetReport { req } => value(engine.asset_report(req).await?),
+        ApiCall::AssetCall { asset } => value(engine.asset_call(*asset).await?),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use graft_core::types::*;
+    use graft_protocol::framing::{read_frame_async, write_frame_async};
+
+    /// What the library is asked and answers comes through the wire as it was.
+    #[tokio::test]
+    async fn calls_and_answers_of_the_assets_keep_everything() {
+        let sha = Sha256::new("a".repeat(64));
+        let lora = AssetLora {
+            sha256: sha.clone(),
+            name: "mira.safetensors".into(),
+            family: "sdxl".into(),
+            strength: 0.8,
+            words: String::new(),
+            source: None,
+            extra: [("later".to_owned(), 7.into())].into_iter().collect(),
+        };
+        let edit = AssetEdit {
+            files: Some(vec![
+                FileInput::path("/films/雨.png").label("顔"),
+                FileInput::keep(sha.clone()),
+            ]),
+            loras: Some(vec![lora]),
+            alt: Some([(sha.to_string(), "a face".to_owned())].into()),
+            ..AssetEdit::default()
+        };
+        let asset = AssetCall::Edit {
+            id: AssetId::new("as_1"),
+            rev: u64::MAX,
+            edit: Box::new(edit),
+        };
+        let sent = ClientMsg::Request {
+            id: 1,
+            call: Box::new(ApiCall::AssetCall {
+                asset: Box::new(asset.clone()),
+            }),
+        };
+        let mut wire = Vec::new();
+        write_frame_async(&mut wire, &sent).await.unwrap();
+        let got = read_frame_async::<_, ClientMsg>(&mut wire.as_slice(), MAX_FRAME).await;
+        let Ok(Some(ClientMsg::Request { call, .. })) = got else {
+            panic!("the call did not arrive");
+        };
+        assert!(matches!(*call, ApiCall::AssetCall { asset: a } if *a == asset));
+
+        let counts = AssetCounts {
+            all: 2,
+            kinds: [(AssetKind::Character, 2)].into(),
+            ..AssetCounts::default()
+        };
+        let list = AssetList {
+            counts,
+            ..AssetList::default()
+        };
+        let answers = [
+            AssetReply::Done,
+            AssetReply::Asset(None),
+            AssetReply::List(list),
+            AssetReply::Bytes(1 << 60),
+            AssetReply::Thumb(AssetThumb::Waveform {
+                peaks: vec![0, 255],
+            }),
+        ];
+        for answer in answers {
+            let sent = ServerMsg::Response {
+                id: 1,
+                result: value(answer.clone()),
+            };
+            let mut wire = Vec::new();
+            write_frame_async(&mut wire, &sent).await.unwrap();
+            let got = read_frame_async::<_, ServerMsg>(&mut wire.as_slice(), MAX_FRAME).await;
+            let Ok(Some(ServerMsg::Response { result, .. })) = got else {
+                panic!("the answer did not arrive");
+            };
+            let back: AssetReply = serde_json::from_value(result.unwrap()).unwrap();
+            assert_eq!(back, answer);
+        }
+        let refused = CoreError::from(AssetError::Outdated {
+            name: "mira".into(),
+            rev: 3,
+        });
+        let json = serde_json::to_value(&refused).unwrap();
+        let back: CoreError = serde_json::from_value(json).unwrap();
+        assert!(matches!(
+            back,
+            CoreError::Asset {
+                problem: AssetError::Outdated { rev: 3, .. }
+            }
+        ));
     }
 }

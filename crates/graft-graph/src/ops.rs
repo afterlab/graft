@@ -162,16 +162,14 @@ pub enum EditOp {
         #[serde(default)]
         color: Option<TokenName>,
     },
-    /// Locks or unlocks each node. A locked node refuses `move_nodes`, `remove_nodes`,
-    /// `dissolve_nodes` and position changes through `set_node_layout` (`node.locked`).
+    /// Locks or unlocks each node. A locked node cannot be moved, removed or dissolved (`node.locked`).
     SetNodeLocked {
         scope: Scope,
         ids: Vec<NodeId>,
         locked: bool,
     },
-    /// "Dissolve": removes the nodes and feeds each consumer of their outputs from the producer of
-    /// the node's first linked input that fits it (the bypass rule). One undo step; the change set
-    /// lists the new links in `links_added`.
+    /// Removes the nodes and feeds each consumer of their outputs from the node's first linked input that
+    /// fits it (the bypass rule); `links_added` lists the new links.
     DissolveNodes {
         scope: Scope,
         ids: Vec<NodeId>,
@@ -310,6 +308,19 @@ pub enum EditOp {
         name: String,
         #[serde(default)]
         bank: Option<Bank>,
+    },
+    /// "@name" means this version of an asset. Writing a new name does it by itself.
+    BindAsset {
+        name: String,
+        id: AssetId,
+        version: u32,
+        /// The engine fills it in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asset: Option<AssetBinding>,
+    },
+    /// "@name" is plain text again.
+    UnbindAsset {
+        name: String,
     },
     /// The inverse of structural edits: puts the named scopes (and the interface) back exactly as
     /// they were. Valid anywhere, but meant for undo.

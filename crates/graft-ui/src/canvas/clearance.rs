@@ -1,12 +1,14 @@
 //! Keep clear: a node whose media slot grew (a preview after a run, a loader's file), or whose list of
-//! parts did, pushes the nodes under it down, so grown cards never land on the cards below them. Saved positions stay as they
+//! parts or whose prompt did, pushes the nodes under it down, so grown cards never land on the cards below them. Saved positions stay as they
 //! are: the push is a display offset (`CanvasNode::shift`) recomputed from the saved layout whenever
 //! a slot height changes, and a move or nudge of a pushed node commits where it was shown.
 //!
 //! The rule, per node in saved top-to-bottom order: every node above it that overlaps it
 //! horizontally and was clear of it in the saved layout (its rows ended above this node's top) keeps
 //! the saved gap between them, up to `NodeRowGap`, under its grown and pushed bottom. Nodes that
-//! overlapped in the saved layout stay as they were. A frame that held a grown or pushed node grows the
+//! overlapped in the saved layout stay as they were. How tall a text was when the layout was saved is not known: a
+//! node that is clear of the text as it is now was placed for it and stays where it is, one the text would cover was
+//! placed for less of it and moves. A frame that held a grown or pushed node grows the
 //! same way, so the node stays inside it, by whole grid cells (its bottom stays on the grid).
 
 use graft_graph::{EditOp, Scope};
@@ -24,6 +26,16 @@ struct Saved {
     right: f32,
     top: f32,
     rows_bottom: f32,
+    /// The height the texts add, over an empty node.
+    text: f32,
+}
+
+impl Saved {
+    /// The node's bottom as the layout had it above `limit`, the top of what lies below: with its texts, or without
+    /// them where they would reach past it.
+    fn bottom_above(&self, limit: f32) -> f32 {
+        if self.rows_bottom <= limit { self.rows_bottom } else { self.rows_bottom - self.text }
+    }
 }
 
 fn saved(node: &CanvasNode) -> Saved {
@@ -33,7 +45,8 @@ fn saved(node: &CanvasNode) -> Saved {
         Some(h) => top + h.min(geometry::node_height(node)),
         None => top + geometry::node_height(node) - node.slots.media.map_or(0.0, |s| s.height) - node.slots.extra,
     };
-    Saved { left: node.pos.x, right: node.pos.x + node.width, top, rows_bottom: bottom }
+    let text = if node.height.is_some() || node.collapsed { 0.0 } else { node.slots.text };
+    Saved { left: node.pos.x, right: node.pos.x + node.width, top, rows_bottom: bottom, text }
 }
 
 /// For a transaction that moves `nodes`: the extra moves that land each pushed one where it was
@@ -58,7 +71,7 @@ struct SavedFrame {
 
 impl SavedFrame {
     fn holds(&self, b: &Saved) -> bool {
-        b.left >= self.left && b.right <= self.right && b.top >= self.top && b.rows_bottom <= self.bottom
+        b.left >= self.left && b.right <= self.right && b.top >= self.top && b.bottom_above(self.bottom) <= self.bottom
     }
 
     /// The bottom the frame needs: its saved margin under each grown or pushed node it held, up to
@@ -67,7 +80,7 @@ impl SavedFrame {
         pushers
             .iter()
             .filter(|(j, _)| self.holds(&base[*j]))
-            .map(|(j, shown)| shown + (self.bottom - base[*j].rows_bottom).min(gap))
+            .map(|(j, shown)| shown + (self.bottom - base[*j].bottom_above(self.bottom)).min(gap))
             .fold(self.bottom, f32::max)
     }
 }
@@ -95,7 +108,7 @@ pub fn keep_clear(graph: &mut CanvasGraph) -> bool {
         let mut s = 0.0f32;
         for &(j, bottom) in &pushers {
             let above = base[j];
-            let d = b.top - above.rows_bottom;
+            let d = b.top - above.bottom_above(b.top);
             if above.right <= b.left || b.right <= above.left || d < 0.0 {
                 continue;
             }
@@ -109,7 +122,7 @@ pub fn keep_clear(graph: &mut CanvasGraph) -> bool {
         }
         shift[i] = s;
         let bottom = b.top + s + geometry::node_height(&graph.nodes[i]);
-        if bottom > b.rows_bottom + 0.5 {
+        if bottom > b.rows_bottom - b.text + 0.5 {
             pushers.push((i, bottom));
         }
     }
@@ -138,6 +151,7 @@ mod tests {
     use super::*;
     use graft_graph::Scope;
     use crate::editor::{Catalog, Editor};
+    use gpui_kit::Bounds;
     use std::collections::{HashMap, HashSet};
     use std::path::Path;
 
@@ -200,7 +214,7 @@ mod tests {
                     let spec = node.and_then(|n| catalog.resolve(&n.ty));
                     arrange::estimate_size(node, doc.scope_layout(&scope).and_then(|l| l.nodes.get(id)), spec.as_deref())
                 };
-                let ask = Tidy { moves: Vec::new(), layout: Some(Arrange { stages_as: how, ..Arrange::default() }), title: None };
+                let ask = Tidy { moves: Vec::new(), layout: Some(Arrange { stages_as: how, ..Arrange::default() }), title: None, frames: Vec::new() };
                 // A layout that would change what a bypassed or muted frame holds is refused; nothing to look at.
                 let Ok(tidied) = arrange::tidy(&doc, &scope, &ask, &size) else { continue };
                 let mut editor = Editor::new(doc.clone(), catalog.clone());
@@ -232,6 +246,50 @@ mod tests {
     }
 
 
+    /// The workflows Start offers open clean: a gap between the cards, and no wire that runs on behind a card it does not
+    /// belong to.
+    #[test]
+    fn what_start_offers_has_room_between_its_cards() {
+        let (files, packs) = shipped();
+        let (catalog, problem) = Catalog::open(Vec::new(), &packs, None);
+        assert!(problem.is_none(), "{problem:?}");
+        let catalog = std::sync::Arc::new(catalog);
+        let mut offered: Vec<String> = vec!["sdxl-text-to-image".into()];
+        for pack in &packs {
+            let manifest = Catalog::read_manifest(&pack.join("graft-plugin.json")).expect("a manifest");
+            let picks = manifest.cards.iter().filter(|c| c.pick);
+            offered.extend(picks.filter_map(|c| c.template.clone()));
+        }
+        let gap = tk::size(Size::NodeRowGap);
+        let (mut bad, mut seen) = (Vec::new(), 0);
+        for file in files.iter().filter(|f| f.parent().is_some_and(|p| p.ends_with("templates")) && offered.iter().any(|o| f.file_stem().is_some_and(|s| s == o.as_str()))) {
+            seen += 1;
+            each_scope(file, &catalog, |name, scope, _, graph| {
+                if *scope != Scope::Root {
+                    return;
+                }
+                let bounds: Vec<Bounds<f32>> = graph.nodes.iter().map(geometry::node_bounds).collect();
+                for (i, a) in bounds.iter().enumerate() {
+                    for (k, b) in bounds.iter().enumerate().skip(i + 1) {
+                        if a.dilate(gap - 0.5).intersects(b) {
+                            bad.push(format!("{name}: {} and {} touch", graph.nodes[i].id, graph.nodes[k].id));
+                        }
+                    }
+                }
+                for w in &graph.wires {
+                    let line = super::super::wires::sample(&super::super::wires::points(graph, w), super::super::wires::Shape { style: Default::default(), simple: false });
+                    for (i, b) in bounds.iter().enumerate().filter(|(i, _)| ![w.from.0, w.to.0].contains(&(*i as u32))) {
+                        if line.iter().any(|p| b.dilate(-2.0).contains(p)) {
+                            bad.push(format!("{name}: {} to {} runs behind {}", graph.nodes[w.from.0 as usize].id, graph.nodes[w.to.0 as usize].id, graph.nodes[i].id));
+                        }
+                    }
+                }
+            });
+        }
+        assert!(seen > 8, "only {seen} of {offered:?}");
+        assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
+    }
+
     /// A template on the canvas, with the cards' real sizes: the 23 nodes of h3-regenerate-2k in three named stages, as rows and as columns. Every link inside a stage runs from its source's right edge
     /// to a node further right, no card is on another, each frame wraps exactly its stage, and as rows each stage is a
     /// band wider than tall, the bands one below the other.
@@ -257,7 +315,7 @@ mod tests {
             st("Refine and save", &["n_avae", "n_refine", "n_split", "n_decode", "n_adecode", "n_clip", "n_save"]),
         ];
         for how in [StagesAs::Rows, StagesAs::Columns] {
-            let ask = Tidy { moves: Vec::new(), layout: Some(Arrange { stages: stages.clone(), stages_as: how, ..Arrange::default() }), title: None };
+            let ask = Tidy { moves: Vec::new(), layout: Some(Arrange { stages: stages.clone(), stages_as: how, ..Arrange::default() }), title: None, frames: Vec::new() };
             let t = arrange::tidy(&doc, &scope, &ask, &size).unwrap();
             let mut editor = Editor::new(doc.clone(), catalog.clone());
             editor.apply(graft_graph::Transaction { ops: t.ops, label: None, coalesce: None }).unwrap();

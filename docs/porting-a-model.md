@@ -307,7 +307,7 @@ Check: `search_nodes` finds each node by what it does; every input has a sensibl
       `ctx.check_cancelled()` per item, tile or weight shard. Never catch `graft.Cancelled`.
 - [ ] N/A for previews when no intermediate image exists (say so); cancel checks still apply to any loop.
 
-Check: run a graph with the node in the app and watch the live preview update; cancel it (Run > Cancel Run,
+Check: run a graph with the node in the app and watch the live preview update; stop it (Run > Stop,
 Ctrl+.) and the node stops within one step. Headless, Ctrl+C during `graft run` cancels the job and exits with
 code 3.
 

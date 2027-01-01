@@ -357,12 +357,12 @@ impl Demo {
             std::fs::create_dir_all(&d).expect("worker dir");
             d.to_string_lossy().into_owned()
         };
-        let mut wc = WorkersConfig::new(WorkerDirs {
+        let wc = WorkersConfig::new(WorkerDirs {
             temp: worker_dir("temp"),
             cache: worker_dir("cache"),
             outputs: worker_dir("outputs"),
         });
-        wc.settings.ram_budget_bytes = opts.ram_budget_mb.map(|mb| mb << 20);
+        wc.settings.lock().unwrap().ram_budget_bytes = opts.ram_budget_mb.map(|mb| mb << 20);
         let envs = Arc::new(EnvManager::new(UvLocator::from_env(), data));
         let pool = Arc::new(WorkerPool::new(wc, envs));
         let specs = Arc::new(Specs {
@@ -437,6 +437,8 @@ impl Demo {
             input_dir: Some(input_dir),
             outputs_dir: None,
             batch: None,
+            doc: None,
+            files: Vec::new(),
         }
     }
 

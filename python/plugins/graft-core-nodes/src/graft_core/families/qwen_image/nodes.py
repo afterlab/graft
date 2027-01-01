@@ -108,6 +108,7 @@ def load_qwen_image(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weigh
 
 @g.node(
     id="TextEncodeQwenImage",
+    references=g.refs.words_only("TextEncodeQwenImageEdit"),
     version="1.0",
     title="Text encode (Qwen-Image)",
     category="conditioning/text-encode",
@@ -168,6 +169,7 @@ def _encode_rgb(ctx: g.Context, vae: g.ModelHandle, pixels: torch.Tensor) -> tor
         In("vae", "Vae<A>", optional=True, label="VAE",
            description="The Qwen-Image VAE: the pictures also become reference latents (leave unset to add them with Reference latent)."),
     ],
+    references=g.refs.slots(picture=["image_1", "image_2", "image_3"], words={"picture": "Picture {n}"}, pairs=True),
     outputs=[Out("conditioning", "Conditioning<A>")],
     device="gpu",
     models=["clip", "vae"],

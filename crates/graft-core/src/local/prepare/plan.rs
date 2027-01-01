@@ -12,13 +12,13 @@ use crate::{
 use graft_graph::{Diagnostic, GraphDoc, Input, Node, NodeMap, Scope, Severity, for_each_node_mut};
 use graft_registry::{DeclaredEntry, Fill, ModelEntry, ModelQuery, OpenSlot, Room, download};
 use graft_types::{
-    ModelKind, ModelRef, NodeId, NodeSpec, NodeTypeRef, PortName, SubgraphId, WorkerKind,
-    fs_util::size_label,
+    InPortRef, ModelCard, ModelKind, ModelRef, NodeId, NodeSpec, NodeTypeRef, PluginName, PortName,
+    SubgraphId, WorkerKind, card_model, fs_util::size_label,
 };
 use graft_workers::{EnvId, EnvState};
 use serde_json::json;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -51,6 +51,37 @@ struct Rows<'a> {
 
 fn key(d: &DeclaredEntry) -> (String, String) {
     (d.plugin.to_string(), d.model.id.clone())
+}
+
+/// The row of a declared model that is not here. `token`: one for Hugging Face is stored.
+pub(super) fn row_of(d: &DeclaredEntry, folder: &Path, token: bool) -> PrepareDownload {
+    let plan = download::plan_missing(d, folder);
+    let (plugin, model) = key(d);
+    // A plain link to a repository says more than its host.
+    let page = plan
+        .page
+        .as_deref()
+        .and_then(|p| p.strip_prefix("https://"));
+    let source = page.unwrap_or(&plan.source).split('@').next();
+    PrepareDownload {
+        file: d.name.rsplit('/').next().unwrap_or(&d.name).to_owned(),
+        title: d.model.title.clone(),
+        bytes: plan.total_bytes,
+        left_bytes: plan.download_bytes,
+        source: source.unwrap_or_default().to_owned(),
+        page: plan.page.or_else(|| plan.license.as_ref()?.url.clone()),
+        license: plan.license,
+        gated: plan.gated,
+        needs_token: plan.gated && !token,
+        why: String::new(),
+        inputs: Vec::new(),
+        // Until an input that is in use asks for it.
+        optional: true,
+        chosen: false,
+        others: Vec::new(),
+        plugin,
+        model,
+    }
 }
 
 impl Rows<'_> {
@@ -87,30 +118,8 @@ impl Rows<'_> {
     }
 
     fn row(&self, d: &DeclaredEntry, models: &[DeclaredEntry]) -> PrepareDownload {
-        let plan = download::plan(d, &self.folder);
-        let (plugin, model) = key(d);
         let others = models.iter().filter(|o| o.model.id != d.model.id);
-        // A plain link to a repository says more than its host.
-        let page = plan
-            .page
-            .as_deref()
-            .and_then(|p| p.strip_prefix("https://"));
-        let source = page.unwrap_or(&plan.source).split('@').next();
         PrepareDownload {
-            file: d.name.rsplit('/').next().unwrap_or(&d.name).to_owned(),
-            title: d.model.title.clone(),
-            bytes: plan.total_bytes,
-            left_bytes: plan.download_bytes,
-            source: source.unwrap_or_default().to_owned(),
-            page: plan.page.or_else(|| plan.license.as_ref()?.url.clone()),
-            license: plan.license,
-            gated: plan.gated,
-            needs_token: plan.gated && !self.room.token,
-            why: String::new(),
-            inputs: Vec::new(),
-            // Until an input that is in use asks for it.
-            optional: true,
-            chosen: false,
             others: others
                 .map(|o| PrepareOther {
                     plugin: o.plugin.to_string(),
@@ -122,8 +131,7 @@ impl Rows<'_> {
                         .instead(d.model.total_bytes(), o.model.total_bytes()),
                 })
                 .collect(),
-            plugin,
-            model,
+            ..row_of(d, &self.folder, self.room.token)
         }
     }
 
@@ -228,7 +236,15 @@ impl LocalEngine {
             .me
             .upgrade()
             .ok_or_else(|| other("the engine is shutting down"))?;
-        let (wanted, change) = (graph.clone(), changes.clone());
+        let mut wanted = graph.clone();
+        if let GraphSource::Graph { graph } = src
+            && !changes.instead.is_empty()
+        {
+            // Not with the files that are here in its inputs: another size was asked for.
+            wanted = graph.clone();
+            graft_graph::migrate_document(&mut wanted, &*self.nodes);
+        }
+        let change = changes.clone();
         let (mut draft, filled) =
             tokio::task::spawn_blocking(move || me.models_of(&wanted, &change))
                 .await
@@ -241,7 +257,7 @@ impl LocalEngine {
                 token: true,
                 ..self.models.room()
             };
-            self.models.set_room(room);
+            self.set_room(room);
             return Box::pin(self.draft(src, changes)).await;
         }
         plan.title = self.title_of(src, &graph);
@@ -257,8 +273,7 @@ impl LocalEngine {
             .map(|d| d.left_bytes))
         .sum::<u64>()
             + plan.python.as_ref().map_or(0, |p| p.bytes);
-        plan.folder = self.download_folder();
-        plan.free_bytes = download::free_bytes(&plan.folder);
+        self.measure(&mut plan);
         plan.blocked = self.blocked(&plan);
         plan.ready = plan.python.is_none()
             && plan.downloads.iter().all(|d| d.optional)
@@ -308,7 +323,7 @@ impl LocalEngine {
 
     /// The models: every slot and every named file, also in subgraphs, in the rows of lists and in inputs nobody set.
     /// Also gives the graph back with everything filled in.
-    fn models_of(&self, graph: &GraphDoc, changes: &Changes) -> (Draft, GraphDoc) {
+    pub(super) fn models_of(&self, graph: &GraphDoc, changes: &Changes) -> (Draft, GraphDoc) {
         let installed = self.models.list(&ModelQuery::default());
         let mut plan = PreparePlan::default();
         let mut rows = Rows {
@@ -333,6 +348,8 @@ impl LocalEngine {
         let asked = filled.clone();
         let mut given = Vec::new();
 
+        let cards = self.nodes.get().model_cards();
+        let mut asked_for = self.asked_for(&asked, changes, &cards);
         for slot in self.models.fill_with_offers(&mut filled, &installed) {
             let OpenSlot {
                 scope,
@@ -342,6 +359,17 @@ impl LocalEngine {
             } = slot;
             let input = self.input_at(graph, &scope, &to.node, &to.port);
             let in_use = used(&scope, &to.node);
+            // The user chose another size than the one that is here.
+            let place = (scope.clone(), to.clone());
+            let asked = asked_for.remove(&place);
+            let chosen = asked.as_ref().map(|models| models[0].clone());
+            let fill = match (fill, asked) {
+                (Fill::Installed(_), Some(models)) => Fill::Declared {
+                    models,
+                    why: String::new(),
+                },
+                (fill, _) => fill,
+            };
             match fill {
                 Fill::Installed(m) => {
                     if unset.contains(&(scope, to.node, to.port)) {
@@ -353,7 +381,8 @@ impl LocalEngine {
                         name: m.name,
                     });
                 }
-                Fill::Declared { models, why } => {
+                Fill::Declared { mut models, why } => {
+                    self.add_sizes(&cards, &mut models);
                     let set = !unset.contains(&(scope, to.node, to.port));
                     rows.choose(
                         &input,
@@ -362,7 +391,11 @@ impl LocalEngine {
                         &models,
                     );
                     // Installed already, though its own header did not say what it is.
-                    match models.iter().find_map(|d| self.models.installed(d)) {
+                    let here = match &chosen {
+                        Some(d) => self.models.installed(d),
+                        None => models.iter().find_map(|d| self.models.installed(d)),
+                    };
+                    match here {
                         Some(e) => plan.found.push(PrepareFound {
                             input,
                             name: e.name,
@@ -445,6 +478,60 @@ impl LocalEngine {
         (draft, filled)
     }
 
+    /// The open inputs a model of `changes.instead` goes into, with what could fill them, that model first.
+    fn asked_for(
+        &self,
+        graph: &GraphDoc,
+        changes: &Changes,
+        cards: &[(PluginName, ModelCard)],
+    ) -> HashMap<(Scope, InPortRef), Vec<DeclaredEntry>> {
+        let mut out = HashMap::new();
+        if changes.instead.is_empty() {
+            return out;
+        }
+        for slot in self.models.fill_with_offers(&mut graph.clone(), &[]) {
+            let Fill::Declared { mut models, .. } = slot.fill else {
+                continue;
+            };
+            self.add_sizes(cards, &mut models);
+            let wanted = models
+                .iter()
+                .position(|d| changes.instead.contains(&key(d)));
+            if let Some(at) = wanted {
+                models[..=at].rotate_right(1);
+                out.insert((slot.scope, slot.to), models);
+            }
+        }
+        out
+    }
+
+    /// The other sizes of the first model by its card, when the input's own pattern names only one of them.
+    fn add_sizes(&self, cards: &[(PluginName, ModelCard)], models: &mut Vec<DeclaredEntry>) {
+        let picked = (models[0].plugin.to_string(), models[0].model.id.clone());
+        let mut others = Vec::new();
+        for (plugin, card) in cards {
+            let is = |name: &String| card_model(plugin.as_str(), name) == (&picked.0, &picked.1);
+            let mut versions = card.versions.iter();
+            // A pair of files is in the same order in every size.
+            let Some((of, at)) = versions.find_map(|v| Some((v, v.models.iter().position(is)?)))
+            else {
+                continue;
+            };
+            let sizes = card.versions.iter();
+            let sizes = sizes.filter(|v| !v.by_hand && v.models.len() == of.models.len());
+            others.extend(sizes.map(|v| card_model(plugin.as_str(), &v.models[at])));
+        }
+        if others.is_empty() {
+            return;
+        }
+        for d in self.models.declared() {
+            let key = (d.plugin.as_str(), d.model.id.as_str());
+            if others.contains(&key) && !models.iter().any(|m| m.name == d.name) {
+                models.push(d);
+            }
+        }
+    }
+
     /// Gives model inputs a node cannot run without, and that hold nothing, an open reference of their kind; names them.
     fn open_unset(&self, graph: &mut GraphDoc) -> BTreeSet<(Scope, NodeId, PortName)> {
         let mut opened = BTreeSet::new();
@@ -503,6 +590,10 @@ impl LocalEngine {
                 (_, Some(why), _) => format!("The pack {name} is turned off: {why}."),
                 (Some(d), _, false) => format!("The pack {name} is turned off: {}.", d.reason),
                 (_, None, true) => continue,
+                // Nobody can install it: its nodes say which Graft has them.
+                (None, None, false) if graph.requires.part_of_graft(&name) => {
+                    format!("{name} is a part of Graft that this one does not have.")
+                }
                 (None, None, false) => {
                     format!("The pack {name} is not installed. Plugins > Install adds it.")
                 }
@@ -610,8 +701,19 @@ impl LocalEngine {
         Ok(out)
     }
 
+    /// The disk the files go to, with what is spoken for already.
+    pub(super) fn measure(&self, plan: &mut PreparePlan) {
+        let room = self.download_room();
+        let own = plan.downloads.iter().filter(|d| d.chosen);
+        let own: Vec<(String, String)> = own.map(|d| (d.plugin.clone(), d.model.clone())).collect();
+        plan.promised_bytes = self.promised(&own);
+        plan.free_bytes = room.free;
+        plan.keep_free = room.keep_free;
+        plan.folder = room.folder;
+    }
+
     /// Why nothing can be downloaded now.
-    fn blocked(&self, plan: &PreparePlan) -> Option<PrepareProblem> {
+    pub(super) fn blocked(&self, plan: &PreparePlan) -> Option<PrepareProblem> {
         if !plan.has_work() {
             return None;
         }
@@ -627,7 +729,8 @@ impl LocalEngine {
         let python = plan.python.as_ref();
         // On one drive, as far as its free space tells.
         let shared = python.filter(|p| p.free_bytes.is_some() && p.free_bytes == plan.free_bytes);
-        let need = left + download::DISK_MARGIN + shared.map_or(0, |p| p.disk_bytes);
+        let take = left + plan.promised_bytes + shared.map_or(0, |p| p.disk_bytes);
+        let need = take.saturating_add(plan.keep_free);
         if let Some(free) = plan.free_bytes
             && left > 0
             && free < need
@@ -635,9 +738,14 @@ impl LocalEngine {
             return problem(
                 PrepareHelp::DownloadFolder,
                 format!(
-                    "Not enough space: {} are needed in {}, and {} are free. Free some space, or choose another download folder in Preferences > Models.",
-                    size_label(need),
+                    "Not enough space: {}{} are needed in {}, Graft leaves {} free, and {} are free. Free some space, or choose another download folder in Preferences > Models.",
+                    size_label(take),
+                    match plan.promised_bytes {
+                        0 => "",
+                        _ => " (with the downloads that run now)",
+                    },
                     plan.folder.display(),
+                    size_label(plan.keep_free),
                     size_label(free)
                 ),
             );

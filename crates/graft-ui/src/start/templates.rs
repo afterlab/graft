@@ -48,6 +48,12 @@ impl Template {
         Self { shipped, needs }
     }
 
+    /// What a search looks through, in small letters.
+    pub fn key(&self) -> String {
+        let (tags, needs) = (self.tags.join(" "), self.needs.join(" "));
+        format!("{} {tags} {needs}", self.title).to_lowercase()
+    }
+
     /// A new document from the template, its model slots filled from `models` where a supported file of the right
     /// kind and architecture exists.
     pub fn instantiate(&self, models: &[ModelEntry]) -> GraphDoc {

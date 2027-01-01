@@ -55,6 +55,8 @@ pub enum TabActivity {
     Idle,
     /// A run waits in the queue.
     Queued,
+    /// It waits because the queue is paused: by somebody, or while the disk is short of room.
+    Paused,
     Running,
     /// A run failed and the workflow was not looked at since.
     Failed,
@@ -140,7 +142,7 @@ impl CanvasView {
     }
 
     /// The document of the workflow with this number.
-    pub(super) fn doc_of(&self, uid: u64) -> Option<Arc<GraphDoc>> {
+    pub(crate) fn doc_of(&self, uid: u64) -> Option<Arc<GraphDoc>> {
         self.editor_of(uid).map(Editor::doc)
     }
 
@@ -172,10 +174,24 @@ impl CanvasView {
         (0..self.flows.parked.len()).find(|&i| if i == self.flows.active { self.editor.uid() == uid } else { self.flows.parked[i].as_ref().is_some_and(|p| p.editor.uid() == uid) })
     }
 
+    /// The editor of a workflow that is not on screen.
+    pub(super) fn parked_editor(&mut self, uid: u64) -> Option<&mut Editor> {
+        self.flows.parked.iter_mut().flatten().map(|p| &mut p.editor).find(|e| e.uid() == uid)
+    }
+
     /// A workflow's run log is gone (its tab closed): its preview images leave the GPU atlas.
     pub(super) fn forget_runs(&mut self, mut log: RunLog) {
         log.release_all();
         self.parked_retired.extend(log.take_retired());
+        self.hold_shown();
+    }
+
+    /// The previews the open workflows show stay on the disk.
+    pub(super) fn hold_shown(&self) {
+        let Some(engine) = &self.engine else { return };
+        let logs = self.flows.parked.iter().flatten().map(|p| &p.runs).chain([&self.runs]);
+        let files: Vec<PathBuf> = logs.flat_map(RunLog::shown_files).cloned().collect();
+        engine.hold_files("canvas", &files);
     }
 }
 
@@ -444,18 +460,9 @@ impl CanvasView {
         self.changed(cx);
     }
 
-    /// The next or previous tab in the row, around its ends.
-    pub fn step_workflow(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let n = self.flows.parked.len();
-        if n > 1 {
-            let i = if forward { (self.flows.active + 1) % n } else { (self.flows.active + n - 1) % n };
-            self.activate_workflow(i, cx);
-        }
-    }
-
     /// The document in a graph file, or why it cannot be read.
     pub(super) fn read_graph(path: &Path) -> Result<GraphDoc, String> {
-        read_bounded(path, MAX_GRAPH_BYTES, "a graph").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display())))
+        read_bounded(path, MAX_GRAPH_BYTES, "a workflow").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display())))
     }
 
     /// Reads a graph file into a new tab; says why when it cannot.
@@ -482,7 +489,7 @@ impl CanvasView {
                     cx.notify();
                     return true;
                 }
-                self.notice(format!("Could not open the graph: {e}"));
+                self.notice(format!("Could not open the workflow: {e}"));
                 cx.notify();
                 false
             }

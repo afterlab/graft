@@ -1,6 +1,8 @@
 //! Painted parts of the canvas: grid, frames, node cards below the full level of detail, sockets
 //! and reroute dots. Everything is placed from token geometry through the viewport.
 
+use std::ops::Range;
+
 use gpui_kit::*;
 use graft_tokens::canvas::socket;
 use graft_tokens::{self as tk, ColorRole, Radius, Size, SocketShape, Space, TypeRole};
@@ -32,6 +34,34 @@ fn shape(window: &mut Window, s: &SharedString, role: TypeRole, size: Pixels, in
     let font = Font { weight: FontWeight(f32::from(f.weight)), ..gpui_kit::font(f.family) };
     let run = TextRun { len: s.len(), font, color: ink, background_color: None, underline: None, strikethrough: None };
     window.text_system().shape_line(s.clone(), size, &[run], None)
+}
+
+/// A line of a text whose `marks` have their own colour and line under them, from `origin` on (not cut).
+#[allow(clippy::too_many_arguments)]
+pub fn text_marked(window: &mut Window, cx: &mut App, s: &SharedString, marks: &[(Range<usize>, HighlightStyle)], role: TypeRole, size: Pixels, origin: Point<Pixels>, ink: Hsla) {
+    if size < px(tk::canvas::MIN_TEXT_PX) || s.is_empty() {
+        return;
+    }
+    let f = tk::font(role);
+    let font = Font { weight: FontWeight(f32::from(f.weight)), ..gpui_kit::font(f.family) };
+    let line = window.text_system().shape_line(s.clone(), size, &runs(s.len(), &font, ink, marks), None);
+    let line_height = size * (f.line_height / f.size);
+    line.paint(point(origin.x, origin.y - line_height / 2.0), line_height, TextAlign::Left, None, window, cx).ok();
+}
+
+/// The runs of a line of `len` bytes: `marks`, in order, and what is between them in `ink`.
+fn runs(len: usize, font: &Font, ink: Hsla, marks: &[(Range<usize>, HighlightStyle)]) -> Vec<TextRun> {
+    let run = |len: usize, mark: HighlightStyle| TextRun { len, font: font.clone(), color: mark.color.unwrap_or(ink), background_color: None, underline: mark.underline, strikethrough: None };
+    let mut out = Vec::new();
+    let mut at = 0;
+    for (range, mark) in marks {
+        out.push(run(range.start - at, HighlightStyle::default()));
+        out.push(run(range.len(), *mark));
+        at = range.end;
+    }
+    out.push(run(len - at, HighlightStyle::default()));
+    out.retain(|r| r.len > 0);
+    out
 }
 
 /// `text`, cut with an ellipsis to at most `max` wide (the way a live card truncates its text), so a
@@ -240,6 +270,38 @@ pub fn silhouette(window: &mut Window, node: &CanvasNode, vp: &Viewport, canvas:
     card(window, vp.rect_to_screen(geo::node_bounds(node), canvas), vp.zoom, node);
 }
 
+/// The name of a node too far out to show anything else, at a size that reads, wrapped to the card.
+pub fn silhouette_title(window: &mut Window, cx: &mut App, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
+    let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
+    if f32::from(r.size.width) < tk::canvas::SILHOUETTE_TITLE_MIN_WIDTH {
+        return;
+    }
+    let size = px(tk::canvas::SILHOUETTE_TITLE_PX);
+    let (pad, line) = (px(tk::space(Space::Xxs)), size * 1.25);
+    let room = r.size.width - pad * 2.0;
+    let lines = (f32::from(r.size.height - pad) / f32::from(line)).floor().max(1.0) as usize;
+    let role = tk::canvas::NODE_TITLE_TYPE;
+    let ink = theme::color(ColorRole::Foreground);
+    for (i, words) in wrap(window, &node.title, role, size, room, lines).into_iter().enumerate() {
+        let at = point(r.origin.x + pad, r.origin.y + pad + line * (i as f32 + 0.5));
+        text_fit(window, cx, &words, role, size, at, ink, false, Some(room));
+    }
+}
+
+/// `s` broken at its spaces into at most `lines` lines of `room`; the last one holds all that is left.
+fn wrap(window: &mut Window, s: &str, role: TypeRole, size: Pixels, room: Pixels, lines: usize) -> Vec<SharedString> {
+    let mut out: Vec<String> = Vec::new();
+    for word in s.split_whitespace() {
+        let longer = out.last().map(|l| format!("{l} {word}"));
+        let full = out.len() >= lines;
+        match longer {
+            Some(l) if full || shape(window, &l.clone().into(), role, size, black()).width <= room => *out.last_mut().expect("has a line") = l,
+            _ => out.push(word.to_owned()),
+        }
+    }
+    out.into_iter().map(SharedString::from).collect()
+}
+
 /// A node's drop shadow (an elevation token, stronger when selected), scaled with the zoom.
 pub fn shadow(window: &mut Window, node: &CanvasNode, selected: bool, vp: &Viewport, canvas: Bounds<Pixels>) {
     let level = if selected { tk::Elevation::NodeSelected } else { tk::Elevation::Node };
@@ -256,14 +318,14 @@ pub fn shadow(window: &mut Window, node: &CanvasNode, selected: bool, vp: &Viewp
     window.paint_drop_shadows(r, Corners::all(radius), &[shadow]);
 }
 
-/// The mark of a node that warned when it last ran, the lock of a locked node, or the plug of a node whose plugin is not installed, at the right end
+/// The mark of a node that warned when it last ran or whose model or file is not here, the lock of a locked node, or the plug of a node whose plugin is not installed, at the right end
 /// of its title band (skipped when too small).
 pub fn lock_glyph(window: &mut Window, cx: &mut App, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
     let side = tk::size(Size::IconSmall) * vp.zoom;
     if side < tk::canvas::MIN_TEXT_PX {
         return;
     }
-    let (glyph, role) = if node.warned() {
+    let (glyph, role) = if node.warned() || node.lacks_file() {
         (Icon::Warning, ColorRole::Warn)
     } else if node.locked {
         (Icon::Lock, ColorRole::Muted)
@@ -283,7 +345,7 @@ pub fn lock_glyph(window: &mut Window, cx: &mut App, node: &CanvasNode, vp: &Vie
 /// snapped to. A required input with no value or link gets a calm Error ring; `pulse` is the socket a
 /// refused Run points at and how far its pulse has gone (0 to 1).
 #[allow(clippy::too_many_arguments)]
-pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport, canvas: Bounds<Pixels>, hovered: Option<Socket>, dim: &std::collections::HashSet<Socket>, pulse: Option<(Socket, f32)>) {
+pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport, canvas: Bounds<Pixels>, hovered: Option<Socket>, dim: &std::collections::HashSet<Socket>, lit: &std::collections::HashSet<Socket>) {
     let node = &graph.nodes[ix as usize];
     let outputs = node.outputs.iter().enumerate().map(|(i, p)| (Side::Output, i, p, graph.output_used(ix, i as u16)));
     let inputs = node.inputs.iter().enumerate().filter(|(i, _)| geo::has_socket(node, *i)).map(|(i, r)| (Side::Input, i, &r.port, graph.input_link(ix, i as u16).is_some()));
@@ -308,6 +370,9 @@ pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport,
             let halo = Bounds::new(point(c.x - px(h / 2.0), c.y - px(h / 2.0)), size(px(h), px(h)));
             window.paint_quad(rounded(halo, px(h / 2.0), theme::hsla(ink.with_alpha(ink.a * socket::HALO_ALPHA)), None));
         }
+        if lit.contains(&here) {
+            super::motion::lit_socket(window, c, d, ink);
+        }
         let e = d * (1.0 + 2.0 * socket::EDGE_STROKE);
         let edge = Bounds::new(point(c.x - px(e / 2.0), c.y - px(e / 2.0)), size(px(e), px(e)));
         let edge_radius = if port.shape == SocketShape::Square { px(e * socket::SQUARE_RADIUS) } else { px(e / 2.0) };
@@ -317,13 +382,15 @@ pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport,
         if missing {
             missing_ring(window, c, d, 1.0, socket::MISSING_ALPHA);
         }
-        if let Some((_, t)) = pulse.filter(|(s, _)| *s == here) {
-            // Each swell grows the ring and fades it out.
-            let phase = (t * socket::MISSING_PULSE_COUNT).fract();
-            let grow = 1.0 + (socket::MISSING_PULSE_GROWTH - 1.0) * phase;
-            missing_ring(window, c, d, grow, socket::MISSING_ALPHA * (1.0 - phase));
-        }
     }
+}
+
+/// The ring around the socket a refused Run points at, `t` (0 to 1) into its time: each swell grows it and fades it out.
+pub fn refused(window: &mut Window, graph: &CanvasGraph, at: Socket, t: f32, vp: &Viewport, canvas: Bounds<Pixels>) {
+    let c = vp.to_screen(geo::socket_anchor(&graph.nodes[at.node as usize], at.side, at.index as usize), canvas);
+    let phase = (t * socket::MISSING_PULSE_COUNT).fract();
+    let grow = 1.0 + (socket::MISSING_PULSE_GROWTH - 1.0) * phase;
+    missing_ring(window, c, tk::size(Size::NodeSocketDot) * vp.zoom, grow, socket::MISSING_ALPHA * (1.0 - phase));
 }
 
 /// A ring around a socket dot of diameter `d`, `grow` times the missing-ring size.
@@ -362,4 +429,31 @@ pub fn reroute(window: &mut Window, r: &Reroute, vp: &Viewport, canvas: Bounds<P
     let c = vp.to_screen(r.pos, canvas);
     let b = Bounds::new(point(c.x - px(d / 2.0), c.y - px(d / 2.0)), size(px(d), px(d)));
     window.paint_quad(rounded(b, px(d / 2.0), theme::hsla(tk::socket(r.role)), Some(theme::color(ColorRole::Canvas))));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{runs, wrap};
+    use gpui_kit::{HighlightStyle, TestAppContext, blue, px, red};
+
+    #[test]
+    fn a_marked_line_keeps_every_byte_and_colours_the_marks() {
+        let mark = HighlightStyle { color: Some(blue()), ..HighlightStyle::default() };
+        let of = |len, marks: &[_]| -> Vec<_> { runs(len, &gpui_kit::font("x"), red(), marks).iter().map(|r| (r.len, r.color == blue())).collect() };
+        assert_eq!(of(20, &[(0..5, mark), (15..19, mark)]), [(5, true), (10, false), (4, true), (1, false)]);
+        assert_eq!(of(4, &[(0..4, mark)]), [(4, true)]);
+        assert_eq!(of(7, &[]), [(7, false)]);
+    }
+
+    #[gpui_kit::test]
+    fn a_far_title_wraps_to_its_card_and_keeps_every_word(cx: &mut TestAppContext) {
+        let cx = cx.add_empty_window();
+        cx.update(|window, _| {
+            let mut lines = |room, most| wrap(window, "Text Encode (SDXL) second", graft_tokens::canvas::NODE_TITLE_TYPE, px(10.5), px(room), most);
+            assert_eq!(lines(1000.0, 3).len(), 1);
+            let narrow = lines(20.0, 3);
+            assert_eq!(narrow.len(), 3);
+            assert_eq!(narrow.join(" "), "Text Encode (SDXL) second", "the last line holds the rest");
+        });
+    }
 }

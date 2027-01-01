@@ -12,12 +12,13 @@ Plugin metadata lives in the plugin's pyproject.toml under [tool.graft]:
     model_rules [{kind, arch, subtype, capabilities, prefixes, tensors [{name, shape}], description}] (header rules
     that tell the model registry which files are the plugin's; -1 in a shape is any size; folder = true
     makes a rule for model folders, which may also match config = {field = value} and files = [patterns]),
-    models [...] (models Graft downloads for the user: see `graft.model_decl`).
+    models [...] (models Graft downloads for the user: see `graft.model_decl`),
+    cards [...] (how the model library shows them: see `graft.card_decl`).
 
 The samplers a plugin registers (`graft_core.toolkit.sampling.register_sampler`) are written as samplers [{name}].
 
-Modules may declare archs, model rules, models and category labels in code too (`g.arch_spec`, `g.model_rule`,
-`g.declare_model`, `g.category_label`); they are merged after the pyproject entries, and an arch declared twice is an
+Modules may declare archs, model rules, models, cards and category labels in code too (`g.arch_spec`, `g.model_rule`,
+`g.declare_model`, `g.declare_card`, `g.category_label`); they are merged after the pyproject entries, and an arch declared twice is an
 error.
 
 Nodes are written ordered by id and hashed in that order, so neither the order of `modules` nor the order in
@@ -41,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 import graft
-from graft import model_decl
+from graft import card_decl, model_decl
 from graft.decl import declarations, plugin_declarations
 
 MANIFEST_FILE = "graft-plugin.json"
@@ -152,6 +153,7 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
     nodes = sorted((_with_labels(d.spec, labels) for d in declarations() if _package(d.spec) in packages),
                    key=lambda n: n["id"])
     env = tool.get("environment", {})
+    models, cards = _models(tool, plugin_dir)
     return {
         "manifest_version": MANIFEST_VERSION,
         "name": tool["name"],
@@ -174,7 +176,8 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
         "subgraph_nodes": [_subgraph_node(n) for n in tool.get("subgraph_nodes", [])],
         **({"category_labels": labels} if labels else {}),
         **({"model_rules": rules} if (rules := _model_rules(tool, plugin_dir)) else {}),
-        **({"models": models} if (models := _models(tool, plugin_dir)) else {}),
+        **({"models": models} if models else {}),
+        **({"cards": cards} if cards else {}),
         **({"samplers": samplers} if (samplers := _samplers(tool["name"], packages, plugin_dir)) else {}),
         "manifest_hash": manifest_hash(nodes),
         "code_hash": code_hash(src),
@@ -264,7 +267,7 @@ def _module_name(path: Path, src: Path) -> str:
 
 
 def _merged(tool: dict[str, Any], decls: dict[str, list[Any]], plugin_dir: Path) -> dict[str, Any]:
-    """[tool.graft] with the declarations made in code appended (archs, model_rules, models, category_labels)."""
+    """[tool.graft] with the declarations made in code appended (archs, model_rules, models, cards, category_labels)."""
     if not any(decls.values()):
         return tool
     out = dict(tool)
@@ -276,7 +279,8 @@ def _merged(tool: dict[str, Any], decls: dict[str, list[Any]], plugin_dir: Path)
         seen.add(a["id"])
     out["archs"] = archs
     out["model_rules"] = [*tool.get("model_rules", []), *decls["model_rules"]]
-    out["models"] = [*tool.get("models", []), *decls["models"]]
+    for table in ("models", "cards"):
+        out[table] = [*tool.get(table, []), *decls[table]]
     labels = dict(tool.get("category_labels", {}))
     for path, label in decls["category_labels"]:
         if labels.get(path, label) != label:
@@ -306,9 +310,12 @@ def _samplers(plugin: str, packages: tuple[str, ...], plugin_dir: Path) -> list[
     return [{"name": name} for name in names]
 
 
-def _models(tool: dict[str, Any], plugin_dir: Path) -> list[dict[str, Any]]:
+def _models(tool: dict[str, Any], plugin_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The declared models and their cards."""
+    where = str(plugin_dir / "pyproject.toml")
     try:
-        return model_decl.models(tool, str(plugin_dir / "pyproject.toml"))
+        models = model_decl.models(tool, where)
+        return models, card_decl.cards(tool, models, where)
     except model_decl.DeclError as e:
         raise ManifestError(str(e)) from None
 

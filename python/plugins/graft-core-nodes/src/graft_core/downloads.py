@@ -5,34 +5,25 @@ fit every card in several. Of those that fit an input Graft offers the largest o
 
 import graft as g
 
-# Licence: name, page (empty: the page of the files) and what it leaves out.
-_SD15 = ("creativeml-openrail-m", "https://huggingface.co/spaces/CompVis/stable-diffusion-license",
-         "its use restrictions apply to the pictures too")
-_SDXL = ("openrail++", "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md",
-         "its use restrictions apply to the pictures too")
-_FLUX1 = ("flux-1-dev-non-commercial-license", "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
-          "non-commercial use only")
+# Licence: name, page (empty: the page of the files) and a note, where there is more to say than its sentence in graft.licences.
+_SD15 = ("creativeml-openrail-m", "https://huggingface.co/spaces/CompVis/stable-diffusion-license", "")
+_SDXL = ("openrail++", "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md", "")
+_FLUX1 = ("flux-1-dev-non-commercial-license", "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md", "")
 _APACHE = ("apache-2.0", "https://www.apache.org/licenses/LICENSE-2.0", "")
-_QWEN = ("qwen-research", "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE", "non-commercial use only")
-_KREA2 = ("krea-2-community-license", "https://huggingface.co/krea/Krea-2-Turbo/blob/main/LICENSE.pdf",
-          "commercial use only below 1 million USD yearly revenue")
-_KREA2EDIT = ("krea-2-identity-edit-v2-license", "", "read the licence before commercial use")
-_ANIMA = ("circlestone-labs-non-commercial-license", "https://huggingface.co/circlestone-labs/Anima",
-          "non-commercial use only; the pictures may be used commercially")
-_H3 = ("minimax-h3-community-license", "https://huggingface.co/MiniMaxAI/MiniMax-H3",
-       "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue")
-_H3IMAGE = ("minimax-h3-image-community-license", "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image",
-            "not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service")
+_QWEN = ("qwen-research", "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE", "")
+# The file in Anima's repository is Qwen's own, byte for byte.
+_QWEN3_06B = ("apache-2.0", "https://huggingface.co/Qwen/Qwen3-0.6B-Base", "")
+_KREA2 = ("krea-2-community-license", "https://huggingface.co/krea/Krea-2-Turbo/blob/main/LICENSE.pdf", "")
+_KREA2EDIT = ("krea-2-identity-edit-v2-license", "https://huggingface.co/conradlocke/krea2-identity-edit/blob/main/LICENSE_V2.md", "")
+_ANIMA = ("circlestone-labs-non-commercial-license", "https://huggingface.co/circlestone-labs/Anima", "")
+_H3 = ("minimax-h3-community-license", "https://huggingface.co/MiniMaxAI/MiniMax-H3", "")
+_H3IMAGE = ("minimax-h3-image-community-license", "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image", "")
 _MAGREF = ("apache-2.0", "https://github.com/MAGREF-Video/MAGREF", "")
 _MIT = ("mit", "", "")
+_VITPOSE = ("apache-2.0", "https://huggingface.co/Kijai/vitpose_comfy", "")
 _IDEOGRAM46 = ("ideogram-4-6-non-commercial",
-               "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-               "free below 1 million USD yearly revenue, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token")
-_IDEOGRAM46_LORA = ("ideogram-4-6-non-commercial",
-                    "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-                    "free below 1 million USD yearly revenue, a licence from Ideogram above it (made from Ideogram 4.6 dev)")
-_YOLO10 = ("agpl-3.0", "https://huggingface.co/jameslahm/yolov10m",
-           "software you offer with it has to be open source under the same licence")
+               "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL", "")
+_YOLO10 = ("agpl-3.0", "https://huggingface.co/jameslahm/yolov10m", "")
 
 # A repository at a commit, with (id, title, kind, arch, file, size, sha256) of each file and what else its declaration says.
 _FILES = (
@@ -228,6 +219,8 @@ _FILES = (
         ("anima-base", "Anima base", "diffusion_model", "anima",
          "split_files/diffusion_models/anima-base-v1.0.safetensors", 4182218328,
          "bd43b7cffe1ed1153d9c41e7beb2f18cb1273eafbaa3af3edd6a173dc90a006e"),
+    )),
+    ("circlestone-labs/Anima", "1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101", _QWEN3_06B, (
         ("qwen3-06b", "Qwen3-0.6B text encoder", "text_encoder", "qwen3_06b",
          "split_files/text_encoders/qwen_3_06b_base.safetensors", 1192135096,
          "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba"),
@@ -274,17 +267,17 @@ _FILES = (
          "magic_prompt_lora/system_prompts.json", 3589,
          "470b1f690dbc569fe71ac3362267ba0eafbe6030bbde608d097586c0eac8fe71", {"gated": True}),
     )),
-    ("lvladikov/Ideogram-4.6-dev-Distill-3steps-eDMD-LADD-LoRA", "c1c2179c5ab17d524a30b1e0caccc9001a986402", _IDEOGRAM46_LORA, (
+    ("lvladikov/Ideogram-4.6-dev-Distill-3steps-eDMD-LADD-LoRA", "c1c2179c5ab17d524a30b1e0caccc9001a986402", _IDEOGRAM46, (
         ("ideogram-4.6-edmd-3step-lora", "Ideogram 4.6 dev 3-step LoRA (eDMD)", "lora", "ideogram46",
          "ideogram46_3steps_edmd_ladd_rank_64_lora_comfyui.safetensors", 501413728,
          "57dfebea4014626391d21c9b97158edd33b0f1da8e765bccf70c53f54944ee81"),
     )),
-    ("ausboss/Ideogram-4.6-Dev-Outpaint-LoRA", "7eee6039e254ba9fb2556d18899e59a52d6c93b9", _IDEOGRAM46_LORA, (
+    ("ausboss/Ideogram-4.6-Dev-Outpaint-LoRA", "7eee6039e254ba9fb2556d18899e59a52d6c93b9", _IDEOGRAM46, (
         ("ideogram-4.6-outpaint-lora", "Ideogram 4.6 dev outpaint LoRA", "lora", "ideogram46",
          "ideogram-4.6-dev-outpaint.safetensors", 211734008,
          "8d1905f4553efd680886e977dd8823cbfd59f0dc658da148ab9c17c57544a4a3"),
     )),
-    ("Mayradai/ID4.6_Upscale_lora", "77b2282c12e0a1102a1b9784c17119142e34b9a1", _IDEOGRAM46_LORA, (
+    ("Mayradai/ID4.6_Upscale_lora", "77b2282c12e0a1102a1b9784c17119142e34b9a1", _IDEOGRAM46, (
         ("ideogram-4.6-upscale-lora", "Ideogram 4.6 dev upscale LoRA", "lora", "ideogram46",
          "ID4.6_Up_lora.safetensors", 99639576,
          "ef9eb42d86ed5645d36a48113b1fa91ad2be775d247617a22453541e9eb9e374"),
@@ -492,6 +485,16 @@ _FILES = (
          "process_checkpoint/sam2/sam2_hiera_large.pt", 897952466,
          "7442e4e9b732a508f80e141e7c2913437a3610ee0c77381a66658c3a445df87b"),
     )),
+    # ViTPose-H whole-body as one graph and one tensor file, which the graph names, so both have to lie in one folder. The release's own
+    # export has some 440 loose tensor files.
+    ("Kijai/vitpose_comfy", "ae68f4e542151cebec0995b8469c70b07b8c3df4", _VITPOSE, (
+        ("vitpose-h-wholebody", "ViTPose-H whole-body pose (ONNX)", "annotator", "dwpose_pose",
+         "onnx/vitpose_h_wholebody_model.onnx", 420252,
+         "f21466cd6c93d0066782ad5923c14a4e6569133def212dc2895c73596c2e553b", {"needs": ["vitpose-h-wholebody-data"]}),
+        ("vitpose-h-wholebody-data", "ViTPose-H whole-body tensors", "annotator", None,
+         "onnx/vitpose_h_wholebody_data.bin", 2548958740,
+         "f6a9e7cb3a87ed65a098b096029e70150408acfafc3d695019a66b289d7719e1"),
+    )),
 )
 for _repo, _revision, (_name, _url, _note), _rows in _FILES:
     _license = {"name": _name, "url": _url or f"https://huggingface.co/{_repo}", "note": _note}
@@ -507,7 +510,7 @@ _LINKS = (
         ("chinese-wav2vec2-base.safetensors", "model.safetensors", 380204696,
          "b86f5be7b752fc655c27387a75712f733315a30f976e5875491599615399e773"),
     )),
-    (("ideogram-4.6-dmd2-2step-lora", "Ideogram 4.6 dev 2-step LoRA (DMD2)", "lora", "ideogram46", False, _IDEOGRAM46_LORA,
+    (("ideogram-4.6-dmd2-2step-lora", "Ideogram 4.6 dev 2-step LoRA (DMD2)", "lora", "ideogram46", False, _IDEOGRAM46,
       "https://huggingface.co/linoyts/Ideogram-4.6-dev-DMD2-2steps/resolve/71a948e610c03e1945822c07a99b6876291c0327/"), (
         ("ideogram-4.6-dev-dmd2-2steps.safetensors", "pytorch_lora_weights.safetensors", 80249680,
          "be7ea57b8dbdf21ef669451fb28c0fa5a6d41babc2696f4c8c7a9537441da6f4"),
@@ -551,6 +554,29 @@ g.declare_model(id="loxi-edit", title="Loxi-Edit (character replacement, bf16)",
                                                   ("diffusion_pytorch_model.safetensors", 2838077328, _model_sha))]
                 + [{"path": "replace.npz", "url": f"{_LOXI_GH}replace.npz", "size": 459020,
                     "sha256": "ceb694fb86b7dcca4acf7e97ad4ab75c12fb5a8d03cd923fe3d62045d20da93d"}])
+
+# The annotators of Caption and Tag image: the weights under a name of their own, and the small files of the release in a folder beside them.
+_FLORENCE = "https://huggingface.co/microsoft/Florence-2-large/resolve/21a599d414c4d928c9032694c424fb94458e3594/"
+_WD = "https://huggingface.co/SmilingWolf/wd-eva02-large-tagger-v3/resolve/b25b82a03f7282e41aa2f257a52c7583b710bd1c/"
+_ANNOTATORS = (
+    ("florence-2-large", "Florence-2 large (captions, OCR, boxes)", "florence2", {"name": "mit", "url": "https://huggingface.co/microsoft/Florence-2-large"},
+     _FLORENCE, 1553563458, "4f38ce741c6b71188fe2b3419a55e11917a8a7b321ae2e63c61da0191b0ebad7", "config", (
+         ("config.json", 2445, "6f8a8f92a74ce18b5c1e5646b4a8222477dd1ac49f31b953e75d6fc3e0f8583a"),
+         ("generation_config.json", 51, "30e9865458ecc8ee931eeeb43f44f1d169c5ab95be39e0072142a7a6b8f31990"),
+         ("preprocessor_config.json", 806, "2f5921bbc53c7cc04251e1027b45b1cec726276be6db23d1bb40641bfbe2cf29"),
+         ("tokenizer.json", 1355863, "847bbeab6174d66a88898f729d52fa8d355fafe1bea101cf960dd404581df70e"),
+         ("tokenizer_config.json", 34, "79ffcf43af8ebda99d165f61d243180da2e2639952e41e71e11611c18770489c"),
+         ("vocab.json", 1099884, "394fdc63c71aabe0a9b97117f5d62fb5fcc4d59b2b3ea929a3929e6a53217b3c"))),
+    ("wd-eva02-large-tagger-v3", "WD EVA02 large tagger v3", "wd_tagger",
+     {"name": "apache-2.0", "url": "https://huggingface.co/SmilingWolf/wd-eva02-large-tagger-v3"},
+     _WD, 1260796004, "74f05b0aad869d9f91fbc597bc8d157d98abdead573d5c23509a195dbb8a7ef5", "tags", (
+         ("selected_tags.csv", 308468, "298633d94d0031d2081c0893f29c82eab7f0df00b08483ba8f29d1e979441217"),)),
+)
+for _id, _title, _arch, _license, _base, _size, _sha, _beside, _small in _ANNOTATORS:
+    g.declare_model(id=_id, title=_title, kind="annotator", arch=_arch, license=_license, needs=[f"{_id}-{_beside}"],
+                    files=[{"path": f"{_id}.safetensors", "url": f"{_base}model.safetensors", "size": _size, "sha256": _sha}])
+    g.declare_model(id=f"{_id}-{_beside}", title=f"{_title}: its {_beside}", kind="annotator", folder=True, license=_license,
+                    files=[{"path": _path, "url": _base + _path, "size": _bytes, "sha256": _hash} for _path, _bytes, _hash in _small])
 
 for (_id, _title, _kind, _arch, _folder, (_name, _url, _note), _base), _files in _LINKS:
     g.declare_model(id=_id, title=_title, kind=_kind, arch=_arch, folder=_folder,

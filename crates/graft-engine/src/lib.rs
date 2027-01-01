@@ -4,6 +4,7 @@
 
 mod cache;
 mod exec;
+mod fault;
 mod hold;
 pub mod jobs;
 mod ledger;
@@ -11,12 +12,14 @@ pub mod limits;
 pub mod manifest;
 pub mod memory;
 mod outputs;
+mod pause;
 pub mod png_meta;
 mod queue;
 pub mod runtime;
 mod sched;
 mod session;
 pub mod step;
+pub mod storage;
 mod turns;
 mod value;
 
@@ -29,6 +32,10 @@ pub use memory::{
 pub use runtime::*;
 pub use sched::RunOrder;
 pub use step::{StepEvent, StepRequest, StepRun, StepStop, StepWriter};
+pub use storage::{
+    OpenDocuments, PauseReason, QueueFault, QueuePause, StorageChange, StorageCleared,
+    StorageLimits, StorageState, StorageUse,
+};
 
 /// Lock a std mutex, recovering the data if a panicking task poisoned it (every critical section
 /// leaves the state consistent).

@@ -109,7 +109,8 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 - `result.stats.sizes` says what resident values hold: `{id, parts: [{storage, bytes, vram}]}`, one part per tensor storage
   (or byte string) with a number that is the same wherever that storage appears, so the host counts shared memory
   once. Models and file handles have no parts and are not listed. A value a later task changed (a lazy clip that
-  read its frames) is listed again.
+  read its frames) is listed again. `files` names the files under `dirs.temp` the value still reads from (a clip that stays in
+  its file): the host keeps them as long as the value.
 - `hello.transfer` lists what the worker offers: `inline`, `chunked`, `file`, and `shm` when a probe segment can be
   created. `export` / `import` are served on the executor thread, so they wait
   for a running task; see §4 for what they do.

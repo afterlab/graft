@@ -14,6 +14,8 @@ use std::sync::Arc;
 
 pub(crate) fn lookup(job: &JobCtx, key: &CacheKey, disk: bool, path: &str) -> Option<Arc<Outs>> {
     let rt = &job.rt;
+    // No file goes between the look and the job's use of it: from here on its key is one a running job needs.
+    let _files = rt.storage.gate.read().unwrap_or_else(|e| e.into_inner());
     if let Some(hit) = rt.memory.get(key) {
         if rt.readable(&hit) {
             return Some(hit);
@@ -67,8 +69,13 @@ pub(crate) fn save(job: &Arc<JobCtx>, key: CacheKey, n: &PlanNode, outs: Arc<Out
             .get(&key)
             .cloned()
             .unwrap_or_default();
-        let stored = tokio::task::spawn_blocking(move || disk.disk.store(&key, ports, said)).await;
+        let stored = tokio::task::spawn_blocking(move || disk.store(&key, ports, said)).await;
         match stored {
+            Ok(Ok(0)) => job.log(
+                "debug",
+                &path,
+                "not disk-cached: the cache may not be that large",
+            ),
             Ok(Ok(bytes)) => job.log(
                 "info",
                 &path,

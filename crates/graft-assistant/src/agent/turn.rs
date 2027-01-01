@@ -7,25 +7,32 @@ use super::{
     talk::{Event, Inner, State, Talk},
 };
 use crate::{
-    chats::{End, Failure, Help, Part, ToolState, ToolUse, Turn},
+    chats::{Draft, End, Failure, Help, Part, ToolState, ToolUse, Turn},
     context::{self, Now},
     models::Picked,
 };
+use graft_core::types::fs_util::card_label;
 use graft_core::{
-    DocId, EngineEvent, ErrorInfo, ErrorKind, GraphSource, JobStatus, Preparation, PrepareState,
-    StepEvent, StepRequest,
+    DocId, EngineEvent, ErrorInfo, ErrorKind, GraphSource, JobStatus, LocalEngine, Preparation,
+    PrepareState, StepEvent, StepRequest,
     graph::{CoalesceKey, Diagnostics, Item},
+    types::{
+        Asset,
+        asset_names::{KnownNames, close_name, find_names, unknown_names},
+    },
 };
+use graft_mcp::assets::Access;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap},
+    fmt::Write,
     sync::Arc,
     time::Duration,
 };
 use tokio::time::Instant;
 
 /// The function of the core pack a step calls (`docs/contracts/assistant-step.md`).
-const STEP: &str = "graft_core.assistant.step:step";
+pub(super) const STEP: &str = "graft_core.assistant.step:step";
 /// The same without writing: the model is loaded and has read what it is given.
 const PREPARE: &str = "graft_core.assistant.step:prepare";
 /// A step or a tool that does not end by itself after Stop is left behind after this; the turn is over within a second.
@@ -51,6 +58,8 @@ pub(super) struct Run<'a> {
     tools: Vec<Value>,
     /// The block about the workflow as it was when the turn began: the same for all its steps.
     pub now: String,
+    /// What this model or program may see of the user's assets, in this chat.
+    access: Arc<Access>,
     calls: u32,
     /// Time the model may still take.
     left: Duration,
@@ -82,8 +91,10 @@ pub(super) async fn run(talk: &Talk, id: &str, stop: &Stop) -> End {
         }
     };
     with_turn(talk, id, |t| t.model.clone_from(&model.title));
-    let now = now(talk, id).await;
     let outside = model.agent;
+    let access = talk.access(outside);
+    access.next_message();
+    let now = now(talk, id, &access).await;
     let mut run = Run {
         talk,
         id,
@@ -91,6 +102,7 @@ pub(super) async fn run(talk: &Talk, id: &str, stop: &Stop) -> End {
         model,
         tools: definitions(),
         now,
+        access,
         calls: 0,
         left: talk.shared.limits.model_time,
         refused: HashMap::new(),
@@ -111,7 +123,7 @@ pub(super) fn with_turn<R>(talk: &Talk, id: &str, f: impl FnOnce(&mut Turn) -> R
 }
 
 /// The workflow at the start of the turn, for the end of the newest message.
-async fn now(talk: &Talk, id: &str) -> String {
+async fn now(talk: &Talk, id: &str, access: &Access) -> String {
     let (engine, api) = (&talk.shared.engine, &talk.shared.api);
     let doc = talk.doc();
     let Ok((_, graph)) = api.get_graph(doc.clone()).await else {
@@ -123,12 +135,15 @@ async fn now(talk: &Talk, id: &str) -> String {
         _ => None,
     });
     let problems = api.validate(GraphSource::Doc { doc: doc.clone() }).await;
-    let Diagnostics(problems) = problems.unwrap_or_default();
+    let Diagnostics(mut problems) = problems.unwrap_or_default();
+    graft_mcp::names::problems(access, &mut problems);
     let named = with_turn(talk, id, |t| t.draft.nodes.clone()).unwrap_or_default();
-    let card = talk.shared.pc().await.card.map(|c| {
-        let gb = (c.total as f64 / f64::from(1 << 30)).round();
-        format!("{}, {gb} GB", c.name)
-    });
+    let card = talk
+        .shared
+        .pc()
+        .await
+        .card
+        .map(|c| format!("{}, {}", c.name, card_label(c.total)));
     let mut all = engine.preparations().into_iter().rev();
     let preparing = all.find(|p| p.graph == graph.id);
     let shown = |p: &&Preparation| !p.state.is_over() || p.state == PrepareState::Failed;
@@ -141,7 +156,94 @@ async fn now(talk: &Talk, id: &str) -> String {
         preparing: preparing.as_ref().filter(shown),
         card,
     };
-    block.block(&named)
+    let mut out = block.block(&named);
+    let said = with_turn(talk, id, |t| t.draft.clone()).unwrap_or_default();
+    if let Some(line) = attached(&lock(&talk.inner).chat, &said) {
+        let _ = write!(out, "\n{line}");
+    }
+    if let Some(line) = last_results(&calls::results(engine, &doc)) {
+        let _ = write!(out, "\n{line}");
+    }
+    let assets = named_assets(engine, &said.text);
+    let mut about = access.named(&assets);
+    // Whether there is one with a name like it is a word about the list.
+    if !access.leaves() {
+        for hint in close_names(engine, &said.text) {
+            let _ = write!(about, "\n{hint}");
+        }
+    }
+    if !about.is_empty() {
+        let _ = write!(out, "\n{}", about.trim_start());
+    }
+    match access.leaves() {
+        true => graft_mcp::assets::without_places(api, access, &out).await,
+        false => out,
+    }
+}
+
+/// How edit_asset takes what the last run made. The call is written out: a small model takes "save the last picture as
+/// harbour" for the name of a file otherwise.
+fn last_results(all: &[graft_mcp::assets::Thing]) -> Option<String> {
+    let newest = &all.first()?.job;
+    let mine = all.iter().enumerate().take_while(|(_, t)| t.job == *newest);
+    let there = mine.filter(|(_, t)| !t.gone).take(3);
+    let one = |(i, t): (usize, &graft_mcp::assets::Thing)| {
+        format!("output:{} ({}, {})", i + 1, t.kind(), t.node)
+    };
+    let all: Vec<String> = there.map(one).collect();
+    (!all.is_empty()).then(|| {
+        format!(
+            "results of the last run: {}. To save one as a name: edit_asset {{\"do\": \"make\", \"name\": …, \"files\": [{{\"from\": \"output:1\"}}]}}, never filename_prefix, which names the files of later runs",
+            all.join(", ")
+        )
+    })
+}
+
+/// How edit_asset takes the files of this message: "attached to this message: attachment:3 (picture)".
+fn attached(chat: &crate::chats::Chat, draft: &Draft) -> Option<String> {
+    let mine = draft.attached().len();
+    let before = chat.attached().len().checked_sub(mine)?;
+    let kind = |i: usize| match i < draft.pictures.len() {
+        true => "picture",
+        false => "text",
+    };
+    let one = |i: usize| format!("attachment:{} ({})", before + i + 1, kind(i));
+    let all: Vec<String> = (0..mine).map(one).collect();
+    (mine > 0).then(|| format!("attached to this message: {}", all.join(", ")))
+}
+
+fn known(engine: &LocalEngine) -> KnownNames {
+    let names = engine.asset_library().names().unwrap_or_default();
+    KnownNames::new(names.into_iter().map(|n| (n.name, n.labels)))
+}
+
+/// The assets a text names with @, each once, as a prompt would read it.
+pub(super) fn named_assets(engine: &LocalEngine, text: &str) -> Vec<Asset> {
+    if !text.contains('@') {
+        return Vec::new();
+    }
+    let mut out: Vec<Asset> = Vec::new();
+    for used in find_names(text, &known(engine)) {
+        let asset = engine.asset_library().find(&used.name);
+        out.extend(asset.filter(|a| !out.iter().any(|o| o.id == a.id)));
+    }
+    out
+}
+
+/// "@mirra is no asset; the closest is @mira".
+fn close_names(engine: &LocalEngine, text: &str) -> Vec<String> {
+    if !text.contains('@') {
+        return Vec::new();
+    }
+    let known = known(engine);
+    let close = |(_, word): (std::ops::Range<usize>, &str)| {
+        let name = close_name(word, &known)?;
+        Some(format!("@{word} is no asset; the closest is @{name}"))
+    };
+    unknown_names(text, &known)
+        .into_iter()
+        .filter_map(close)
+        .collect()
 }
 
 /// The newest run of this workflow, when it failed. Job ids sort by time.
@@ -475,9 +577,8 @@ impl Run<'_> {
                     0.0,
                 ),
                 None => {
-                    let began = Instant::now();
-                    let (state, answer) = self.call(&name, &args).await;
-                    (state, answer, began.elapsed().as_secs_f64())
+                    let (state, answer, took) = self.call(&name, &args).await;
+                    (state, answer, took.as_secs_f64())
                 }
             };
             if state == ToolState::Failed {
@@ -504,6 +605,7 @@ impl Run<'_> {
                 u.pictures = answer.pictures;
                 u.jobs = answer.jobs;
                 u.preparation = answer.preparation;
+                u.assets = answer.assets;
                 u.seconds = seconds;
             }
             t.tell(Event::Changed);
@@ -512,13 +614,15 @@ impl Run<'_> {
         }
     }
 
-    pub(super) async fn call(&mut self, name: &str, args: &Value) -> (ToolState, Answer) {
+    /// Calls a tool. The time is that of the work: it starts again when a question was answered, for the person may
+    /// have taken minutes to.
+    pub(super) async fn call(&mut self, name: &str, args: &Value) -> (ToolState, Answer, Duration) {
         self.calls += 1;
         self.talk.set_state(State::Tool);
         let shared = &self.talk.shared;
-        let (doc, started) = {
+        let (doc, started, attached) = {
             let t: &Inner = &lock(&self.talk.inner);
-            (t.doc.clone(), t.started.clone())
+            (t.doc.clone(), t.started.clone(), t.chat.attached())
         };
         let tools = Tools {
             engine: &shared.engine,
@@ -528,11 +632,14 @@ impl Run<'_> {
             doc: doc.clone(),
             turn: CoalesceKey::turn(self.id),
             sees: self.model.sees,
+            access: &self.access,
+            attached: &attached,
         };
         let events = shared.api.subscribe();
         let work = tools.call(name, args);
         tokio::pin!(work);
         let mut shown = started.jobs().len();
+        let (began, mut waited, mut asked) = (Instant::now(), Duration::ZERO, None);
         let answer = loop {
             tokio::select! {
                 // An answer that is there counts, also when Stop came at the same moment.
@@ -540,13 +647,25 @@ impl Run<'_> {
                 answer = &mut work => break Some(answer),
                 () = self.stop.wait() => break self.end_tool(&started, &mut work).await,
                 Ok(event) = events.recv() => {
+                    match &event {
+                        EngineEvent::ApprovalRequested { req } if is_ours(&req.origin) => {
+                            asked.get_or_insert_with(Instant::now);
+                        }
+                        EngineEvent::ApprovalResolved { .. } => {
+                            waited += asked.take().map_or(Duration::ZERO, |a: Instant| a.elapsed());
+                        }
+                        _ => {}
+                    }
                     self.question(event);
                     shown = self.show_runs(&started, shown);
                 }
             }
         };
+        // A "no" ends the tool before its event is read here.
+        waited += asked.map_or(Duration::ZERO, |a: Instant| a.elapsed());
+        let took = began.elapsed().saturating_sub(waited);
         let Some(answer) = answer else {
-            return (ToolState::Stopped, not_done("the user stopped it"));
+            return (ToolState::Stopped, not_done("the user stopped it"), took);
         };
         self.took(&answer, &doc);
         let state = match answer.failed {
@@ -554,7 +673,7 @@ impl Run<'_> {
             true => ToolState::Failed,
             false => ToolState::Done,
         };
-        (state, answer)
+        (state, answer, took)
     }
 
     /// A run that a tool started is named on its line at once, not when the tool is done: its card shows it while it goes.
@@ -586,6 +705,9 @@ impl Run<'_> {
     fn took(&self, answer: &Answer, doc: &DocId) {
         if answer.edited {
             self.talk.note_edit(self.id, doc);
+        }
+        if !answer.undo.is_empty() {
+            self.talk.note_assets(self.id, &answer.undo);
         }
         if let Some(new) = &answer.moved {
             self.talk.move_to(new.clone());

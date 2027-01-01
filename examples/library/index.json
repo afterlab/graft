@@ -1,0 +1,1856 @@
+{
+ "about": "Artwork of the model library, keyed by the id of the model card: one film, The Storm Thieves. Every picture, clip and sound here was made by AI models in Graft. kind \"shot\": made by the model of the card, or, for sound and tools, with it; workflow opens the shot. kind \"drawn\": a storyboard card drawn by another model, named under made. Paths are relative to this folder.",
+ "version": 1,
+ "cards": {
+  "z-image-turbo": {
+   "kind": "shot",
+   "title": "Not water",
+   "alt": "The boy paints a lie on the lorry door while the driver keeps it on the road.",
+   "cover": "covers/z-image-turbo.webp",
+   "pages": [
+    "pages/z-image-turbo-1.webp",
+    "pages/z-image-turbo-2.webp"
+   ],
+   "workflow": "z-image-turbo.graft",
+   "made": [
+    {
+     "files": [
+      "covers/z-image-turbo.webp"
+     ],
+     "model": "Z-Image Turbo",
+     "template": "zimage-turbo",
+     "prompt": "Low close camera running along the side of a moving old lorry in hard noon sun. a boy of eleven with a shaved head and big ears in a faded blue jumper far too large for him leans far out of the passenger window with a wide paintbrush in his fist; on the rusty bone-white door below him he is just finishing, in big uneven dripping black hand-painted letters, the words \"NOT WATER\". The paint runs in the wind. Behind the wheel a Black woman of about thirty-five with dark brown skin, very short cropped natural black hair, a pale scar through her left eyebrow, wearing a cracked yellow vinyl raincoat with ochre dust in its folds glances into the wing mirror. Blue lightning flickers in the glass tank behind the cab. Black paint drops fly past the lens, a smear of paint on his cheek, he laughs. Desert road rushing by, a line of white cars far behind in the dust. 35mm film still, anamorphic lens, natural skin, visible grain, ochre dust against electric blue light.",
+     "seed": 12,
+     "licence": "Z-Image Turbo is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "pages/z-image-turbo-1.webp"
+     ],
+     "model": "Z-Image Turbo",
+     "template": "zimage-turbo",
+     "prompt": "Low close camera running along the side of a moving old lorry in hard noon sun. a boy of eleven with a shaved head and big ears in a faded blue jumper far too large for him leans far out of the passenger window with a wide paintbrush in his fist; on the rusty bone-white door below him he is just finishing, in big uneven dripping black hand-painted letters, the words \"NOT WATER\". The paint runs in the wind. Behind the wheel a Black woman of about thirty-five with dark brown skin, very short cropped natural black hair, a pale scar through her left eyebrow, wearing a cracked yellow vinyl raincoat with ochre dust in its folds glances into the wing mirror. Blue lightning flickers in the glass tank behind the cab. Black paint drops fly past the lens, a smear of paint on his cheek, he laughs. Desert road rushing by, a line of white cars far behind in the dust. 35mm film still, anamorphic lens, natural skin, visible grain, ochre dust against electric blue light.",
+     "seed": 13,
+     "licence": "Z-Image Turbo is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "pages/z-image-turbo-2.webp"
+     ],
+     "model": "Z-Image Turbo",
+     "template": "zimage-turbo",
+     "prompt": "Camera bolted under the chassis of a speeding old lorry, a hand's width above a gravel desert track, looking back: a huge worn tyre fills the left of the frame, blurred with speed, stones and ochre dust flying at the lens; far behind through the dust five white cars chase in a line with headlamps on. Blue-white flashes from above light the dust. Late sun, low. 35mm film still, anamorphic lens, natural skin, visible grain, ochre dust against electric blue light, strong motion blur.",
+     "seed": 3,
+     "licence": "Z-Image Turbo is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "z-image": {
+   "kind": "drawn",
+   "alt": "Inside a barn the driver draws a long winding route over a whole wall with a broom dipped in black tar, on tiptoe, tar drips down.",
+   "cover": "covers/z-image.webp",
+   "made": [
+    {
+     "files": [
+      "covers/z-image.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Inside a barn the driver (a dark-brown-skinned Black woman, very short cropped black hair, yellow raincoat) draws a long winding route over a whole wall with a broom dipped in black tar, on tiptoe, tar drips down; below, the old engineer (bald, white stubble, headset, waistcoat) and a Black boy (eleven, dark brown skin, shaved head, blue-grey jumper) hold a sheet over their heads, a lantern on the floor. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 3,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "flux-1-dev": {
+   "kind": "drawn",
+   "alt": "The lorry has taken to the rails: it races out of a tunnel, lightning behind it, while the boy cheers from the glass tank.",
+   "cover": "covers/flux-1-dev.webp",
+   "made": [
+    {
+     "files": [
+      "covers/flux-1-dev.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Low between two railway rails, looking up: the lorry of image 1 redrawn in chalk (the same flat blunt-nosed cab, behind it the same long round glass tank with riveted hoops, dark storm cloud and blue lightning inside) comes straight at us on the rails out of a black tunnel, headlamps blazing, sparks spray from the wheels; one Black boy (eleven, shaved head, blue-grey jumper) stands up through the roof and shouts with raised arms. The lorry fills the picture. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 6,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "flux-1-schnell": {
+   "kind": "drawn",
+   "alt": "Low angle from the ground: the lorry bursts through a wooden gate straight at us, planks and splinters fly past the camera, two guards dive aside.",
+   "cover": "covers/flux-1-schnell.webp",
+   "made": [
+    {
+     "files": [
+      "covers/flux-1-schnell.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Low angle from the ground: the lorry (an old blunt-nosed 1950s truck with a big horizontal glass tank on its back, a small dark storm glowing blue inside the tank) bursts through a wooden gate straight at us, planks and splinters fly past the camera, two guards dive aside. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "flux-1-krea": {
+   "kind": "drawn",
+   "alt": "Dawn in the cab: everybody sleeps, the storm too; only the boy is awake.",
+   "cover": "covers/flux-1-krea.webp",
+   "made": [
+    {
+     "files": [
+      "covers/flux-1-krea.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Dawn in a lorry cab: the driver (a dark-brown-skinned Black woman, very short cropped black hair, yellow raincoat) sleeps on the steering wheel, the old engineer (bald, white stubble, headset, waistcoat) sleeps on her shoulder with open mouth, only a Black boy (eleven, dark brown skin, shaved head, blue-grey jumper) is awake, his forehead on the rear window; behind that window a small storm cloud sleeps curled up like a cat. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 4,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "flux-1-kontext": {
+   "kind": "drawn",
+   "alt": "Three white cars race past a huge haystack in the desert, behind the haystack the lorry hides, a hand in a yellow sleeve pulls the last straw over its blue glow.",
+   "cover": "covers/flux-1-kontext.webp",
+   "made": [
+    {
+     "files": [
+      "covers/flux-1-kontext.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Three old round 1950s white cars race past a huge haystack in the desert, behind the haystack the lorry (an old blunt-nosed 1950s truck with a big horizontal glass tank on its back, a small dark storm glowing blue inside the tank) hides, a hand in a yellow sleeve pulls the last straw over its blue glow. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it. Yellow pastel only for the raincoat. Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "flux-2-dev": {
+   "kind": "drawn",
+   "alt": "A border post at night, forty soldiers with torches and dogs look left and right, nobody looks up: the lorry rolls over their heads on a high railway bridge.",
+   "cover": "covers/flux-2-dev.webp",
+   "made": [
+    {
+     "files": [
+      "covers/flux-2-dev.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A border post at night, forty soldiers with torches and dogs look left and right, nobody looks up: the lorry (an old blunt-nosed 1950s truck with a big horizontal glass tank on its back, a small dark storm glowing blue inside the tank) rolls over their heads on a high railway bridge. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "flux-2-klein": {
+   "kind": "shot",
+   "title": "The heist",
+   "alt": "A storm is stolen from a government silo.",
+   "cover": "covers/flux-2-klein.webp",
+   "pages": [
+    "pages/flux-2-klein-1.webp",
+    "pages/flux-2-klein-2.webp"
+   ],
+   "workflow": "flux-2-klein.graft",
+   "made": [
+    {
+     "files": [
+      "covers/flux-2-klein.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "A living thundercloud the size of a church fights against the ropes that hold it. a wiry brown-skinned woman in her mid thirties with very short cropped black hair and a pale scar through one eyebrow, in a cracked yellow vinyl raincoat, has been lifted off the ground by her rope, which runs taut up into the cloud; she hangs on with both hands, legs kicking, shouting. An old bald man with a brass headset has grabbed her boot with both hands and is being dragged along, and a crew behind him pulls on more ropes. Night, a broken concrete dome behind, floodlights, blue-white lightning from inside the cloud as key light. Low wide camera, tilted horizon, dust. 35mm film still, grain.",
+     "seed": 16,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "pages/flux-2-klein-1.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "A living thundercloud the size of a church fights against the ropes that hold it. a wiry brown-skinned woman in her mid thirties with very short cropped black hair and a pale scar through one eyebrow, in a cracked yellow vinyl raincoat, has been lifted off the ground by her rope, which runs taut up into the cloud; she hangs on with both hands, legs kicking, shouting. An old bald man with a brass headset has grabbed her boot with both hands and is being dragged along, and a crew behind him pulls on more ropes. Night, a broken concrete dome behind, floodlights, blue-white lightning from inside the cloud as key light. Low wide camera, tilted horizon, dust. 35mm film still, grain.",
+     "seed": 17,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "pages/flux-2-klein-2.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "A living thundercloud the size of a church fights against the ropes. A woman in a yellow raincoat has been lifted off the ground by her rope, legs kicking, mouth open in a shout, while an old man with a brass headset grabs her ankle and a crew behind them pulls. Night, a broken concrete dome behind, floodlights, blue-white lightning from inside the cloud as key light. Low wide camera, tilted horizon, dust. 35mm film still, grain.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "flux-3-klein": {
+   "kind": "shot",
+   "title": "The town that waited",
+   "alt": "Everybody brought something to catch the rain in.",
+   "cover": "covers/flux-3-klein.webp",
+   "pages": [
+    "pages/flux-3-klein-1.webp",
+    "pages/flux-3-klein-2.webp"
+   ],
+   "workflow": "flux-3-klein.graft",
+   "made": [
+    {
+     "files": [
+      "covers/flux-3-klein.webp"
+     ],
+     "model": "FLUX 3 Image Klein",
+     "template": "flux3-klein-text-to-image",
+     "prompt": "Full-color photograph, late afternoon, a dead harbour whose sea dried up decades ago. The camera stands at eye level inside a dense crowd on the cracked sea bed. In the centre an old rust-stained bone-white lorry drives slowly from right to left; on its back lies a long horizontal glass tank with riveted brass hoops, filled with a dark storm cloud, blue-white lightning lighting the nearest faces. In the foreground, frame-left, an old woman in a black headscarf has stepped out of the crowd and lays her flat palm on the moving glass; inside the tank a thin branch of lightning reaches for her hand. Frame-right, close to the camera, a boy sits on his father's shoulders holding up a dented saucepan. All around them people hold up whatever can hold water: a tin bathtub carried by two brothers, a tuba turned upside down, an umbrella held open upside down, a fishbowl, a baby's cradle, a soldier's helmet. In the background three rusted fishing boats lie on their sides on the dry ground, people standing on their hulls waving sheets. In the lorry's open window, a brown-skinned woman in a yellow raincoat looks straight ahead and does not stop. Dust in the air, warm low sun from frame-right, cold blue light from the tank. Faces of every age and origin, hopeful, afraid, silent.",
+     "seed": 2,
+     "licence": "FLUX Kommunity License: no claim on outputs; shown here as AI-generated, as the licence asks."
+    },
+    {
+     "files": [
+      "pages/flux-3-klein-1.webp"
+     ],
+     "model": "FLUX 3 Image Klein",
+     "template": "flux3-klein-text-to-image",
+     "prompt": "Full-color photograph, late afternoon, a dead harbour whose sea dried up decades ago. The camera stands at eye level inside a dense crowd on the cracked sea bed. In the centre an old rust-stained bone-white lorry drives slowly from right to left; on its back lies a long horizontal glass tank with riveted brass hoops, filled with a dark storm cloud, blue-white lightning lighting the nearest faces. In the foreground, frame-left, an old woman in a black headscarf has stepped out of the crowd and lays her flat palm on the moving glass; inside the tank a thin branch of lightning reaches for her hand. Frame-right, close to the camera, a boy sits on his father's shoulders holding up a dented saucepan. All around them people hold up whatever can hold water: a tin bathtub carried by two brothers, a tuba turned upside down, an umbrella held open upside down, a fishbowl, a baby's cradle, a soldier's helmet. In the background three rusted fishing boats lie on their sides on the dry ground, people standing on their hulls waving sheets. In the lorry's open window, a brown-skinned woman in a yellow raincoat looks straight ahead and does not stop. Dust in the air, warm low sun from frame-right, cold blue light from the tank. Faces of every age and origin, hopeful, afraid, silent.",
+     "seed": 7,
+     "licence": "FLUX Kommunity License: no claim on outputs; shown here as AI-generated, as the licence asks."
+    },
+    {
+     "files": [
+      "pages/flux-3-klein-2.webp"
+     ],
+     "model": "FLUX 3 Image Klein",
+     "template": "flux3-klein-text-to-image",
+     "prompt": "Full-color photograph, late afternoon, a dead harbour whose sea dried up decades ago. The camera stands at eye level inside a dense crowd on the cracked sea bed. In the centre an old rust-stained bone-white lorry drives slowly from right to left; on its back lies a long horizontal glass tank with riveted brass hoops, filled with a dark storm cloud, blue-white lightning lighting the nearest faces. In the foreground, frame-left, an old woman in a black headscarf has stepped out of the crowd and lays her flat palm on the moving glass; inside the tank a thin branch of lightning reaches for her hand. Frame-right, close to the camera, a boy sits on his father's shoulders holding up a dented saucepan. All around them people hold up whatever can hold water: a tin bathtub carried by two brothers, a tuba turned upside down, an umbrella held open upside down, a fishbowl, a baby's cradle, a soldier's helmet. In the background three rusted fishing boats lie on their sides on the dry ground, people standing on their hulls waving sheets. In the lorry's open window, a brown-skinned woman in a yellow raincoat looks straight ahead and does not stop. Dust in the air, warm low sun from frame-right, cold blue light from the tank. Faces of every age and origin, hopeful, afraid, silent.",
+     "seed": 3,
+     "licence": "FLUX Kommunity License: no claim on outputs; shown here as AI-generated, as the licence asks."
+    }
+   ]
+  },
+  "qwen-image": {
+   "kind": "drawn",
+   "alt": "The hunter tears a poster from a wall, behind it there is a hole and through the hole a glowing blue eye looks back at him.",
+   "cover": "covers/qwen-image.webp",
+   "made": [
+    {
+     "files": [
+      "covers/qwen-image.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The hunter (long white coat, wide white hat, round goggles) tears a poster from a wall, behind it there is a hole and through the hole a glowing blue eye looks back at him. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "qwen-image-edit": {
+   "kind": "shot",
+   "title": "The rain",
+   "alt": "The street before the rain is one picture; one sentence makes it pour.",
+   "cover": "covers/qwen-image-edit.webp",
+   "pages": [
+    "pages/qwen-image-edit-1.webp",
+    "pages/qwen-image-edit-2.webp"
+   ],
+   "workflow": "qwen-image-edit.graft",
+   "made": [
+    {
+     "files": [
+      "covers/qwen-image-edit.webp",
+      "pages/qwen-image-edit-2.webp"
+     ],
+     "model": "Qwen-Image-Edit 2511",
+     "template": "qwen-image-edit",
+     "prompt": "It has started to pour with rain, the first rain in forty years. Same people, same places, same camera. Everyone is soaked to the skin, wet hair stuck to their faces, clothes dark and dripping, they laugh and shout with joy, mouths open to the rain; the foam on the barber's shaving brush is washing away; the bride's pot is overflowing with rainwater. Heavy rain streaks and splashes everywhere, the ground has become a brown stream full of rings, water runs off the umbrella. The sky is dark blue-grey storm cloud with one blue-white lightning bolt, cold blue light replaces the sun.",
+     "seed": 4,
+     "licence": "Qwen-Image-Edit 2511 is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "input/street.webp",
+      "pages/qwen-image-edit-1.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Close group shot at eye level in the street of a bone-dry seaside town, hot late sun, dust hanging in the air. Five people in the foreground have frozen and stare up at the sky with open mouths: left, a barber in a white apron holding a razor and beside him his customer with half his face in foam, a towel around his neck; in the middle a bride in a white dress clutching an empty soup pot; right, a goalkeeper in a muddy jersey with big gloves and an old woman with a closed umbrella. Behind them the lorry from image 1 has stopped, its glass tank cracked open and empty, the storm is gone from it. Big readable faces, hope and fear. 35mm film still, natural skin, grain. / Change only what the barber on the left holds: a thick round shaving brush with a short wooden handle, held upright, its bristles covered with a big blob of white shaving foam. No scissors. Everything else in the picture stays exactly the same: the same five people, the same faces, clothes, lorry, umbrella and light.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "qwen-image-layered": {
+   "kind": "drawn",
+   "alt": "The driver puts a finger to her lips: the lorry hides behind a flat painted desert, and the hunters drive past.",
+   "cover": "covers/qwen-image-layered.webp",
+   "made": [
+    {
+     "files": [
+      "covers/qwen-image-layered.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A trick with layers: in the front stands one huge flat wooden stage board on wooden props, painted with an empty yellow desert and a big sun, seen slightly from the side so that one sees how thin it is; behind it, in the black night, half hidden by the board, waits the lorry of image 1 redrawn in chalk (the same flat blunt-nosed cab, behind it the same long round glass tank with riveted hoops, dark storm cloud and blue lightning inside) with a glowing tank, its cab peeks out at the right edge. The driver (a dark-brown-skinned Black woman, very short cropped black hair, yellow raincoat) stands beside the lorry behind the board, one finger on her lips. In front of the board, far left, one round old white 1950s car drives past and sees only the painted desert. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 14,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "qwen-image-2-1": {
+   "kind": "drawn",
+   "alt": "The lorry drives through fog, only the glowing storm is visible, floating like a ghost over the road, two border guards drop their coffee.",
+   "cover": "covers/qwen-image-2-1.webp",
+   "made": [
+    {
+     "files": [
+      "covers/qwen-image-2-1.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The lorry (an old blunt-nosed 1950s truck with a big horizontal glass tank on its back, a small dark storm glowing blue inside the tank) drives through fog, only the glowing storm is visible, floating like a ghost over the road, two border guards drop their coffee. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 3,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "krea-2-turbo": {
+   "kind": "shot",
+   "title": "They have seen us",
+   "alt": "The hunters fill the wing mirror.",
+   "cover": "covers/krea-2-turbo.webp",
+   "pages": [
+    "pages/krea-2-turbo-1.webp",
+    "pages/krea-2-turbo-2.webp"
+   ],
+   "workflow": "krea-2-turbo.graft",
+   "made": [
+    {
+     "files": [
+      "covers/krea-2-turbo.webp"
+     ],
+     "model": "Krea 2 Turbo",
+     "template": "krea-2-text-to-image",
+     "prompt": "Film still shot through the shattered windscreen of an old lorry, camera on the bonnet looking in. A spiderweb of cracks catches the low sun and splits the face behind it: a Black woman of thirty-five with dark brown skin, high cheekbones, very short cropped natural black hair, a pale scar through her left eyebrow, cracked yellow vinyl raincoat, ochre dust on her cheekbones. She has just seen them: jaw tight, nostrils wide, eyes cut hard sideways to the round wing mirror in the foreground, and in that mirror, sharp, a line of old white cars comes out of a wall of desert dust. Endless ochre desert outside, no trees, no road markings. Behind her head, through the cab's rear window, black storm clouds trapped behind glass flash with electric blue lightning and rim her hair. Long lens, 35mm grain, halation, underexposed shadows.",
+     "seed": 13,
+     "licence": "Krea 2 Community License: outputs belong to the person who made them; companies above 1 million US dollars a year need a licence of their own."
+    },
+    {
+     "files": [
+      "pages/krea-2-turbo-1.webp"
+     ],
+     "model": "Krea 2 Turbo",
+     "template": "krea-2-text-to-image",
+     "prompt": "Film still shot through the shattered windscreen of an old lorry, camera on the bonnet looking in. A spiderweb of cracks catches the low sun and splits the face behind it: a Black woman of thirty-five with dark brown skin, high cheekbones, very short cropped natural black hair, a pale scar through her left eyebrow, cracked yellow vinyl raincoat, ochre dust on her cheekbones. She has just seen them: jaw tight, nostrils wide, eyes cut hard sideways to the round wing mirror in the foreground, and in that mirror, sharp, a line of old white cars comes out of a wall of desert dust. Endless ochre desert outside, no trees, no road markings. Behind her head, through the cab's rear window, black storm clouds trapped behind glass flash with electric blue lightning and rim her hair. Long lens, 35mm grain, halation, underexposed shadows.",
+     "seed": 6,
+     "licence": "Krea 2 Community License: outputs belong to the person who made them; companies above 1 million US dollars a year need a licence of their own."
+    },
+    {
+     "files": [
+      "pages/krea-2-turbo-2.webp"
+     ],
+     "model": "Krea 2 Turbo",
+     "template": "krea-2-text-to-image",
+     "prompt": "Film still shot through the shattered windscreen of an old lorry, camera on the bonnet looking in. A spiderweb of cracks catches the low sun and splits the face behind it: a Black woman of thirty-five with dark brown skin, high cheekbones, very short cropped natural black hair, a pale scar through her left eyebrow, cracked yellow vinyl raincoat, ochre dust on her cheekbones. She has just seen them: jaw tight, nostrils wide, eyes cut hard sideways to the round wing mirror in the foreground, and in that mirror, sharp, a line of old white cars comes out of a wall of desert dust. Endless ochre desert outside, no trees, no road markings. Behind her head, through the cab's rear window, black storm clouds trapped behind glass flash with electric blue lightning and rim her hair. Long lens, 35mm grain, halation, underexposed shadows.",
+     "seed": 19,
+     "licence": "Krea 2 Community License: outputs belong to the person who made them; companies above 1 million US dollars a year need a licence of their own."
+    }
+   ]
+  },
+  "krea-2-raw": {
+   "kind": "drawn",
+   "alt": "A fist fight on top of the lorry at full speed: the driver and a man in a white suit swing at each other above the lightning.",
+   "cover": "covers/krea-2-raw.webp",
+   "made": [
+    {
+     "files": [
+      "covers/krea-2-raw.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A fist fight on top of the glass tank of the lorry of image 1 redrawn in chalk (the same flat blunt-nosed cab, behind it the same long round glass tank with riveted hoops, dark storm cloud and blue lightning inside) at full speed: the driver (a dark-brown-skinned Black woman, very short cropped black hair, yellow raincoat) ducks under the punch of one big man in a white suit, blue lightning under their boots. Side view, exactly two people on the tank, the lorry fills the width. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 8,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "anima": {
+   "kind": "shot",
+   "title": "The jump",
+   "alt": "The film as an animated picture: the driver leaps from the tank at full speed.",
+   "cover": "covers/anima.webp",
+   "pages": [
+    "pages/anima-1.webp",
+    "pages/anima-2.webp"
+   ],
+   "workflow": "anima.graft",
+   "made": [
+    {
+     "files": [
+      "covers/anima.webp"
+     ],
+     "model": "Anima",
+     "template": "anima-text-to-image",
+     "prompt": "masterpiece, best quality, score_7, safe, 1girl, solo, dark skin, very short black hair, scar across eyebrow, yellow raincoat, open coat, coat flapping like wings, black trousers, boots, jumping, midair, from below, extreme foreshortening, huge outstretched hand reaching at viewer, clenched teeth, dynamic action, bold ink lines, cel shading, high contrast, speed lines. She leaps from a rusty white tanker truck; behind her the truck's long glass cylinder is packed with a black thundercloud and blue lightning. Bright ochre desert in daylight, cream sky without clouds, dust and flying stones, tilted horizon.",
+     "seed": 27,
+     "licence": "CircleStone licence of Anima: the model is for non-commercial use, outputs may be used for any purpose."
+    },
+    {
+     "files": [
+      "pages/anima-1.webp"
+     ],
+     "model": "Anima",
+     "template": "anima-text-to-image",
+     "prompt": "masterpiece, best quality, score_7, safe, 1girl, solo, dark skin, very short black hair, scar across eyebrow, yellow raincoat, open coat, coat flapping like wings, black trousers, boots, jumping, midair, from below, extreme foreshortening, huge outstretched hand reaching at viewer, clenched teeth, dynamic action, bold ink lines, cel shading, high contrast, speed lines. She leaps from a rusty white tanker truck; behind her the truck's long glass cylinder is packed with a black thundercloud and blue lightning. Bright ochre desert in daylight, cream sky without clouds, dust and flying stones, tilted horizon.",
+     "seed": 23,
+     "licence": "CircleStone licence of Anima: the model is for non-commercial use, outputs may be used for any purpose."
+    },
+    {
+     "files": [
+      "pages/anima-2.webp"
+     ],
+     "model": "Anima",
+     "template": "anima-text-to-image",
+     "prompt": "masterpiece, best quality, score_7, safe, 1girl, solo, very short black hair, scar across eye, dark skin, yellow raincoat, open coat, coat flapping, black trousers, boots, jumping, midair, from below, foreshortening, outstretched hand, shouting, clenched teeth, truck, glass tank filled with storm cloud, blue lightning, electricity, desert, dust cloud, debris, speed lines, motion blur, dutch angle, dramatic lighting, backlighting, cinematic, anime screenshot",
+     "seed": 2,
+     "licence": "CircleStone licence of Anima: the model is for non-commercial use, outputs may be used for any purpose."
+    }
+   ]
+  },
+  "moss-image": {
+   "kind": "drawn",
+   "alt": "The old engineer lays out the plan on the ground with stones, boots and bottles, the shadow of the hunter's hat falls across it.",
+   "cover": "covers/moss-image.webp",
+   "made": [
+    {
+     "files": [
+      "covers/moss-image.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The old engineer (bald, white stubble, headset, waistcoat) lays out the plan on the ground with stones, boots and bottles, the shadow of the hunter's (long white coat, wide white hat, round goggles) hat falls across it. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "kromoss": {
+   "kind": "drawn",
+   "alt": "The boy runs over the backs of a herd of goats, arms out like a tightrope walker, towards the lorry that rolls away in front of him.",
+   "cover": "covers/kromoss.webp",
+   "made": [
+    {
+     "files": [
+      "covers/kromoss.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A Black boy (eleven, dark brown skin, shaved head, blue-grey jumper) runs over the backs of a herd of goats, arms out like a tightrope walker, towards an old blunt-nosed lorry with a long horizontal glass tank full of storm cloud and blue lightning that rolls away in front of him. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "ideogram-4-6": {
+   "kind": "drawn",
+   "alt": "A giant white arrow painted on a road, the driver on her knees repaints the arrow head to the other side with a wide brush, behind her a column of old white cars already turns the wrong way.",
+   "cover": "covers/ideogram-4-6.webp",
+   "made": [
+    {
+     "files": [
+      "covers/ideogram-4-6.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Seen from above at night: a giant white arrow painted on a road, the driver (a dark-brown-skinned Black woman, very short cropped black hair, yellow raincoat) on her knees repaints the arrow head to the other side with a wide brush, behind her a column of old white cars already turns the wrong way. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "sensenova-u1-6": {
+   "kind": "drawn",
+   "alt": "The old engineer leans his forehead on the glass, and the storm behind it has taken his face.",
+   "cover": "covers/sensenova-u1-6.webp",
+   "made": [
+    {
+     "files": [
+      "covers/sensenova-u1-6.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The old engineer (bald, white stubble, headset, waistcoat) presses his forehead against a big curved glass wall; behind the glass a storm cloud has shaped itself into the same old face, eyes closed, forehead against his, blue light between them. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "h3-image": {
+   "kind": "drawn",
+   "alt": "The whole dead sea from above, wrecked ships everywhere, one tiny lorry drawing a line between them, a hundred white dots behind.",
+   "cover": "covers/h3-image.webp",
+   "made": [
+    {
+     "files": [
+      "covers/h3-image.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The whole dead sea from above, wrecked ships everywhere, one tiny lorry drawing a line between them, a hundred white dots behind. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 3,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "sdxl": {
+   "kind": "shot",
+   "title": "What they will paint about it",
+   "alt": "Years later somebody paints the night it rained.",
+   "cover": "covers/sdxl.webp",
+   "pages": [
+    "pages/sdxl-1.webp",
+    "pages/sdxl-2.webp"
+   ],
+   "workflow": "sdxl.graft",
+   "made": [
+    {
+     "files": [
+      "covers/sdxl.webp"
+     ],
+     "model": "SDXL base 1.0",
+     "template": "sdxl-text-to-image",
+     "prompt": "oil painting, ragged people dance wildly on the roof of a dry harbour house, silhouettes against an electric blue lightning flash, hats and pots thrown into the air, black storm cloud above, first rain slanting down, a woman in a yellow raincoat in the middle with arms raised, thick impasto, violent brush strokes",
+     "seed": 6,
+     "licence": "CreativeML Open RAIL++-M: outputs belong to the person who made them, within its use restrictions."
+    },
+    {
+     "files": [
+      "pages/sdxl-1.webp"
+     ],
+     "model": "SDXL base 1.0",
+     "template": "sdxl-text-to-image",
+     "prompt": "oil painting, close portrait of a frightened hunter in a white hat and round mirrored goggles, blue lightning reflected in both lenses, wind tearing at the white coat, black storm behind, first raindrops leaving dark spots on the white cloth, thick impasto palette knife strokes, ochre and electric blue",
+     "seed": 8,
+     "licence": "CreativeML Open RAIL++-M: outputs belong to the person who made them, within its use restrictions."
+    },
+    {
+     "files": [
+      "pages/sdxl-2.webp"
+     ],
+     "model": "SDXL base 1.0",
+     "template": "sdxl-text-to-image",
+     "prompt": "19th century style oil painting of a crowd of ragged people on the roofs of a dry harbour town at dusk, all faces turned up in terror and joy to the first black storm cloud in forty years, blue lightning lights their faces, a woman in a yellow raincoat stands on top of a glass tank with raised arms, thick impasto, dramatic chiaroscuro",
+     "seed": 7,
+     "licence": "CreativeML Open RAIL++-M: outputs belong to the person who made them, within its use restrictions."
+    }
+   ]
+  },
+  "sd-1-5": {
+   "kind": "drawn",
+   "alt": "A small tin toy lorry on a kitchen table, a child pushes it, through the window behind the real one roars past.",
+   "cover": "covers/sd-1-5.webp",
+   "made": [
+    {
+     "files": [
+      "covers/sd-1-5.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A small tin toy lorry on a kitchen table, a child pushes it, through the window behind the real one roars past. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "tatami": {
+   "kind": "drawn",
+   "alt": "Extreme close-up of a hand in a yellow raincoat sleeve flat on cracked dry ground, one glowing blue drop of water has just hit it and the cracks light up.",
+   "cover": "covers/tatami.webp",
+   "made": [
+    {
+     "files": [
+      "covers/tatami.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Extreme close-up of a hand in a yellow raincoat sleeve flat on cracked dry ground, one glowing blue drop of water has just hit it and the cracks light up. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it. Yellow pastel only for the raincoat. Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "unlimited-svg": {
+   "kind": "drawn",
+   "alt": "One single tyre track, one endless line, winds over dunes to the horizon, the hunter follows it on foot holding a lantern.",
+   "cover": "covers/unlimited-svg.webp",
+   "made": [
+    {
+     "files": [
+      "covers/unlimited-svg.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. One single tyre track, one endless line, winds over dunes to the horizon, the hunter (long white coat, wide white hat, round goggles) follows it on foot holding a lantern. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "minimax-h3": {
+   "kind": "drawn",
+   "alt": "The storm sings at night: the driver, the boy and the old engineer sit on the glass tank and listen, birds circle in rings of blue sound.",
+   "cover": "covers/minimax-h3.webp",
+   "made": [
+    {
+     "files": [
+      "covers/minimax-h3.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The storm sings at night: the lorry of image 1 redrawn in chalk (the same flat blunt-nosed cab, behind it the same long round glass tank with riveted hoops, dark storm cloud and blue lightning inside) stands still, seen from the side. On the roof of the cab sit exactly three people side by side: the driver (a dark-brown-skinned Black woman, very short cropped black hair, yellow raincoat), one Black boy (eleven, shaved head, blue-grey jumper) with closed eyes, and one old white engineer (bald, white stubble, headset, waistcoat). Rings of electric blue sound spread from the glass tank over the whole black sky, birds fly in a circle in them. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 23,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "minimax-h3-references": {
+   "kind": "drawn",
+   "alt": "Three passport photos on a dashboard, behind them the same three faces, older and dirtier, driving into the night.",
+   "cover": "covers/minimax-h3-references.webp",
+   "made": [
+    {
+     "files": [
+      "covers/minimax-h3-references.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Three passport photos on a dashboard, behind them the same three faces, older and dirtier, driving into the night. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "ltx-2-5": {
+   "kind": "shot",
+   "title": "It wakes up",
+   "alt": "The storm follows the finger of the boy and slips out through the glass.",
+   "cover": "covers/ltx-2-5.webp",
+   "pages": [
+    "pages/ltx-2-5-1.webp",
+    "pages/ltx-2-5-2.webp"
+   ],
+   "loop": "clips/ltx-2-5.mp4",
+   "workflow": "ltx-2-5.graft",
+   "made": [
+    {
+     "files": [
+      "covers/ltx-2-5.webp",
+      "pages/ltx-2-5-2.webp",
+      "clips/ltx-2-5.mp4"
+     ],
+     "model": "LTX-2.5 distilled",
+     "template": "ltx-2.5-text-to-video",
+     "prompt": "Night on the back of a lorry in the desert. A boy holds his finger against a huge curved glass tank. Inside the tank a living storm cloud churns, swells and rolls towards him; blue-white lightning crawls along the inside of the glass, sticks to his fingertip and follows it. He slowly draws his finger down across the glass and the lightning follows, flickering blue over his face; his eyes widen and he starts to smile. Fixed camera, slight handheld drift. Sound: deep muffled thunder behind glass, electric crackle, a small gasp.",
+     "seed": 2,
+     "licence": "LTX-2 Community License: no claim on outputs; shown here as AI-generated, as the licence asks."
+    },
+    {
+     "files": [
+      "input/glass.webp",
+      "pages/ltx-2-5-1.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Side view at night: the boy from image 1 stands on a lorry bed on the right, his face a hand's width from a huge curved glass tank that fills the left two thirds of the picture. Inside the tank a dark storm cloud leans towards him like an animal, one thin blue lightning bolt touches the inside of the glass exactly where his finger touches the outside. Blue light on his face, black desert night behind him. 50mm film still, shallow focus, natural skin, film grain.",
+     "seed": 3,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "sana-video-2-5": {
+   "kind": "drawn",
+   "alt": "A wedding band plays on the back of a pickup racing beside the lorry, the bride throws her bouquet to the boy.",
+   "cover": "covers/sana-video-2-5.webp",
+   "made": [
+    {
+     "files": [
+      "covers/sana-video-2-5.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A wedding band plays on the back of a pickup racing beside the lorry (an old blunt-nosed 1950s truck with a big horizontal glass tank on its back, a small dark storm glowing blue inside the tank), the bride throws her bouquet to the boy (eleven, shaved head, oversized jumper). The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 3,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "hunyuan-video-text": {
+   "kind": "drawn",
+   "alt": "The lorry flies over the crest of a dune, and the boy on its roof floats.",
+   "cover": "covers/hunyuan-video-text.webp",
+   "made": [
+    {
+     "files": [
+      "covers/hunyuan-video-text.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. An old blunt-nosed lorry with a long horizontal glass tank full of storm cloud and blue lightning shoots over the crest of a dune and hangs in the air, all wheels off the ground, sand streaming down; on top, a Black boy (eleven, dark brown skin, shaved head, blue-grey jumper) floats a metre above the tank with arms and legs spread, laughing. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "hunyuan-video-picture": {
+   "kind": "drawn",
+   "alt": "A family photograph in a frame on a wall: the grandfather in the picture turns his head towards the window because lightning flashes outside, his eyes glow blue.",
+   "cover": "covers/hunyuan-video-picture.webp",
+   "made": [
+    {
+     "files": [
+      "covers/hunyuan-video-picture.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A family photograph in a frame on a wall: the grandfather in the picture turns his head towards the window because lightning flashes outside, his eyes glow blue. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "wan-2-2-picture": {
+   "kind": "shot",
+   "title": "The leap",
+   "alt": "One still of the driver on the side of the lorry becomes a swing on the rope to the hunters' car and back.",
+   "cover": "covers/wan-2-2-picture.webp",
+   "pages": [
+    "pages/wan-2-2-picture-1.webp",
+    "pages/wan-2-2-picture-2.webp"
+   ],
+   "loop": "clips/wan-2-2-picture.mp4",
+   "workflow": "wan-2-2-picture.graft",
+   "made": [
+    {
+     "files": [
+      "covers/wan-2-2-picture.webp",
+      "pages/wan-2-2-picture-2.webp",
+      "clips/wan-2-2-picture.mp4"
+     ],
+     "model": "Wan 2.2 A14B image to video",
+     "template": "wan22-image-to-video-a14b-4-step",
+     "prompt": "Wild action film shot at full speed, the camera drives alongside. The woman in the yellow raincoat never lets go of the rope in her hand: the lorry lurches and she swings on the rope far out over the road, kicks her boot against the white car, shouts, and swings straight back to the lorry. Her long coat whips and flaps violently behind her the whole time. Wheels spin in a blur, road markings and stones race past, thick dust boils up behind the wheels, the white car swerves close and away again. Lightning strikes again and again inside the clean glass tank and the dark cloud churns. Violent fast motion, sharp face.",
+     "seed": 2,
+     "licence": "Wan 2.2 A14B image to video is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "input/stunt.webp",
+      "pages/wan-2-2-picture-1.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Action film still, daylight, pale cloudless sky, ochre desert and dust racing past in motion blur, but her face, hands and boots are perfectly sharp. The woman of image 2, dark brown skin, very short cropped black hair, open yellow vinyl raincoat, black boots, hangs on the outside of the speeding lorry of image 1, one hand on a brass hoop of the glass tank, both boots on the edge of the lorry's bed, her body leaning far out over the rushing road, the other arm stretched towards a white car that races right beside her with a shocked man in a white cap at the wheel. She shouts, teeth showing, her coat whips out behind her. Full body, side view, she fills the height of the picture. Lightning inside the glass tank.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "wan-2-2-text": {
+   "kind": "drawn",
+   "alt": "A wave of sand as tall as a mountain falls on two white cars that race straight at us.",
+   "cover": "covers/wan-2-2-text.webp",
+   "made": [
+    {
+     "files": [
+      "covers/wan-2-2-text.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A gigantic wave of sand as tall as a mountain curls over and falls on three tiny old round 1950s white cars that race straight towards us, the first car half swallowed, sand flying. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "wan-2-2-5b": {
+   "kind": "drawn",
+   "alt": "A toy car leads the lorry through a minefield, and the boy on the roof steers it.",
+   "cover": "covers/wan-2-2-5b.webp",
+   "made": [
+    {
+     "files": [
+      "covers/wan-2-2-5b.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A minefield at dusk with warning posts: far in front a tiny toy car with a long aerial, behind it an old blunt-nosed lorry with a long horizontal glass tank full of storm cloud and blue lightning follows exactly in its track; on the roof of the cab a Black boy (eleven, dark brown skin, shaved head, blue-grey jumper) lies on his stomach with a remote control, tongue out, concentrating. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "wan-2-2-fun-control": {
+   "kind": "drawn",
+   "alt": "The boy and the storm play mirror: he lifts an arm, a bolt inside the glass lifts the same way.",
+   "cover": "covers/wan-2-2-fun-control.webp",
+   "made": [
+    {
+     "files": [
+      "covers/wan-2-2-fun-control.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The boy (eleven, shaved head, oversized jumper) and the storm play mirror: he lifts an arm, a bolt inside the glass lifts the same way. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 3,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "wan-2-2-animate": {
+   "kind": "drawn",
+   "alt": "The driver wears the hunter's long white coat and has just pulled the white hat and round goggles off her head, grinning.",
+   "cover": "covers/wan-2-2-animate.webp",
+   "made": [
+    {
+     "files": [
+      "covers/wan-2-2-animate.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The driver (a dark-brown-skinned Black woman, very short cropped black hair, yellow raincoat) wears the hunter's long white coat and has just pulled the white hat and round goggles off her head, grinning; behind her in an open car boot the real hunter lies tied with ropes, furious, mouth gagged with a scarf. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "wan-2-2-speech": {
+   "kind": "drawn",
+   "alt": "A statue in a dry fountain seems to speak, the old engineer's voice comes out through a pipe behind it, two guards kneel.",
+   "cover": "covers/wan-2-2-speech.webp",
+   "made": [
+    {
+     "files": [
+      "covers/wan-2-2-speech.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A statue in a dry fountain seems to speak, the old engineer (bald, white stubble, headset, waistcoat)'s voice comes out through a pipe behind it, two guards kneel. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "wan-2-1-small": {
+   "kind": "drawn",
+   "alt": "A firefly jar on a string is all the light they have left, the lorry follows it through a cave.",
+   "cover": "covers/wan-2-1-small.webp",
+   "made": [
+    {
+     "files": [
+      "covers/wan-2-1-small.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A firefly jar on a string is all the light they have left, the lorry (an old blunt-nosed 1950s truck with a big horizontal glass tank on its back, a small dark storm glowing blue inside the tank) follows it through a cave. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "wan-2-1-picture": {
+   "kind": "drawn",
+   "alt": "A mural of the sea on a petrol station wall, the lorry drives past and the painted waves start to move.",
+   "cover": "covers/wan-2-1-picture.webp",
+   "made": [
+    {
+     "files": [
+      "covers/wan-2-1-picture.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A mural of the sea on a petrol station wall, the lorry (an old blunt-nosed 1950s truck with a big horizontal glass tank on its back, a small dark storm glowing blue inside the tank) drives past and the painted waves start to move. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "wan-2-1-first-last": {
+   "kind": "drawn",
+   "alt": "The lorry crosses a sagging rope bridge over a gorge while the planks behind its wheels break away and fall.",
+   "cover": "covers/wan-2-1-first-last.webp",
+   "made": [
+    {
+     "files": [
+      "covers/wan-2-1-first-last.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The lorry of image 1 redrawn in chalk (the same flat blunt-nosed cab, behind it the same long round glass tank with riveted hoops, dark storm cloud and blue lightning inside) crosses a long sagging rope bridge high above a deep black gorge, seen from the side and a little below; the bridge hangs in a deep curve under the weight, the last planks behind the rear wheels break away and fall spinning into the dark, the rope on the right snaps. The lorry is big in the middle. The sky is empty black paper. Electric blue pastel only for the storm light, no yellow anywhere, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 13,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "wan-2-1-vace": {
+   "kind": "drawn",
+   "alt": "The boy wears a long white coat and a wide white hat far too big for him and marches with a stiff leg past two saluting guards, his feet do not reach the hem, one guard frowns.",
+   "cover": "covers/wan-2-1-vace.webp",
+   "made": [
+    {
+     "files": [
+      "covers/wan-2-1-vace.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A Black boy (eleven, dark brown skin, shaved head, blue-grey jumper) wears a long white coat and a wide white hat far too big for him and marches with a stiff leg past two saluting guards, his feet do not reach the hem, one guard frowns. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "magref": {
+   "kind": "drawn",
+   "alt": "A stolen goat, two border guards and a flash that is lightning.",
+   "cover": "covers/magref.webp",
+   "made": [
+    {
+     "files": [
+      "covers/magref.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Driver, engineer, boy and a stolen goat squeezed into a photo booth, the flash is lightning, somebody has left the lorry (an old blunt-nosed 1950s truck with a big horizontal glass tank on its back, a small dark storm glowing blue inside the tank) running. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it. Yellow pastel only for the raincoat. Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "humo": {
+   "kind": "drawn",
+   "alt": "The driver shouts a promise from the roof of the cab to a whole valley of people.",
+   "cover": "covers/humo.webp",
+   "made": [
+    {
+     "files": [
+      "covers/humo.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The driver (a dark-brown-skinned Black woman, very short cropped black hair, yellow raincoat) stands on the roof of a lorry cab and shouts with both hands around her mouth, seen from behind her shoulder; in front of her a whole valley full of people, a wave of wind from her voice bends their clothes and hair. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "scail-2": {
+   "kind": "drawn",
+   "alt": "A puppet theatre by the road shows the heist, and the hands on the strings are the hunter's.",
+   "cover": "covers/scail-2.webp",
+   "made": [
+    {
+     "files": [
+      "covers/scail-2.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A small puppet theatre by the road, on its stage a tiny puppet truck and puppet thieves on strings, above the stage curtain the huge gloved hands and goggled face of the hunter (long white coat, wide white hat, round goggles) pull the strings, children watch from the dark. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "infinitetalk": {
+   "kind": "drawn",
+   "alt": "The old engineer talks to the storm behind the glass, and out of the cloud a small bright face listens and answers.",
+   "cover": "covers/infinitetalk.webp",
+   "made": [
+    {
+     "files": [
+      "covers/infinitetalk.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. One single old man, the engineer (bald, white stubble, brass headset, dark waistcoat over a white shirt with rolled sleeves), large in the foreground on the left, leans his forehead and one flat hand against the round glass tank of the lorry of image 1 redrawn in chalk (the same flat blunt-nosed cab, behind it the same long round glass tank with riveted hoops, dark storm cloud and blue lightning inside) and talks to the storm like to a friend; inside the glass, right in front of his face, the cloud turns into a listening swirl of blue light that lights his face. Nobody else. The sky is empty black paper. Electric blue pastel only for the storm light, no yellow anywhere, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "loxi-edit": {
+   "kind": "drawn",
+   "alt": "A road forks, two identical people in yellow raincoats sprint away in opposite directions, left and right, the column of white cars tears apart in the middle, two cars crash.",
+   "cover": "covers/loxi-edit.webp",
+   "made": [
+    {
+     "files": [
+      "covers/loxi-edit.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Seen from high above: a road forks, two identical people in yellow raincoats sprint away in opposite directions, left and right, the column of old round 1950s white cars tears apart in the middle, two cars crash. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light. Yellow pastel only for the raincoat. Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "ace-step": {
+   "kind": "shot",
+   "title": "The night crossing",
+   "alt": "Fifteen seconds of score for a glass tanker crossing the desert at night.",
+   "cover": "covers/ace-step.webp",
+   "pages": [
+    "pages/ace-step-1.webp",
+    "pages/ace-step-2.webp"
+   ],
+   "sound": "clips/ace-step.ogg",
+   "workflow": "ace-step.graft",
+   "made": [
+    {
+     "files": [
+      "clips/ace-step.ogg"
+     ],
+     "model": "ACE-Step 1.5 Turbo",
+     "template": "ace-step-song",
+     "prompt": "Genre: cinematic\nSubgenre: electronic orchestral\nBPM: 100\nKey: D minor\nTime signature: 4/4\nInstruments: pulsing analog synth bass, bowed double basses, distant thunder-like taiko, solo hurdy-gurdy melody, french horns\nMood: night crossing, awe, tension that keeps rising\nVocals: none, instrumental\nDuration: 16 s",
+     "seed": 5,
+     "licence": "ACE-Step 1.5 Turbo is under the MIT licence: its output may be used freely."
+    },
+    {
+     "files": [
+      "covers/ace-step.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Black night on an endless white salt flat, camera on the ground. The lorry from image 1 drives towards the left; the lightning in its glass tank is the only light in the world and throws long blue rays and huge shadows over the cracked salt. On the roof of the cab an old man in a waistcoat with a brass headset stands with raised arms like a conductor, coat tails flying, and the lightning follows his hands. Black empty sky. 35mm film still, grain.",
+     "seed": 6,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "pages/ace-step-1.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Black night on an endless white salt flat, camera on the ground. The lorry from image 1 drives towards the left; the lightning in its glass tank is the only light in the world and throws long blue rays and huge shadows over the cracked salt. On the roof of the cab an old man in a waistcoat with a brass headset stands with raised arms like a conductor, coat tails flying, and the lightning follows his hands. Black empty sky. 35mm film still, grain.",
+     "seed": 3,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "pages/ace-step-2.webp"
+     ],
+     "model": "Z-Image Turbo",
+     "template": "zimage-turbo",
+     "prompt": "Extreme wide aerial shot, black night over an endless cracked salt flat. One tiny lorry with a glowing glass tank drives alone; the lightning in its tank is the only light in the world and throws the lorry's own giant shadow and long blue rays kilometres across the salt. Far at the edge of the frame a thin line of headlamps. 35mm film still, anamorphic lens, natural skin, visible grain, ochre dust against electric blue light.",
+     "seed": 1,
+     "licence": "Z-Image Turbo is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "ace-music-flash": {
+   "kind": "drawn",
+   "alt": "The engineer plays the riveted hoops of the tank with two spanners like a xylophone at full speed.",
+   "cover": "covers/ace-music-flash.webp",
+   "made": [
+    {
+     "files": [
+      "covers/ace-music-flash.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The old engineer (bald, white stubble, headset, waistcoat) plays the riveted hoops of the tank with two spanners like a xylophone at full speed. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "minimax-music-3": {
+   "kind": "drawn",
+   "alt": "An opera house without a roof, sand up to the balconies, the storm in its tank is on stage and every seat is taken.",
+   "cover": "covers/minimax-music-3.webp",
+   "made": [
+    {
+     "files": [
+      "covers/minimax-music-3.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. An opera house without a roof, sand up to the balconies, the storm in its tank is on stage and every seat is taken. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "yue-2": {
+   "kind": "drawn",
+   "alt": "Birds sit on the telegraph wires like notes on a score, and the boy sings them.",
+   "cover": "covers/yue-2.webp",
+   "made": [
+    {
+     "files": [
+      "covers/yue-2.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Seven black birds sit on five telegraph wires like notes on a score; a Black boy (eleven, dark brown skin, shaved head, blue-grey jumper) hangs out of a lorry window below and sings them with a wide open mouth, one hand conducting. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 3,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "stable-audio-3": {
+   "kind": "drawn",
+   "alt": "A gramophone tied to the bumper plays for the goats crossing the road, all traffic waits.",
+   "cover": "covers/stable-audio-3.webp",
+   "made": [
+    {
+     "files": [
+      "covers/stable-audio-3.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A gramophone tied to the bumper plays for the goats crossing the road, all traffic waits. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "moss-soundeffect": {
+   "kind": "drawn",
+   "alt": "The boy lies with one ear pressed on a railway rail, eyes wide open, holding his breath.",
+   "cover": "covers/moss-soundeffect.webp",
+   "made": [
+    {
+     "files": [
+      "covers/moss-soundeffect.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Close-up at ground level: a Black boy (eleven, dark brown skin, shaved head, blue-grey jumper) lies with one ear pressed on a railway rail, eyes wide open, holding his breath; far behind him along the rails a row of tiny headlamps. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "mmaudio": {
+   "kind": "drawn",
+   "alt": "A silent film cinema, the piano player looks up because the thunder on the screen is suddenly real and the ceiling leaks.",
+   "cover": "covers/mmaudio.webp",
+   "made": [
+    {
+     "files": [
+      "covers/mmaudio.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A silent film cinema, the piano player looks up because the thunder on the screen is suddenly real and the ceiling leaks. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "vocals-roformer": {
+   "kind": "drawn",
+   "alt": "Inside a lorry cab the driver sings with closed eyes, head thrown back, completely at peace.",
+   "cover": "covers/vocals-roformer.webp",
+   "made": [
+    {
+     "files": [
+      "covers/vocals-roformer.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Inside a lorry cab the driver (a dark-brown-skinned Black woman, very short cropped black hair, yellow raincoat) sings with closed eyes, head thrown back, completely at peace; outside every window chaos: cars roll over, sand, sparks, a wheel flies past. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "demucs": {
+   "kind": "drawn",
+   "alt": "The lorry taken apart on the sand like a kit, the storm still glowing in its tank.",
+   "cover": "covers/demucs.webp",
+   "made": [
+    {
+     "files": [
+      "covers/demucs.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Seen from high above at night: an old lorry taken apart on the sand like a kit, four neat separate piles: six round wheels in a row, one engine block, one empty cab, and one long glass tank glowing blue with a storm; four small people run between the piles with spanners. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "kokoro": {
+   "kind": "shot",
+   "title": "The hunter speaks",
+   "alt": "The hunter on the open radio channel, in a British voice of Kokoro 82M: change the line, the voice or the speed.",
+   "cover": "covers/kokoro.webp",
+   "pages": [
+    "pages/kokoro-1.webp",
+    "pages/kokoro-2.webp"
+   ],
+   "sound": "clips/kokoro.ogg",
+   "workflow": "kokoro.graft",
+   "made": [
+    {
+     "files": [
+      "clips/kokoro.ogg"
+     ],
+     "model": "Kokoro 82M",
+     "template": "kokoro-speech",
+     "prompt": "Glass tanker, this is the hunter. You are carrying the last storm on earth. Slow down... before it learns your name.",
+     "licence": "Kokoro 82M is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "covers/kokoro.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Extreme low angle in a white desert dust storm at noon. The hunter in a long white coat and wide white hat, round mirrored goggles, a white scarf wrapped over nose and mouth, stands on the running board of a speeding old white saloon car and leans far out over the ground, one gloved hand on the roof rail, holding a black radio handset to the scarf, coat whipping in the wind. In the round mirrors of the goggles a tiny blue flash. Behind, a line of old white cars half swallowed by dust, headlamps on. Flat white desert, no buildings, no road. 35mm film still, grain, motion blur.",
+     "seed": 4,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "pages/kokoro-1.webp"
+     ],
+     "model": "Z-Image Turbo",
+     "template": "zimage-turbo",
+     "prompt": "a tall figure in a long white coat and wide white hat, round mirrored goggles, a white scarf over the mouth, stands on the roof of a white car in a white dust storm, seen from below at the bonnet, speaking into a black radio handset on a coiled cable that runs down through the open window. Around the car a dozen drivers in white stand motionless and wait for the order. Almost everything is white; the only colour is a tiny blue flicker on the horizon reflected in both goggles. 35mm film still, anamorphic lens, natural skin, visible grain, ochre dust against electric blue light.",
+     "seed": 2,
+     "licence": "Z-Image Turbo is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "pages/kokoro-2.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Extreme low angle in a white desert dust storm at noon. The hunter in a long white coat and wide white hat, round mirrored goggles, a white scarf wrapped over nose and mouth, stands on the running board of a speeding old white saloon car and leans far out over the ground, one gloved hand on the roof rail, holding a black radio handset to the scarf, coat whipping in the wind. In the round mirrors of the goggles a tiny blue flash. Behind, a line of old white cars half swallowed by dust, headlamps on. Flat white desert, no buildings, no road. 35mm film still, grain, motion blur.",
+     "seed": 8,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "chatterbox": {
+   "kind": "drawn",
+   "alt": "The hunter speaks into a handset with the voice of the boy, and the boy covers his own mouth.",
+   "cover": "covers/chatterbox.webp",
+   "made": [
+    {
+     "files": [
+      "covers/chatterbox.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Split by a telephone cord across the picture: left, the hunter (long white coat, wide white hat, round goggles) speaks into a handset and a child's speech ribbon of blue light comes out; right, a Black boy (eleven, dark brown skin, shaved head, blue-grey jumper) hears his own voice from a radio and clamps both hands over his mouth, eyes wide. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 3,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "qwen3-tts": {
+   "kind": "shot",
+   "title": "Rules of the road",
+   "alt": "The old engineer reads out the rules.",
+   "cover": "covers/qwen3-tts.webp",
+   "pages": [
+    "pages/qwen3-tts-1.webp",
+    "pages/qwen3-tts-2.webp"
+   ],
+   "sound": "clips/qwen3-tts.ogg",
+   "workflow": "qwen3-tts.graft",
+   "made": [
+    {
+     "files": [
+      "clips/qwen3-tts.ogg"
+     ],
+     "model": "Qwen3-TTS 1.7B VoiceDesign",
+     "template": "qwen3-tts-clone",
+     "prompt": "Rule one. Don't brake. Rule two. Don't sing. And whatever you do... don't let the kid tap on the glass.",
+     "seed": 5,
+     "licence": "Qwen3-TTS 1.7B VoiceDesign is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "covers/qwen3-tts.webp"
+     ],
+     "model": "Z-Image Turbo",
+     "template": "zimage-turbo",
+     "prompt": "a bald man near seventy with white stubble and deep lines, a brass headset over his ears, oil-black waistcoat, rolled sleeves, squeezed on the passenger side of a lorry cab at night among dozens of brass pressure gauges with trembling needles, one gauge has cracked and sprays a thin jet of steam; he holds it shut with his thumb and raises one warning finger of the other hand without looking up. Light only from the gauges and from the blue-white storm behind the rear window. Wide lens, very close. 35mm film still, anamorphic lens, natural skin, visible grain, ochre dust against electric blue light.",
+     "seed": 1,
+     "licence": "Z-Image Turbo is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "pages/qwen3-tts-1.webp"
+     ],
+     "model": "Z-Image Turbo",
+     "template": "zimage-turbo",
+     "prompt": "a bald man near seventy with white stubble and deep lines, a brass headset over his ears, oil-black waistcoat, rolled sleeves, squeezed on the passenger side of a lorry cab at night among dozens of brass pressure gauges with trembling needles, one gauge has cracked and sprays a thin jet of steam; he holds it shut with his thumb and raises one warning finger of the other hand without looking up. Light only from the gauges and from the blue-white storm behind the rear window. Wide lens, very close. 35mm film still, anamorphic lens, natural skin, visible grain, ochre dust against electric blue light.",
+     "seed": 2,
+     "licence": "Z-Image Turbo is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "pages/qwen3-tts-2.webp"
+     ],
+     "model": "Z-Image Turbo",
+     "template": "zimage-turbo",
+     "prompt": "a bald man near seventy with white stubble and deep lines, a brass headset over his ears, oil-black waistcoat, rolled sleeves, squeezed on the passenger side of a lorry cab at night among dozens of brass pressure gauges with trembling needles, one gauge has cracked and sprays a thin jet of steam; he holds it shut with his thumb and raises one warning finger of the other hand without looking up. Light only from the gauges and from the blue-white storm behind the rear window. Wide lens, very close. 35mm film still, anamorphic lens, natural skin, visible grain, ochre dust against electric blue light.",
+     "seed": 3,
+     "licence": "Z-Image Turbo is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "voxcpm2": {
+   "kind": "drawn",
+   "alt": "A crow on the wing mirror shouts directions and the driver shouts back.",
+   "cover": "covers/voxcpm2.webp",
+   "made": [
+    {
+     "files": [
+      "covers/voxcpm2.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Close on the wing mirror of a lorry, a black crow stands on it with its beak wide open, shouting; through the open window the driver (a dark-brown-skinned Black woman, very short cropped black hair, yellow raincoat) leans out and shouts back at it, nose to beak. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "omnivoice": {
+   "kind": "drawn",
+   "alt": "A market where everybody shouts prices for a cup of rain, and the boy understands them all.",
+   "cover": "covers/omnivoice.webp",
+   "made": [
+    {
+     "files": [
+      "covers/omnivoice.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A Black boy (eleven, dark brown skin, shaved head, blue-grey jumper) stands on a crate in the middle of a packed night market, seen from slightly above, both hands behind his ears, smiling, all around him people of every age shout with open mouths, at his feet one glass of glowing blue rain. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "whisper": {
+   "kind": "shot",
+   "title": "What the radio said",
+   "alt": "The boy catches a call on the radio; Whisper writes down every word and the words become the subtitle.",
+   "cover": "covers/whisper.webp",
+   "pages": [
+    "pages/whisper-1.webp",
+    "pages/whisper-2.webp"
+   ],
+   "sound": "clips/whisper.ogg",
+   "workflow": "whisper.graft",
+   "made": [
+    {
+     "files": [
+      "covers/whisper.webp"
+     ],
+     "model": "Whisper large-v3-turbo",
+     "template": "whisper-subtitles",
+     "licence": "Whisper large-v3-turbo is under the MIT licence: its output may be used freely."
+    },
+    {
+     "files": [
+      "input/listener.webp",
+      "pages/whisper-1.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Night inside a lorry cab, tight close-up. A Black boy of eleven, shaved head, big ears, oversized faded blue jumper, presses one large bakelite radio headphone against his left ear; his other hand is raised, flat palm, telling everyone to be silent. Eyes wide, looking sideways: he has just heard something he should not have. Amber light from a radio dial on one cheek, hard blue-white storm light through the glass behind him. 35mm film still, grain, shallow focus.",
+     "seed": 5,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "pages/whisper-2.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Night inside a lorry cab, tight close-up. A Black boy of eleven, shaved head, big ears, oversized faded blue jumper, presses one large bakelite radio headphone against his left ear; his other hand is raised, flat palm, telling everyone to be silent. Eyes wide, looking sideways: he has just heard something he should not have. Amber light from a radio dial on one cheek, hard blue-white storm light through the glass behind him. 35mm film still, grain, shallow focus.",
+     "seed": 6,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "input/radio.ogg",
+      "clips/whisper.ogg"
+     ],
+     "model": "Qwen3-TTS 1.7B VoiceDesign",
+     "template": "qwen3-tts-clone",
+     "prompt": "They're behind us. Six cars, all white. Kill the light, and tell the storm to hold its breath. / A woman in her mid thirties, low husky voice, out of breath, whispering fast into a radio while driving, tense but in control.",
+     "seed": 1,
+     "licence": "Qwen3-TTS 1.7B VoiceDesign is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "cohere-transcribe": {
+   "kind": "drawn",
+   "alt": "Every word of the radio is written down on a paper strip that runs out of the car window for a kilometre.",
+   "cover": "covers/cohere-transcribe.webp",
+   "made": [
+    {
+     "files": [
+      "covers/cohere-transcribe.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A old round 1950s white car races along the road and out of its window streams an endless blank paper ribbon, hundreds of metres long, curling across the whole desert, a small clerk with a typewriter on their knees in the back seat. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "qwen3-vl": {
+   "kind": "drawn",
+   "alt": "The hunter studies one blurred photograph with a magnifying glass, in the glass the yellow coat is sharp and is waving at him.",
+   "cover": "covers/qwen3-vl.webp",
+   "made": [
+    {
+     "files": [
+      "covers/qwen3-vl.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The hunter (long white coat, wide white hat, round goggles) studies one blurred photograph with a magnifying glass, in the glass the yellow coat is sharp and is waving at him. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light. Yellow pastel only for the raincoat. Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "seedvr2": {
+   "kind": "shot",
+   "title": "The only footage",
+   "alt": "One frame of a ruined security tape, 184 pixels wide, made readable by SeedVR2: ruined on the left, restored on the right.",
+   "cover": "covers/seedvr2.webp",
+   "pages": [
+    "pages/seedvr2-1.webp",
+    "pages/seedvr2-2.webp"
+   ],
+   "workflow": "seedvr2.graft",
+   "made": [
+    {
+     "files": [
+      "covers/seedvr2.webp",
+      "pages/seedvr2-2.webp"
+     ],
+     "model": "SeedVR2 7B",
+     "template": "seedvr2-upscale",
+     "seed": 42,
+     "licence": "SeedVR2 7B is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "input/tape.webp",
+      "pages/seedvr2-1.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Night security camera high under a roof, wide lens, looking steeply down. The woman in the yellow raincoat from image 2, brown skin, very short cropped black hair, stands on tiptoe right under the lens and stretches her closed fist with a wide paintbrush up at us: the wet black brush is huge and close and drags a thick streak of dripping black paint across the glass of the lens, the streak already covers the left edge of the picture. Her fierce face looks straight up at us, teeth clenched. Behind her in the concrete yard the lorry from image 1 waits with its glass tank glowing with storm light, two men run through an open steel gate with ropes. Blue light on the concrete, long shadows. Sharp, detailed photograph.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "kandinsky-imagesr": {
+   "kind": "drawn",
+   "alt": "Through the telescope the tiny figure on the far ridge is suddenly close, and waves.",
+   "cover": "covers/kandinsky-imagesr.webp",
+   "made": [
+    {
+     "files": [
+      "covers/kandinsky-imagesr.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. View through a telescope: a big bright circle in the black, inside the circle, huge and close, a Black boy (eleven, dark brown skin, shaved head, blue-grey jumper) on a rocky ridge grins and waves with both arms, a tiny glowing blue lorry behind him. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 3,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "kandinsky-vsr": {
+   "kind": "drawn",
+   "alt": "A lighthouse on a dry coast switches on for the first time in forty years, its beam finds the lorry between the wrecks.",
+   "cover": "covers/kandinsky-vsr.webp",
+   "made": [
+    {
+     "files": [
+      "covers/kandinsky-vsr.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A lighthouse on a dry coast switches on for the first time in forty years, its beam finds the lorry (an old blunt-nosed 1950s truck with a big horizontal glass tank on its back, a small dark storm glowing blue inside the tank) between the wrecks. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "relayvsr": {
+   "kind": "drawn",
+   "alt": "Two lorries race side by side and the steering wheel flies from one driver to the other.",
+   "cover": "covers/relayvsr.webp",
+   "made": [
+    {
+     "files": [
+      "covers/relayvsr.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Two plain old round-nosed lorries without any badges race side by side at night, seen from the front quarter; the driver (a dark-brown-skinned Black woman, very short cropped black hair, yellow raincoat) leans far out of her side window and has just thrown a steering wheel, it spins in the air between them; the old engineer (bald, white stubble, headset, waistcoat) stretches both hands out of his window for it. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 4,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "obssplat": {
+   "kind": "shot",
+   "title": "The hunter's camera",
+   "alt": "The last picture of the hunters' dash camera: the driver raises a hammer at it. On the left the 128 by 72 pixels as they were, on the right eight times larger with ObsSplat.",
+   "cover": "covers/obssplat.webp",
+   "pages": [
+    "pages/obssplat-1.webp",
+    "pages/obssplat-2.webp"
+   ],
+   "loop": "clips/obssplat.mp4",
+   "workflow": "obssplat.graft",
+   "made": [
+    {
+     "files": [
+      "covers/obssplat.webp",
+      "pages/obssplat-2.webp",
+      "clips/obssplat.mp4"
+     ],
+     "model": "ObsSplat",
+     "template": "obssplat-upscale-video",
+     "licence": "ObsSplat is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "input/dashcam.mp4",
+      "pages/obssplat-1.webp"
+     ],
+     "model": "Wan 2.2 A14B image to video",
+     "template": "wan22-image-to-video-a14b-4-step",
+     "prompt": "Dash camera of a pursuing car at dusk, close behind the lorry. The woman of image 1, dark brown skin, very short cropped natural black hair, pale scar through the left eyebrow, yellow raincoat, kneels on the bonnet of our car at full speed, face and shoulders very large, right in front of the lens, one fist raised with a big black spanner about to smash the camera, teeth clenched, eyes wide. Behind her fills the round back end of the lorry's glass tank the sky, riveted brass hoop, dark cloud and many thin bright branches of lightning. Everything is bone dry, no water, no rain, no drops. Hard contrast, very sharp fine detail in skin, hair and dust, natural skin, film still. / Dash camera of a car racing over a dirt road, everything shakes. The woman in the yellow raincoat kneels on the bonnet, screams at the camera, swings the big hammer back over her shoulder and brings it down hard right in front of the lens, then lifts it again. Her coat flaps violently in the wind, dust races past, lightning flashes in the sky again and again, trees rush by. Violent fast real motion, sharp face.",
+     "seed": 2,
+     "licence": "Wan 2.2 A14B image to video is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "taomate-refvsr": {
+   "kind": "drawn",
+   "alt": "The hunters race into a road that is only painted on a barn, and the driver watches with the brush behind her ear.",
+   "cover": "covers/taomate-refvsr.webp",
+   "made": [
+    {
+     "files": [
+      "covers/taomate-refvsr.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A perfect painting of a road with a lorry covers a huge barn wall; three old white cars race straight at the painted road, the first has just crashed through the boards, planks fly; the driver (a dark-brown-skinned Black woman, very short cropped black hair, yellow raincoat) with a paintbrush behind her ear watches from a hay bale. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 3,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "real-esrgan": {
+   "kind": "drawn",
+   "alt": "A small boy with raised arms throws the shadow of a monster on the cliff, and a whole patrol runs.",
+   "cover": "covers/real-esrgan.webp",
+   "made": [
+    {
+     "files": [
+      "covers/real-esrgan.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A small Black boy (eleven, dark brown skin, shaved head, blue-grey jumper) stands in front of a lamp with his arms raised like claws; on the cliff behind him his shadow is a gigantic monster with claws, a patrol of soldiers drops torches and runs away. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "face-restore": {
+   "kind": "drawn",
+   "alt": "The old engineer wipes thick dust from a large portrait painting with his sleeve, a woman's face appears, bright and clean where he has wiped.",
+   "cover": "covers/face-restore.webp",
+   "made": [
+    {
+     "files": [
+      "covers/face-restore.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The old engineer (bald, white stubble, headset, waistcoat) wipes thick dust from a large portrait painting with his sleeve, a woman's face appears, bright and clean where he has wiped. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "overtone": {
+   "kind": "drawn",
+   "alt": "A cracked old bell in a desert church, the first note goes out as a ring of blue light over the dunes.",
+   "cover": "covers/overtone.webp",
+   "made": [
+    {
+     "files": [
+      "covers/overtone.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A cracked old bell in a desert church, the first note goes out as a ring of blue light over the dunes. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "controlnet-canny": {
+   "kind": "drawn",
+   "alt": "A chalk outline of a running woman on a black wall, and beside it the driver tears out of the wall in the same stride, finished and in colour.",
+   "cover": "covers/controlnet-canny.webp",
+   "made": [
+    {
+     "files": [
+      "covers/controlnet-canny.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A black wall. On the left half of the wall a simple empty white chalk outline of a running woman, only one thin line, nothing inside. On the right half the same woman in the same running pose bursts out of the wall, finished and in colour: the driver (a dark-brown-skinned Black woman, very short cropped black hair, yellow raincoat). She has torn herself out of the line drawing. Two big figures, nothing else. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "depth-anything-v2": {
+   "kind": "drawn",
+   "alt": "A canyon in layers, a searcher with a lamp on every ledge, a faint blue glow at the bottom.",
+   "cover": "covers/depth-anything-v2.webp",
+   "made": [
+    {
+     "files": [
+      "covers/depth-anything-v2.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Looking straight down into a deep canyon: rock ledges below each other like steps, on every ledge a tiny searcher with a lantern leaning over the edge, at the very bottom, tiny, one bright blue glow between the rocks. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "depth-anything-3": {
+   "kind": "drawn",
+   "alt": "From the bottom of a well: the boy far above lets a stone fall and counts.",
+   "cover": "covers/depth-anything-3.webp",
+   "made": [
+    {
+     "files": [
+      "covers/depth-anything-3.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Looking up from the bottom of a deep dark well: far above in the small round bright opening the head of a Black boy (eleven, dark brown skin, shaved head, blue-grey jumper) looks down, a stone falls towards us, blue light on the wet stones. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "birefnet": {
+   "kind": "shot",
+   "title": "The stunt, taken apart",
+   "alt": "BiRefNet cuts the driver out of a dull store room and sets her, whole, on the edge of a canyon in the storm.",
+   "cover": "covers/birefnet.webp",
+   "pages": [
+    "pages/birefnet-1.webp",
+    "pages/birefnet-2.webp"
+   ],
+   "workflow": "birefnet.graft",
+   "made": [
+    {
+     "files": [
+      "covers/birefnet.webp",
+      "pages/birefnet-2.webp"
+     ],
+     "model": "BiRefNet",
+     "template": "birefnet-remove-background",
+     "licence": "BiRefNet is under the MIT licence: its output may be used freely."
+    },
+    {
+     "files": [
+      "input/garage.webp",
+      "pages/birefnet-1.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "The woman from image 1, dark brown skin, very short cropped natural black hair, long yellow vinyl raincoat, black lace-up boots, stands with her boots planted wide and leans into a hard wind, one arm stretched out towards the camera side with an open palm as if she could stop something huge, her coat flies far out to one side, she shouts. She is alone, seen straight from the front at hip height, the whole body from the top of the head to the soles of the boots in the middle of a wide picture, empty wall above her head, empty floor below her boots. The place is a dull storage room: a plain grey wall, a grey radiator, one fluorescent tube, grey linoleum floor, flat boring light. Film still, natural skin, sharp from head to boots.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    },
+    {
+     "files": [
+      "input/canyon.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Night on the edge of a deep red canyon, camera at hip height. Across the whole bottom of the picture runs a flat empty shelf of rock, sharp and lit electric blue from behind, nobody on it. Behind it the canyon falls away; deep below the tiny headlamps of six white cars in ochre dust. A gigantic storm front fills the sky, one thick blue-white lightning bolt strikes the far cliff on the left. Film still, wide lens, grain, dramatic.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "face-detector": {
+   "kind": "drawn",
+   "alt": "A crowd in identical masks at a carnival, the hunter's gloved finger points at the only one who is not laughing.",
+   "cover": "covers/face-detector.webp",
+   "made": [
+    {
+     "files": [
+      "covers/face-detector.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A crowd in identical masks at a carnival, the hunter's (long white coat, wide white hat, round goggles) gloved finger points at the only one who is not laughing. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 2,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "trellis-2": {
+   "kind": "drawn",
+   "alt": "The old engineer shapes a small clay lorry on a turning wheel.",
+   "cover": "covers/trellis-2.webp",
+   "made": [
+    {
+     "files": [
+      "covers/trellis-2.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Close on a spinning potter's wheel: two wet clay-covered hands shape a small clay model of a lorry with a round tank, the old engineer (bald, white stubble, headset, waistcoat) bends in from the right and presses one thumb into the clay, a lamp lights their faces. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "hunyuan3d": {
+   "kind": "drawn",
+   "alt": "Children paint flowers and fish on the lorry, and the storm presses a big round nose against the glass to look at them.",
+   "cover": "covers/hunyuan3d.webp",
+   "made": [
+    {
+     "files": [
+      "covers/hunyuan3d.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. Four small children in grey and white clothes paint the lorry of image 1 redrawn in chalk (the same flat blunt-nosed cab, behind it the same long round glass tank with riveted hoops, dark storm cloud and blue lightning inside) with their hands: big white flowers, fish and a sun on the cab door. Inside the glass tank the dark storm cloud has pressed a big friendly round nose of cloud against the glass to look at them. Side view, the lorry fills the picture. The sky is empty black paper. Electric blue pastel only for the storm light, no yellow anywhere, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 11,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "direct3d-v3": {
+   "kind": "drawn",
+   "alt": "At full speed a welder mends the crack in the glass tank.",
+   "cover": "covers/direct3d-v3.webp",
+   "made": [
+    {
+     "files": [
+      "covers/direct3d-v3.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. An old blunt-nosed lorry with a long horizontal glass tank full of storm cloud and blue lightning at full speed, on top of the glass tank a glassblower in goggles is tied to the brass hoop with ropes and seals a crack with a blowtorch, sparks fly backwards in the wind, blue lightning leaks from the crack. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "pixal3d": {
+   "kind": "drawn",
+   "alt": "The hunter lines up a pin on a map with a rock on the horizon, one eye closed, the rock moves.",
+   "cover": "covers/pixal3d.webp",
+   "made": [
+    {
+     "files": [
+      "covers/pixal3d.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. The hunter (long white coat, wide white hat, round goggles) lines up a pin on a map with a rock on the horizon, one eye closed, the rock moves. The sky is empty black paper, no clouds, no lightning in the sky. One small accent of electric blue pastel light.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "dust": {
+   "kind": "drawn",
+   "alt": "A lorry as tall as a mountain, made of whirling dust, rears up over the tiny white cars of the hunters.",
+   "cover": "covers/dust.webp",
+   "made": [
+    {
+     "files": [
+      "covers/dust.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-identity-edit",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A lorry as tall as a mountain, made only of whirling ochre dust, round tank and blunt nose, rears up out of the desert and leans over three tiny white cars that brake in front of it with their headlamps on. Huge against tiny. The giant dust lorry has the shape of image 1. The sky is empty black paper. Electric blue pastel only for the storm light, yellow pastel only for the raincoat, everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 12,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "flito": {
+   "kind": "drawn",
+   "alt": "One jump: the lorry leaps from cliff to cliff.",
+   "cover": "covers/flito.webp",
+   "made": [
+    {
+     "files": [
+      "covers/flito.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. One jump: the lorry (an old blunt-nosed 1950s truck with a big horizontal glass tank on its back, a small dark storm glowing blue inside the tank) leaps from cliff to cliff, seen from the canyon floor by a man with a sandwich. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  },
+  "apple-sharp": {
+   "kind": "drawn",
+   "alt": "A keyhole view into the vault: rows of empty glass tanks, each one labelled with a storm that no longer exists.",
+   "cover": "covers/apple-sharp.webp",
+   "made": [
+    {
+     "files": [
+      "covers/apple-sharp.webp"
+     ],
+     "model": "FLUX.2 klein 4B",
+     "template": "flux2-klein-text-to-image",
+     "prompt": "Film storyboard drawing on black paper that fills the whole sheet edge to edge: ochre and bone-white chalk and scratchy white ink lines on deep black, rough smudged pastel, strong light and shadow, wide cinematic composition, strong camera angle, big clear silhouettes, one clear action. A keyhole view into the vault: rows of empty glass tanks, each one labelled with a storm that no longer exists. The sky is empty black paper, no clouds, no lightning in the sky. Electric blue pastel only for the glow of the storm, it lights the people and things around it.  Everything else ochre, bone white and black. Energetic hatching, movement, unfinished strokes, paper grain. No text, no letters, no signature, no border.",
+     "seed": 1,
+     "licence": "FLUX.2 klein 4B is under Apache 2.0: its output may be used freely."
+    }
+   ]
+  }
+ }
+}

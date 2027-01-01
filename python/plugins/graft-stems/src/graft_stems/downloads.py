@@ -5,9 +5,9 @@ fit every card in several. Of those that fit an input Graft offers the largest o
 
 import graft as g
 
-# Licence: name, page (empty: the page of the files) and what it leaves out.
+# Licence: name, page (empty: the page of the files) and a note, where there is more to say than its sentence in graft.licences.
 _DEMUCS = ("mit", "https://github.com/facebookresearch/demucs", "")
-_MELBAND = ("not stated by the source", "https://huggingface.co/Kijai/MelBandRoFormer_comfy", "ask its author before commercial use")
+_MELBAND = ("mit", "https://huggingface.co/KimberleyJSN/melbandroformer", "")
 
 # A repository at a commit, with (id, title, kind, arch, file, size, sha256) of each file and what else its declaration says.
 _FILES = (

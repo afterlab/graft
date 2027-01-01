@@ -5,10 +5,10 @@ fit every card in several. Of those that fit an input Graft offers the largest o
 
 import graft as g
 
-# Licence: name, page (empty: the page of the files) and what it leaves out.
-_CCBYNC = ("cc-by-nc-4.0", "https://creativecommons.org/licenses/by-nc/4.0/", "non-commercial use only")
+# Licence: name, page (empty: the page of the files) and a note, where there is more to say than its sentence in graft.licences.
+_CCBYNC = ("cc-by-nc-4.0", "https://creativecommons.org/licenses/by-nc/4.0/", "")
 _MIT = ("mit", "", "")
-_DFN = ("apple-amlr", "https://huggingface.co/apple/DFN5B-CLIP-ViT-H-14-378", "research use only")
+_DFN = ("apple-amlr", "https://huggingface.co/apple/DFN5B-CLIP-ViT-H-14-378", "")
 
 # A repository at a commit, with (id, title, kind, arch, file, size, sha256) of each file and what else its declaration says.
 _FILES = (

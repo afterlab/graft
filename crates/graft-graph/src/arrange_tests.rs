@@ -270,7 +270,8 @@ fn locked_nodes_stay_and_are_named() {
 
 #[test]
 fn a_selection_is_laid_out_where_it_was_and_the_rest_stays() {
-    let d = doc(json!({}));
+    // a ends left of where the selection begins: nothing is in its way.
+    let d = doc(json!({"nodes": {"a": {"pos": [0, 100]}}}));
     let ask = layout(Arrange {
         nodes: vec![id("b"), id("c")],
         ..Arrange::default()
@@ -281,7 +282,7 @@ fn a_selection_is_laid_out_where_it_was_and_the_rest_stays() {
     let after = s.snapshot();
     assert_eq!(
         (at(&after, "a"), at(&after, "d")),
-        ([100.0, 100.0], [500.0, 500.0])
+        ([0.0, 100.0], [500.0, 500.0])
     );
     let (b, c) = (at(&after, "b"), at(&after, "c"));
     assert_eq!(
@@ -369,12 +370,44 @@ fn what_a_bypassed_frame_does_to_its_nodes_never_changes() {
     let d = doc(
         json!({"frames": {"f_off": {"rect": [850, 0, 400, 200], "title": "Off", "color": "label2", "mode": "bypass"}}}),
     );
-    // b sits in the bypassed frame; laid out with the others it would leave it.
-    let e = tidy(&d, &Scope::Root, &layout(Arrange::default()), &size).unwrap_err();
+    // Laid out with the others b keeps its frame, and the answer says what it still does.
+    let t = tidy(&d, &Scope::Root, &layout(Arrange::default()), &size).unwrap();
+    let mut s = session(d.clone());
+    apply(&mut s, &t);
+    assert_eq!(
+        s.snapshot().frame_modes(&Scope::Root),
+        d.frame_modes(&Scope::Root)
+    );
+    assert_eq!(
+        t.frames[0].why.as_deref(),
+        Some("it is still bypassed, with the same nodes")
+    );
+    // Moved out of it alone it would run.
+    let out = Tidy {
+        moves: vec![Move {
+            ids: vec![id("b")],
+            to: Some([3000.0, 0.0]),
+            by: None,
+        }],
+        ..Tidy::default()
+    };
+    let d = doc(
+        json!({"nodes": {"d": {"pos": [860, 10]}}, "frames": {"f_off": {"rect": [850, 0, 400, 200], "title": "Off", "color": "label2", "mode": "bypass"}}}),
+    );
+    let e = tidy(&d, &Scope::Root, &out, &size).unwrap_err();
     assert!(
         e.starts_with("this would move b")
             && e.contains("into or out of a bypassed or muted frame"),
         "{e}"
+    );
+    // So would one of the two in another stage.
+    let ask = layout(Arrange {
+        stages: vec![stage("One", &["a", "b"]), stage("Two", &["c", "d"])],
+        ..Arrange::default()
+    });
+    assert!(tidy(&d, &Scope::Root, &ask, &size).is_err());
+    let d = doc(
+        json!({"frames": {"f_off": {"rect": [850, 0, 400, 200], "title": "Off", "color": "label2", "mode": "bypass"}}}),
     );
     // Its own stage keeps it: the frame goes round it again.
     let ask = layout(Arrange {

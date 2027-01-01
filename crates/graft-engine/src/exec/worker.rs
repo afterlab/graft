@@ -109,7 +109,9 @@ fn memory_mode(inst: &Instance, n: &PlanNode, inputs: &BTreeMap<PortName, Value>
     let loader = with_producers(inst, n).skip(1).find(|p| has_memory_mode(p));
     match loader.and_then(|l| l.inputs.get(&PortName::new(MEMORY_MODE))) {
         Some(PlanInput::Const(ConstValue::String(s))) => s.clone(),
-        _ => inst.job.rt.pool.config.settings.memory_mode.clone(),
+        _ => crate::lock(&inst.job.rt.pool.config.settings)
+            .memory_mode
+            .clone(),
     }
 }
 
@@ -221,14 +223,7 @@ fn forward(
         let mut warned = Vec::new();
         while let Some(ev) = rx.recv().await {
             match ev {
-                TaskEvent::Started => job.set_node(
-                    &path,
-                    NodeRunState::Running {
-                        step: 0,
-                        total: 0,
-                        activity: String::new(),
-                    },
-                ),
+                TaskEvent::Started => job.worker_started(&path),
                 TaskEvent::Progress(p) => {
                     job.progress(&path, p.step, p.total, p.activity, p.message)
                 }
@@ -306,9 +301,9 @@ fn note_sizes(rt: &crate::runtime::Inner, holder: &Holder, inputs: &BTreeMap<Por
         v.held(&mut |h| {
             if let Held::Worker(hold) = h
                 && hold.worker == holder.worker
-                && let Some(parts) = holder.sizes.get(&hold.id)
+                && let Some(size) = holder.sizes.get(&hold.id)
             {
-                hold.set_parts(parts.clone());
+                hold.measured(size);
                 rt.memory.resized(hold);
             }
         });
@@ -335,6 +330,9 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
         };
         // The start runs in its own task: a cancel ends this task at once, and the worker still comes up
         // for the next one (a start is never dropped half-way).
+        if rt.pool.live(&call.env).is_none() {
+            job.starting_worker(path);
+        }
         let start = tokio::spawn({
             let (rt, env) = (rt.clone(), call.env.clone());
             async move { rt.handle(&env).await }
@@ -344,6 +342,8 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             () = job.state.cancel.wait() => return Err(Fail::Cancelled),
         };
         let handle = handle.map_err(|e| {
+            let no_start = crate::fault::NoStart::new(&call.env, &e);
+            crate::lock(&job.state.no_start).get_or_insert(no_start);
             Fail::error(
                 path,
                 "worker_crashed",

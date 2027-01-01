@@ -61,13 +61,18 @@ impl Place {
 
 impl Shell {
     pub(crate) fn show_prefs(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_setting(page, "", window, cx);
+    }
+
+    /// Preferences at one setting, by its title; an empty one shows the page.
+    pub(crate) fn show_setting(&mut self, page: Page, title: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         match &self.prefs {
             Some(Open::Asked) => return,
             Some(Open::Window(handle, view)) => {
                 let view = view.clone();
                 let there = handle.update(cx, |_, window, cx| {
                     window.activate_window();
-                    view.update(cx, |p, cx| p.show_page(page, window, cx)).is_ok()
+                    view.update(cx, |p, cx| p.show_setting(page, title, window, cx)).is_ok()
                 });
                 if there.unwrap_or(false) {
                     return;
@@ -97,9 +102,8 @@ impl Shell {
             cx.new(|cx| {
                 let mut prefs = PrefsWindow::new(bridge, canvas, layers, window, cx);
                 prefs.remember_place(data_dir, window, cx);
-                prefs.first = page;
-                prefs.show_page(page, window, cx);
-                let search = prefs.settings.focus_handle(cx);
+                prefs.show_setting(page, title, window, cx);
+                let search = prefs.search.focus_handle(cx);
                 window.focus(&search, cx);
                 prefs
             })
@@ -179,13 +183,9 @@ impl Shell {
 }
 
 impl PrefsWindow {
-    /// Keeps the window's size and place for the next time, and what is typed when the system closes it.
+    /// Keeps the window's size and place for the next time. What is typed in a dialog is not lost by closing the window.
     fn remember_place(&mut self, data_dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let weak = cx.weak_entity();
-        window.on_window_should_close(cx, move |_, cx| {
-            weak.update(cx, |this, cx| this.commit_all(cx)).ok();
-            true
-        });
+        window.on_window_should_close(cx, |window, cx| !crate::dialog::holds_window(window, cx));
         let dir = data_dir.clone();
         self._subscriptions.extend([
             cx.observe_window_bounds(window, |this, window, _| {

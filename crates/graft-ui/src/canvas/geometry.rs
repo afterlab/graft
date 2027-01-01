@@ -31,8 +31,8 @@ pub fn reroute_bounds(r: &Reroute) -> Bounds<f32> {
     Bounds { origin: point(r.pos.x - d / 2.0, r.pos.y - d / 2.0), size: size(d, d) }
 }
 
-/// The scope's content: every node, frame and reroute united; `None` for an empty scope. Fit and
-/// the minimap both use this one definition.
+/// What the minimap shows of a scope: every node, frame and reroute united; `None` for an empty one. A fitted view shows
+/// the notes too (`CanvasView::content_bounds`).
 pub fn content_bounds(graph: &CanvasGraph) -> Option<Bounds<f32>> {
     let nodes = graph.nodes.iter().map(node_bounds);
     let frames = graph.frames.iter().map(|f| f.bounds);
@@ -42,7 +42,7 @@ pub fn content_bounds(graph: &CanvasGraph) -> Option<Bounds<f32>> {
 
 /// Vertical centre of output row `index`.
 pub fn output_y(node: &CanvasNode, index: usize) -> f32 {
-    node.pos.y + rows::body_top() + index as f32 * row_height() + row_height() / 2.0
+    node.pos.y + node.slots.outputs + index as f32 * row_height() + row_height() / 2.0
 }
 
 /// The header's horizontal padding, at both ends.
@@ -102,7 +102,7 @@ pub fn row_rect(node: &CanvasNode, side: Side, index: usize) -> Option<Bounds<f3
         return None;
     }
     let (top, height) = match side {
-        Side::Output => (rows::body_top() + index as f32 * row_height(), row_height()),
+        Side::Output => (node.slots.outputs + index as f32 * row_height(), row_height()),
         Side::Input => (input_span(node, index)?.top, rows::first_line(&node.inputs[index])),
     };
     Some(Bounds { origin: point(node.pos.x, node.pos.y + top), size: size(node.width, height) })
@@ -163,7 +163,7 @@ pub fn input_visible(node: &CanvasNode, input: usize) -> bool {
 
 /// Whether input `input` has a socket: a shown row that is not a flow node's body select.
 pub fn has_socket(node: &CanvasNode, input: usize) -> bool {
-    input_visible(node, input) && node.inputs[input].body.is_none()
+    input_visible(node, input) && node.inputs[input].body.is_none() && !node.inputs[input].bare
 }
 
 /// Vertical centre of an input's label line, where its socket sits (the fold row for an input
@@ -253,7 +253,8 @@ pub fn control_rect(node: &CanvasNode, input: usize) -> Bounds<f32> {
     if rows::captioned(row) {
         let (l, r) = (node.pos.x + row_inset(), node.pos.x + node.width - row_inset());
         let t = top + rows::first_line(row);
-        return Bounds::from_corners(point(l, t), point(r, top + span.height - tk::space(Space::Xs)));
+        let names = rows::names_height(row, node.width);
+        return Bounds::from_corners(point(l, t), point(r, top + span.height - tk::space(Space::Xs) - names));
     }
     let (left, right) = widget_span(node);
     let y = top + row_height() / 2.0;

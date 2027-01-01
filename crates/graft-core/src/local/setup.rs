@@ -22,6 +22,45 @@ impl LocalEngine {
         })
     }
 
+    /// [`Self::only_updates_left`], and Graft may go online to fetch it.
+    pub fn setup_is_update(&self) -> bool {
+        self.only_updates_left() && !self.network().offline
+    }
+
+    /// Preferences keep Graft from going online.
+    pub fn works_offline(&self) -> bool {
+        self.network().offline
+    }
+
+    /// Whether all that is left to set up is what an update of Graft's own packs changed in environments that were built
+    /// before. (A plugin of somebody else that changed is a question for the person.)
+    pub fn only_updates_left(&self) -> bool {
+        let packs = crate::builtin_pack_roots();
+        self.outdated_only(|e| {
+            let mut plugins = e.plugins.iter();
+            plugins.all(|p| packs.iter().any(|root| p.root.starts_with(root)))
+        })
+    }
+
+    /// The same with plugins of anybody: Python is there, and some of its parts are not the ones the plugins ask for now.
+    pub fn python_is_outdated(&self) -> bool {
+        self.outdated_only(|_| true)
+    }
+
+    fn outdated_only(&self, of: impl Fn(&EnvInfo) -> bool) -> bool {
+        let mut open = self.environments().into_iter().filter(|e| {
+            e.kind == graft_types::WorkerKind::Python
+                && e.on_demand.is_none()
+                && !matches!(e.state, EnvState::Ready | EnvState::Disabled)
+        });
+        let first = open.next();
+        first
+            .into_iter()
+            .chain(open)
+            .all(|e| e.state == EnvState::Outdated && of(&e))
+            && self.needs_env_setup()
+    }
+
     /// What the setup would download, sizes measured where the locks have none (estimated while
     /// Graft works offline). Runs on the engine's runtime, so any executor may await it.
     pub async fn env_setup_plan(&self) -> SetupPlan {
@@ -79,9 +118,12 @@ impl LocalEngine {
         &self,
         extra: Vec<EnvId>,
     ) -> tokio::task::JoinHandle<Result<Vec<EnvInfo>, SetupFailure>> {
-        let envs = self.runtime.workers.envs.clone();
-        self.handle
-            .spawn(async move { envs.setup_with(&extra).await })
+        let (envs, me) = (self.runtime.workers.envs.clone(), self.me.clone());
+        self.handle.spawn(async move {
+            let done = envs.setup_with(&extra).await;
+            go_on(&me, done.is_ok()).await;
+            done
+        })
     }
 
     /// The environments built on demand among those an approval request names (`ApprovalKind::SyncEnvironment`'s `env`,
@@ -120,8 +162,12 @@ impl LocalEngine {
     pub fn start_core_setup(&self) -> tokio::task::JoinHandle<Result<Vec<EnvInfo>, SetupFailure>> {
         let envs = self.runtime.workers.envs.clone();
         let only: Vec<EnvId> = self.core_env().map(|e| e.id).into_iter().collect();
-        self.handle
-            .spawn(async move { envs.setup(Some(&only)).await })
+        let me = self.me.clone();
+        self.handle.spawn(async move {
+            let done = envs.setup(Some(&only)).await;
+            go_on(&me, done.is_ok()).await;
+            done
+        })
     }
 
     /// Download ffmpeg (Windows) into Graft's folder, and hand it to the running workers and the
@@ -133,6 +179,7 @@ impl LocalEngine {
         let envs = self.runtime.workers.envs.clone();
         let live = self.runtime.workers.config.live_env.clone();
         let host_env = self.config.media.clone();
+        let library = self.asset_library().clone();
         self.handle.spawn(async move {
             let (ffmpeg, ffprobe) = envs.install_ffmpeg().await?;
             let mut media = host_env;
@@ -143,6 +190,7 @@ impl LocalEngine {
                 &crate::MediaSection::VARS,
                 media.worker_env(|var| std::env::var_os(var)),
             );
+            Self::set_asset_tools(&library, &media);
             Ok((ffmpeg, ffprobe))
         })
     }
@@ -155,5 +203,104 @@ impl LocalEngine {
     /// uv's own output lines and phase changes.
     pub fn env_setup_lines(&self) -> UnboundedReceiver<EnvEvent> {
         self.runtime.workers.envs.subscribe()
+    }
+}
+
+/// Python was set up: a queue that waited because it did not start goes on.
+async fn go_on(engine: &std::sync::Weak<LocalEngine>, done: bool) {
+    if let Some(engine) = engine.upgrade().filter(|_| done) {
+        let fault = engine.queue_pause().and_then(|p| p.fault);
+        if fault.is_some_and(|f| f.worker.is_some()) {
+            engine.resume_fault().await;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Config;
+
+    /// Every environment as an older version of its plugins left it.
+    fn build_older(engine: &LocalEngine) {
+        let python = |e: &EnvInfo| e.kind == graft_types::WorkerKind::Python;
+        let envs = engine.environments();
+        for env in envs.iter().filter(|e| python(e) && e.on_demand.is_none()) {
+            std::fs::create_dir_all(env.python.parent().expect("a folder")).expect("a folder");
+            std::fs::write(&env.python, b"").expect("a file");
+            let built =
+                serde_json::json!({"inputs_hash": "old", "lock_hash": "old", "torch_index": null});
+            std::fs::write(env.dir.join("graft-env.json"), built.to_string()).expect("a record");
+        }
+    }
+
+    /// A plugin of somebody else that changed is not set up without a question, and it is an update all the same.
+    #[test]
+    fn a_changed_plugin_of_somebody_else_is_an_update_that_asks() {
+        let dir = std::env::temp_dir().join(format!("graft-setup-foreign-{}", std::process::id()));
+        let theirs = dir.join("plugins/theirs");
+        std::fs::create_dir_all(&theirs).expect("a folder");
+        let manifest = serde_json::json!({
+            "manifest_version": 1, "name": "some.body", "version": "0.1.0", "title": "Theirs", "license": "",
+            "sdk": ">=0.1, <0.2", "nodes": [], "manifest_hash": "",
+            "environment": {"kind": "python", "python": "3.13", "group": "torch"}
+        });
+        let project = "[project]\nname = \"x\"\ndependencies = []\n";
+        let lock = "version = 1\n[[package]]\nname = \"x\"\nversion = \"0\"\nsource = { virtual = \".\" }\n";
+        for (file, text) in [
+            ("graft-plugin.json", manifest.to_string().as_str()),
+            ("pyproject.toml", project),
+            ("uv.lock", lock),
+        ] {
+            std::fs::write(theirs.join(file), text).expect("a file");
+        }
+        let start = || {
+            let config = Config {
+                data_dir: dir.join("data"),
+                outputs_dir: dir.join("out"),
+                plugin_dirs: vec![dir.join("plugins")],
+                network_file: Some(dir.join("data/network.toml")),
+                ..Config::defaults()
+            };
+            LocalEngine::start(config, true).expect("an engine")
+        };
+        let engine = start();
+        assert!(engine.needs_env_setup());
+        build_older(&engine);
+        drop(engine);
+        let engine = start();
+        assert!(engine.python_is_outdated() && !engine.only_updates_left());
+        drop(engine);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Environments of Graft's own packs that were built from older locks are an update; a missing one is not.
+    #[test]
+    fn older_environments_of_our_packs_are_an_update() {
+        let dir = std::env::temp_dir().join(format!("graft-setup-update-{}", std::process::id()));
+        let start = || {
+            let config = Config {
+                data_dir: dir.join("data"),
+                outputs_dir: dir.join("out"),
+                plugin_dirs: crate::builtin_pack_roots(),
+                network_file: Some(dir.join("data/network.toml")),
+                ..Config::defaults()
+            };
+            LocalEngine::start(config, true).expect("an engine")
+        };
+        let engine = start();
+        assert!(engine.needs_env_setup() && !engine.setup_is_update());
+        assert!(!engine.python_is_outdated());
+        build_older(&engine);
+        drop(engine);
+        let engine = start();
+        assert!(engine.needs_env_setup() && engine.setup_is_update());
+        drop(engine);
+        std::fs::write(dir.join("data/network.toml"), "offline = true\n").expect("settings");
+        assert!(
+            !start().setup_is_update() && start().only_updates_left(),
+            "not when Graft may not go online"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

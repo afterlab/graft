@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::item::ItemId;
 use super::mask::MaskEditor;
-use super::panel::{Notice, OutputsPanel, ViewerEvent};
+use super::panel::{Notice, OutputsPanel, ViewMode, ViewerEvent};
 use super::png_meta;
 use crate::bridge::Severity;
 
@@ -44,7 +44,7 @@ impl OutputsPanel {
         let Some(item) = self.item(id) else { return };
         let (name, text) = (item.name.clone(), item.graph.clone());
         let Some(text) = text else {
-            self.say(Severity::Warn, format!("{name} carries no embedded graph"), cx);
+            self.say(Severity::Warn, format!("{name} carries no workflow"), cx);
             return;
         };
         match GraphDoc::load(&text) {
@@ -56,24 +56,18 @@ impl OutputsPanel {
                         nodes.values().filter_map(|n| n.get("inputs")?.as_object()).flat_map(|i| i.values()).filter(|i| i.get("from").is_some()).count()
                     });
                 let title = Some(doc.meta.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| "untitled".into());
-                let summary = format!("Restored graph \u{201c}{title}\u{201d} from {name}: {} nodes, {links} links", doc.nodes.len());
+                let summary = format!("Restored workflow \u{201c}{title}\u{201d} from {name}: {} nodes, {links} links", doc.nodes.len());
                 cx.emit(ViewerEvent::RestoreGraph { graph: Arc::new(doc) });
                 self.say(Severity::Info, summary, cx);
             }
-            Err(e) => self.say(Severity::Error, format!("The graph embedded in {name} is not valid: {e}"), cx),
+            Err(e) => self.say(Severity::Error, format!("The workflow in {name} cannot be read: {e}"), cx),
         }
     }
 
+    /// Opens the output in the system's app for it.
     pub(super) fn open_external(&mut self, id: ItemId, cx: &mut Context<Self>) {
-        let Some(item) = self.item(id) else { return };
-        // An absolute path, so a file name can never be read as an option by the opener; the plain form,
-        // since the Windows shell does not open a `\\?\C:\…` path.
-        match graft_types::fs_util::canonicalize(&item.path) {
-            Ok(path) => cx.open_with_system(&path),
-            Err(e) => {
-                let text = format!("Cannot open {}: {e}", item.name);
-                self.say(Severity::Error, text, cx);
-            }
+        if let Some(path) = self.item(id).map(|i| i.path.clone()) {
+            crate::opener::open(&path, cx);
         }
     }
 
@@ -85,17 +79,41 @@ impl OutputsPanel {
         }
     }
 
+    /// The mask of the selected output while it is painted.
+    pub(super) fn mask(&self) -> Option<&MaskEditor> {
+        self.masks.get(&self.selected(self.a)?.path).filter(|_| self.mode == ViewMode::Mask)
+    }
+
+    pub(super) fn mask_mut(&mut self) -> Option<&mut MaskEditor> {
+        let path = &self.items.iter().find(|i| Some(i.id) == self.a)?.path;
+        self.masks.get_mut(path).filter(|_| self.mode == ViewMode::Mask)
+    }
+
+    /// The mask painter opens: with the mask left here before, else with an empty one.
     pub(super) fn start_mask(&mut self, cx: &mut Context<Self>) {
-        let Some(l) = self.pixels_of(self.a) else { return };
-        let dims = l.rgba.dimensions();
-        if self.mask.as_ref().is_none_or(|m| m.size != dims) {
-            self.mask = Some(MaskEditor::new(dims));
+        let (Some(l), Some(path)) = (self.pixels_of(self.a), self.selected(self.a).map(|i| i.path.clone())) else { return };
+        let dims = l.dims;
+        let mask = self.masks.entry(path).or_insert_with(|| MaskEditor::new(dims));
+        // The file was written anew in another size: its old mask fits nothing.
+        if mask.size != dims {
+            *mask = MaskEditor::new(dims);
         }
         cx.notify();
     }
 
+    /// The mask painter closes on this output: a mask that is not saved stays, to go on with.
+    pub(super) fn leave_mask(&mut self) {
+        let Some(path) = self.selected(self.a).map(|i| i.path.clone()) else { return };
+        if let Some(mask) = self.masks.get_mut(&path) {
+            mask.rest();
+            if !mask.unsaved() {
+                self.masks.remove(&path);
+            }
+        }
+    }
+
     pub(super) fn save_mask(&mut self, cx: &mut Context<Self>) {
-        let (Some(mask), Some(source)) = (self.mask.as_ref(), self.selected(self.a).map(|i| i.path.clone())) else { return };
+        let (Some(mask), Some(source)) = (self.mask(), self.selected(self.a).map(|i| i.path.clone())) else { return };
         if mask.is_empty() {
             self.say(Severity::Warn, "The mask is empty: paint something first", cx);
             return;
@@ -110,6 +128,9 @@ impl OutputsPanel {
         match result {
             Ok(path) => {
                 let text = format!("Mask saved as {} ({:.1} % masked)", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), mask.coverage_percent());
+                if let Some(mask) = self.mask_mut() {
+                    mask.mark_saved();
+                }
                 cx.emit(ViewerEvent::MaskSaved { path });
                 self.say(Severity::Info, text, cx);
             }
@@ -118,10 +139,28 @@ impl OutputsPanel {
     }
 
     pub(super) fn mask_edit(&mut self, edit: impl FnOnce(&mut MaskEditor), cx: &mut Context<Self>) {
-        if let Some(mask) = self.mask.as_mut() {
+        if let Some(mask) = self.mask_mut() {
             edit(mask);
             cx.notify();
         }
     }
 
+    /// Ctrl+Z: the last stroke while a mask is painted, else the last change to the outputs. False when there is neither.
+    pub(super) fn undo(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.mode != ViewMode::Mask {
+            return self.undo_change(cx);
+        }
+        self.mask_edit(MaskEditor::undo, cx);
+        true
+    }
+
+    pub(super) fn redo(&mut self, cx: &mut Context<Self>) -> bool {
+        self.mask_edit(MaskEditor::redo, cx);
+        self.mode == ViewMode::Mask
+    }
+
+    /// Space: plays or pauses the clip or sound shown. False when there is none.
+    pub(super) fn play_pause(&mut self, cx: &mut Context<Self>) -> bool {
+        self.media.update(cx, |m, cx| m.toggle_play(cx))
+    }
 }

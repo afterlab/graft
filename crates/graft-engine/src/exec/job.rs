@@ -3,7 +3,13 @@
 //! and statistics.
 
 use super::Fail;
-use crate::{jobs::*, manifest::*, runtime::Inner, turns::Slot, value::Value};
+use crate::{
+    jobs::*,
+    manifest::*,
+    runtime::Inner,
+    turns::{Ask, Lane, Slot},
+    value::Value,
+};
 use graft_compile::PlanNode;
 use graft_graph::Transaction;
 use graft_protocol::CancelReason;
@@ -11,7 +17,7 @@ use graft_std::BankSource;
 use graft_types::{ConstValue, PortName, WidgetHint};
 use graft_workers::{EnvId, WorkerHandle};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -20,6 +26,9 @@ use std::{
     time::Instant,
 };
 use tokio::sync::{Notify, watch};
+
+/// The activity of a node that waits for its worker to start.
+const START: &str = "start";
 
 pub(crate) struct Cancel {
     flag: AtomicBool,
@@ -71,11 +80,15 @@ impl Cancel {
 pub(crate) struct JobState {
     pub id: JobId,
     pub priority: i32,
+    /// The batch it is a run of, by its first job.
+    pub batch: Option<JobId>,
     pub snap: Mutex<JobSnapshot>,
     pub cancel: Cancel,
     /// One-click fix for the failure (out of memory: a more conservative memory mode); set before the
     /// failing node reports, copied into `ErrorSummary.fix`.
     pub fix: Mutex<Option<Transaction>>,
+    /// The worker that did not start for it.
+    pub no_start: Mutex<Option<crate::fault::NoStart>>,
     pub started: Mutex<HashMap<String, Instant>>,
     pub status: watch::Sender<JobStatus>,
     /// The final run manifest (set when the job finishes after compiling).
@@ -94,13 +107,16 @@ impl JobState {
             error: None,
             outputs: Vec::new(),
             info: BTreeMap::new(),
+            paused: None,
         };
         Self {
             id,
             priority,
+            batch: None,
             snap: Mutex::new(snap),
             cancel: Cancel::new(),
             fix: Mutex::default(),
+            no_start: Mutex::default(),
             started: Mutex::default(),
             status: watch::channel(JobStatus::Queued).0,
             manifest: Mutex::default(),
@@ -132,7 +148,12 @@ pub(crate) struct JobCtx {
     /// Where this job's saved files go: the outputs folder of the project the workflow lives in, else the
     /// outputs folder as it was when the job started. A save node's own folder input comes before it.
     pub outputs_dir: PathBuf,
+    /// The open document it runs (`JobSpec.doc`).
+    pub doc: Option<String>,
     pub graph_json: String,
+    /// The names of assets the workflow uses, and where one that was written during the run is told already.
+    pub names: graft_types::asset_names::KnownNames,
+    pub said: Mutex<std::collections::BTreeSet<(String, String)>>,
     pub manifest: Mutex<RunManifest>,
     pub outputs: Mutex<Vec<(OutputRecord, bool)>>,
     pub started: Instant,
@@ -140,7 +161,7 @@ pub(crate) struct JobCtx {
     pub background: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     /// Its place in the queue.
     pub seq: u64,
-    /// The worker slot, from the start or since `take_turn`.
+    /// Its turn, with the worker slot from the start or since `take_turn`.
     pub slot: tokio::sync::Mutex<Option<Slot>>,
 }
 
@@ -171,18 +192,28 @@ impl JobCtx {
     /// Waits for the worker slot when the job started without it: every result it needs was cached, and one has gone since.
     pub async fn take_turn(&self) {
         let mut slot = self.slot.lock().await;
-        if slot.is_none() {
-            let turn = self
-                .rt
-                .turns
-                .join(self.id().clone(), self.state.priority, self.seq);
-            *slot = tokio::select! {
-                slot = turn => slot.ok(),
-                () = self.state.cancel.wait() => {
-                    self.rt.turns.leave(self.id());
-                    None
-                }
-            };
+        if slot.as_ref().is_some_and(Slot::has_worker) {
+            return;
+        }
+        let turn = self.rt.turns.join(Ask {
+            job: self.id().clone(),
+            priority: self.state.priority,
+            seq: self.seq,
+            lane: Lane::default(),
+            worker: true,
+            begun: true,
+        });
+        let worker = tokio::select! {
+            worker = turn => worker.ok(),
+            () = self.state.cancel.wait() => {
+                self.rt.turns.leave(&BTreeSet::from([self.id()]));
+                None
+            }
+        };
+        match (slot.as_mut(), worker) {
+            (Some(slot), Some(worker)) => slot.take_worker(worker),
+            (None, worker) => *slot = worker,
+            (_, None) => {}
         }
     }
 
@@ -236,6 +267,30 @@ impl JobCtx {
         });
     }
 
+    /// `asset.written_in_run`: a text that was made during the run is not searched for names of assets. One that has some
+    /// says so, once for each name and node.
+    pub(crate) fn written_names(&self, n: &PlanNode, port: &PortName, v: &Value) {
+        // A text node hands its text on; what reads it says it.
+        if self.names.is_empty() || n.spec.pure || !n.spec.takes_names(port) {
+            return;
+        }
+        let Some(ConstValue::String(text)) = v.as_const() else {
+            return;
+        };
+        for m in graft_types::asset_names::find_names(text, &self.names) {
+            if m.escaped || m.quoted {
+                continue;
+            }
+            let message = format!(
+                "@{} was written during the run and stays text. Wire an Asset node",
+                m.name
+            );
+            if crate::lock(&self.said).insert((n.path.0.clone(), m.name)) {
+                self.warn(&n.path.0, message);
+            }
+        }
+    }
+
     /// Shows `message` on the node.
     pub(crate) fn warn(&self, path: &str, message: String) {
         self.emit(RunEvent::NodeWarning {
@@ -268,6 +323,38 @@ impl JobCtx {
             node: path.to_owned(),
             state,
         });
+    }
+
+    /// The node's task began in its worker. What the node was doing until then, a start of the worker said on it, is
+    /// not its own run time: that counts from here.
+    pub(crate) fn worker_started(&self, path: &str) {
+        let waited = matches!(
+            crate::lock(&self.state.snap).nodes.get(path),
+            Some(NodeRunState::Running { activity, .. }) if activity == START
+        );
+        if waited {
+            crate::lock(&self.state.started).remove(path);
+        }
+        self.set_node(
+            path,
+            NodeRunState::Running {
+                step: 0,
+                total: 0,
+                activity: String::new(),
+            },
+        );
+    }
+
+    /// Says on the node that its worker is not up yet.
+    pub(crate) fn starting_worker(&self, path: &str) {
+        self.set_node(
+            path,
+            NodeRunState::Running {
+                step: 0,
+                total: 0,
+                activity: START.into(),
+            },
+        );
     }
 
     pub fn progress(

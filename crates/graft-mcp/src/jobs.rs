@@ -66,8 +66,9 @@ pub(crate) async fn start(c: &Call<'_>, req: RunRequest) -> Result<Vec<JobId>, R
     loop {
         tokio::select! {
             jobs = &mut run => {
-                let jobs = jobs?;
+                let jobs = jobs.map_err(|e| crate::names::refusal(c.assets, e))?;
                 if !given_up {
+                    c.assets.began(&jobs);
                     return Ok(jobs);
                 }
                 for job in jobs {
@@ -103,7 +104,8 @@ pub(crate) async fn queue_and_report(c: &Call<'_>, req: RunRequest, wait: bool) 
             approvals: vec![],
         }));
     }
-    let outcome = wait_for(c, events, &jobs, None).await?;
+    let mut outcome = wait_for(c, events, &jobs, None).await?;
+    keep_back(c, &mut outcome.snapshots).await;
     Ok(report(&jobs, &outcome))
 }
 
@@ -124,15 +126,17 @@ pub async fn job_status(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::JobStatus = parse("job_status", a)?;
     let job = JobId(a.job_id);
     let events = c.engine.subscribe();
-    let snap = c.engine.job_status(job.clone()).await?;
+    let mut snap = c.engine.job_status(job.clone()).await?;
     if !a.wait || is_terminal(snap.status) {
+        keep_back(c, std::slice::from_mut(&mut snap)).await;
         return Ok(single(&snap, &[], false));
     }
     let timeout = a
         .timeout_s
         .filter(|t| t.is_finite())
         .map(|t| Duration::from_secs_f64(t.clamp(0.0, 86_400.0)));
-    let outcome = wait_for(c, events, std::slice::from_ref(&job), timeout).await?;
+    let mut outcome = wait_for(c, events, std::slice::from_ref(&job), timeout).await?;
+    keep_back(c, &mut outcome.snapshots).await;
     Ok(single(
         &outcome.snapshots[0],
         &outcome.approvals,
@@ -140,10 +144,30 @@ pub async fn job_status(c: &Call<'_>, a: Args) -> ToolResult {
     ))
 }
 
+/// Takes out the texts that are an asset's own and that the user does not want to be read; everything else is by path.
+async fn keep_back(c: &Call<'_>, jobs: &mut [graft_core::JobSnapshot]) {
+    for job in jobs {
+        let texts = job.outputs.iter().filter(|o| o.text.is_some());
+        let texts: Vec<graft_core::OutputRecord> = texts.cloned().collect();
+        let kept = crate::shown::withheld(c, &texts).await;
+        let shown = job.outputs.iter_mut().filter(|o| o.text.is_some());
+        for (n, o) in shown.enumerate() {
+            if let Some(why) = kept.get(&n) {
+                o.text = Some(format!("not shown: {why}"));
+            }
+        }
+    }
+}
+
 pub(crate) async fn cancel_job(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::CancelJob = parse("cancel_job", a)?;
     c.engine.cancel(JobId(a.job_id)).await?;
     Ok(Reply::json(&Nothing {}))
+}
+
+pub(crate) async fn queue(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::Queue = parse("queue", a)?;
+    Ok(Reply::json(&c.engine.queue(a.action, c.origin()).await?))
 }
 
 fn single(snap: &graft_core::JobSnapshot, approvals: &[ApprovalNote], timed_out: bool) -> Reply {

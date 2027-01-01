@@ -2,13 +2,13 @@
 //! where it works, each rebindable (press Change, then the new keys), with conflicts shown, and the
 //! keymap exported to or imported from a file. A change binds at once (`actions::rebind`).
 
-use gpui_kit::component::setting::SettingGroup;
 use gpui_kit::*;
 use graft_tokens as tk;
 
 use super::PrefsWindow;
 use super::keymap;
-use super::rows::{Row, section, small};
+use super::rows::{Row, Section, section, small};
+use crate::dialog::{self, Ask};
 use crate::actions::{SHORTCUTS, ctx, keys_text};
 use crate::theme::StyledExt;
 
@@ -17,6 +17,7 @@ fn place(context: Option<&str>) -> &'static str {
         None | Some(ctx::SHELL) => "Anywhere in the window",
         Some(ctx::CANVAS) => "On the canvas",
         Some(ctx::CANVAS_KEYS) => "On the canvas, outside text fields",
+        Some(ctx::ASSETS_KEYS) => "In Assets",
         Some(_) => "In a panel",
     }
 }
@@ -39,11 +40,9 @@ impl PrefsWindow {
     }
 
     fn set_key(&mut self, i: usize, keys: &str, cx: &mut Context<Self>) {
-        if let Err(e) = keymap::set(&SHORTCUTS[i], keys) {
-            self.say(format!("key-{i}"), e, tk::ColorRole::Error, cx);
-        }
+        let kept = keymap::set(&SHORTCUTS[i], keys);
         crate::actions::rebind(cx);
-        cx.notify();
+        self.done(format!("key-{i}"), kept, cx);
     }
 
     fn export_keymap(&mut self, cx: &mut Context<Self>) {
@@ -100,6 +99,14 @@ impl PrefsWindow {
         .detach();
     }
 
+    fn ask_reset_keymap(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let n = SHORTCUTS.iter().filter(|s| keymap::is_changed(s)).count();
+        let what = if n == 1 { "The shortcut you changed gets".to_owned() } else { format!("The {n} shortcuts you changed get") };
+        let ask = Ask::danger("Reset every shortcut?", "Reset").text(format!("{what} the usual keys back. Export them first if you want to keep them."));
+        let view = cx.entity();
+        dialog::confirm(ask, window, cx, move |_, cx| view.update(cx, |this, cx| this.reset_keymap(cx)));
+    }
+
     fn reset_keymap(&mut self, cx: &mut Context<Self>) {
         match keymap::reset_all() {
             Ok(()) => {
@@ -110,14 +117,14 @@ impl PrefsWindow {
         }
     }
 
-    pub(super) fn keys_page(&self, cx: &Context<Self>) -> Vec<SettingGroup> {
+    pub(super) fn keys_page(&self, cx: &Context<Self>) -> Vec<Section> {
         let file = self
-            .row("keymap", "Keymap", "All your changes as one file, to keep or to share.", cx)
+            .row("keymap", "Your shortcuts", "All your changes as one file, to keep or to share.", cx)
             .words("shortcuts keys hotkeys export import reset")
             .button("Export…", true, |this, _, cx| this.export_keymap(cx))
             .button("Import…", true, |this, _, cx| this.import_keymap(cx))
-            .button("Reset All", keymap::any_changed(), |this, _, cx| this.reset_keymap(cx));
-        let mut sections = vec![section("Keymap", [file])];
+            .button("Reset All…", keymap::any_changed(), |this, window, cx| this.ask_reset_keymap(window, cx));
+        let mut sections = vec![section("All shortcuts", [file])];
         let mut places: Vec<&'static str> = Vec::new();
         for s in SHORTCUTS.iter() {
             let p = place(s.context);
@@ -144,8 +151,11 @@ impl PrefsWindow {
             (keys_text(&keys), tk::ColorRole::Muted)
         };
         let text = shown.clone();
+        // An action with two keys has two rows, which differ by name.
+        let twin = SHORTCUTS[..i].iter().any(|o| o.label == s.label && o.context == s.context);
+        let title = if twin { format!("{}, second shortcut", s.label) } else { s.label.to_owned() };
         let row = self
-            .row(format!("key-{i}"), s.label, "", cx)
+            .row(format!("key-{i}"), title, "", cx)
             .words(format!("shortcut {shown}"))
             .control(move |_, _| small(text.clone(), ink).type_role(tk::TypeRole::Value).into_any_element())
             .button(if recording { "Cancel" } else { "Change" }, true, move |this, window, cx| {
@@ -157,10 +167,7 @@ impl PrefsWindow {
             true => row,
             false => row.button("Remove", true, move |this, _, cx| this.set_key(i, "", cx)),
         };
-        let row = match keymap::is_changed(s) {
-            true => row.button("Reset", true, move |this, _, cx| this.set_key(i, SHORTCUTS[i].keys, cx)),
-            false => row,
-        };
+        let row = row.reset(keymap::is_changed(s), move |this, _, cx| this.set_key(i, SHORTCUTS[i].keys, cx));
         // Only a changed keymap has any.
         let clash = if keymap::any_changed() { keymap::conflicts(i) } else { Vec::new() };
         match clash.is_empty() {

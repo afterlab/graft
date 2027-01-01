@@ -14,18 +14,18 @@ node once per item.
 
 Other parts of a graph:
 
-- **Subgraphs** (Graph > Convert to Subgraph, Ctrl+G) fold a group of nodes into one node with its own inputs
+- **Subgraphs** (Workflow > Convert to Subgraph, Ctrl+G) fold a group of nodes into one node with its own inputs
   and outputs ([below](#the-sockets-of-a-subgraph)). Plugins ship node types made this way (the face detailer of
   `graft.detect` is one).
 - **Control flow**: `graft.flow` has Map, Loop, If and Retry, for example "run the detailer again until the
   detector finds exactly one face" (`examples/retry-single-face.graft`).
 - **Frames** group nodes visually; **reroutes** shape long wires. Frames are structure: a new, resized, fitted
   or grown frame lands on the canvas's dot grid, rounding outward, so frames around similar nodes line up. With
-  Snap to Grid on (the default; View menu, or the dots button beside the zoom percentage) nodes, frames and
-  reroutes also move by whole grid cells while you drag them (Alt held bypasses it). Graph > Align to Grid puts the
+  Snap to Grid on (the default; View menu, or the magnet under the minimap) nodes, frames and
+  reroutes also move by whole grid cells while you drag them (Alt held bypasses it). Workflow > Align to Grid puts the
   selection, or everything when nothing is selected, back on the grid in one undoable step; opening a file never
   moves anything.
-- **Interface**: named inputs and outputs of the whole workflow (Graph > Interface and Recipe, Ctrl+Alt+I),
+- **Interface**: named inputs and outputs of the whole workflow (Workflow > Interface and Recipe, Ctrl+Alt+I),
   bound to node ports. They are what `graft run --input` sets and what an agent sees when the workflow is
   published as a recipe ([MCP and agents](mcp.md#recipes)).
 
@@ -61,7 +61,7 @@ String template, String concat, Switch, Make list, Path join, And, Or, Combine c
 and the Wan HuMo and MAGREF nodes take any number of parts, up to the node's maximum.
 
 - **Add**: the "Add part" row (or "Add image", "Add value") at the end of the list. Click it for an empty part, or drop a
-  wire on it to add and connect one. With the node selected, Alt+A or Graph > Add Part does the same. At the maximum
+  wire on it to add and connect one. With the node selected, Alt+A or Workflow > Add Part does the same. At the maximum
   the row is gone. A node with two lists (the views and masks of Pixal3D multi-view prompt) takes the part in the list
   under the pointer, else in the first.
 - **Remove**: the x that shows on a part under the pointer, Remove in its menu, or Alt+Shift+A for the last one. The
@@ -102,11 +102,11 @@ subgraph or on the node outside, also for an input that is a dropdown already.
   "Random" gives the text "Random".
 - Every node that runs the subgraph shows the new list at once. A value that was picked follows its option to a new name.
   When you remove an option that is picked somewhere or is the default, the dialog says where and what the value becomes
-  before you press Apply. One undo takes it all back.
+  before you press Save. One undo takes it all back.
 - A value that is not in the list, for example typed before the list was made, stays and is shown as "… (not an option)"
   until you pick one. A wire into the input can carry any text.
 
-Graph > Interface and Recipe is something else: the inputs and outputs of the whole workflow.
+Workflow > Interface and Recipe is something else: the inputs and outputs of the whole workflow.
 
 Results are cached per node: change one input and only the nodes downstream of it run again. Expensive
 results (text encodings, decoded images) can also be cached on disk across sessions.
@@ -133,8 +133,10 @@ as it is.
 
 ## Workflow tabs
 
-Every open workflow is a tab over the canvas. The active tab has the colour of the canvas. A dot means unsaved changes, a
-small broken ring a run that waits or works, and an exclamation mark a run that failed while you were elsewhere; it goes
+Every open workflow is a tab over the canvas, with the icon of the Workflows panel at its left and its close button at the
+right. The active tab has the colour of the canvas. A dot in place of the close button means unsaved changes. While a run
+works a turning spinner stands in place of the icon (with reduced motion it stands still), a clock means the run waits,
+the pause sign that the queue is paused, and an exclamation mark a run that failed while you were elsewhere; it goes
 when you look at the tab. Two workflows with one name show their folders. Rest on a tab for its full name and file.
 
 - **Preview.** A single click on an entry of Workflows or Templates shows it in a preview tab, its name in italics, and the
@@ -144,7 +146,7 @@ when you look at the tab. Two workflows with one name show their folders. Rest o
   Left, Close Right, Close Saved and Close All leave it open.
 - **Close and reopen.** Closing several workflows asks once about all that have unsaved changes. After a close the tab you
   used before it comes on screen. Ctrl+Shift+T brings back the tab closed last, where it was. Closing a workflow
-  does not stop its runs: they finish and their files are saved. Only Run Until Cancelled starts no further run then.
+  does not stop its runs: they finish and their files are saved. Only Run Until Stopped starts no further run then.
 - **Arrange.** Drag a tab to another place; a line shows where it lands. Drop a `.graft` file on the row to open it there.
   When the tabs do not fit, scroll the row with the wheel, or pick one from the list at its right end.
 - **Right-click** a tab also for Copy Path, Show in Folder, Rename (the file in its folder, or the title of a workflow that
@@ -180,36 +182,76 @@ Preferences > Keyboard Shortcuts changes them and gives keys to the other tab co
 
 The Run widget floats in the canvas (bottom centre at first; drag it to any edge or corner the minimap does not hold,
 or pick a place in View > Run Widget Position; View > Run Widget hides it). Left to right it holds the Run button
-(Stop while its runs go), minus, the Run count, plus, and a three-dots button for the Run menu. The Run count is a
-number field, 1 to 9999: type one and press Enter, press minus or plus (hold to repeat), scroll over it or use the Up
-and Down keys (Run > Run Count… puts the keyboard in it). Run and Ctrl+Enter queue
+(Add while its runs go), minus, the Run count, plus, and a three-dots button for the Run menu. The Run count is a
+number field, 1 to 9999: click it and type or pick one from its list, press plus for twice as many or minus for half (hold to
+repeat), scroll over it or use the Up and Down keys (Run > Run Count… puts the keyboard in it). Run and Ctrl+Enter queue
 that many runs at once, each with its own seeds by the same rule as `--count`. Each workflow keeps its own
-count, saved in the file with the view (`layout.root.run_count`). Run > Run Until Cancelled (also in the
+count, saved in the file with the view (`layout.root.run_count`). Run > Run Until Stopped (also in the
 widget's menu) queues one run, then the next whenever the last one finishes, for an overnight batch; it
-stops at Stop or when a run fails. The Queue shows a batch as one row ("portrait: 3 of 10"; a `--count` from the
+stops at Stop, when a run fails, and when another run would make nothing new (nothing in the workflow varies).
+The runs of one batch go one after the other, in their order. The Queue shows a batch as one row ("portrait: 3 of 10"; a `--count` from the
 command line or an agent's `count` too), the status bar reads "Run 3 of 10", and every run saves its own outputs, each
 with its manifest and seed, in Outputs.
 
-While runs go, the play button becomes Stop (a red square). Stop, Run > Cancel Run (Ctrl+.), Cancel in the
-Queue, and Esc on the canvas (when nothing else there takes Esc) all do the same: they stop the running job
-mid-node (between sampler steps, upscale tiles or VAE decode tiles, within about a second), drop the rest of the batch and end
-Run Until Cancelled. A node that does not stop within 5 seconds has its worker stopped and restarted. Queue
-Another Run (and Queue N More Runs) is in the widget's menu.
+While runs go, the part of the widget beyond its row has Stop, also Run > Stop (Ctrl+.). Four things stop runs, each named for what
+it stops:
+
+- **Stop** is for the workflow on screen. It ends the only run at once; with more to come it asks whether to stop this run and go
+  on with the next, or all that are left ([the Run widget](window.md#run-widget)).
+- **Stop Run** (in the Queue; Run > Stop This Run) stops one run. The rest of its batch goes on.
+- **Stop Batch** (in the Queue and in the Run menu) stops the runs of that batch and nothing else.
+- **Stop All Runs** (in the Run menu; Ctrl+. too when the workflow on screen has no runs) stops everything that waits or goes, in
+  every tab and also what an agent or the command line queued.
+
+A running job stops mid-node (between sampler steps, upscale tiles or VAE decode tiles, within about a second). A node that does
+not stop within 5 seconds has its worker stopped and restarted. **Bring Back** (in the Queue, the status bar and the Run menu;
+**Resume** when they are the runs the Run widget offers to resume) queues again what the last stop took out, each run in its place
+of its batch and with its seeds; press it again for the stop before that.
+
+### Pause, resume and what is kept
+
+- **Pause** (in the Run widget; Run > Pause the Queue) lets the run that goes end and starts no other, of any workflow, until
+  **Resume** (in the widget, the Queue or the Run menu). Runs you add meanwhile wait too. Graft never ends a pause you made, and an
+  agent cannot either. When the disk is short of room Graft pauses by itself and goes on when there is room again.
+- **Graft also pauses by itself** when Python does not start, and when two runs in a row stop with the same error that has nothing to do with
+  their own values. It says once what is wrong, and the runs that wait keep their places. **Repair** puts Graft's own files back and
+  tries Python again, **Resume** goes on with the next run, and **Show Details** opens the run that failed. A run that fails for a reason of its own, such as
+  a bad value or one broken picture, does not stop the others.
+- **Stop, then All left** keeps the runs that have not ended, the one it stopped too. The widget says "Stopped at 137" with **Resume 256**: they go
+  on in the same count, with the same settings and seeds, whatever you changed in the workflow since. The cross lets them go, with an
+  Undo for a few seconds.
+- **After Graft was closed, or ended by a crash or a power cut,** the runs you started that had not ended are there again at the
+  next start, held in the same way. Nothing starts by itself: Resume does. The run that was going begins again from its start.
+  Runs of agents and of the command line are not kept, and of Run Until Stopped only the run that was going.
+- **Undo** in the widget takes back the runs you just added, as if they had never been queued.
+
+Esc never stops a run. On the canvas it leaves what is open or selected; while runs go it says once that they go on.
+
+Quitting or closing the window while runs wait or go asks first, and says how many are kept for the next start and how many end.
+
+Queue Another Run (and Queue N More Runs) is in the widget's menu.
 
 ## The Queue
 
 The Queue, under the canvas (Window > Queue), has three stages, and a job is in one of them:
 
-- **Running** says which node runs, its step and the time left, with Cancel.
+- **Running** says which node runs, its step and the time left, with Cancel. A batch also says how many of its runs are done,
+  failed and cancelled, the time so far and about how long is left.
 - **Up next** has the waiting jobs, numbered: Run next, the up and down arrows and the x change the order or take a job out.
-- **History** has the finished jobs by day, also those of earlier sessions (the last 200), with a picture, how long each
-  took and the time of day. Failed shows only the failed ones, Clear empties the list (the saved files stay).
+- **History** has the finished jobs by day, also those of earlier sessions (the last 5000 runs), with a picture, how long each
+  took and the time of day. A batch keeps its counts when the oldest of its runs leave the list, and a failed run never leaves
+  before a successful one of its batch. Failed shows only the failed ones, Clear asks, then empties the list (the saved files stay).
 
 The selected job's details are beside the list (in a panel under 700 px wide they cover it, and the arrow at the top goes
 back). A failed job begins with its error: the node's name, the message, Show on Canvas, and Copy for the full text. Then
 come the result pictures (a click shows one in Outputs) and the timeline, with one bar per node and the slowest marked; a
-click on a node shows it on the canvas. For a batch, the numbers at the top switch between its runs. Open Workflow opens
-the workflow as it ran in a new tab.
+click on a node shows it on the canvas. For a batch, the numbers switch between its runs (All or Failed), Previous Failed and
+Next Failed go through the failed ones, and Run N Failed Again queues them as a new batch, each with the workflow, inputs and
+seeds it had. Run Again does so for one failed run. Both also work after a restart, for runs of 0.1.5 and later. Open Workflow
+opens the workflow as it ran in a new tab.
+
+When a queue of several runs has ended, one notification says how many finished and how many failed. The status bar keeps the
+same summary until you open it; a click shows the first failed run.
 
 With the Queue clicked, Up and Down go through the jobs and Enter opens the details, or the workflow when they show.
 
@@ -284,7 +326,8 @@ graft validate ~/restored.graft
 
 A workflow records the plugins its nodes come from (`requires.plugins`: source, version and commit for git
 plugins). Opening it where a plugin is missing offers to install exactly that version; from the command line,
-`graft plugin sync <workflow>` does the same.
+`graft plugin sync <workflow>` does the same. What came with Graft itself is never offered: a workflow saved with another version of Graft just opens, and
+for a node this Graft does not have the message names the version that has it. Nothing in the workflow is lost meanwhile, also when you save it.
 
 To hand a workflow to someone together with the files it reads (input images, masks, wildcard banks), export
 a bundle, a zip file or a new folder:
@@ -297,7 +340,8 @@ graft graph import ~/sdxl-basic.zip
 `import` unpacks next to the zip (or `--into DIR`) and prints the path of the workflow inside. In the app
 these are File > Export Workflow and File > Open. File > Export Workflow with Plugin Sources (and
 `graft graph export --vendor-plugins`) also packs the source of every git plugin the workflow uses, so the
-bundle opens offline. Model files are never put in a bundle; the workflow names them by name and hash.
+bundle opens offline. A workflow that uses assets asks what becomes of them: `--assets include` packs their files and descriptions,
+`--assets leave-out` only their names and fingerprints ([Assets](assets.md#another-pc-and-sharing)). Model files are never put in a bundle; the workflow names them by name and hash.
 
 ## The examples
 
@@ -434,7 +478,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `wan22-vae-round-trip` | Encodes a picture at 1280x704 with the Wan 2.2 VAE (48 channels, x16) and decodes the same latent twice: whole, and in 512 px tiles with 128 px overlap. The run log gives each decode's plan (tiles, chunk length, memory estimate) and time; compare both outputs with the input and with each other. |
 
 Each image family also ships text to image, image to image, hires fix and tiled upscale templates, and each video family its text to video, image to video and first and last frame templates (the Templates
-tab, or the start screen). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
+tab, or the Start page). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
 
 The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio). The audio packs
 bring `ace-step-text2music-repaint-extract`, `ace-flash-streamed-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-proof` and `moss-sfx-chinese-and-ambience`

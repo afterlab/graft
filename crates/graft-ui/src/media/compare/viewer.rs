@@ -206,6 +206,16 @@ impl CompareView {
         }
     }
 
+    /// Plays or pauses the pair on its one clock; false for pictures.
+    pub fn toggle_play(&mut self, cx: &mut Context<Self>) -> bool {
+        match &self.body {
+            Body::Video(pair) => pair.toggle(cx),
+            Body::Audio(player) => player.update(cx, |p, cx| p.toggle(cx)),
+            Body::Images(_) | Body::Empty => return false,
+        }
+        true
+    }
+
     /// The user's pick in the mode switcher: set it and tell the host.
     pub(super) fn pick_mode(&mut self, mode: CompareMode, cx: &mut Context<Self>) {
         if self.mode != mode {

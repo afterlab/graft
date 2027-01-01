@@ -15,6 +15,7 @@ use super::{
 };
 use crate::icons::{Icon, icon_rem};
 use crate::media::widgets::{button, label, timecode};
+use crate::{opener, popup};
 use crate::theme::{self, StyledExt};
 
 /// Design height of one transport row with its padding.
@@ -167,7 +168,7 @@ impl AudioPlayer {
         if let Some(error) = self.error().filter(|_| self.state == AudioState::Failed) {
             area = area.child(self.message(error.to_owned(), tk::ColorRole::Error));
         }
-        area
+        opener::opens(area, self.track().source.clone())
     }
 
     /// While a drag runs, follow the pointer anywhere in the window.
@@ -263,6 +264,7 @@ impl AudioPlayer {
             Some(n) => (n, tk::ColorRole::Warn),
             None => (format, tk::ColorRole::Faint),
         };
+        let tip = SharedString::from(note.clone());
         // The sample-rate line only where there is room for it beside the time (wider than a panel minimum).
         let roomy = self.layout.width >= tk::size(tk::Size::PanelMinWidth);
         let mut row = div()
@@ -288,6 +290,8 @@ impl AudioPlayer {
             )
             .child(
                 div()
+                    .id("audio-note")
+                    .tooltip(move |window, cx| popup::tooltip(tip.clone(), window, cx))
                     .flex_1()
                     .min_w_0()
                     .overflow_hidden()
@@ -386,13 +390,17 @@ impl AudioPlayer {
                     },
                 ))
             }))
-            .child(
+            .child({
+                let readout = self.readout();
+                let tip = SharedString::from(readout.clone());
                 div()
+                    .id("audio-readout")
+                    .tooltip(move |window, cx| popup::tooltip(tip.clone(), window, cx))
                     .flex_1()
                     .min_w_0()
                     .overflow_hidden()
-                    .child(label(self.readout(), tk::ColorRole::Faint).truncate()),
-            );
+                    .child(label(readout, tk::ColorRole::Faint).truncate())
+            });
         if self.is_pair() {
             row = row.child(
                 Self::text_button("match", "Match", self.loudness_match).on_click(cx.listener(

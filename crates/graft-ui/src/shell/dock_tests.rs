@@ -326,6 +326,16 @@ fn a_line_shows_where_a_dragged_tab_lands(cx: &mut TestAppContext) {
         line.left() > outputs.right() && line.right() < models.left(),
         "{line:?} between {outputs:?} and {models:?}"
     );
+    // Over the first tab of the region at the window's edge: before it, and none of the line is cut off.
+    let first = found(cx, &tab(Workflows));
+    let room = found(cx, &format!("panel-tabs {}", region_name(Left)));
+    cx.simulate_mouse_move(first.center(), MouseButton::Left, Modifiers::default());
+    draw(cx);
+    let line = found(cx, "panel-landing");
+    assert!(
+        line.left() >= room.left() && line.right() <= first.left(),
+        "{line:?} before {first:?}"
+    );
     // Over another region's content: after its last tab.
     let content = found(cx, &format!("region-content {}", region_name(Left)));
     let templates = found(cx, &tab(Templates));
@@ -637,14 +647,16 @@ fn what_shows_a_panel_follows_it_to_its_region(cx: &mut TestAppContext) {
     );
     let (shell, events, cx) = wide(&dir, cx);
     assert_eq!(regions(&shell, cx), [false; 3]);
-    // The first output opens the region Outputs is in, and its job the region the Queue is in.
+    // The first output opens the region Outputs is in; its job opens nothing (the Run widget tells how it goes).
     events
         .try_send(super::layout_tests::output())
         .expect("sent");
     cx.run_until_parked();
     draw(cx);
-    assert_eq!(regions(&shell, cx), [true, true, false]);
+    assert_eq!(regions(&shell, cx), [true, false, false]);
     assert_eq!(shown(&shell, Left, cx), Some(Outputs));
+    show(&shell, Queue, cx);
+    assert_eq!(regions(&shell, cx), [true, true, false]);
     assert_eq!(shown(&shell, Right, cx), Some(Queue));
     shell.update_in(cx, |s, window, cx| s.toggle(Right, window, cx));
     // A Window menu item's shortcut.
@@ -721,4 +733,110 @@ fn the_assistant_opens_wider_in_whichever_sidebar_it_is(cx: &mut TestAppContext)
     });
     assert!(dock_size(&shell, Left, cx) >= f32::from(width) - 0.5);
     assert!(dock_size(&shell, Left, cx) > graft_tokens::dock::SIDEBAR_WIDTH);
+}
+
+/// A layout of a 4K window in a smaller one: the panel gives way, the canvas stays, and the width comes back, also when
+/// the smaller window was the one that saved it.
+#[gpui_kit::test]
+fn a_width_of_a_large_window_waits_for_one(cx: &mut TestAppContext) {
+    const LARGE: (f32, f32) = (3840.0, 2100.0);
+    const DESK: (f32, f32) = (1896.0, 1000.0);
+    let dir = Dir::new("dock-large");
+    let (shell, _events, cx) = wide(&dir, cx);
+    resize(cx, LARGE);
+    show(&shell, Workflows, cx);
+    show(&shell, Outputs, cx);
+    show(&shell, Queue, cx);
+    let line = found(cx, "region-content Right Sidebar").left();
+    drag(
+        cx,
+        point(line - px(1.0), px(900.0)),
+        point(px(3840.0 - 1240.0), px(900.0)),
+    );
+    let asked = dock_size(&shell, Right, cx);
+    assert!((asked - 1240.0).abs() < 2.0, "{asked}");
+    let left = dock_size(&shell, Left, cx);
+    shell.update_in(cx, |s, window, cx| {
+        let area = s.area().clone();
+        area.update(cx, |a, cx| a.set_dock_size(Bottom, px(900.0), window, cx));
+    });
+    resize(cx, DESK);
+    let canvas = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
+        DESK.0 - dock_size(shell, Left, cx) - dock_size(shell, Right, cx)
+    };
+    assert!(canvas(&shell, cx) >= DESK.0 * 0.4 - 1.0);
+    assert_eq!(dock_size(&shell, Left, cx), left, "the wide one gives way");
+    assert!((dock_size(&shell, Bottom, cx) - 600.0).abs() < 1.0);
+    // Closed and opened again, it is still the same wish.
+    for _ in 0..2 {
+        shell.update_in(cx, |s, window, cx| s.toggle(Right, window, cx));
+        cx.run_until_parked();
+    }
+    assert!(canvas(&shell, cx) >= DESK.0 * 0.4 - 1.0);
+    shell.update(cx, |s, cx| s.write_layout(cx));
+    resize(cx, LARGE);
+    assert_eq!(dock_size(&shell, Right, cx), asked);
+    assert_eq!(dock_size(&shell, Bottom, cx), 900.0);
+
+    // The small window's session ended; the next one begins small and grows.
+    let mut next = cx.cx.clone();
+    let (shell, _events, cx) = wide(&dir, &mut next);
+    assert!(dock_size(&shell, Right, cx) < 960.0);
+    resize(cx, LARGE);
+    assert_eq!(dock_size(&shell, Right, cx), asked);
+    // What is dragged in the small window is the new wish.
+    resize(cx, DESK);
+    let line = found(cx, "region-content Right Sidebar").left();
+    drag(
+        cx,
+        point(line - px(1.0), px(300.0)),
+        point(px(DESK.0 - 500.0), px(300.0)),
+    );
+    resize(cx, LARGE);
+    let now = dock_size(&shell, Right, cx);
+    assert!((now - 500.0).abs() < 2.0, "{now}");
+}
+
+/// No tab's name is cut: with too little room the others become icons, and the log's search keeps its width.
+#[gpui_kit::test]
+fn narrow_panels_keep_their_names_and_their_search(cx: &mut TestAppContext) {
+    let dir = Dir::new("dock-names");
+    arranged(
+        &dir,
+        &["graft.workflows"],
+        &[
+            "graft.outputs",
+            "graft.models",
+            "graft.log",
+            "graft.templates",
+            "graft.queue",
+            "graft.assistant",
+        ],
+        &[],
+    );
+    let (shell, _events, cx) = wide(&dir, cx);
+    let kinds = [Outputs, Models, Log, Templates, Queue, Assistant];
+    for (width, active) in [(240.0, Assistant), (240.0, Log), (900.0, Assistant)] {
+        show(&shell, active, cx);
+        shell.update_in(cx, |s, window, cx| {
+            let area = s.area().clone();
+            area.update(cx, |a, cx| a.set_dock_size(Right, px(width), window, cx));
+        });
+        for _ in 0..3 {
+            cx.run_until_parked();
+            draw(cx);
+        }
+        let end = found(cx, &format!("region-actions {}", region_name(Right))).left();
+        let icon = crate::theme::px_size(graft_tokens::Size::Icon);
+        for kind in kinds {
+            let tab = found(cx, &tab(kind));
+            assert!(tab.right() <= end, "{kind:?} at {width}: {tab:?} {end:?}");
+            assert_eq!(tab.size.width > icon, width > 800.0, "{kind:?} at {width}");
+        }
+        if active == Log {
+            let search = found(cx, "panel-search").size.width;
+            let least = crate::theme::scaled(graft_tokens::dock::SEARCH_MIN);
+            assert!(search >= least, "{search:?}");
+        }
+    }
 }

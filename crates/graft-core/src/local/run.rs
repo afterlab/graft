@@ -2,17 +2,24 @@
 //! the approvals the plan needs, then queue one job per requested run. Each job compiles again when
 //! it reaches the head of the queue, so it sees the newest seed state and model index.
 
-use super::LocalEngine;
+use super::{
+    LocalEngine,
+    again::{Queued, Request, plain_seeds},
+    journal::RunPlace,
+};
 use crate::{
     ApprovalKind, ApprovalRequest, CoreError, GraphSource, Result, RunConsent, RunRequest,
     RunTargets,
     util::{other, short_id},
 };
-use graft_compile::{CompileOptions, Plan, PlanNode, Region, RegionKind, Targets, compile};
+use graft_compile::{
+    CompileOptions, JsonSeedState, Plan, PlanNode, Region, RegionKind, Targets, compile_with,
+};
 use graft_engine::{JobId, JobSpec};
 use graft_graph::{
-    Diagnostic, Diagnostics, GraphDoc, Migrated, Scope, Severity, current_input, migrate_document,
-    raise_given,
+    AssetReport, Diagnostic, Diagnostics, GraphDoc, Migrated, Scope, Severity,
+    assets::{NODE_NAME, is_asset_node},
+    current_input, migrate_document, raise_given,
 };
 use graft_std::{BankSource, StdFolder};
 use graft_types::{InPortRef, PortName};
@@ -24,14 +31,14 @@ use std::{
 };
 
 /// Everything a job needs to compile, shared by its runs.
-struct CompileInput {
-    graph: GraphDoc,
+pub(super) struct CompileInput {
+    pub graph: GraphDoc,
     /// What bringing the graph up to date changed.
-    migrated: Vec<Migrated>,
-    inputs: BTreeMap<PortName, serde_json::Value>,
-    set: Vec<(InPortRef, serde_json::Value)>,
-    targets: Targets,
-    input_dir: PathBuf,
+    pub migrated: Vec<Migrated>,
+    pub inputs: BTreeMap<PortName, serde_json::Value>,
+    pub set: Vec<(InPortRef, serde_json::Value)>,
+    pub targets: Targets,
+    pub input_dir: PathBuf,
 }
 
 /// A graph to run or check, its nodes brought up to date.
@@ -94,7 +101,7 @@ fn root_diagnostic(severity: Severity, code: &str, message: String) -> Diagnosti
     }
 }
 
-fn engine_gone() -> CoreError {
+pub(super) fn engine_gone() -> CoreError {
     other("the engine is shutting down")
 }
 
@@ -125,11 +132,13 @@ impl LocalEngine {
         }
     }
 
-    fn compile_plan(
+    /// `ahead`: how many runs of a batch come before it that have not been compiled.
+    pub(super) fn compile_plan(
         &self,
         input: &CompileInput,
-        run_index: u32,
-    ) -> std::result::Result<Plan, Diagnostics> {
+        seeds: &JsonSeedState,
+        ahead: u32,
+    ) -> (std::result::Result<Plan, Diagnostics>, AssetReport) {
         let files = self.file_hashes.at(input.input_dir.clone());
         let banks = BankSource::new(self.config.wildcard_folders())
             .with_document(&input.graph.banks)
@@ -140,15 +149,19 @@ impl LocalEngine {
             targets: input.targets.clone(),
             inputs: input.inputs.clone(),
             set: input.set.clone(),
-            seeds: &self.seeds,
-            run_index,
+            seeds,
+            // Every run that is queued compiles with 0: the engine commits a job's increment seeds the moment it has
+            // compiled it, so the next job of the batch already starts one past them. (A batch compiled all at
+            // once would pass the index instead.)
+            run_index: ahead,
             models: &*self.resolver,
             files: &files,
             folder: &folder,
             impl_hashes: &hashes,
             environments: &envs,
         };
-        let mut result = compile(&input.graph, &*self.nodes, &opts);
+        let assets = super::assets::Source(self.asset_library().clone());
+        let (mut result, report) = compile_with(&input.graph, &*self.nodes, &opts, &assets);
         // A bank file that differs from the one the document was saved with does not stop a run.
         let changed = folder
             .banks()
@@ -160,19 +173,23 @@ impl LocalEngine {
             Ok(plan) => plan.diagnostics.0.extend(changed),
             Err(diagnostics) => diagnostics.0.extend(changed),
         }
-        result
+        (result, report)
+    }
+
+    /// What the names of assets in this graph become in a run: for each prompt the text and the numbered files the model
+    /// gets, what is left out and why. Nothing is queued, and the report is there too when the run would be refused.
+    pub(super) async fn report_assets(&self, req: &RunRequest) -> Result<AssetReport> {
+        let source = self.source_graph(&req.source)?;
+        let input = Arc::new(self.compile_input(source, &RunRequestParts::of(req))?);
+        Ok(self.compile_waiting(input, None).await?.1)
     }
 
     /// What a run of this graph (every output, no overrides) would be refused with, or the warnings
     /// its plan carries: the pre-flight `validate` shares with `run`.
     pub(super) async fn preflight(&self, source: Source) -> Result<Diagnostics> {
-        let parts = RunRequestParts {
-            inputs: BTreeMap::new(),
-            set: Vec::new(),
-            targets: Targets::AllOutputs,
-        };
+        let parts = RunRequestParts::plain(&RunTargets::AllOutputs);
         let input = Arc::new(self.compile_input(source, &parts)?);
-        match self.compile_blocking(input, 0).await {
+        match self.compile_blocking(input, None).await {
             Ok(plan) => Ok(plan.diagnostics),
             Err(CoreError::Invalid { diagnostics }) => Ok(diagnostics),
             Err(e) => Err(e),
@@ -183,20 +200,58 @@ impl LocalEngine {
     pub async fn dry_compile(&self, req: &RunRequest) -> Result<Plan> {
         let source = self.source_graph(&req.source)?;
         let input = Arc::new(self.compile_input(source, &RunRequestParts::of(req))?);
-        self.compile_blocking(input, 0).await
+        self.compile_blocking(input, None).await
     }
 
-    async fn compile_blocking(&self, input: Arc<CompileInput>, run_index: u32) -> Result<Plan> {
-        let me = self.me.upgrade().ok_or_else(engine_gone)?;
-        let plan = tokio::task::spawn_blocking(move || me.compile_plan(&input, run_index))
-            .await
-            .map_err(|e| other(format!("compiler panicked: {e}")))?;
+    /// Compiles with the seed state as it is now, or with the seeds of an earlier run.
+    pub(super) async fn compile_blocking(
+        &self,
+        input: Arc<CompileInput>,
+        seeds: Option<Arc<JsonSeedState>>,
+    ) -> Result<Plan> {
+        let (plan, _) = self.compile_waiting(input, seeds).await?;
         plan.map_err(|diagnostics| CoreError::Invalid { diagnostics })
     }
 
-    fn compile_input(&self, source: Source, parts: &RunRequestParts) -> Result<CompileInput> {
+    async fn compile_waiting(
+        &self,
+        input: Arc<CompileInput>,
+        seeds: Option<Arc<JsonSeedState>>,
+    ) -> Result<(std::result::Result<Plan, Diagnostics>, AssetReport)> {
+        let me = self.me.upgrade().ok_or_else(engine_gone)?;
+        tokio::task::spawn_blocking(move || {
+            me.compile_plan(&input, seeds.as_deref().unwrap_or(&me.seeds), 0)
+        })
+        .await
+        .map_err(|e| other(format!("compiler panicked: {e}")))
+    }
+
+    /// The request a run was kept with (`again`), its graph brought up to date.
+    pub(super) fn kept_input(
+        &self,
+        graph: GraphDoc,
+        inputs: BTreeMap<PortName, serde_json::Value>,
+        set: Vec<(String, serde_json::Value)>,
+        targets: &RunTargets,
+        input_dir: PathBuf,
+    ) -> Result<CompileInput> {
+        let mut source = self.source_graph(&GraphSource::Graph { graph })?;
+        source.dir = Some(input_dir);
+        let parts = RunRequestParts {
+            inputs,
+            set,
+            targets: targets_of(targets),
+        };
+        self.compile_input(source, &parts)
+    }
+
+    pub(super) fn compile_input(
+        &self,
+        source: Source,
+        parts: &RunRequestParts,
+    ) -> Result<CompileInput> {
         let Source {
-            graph,
+            mut graph,
             dir,
             migrated,
         } = source;
@@ -217,6 +272,16 @@ impl LocalEngine {
             &mut set,
             &self.models.list(&graft_registry::ModelQuery::default()),
         );
+        // A name in a value given for this run means what it does in the library now.
+        // The field of an Asset node holds the name alone.
+        let chosen: Vec<serde_json::Value> = (set.iter())
+            .filter(|(port, _)| port.port.as_str() == NODE_NAME)
+            .filter(|(port, _)| (graph.nodes.get(&port.node)).is_some_and(|n| is_asset_node(&n.ty)))
+            .filter_map(|(_, value)| value.as_str())
+            .map(|name| format!("@{}", name.trim().trim_start_matches('@')).into())
+            .collect();
+        let values = (inputs.values().chain(&chosen)).chain(set.iter().map(|(_, value)| value));
+        self.with_binder(|names, find| graph.bind_for_run(values, names, find));
         Ok(CompileInput {
             graph,
             migrated,
@@ -249,7 +314,7 @@ impl LocalEngine {
         let title = graft_types::docfile::run_title(&source.graph.meta.title, doc_path.as_deref());
         let parts = RunRequestParts::of(&req);
         let mut input = Arc::new(self.compile_input(source, &parts)?);
-        let mut plan = self.compile_blocking(input.clone(), 0).await?;
+        let mut plan = self.compile_blocking(input.clone(), None).await?;
         if matches!(parts.targets, Targets::Interface) {
             // The interface outputs are written by nodes added for them; the run targets those.
             let (graph, targets) =
@@ -262,50 +327,120 @@ impl LocalEngine {
                 set: input.set.clone(),
                 input_dir: input.input_dir.clone(),
             });
-            plan = self.compile_blocking(input.clone(), 0).await?;
+            plan = self.compile_blocking(input.clone(), None).await?;
         }
         let consent = RunConsent {
             origin: req.origin.clone(),
             grants: req.approvals.clone(),
         };
-        self.approve_plan(&plan, &req, &consent).await?;
+        self.approve_plan(&plan, &consent).await?;
+        let doc = match &req.source {
+            GraphSource::Doc { doc } => Some(doc.0.clone()),
+            _ => None,
+        };
+        let files = self.files_of(&input);
+        let place = RunPlace {
+            title: title.clone(),
+            path: doc_path,
+            graph: input.graph.id.clone(),
+        };
+        let mut request = Request::new(input, consent, title, req.priority, req.cache);
+        (request.doc, request.files, request.place) = (doc, files, place);
+        let request = Arc::new(request);
+        let runs = (0..req.count).map(|_| (request.clone(), None));
+        Ok(self.enqueue_batch(runs.collect()))
+    }
 
-        let me = self.me.clone();
-        let mut ids = Vec::new();
-        // Every run compiles with `run_index` 0: the engine commits a job's increment seeds the moment it
-        // has compiled it, so the next job of the batch already starts one past them. (A batch compiled
-        // all at once would pass the index instead.)
-        // A request of several runs is one batch: every client (the app's Queue, MCP's event stream) can group it.
-        for k in 0..req.count {
-            let job = JobId::fresh();
-            let batch = (req.count > 1).then(|| graft_engine::JobBatch {
-                first: ids.first().cloned().unwrap_or_else(|| job.clone()),
-                index: k + 1,
-                total: req.count,
-            });
-            crate::util::lock(&self.consents).insert(job.clone(), consent.clone());
-            let (weak, job_input) = (me.clone(), input.clone());
-            let compile_for_job = Box::new(move || match weak.upgrade() {
-                Some(engine) => engine.compile_plan(&job_input, 0),
-                None => Err(Diagnostics(vec![root_diagnostic(
-                    Severity::Error,
-                    "engine.stopped",
-                    "the engine shut down before the job started".into(),
-                )])),
-            });
-            self.runtime.enqueue(JobSpec {
-                job: job.clone(),
-                title: title.clone(),
-                compile: compile_for_job,
-                priority: req.priority,
-                cache: req.cache,
-                input_dir: Some(input.input_dir.clone()),
-                outputs_dir: crate::project::outputs_dir(&input.input_dir),
-                batch,
-            });
-            ids.push(job);
+    /// Queues these runs. Several are one batch: every client (the app's Queue, MCP's event stream) can group it.
+    pub(super) fn enqueue_batch(
+        &self,
+        runs: Vec<(Arc<Request>, Option<Arc<JsonSeedState>>)>,
+    ) -> Vec<JobId> {
+        let total = runs.len() as u32;
+        let first = JobId::fresh();
+        let batch = |index| {
+            (total > 1).then(|| graft_engine::JobBatch {
+                first: first.clone(),
+                index,
+                total,
+            })
+        };
+        let runs = runs.into_iter().zip(1..).map(|((request, seeds), index)| {
+            let job = match index {
+                1 => first.clone(),
+                _ => JobId::fresh(),
+            };
+            let run = Queued {
+                request,
+                batch: batch(index),
+                seeds,
+            };
+            (job, run)
+        });
+        let runs: Vec<(JobId, Queued)> = runs.collect();
+        self.keep_open(&runs);
+        let ids = runs.iter().map(|(job, _)| job.clone()).collect();
+        for (job, run) in runs {
+            self.enqueue_run(job, run);
         }
-        Ok(ids)
+        ids
+    }
+
+    /// Queues one run and remembers what it was made of (`again`).
+    pub(super) fn enqueue_run(&self, job: JobId, run: Queued) {
+        let request = run.request.clone();
+        let (batch, seeds) = (run.batch.clone(), run.seeds.clone());
+        crate::util::lock(&self.consents).insert(job.clone(), request.consent.clone());
+        crate::util::lock(&self.runs).insert(job.clone(), run);
+        let (weak, input) = (self.me.clone(), request.input.clone());
+        let id = job.clone();
+        let compile_for_job = Box::new(move || match weak.upgrade() {
+            Some(engine) => {
+                let (plan, assets) =
+                    engine.compile_plan(&input, seeds.as_deref().unwrap_or(&engine.seeds), 0);
+                if plan.is_ok() {
+                    engine.assets_used(&assets.used());
+                }
+                // From now on the run has its seeds, whether it is cancelled or fails.
+                if let Ok(plan) = &plan
+                    && !plan.seeds.is_empty()
+                    && let Some(run) = crate::util::lock(&engine.runs).get_mut(&id)
+                {
+                    let seeds = Arc::new(JsonSeedState::of_run(plan.seeds.clone()));
+                    engine.journal.seeds(&id, plain_seeds(&seeds));
+                    run.seeds = Some(seeds);
+                }
+                plan
+            }
+            None => Err(Diagnostics(vec![root_diagnostic(
+                Severity::Error,
+                "engine.stopped",
+                "the engine shut down before the job started".into(),
+            )])),
+        });
+        self.runtime.enqueue(JobSpec {
+            job,
+            title: request.title.clone(),
+            compile: compile_for_job,
+            priority: request.priority,
+            cache: request.cache,
+            input_dir: Some(request.input.input_dir.clone()),
+            outputs_dir: crate::project::outputs_dir(&request.input.input_dir),
+            batch,
+            doc: request.doc.clone(),
+            files: request.files.clone(),
+        });
+    }
+
+    /// The temporary files the runs of this input read: they stay while one of them waits.
+    pub(super) fn files_of(&self, input: &CompileInput) -> Vec<std::path::PathBuf> {
+        let json = |v: Result<serde_json::Value, serde_json::Error>| v.unwrap_or_default();
+        let set: Vec<_> = input.set.iter().map(|(_, value)| value).collect();
+        self.temporary_files(&[
+            &json(serde_json::to_value(&input.graph)),
+            &json(serde_json::to_value(&input.inputs)),
+            &json(serde_json::to_value(set)),
+        ])
     }
 
     /// A caller stops a run waiting here by dropping the future of [`EngineApi::run`](crate::EngineApi::run): nothing
@@ -315,15 +450,10 @@ impl LocalEngine {
     /// line); a run an agent asked for over MCP (or any other origin) asks first, which the agents row
     /// of Preferences > Agents and Approvals answers. Environment builds ask on every origin; an approved build
     /// may download. Model files, pickle formats included, need no approval.
-    async fn approve_plan(
-        &self,
-        plan: &Plan,
-        req: &RunRequest,
-        consent: &RunConsent,
-    ) -> Result<()> {
+    pub(super) async fn approve_plan(&self, plan: &Plan, consent: &RunConsent) -> Result<()> {
         let facts = Facts::of(plan);
         if !matches!(
-            req.origin,
+            consent.origin,
             graft_graph::Origin::Ui | graft_graph::Origin::Cli
         ) {
             for (ty, (kind, requires)) in &facts.effects {
@@ -331,7 +461,6 @@ impl LocalEngine {
                     let summary =
                         format!("{ty} has a side effect ({kind}) and this run performs it");
                     self.ask(
-                        req,
                         consent,
                         ApprovalKind::SideEffect {
                             node: ty.clone(),
@@ -359,6 +488,14 @@ impl LocalEngine {
                 };
                 info = now;
             }
+            let settled = |state: &EnvState| matches!(state, EnvState::Ready | EnvState::Syncing);
+            // No question for what Graft can put right itself: its own files went missing under it.
+            if !settled(&info.state)
+                && self.mend().await
+                && let Some(now) = self.runtime.workers.envs.info(&id)
+            {
+                info = now;
+            }
             match info.state {
                 EnvState::Ready | EnvState::Syncing | EnvState::Disabled => {}
                 _ => {
@@ -374,7 +511,6 @@ impl LocalEngine {
                         summary = format!("{summary}. {question}");
                     }
                     self.ask(
-                        req,
                         consent,
                         ApprovalKind::SyncEnvironment { env: env.clone() },
                         summary,
@@ -387,19 +523,13 @@ impl LocalEngine {
         Ok(())
     }
 
-    async fn ask(
-        &self,
-        run: &RunRequest,
-        consent: &RunConsent,
-        kind: ApprovalKind,
-        summary: String,
-    ) -> Result<()> {
+    async fn ask(&self, consent: &RunConsent, kind: ApprovalKind, summary: String) -> Result<()> {
         let req = ApprovalRequest {
             id: short_id('a'),
             kind,
             summary,
             details: serde_json::json!({ super::approve::WAITING_RUN: true }),
-            origin: run.origin.clone(),
+            origin: consent.origin.clone(),
         };
         match self
             .request_approval_with(req, Some(consent.clone()))
@@ -428,28 +558,39 @@ impl LocalEngine {
 }
 
 /// The parts of a `RunRequest` that shape the compile.
-struct RunRequestParts {
+pub(super) struct RunRequestParts {
     inputs: BTreeMap<PortName, serde_json::Value>,
     set: Vec<(String, serde_json::Value)>,
     targets: Targets,
 }
 
 impl RunRequestParts {
+    /// The workflow as it is.
+    pub fn plain(targets: &RunTargets) -> Self {
+        Self {
+            inputs: BTreeMap::new(),
+            set: Vec::new(),
+            targets: targets_of(targets),
+        }
+    }
+
     fn of(req: &RunRequest) -> Self {
         Self {
             inputs: req.inputs.clone(),
             set: req.set.clone(),
-            targets: match &req.targets {
-                RunTargets::AllOutputs => Targets::AllOutputs,
-                RunTargets::Nodes(paths) => Targets::Nodes(
-                    paths
-                        .iter()
-                        .map(|p| graft_compile::NodePath(p.clone()))
-                        .collect(),
-                ),
-                RunTargets::Interface => Targets::Interface,
-            },
+            targets: targets_of(&req.targets),
         }
+    }
+}
+
+fn targets_of(targets: &RunTargets) -> Targets {
+    match targets {
+        RunTargets::AllOutputs => Targets::AllOutputs,
+        RunTargets::Nodes(paths) => {
+            let paths = paths.iter().map(|p| graft_compile::NodePath(p.clone()));
+            Targets::Nodes(paths.collect())
+        }
+        RunTargets::Interface => Targets::Interface,
     }
 }
 

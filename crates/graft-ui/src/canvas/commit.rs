@@ -1,6 +1,6 @@
 //! The canvas's write path: every change is a transaction on the editor's session (one per gesture
 //! or command, labelled for the history list), the selection is session state, and widget values
-//! become `SetInput` edits (typing into a field coalesces into one history entry per visit; a slider
+//! become `SetInput` edits (typing into a field coalesces into one history entry until a pause; a slider
 //! drag moves only the view-model and commits once on release, so Escape leaves no entry). After
 //! each change the scope is projected again; widget entities follow their rows by node id and port
 //! name.
@@ -25,6 +25,13 @@ use super::values;
 use super::view::CanvasView;
 use super::wires;
 
+/// The workflow before an edit.
+struct Was {
+    doc: std::sync::Arc<graft_graph::GraphDoc>,
+    at: (u64, graft_graph::Scope),
+    dirty: bool,
+}
+
 /// Every folder an output node saves into shows the folder an empty one stands for: the outputs folder of the
 /// workflow's project, else the one of Preferences. A folder another node reads stands for none.
 pub(super) fn show_save_folder(graph: &mut CanvasGraph, engine: Option<&graft_core::LocalEngine>, editor: &crate::editor::Editor) {
@@ -45,6 +52,17 @@ pub(super) fn show_save_folder(graph: &mut CanvasGraph, engine: Option<&graft_co
             }
         }
     }
+}
+
+/// The undo step that typing into a field goes to. A pause, a paste, a cut, a completion and the change between
+/// writing and deleting end it.
+#[derive(Clone, Copy)]
+pub struct Typing {
+    pub key: Key,
+    id: u64,
+    last: std::time::Instant,
+    deleting: bool,
+    whole: bool,
 }
 
 /// How many recently added nodes keep their place on top.
@@ -170,14 +188,15 @@ impl CanvasView {
         let graph = self.shared.graph.borrow();
         let scope = self.editor.scope();
         let mut v = SelView::default();
+        let mut wires: Option<HashMap<InPortRef, u32>> = None;
         for item in &self.editor.selection().items {
             match item {
                 Item::Node(s, id) if s == scope => v.nodes.extend(graph.find(id.as_str())),
                 Item::Reroute(s, id) if s == scope => v.reroutes.extend(graph.find_reroute(id.as_str())),
                 Item::Frame(s, id) if s == scope => v.frames.extend(graph.find_frame(id.as_str())),
                 Item::Link(s, to) if s == scope => {
-                    let w = graph.wires.iter().position(|w| in_ref(&graph, w.to.0, w.to.1) == *to);
-                    v.links.extend(w.map(|w| w as u32));
+                    let wires = wires.get_or_insert_with(|| graph.wires.iter().enumerate().map(|(i, w)| (in_ref(&graph, w.to.0, w.to.1), i as u32)).collect());
+                    v.links.extend(wires.get(to));
                 }
                 _ => {}
             }
@@ -210,6 +229,7 @@ impl CanvasView {
     pub(super) fn transact(&mut self, tx: Transaction, cx: &mut Context<Self>) -> Option<Applied> {
         let label = tx.label.clone().unwrap_or_else(|| "Edit".into());
         let before = self.editor.selection();
+        let was = self.now();
         let result = self.editor.apply(tx);
         let applied = match result {
             Ok(applied) => {
@@ -224,7 +244,9 @@ impl CanvasView {
                 None
             }
         };
-        self.refresh(cx);
+        if !self.refresh_words(&was, cx) {
+            self.refresh(cx);
+        }
         if self.editor.selection() != before {
             self.log_selection();
         }
@@ -255,12 +277,15 @@ impl CanvasView {
         self.cancel_gesture(cx);
         self.end_coalescing();
         let before = self.editor.selection();
+        let was = self.now();
         let done = if undo { self.editor.undo() } else { self.editor.redo() };
         match done {
             Some(_) => self.log_edit(if undo { "undo" } else { "redo" }),
             None => self.notice(if undo { "Nothing to undo" } else { "Nothing to redo" }),
         }
-        self.refresh(cx);
+        if !self.refresh_words(&was, cx) {
+            self.refresh(cx);
+        }
         if self.editor.selection() != before {
             self.log_selection();
         }
@@ -268,6 +293,110 @@ impl CanvasView {
 
     /// Projects the current scope again (after an edit, undo, redo, a tab switch or a cancelled
     /// gesture). Widget entities follow their rows by node id and port name at the next frame.
+    fn now(&self) -> Was {
+        Was { doc: self.editor.doc(), at: (self.editor.revision(), self.editor.scope().clone()), dirty: self.editor.is_dirty() }
+    }
+
+    /// After an edit that changed only the words of one text: that row, its issues and the chips, instead of the whole
+    /// workflow. False when it takes more than that.
+    fn refresh_words(&mut self, was: &Was, cx: &mut Context<Self>) -> bool {
+        let (doc, at) = (&*was.doc, &was.at);
+        if self.seen != *at || self.issue_cache.0 != *at || self.editor.revision() == at.0 {
+            return false;
+        }
+        let Some(words) = self.editor.with(|s| s.words_changed(doc)).filter(|w| w.scope == at.1) else { return false };
+        let now = self.editor.doc();
+        let assets = doc.assets != now.assets;
+        let names = |n: &graft_graph::Node| {
+            let named = n.inputs.get(&PortName::new(graft_graph::assets::NODE_NAME));
+            named.is_some_and(|i| matches!(i, Input::Const { value } if value.as_str().is_some_and(|v| !v.is_empty())))
+        };
+        // An Asset node shows what its name means.
+        if assets && now.nodes.values().any(|n| graft_graph::assets::is_asset_node(&n.ty) && names(n)) {
+            return false;
+        }
+        let shared = self.shared.graph.clone();
+        if !project::show_words(&self.editor, &mut shared.borrow_mut(), &words.to) {
+            return false;
+        }
+        let key = (self.editor.revision(), at.1.clone());
+        self.issue_cache.0 = key.clone();
+        if words.was != words.is {
+            self.exchange_issues(words.was, words.is);
+            self.show_issues_of(words.nodes.iter().map(|(_, id)| id.as_str()));
+        }
+        if assets {
+            self.actions.prompt.note_doc(&now);
+        }
+        let mut graph = std::mem::take(&mut *shared.borrow_mut());
+        let mut moved = self.name_rows(&mut graph, cx);
+        if let Some(node) = graph.find(words.to.node.as_str()).map(|ix| &mut graph.nodes[ix as usize]) {
+            let high = node.slots.height;
+            super::rows::relayout(node);
+            moved |= node.slots.height != high;
+        }
+        if moved {
+            super::clearance::keep_clear(&mut graph);
+        }
+        *shared.borrow_mut() = graph;
+        // The field takes what an undo gave the text back.
+        self.pending_rebind.get_or_insert_with(|| Box::new(Some));
+        if moved {
+            self.reindex();
+        }
+        self.seen = key;
+        if self.editor.is_dirty() {
+            self.keep_preview(self.editor.uid(), cx);
+        }
+        self.ask_names(cx);
+        // The tabs show that it is not saved; the chat lists the assets it uses.
+        if self.editor.is_dirty() != was.dirty || assets {
+            cx.emit(CanvasEvent::WorkflowsChanged);
+        }
+        cx.notify();
+        true
+    }
+
+    /// Marks these nodes anew with the issues they have now.
+    pub(super) fn show_issues_of<'a>(&self, nodes: impl Iterator<Item = &'a str>) {
+        let issues = self.issues_with_failures();
+        let mut graph = self.shared.graph.borrow_mut();
+        for id in nodes {
+            if let Some(ix) = graph.find(id) {
+                project::show_issues(&mut graph.nodes[ix as usize], issues.get(id).cloned().unwrap_or_default());
+            }
+        }
+        project::show_coming(&mut graph, self.coming);
+    }
+
+    /// The models this workflow misses are being downloaded, or are not any more.
+    pub(crate) fn set_coming(&mut self, coming: bool, cx: &mut Context<Self>) {
+        if self.coming != coming {
+            self.coming = coming;
+            project::show_coming(&mut self.shared.graph.borrow_mut(), coming);
+            cx.notify();
+        }
+    }
+
+    /// Takes the issues of the diagnostics `was` away and puts those of `is` in their place.
+    fn exchange_issues(&mut self, was: Vec<graft_graph::Diagnostic>, is: Vec<graft_graph::Diagnostic>) {
+        let scope = self.editor.scope().clone();
+        let old = project::issues_of(&self.editor, &scope, was);
+        let new = project::issues_of(&self.editor, &scope, is);
+        let all = &mut self.issue_cache.1;
+        for (node, gone) in old {
+            if let Some(list) = all.get_mut(&node) {
+                list.retain(|i| !gone.iter().any(|g| (g.error, g.kind, &g.message, &g.port) == (i.error, i.kind, &i.message, &i.port)));
+            }
+        }
+        for (node, more) in new {
+            let list = all.entry(node).or_default();
+            list.extend(more);
+            list.sort_by_key(|i| !i.error);
+        }
+        all.retain(|_, list| !list.is_empty());
+    }
+
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.editor.prune_tabs();
         self.actions.prompt.note_doc(&self.editor.doc());
@@ -287,8 +416,10 @@ impl CanvasView {
         // Nodes that were not there before (added, pasted, duplicated, restored) go on top.
         if same_scope {
             let doc = self.editor.doc();
-            let added: Vec<SharedString> = doc.scope_nodes(self.editor.scope()).into_iter().flat_map(|n| n.keys()).map(|id| SharedString::from(id.to_string())).filter(|id| !old.iter().any(|(o, _)| o == id)).collect();
-            self.raised.retain(|id| !added.contains(id));
+            let before: HashSet<&str> = old.iter().map(|(id, _)| id.as_ref()).collect();
+            let added: Vec<SharedString> = doc.scope_nodes(self.editor.scope()).into_iter().flat_map(|n| n.keys()).map(|id| SharedString::from(id.to_string())).filter(|id| !before.contains(id.as_ref() as &str)).collect();
+            let fresh: HashSet<&SharedString> = added.iter().collect();
+            self.raised.retain(|id| !fresh.contains(id));
             self.raised.extend(added);
             let excess = self.raised.len().saturating_sub(RAISED_MAX);
             self.raised.drain(..excess);
@@ -296,6 +427,9 @@ impl CanvasView {
         let mut graph = project::project(&self.editor, &self.folds, &self.issues_with_failures(), &self.raised);
         show_save_folder(&mut graph, self.engine.as_deref(), &self.editor);
         self.show_run_seeds(&mut graph);
+        self.name_rows(&mut graph, cx);
+        project::show_coming(&mut graph, self.coming);
+        super::clearance::keep_clear(&mut graph);
         let mut remap: HashMap<Key, Key> = HashMap::new();
         for (oi, (id, ports)) in old.iter().enumerate() {
             let Some(ni) = graph.find(id) else { continue };
@@ -319,6 +453,7 @@ impl CanvasView {
         if self.editor.is_dirty() {
             self.keep_preview(self.editor.uid(), cx);
         }
+        self.ask_names(cx);
         cx.emit(CanvasEvent::WorkflowsChanged);
         cx.notify();
     }
@@ -335,6 +470,7 @@ impl CanvasView {
         self.shared.wires = Rc::new(wire_index);
         self.shared.wire_bounds = Rc::new(bounds);
         self.shared.generation.set(self.shared.generation.get() + 1);
+        self.tell_cards();
     }
 
     // ----- widget values -----
@@ -392,7 +528,7 @@ impl CanvasView {
         }
     }
 
-    /// One `SetInput` for a row (a body select sets its prop instead); `coalesce`: part of the current typing visit.
+    /// One `SetInput` for a row (a body select sets its prop instead); `coalesce`: typed, part of the current typing ([`Typing`]).
     pub(super) fn commit_value(&mut self, key: Key, value: Value, coalesce: bool, cx: &mut Context<Self>) {
         let body = self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).and_then(|r| r.body.clone());
         if let Some(ids) = body {
@@ -402,6 +538,8 @@ impl CanvasView {
         let graph = self.shared.graph.borrow();
         let row = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize));
         // A select whose options are labels writes the text behind the picked label.
+        let length = |v: &Value| if let Value::Text(t) = v { t.len() } else { 0 };
+        let deleting = row.is_some_and(|r| length(&value) < length(&r.value));
         let kind = match (row.and_then(|r| r.picks.clone()), &value) {
             (Some(picks), Value::Choice(_)) => Some(super::model::WidgetKind::Select { options: picks }),
             _ => row.and_then(|r| r.widget.clone()),
@@ -418,14 +556,16 @@ impl CanvasView {
         };
         let json = values::to_json(&kind, &value, previous.as_ref());
         let coalesce = coalesce.then(|| {
-            let id = match self.coalesce {
-                Some((k, id)) if k == key => id,
-                _ => {
+            let (whole, now) = (self.actions.step.take(), cx.background_executor().now());
+            let goes_on = |t: &Typing| t.key == key && !whole && !t.whole && t.deleting == deleting && now.duration_since(t.last) < tk::timing::TYPING_PAUSE;
+            let id = match self.coalesce.filter(goes_on) {
+                Some(t) => t.id,
+                None => {
                     self.gesture_seq += 1;
-                    self.coalesce = Some((key, self.gesture_seq));
                     self.gesture_seq
                 }
             };
+            self.coalesce = Some(Typing { key, id, last: now, deleting, whole });
             CoalesceKey(format!("{to}#{id}"))
         });
         let mut ops = vec![EditOp::SetInput { scope: self.editor.scope().clone(), to, value: json }];

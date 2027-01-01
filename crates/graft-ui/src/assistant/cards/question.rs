@@ -9,16 +9,22 @@ use graft_core::{ApprovalRequest, PreparePlan};
 use graft_tokens as tk;
 
 use super::ask::{self, Asked};
-use super::{button, buttons, fact, frame, head, note, plan};
+use super::{button, buttons, danger, fact, frame, head, note, plan};
+use crate::approvals::text::takes_away;
 use crate::assistant::panel::AssistantPanel;
 use crate::assistant::transcript;
 use crate::icons::Icon;
 use crate::theme;
+use crate::widgets::with_icon;
 
 type Cx<'a> = Context<'a, AssistantPanel>;
 
 /// The turn waits for the user's answer (`State::Question`; `Talk::answer`).
-pub(in crate::assistant) fn question(panel: &mut AssistantPanel, cx: &mut Cx) -> AnyElement {
+pub(in crate::assistant) fn question(
+    panel: &mut AssistantPanel,
+    window: &mut Window,
+    cx: &mut Cx,
+) -> AnyElement {
     let Some(req) = panel.asking_request() else {
         // The answer came while the row was still there.
         return transcript::line(Icon::Info, "Waiting for your answer", false).into_any_element();
@@ -30,7 +36,7 @@ pub(in crate::assistant) fn question(panel: &mut AssistantPanel, cx: &mut Cx) ->
     };
     let card = match PreparePlan::asked(&req) {
         Some(list) => plan::plan(panel, &req, &list, cx),
-        None => generic(panel, &req, &ask::asked(&req, Some(&names.doc)), cx),
+        None => generic(panel, &req, &ask::asked(&req, Some(&names.doc)), window, cx),
     };
     let me = cx.entity();
     let id = req.id.clone();
@@ -57,7 +63,27 @@ fn hash(of: &str) -> u64 {
     h.finish()
 }
 
-fn generic(panel: &AssistantPanel, req: &ApprovalRequest, asked: &Asked, cx: &mut Cx) -> Div {
+/// The answer the card asks for; red with its sign when it takes something away.
+fn yes(label: &'static str, takes_away: bool) -> Stateful<Div> {
+    match takes_away {
+        true => with_icon(
+            danger("question-yes", label),
+            Icon::Trash,
+            tk::ColorRole::Error,
+        ),
+        false => button("question-yes", label, true),
+    }
+}
+
+fn generic(
+    panel: &AssistantPanel,
+    req: &ApprovalRequest,
+    asked: &Asked,
+    window: &mut Window,
+    cx: &mut Cx,
+) -> Div {
+    let shown = super::asset::pictures(req, window, cx);
+    let counted = super::asset::counted(req, cx);
     let (yes_me, no_me) = (cx.entity(), cx.entity());
     let (id_yes, id_no) = (req.id.clone(), req.id.clone());
     let remember = panel.cards.remember.contains(&req.id);
@@ -65,12 +91,14 @@ fn generic(panel: &AssistantPanel, req: &ApprovalRequest, asked: &Asked, cx: &mu
     let page = asked.page.clone();
     frame()
         .child(head(asked.glyph, tk::ColorRole::Muted, asked.title.clone()))
-        .children(
-            asked
-                .facts
-                .iter()
-                .map(|(label, value)| fact(label, value.clone())),
-        )
+        .children(shown)
+        .children(asked.facts.iter().map(|(label, value)| match *label {
+            "What" => fact(
+                label,
+                format!("{value}{}", counted.clone().unwrap_or_default()),
+            ),
+            _ => fact(label, value.clone()),
+        }))
         .children(asked.note.clone().map(|n| note(n, tk::ColorRole::Muted)))
         .children(page.map(|url| {
             div()
@@ -111,7 +139,7 @@ fn generic(panel: &AssistantPanel, req: &ApprovalRequest, asked: &Asked, cx: &mu
                     }),
                 )
                 .child(
-                    button("question-yes", asked.yes, true).on_click(move |_, _, cx| {
+                    yes(asked.yes, takes_away(&req.kind)).on_click(move |_, _, cx| {
                         yes_me.update(cx, |this, cx| {
                             let remember = this.cards.remember.contains(&id_yes);
                             this.answer(&id_yes, true, remember, &allowed, cx)

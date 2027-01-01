@@ -1,11 +1,11 @@
-//! Numbers typed on the cards: opening the field of a slider's number or of a row's number cell, and writing what
+//! Numbers typed on the cards: opening the field of a slider's number, a whole number, a seed or a row's number cell, and writing what
 //! it holds as one edit. Nothing is written unless somebody typed; what was typed is kept exactly, held only by the
 //! input's limits.
 
 use gpui_kit::*;
 
 use super::controls::number::{Open, Spot};
-use super::controls::{Key, repeat_rows};
+use super::controls::{Key, number_range, repeat_rows};
 use super::model::{InputRow, Value, WidgetKind};
 use super::view::CanvasView;
 use super::viewport::Lod;
@@ -20,26 +20,44 @@ struct Number {
     value: f64,
     range: Range,
     label: SharedString,
+    /// Only whole numbers go in.
+    whole: bool,
 }
 
 impl CanvasView {
-    fn input_row(&self, key: Key) -> Option<InputRow> {
+    pub(super) fn input_row(&self, key: Key) -> Option<InputRow> {
         self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).filter(|r| super::rows::captioned(r)).cloned()
     }
 
     fn number(&self, spot: Spot) -> Option<Number> {
         let row = self.input_row(spot.key)?;
         match (row.widget.as_ref()?, spot.cell) {
-            (WidgetKind::Slider { step, limits, .. }, None) => {
-                Some(Number { value: row.value.as_f64(), range: Range { min: limits.0, max: limits.1, step: *step }, label: row.port.label.clone() })
+            // The kit's controls (a development reference) type whole numbers in fields of their own.
+            (WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Crop { .. }, None) if self.options.widgets == super::controls::WidgetSet::Kit => None,
+            (kind @ (WidgetKind::Slider { .. } | WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Crop { .. }), None) => {
+                let (min, max, step) = number_range(kind);
+                let whole = !matches!(kind, WidgetKind::Slider { .. } | WidgetKind::Number { integer: false, .. });
+                Some(Number { value: row.value.as_f64(), range: Range { min, max, step }, label: row.port.label.clone(), whole })
             }
             (kind @ WidgetKind::Rows { .. }, Some(cell)) => {
                 let Value::Text(text) = &row.value else { return None };
                 let (value, range, label) = repeat_rows::number_at(text, kind, cell)?;
-                Some(Number { value, range, label })
+                Some(Number { value, range, label, whole: false })
             }
             _ => None,
         }
+    }
+
+    pub(super) fn is_number(&self, spot: Spot) -> bool {
+        self.number(spot).is_some()
+    }
+
+    /// The number cells of a repeat-rows input, row by row.
+    pub(super) fn cells_of(&self, key: Key) -> Vec<Spot> {
+        let Some(InputRow { widget: Some(WidgetKind::Rows { columns, .. }), value: Value::Text(text), .. }) = self.input_row(key) else { return Vec::new() };
+        let rows = serde_json::from_str::<Vec<serde_json::Value>>(&text).map_or(0, |r| r.len());
+        let cells = (0..rows as u16).flat_map(|r| (0..columns.len() as u16).map(move |c| Spot { key, cell: Some((r, c)) }));
+        cells.filter(|s| self.is_number(*s)).collect()
     }
 
     /// Opens the field of a number, its whole text selected.
@@ -51,7 +69,12 @@ impl CanvasView {
         let asked: Asked = Rc::new(move |ask, window, cx| {
             weak.update(cx, |v, cx| v.number_asked(ask, window, cx)).ok();
         });
-        let align = if spot.cell.is_some() { TextAlign::Center } else { TextAlign::Right };
+        let slider = self.input_row(spot.key).is_some_and(|r| matches!(r.widget, Some(WidgetKind::Slider { .. })));
+        let align = match spot.cell {
+            Some(_) => TextAlign::Center,
+            None if slider => TextAlign::Right,
+            None => TextAlign::Left,
+        };
         self.log(format_args!("number open {}.{}", target.node, target.port));
         let edit = NumberEdit::open(number.value, number.range, align, asked, window, cx);
         let open = Open { spot, edit, workflow: self.editor.uid(), scope: self.editor.scope().clone(), target };
@@ -107,6 +130,10 @@ impl CanvasView {
                 let kept = crate::numeric::shown(number.value, number.range.step);
                 return self.notice(format!("“{text}” is not a number: {label} stays {kept}"));
             }
+            Typed::Number(v) if number.whole && v.fract() != 0.0 => {
+                let kept = crate::numeric::shown(number.value, number.range.step);
+                return self.notice(format!("{label} takes whole numbers: it stays {kept}, not {v}"));
+            }
             Typed::Number(v) => v,
             Typed::Held(v, limit) => {
                 self.notice(format!("{limit} for {label}: the number was held there"));
@@ -122,6 +149,7 @@ impl CanvasView {
             return;
         }
         let next = match spot.cell {
+            None if number.whole => Value::Int(value as i64),
             None => Value::Float(value),
             Some(cell) => {
                 let Some(InputRow { widget: Some(kind), value: Value::Text(text), .. }) = self.input_row(spot.key) else { return };
@@ -149,7 +177,7 @@ impl CanvasView {
         let target = self.target_of(key)?;
         let doc = self.editor.doc();
         match doc.node(self.editor.scope(), &NodeId::new(target.node.as_ref()))?.inputs.get(&PortName::new(target.port.as_ref())) {
-            Some(Input::Const { value }) if !value.is_null() => value.as_f64(),
+            Some(Input::Const { value }) if !value.is_null() => value.get("value").unwrap_or(value).as_f64(),
             _ => (!row.empty).then(|| row.value.as_f64()),
         }
     }
@@ -179,25 +207,5 @@ impl CanvasView {
         if let Some(spot) = numbers.reached(window) {
             self.edit_number(spot, window, cx);
         }
-    }
-
-    /// Up and Down in a number or seed field: one step, ten with Shift, as part of the typing visit.
-    pub(super) fn number_key(&mut self, e: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let m = e.keystroke.modifiers;
-        let up = match e.keystroke.key.as_str() {
-            "up" => 1.0,
-            "down" => -1.0,
-            _ => return,
-        };
-        if m.control || m.alt || m.platform {
-            return;
-        }
-        let Some(key) = self.widgets.focused_key(window, cx) else { return };
-        let Some(row) = self.input_row(key) else { return };
-        let Some(kind) = row.widget.filter(|k| matches!(k, WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Crop { .. })) else { return };
-        let next = super::controls::stepped(&kind, &row.value, if m.shift { 10.0 * up } else { up });
-        self.widgets.type_text(key, next.display(Some(&kind)).to_string(), window, cx);
-        cx.stop_propagation();
-        cx.notify();
     }
 }

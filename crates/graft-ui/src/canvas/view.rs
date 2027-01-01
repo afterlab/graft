@@ -2,10 +2,10 @@
 //! the viewport, the widget cache and the gesture state; projects the current scope into the
 //! view-model after every edit, builds the live cards (every visible node at full detail; at compact
 //! detail the node under the pointer, holding focus or being dragged), the popups (option list,
-//! palette, context menu) and the chrome (tabs, history, notice), and hands drawing to
-//! `CanvasElement`. Pointer input lives in `gesture`/`finish`, edits in `commit`/`commands`.
+//! palette, context menu) and the chrome (tabs, history, notice); `layers` stacks what it draws and hands
+//! drawing to `element` and `motion`. Pointer input lives in `gesture`/`finish`, edits in `commit`/`commands`.
 
-use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::component::input;
 use gpui_kit::*;
 use graft_graph::{GraphDoc, NodeMode};
 use graft_tokens::{self as tk, zoom};
@@ -14,7 +14,6 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
 
 use super::activity::Activity;
 use super::card::{self, CardCtx};
@@ -24,7 +23,7 @@ use super::controls::{Key, RowActions, WidgetCache, WidgetSet};
 use super::events::CanvasEvent;
 use super::runinfo::RunLog;
 use super::decor::Decor;
-use super::element::{CanvasElement, Shared};
+use super::element::Shared;
 use super::geometry;
 use super::gesture::Gesture;
 use super::index::GridIndex;
@@ -100,6 +99,8 @@ pub struct CanvasView {
     pub(super) widgets: WidgetCache,
     pub(super) actions: RowActions,
     pub(super) gesture: Gesture,
+    /// The zoom on its way, Space held, the view following a drag.
+    pub(super) travel: super::travel::Travel,
     pub(super) hover: Hover,
     pub(super) focus: FocusHandle,
     pub(super) pending_fit: bool,
@@ -119,6 +120,8 @@ pub struct CanvasView {
     pub(super) pending_rebind: Option<Rebind>,
     /// The last pointer position (window px): paste and the palette go there.
     pub(super) pointer: Point<Pixels>,
+    /// The input under a dragged asset or result.
+    pub(super) drag_over: Option<super::asset_drop::Over>,
     pub(super) palette: Option<Palette>,
     pub(super) context: Option<ContextMenu>,
     /// The tabs that came back with unsaved work at the start, until the line about them is closed.
@@ -135,28 +138,38 @@ pub struct CanvasView {
     pub(super) clipboard: Option<String>,
     /// The view each open tab had when it was left.
     pub(super) views: HashMap<graft_graph::Scope, Viewport>,
-    /// The widget row being typed into and its coalescing gesture id.
-    pub(super) coalesce: Option<(Key, u64)>,
+    /// The widget row being typed into and its undo step.
+    pub(super) coalesce: Option<super::commit::Typing>,
     pub(super) gesture_seq: u64,
     /// Wire style and minimap, kept between sessions.
     pub(super) settings: CanvasSettings,
+    /// The models the workflow on screen misses are being downloaded.
+    pub(super) coming: bool,
     /// The floating Run widget the shell made; the canvas places it in its dock.
-    pub(super) run_widget: Option<AnyView>,
-    /// A press on the zoom controls box (it drags the minimap group), and the drag that ended ate its click.
-    pub(super) group_press: Option<super::widgets::Press>,
-    pub(super) group_eaten: bool,
+    pub(super) run_widget: Option<super::run_dock::RunSlot>,
+    /// The minimap card, and what it keeps here.
+    pub(super) map_card: Entity<super::map_card::MapCard>,
+    pub(super) map: super::zoom_controls::MapState,
     /// Alt is held during a drag: snapping is bypassed.
     pub(super) snap_bypass: bool,
     /// The open workflows (tabs); the active one is in the fields above.
     pub(super) flows: super::workflows::Workflows,
     /// The open rename field of a node title, if any.
     pub(super) rename: Option<Rename>,
+    /// A frame or subgraph was just made: its name is asked for at once (Escape keeps the one it has).
+    pub(super) name_new: bool,
+    /// The larger prompt editor, when it is open.
+    pub(super) large_prompt: Option<super::prompt_panel::LargePrompt>,
     /// Sticky notes: the open text editor and the drag of one.
     pub(super) notes: super::notes::Notes,
     /// Nodes whose "Advanced" fold is open (view state, not saved in the document).
     pub(super) folds: HashSet<String>,
     /// Validation issues per node for the revision and scope they were computed at.
+    /// What a run would send of the assets, by workflow.
+    pub(super) named: super::name_acts::Reports,
     pub(super) issue_cache: ((u64, graft_graph::Scope), HashMap<String, Vec<Issue>>),
+    /// The check that follows a change of the models on this PC.
+    pub(super) model_look: Option<Task<()>>,
     /// What the engine reported per node (the hover card).
     pub(super) runs: RunLog,
     /// The activity look derived from `runs` for one run-log and graph generation.
@@ -175,9 +188,20 @@ pub struct CanvasView {
     pub(super) harness: super::harness::HarnessState,
     /// The node a press armed for editing at the compact level of detail (it gets a live card).
     pub(super) pressed_live: Option<u32>,
+    /// That press, until the live card is there to take it, with its release when that came before.
+    pub(super) passed_on: Option<(MouseDownEvent, Option<MouseUpEvent>)>,
     /// The node the pointer rests on and since when (the hover card appears after a delay).
-    pub(super) dwell: Option<(u64, Instant)>,
-    /// The pointer rests on the node hover card (its buttons can be pressed).
+    pub(super) dwell: Option<super::hovercard::Dwell>,
+    /// The inputs folder of a test.
+    #[cfg(test)]
+    pub(super) inputs_for_test: Option<std::path::PathBuf>,
+    /// Drops whose files are still read and copied.
+    pub(super) incoming: usize,
+    /// The hover card that was closed while the pointer rests on what it is about.
+    pub(super) card_shut: Option<u64>,
+    /// The hover card on screen has buttons.
+    pub(super) card_buttons: std::rc::Rc<std::cell::Cell<bool>>,
+    /// The pointer rests on it.
     pub(super) card_hot: std::rc::Rc<std::cell::Cell<bool>>,
     /// Where the hover card was drawn last (the pointer may cross the gap to it and rest on it).
     pub(super) card_rect: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
@@ -195,6 +219,28 @@ pub struct CanvasView {
     pub(super) pulse: Option<super::blocked::Pulse>,
     /// The media slots of the nodes on screen (previews, compares, loader files).
     pub(super) media_slots: super::media_slots::MediaSlots,
+    /// How the cards are drawn, as the engine was told.
+    pub(super) told: super::card_views::Told,
+    /// The still layers, bottom first, and the moving parts between them.
+    layers: [Entity<super::layers::Layer>; 4],
+    pub(super) live: Entity<super::motion::Moving>,
+    /// This frame's layers have what they draw (`layers::begin_frame`).
+    pub(super) frame_begun: bool,
+    pub(super) scene: super::layers::Scene,
+    pub(super) stamp: Option<super::layers::Stamp>,
+    /// Data on the move along the wires.
+    pub(super) living: super::living::Living,
+    /// The wires the moving parts draw instead of the back layer, and the nodes whose shadow and glow they draw.
+    pub(super) lifted: Rc<Vec<u32>>,
+    pub(super) glowing: Rc<HashSet<u32>>,
+    /// When the moving parts are drawn again.
+    pub(super) next: super::motion::Next,
+    /// A screen covers the whole canvas: nothing on it needs to move.
+    pub(crate) covered: bool,
+    pub(super) visibility: Option<Subscription>,
+    /// How often each still layer was drawn.
+    #[cfg(test)]
+    pub(super) drawn: [usize; 4],
     /// Up and Down in number fields.
     _number_keys: Subscription,
 }
@@ -212,14 +258,14 @@ fn open(options: &CanvasOptions, engine: Option<&Arc<graft_core::LocalEngine>>) 
         }
     }
     #[cfg(feature = "dev")]
-    let fixture = options.harness.fixture.then(|| super::fixture_doc::build());
+    let fixture = options.harness.fixture.map(super::fixture_doc::build);
     #[cfg(not(feature = "dev"))]
     let fixture = None;
     let doc = if let Some((manifest, doc)) = fixture {
         extra.push(manifest);
         doc
     } else if let Some(path) = &options.graph {
-        match read_bounded(path, MAX_GRAPH_BYTES, "a graph").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display()))) {
+        match read_bounded(path, MAX_GRAPH_BYTES, "a workflow").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display()))) {
             Ok(doc) => doc,
             Err(e) => {
                 problems.push(e);
@@ -247,6 +293,7 @@ impl CanvasView {
         let issues = project::issues_by_node(&editor, editor.scope());
         let mut graph = project::project(&editor, &HashSet::new(), &issues, &[]);
         super::commit::show_save_folder(&mut graph, engine.as_deref(), &editor);
+        super::clearance::keep_clear(&mut graph);
         let mut viewport = Viewport { zoom: options.zoom.unwrap_or(1.0).clamp(zoom::MIN, zoom::MAX), ..Viewport::default() };
         // `--center` names a node, or a graph point as `x,y`.
         let point_given = options.center.as_deref().and_then(|c| {
@@ -267,7 +314,7 @@ impl CanvasView {
         let (weak_down, weak_menu, weak_act) = (weak.clone(), weak.clone(), weak.clone());
         let keys = cx.weak_entity();
         let number_keys = cx.intercept_keystrokes(move |e, window, cx| {
-            keys.update(cx, |v, cx| v.number_key(e, window, cx)).ok();
+            keys.update(cx, |v, cx| v.field_key(e, window, cx)).ok();
         });
         let actions = RowActions {
             set: Rc::new(move |key, value, window, cx| {
@@ -285,6 +332,8 @@ impl CanvasView {
                 weak_act.update(cx, |v, cx| v.row_act(act, window, cx)).ok();
             }),
             curve_channel: Rc::new(RefCell::new(HashMap::new())),
+            zoom: Rc::new(Cell::new(1.0)),
+            step: Default::default(),
             prompt: Rc::new(super::prompt::Sources::new(engine.clone())),
             numbers: Default::default(),
             variables: Default::default(),
@@ -298,11 +347,9 @@ impl CanvasView {
             #[cfg(feature = "dev")]
             stats: Rc::new(RefCell::new(super::overlay::FrameStats::new(options.widgets.name()))),
             bounds: Rc::new(Cell::new(None)),
-            resize_shift: Rc::new(Cell::new(point(0.0, 0.0))),
             drawn_wires: Rc::new(RefCell::new(Vec::new())),
             generation: Rc::new(Cell::new(0)),
-            minimap: Rc::new(RefCell::new(None)),
-            tick: Rc::new(Cell::new(false)),
+            painted: Default::default(),
         };
         let seen = (editor.revision(), editor.scope().clone());
         let seen_key = seen.clone();
@@ -317,6 +364,7 @@ impl CanvasView {
             settings.wire_style = style;
         }
         actions.prompt.set_enabled(settings.prompt_complete);
+        let weak_self = cx.weak_entity();
         let mut view = Self {
             shared,
             viewport,
@@ -324,13 +372,14 @@ impl CanvasView {
             widgets: WidgetCache::default(),
             actions,
             gesture: Gesture::Idle,
+            travel: Default::default(),
             hover: Hover::default(),
             focus: cx.focus_handle(),
             pending_fit,
             auto_fit: None,
             run_widget: None,
-            group_press: None,
-            group_eaten: false,
+            map_card: { let canvas = cx.entity(); cx.new(|cx| super::map_card::MapCard::new(&canvas, cx)) },
+            map: Default::default(),
             raised: Vec::new(),
             probed_focus: None,
             menu: None,
@@ -339,6 +388,7 @@ impl CanvasView {
             seen,
             pending_rebind: None,
             pointer: Point::default(),
+            drag_over: None,
             palette: None,
             context: None,
             recovered: Vec::new(),
@@ -352,12 +402,17 @@ impl CanvasView {
             coalesce: None,
             gesture_seq: 0,
             settings,
+            coming: false,
             snap_bypass: false,
             flows: super::workflows::Workflows::single(),
             rename: None,
+            name_new: false,
+            large_prompt: None,
             notes: Default::default(),
             folds: HashSet::new(),
+            named: Default::default(),
             issue_cache: (seen_key, issues),
+            model_look: None,
             runs: RunLog::default(),
             activity_cache: None,
             engine,
@@ -368,6 +423,11 @@ impl CanvasView {
             #[cfg(feature = "dev")]
             harness,
             dwell: None,
+            #[cfg(test)]
+            inputs_for_test: None,
+            incoming: 0,
+            card_shut: None,
+            card_buttons: Default::default(),
             card_hot: Default::default(),
             card_rect: Default::default(),
             files: Default::default(),
@@ -377,7 +437,22 @@ impl CanvasView {
             question: None,
             control: None,
             pressed_live: None,
+            passed_on: None,
             media_slots: Default::default(),
+            told: Default::default(),
+            layers: super::layers::Layer::stack(&cx.entity(), cx),
+            live: cx.new(|cx| super::motion::Moving::new(weak_self, cx)),
+            frame_begun: false,
+            scene: Default::default(),
+            stamp: None,
+            living: Default::default(),
+            lifted: Default::default(),
+            glowing: Default::default(),
+            next: Default::default(),
+            covered: false,
+            visibility: None,
+            #[cfg(test)]
+            drawn: [0; 4],
             _number_keys: number_keys,
         };
         let uid = view.editor.uid();
@@ -386,6 +461,7 @@ impl CanvasView {
         if let Some(p) = problem {
             view.notice(p);
         }
+        view.follow_names(cx);
         view.refresh_variables(cx);
         if let Some(engine) = view.engine.clone() {
             view.take_renames(&engine, cx);
@@ -408,30 +484,33 @@ impl CanvasView {
         self.shared.graph.borrow().is_empty()
     }
 
+    /// What a fitted view shows: the scope's content and its notes.
     pub(super) fn content_bounds(&self) -> Option<Bounds<f32>> {
-        geometry::content_bounds(&self.shared.graph.borrow())
+        let content = geometry::content_bounds(&self.shared.graph.borrow());
+        let notes = self.notes_of_scope().into_iter().map(|(_, n)| {
+            let [x, y, w, h] = n.rect;
+            Bounds { origin: point(x, y), size: size(w, h) }
+        });
+        content.into_iter().chain(notes).reduce(|a, b| a.union(&b))
     }
 
     // ----- pointer -----
 
     pub(super) fn on_scroll(&mut self, e: &ScrollEvent, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.log(format_args!("scroll {:?}", e.delta));
-        if self.over_minimap(e.position, canvas) {
-            let lines = match e.delta {
-                ScrollDelta::Lines(d) => d.y,
-                ScrollDelta::Pixels(d) => f32::from(d.y) / f32::from(window.line_height()),
-            };
-            self.minimap_zoom(lines, canvas, cx);
-            cx.stop_propagation();
+        // The wheel over a text being edited scrolls the text, and nothing at its two ends.
+        let text = self.widgets.scrolls(window, cx).or_else(|| self.notes.scrolls(cx));
+        if !e.modifiers.secondary(cx) && text.is_some_and(|t| t.contains(&e.position)) {
             return;
         }
         match e.delta {
-            ScrollDelta::Lines(d) => self.viewport.zoom_about(e.position, zoom::WHEEL_STEP.powf(d.y), canvas),
+            _ if self.wheel_pans(e, window, cx) => {}
+            ScrollDelta::Lines(d) => self.zoom_eased(e.position, zoom::WHEEL_STEP.powf(d.y), cx),
             ScrollDelta::Pixels(d) if e.modifiers.secondary(cx) => {
                 let lines = f32::from(d.y) / f32::from(window.line_height());
                 self.viewport.zoom_about(e.position, zoom::WHEEL_STEP.powf(lines), canvas);
             }
-            ScrollDelta::Pixels(d) => self.viewport.pan_by(d),
+            ScrollDelta::Pixels(d) => self.pan(d),
         }
         cx.stop_propagation();
         cx.notify();
@@ -472,7 +551,8 @@ impl CanvasView {
     }
 
     /// The live cards, and the media slots of painted (compact) nodes.
-    fn build_cards(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> (Vec<(u32, RemZoom)>, Vec<(u32, RemZoom)>) {
+    pub(super) fn build_cards(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> (Vec<(u32, RemZoom)>, Vec<(u32, RemZoom)>) {
+        self.actions.zoom.set(self.viewport.zoom);
         let lod = Lod::for_zoom(self.viewport.zoom);
         let vis = self.viewport.visible(bounds);
         self.cull_media(vis, lod, cx);
@@ -499,6 +579,7 @@ impl CanvasView {
         self.widgets.begin_frame();
         let cards = ids.into_iter().map(|ix| (ix, RemZoom::new(self.viewport.zoom, card::card(&ctx, ix, &mut self.widgets, window, cx)))).collect();
         self.widgets.evict(window, cx);
+        self.press_on(window, cx);
         #[cfg(feature = "dev")]
         {
             self.shared.stats.borrow_mut().entities = (self.widgets.len(), self.widgets.evicted());
@@ -507,11 +588,12 @@ impl CanvasView {
     }
 
     /// Widget entities follow the last projection; what the user changed in one becomes a `SetInput` edit.
-    fn sync_widgets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn sync_widgets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(remap) = self.pending_rebind.take() {
             let graph = self.shared.graph.clone();
             self.widgets.rebind(remap, &graph.borrow(), window, cx);
         }
+        self.sync_large_prompt(window, cx);
         let focused = self.widgets.focused_key(window, cx);
         if self.probed_focus.is_some_and(|before| before != focused) {
             self.end_coalescing();
@@ -524,14 +606,10 @@ impl CanvasView {
             // Typing (the focused field) coalesces per visit; other entity changes are single edits.
             self.commit_value(key, value, focused == Some(key), cx);
         }
-        let stale = self.widgets.stale_fields(&self.shared.graph.borrow(), window, cx);
-        for (field, text) in stale {
-            field.update(cx, |s, cx| s.set_value(text, window, cx));
-        }
     }
 
     /// A notice stays for the toast duration, then clears (unless a newer one replaced it).
-    fn arm_notice_timer(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn arm_notice_timer(&mut self, cx: &mut Context<Self>) {
         if !std::mem::take(&mut self.notice_due) {
             return;
         }
@@ -552,7 +630,7 @@ impl CanvasView {
     }
 
     /// Editing state for the element: marquee, wire being drawn, dimmed sockets, insert target.
-    fn decor(&mut self, bounds: Option<Bounds<Pixels>>) -> Decor {
+    pub(super) fn decor(&mut self, bounds: Option<Bounds<Pixels>>) -> Decor {
         let mut d = Decor { selection: Rc::new(self.sel.clone()), lit: self.lit_socket(), ..Decor::default() };
         match &self.gesture {
             Gesture::Marquee { from, to, .. } => {
@@ -596,57 +674,17 @@ impl CanvasView {
 
 impl Render for CanvasView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.frame_begun = false;
         #[cfg(feature = "dev")]
-        let started = Instant::now();
-        if self.seen != (self.editor.revision(), self.editor.scope().clone()) {
-            self.refresh(cx);
+        {
+            self.harness.started = Some(std::time::Instant::now());
         }
-        self.follow_number(window, cx);
-        self.sync_widgets(window, cx);
-        self.poll_file_issues(cx);
-        self.sync_media(cx);
-        self.sync_previews();
-        self.track_dwell(cx);
-        self.update_palette(cx);
-        self.arm_notice_timer(cx);
-        let bounds = self.shared.bounds.get();
-        let shift = self.shared.resize_shift.replace(point(0.0, 0.0));
-        if let Some(b) = bounds {
-            self.follow_resize(shift, b);
+        self.watch_visibility(window, cx);
+        self.watch_space(window, cx);
+        if std::mem::take(&mut self.name_new) {
+            // After the menu that asked has given the keyboard back.
+            cx.defer_in(window, |this, window, cx| this.open_rename(window, cx));
         }
-        #[cfg(feature = "dev")]
-        self.harness_frame(bounds);
-        // The option list follows no pan or zoom: any view change closes it.
-        if self.menu.as_ref().is_some_and(|m| m.viewport != self.viewport) {
-            self.close_menu(window, cx);
-        }
-        let (cards, media_cards) = bounds.map(|b| self.build_cards(b, window, cx)).unwrap_or_default();
-        let empty = self.is_empty();
-        let element = CanvasElement {
-            view: cx.entity(),
-            shared: self.shared.clone(),
-            viewport: self.viewport,
-            cards,
-            media_cards,
-            hovered_wire: self.hover.wire,
-            hovered_node: self.hover.node,
-            hovered_socket: self.hover.socket,
-            hovered_row: self.hover.row,
-            decor: self.decor(bounds),
-            wire_style: self.settings.wire_style,
-            minimap: bounds.and_then(|b| self.minimap_rect(b)),
-            grid: self.settings.show_grid,
-            #[cfg(feature = "dev")]
-            harness: self.options.harness.clone(),
-            activity: self.activity(),
-            agent: self.agent_marks(),
-            retired: self.take_retired_previews(),
-            #[cfg(feature = "dev")]
-            started,
-            cursor: self.resize_cursor(),
-            socket_pulse: self.socket_pulse(),
-            renaming: self.renaming(),
-        };
         let root = div()
             .id("canvas-view")
             .key_context(ctx::CANVAS)
@@ -658,10 +696,22 @@ impl Render for CanvasView {
                 this.drop_loader(&drag.0, at, cx);
                 cx.stop_propagation();
             }))
+            .on_drop(cx.listener(|this, drag: &crate::assets_tab::AssetDrag, window, cx| {
+                this.drop_asset(&drag.0.id, window.mouse_position(), window, cx);
+                cx.stop_propagation();
+            }))
+            .on_drag_move(cx.listener(|this, e: &DragMoveEvent<crate::assets_tab::AssetDrag>, _, cx| {
+                let name = e.drag(cx).0.name.clone();
+                this.drag_asset(&name, e.event.position, cx)
+            }))
+            .on_drag_move(cx.listener(|this, e: &DragMoveEvent<ExternalPaths>, _, cx| this.drag_files(e.event.position, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomIn, _, cx| this.zoom_step(true, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomOut, _, cx| this.zoom_step(false, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomReset, _, cx| this.zoom_reset(cx)))
             .on_action(cx.listener(|this, _: &actions::FitView, _, cx| this.fit(cx)))
+            // A field on a card has no history of its own: its text is part of the workflow's.
+            .capture_action(cx.listener(|this, _: &input::Undo, window, cx| this.field_undo(true, window, cx)))
+            .capture_action(cx.listener(|this, _: &input::Redo, window, cx| this.field_undo(false, window, cx)))
             .on_action(cx.listener(|this, _: &actions::Undo, _, cx| this.undo(cx)))
             .on_action(cx.listener(|this, _: &actions::Redo, _, cx| this.redo(cx)))
             .on_action(cx.listener(|this, _: &actions::Copy, _, cx| {
@@ -694,25 +744,13 @@ impl Render for CanvasView {
             }));
         #[cfg(feature = "dev")]
         let root = self.harness_actions(root, cx);
-        let history = self.history_element(cx);
-        self.node_actions(root, cx)
-            .child(element)
-            .children(self.notes_elements(cx))
-            .when(empty && self.palette.is_none() && self.context.is_none(), |d| d.child(super::empty_state()))
-            .children(self.tabs_element(cx))
-            .children(history)
-            .children(self.recovered_element(cx))
-            .children(self.notice_element())
-            .children(self.menu_element(cx))
-            .children(self.palette_element(cx))
-            .children(self.context_element(cx))
-            .children(self.hover_card_element(cx))
-            .children(self.edge_indicator_element(cx))
-            .children(self.zoom_controls_element(cx))
-            .children(self.run_widget_slot())
-            .children(self.rename_element(cx))
-            .children(self.question_element(cx))
-            .children(self.control_element(cx))
+        let [back, cards, over, chrome] = self.layers.clone().map(|layer| crate::kept::kept(layer, StyleRefinement::default().absolute().size_full()));
+        let root = root.on_key_up(cx.listener(|this, e: &KeyUpEvent, window, cx| {
+            if e.keystroke.key == "space" {
+                this.release_space(window, cx);
+            }
+        }));
+        self.node_actions(root, cx).child(back).child(self.live.clone()).child(cards).child(self.moving_on_cards(cx)).child(over).child(chrome).children(self.space_sheet(cx)).children(self.drag_mark(cx))
     }
 }
 

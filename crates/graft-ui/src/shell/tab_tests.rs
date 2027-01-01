@@ -242,7 +242,7 @@ fn a_template_previews_and_the_second_click_keeps_that_tab(cx: &mut TestAppConte
     t.canvas.update(t.cx, |c, cx| {
         let mut settings = c.canvas_settings();
         settings.preview_tabs = false;
-        c.set_canvas_settings(settings, cx);
+        c.set_canvas_settings(settings, cx).unwrap();
     });
     t.cx.dispatch_action(click("three", true));
     t.cx.run_until_parked();
@@ -300,7 +300,7 @@ fn run_until_cancelled_ends_with_its_tab(cx: &mut TestAppContext) {
     t.close(CloseTabs::This, "a");
     assert!(t.shell.read_with(t.cx, |s, _| s.until.is_none()));
     let said = t.canvas.read_with(t.cx, |c, _| c.notice_for_test());
-    assert!(said.is_some_and(|s| s.contains("Run Until Cancelled ends")));
+    assert!(said.is_some_and(|s| s.contains("Run Until Stopped ends")));
 }
 
 #[gpui_kit::test]
@@ -438,6 +438,24 @@ fn back_forward_and_the_switcher(cx: &mut TestAppContext) {
     t.cx.run_until_parked();
     assert_eq!(t.row(), "[a] b c");
     assert!(t.canvas_has_the_keyboard());
+}
+
+/// More tabs than fit: the one the keys are at is always in view.
+#[gpui_kit::test]
+fn a_long_switcher_follows_the_keys(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-long");
+    let mut t = Tabs::new(&dir, cx);
+    let names: Vec<String> = (0..40).map(|i| format!("w{i}")).collect();
+    t.files(&dir, &names.iter().map(String::as_str).collect::<Vec<_>>());
+    t.cx.simulate_resize(size(px(1000.0), px(700.0)));
+    t.cx.simulate_modifiers_change(Modifiers {
+        control: true,
+        ..Modifiers::default()
+    });
+    t.keys("ctrl-shift-tab");
+    t.act(|_, _, cx| cx.notify());
+    let last = t.cx.debug_bounds("switcher-39").expect("the last row");
+    assert!(last.bottom() <= px(700.0), "{last:?}");
 }
 
 #[gpui_kit::test]
@@ -1022,4 +1040,128 @@ fn find_lists_the_frames_too(cx: &mut TestAppContext) {
     t.cx.run_until_parked();
     t.keys("enter");
     assert_eq!(t.canvas.read_with(t.cx, |c, _| c.frames_selected()), 1);
+}
+
+/// Where the tab of `uid`, its icon's place and the place of its last mark were drawn.
+fn places(t: &mut Tabs, uid: u64) -> [gpui_kit::Bounds<gpui_kit::Pixels>; 3] {
+    let workspace = t.shell.read_with(t.cx, |s, _| s.panels.workspace().clone());
+    // Kept views draw nothing again by themselves: all of them do now.
+    t.cx.update(|window, _| window.refresh());
+    t.cx.run_until_parked();
+    let tab = workspace.read_with(t.cx, |w, _| w.tab_place(uid).expect("drawn"));
+    let mut part = |name: &str| {
+        let selector: &'static str = format!("{name} {uid}").leak();
+        t.cx.debug_bounds(selector).expect(selector)
+    };
+    [tab, part("tab-icon"), part("tab-end")]
+}
+
+#[gpui_kit::test]
+fn a_tab_is_as_wide_and_as_even_in_every_state(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-even");
+    let mut t = Tabs::new(&dir, cx);
+    t.files(&dir, &["a", "a_name_far_too_long_for_one_tab_of_the_row"]);
+    t.go("a");
+    let uid = t.uid("a");
+    let long = t.uid("a_name_far_too_long_for_one_tab_of_the_row");
+    let first = places(&mut t, uid);
+    let even = |[tab, icon, end]: [gpui_kit::Bounds<gpui_kit::Pixels>; 3], state: &str| {
+        assert_eq!(
+            icon.left() - tab.left(),
+            tab.right() - end.right(),
+            "{state}"
+        );
+        assert_eq!(icon.size, end.size, "{state}");
+    };
+    let same = |t: &mut Tabs, state: &str| {
+        let now = places(t, uid);
+        assert_eq!(now.map(|b| b.size), first.map(|b| b.size), "{state}");
+        assert_eq!(
+            now.map(|b| b.left() - now[0].left()),
+            first.map(|b| b.left() - first[0].left()),
+            "{state}"
+        );
+        even(now, state);
+    };
+    even(first, "idle, active");
+    even(places(&mut t, long), "a long name, not active");
+    t.edit();
+    same(&mut t, "unsaved");
+    t.cx.simulate_mouse_move(first[0].center(), None, Modifiers::default());
+    t.cx.run_until_parked();
+    same(&mut t, "under the pointer");
+    t.canvas.update(t.cx, |c, _| c.begin_run(1));
+    t.canvas.update(t.cx, |_, cx| cx.notify());
+    t.cx.run_until_parked();
+    same(&mut t, "waiting");
+    let job = JobId("job".into());
+    t.run(RunEvent::JobQueued {
+        job: job.clone(),
+        batch: None,
+    });
+    t.run(RunEvent::JobStarted { job: job.clone() });
+    same(&mut t, "running");
+    t.go("a_name_far_too_long_for_one_tab_of_the_row");
+    t.run(RunEvent::JobFinished {
+        job,
+        status: JobStatus::Failed,
+        outputs: Vec::new(),
+        error: None,
+    });
+    same(&mut t, "failed");
+    t.act(move |s, w, cx| s.pin_workflow(uid, w, cx));
+    even(places(&mut t, uid), "pinned");
+}
+
+#[gpui_kit::test]
+fn a_spinner_asks_for_pictures_only_while_a_workflow_runs(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-spin");
+    let mut t = Tabs::new(&dir, cx);
+    t.files(&dir, &["a"]);
+    t.cx.update(|_, cx| cx.set_reduce_motion(false));
+    let painted = |t: &mut Tabs| t.cx.update(|_, cx| crate::spinner::painted(cx));
+    let wait = |t: &mut Tabs| {
+        for _ in 0..10 {
+            t.cx.executor()
+                .advance_clock(graft_tokens::activity::SPIN_PACE);
+            t.cx.run_until_parked();
+        }
+    };
+    wait(&mut t);
+    assert_eq!(painted(&mut t), 0, "nothing runs");
+    t.canvas.update(t.cx, |c, _| c.begin_run(1));
+    let job = JobId("job".into());
+    t.run(RunEvent::JobQueued {
+        job: job.clone(),
+        batch: None,
+    });
+    t.run(RunEvent::JobStarted { job: job.clone() });
+    let from = painted(&mut t);
+    let layers = t.canvas.read_with(t.cx, |c, _| c.drawn_layers());
+    wait(&mut t);
+    assert!(painted(&mut t) >= from + 8, "it turns");
+    assert_eq!(
+        t.canvas.read_with(t.cx, |c, _| c.drawn_layers()),
+        layers,
+        "the canvas stands"
+    );
+    t.cx.update(|window, cx| {
+        cx.set_reduce_motion(true);
+        window.refresh();
+    });
+    wait(&mut t);
+    let still = painted(&mut t);
+    wait(&mut t);
+    assert_eq!(painted(&mut t), still, "with reduced motion it stands");
+    t.cx.update(|_, cx| cx.set_reduce_motion(false));
+    t.run(RunEvent::JobFinished {
+        job,
+        status: JobStatus::Succeeded,
+        outputs: Vec::new(),
+        error: None,
+    });
+    wait(&mut t);
+    let done = painted(&mut t);
+    wait(&mut t);
+    assert_eq!(painted(&mut t), done, "the run is over");
 }

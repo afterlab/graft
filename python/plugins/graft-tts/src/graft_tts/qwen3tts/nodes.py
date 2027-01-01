@@ -28,6 +28,7 @@ def _device(ctx: g.Context) -> torch.device:
 
 @g.node(
     id="Qwen3TTSSpeak",
+    references=g.refs.spoken(sound="reference", said="reference_text"),
     version="1.0",
     title="Qwen3-TTS speak",
     category="audio/speech",

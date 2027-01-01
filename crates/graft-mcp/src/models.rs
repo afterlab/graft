@@ -7,11 +7,12 @@ use crate::{
     args::parse,
     call::Call,
     reply::{Reply, ToolResult},
-    results::DeclaredModelRow,
+    results::{DeclaredModelRow, InstalledAnswer, ModelCardRow},
 };
-use graft_core::{EngineEvent, ModelDownloadRequest};
+use graft_core::{EngineEvent, ModelDownloadRequest, TrashModels};
 use serde::Deserialize;
 use serde_json::{Map, Value};
+use std::collections::BTreeSet;
 
 type Args = Option<Map<String, Value>>;
 
@@ -28,6 +29,85 @@ pub async fn list_declared_models(c: &Call<'_>, a: Args) -> ToolResult {
     let models = c.engine.list_declared_models().await?;
     let rows: Vec<DeclaredModelRow> = models.into_iter().map(DeclaredModelRow::from).collect();
     Ok(Reply::json(&rows))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cards {
+    section: Option<String>,
+}
+
+/// The model library: what there is to try, first choices first.
+pub async fn list_model_cards(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: Cards = parse("list_model_cards", a)?;
+    let cards = c.engine.list_model_cards().await?.into_iter();
+    let rows = cards.filter(|m| a.section.as_ref().is_none_or(|s| *s == m.section));
+    let mut rows: Vec<ModelCardRow> = rows.filter_map(ModelCardRow::new).collect();
+    rows.sort_by_key(|m| !m.pick);
+    Ok(Reply::json(&rows))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Installed {
+    unused_days: Option<u32>,
+    #[serde(default)]
+    trash: Vec<String>,
+    restore: Option<String>,
+}
+
+/// The models on this PC, and the way to the trash and back.
+pub async fn installed_models(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: Installed = parse("installed_models", a)?;
+    if a.restore.is_some() && !a.trash.is_empty() {
+        return Err(Reply::error("give trash or restore, not both"));
+    }
+    let mut report = None;
+    if !a.trash.is_empty() {
+        let all = c.engine.installed_models().await?;
+        let (mut models, mut files, mut unknown) = (BTreeSet::new(), BTreeSet::new(), Vec::new());
+        for name in &a.trash {
+            let card = all.models.iter().position(|m| m.card == *name);
+            let file = all.files.iter().position(|f| f.name == *name);
+            match (card, file) {
+                (Some(at), _) => drop(models.insert(at)),
+                (None, Some(at)) => drop(files.insert(at)),
+                (None, None) => unknown.push(name.as_str()),
+            }
+        }
+        if !unknown.is_empty() {
+            return Err(Reply::error(format!(
+                "not on this PC: {}. Take the names or cards installed_models gives",
+                unknown.join(", ")
+            )));
+        }
+        let titles = models.iter().map(|at| all.models[*at].title.clone());
+        let titles = titles.chain(files.iter().map(|at| all.files[*at].title.clone()));
+        let title = titles.collect::<Vec<_>>().join(", ");
+        let going: Vec<usize> = all.going(&models, &files);
+        // The engine says of each file that stays why.
+        let kept = models
+            .iter()
+            .flat_map(|at| &all.models[*at].own)
+            .chain(&files);
+        let kept = kept.filter(|f| all.files[**f].kept.is_some());
+        let paths = going.iter().chain(kept);
+        let req = TrashModels {
+            files: paths.map(|f| all.files[*f].path.clone()).collect(),
+            title,
+            origin: c.origin(),
+        };
+        report = Some(c.engine.trash_models(req).await?);
+    }
+    if let Some(id) = a.restore {
+        c.engine.restore_models(id).await?;
+    }
+    let all = c.engine.installed_models().await?;
+    Ok(Reply::json(&InstalledAnswer::new(
+        all,
+        a.unused_days,
+        report,
+    )))
 }
 
 /// Downloads one declared model (or every missing one of a plugin) after the user's consent; reports

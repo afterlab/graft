@@ -1,10 +1,13 @@
 //! One output of the Outputs panel: its file, what the engine said about it (an `OutputRecord`) or what the
-//! file itself says (sidecar manifest, embedded manifest and graph), and a small thumbnail. Full
-//! pixels are decoded on demand for the two selected outputs only, so a long list stays cheap.
+//! file itself says (sidecar manifest, embedded manifest and graph), and a small thumbnail. A file is listed by its
+//! name alone; its thumbnail is made when its row is on screen, its details are read when it is selected, and full
+//! pixels are decoded for the two selected outputs only, so a list of thousands stays cheap.
 
 use gpui_kit::*;
 use image::{Frame, RgbaImage, imageops};
+use graft_core::OutputMark;
 use graft_engine::{OutputRecord, RunManifest};
+use graft_tokens as tk;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -12,23 +15,45 @@ use std::{
 };
 
 use super::png_meta::{self, MAX_FILE_BYTES, MAX_SIDE, PngMeta};
+use super::route::MediaKind;
+use super::thumbs::{self, Facts};
 
 /// Sidecar suffix next to every output file ([graph-format §5]).
 pub const SIDECAR_SUFFIX: &str = ".graft-manifest.json";
 /// Longest side of a thumbnail, in image pixels (twice the usual display size).
 const THUMB_SIDE: u32 = 256;
-/// Directory scans stop here; the panel lists recent outputs, it is not a file manager.
-pub const SCAN_LIMIT: usize = 400;
 
 pub type ItemId = u64;
 
 #[derive(Clone)]
 pub enum ManifestState {
+    /// Not read yet: the output is only listed.
+    Unread,
     /// No sidecar and nothing embedded (a preview, a file from elsewhere).
     Missing,
     Loaded(Arc<RunManifest>),
     /// A manifest exists but cannot be read; the reason is shown instead of the diff.
     Invalid(String),
+}
+
+/// The small picture of an output in the grid.
+#[derive(Clone)]
+pub enum Thumb {
+    /// Not asked for: its row was not on screen yet.
+    Unseen,
+    Asked,
+    Ready(Arc<RenderImage>),
+    /// The file has none (a sound, a text, a broken file).
+    Absent,
+}
+
+impl Thumb {
+    pub fn image(&self) -> Option<&Arc<RenderImage>> {
+        match self {
+            Thumb::Ready(image) => Some(image),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -38,11 +63,12 @@ pub struct OutputItem {
     pub seq: i64,
     pub path: PathBuf,
     pub name: String,
+    /// The name in lower case, for the search.
+    pub key: String,
     pub mime: String,
     pub bytes: u64,
     pub width: Option<u32>,
     pub height: Option<u32>,
-    pub has_alpha: bool,
     /// The producer's file metadata (`null` when none) and the record's duration.
     pub meta: serde_json::Value,
     pub duration_ms: Option<u64>,
@@ -52,22 +78,45 @@ pub struct OutputItem {
     pub manifest: ManifestState,
     /// The graph that reproduces this output: `graft.graph` from the PNG, else the manifest's.
     pub graph: Option<Arc<str>>,
-    pub thumb: Option<Arc<RenderImage>>,
+    pub thumb: Thumb,
+    /// When the grid last drew it (counted in paints): the longest unseen thumbnails leave the memory first.
+    pub seen: u64,
     /// When the file was last written.
     pub modified: Option<std::time::SystemTime>,
     /// Why the pixels cannot be shown, when they cannot.
     pub problem: Option<String>,
+    /// What the person thinks of it.
+    pub mark: Option<OutputMark>,
 }
 
 impl OutputItem {
-    /// PNG is the one image container the app draws itself; everything else opens with the system app.
+    /// Pictures of every format the app decodes: the pixel viewer shows, compares and masks them.
     pub fn viewable(&self) -> bool {
-        self.mime == "image/png" && self.problem.is_none()
+        self.media() == MediaKind::Image && self.problem.is_none()
     }
 
-    /// Which viewer takes this output: the pixel viewer (PNG) or the media slot.
-    pub fn media(&self) -> super::route::MediaKind {
-        super::route::MediaKind::for_mime(&self.mime)
+    /// Which viewer takes this output: the pixel viewer (pictures) or the media slot.
+    pub fn media(&self) -> MediaKind {
+        MediaKind::for_mime(&self.mime)
+    }
+
+    /// Whether the manifest, the graph and the first lines were read.
+    pub fn is_read(&self) -> bool {
+        !matches!(self.manifest, ManifestState::Unread)
+    }
+
+    /// Takes over what the file says of itself.
+    pub fn learn(&mut self, details: Details) {
+        self.see(&details.facts);
+        self.problem = self.problem.take().or(details.problem);
+        (self.preview, self.manifest, self.graph) = (details.preview, details.manifest, details.graph);
+    }
+
+    /// Fills in the size and length the record did not say.
+    pub fn see(&mut self, facts: &Facts) {
+        self.width = self.width.or(facts.width);
+        self.height = self.height.or(facts.height);
+        self.duration_ms = self.duration_ms.or(facts.duration_ms);
     }
 
     pub fn dims_label(&self) -> String {
@@ -85,10 +134,22 @@ impl OutputItem {
     }
 }
 
-/// Decoded pixels of one output: what the canvas paints and what compare and the mask painter read.
-pub struct Loaded {
-    pub render: Arc<RenderImage>,
-    pub rgba: Arc<RgbaImage>,
+/// What a file says of itself: read when it is selected.
+pub struct Details {
+    pub facts: Facts,
+    pub preview: Option<String>,
+    pub manifest: ManifestState,
+    pub graph: Option<Arc<str>>,
+    pub problem: Option<String>,
+}
+
+/// A thumbnail and what was learned while making it.
+#[derive(Default)]
+pub struct Small {
+    pub picture: Option<Arc<RenderImage>>,
+    pub facts: Facts,
+    /// Why a picture cannot be shown.
+    pub problem: Option<String>,
 }
 
 /// The mime of the file at `path` by its extension; a `.ply` or `.spz` is a splat only when its header is one (it is read).
@@ -197,7 +258,7 @@ pub fn render_image(rgba: &RgbaImage) -> Arc<RenderImage> {
     Arc::new(RenderImage::new(vec![Frame::new(bgra)]))
 }
 
-/// Decode a PNG with bounded dimensions and memory.
+/// Decode a picture with bounded dimensions and memory (an animation: its first frame).
 pub fn decode_rgba(path: &Path) -> Result<RgbaImage, String> {
     let length = fs::metadata(path).map_err(|e| e.to_string())?.len();
     if length > MAX_FILE_BYTES {
@@ -211,11 +272,6 @@ pub fn decode_rgba(path: &Path) -> Result<RgbaImage, String> {
     reader.limits(limits);
     let reader = reader.with_guessed_format().map_err(|e| e.to_string())?;
     reader.decode().map_err(|e| e.to_string()).map(|img| img.into_rgba8())
-}
-
-pub fn decode_loaded(path: &Path) -> Result<Loaded, String> {
-    let rgba = decode_rgba(path)?;
-    Ok(Loaded { render: render_image(&rgba), rgba: Arc::new(rgba) })
 }
 
 fn read_manifest(path: &Path, embedded: Option<&str>) -> ManifestState {
@@ -235,164 +291,207 @@ fn read_manifest(path: &Path, embedded: Option<&str>) -> ManifestState {
     }
 }
 
-/// A thumbnail of decoded pixels, over a checkerboard where they are transparent.
-fn thumbnail(rgba: &RgbaImage) -> Arc<RenderImage> {
+/// Decoded pixels made small, over a checkerboard where they are transparent.
+fn shrink(rgba: &RgbaImage) -> RgbaImage {
     let (w, h) = rgba.dimensions();
     let scale = (THUMB_SIDE as f32 / w.max(h).max(1) as f32).min(1.0);
     let side = |length: u32| ((length as f32 * scale) as u32).max(1);
     let small = imageops::thumbnail(rgba, side(w), side(h));
     if small.pixels().any(|p| p.0[3] < 255) {
-        render_image(&crate::media::still::image::over_checkerboard(&small))
+        crate::media::still::image::over_checkerboard(&small)
     } else {
-        render_image(&small)
+        small
     }
 }
 
-/// The first frame of a clip as its thumbnail, and its length and size when the record did not say.
-fn video_poster(item: &mut OutputItem) {
-    let Ok(info) = crate::media::probe(&item.path) else { return };
-    item.duration_ms.get_or_insert((info.duration_s * 1000.0) as u64);
-    item.width.get_or_insert(info.width);
-    item.height.get_or_insert(info.height);
+/// The first frame of a clip, small, and its length and size.
+fn video_poster(path: &Path, facts: &mut Facts) -> Option<RgbaImage> {
+    let info = crate::media::probe(path).ok()?;
+    *facts = Facts { width: Some(info.width), height: Some(info.height), duration_ms: Some((info.duration_s * 1000.0) as u64) };
     let size = info.decode_size(THUMB_SIDE);
     let buffer = crate::media::video::decoder::frame_buffer(size);
-    let Ok(frame) = crate::media::video::decoder::decode_one(&item.path, 0, info.fps, size, buffer) else { return };
+    let frame = crate::media::video::decoder::decode_one(path, 0, info.fps, size, buffer).ok()?;
     let mut rgba = frame.bgra;
     for pixel in rgba.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
-    if let Some(rgba) = RgbaImage::from_raw(frame.width, frame.height, rgba) {
-        item.thumb = Some(thumbnail(&rgba));
-    }
+    RgbaImage::from_raw(frame.width, frame.height, rgba).map(|rgba| shrink(&rgba))
 }
 
-/// Build the list entry for `path` (`record`: what the engine reported, when it did). Reads the file
-/// and decodes a thumbnail; call it off the UI thread.
-pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> OutputItem {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+/// The list entry of `path` (`record`: what the engine reported, when it did): its name and kind, nothing decoded. It
+/// looks at the disk, so call it off the UI thread.
+pub fn list_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> OutputItem {
+    let mut name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     // A record can carry the output port's wildcard type (`image/*`) rather than the file's own
     // type; the file name decides then.
     let mime = record.map(|r| r.mime.clone()).filter(|m| !m.contains('*') && !m.is_empty()).unwrap_or_else(|| mime_for(&path).to_owned());
-    let bytes = record.map(|r| r.bytes).or_else(|| fs::metadata(&path).ok().map(|m| m.len())).unwrap_or(0);
-    let mut item = OutputItem {
+    // Saved materials are all `material.json`: named with their folder.
+    if MediaKind::for_mime(&mime) == MediaKind::Material
+        && name == "material.json"
+        && let Some(folder) = path.parent().and_then(Path::file_name)
+    {
+        name = format!("{}/material.json", folder.to_string_lossy());
+    }
+    let on_disk = fs::metadata(&path).ok();
+    OutputItem {
         id,
         seq: 0,
+        key: name.to_lowercase(),
         name,
         mime,
-        bytes,
+        bytes: record.map(|r| r.bytes).or_else(|| on_disk.as_ref().map(|m| m.len())).unwrap_or(0),
         width: record.and_then(|r| r.width),
         height: record.and_then(|r| r.height),
-        has_alpha: false,
         meta: record.map_or(serde_json::Value::Null, |r| r.meta.clone()),
         duration_ms: record.and_then(|r| r.duration_ms),
         preview: None,
         job: record.map(|r| r.job.0.clone()),
-        manifest: ManifestState::Missing,
+        manifest: ManifestState::Unread,
         graph: None,
-        thumb: None,
-        modified: fs::metadata(&path).and_then(|m| m.modified()).ok(),
+        thumb: Thumb::Unseen,
+        seen: 0,
+        modified: on_disk.and_then(|m| m.modified().ok()),
         problem: None,
+        mark: None,
         path,
-    };
-    let mut meta = PngMeta::default();
-    if item.mime == "image/png" {
-        match png_meta::read_png_meta(&item.path) {
-            Ok(m) => meta = m,
-            Err(e) => item.problem = Some(e.to_string()),
-        }
-        if item.problem.is_none() {
-            item.width = Some(meta.width);
-            item.height = Some(meta.height);
-            item.has_alpha = meta.has_alpha;
-            match decode_rgba(&item.path) {
-                Ok(rgba) => item.thumb = Some(thumbnail(&rgba)),
-                Err(e) => item.problem = Some(e),
-            }
-        }
     }
-    // The media viewer shows the other image formats (and says what is wrong with a broken one).
-    if item.media() == super::route::MediaKind::Image && item.mime != "image/png"
-        && let Ok(rgba) = decode_rgba(&item.path)
-    {
-        (item.width, item.height) = (Some(rgba.width()), Some(rgba.height()));
-        item.has_alpha = rgba.pixels().any(|p| p.0[3] < 255);
-        item.thumb = Some(thumbnail(&rgba));
-    }
-    if item.media() == super::route::MediaKind::Svg {
-        svg_thumb(&mut item);
-    }
-    if item.media() == super::route::MediaKind::Material {
-        material_thumb(&mut item);
-    }
-    if item.media() == super::route::MediaKind::Video {
-        video_poster(&mut item);
-    }
-    if matches!(item.media(), super::route::MediaKind::Mesh | super::route::MediaKind::Splat) {
-        item.thumb = decode_rgba(&poster_of(&item.path)).ok().map(|rgba| thumbnail(&rgba));
-    }
-    if item.media().readable() {
-        item.preview = super::route::text_preview(&item.path);
-    }
-    item.manifest = read_manifest(&item.path, meta.manifest.as_deref());
-    item.graph = meta.graph.map(Arc::from).or_else(|| item.manifest().and_then(|m| serde_json::to_string(&m.graph).ok()).map(Arc::from));
-    item
 }
 
-/// A material's size and thumbnail, the sphere wearing it; it is named with its folder, as they are all
-/// `material.json`.
-fn material_thumb(item: &mut OutputItem) {
-    if let Some(folder) = item.path.parent().and_then(Path::file_name)
-        && item.name == "material.json"
+/// Reads what the file of kind `mime` says of itself: manifest, graph, first lines and a PNG's size. Off the UI thread.
+pub fn read_details(path: &Path, mime: &str) -> Details {
+    let kind = MediaKind::for_mime(mime);
+    let (mut meta, mut facts, mut problem) = (PngMeta::default(), Facts::default(), None);
+    if mime == "image/png" {
+        match png_meta::read_png_meta(path) {
+            Ok(m) => {
+                (facts.width, facts.height) = (Some(m.width), Some(m.height));
+                meta = m;
+            }
+            Err(e) => problem = Some(e.to_string()),
+        }
+    } else if kind == MediaKind::Image
+        && let Ok(size) = image::image_dimensions(path)
     {
-        item.name = format!("{}/material.json", folder.to_string_lossy());
+        (facts.width, facts.height) = (Some(size.0), Some(size.1));
     }
-    let Ok(material) = crate::media::material::load::load(&item.path) else {
-        return;
+    let manifest = read_manifest(path, meta.manifest.as_deref());
+    let graph = meta.graph.map(Arc::from).or_else(|| match &manifest {
+        ManifestState::Loaded(m) => serde_json::to_string(&m.graph).ok().map(Arc::from),
+        _ => None,
+    });
+    Details { facts, preview: kind.readable().then(|| super::route::text_preview(path)).flatten(), manifest, graph, problem }
+}
+
+/// Makes the thumbnail of the file of kind `mime`, or takes it from the store on disk. Off the UI thread.
+pub fn read_thumb(path: &Path, mime: &str) -> Small {
+    let store = thumbs::store();
+    if let Some((picture, facts)) = store.and_then(|s| s.read(path)) {
+        return Small { picture: Some(render_image(&picture)), facts, problem: None };
+    }
+    let (mut facts, mut problem) = (Facts::default(), None);
+    let picture = match MediaKind::for_mime(mime) {
+        MediaKind::Image => match decode_rgba(path) {
+            Ok(rgba) => {
+                (facts.width, facts.height) = (Some(rgba.width()), Some(rgba.height()));
+                Some(shrink(&rgba))
+            }
+            Err(e) => {
+                problem = Some(e);
+                None
+            }
+        },
+        MediaKind::Svg => svg_thumb(path, &mut facts, &mut problem),
+        MediaKind::Material => material_thumb(path, &mut facts),
+        MediaKind::Video => video_poster(path, &mut facts),
+        MediaKind::Audio => waveform_thumb(path, &mut facts),
+        // Its poster is a small PNG already, and can be written after the mesh: never kept in the store.
+        MediaKind::Mesh | MediaKind::Splat => {
+            let picture = decode_rgba(&poster_of(path)).ok().map(|rgba| render_image(&shrink(&rgba)));
+            return Small { picture, facts, problem };
+        }
+        _ => None,
     };
+    if let (Some(store), Some(picture)) = (store, &picture) {
+        store.write(path, picture, &facts);
+    }
+    Small { picture: picture.map(|p| render_image(&p)), facts, problem }
+}
+
+/// A sound's length and its waveform, over the whole tile. None for a sound the player does not read either.
+fn waveform_thumb(path: &Path, facts: &mut Facts) -> Option<RgbaImage> {
+    let pcm = crate::media::audio::decode_file(path).ok()?;
+    facts.duration_ms = Some((pcm.duration_s() * 1000.0) as u64);
+    let side = THUMB_SIDE;
+    let peaks = crate::media::audio::Summary::build(&pcm).peaks(0.0..pcm.frames() as f64, side as usize, Some(&pcm));
+    let pixel = |role| {
+        let c = tk::color(role);
+        image::Rgba([c.r, c.g, c.b, 1.0].map(|v| (v * 255.0).round() as u8))
+    };
+    let (ground, wave) = (pixel(tk::ColorRole::SurfaceSunken), pixel(tk::ColorRole::Muted));
+    // A quiet sound fills the tile as a loud one does: its shape tells it from the others.
+    let loudest = peaks.iter().fold(0.05f32, |most, p| most.max(p.max.abs()).max(p.min.abs()));
+    let half = side as f32 / 2.0;
+    let y = |v: f32| (half - v / loudest * half * 0.8).clamp(0.0, side as f32 - 1.0) as u32;
+    let mut picture = RgbaImage::from_pixel(side, side, ground);
+    for (x, p) in peaks.iter().enumerate() {
+        // Two pixels at least, so silence is a line.
+        for y in y(p.max)..=(y(p.min) + 1).min(side - 1) {
+            picture.put_pixel(x as u32, y, wave);
+        }
+    }
+    Some(picture)
+}
+
+/// A material's size and thumbnail, the sphere wearing it.
+fn material_thumb(path: &Path, facts: &mut Facts) -> Option<RgbaImage> {
+    let material = crate::media::material::load::load(path).ok()?;
     let base = material.map(crate::media::material::load::Map::BaseColor);
-    item.width = base.map(|t| t.width);
-    item.height = base.map(|t| t.height);
-    item.thumb = Some(render_image(&crate::media::material::still(&material, THUMB_SIDE)));
+    (facts.width, facts.height) = (base.map(|t| t.width), base.map(|t| t.height));
+    Some(crate::media::material::still(&material, THUMB_SIDE))
 }
 
 /// A drawing's size and thumbnail, drawn small. A file that cannot be read keeps neither and says why; one that takes
 /// too much work even this small keeps its size, and the viewer, which may take longer, says the rest.
-fn svg_thumb(item: &mut OutputItem) {
-    let svg = match graft_std::svg::Svg::load(&item.path) {
+fn svg_thumb(path: &Path, facts: &mut Facts, problem: &mut Option<String>) -> Option<RgbaImage> {
+    let svg = match graft_std::svg::Svg::load(path) {
         Ok(svg) => svg,
         Err(e) => {
-            item.problem = Some(e);
-            return;
+            *problem = Some(e);
+            return None;
         }
     };
-    item.width = Some(svg.width.round() as u32);
-    item.height = Some(svg.height.round() as u32);
-    let side = SVG_THUMB as f32;
-    let scale = side / svg.width.max(svg.height);
+    (facts.width, facts.height) = (Some(svg.width.round() as u32), Some(svg.height.round() as u32));
+    let scale = THUMB_SIDE as f32 / svg.width.max(svg.height);
     let size = ((svg.width * scale).round().max(1.0) as u32, (svg.height * scale).round().max(1.0) as u32);
     let drawn = match svg.render(size, scale, (0.0, 0.0), graft_std::svg::THUMB_SECONDS) {
         Ok(drawn) => drawn,
         Err(e) => {
-            tracing::info!(target: "graft_ui::media", "{} has no thumbnail: {e}", item.name);
-            return;
+            tracing::info!(target: "graft_ui::media", "{} has no thumbnail: {e}", path.display());
+            return None;
         }
     };
     let pixels = drawn.pixels().iter().flat_map(|p| {
         let c = p.demultiply();
         [c.red(), c.green(), c.blue(), c.alpha()]
     });
-    if let Some(rgba) = image::RgbaImage::from_raw(size.0, size.1, pixels.collect()) {
-        item.has_alpha = true;
-        item.thumb = Some(thumbnail(&crate::media::still::image::over_checkerboard(&rgba)));
-    }
+    RgbaImage::from_raw(size.0, size.1, pixels.collect()).map(|rgba| shrink(&rgba))
 }
-
-/// The long side a drawing is drawn at for its thumbnail.
-const SVG_THUMB: u32 = 256;
 
 /// The thumbnail of the file at `path`, or none (a sound, a file that is gone). Call it off the UI thread.
 pub fn thumb_of(path: PathBuf) -> Option<Arc<RenderImage>> {
-    load_item(0, path, None).thumb
+    read_thumb(&path, mime_for(&path)).picture
+}
+
+/// An output with everything read at once, for the tests.
+#[cfg(test)]
+pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> OutputItem {
+    let mut item = list_item(id, path, record);
+    item.learn(read_details(&item.path, &item.mime));
+    let small = read_thumb(&item.path, &item.mime);
+    item.thumb = small.picture.map_or(Thumb::Absent, Thumb::Ready);
+    item.see(&small.facts);
+    item.problem = item.problem.take().or(small.problem);
+    item
 }
 
 /// The output files in `dir` (not below it, but for a material's folder), newest first: every image, clip, sound and
@@ -417,21 +516,21 @@ pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
         .filter(|(p, ours)| {
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let media = matches!(
-                super::route::MediaKind::for_mime(mime_for(p)),
-                super::route::MediaKind::Image
-                    | super::route::MediaKind::Svg
-                    | super::route::MediaKind::Video
-                    | super::route::MediaKind::Audio
-                    | super::route::MediaKind::Mesh
-                    | super::route::MediaKind::Splat
-                    | super::route::MediaKind::Material
+                MediaKind::for_mime(mime_for(p)),
+                MediaKind::Image
+                    | MediaKind::Svg
+                    | MediaKind::Video
+                    | MediaKind::Audio
+                    | MediaKind::Mesh
+                    | MediaKind::Splat
+                    | MediaKind::Material
             );
             !name.ends_with(SIDECAR_SUFFIX) && ((media && !ours && !belongs_to_mesh(p)) || sidecar_of(p).exists())
         })
         .filter_map(|(p, _)| Some((fs::metadata(&p).ok()?.modified().ok()?, p)))
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    found.into_iter().take(SCAN_LIMIT).map(|(_, p)| p).collect()
+    found.into_iter().map(|(_, p)| p).collect()
 }
 
 #[cfg(test)]
@@ -458,11 +557,40 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         if let Some(path) = clip(&dir) {
             let item = load_item(1, path, None);
-            assert!(item.thumb.is_some(), "the grid shows a picture, not a grey tile");
+            assert!(item.thumb.image().is_some(), "the grid shows a picture, not a grey tile");
             assert_eq!((item.width, item.height), (Some(160), Some(90)));
             assert!(item.duration_ms.is_some_and(|ms| (900..=1100).contains(&ms)));
             assert!(item.modified.is_some());
         }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A sound's tile is its waveform with its length; one that cannot be read has none.
+    #[test]
+    fn a_sound_gets_its_waveform_and_its_length() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-sound-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        // Half a second of silence, then half a second of noise: 8 kHz, 16 bit, one channel.
+        let samples = (0..8000i32).map(|n| if n < 4000 { 0i16 } else { ((n * 7919) % 20_000 - 10_000) as i16 });
+        let data: Vec<u8> = samples.flat_map(i16::to_le_bytes).collect();
+        let mut wav = Vec::new();
+        wav.extend(b"RIFF");
+        wav.extend((36 + data.len() as u32).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        for field in [16u32, 0x0001_0001, 8000, 16_000, 0x0010_0002] {
+            wav.extend(field.to_le_bytes());
+        }
+        wav.extend(b"data");
+        wav.extend((data.len() as u32).to_le_bytes());
+        wav.extend(data);
+        fs::write(dir.join("one.wav"), wav).unwrap();
+        fs::write(dir.join("broken.wav"), b"x").unwrap();
+        let item = load_item(1, dir.join("one.wav"), None);
+        assert_eq!(item.duration_ms, Some(1000));
+        let tile = item.thumb.image().expect("a waveform").as_bytes(0).unwrap().to_vec();
+        let ink = |x: usize| (0..256).filter(|y| tile[(y * 256 + x) * 4..][..3] != tile[..3]).count();
+        assert!(ink(40) <= 3 && ink(200) > 60, "silence {}, sound {}", ink(40), ink(200));
+        assert!(load_item(2, dir.join("broken.wav"), None).thumb.image().is_none());
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -477,9 +605,9 @@ mod tests {
         let item = load_item(1, dir.join("mark.svg"), None);
         assert_eq!(Group::of(item.media()), Group::Images);
         assert_eq!((item.width, item.height), (Some(40), Some(20)));
-        assert!(item.thumb.is_some() && item.problem.is_none() && !item.viewable());
+        assert!(item.thumb.image().is_some() && item.problem.is_none() && !item.viewable());
         let broken = load_item(2, dir.join("broken.svg"), None);
-        assert!(broken.thumb.is_none() && broken.problem.is_some());
+        assert!(broken.thumb.image().is_none() && broken.problem.is_some());
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -503,7 +631,7 @@ mod tests {
             let began = std::time::Instant::now();
             let item = load_item(1, dir.join(name), None);
             assert!(began.elapsed().as_secs() < 10, "{name}");
-            assert!(item.thumb.is_none(), "{name}");
+            assert!(item.thumb.image().is_none(), "{name}");
             match says {
                 Some(says) => assert!(item.problem.is_some_and(|e| e.contains(says)), "{name}"),
                 None => assert_eq!((item.problem, item.width), (None, Some(40))),
@@ -523,7 +651,7 @@ mod tests {
         assert_eq!(item.name, "brick_00001/material.json");
         assert_eq!(Group::of(item.media()), Group::Images);
         assert_eq!((item.width, item.height), (Some(4), Some(4)));
-        assert!(item.thumb.is_some() && !item.viewable());
+        assert!(item.thumb.image().is_some() && !item.viewable());
         assert_eq!(super::output_files(&json).len(), 2);
         fs::remove_dir_all(&dir).unwrap();
     }
@@ -549,7 +677,7 @@ mod tests {
         for (name, poster) in [("cup.glb", true), ("cup.obj", true), ("scene.gltf", false)] {
             let item = load_item(1, dir.join(name), None);
             assert_eq!(Group::of(item.media()), Group::Mesh, "{name} is under 3D");
-            assert_eq!(item.thumb.is_some(), poster, "{name}");
+            assert_eq!(item.thumb.image().is_some(), poster, "{name}");
         }
         fs::remove_dir_all(&dir).unwrap();
     }
@@ -566,8 +694,44 @@ mod tests {
         assert_eq!(names, ["scan.ply"]);
         let item = load_item(1, dir.join("scan.ply"), None);
         assert_eq!((item.mime.as_str(), Group::of(item.media())), (crate::media::splat::MIME, Group::Mesh));
-        assert!(item.thumb.is_some());
+        assert!(item.thumb.image().is_some());
         assert_eq!(super::mesh_files(&dir.join("scan.ply")), [dir.join("scan.ply.png")]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Every raster format Graft writes or a person drops is shown, compared and painted like a PNG.
+    #[test]
+    fn every_picture_format_is_viewable() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-formats-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let picture = image::RgbImage::from_pixel(60, 40, image::Rgb([200, 30, 30]));
+        for name in ["a.png", "a.jpg", "a.webp", "a.gif", "a.bmp", "a.tiff"] {
+            let path = dir.join(name);
+            picture.save(&path).unwrap();
+            let item = load_item(1, path.clone(), None);
+            assert!(item.viewable() && item.thumb.image().is_some(), "{name}: {:?}", item.problem);
+            assert_eq!((item.width, item.height), (Some(60), Some(40)), "{name}");
+            let pixels = crate::viewer::pixels::read(&path, crate::viewer::pixels::Need::Whole).unwrap();
+            assert_eq!((pixels.dims, pixels.has_alpha), ((60, 40), false), "{name}");
+        }
+        fs::write(dir.join("broken.jpg"), b"no picture").unwrap();
+        assert!(!load_item(1, dir.join("broken.jpg"), None).viewable());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The scan lists every file, and listing one does not open it.
+    #[test]
+    fn thousands_of_outputs_are_all_listed_at_once() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-many-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for i in 0..5000 {
+            fs::write(dir.join(format!("out_{i:05}.png")), b"x").unwrap();
+        }
+        let began = std::time::Instant::now();
+        let items: Vec<_> = scan_dirs(&[(dir.clone(), false)]).into_iter().map(|p| super::list_item(1, p, None)).collect();
+        assert_eq!(items.len(), 5000);
+        assert!(items.iter().all(|i| !i.is_read() && i.problem.is_none()), "nothing was decoded");
+        assert!(began.elapsed().as_secs() < 10, "{:?}", began.elapsed());
         fs::remove_dir_all(&dir).unwrap();
     }
 }

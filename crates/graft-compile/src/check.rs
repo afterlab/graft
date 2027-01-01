@@ -27,6 +27,10 @@ pub(crate) struct Typed {
     pub order: Vec<Idx>,
     /// The exact size behind each node's latents, where it is sampled larger (`sizes`).
     pub asked: Vec<Option<Asked>>,
+    /// Empty sockets a name of an asset can still fill, with what to say when none does (`left_empty`).
+    pub held: Vec<(Idx, PortName, String)>,
+    /// Nodes that are untyped because of an error before them.
+    caused: BTreeSet<Idx>,
 }
 
 impl Typed {
@@ -131,7 +135,6 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat) -> Typed {
         flat.topo().unwrap_or_default()
     });
     let consumers = flat.consumers();
-    let mut caused = BTreeSet::new();
     for &i in &order {
         flat.settle(i);
         if !flat.nodes[i].alive {
@@ -146,21 +149,79 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat) -> Typed {
             modes::bypass(&mut st.diags, flat, &t, i, &typing.outputs, &read);
             continue;
         }
-        report_typing(&mut st.diags, flat, i, &typing);
-        check_untyped_links(&mut st.diags, flat, &t, i, &mut caused);
-        t.typing[i] = Some(typing);
-        check_inputs(cx, &mut st.diags, flat, &mut t, i);
-        t.outs[i] = t.typing[i]
-            .iter()
-            .flat_map(|ty| &ty.outputs)
-            .filter_map(|(p, ty)| Some((p.clone(), ty.clone()?)))
-            .collect();
-        t.caps[i] = caps_of(cx, flat, &t, i);
-        t.models[i] = models_of(cx, flat, &t, i);
-        check_caps(&mut st.diags, flat, &t, i);
+        checked(cx, st, flat, &mut t, i, typing);
     }
     t.order = order.into_iter().filter(|&i| flat.nodes[i].alive).collect();
     t
+}
+
+/// What the check learns of one node, and what is wrong with it.
+fn checked(cx: &Ctx<'_>, st: &mut State, flat: &Flat, t: &mut Typed, i: Idx, typing: NodeTyping) {
+    report_typing(&mut st.diags, flat, i, &typing);
+    let mut caused = std::mem::take(&mut t.caused);
+    check_untyped_links(&mut st.diags, flat, t, i, &mut caused);
+    t.caused = caused;
+    t.typing[i] = Some(typing);
+    check_inputs(cx, &mut st.diags, flat, t, i);
+    learned(cx, flat, t, i);
+    check_caps(&mut st.diags, flat, t, i);
+}
+
+fn learned(cx: &Ctx<'_>, flat: &Flat, t: &mut Typed, i: Idx) {
+    t.outs[i] = t.typing[i]
+        .iter()
+        .flat_map(|ty| &ty.outputs)
+        .filter_map(|(p, ty)| Some((p.clone(), ty.clone()?)))
+        .collect();
+    t.caps[i] = caps_of(cx, flat, t, i);
+    t.models[i] = models_of(cx, flat, t, i);
+}
+
+/// Checks the nodes that were added behind `before` as [`run`] does, and types those whose inputs changed again. What
+/// folding made of the others stays as it was judged; only the models and capabilities behind their values are read anew.
+pub(crate) fn added(
+    cx: &Ctx<'_>,
+    st: &mut State,
+    flat: &mut Flat,
+    t: &mut Typed,
+    before: usize,
+    touched: &BTreeSet<Idx>,
+) {
+    let n = flat.nodes.len();
+    t.typing.resize(n, None);
+    t.outs.resize(n, BTreeMap::new());
+    t.caps.resize(n, BTreeMap::new());
+    t.models.resize(n, BTreeMap::new());
+    let order = flat.topo().unwrap_or_default();
+    for &i in &order {
+        flat.settle(i);
+        if i >= before {
+            let typing = type_one(cx, flat, t, i);
+            checked(cx, st, flat, t, i, typing);
+        } else {
+            if touched.contains(&i) {
+                let typing = type_one(cx, flat, t, i);
+                report_typing(&mut st.diags, flat, i, &typing);
+                t.typing[i] = Some(typing);
+            }
+            learned(cx, flat, t, i);
+            if touched.contains(&i) {
+                check_caps(&mut st.diags, flat, t, i);
+            }
+        }
+    }
+    t.order = order;
+}
+
+/// The sockets that stayed empty although a name could have filled them.
+pub(crate) fn left_empty(diags: &mut Diags, flat: &Flat, t: &Typed) {
+    for (i, port, what) in &t.held {
+        let node = &flat.nodes[*i];
+        let empty = matches!(node.inputs.get(port), None | Some(FIn::Const(Value::Null)));
+        if node.alive && empty && !diags.has_error_at(&node.origin) {
+            diags.error("input.required", what, &node.origin, &node.path, Some(port));
+        }
+    }
 }
 
 /// A choice by its former name (from a recipe field, a subgraph's socket or `--set`) is the one it is now.
@@ -474,11 +535,25 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
         let inputs = node.inputs.iter().map(|(k, v)| (k, filled(v)));
         if let Some(parts) = Parts::new(&node.ty, p, inputs, names_of(node)) {
             if let Some((port, what)) = parts.missing(&node.spec.title) {
-                at(diags, "input.required", what, &port);
+                let named = !cx.doc.assets.is_empty()
+                    && (node.spec.references.as_ref())
+                        .is_some_and(|r| crate::assets::fills(r, &p.name));
+                if named {
+                    t.held.push((i, port, what));
+                } else {
+                    at(diags, "input.required", what, &port);
+                }
             }
         } else if !node.inputs.get(&p.name).is_some_and(filled) {
             let what = format!("{} needs a value or a link", p.name);
-            at(diags, "input.required", what, &p.name);
+            let named = !cx.doc.assets.is_empty()
+                && (node.spec.references.as_ref())
+                    .is_some_and(|r| crate::assets::fills(r, &p.name));
+            if named {
+                t.held.push((i, p.name.clone(), what));
+            } else {
+                at(diags, "input.required", what, &p.name);
+            }
         }
     }
     let set = |name: &str| {

@@ -1,6 +1,8 @@
 //! Preparing a workflow (contract: `core-api.md` §8b): [`plan`] finds out what is missing, one question lists it, [`job`]
 //! downloads it, and [`finish`] fills the inputs in. The window, the assistant and MCP all come through here.
 
+mod alone;
+mod cards;
 mod finish;
 mod job;
 mod plan;
@@ -18,7 +20,10 @@ use graft_registry::Room;
 use graft_types::{ModelKind, ModelRef, NodeId, PortName};
 use plan::Changes;
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, sync::Mutex};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 
 /// What to do about a gated file, after "accept its terms at …": the token never goes through a chat.
 const GATED_HELP: &str =
@@ -53,11 +58,13 @@ pub(crate) struct Given {
 pub(crate) struct Preparing {
     jobs: Mutex<Vec<job::Job>>,
     /// Held from a change to the telling of it, so that listeners (and the file) hear the changes in the order they
-    /// were made. Taken before `jobs`, never under it.
+    /// were made. `preparations` takes it too: a state that can be read has been told. Taken before `jobs`, never under it.
     told: Mutex<()>,
     /// What the user changed in the list, by the question's id, until [`LocalEngine::prepare_workflow`] takes it.
     answers: Mutex<HashMap<String, Changes>>,
     room: tokio::sync::OnceCell<()>,
+    /// Whose turn it is in each line of downloads that come one after the other.
+    lines: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl LocalEngine {
@@ -188,15 +195,36 @@ impl LocalEngine {
                     graft_engine::limits::machine_ram(),
                 )
             });
-            self.models.set_room(found.await.unwrap_or_default());
+            self.set_room(found.await.unwrap_or_default());
         };
         self.preparing.room.get_or_init(ask).await;
+    }
+
+    /// What this machine holds, once it is known: the sizes on offer follow it, so whoever shows some looks again.
+    pub fn set_room(&self, room: graft_registry::Room) {
+        if self.models.room() != room {
+            self.models.set_room(room);
+            self.hub.publish(crate::EngineEvent::ModelsChanged);
+        }
     }
 
     pub(super) fn network(&self) -> NetworkSettings {
         match &self.config.network_file {
             Some(path) => NetworkSettings::load_from(path),
             None => NetworkSettings::load(),
+        }
+    }
+
+    /// The user's Civitai key, from the OS keychain and only there. Most downloads work without one.
+    async fn civitai_key(&self) -> Option<String> {
+        #[cfg(test)]
+        return None;
+        #[cfg(not(test))]
+        {
+            let account = crate::sources::CIVITAI_KEY_ACCOUNT.to_owned();
+            let key = self.credentials.get_async(account).await.ok().flatten()?;
+            let key = key.trim().to_owned();
+            (!key.is_empty()).then_some(key)
         }
     }
 

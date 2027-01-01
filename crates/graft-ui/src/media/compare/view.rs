@@ -9,11 +9,12 @@ use graft_tokens as tk;
 use super::{
     diff::Gain,
     layout::{self, Row},
-    mode::CompareMode,
+    mode::{CompareMode, same_shape},
     viewer::{Body, CompareView, Drag},
 };
 use crate::icons::{Icon, icon_rem};
 use crate::media::widgets::{button, label, timecode};
+use crate::opener;
 use crate::theme::{self, StyledExt};
 
 /// One side's picture: an image sized in design px at the box's scale, or a video frame that fits the box.
@@ -45,16 +46,22 @@ impl CompareView {
         match &self.body {
             Body::Images(pair) => {
                 let tex = pair.shown(side)?;
-                Some(Layer::Sized(
-                    tex.image.clone(),
-                    tex.original.0 as f32 * scale,
-                    tex.original.1 as f32 * scale,
-                ))
+                let size = pair.dims()[side].unwrap_or(tex.original);
+                Some(Layer::Sized(tex.image.clone(), size.0 as f32 * scale, size.1 as f32 * scale))
             }
             Body::Video(pair) => {
                 let player = if side == 0 { &pair.a } else { &pair.b };
                 player.read(cx).picture_image().map(Layer::Fitted)
             }
+            Body::Audio(_) | Body::Empty => None,
+        }
+    }
+
+    /// The file shown on a side.
+    fn file_of(&self, side: usize, cx: &App) -> Option<std::path::PathBuf> {
+        match &self.body {
+            Body::Images(pair) => pair.paths().map(|(a, b)| if side == 0 { a } else { b }),
+            Body::Video(pair) => [&pair.a, &pair.b][side].read(cx).file(),
             Body::Audio(_) | Body::Empty => None,
         }
     }
@@ -274,7 +281,8 @@ impl CompareView {
                     if let Some(layer) = self.layer(n, scale, cx) {
                         frame = frame.child(layer.element((box_w, box_h)));
                     }
-                    frame.child(Self::side_labels(n == 0, n == 1))
+                    let frame = frame.child(Self::side_labels(n == 0, n == 1)).id(("compare-side", n));
+                    opener::opens(frame, self.file_of(n, cx))
                 };
                 row.child(side(0).children(self.status(cx))).child(side(1))
             }
@@ -411,8 +419,13 @@ impl CompareView {
     }
 
     fn mismatch_row(&self) -> Div {
+        let mut role = tk::ColorRole::Warn;
         let text = match &self.body {
             Body::Images(pair) => pair.mismatch().map_or_else(String::new, |(a, b)| {
+                if same_shape(a, b) {
+                    role = tk::ColorRole::Muted;
+                    return format!("B is scaled from {}\u{d7}{} to the {}\u{d7}{} of A.", b.0, b.1, a.0, a.1);
+                }
                 format!(
                     "Sizes differ: A {}\u{d7}{}, B {}\u{d7}{}. Aligned at the top left, B is not resized.",
                     a.0, a.1, b.0, b.1
@@ -420,7 +433,7 @@ impl CompareView {
             }),
             _ => String::new(),
         };
-        Self::caption(Row::Mismatch, vec![(text, tk::ColorRole::Warn)])
+        Self::caption(Row::Mismatch, vec![(text, role)])
     }
 
     fn scrub_row(&self, cx: &mut Context<Self>) -> Div {

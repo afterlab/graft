@@ -182,7 +182,13 @@ impl MenuBar {
                 else {
                     return Spec::separator();
                 };
-                let mark = Mark::Check(checked.unwrap_or(false));
+                let page = crate::pages::PageKind::opened_by(action.as_ref()).map(|p| p.icon());
+                let panel =
+                    || crate::panels::PanelKind::opened_by(action.as_ref()).map(|p| p.icon());
+                let mark = match page.or_else(panel) {
+                    Some(icon) => Mark::Icon(icon),
+                    None => Mark::Check(checked.unwrap_or(false)),
+                };
                 Spec {
                     label: name.to_string(),
                     shortcut: action_shortcut(action.as_ref()),

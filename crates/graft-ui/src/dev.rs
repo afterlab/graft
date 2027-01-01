@@ -43,6 +43,16 @@ pub struct AtLaunch {
     pub plugins_window: Option<Option<String>>,
     /// Open Preferences at this page.
     pub preferences: Option<prefs::Page>,
+    /// The Run widget shows the made-up state this file names (`run_widget::demo`).
+    pub run_widget: Option<PathBuf>,
+    /// The library's shared controls in every state (`models::demo`): the scene.
+    pub library_controls: Option<String>,
+    /// Open the Model library at this place: `discover`, a section, `card:<id>`, `installed`, `downloads`, `find:<words>`.
+    pub library: Option<String>,
+    /// Open the Assets tab: what `AssetsView::preset` reads.
+    pub assets: Option<String>,
+    /// The library as on a machine with this graphics card: its name and its memory in GiB.
+    pub library_card: Option<(String, u64)>,
     /// What the status bar reads as used of 24 GiB of VRAM and 64 GiB of RAM, in percent (without an engine).
     pub memory: Option<u64>,
 }
@@ -71,6 +81,21 @@ impl AtLaunch {
         window: &mut Window,
         cx: &mut Context<Shell>,
     ) {
+        if let (Some(file), Some(widget)) = (self.run_widget.take(), shell.run_widget.clone()) {
+            widget.update(cx, |w, cx| w.follow_scenes(file, window, cx));
+        }
+        if let Some(scene) = self.library_controls.take() {
+            crate::models::demo::show(&scene, shell, window, cx);
+        }
+        if let Some((name, gib)) = self.library_card.take() {
+            crate::models::library::catalog::pretend_card(name, gib << 30);
+        }
+        if let Some(place) = self.assets.take() {
+            shell.preset_assets(&place, window, cx);
+        }
+        if let Some(place) = self.library.take() {
+            shell.preset_library(&place, window, cx);
+        }
         if let Some(source) = self.plugins_window.take() {
             shell.preset_plugins(source, window, cx);
         }
@@ -90,7 +115,7 @@ impl AtLaunch {
         }
         if let Some(path) = self.export_to.take() {
             docops::preset_export_target(path);
-            shell.export_workflow(cx);
+            shell.export_workflow(window, cx);
         }
         if let Some(kind) = self.model_picker.take() {
             let (kind, folder) = match kind.strip_prefix("dir:") {
@@ -101,7 +126,18 @@ impl AtLaunch {
                 theme::px_size(tk::Size::PanelMinWidth),
                 theme::px_space(tk::Space::Xxl),
             );
-            shell.show_model_picker(&kind, Vec::new(), folder, None, at, None, window, cx);
+            // "checkpoint@sdxl": for an input that takes one family.
+            let (kind, arch) = match kind.split_once('@') {
+                Some((kind, arch)) => (kind.to_owned(), vec![arch.to_owned()]),
+                None => (kind, Vec::new()),
+            };
+            let want = crate::models::picker::Want {
+                kind,
+                archs: arch,
+                current: None,
+                folder,
+            };
+            shell.show_model_picker(want, at, None, window, cx);
         }
     }
 }

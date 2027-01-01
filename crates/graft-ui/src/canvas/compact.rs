@@ -107,7 +107,7 @@ fn header(window: &mut Window, cx: &mut App, node: &CanvasNode, title: bool, pen
         glyph(window, cx, crate::icons::Icon::Info, b.center(), tk::size(Size::Icon), muted, pen);
     }
     // The same split as the live card's header; both texts end in an ellipsis where they do not fit.
-    let fit = super::header::fit(window, node);
+    let fit = super::header::fit(window, node, pen.vp.zoom);
     let left = geo::title_left();
     let title_end = left + fit.title_width;
     let cat_end = node.width - geo::header_tail(node);
@@ -155,6 +155,9 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
     let (label_role, value_role) = (tk::canvas::NODE_LABEL_TYPE, TypeRole::Value);
     let muted = theme::color(ColorRole::Muted);
     let gap = tk::space(Space::Xs);
+    if let (true, Some(WidgetKind::Asset { view: Some(view) })) = (row.bare, &row.widget) {
+        return asset(window, cx, node, i, view, pen);
+    }
     text(window, cx, &row.port.label, label_role, pen.font(label_role), pen.at(node, geo::row_inset(), label_y), muted, false);
     // The required mark and the changed dot follow the label, as on the live card's caption line.
     let mut x = node.pos.x + geo::row_inset() + super::header::measure(window, &row.port.label, label_role) + gap;
@@ -174,6 +177,10 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
         window.paint_quad(rounded(dot, scaled(tk::radius(Radius::Full), z), theme::color(ColorRole::Accent), None));
     }
     if !rows::captioned(row) {
+        if let Some(note) = &row.note {
+            let (role, y) = (TypeRole::UiSmall, label_y + (tk::size(Size::NodeRow) + tk::font(TypeRole::UiSmall).line_height) / 2.0);
+            text(window, cx, note, role, pen.font(role), pen.at(node, geo::row_inset(), y), muted, false);
+        }
         return;
     }
     let Some(kind) = row.widget.as_ref() else { return };
@@ -221,9 +228,13 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
             window.with_content_mask(Some(ContentMask { bounds: field }), |window| {
                 for (n, line) in prompt::wrap(&value, per_line).iter().take(lines).enumerate() {
                     let at = pen.s(point(node.pos.x + geo::row_inset() + pad, top + n as f32 * rows::line()));
-                    text(window, cx, &line.clone().into(), label_role, pen.font(label_role), at, ink, false);
+                    let marks = row.named.as_ref().map(|n| n.highlights(line)).unwrap_or_default();
+                    paint::text_marked(window, cx, &line.clone().into(), &marks, label_role, pen.font(label_role), at, ink);
                 }
             });
+            if let Some(named) = &row.named {
+                names(window, cx, node, i, named, pen);
+            }
         }
         WidgetKind::Curve { .. } => {
             draw_field(window);
@@ -271,25 +282,28 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
             draw_field(window);
             // Files show their name only and models their name without the extension, both cut from the
             // start so the end of the name stays visible, as the live card does.
-            let needs = row.needs.as_ref().filter(|_| matches!(kind, WidgetKind::Model { .. }));
+            let needs = row.waits().filter(|_| matches!(kind, WidgetKind::Model { .. }));
             let named = needs.is_none() && matches!(kind, WidgetKind::File { .. } | WidgetKind::Folder { .. } | WidgetKind::Mask { .. } | WidgetKind::Model { .. });
             let (shown, faint): (SharedString, bool) = match kind {
                 WidgetKind::Mask { .. } if value.is_empty() => ("Paint mask".into(), false),
                 WidgetKind::Pose { .. } => (super::controls::pose::summary(&value), false),
                 WidgetKind::Bbox { .. } | WidgetKind::Points { .. } => (super::controls::bbox::summary(kind, &value), false),
                 WidgetKind::Model { .. } if value.is_empty() => ("Choose a model".into(), true),
-                WidgetKind::Model { .. } if needs.is_some() => (needs.cloned().unwrap_or_default(), true),
+                WidgetKind::Model { .. } if needs.is_some() => (needs.clone().unwrap_or_default(), true),
                 WidgetKind::Model { .. } => (super::controls::rich::model_name(&value).to_owned().into(), row.unavailable),
                 WidgetKind::Folder { usual } if value.is_empty() => (usual.clone(), true),
                 WidgetKind::Folder { .. } => (value.clone(), false),
+                WidgetKind::Asset { .. } => ("Choose an asset…".into(), false),
                 _ if named => (super::controls::rich::leaf(&value).to_owned().into(), row.unavailable),
                 _ => (value.clone(), false),
             };
-            let ink = if faint { theme::color(ColorRole::Faint) } else { value_ink };
+            // A model or a file that is not here says so in the warning ink.
+            let absent = !value.is_empty() && (needs.is_some() || (named && row.unavailable));
+            let ink = if absent { theme::color(if row.coming { ColorRole::Muted } else { ColorRole::Warn }) } else if faint { theme::color(ColorRole::Faint) } else { value_ink };
             // The same chip as the live card: "missing" for a model that is not installed, else its architecture.
             let note: Option<SharedString> = match (needs, row.unavailable) {
                 (Some(_), _) => None,
-                (None, true) => Some("missing".into()),
+                (None, true) => Some(if row.coming { "on its way" } else { "missing" }.into()),
                 (None, false) => row.badge.clone(),
             };
             window.with_content_mask(Some(ContentMask { bounds: field }), |window| {
@@ -304,6 +318,107 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
                     text_fit(window, cx, &shown, value_role, pen.font(value_role), start, ink, false, Some(max));
                 }
             });
+        }
+    }
+}
+
+/// What stands under a prompt that names assets, where the live card has it (`names::layout`).
+fn names(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, names: &super::names::Names, pen: &Pen) {
+    use super::controls::chips;
+    use super::names::{GETS, Part, layout};
+    let field = geo::control_rect(node, i);
+    let from = point(field.origin.x, field.bottom() + tk::space(Space::Xs) * 1.5);
+    let z = pen.vp.zoom;
+    let radius = scaled(tk::radius(Radius::Small), z);
+    for (part, at) in layout(names, field.size.width).0 {
+        let place = Bounds { origin: from + at.origin, size: at.size };
+        let on = pen.rect(place);
+        let edge = match part {
+            Part::Chip(c) if names.chips[c].sign.wrong() => names.chips[c].sign.ink(),
+            _ => tk::canvas::CHIP_BORDER,
+        };
+        if part != Part::Count {
+            window.paint_quad(rounded(on, radius, theme::color(ColorRole::SurfaceRaised), Some(theme::color(edge))));
+        }
+        // A line of text from `x`, in the middle of `y`, no wider than to `end`.
+        let line = |window: &mut Window, cx: &mut App, s: SharedString, role: TypeRole, ink: ColorRole, x: f32, y: f32, end: f32| {
+            let max = scaled((end - x).max(0.0), z);
+            text_fit(window, cx, &s, role, pen.font(role), pen.s(point(x, y)), theme::color(ink), false, Some(max));
+        };
+        let (left, right, middle) = (place.left(), place.right(), place.center().y);
+        let pad = tk::space(Space::S);
+        let button = match part {
+            Part::Chip(c) => {
+                let chip = &names.chips[c];
+                let side = tk::canvas::CHIP_PICTURE;
+                let small = Bounds { origin: point(left + tk::space(Space::Xs), middle - side / 2.0), size: size(side, side) };
+                let over = pen.rect(small);
+                window.paint_quad(rounded(over, radius, theme::color(ColorRole::Field), None));
+                match chips::picture(chip, window, cx) {
+                    Some(picture) => {
+                        window.paint_image(over, over, Corners::all(radius), picture, 0, false).ok();
+                    }
+                    None => glyph(window, cx, chips::sign_of(chip), small.center(), tk::size(Size::IconSmall), theme::color(ColorRole::Muted), pen),
+                }
+                let mut end = right - pad;
+                if let Some(icon) = chip.sign.icon() {
+                    let wide = tk::size(Size::IconSmall);
+                    glyph(window, cx, icon, point(end - wide / 2.0, middle), wide, theme::color(chip.sign.ink()), pen);
+                    end -= wide + pad;
+                }
+                let (x, half) = (small.right() + pad, tk::font(TypeRole::UiSmall).line_height / 2.0);
+                line(window, cx, format!("@{}", chip.name).into(), TypeRole::UiSmallStrong, ColorRole::Foreground, x, middle - half, end);
+                line(window, cx, chip.line.clone(), TypeRole::UiSmall, ColorRole::Muted, x, middle + half, end);
+                continue;
+            }
+            Part::Count => {
+                line(window, cx, names.count.clone().unwrap_or_default(), TypeRole::UiSmall, ColorRole::Muted, left, middle, right);
+                continue;
+            }
+            Part::Way(c, k) => names.chips[c].ways[k].label(),
+            Part::Meant => names.meant.as_ref().map(|m| m.label()).unwrap_or_default(),
+            Part::Gets => GETS.into(),
+        };
+        let mut from = left + tk::space(Space::M);
+        if part == Part::Gets {
+            let wide = tk::size(Size::IconSmall);
+            glyph(window, cx, crate::icons::Icon::Eye, point(from + wide / 2.0, middle), wide, theme::color(ColorRole::Muted), pen);
+            from += wide + tk::space(Space::Xs);
+        }
+        line(window, cx, button, tk::canvas::CHIP_BUTTON_TYPE, ColorRole::Foreground, from, middle, right - pad);
+    }
+}
+
+/// The picture and the words of an Asset node.
+fn asset(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, view: &super::asset_node::AssetView, pen: &Pen) {
+    use super::asset_node::{Part, layout};
+    let b = geo::control_rect(node, i);
+    let radius = scaled(tk::radius(Radius::Small), pen.vp.zoom);
+    let (parts, _) = layout(Some(view), b.size.width);
+    for (part, at) in parts {
+        let place = Bounds { origin: point(b.origin.x + at.origin.x, b.origin.y + at.origin.y), size: at.size };
+        let on = pen.rect(place);
+        let middle = pen.s(point(place.origin.x, place.center().y));
+        let line = |window: &mut Window, cx: &mut App, s: SharedString, ink: ColorRole| {
+            let role = TypeRole::UiSmall;
+            text_fit(window, cx, &s, role, pen.font(role), middle + point(scaled(tk::space(Space::Xs), pen.vp.zoom), Pixels::ZERO), theme::color(ink), false, Some(on.size.width));
+        };
+        match part {
+            Part::Picture => {
+                let edge = view.missing.then(|| theme::color(ColorRole::Error));
+                window.paint_quad(rounded(on, radius, theme::color(ColorRole::Field), edge));
+                if view.missing {
+                    line(window, cx, format!("@{} is not on this PC", view.name).into(), ColorRole::Foreground);
+                } else if let Some(picture) = super::controls::asset::picture(view, window, cx) {
+                    window.paint_image(on, on, Corners::all(radius), picture, 0, false).ok();
+                }
+            }
+            Part::About => line(window, cx, view.about().into(), ColorRole::Muted),
+            Part::Press(way) => {
+                window.paint_quad(rounded(on, radius, theme::color(ColorRole::SurfaceRaised), Some(theme::color(ColorRole::BorderHover))));
+                line(window, cx, way.label(), ColorRole::Foreground);
+            }
+            Part::Swap => {}
         }
     }
 }

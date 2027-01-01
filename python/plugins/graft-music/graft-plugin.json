@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.music",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "title": "Graft music",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -5253,7 +5253,9 @@
       "arch": "ace_step",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/Comfy-Org/ACE-Step-1.5"
+        "url": "https://huggingface.co/Comfy-Org/ACE-Step-1.5",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -5279,7 +5281,9 @@
       "license": {
         "name": "minimax-music3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-Music3",
-        "note": "a commercial product has to show the name MiniMax-Music3; permission needed above 20 million USD yearly revenue"
+        "note": "A commercial product has to show the name MiniMax-Music3; permission needed above 20 million USD yearly revenue",
+        "plain": "A commercial product has to show the name MiniMax-Music3; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -5305,7 +5309,9 @@
       "license": {
         "name": "minimax-music3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-Music3",
-        "note": "a commercial product has to show the name MiniMax-Music3; permission needed above 20 million USD yearly revenue"
+        "note": "A commercial product has to show the name MiniMax-Music3; permission needed above 20 million USD yearly revenue",
+        "plain": "A commercial product has to show the name MiniMax-Music3; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -5331,7 +5337,9 @@
       "license": {
         "name": "minimax-music3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-Music3",
-        "note": "a commercial product has to show the name MiniMax-Music3; permission needed above 20 million USD yearly revenue"
+        "note": "A commercial product has to show the name MiniMax-Music3; permission needed above 20 million USD yearly revenue",
+        "plain": "A commercial product has to show the name MiniMax-Music3; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -5357,7 +5365,9 @@
       "license": {
         "name": "minimax-music3-community-license",
         "url": "https://huggingface.co/MiniMaxAI/MiniMax-Music3",
-        "note": "a commercial product has to show the name MiniMax-Music3; permission needed above 20 million USD yearly revenue"
+        "note": "A commercial product has to show the name MiniMax-Music3; permission needed above 20 million USD yearly revenue",
+        "plain": "A commercial product has to show the name MiniMax-Music3; permission needed above 20 million USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -5386,7 +5396,9 @@
       "license": {
         "name": "stable-audio-community",
         "url": "https://huggingface.co/Comfy-Org/stable-audio-3",
-        "note": "read the licence before commercial use"
+        "note": "Free below 1 million USD yearly revenue, a licence from Stability AI above it",
+        "plain": "Free below 1 million USD yearly revenue, a licence from Stability AI above it",
+        "terms": "limits"
       }
     },
     {
@@ -5412,7 +5424,9 @@
       "license": {
         "name": "stable-audio-community",
         "url": "https://huggingface.co/Comfy-Org/stable-audio-3",
-        "note": "read the licence before commercial use"
+        "note": "Free below 1 million USD yearly revenue, a licence from Stability AI above it",
+        "plain": "Free below 1 million USD yearly revenue, a licence from Stability AI above it",
+        "terms": "limits"
       }
     },
     {
@@ -5482,7 +5496,9 @@
       "folder": true,
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -5503,7 +5519,9 @@
       "arch": "ace_step",
       "license": {
         "name": "mit",
-        "url": "https://huggingface.co/ACE-Music/Ace-Step1.5"
+        "url": "https://huggingface.co/ACE-Music/Ace-Step1.5",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -5556,7 +5574,9 @@
       "license": {
         "name": "ace-music-v1-flash-community-license",
         "url": "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE",
-        "note": "a product has to name and link ACE Music; a written licence for a music service or above 500,000 USD yearly revenue"
+        "note": "A product has to name and link ACE Music; a written licence for a music service or above 500,000 USD yearly revenue",
+        "plain": "A product has to name and link ACE Music; a written licence for a music service or above 500,000 USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -5627,7 +5647,9 @@
       "license": {
         "name": "ace-music-v1-flash-community-license",
         "url": "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE",
-        "note": "a product has to name and link ACE Music; a written licence for a music service or above 500,000 USD yearly revenue"
+        "note": "A product has to name and link ACE Music; a written licence for a music service or above 500,000 USD yearly revenue",
+        "plain": "A product has to name and link ACE Music; a written licence for a music service or above 500,000 USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -5649,7 +5671,9 @@
       "license": {
         "name": "ace-music-v1-flash-community-license",
         "url": "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE",
-        "note": "a product has to name and link ACE Music; a written licence for a music service or above 500,000 USD yearly revenue"
+        "note": "A product has to name and link ACE Music; a written licence for a music service or above 500,000 USD yearly revenue",
+        "plain": "A product has to name and link ACE Music; a written licence for a music service or above 500,000 USD yearly revenue",
+        "terms": "limits"
       }
     },
     {
@@ -5670,7 +5694,9 @@
       "arch": "moss_sfx",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -5691,7 +5717,9 @@
       "arch": "qwen3_1.7b",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -5712,7 +5740,9 @@
       "arch": "moss_sfx",
       "license": {
         "name": "apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "plain": "Free to use, also commercially",
+        "terms": "free"
       }
     },
     {
@@ -5759,7 +5789,9 @@
       "license": {
         "name": "cc-by-nc-4.0",
         "url": "https://creativecommons.org/licenses/by-nc/4.0/",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only",
+        "plain": "Non-commercial use only",
+        "terms": "non_commercial"
       }
     },
     {
@@ -5781,10 +5813,143 @@
       "license": {
         "name": "cc-by-nc-4.0",
         "url": "https://creativecommons.org/licenses/by-nc/4.0/",
-        "note": "non-commercial use only"
+        "note": "Non-commercial use only",
+        "plain": "Non-commercial use only",
+        "terms": "non_commercial"
       }
     }
   ],
+  "cards": [
+    {
+      "id": "ace-step",
+      "title": "ACE-Step 1.5",
+      "maker": "ACE Studio and StepFun",
+      "section": "music",
+      "summary": "A full song from a style and lyrics, in 8 steps",
+      "tags": [
+        "song",
+        "lyrics",
+        "music"
+      ],
+      "versions": [
+        {
+          "label": "turbo",
+          "models": [
+            "ace-step-15-turbo"
+          ]
+        }
+      ],
+      "template": "ace-step-song",
+      "pick": true
+    },
+    {
+      "id": "ace-music-flash",
+      "title": "ACE Music V1 Flash",
+      "maker": "ACE Music",
+      "section": "music",
+      "summary": "Songs that play while they are made, with an editable score",
+      "tags": [
+        "song",
+        "lyrics",
+        "music",
+        "streaming",
+        "score"
+      ],
+      "versions": [
+        {
+          "label": "Flash",
+          "models": [
+            "ace-flash-dit"
+          ]
+        }
+      ],
+      "template": "ace-flash-song"
+    },
+    {
+      "id": "minimax-music-3",
+      "title": "MiniMax Music 3",
+      "maker": "MiniMax",
+      "section": "music",
+      "summary": "Songs of up to 5 minutes from a description and lyrics",
+      "tags": [
+        "song",
+        "lyrics",
+        "music"
+      ],
+      "versions": [
+        {
+          "label": "fp16",
+          "models": [
+            "minimax-music3-dit"
+          ]
+        }
+      ],
+      "template": "minimax-music3-song"
+    },
+    {
+      "id": "yue-2",
+      "title": "YuE2 3B",
+      "maker": "M-A-P",
+      "section": "music",
+      "summary": "Songs from lyrics and tags, through a score you can edit",
+      "tags": [
+        "song",
+        "lyrics",
+        "music",
+        "score"
+      ],
+      "versions": [
+        {
+          "label": "3B",
+          "models": [
+            "yue2-3b"
+          ]
+        }
+      ],
+      "template": "yue2-song"
+    },
+    {
+      "id": "stable-audio-3",
+      "title": "Stable Audio 3 small",
+      "maker": "Stability AI",
+      "section": "music",
+      "summary": "Music clips of up to two minutes, in 8 steps",
+      "tags": [
+        "music",
+        "loop"
+      ],
+      "versions": [
+        {
+          "label": "music",
+          "models": [
+            "stable-audio-3-small-music"
+          ]
+        }
+      ],
+      "template": "stable-audio-3-music"
+    },
+    {
+      "id": "moss-soundeffect",
+      "title": "MOSS-SoundEffect",
+      "maker": "OpenMOSS",
+      "section": "music",
+      "summary": "Sound effects and ambience of up to 30 seconds",
+      "tags": [
+        "sound effects",
+        "foley",
+        "ambience"
+      ],
+      "versions": [
+        {
+          "label": "v2.0",
+          "models": [
+            "moss-soundeffect-v2-dit"
+          ]
+        }
+      ],
+      "template": "moss-sound-effect"
+    }
+  ],
   "manifest_hash": "1eb0b9c5426be4bc1f1fe3b21e5c426c3058eccef9d0a4ac1e6988c8e3e85251",
-  "code_hash": "1be6afe0c942a873e4acad6e25c88bc254ecff8577ba1596781d980e0a1988bc"
+  "code_hash": "3558cd01e72c7ff0b8dd29021c138905d422ffa96eaa8c50fdbf2a288e56d2d8"
 }

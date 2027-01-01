@@ -3,7 +3,363 @@
 All notable changes to Graft are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.5] - 2027-01-01
+
+### Added
+
+- **A new Start page.** Someone who comes back finds the last workflows first, each with its last picture. At the first start a card gets
+  the first picture ready: it names the model that fits your graphics card, downloads it with Python in one go, shows how far it is and opens the
+  workflow. Below are good first choices and all templates by kind, with a search by name, model or task, and all of it works with the
+  keyboard ([The window](docs/window.md#start-page)).
+- **Find an Action (Ctrl+K)** finds every menu item, recent workflow and setting by typing a part of its name.
+- **What's New:** after an update Graft says once which version it is, with a button that shows what is new in short. Help > What's New shows
+  it again.
+- **The tour points at what it is about:** the prompt, Run, Outputs, Models and the Assistant, on a real workflow. It goes back too, and works
+  with the keyboard.
+- **Memory limits in Preferences > Performance:** how models use the graphics card, and how much RAM models, results and other programs get.
+- File > Import… opens workflows made in ComfyUI and pictures that carry one.
+- **The Model library:** Window > Model library opens a tab with every model Graft can run, by what you want to make, with a picture, film or sound
+  made by each. A model's page shows its versions with the right one for your card chosen, what is downloaded, the licence in plain words and what works well with
+  it. **Try it** downloads what is missing and opens the workflow of the picture, ready to run ([Models](docs/models.md#the-model-library)).
+- **Installed, a real manager for your models:** in the library, one line for each model with its size, when a run last used it, which workflows use it and
+  where it lies, with search, types, sorting and your own files below. It finds files with the same content, shows what no run used for 30 days, and moves
+  models to the trash and back. A part another model needs stays, a file in use asks first, and what ComfyUI shares or a folder only read holds is never
+  touched ([Installed](docs/models.md#installed)).
+- **A page for each file of your own:** its picture, or a cover for its type, trigger words, notes, start values, and Use in the workflow.
+- MCP: `list_model_cards` lists the library, with the version and the download size for your PC. `installed_models` says what is here, how long it was not
+  used and what is there twice, and moves models to the trash after a question.
+- **The Assistant sees your workflow and keeps it tidy.** Say "it is cluttered": it looks at a picture of the canvas and at a list of what overlaps, arranges
+  the nodes and mends what is still wrong. It can add, rename, color, fit, move and remove frames. The line of that step shows what it saw. Results and
+  pictures of your assets stay blank for programs you did not show them to ([The Assistant](docs/assistant.md#tidy-a-workflow)).
+- MCP: `view_workflow` gives a picture of the canvas, `tidy_workflow` takes `frames`, and it and `get_graph` with `include_layout` say how large the cards are
+  and what is wrong with the arrangement.
+- **The Assets tab:** Window > Assets keeps the characters, places, objects, styles, pictures, videos, sounds and texts you use again and again, for every
+  workflow. Drop the files of a character and they are one asset, labelled by their file names. Tag, search, edit, duplicate, export and import them, see
+  which workflows use one, look at earlier versions, and let a model on your PC suggest a description. **Use** or dragging a card puts it in the
+  workflow. A deleted asset comes back with Undo or from Deleted. All of it works with the keyboard ([Assets](docs/assets.md),
+  [The window](docs/window.md#assets)).
+- **A library of assets on your PC:** characters, places, objects, styles, pictures, videos, sounds and texts in one place under `<data>/assets`, with versions, labels,
+  tags, search, Undo, 30 days in Deleted, links to large files, small pictures, and export and import as `.assets.zip` or from a Character card. Prompts,
+  the Assistant, agents and the command line use it ([contract](docs/contracts/core-api.md#11-assets-provisional)).
+- **Assets for the Assistant and other agents:** it finds an asset by name, type, tag or description, looks at it, uses it as @name, and makes new ones
+  of a result or an attachment ("save the last picture as harbour"). Undo of the message takes that back too, and deleting or replacing asks first.
+  Two tools do it, `list_assets` and `edit_asset`, for the local model, for Claude Agent and Codex in the chat and for MCP clients. A program that is
+  not on this PC gets names of what the workflow uses; your list, and pictures and texts of an asset, only after a question that says what goes where; and
+  never a file, a path or a file name ([what goes](docs/outside-agents.md#what-of-your-assets-goes-to-it), [MCP](docs/mcp.md#your-assets)).
+  After an edit it is told what each @name became.
+- **Results become assets** in Outputs, the viewer and full view, on a node, in compare, in the chat and in the details of a run: **Save as
+  Asset…** or **Add to Asset**, for one or several, also of a temporary preview, with Undo. **From Assets…** fills any file field. In the chat,
+  **@** names assets, nodes and results, a tile says what goes to which company before it is sent, and assets the Assistant made or changed
+  have a card with their picture and Undo ([The window](docs/window.md#assets)).
+- `graft assets` lists, shows, adds, edits, deletes, exports and imports assets from the command line. `graft validate` says what each name becomes, and
+  `graft graph export --assets include|leave-out` says whether the files of assets go along.
+- **@name in a prompt:** write "@mira walks in the rain" and the model gets Mira's files: with MiniMax H3 (Ref2VA) the pictures, videos and voice as numbered
+  references, with Qwen-Image-Edit the pictures. `@mira.face` is one file. A model that reads words only gets the description, a text asset puts its text in with every model, and a
+  LoRA of the asset is loaded with its words when it fits the model. Nothing is left out without a message that says what and why, and the results are the
+  same, cache included, as of a workflow wired by hand. It works through wildcards, templates, weights, schedules and Prompt LoRAs.
+- **Assets with every model that takes references:** FLUX.2, FLUX 3, FLUX.1 Kontext, Krea 2 edit, Ideogram 4.6, MOSS-Image, H3-Image edit, Qwen-Image
+  2.1 edit, SenseNova, TaoMate, Wan (MAGREF, HuMo, VACE, SCAIL-2, Animate, S2V, InfiniteTalk, Fun Control). In a speech node a name at the start of the
+  text chooses the voice. A plain encoder that reads words only names the node that takes files.
+- **The "@" list:** @ in any prompt, text node or the larger editor shows your assets with their pictures at once; Enter puts the name in, the Right arrow
+  chooses one file. A name is coloured and says what the model gets of it, and a chip under the prompt shows the same with a way out when something is
+  wrong: a missing asset, no description, a later version, another name. **What the model gets** shows the references and the text as they are sent. Assets and
+  results can be dropped on the canvas, a prompt, a file field or a socket, and each of these is in a menu too
+  ([The window](docs/window.md#names-in-a-prompt)).
+- **Asset node** (`Utilities > Assets`): the files of an asset as picture, video, sound, text or file, or the whole asset for the new node "MiniMax H3 references
+  of an asset". Dropping an asset on "References" of MiniMax H3's prompt node, or From Assets… in that socket's menu, puts that node in between.
+- A workflow keeps the version of an asset it was made with, in the new table `assets`; only names in it are assets, so an "@word" in an older workflow stays the text it was.
+  Exporting a workflow with assets asks whether their files go along. The run manifest lists the assets a run used and the texts as the model got them.
+- The log file has no names of assets in it ("@…"), and the question before a workflow from someone else sends to a site names an asset of yours that goes there.
+- Plugins say how a node takes reference files with `g.node(references=g.refs.slots(...))`, `text_through` and `names_in` (provisional,
+  [contract](docs/contracts/plugin-manifest.md#32-references-provisional)).
+- **A batch is one thing in the Queue:** its card and its row say how many runs are done, failed and cancelled, the time so far and
+  about how long is left; the status bar does too. Its details go to the previous and the next failed run and can show only those.
+- **Run failed runs again:** Run Again on a failed run and Run N Failed Again on a batch queue them with the workflow, inputs and
+  seeds they had, also after a restart.
+- **Stopped runs are kept:** "All 256 left" in the Run widget stops a batch and keeps the runs it had not done. **Resume 256** goes on with
+  them, in the same count and with the same settings and seeds, also after Graft was closed, crashed or lost power. Nothing starts by itself
+  then. Quit says how many runs are kept. **Bring Back** does the same for runs stopped in the Queue.
+- **Pause and Resume:** Pause lets the run that goes end and starts no other until you press Resume: in the Run widget, the Run menu and the Queue.
+  Agents can ask for the state of the queue and pause it (`queue` in MCP), and never end a pause you made. A command or an agent that waits
+  for a run is told that the queue is paused.
+- **Undo for added runs:** for a few seconds after a press of Add, Undo takes those runs back.
+- **Problems are known before a run:** the Run widget says that a model, a plugin or a wire is missing, that all runs would be the same (with a button that
+  gives each its own seed), that the disk has room for fewer runs, and about how long they will take, once three runs have shown it.
+- **What happened overnight:** when a queue of several runs has ended, the status bar keeps "288 done, 12 failed" and the time it took
+  until you open it, and one notification says how many failed.
+- **Disk space is looked after:** Graft leaves 10 GB of the disk free. Below that it deletes old previews, then the oldest results of the disk
+  cache; when that is not enough the queue pauses, says so in the Run widget, the status bar, the Queue, `graft run` and MCP, and goes on by
+  itself once there is room, instead of failing run after run.
+- `graft storage status` shows what previews and the disk cache take and their limits; `graft storage clear previews` or `cache` empties them.
+  The limits are in Preferences > Storage ([Troubleshooting](docs/troubleshooting.md#common-problems)).
+- **Full view:** Space on a picture (or F11, a button, or the menu) shows an output over the whole window, with the zoom, the comparisons, the mask
+  painter and all thumbnails in a row below.
+- **Keep and reject:** K keeps an output, X rejects it, and the next one comes, so a night's results are gone through with the keyboard alone.
+  Nothing is deleted until you move the rejected ones to the trash, in one step and after a question. Outputs filters by mark and shows how many
+  are left. Marks stay after a restart, and agents read and set them with `list_outputs` and `mark_outputs` (MCP and the Assistant).
+- **Several outputs at once:** Shift+click, Ctrl+click, Shift with the arrow keys and Ctrl+A choose them; mark, delete, copy or move them to a folder,
+  or copy their paths. Ctrl+Z takes back the last mark, deletion or move.
+- Outputs can group the thumbnails by day or by run, and shows a sound as its waveform.
+- **Copy Image** (Ctrl+C), **Copy File Path** (Ctrl+Shift+C), **Save a Copy…** and **Move to Folder…** in the menu of an output.
+- **Outputs lists everything:** the thumbnails and their search now cover every file of your outputs folders instead of the newest 400. Only
+  the rows on screen are drawn, and thumbnails are kept in the cache folder, so a list of thousands opens and scrolls at once.
+- **"New output":** a run that finishes no longer takes away what you are doing in Outputs. While you zoom, compare, paint a mask, read the
+  settings, play something or look at an older output, a button offers the new one.
+- **Double click opens a result in its own app:** on a thumbnail or the large view in Outputs, on the result a node shows and on a result in the
+  Queue, for every kind of file (a material opens its folder). O does the same. When no app opens the file, or it is gone, Graft says so.
+  A preview opened this way stays until Graft closes.
+- **Deleted outputs go to the system's trash** with the files saved beside them, with Undo in the message (Ctrl+Z).
+- **Mask painter:** undo and redo, a slider for the brush, and a mask that is not saved stays with its picture when you select another one.
+- Outputs shows the time, the models and the prompt of the selected result, and has more keys: up and down by a row, Home, End, Page Up and
+  Page Down, Space to play, Enter and Esc for the question whether to delete, Esc out of a comparison. Tab reaches the thumbnails and the
+  buttons under the view.
+- Dragging a clip, sound, text, SVG drawing, splat or material from Outputs onto the canvas adds the node that loads it.
+- **One list for every download:** the Models panel, the list of a node, "This workflow needs", the Assistant's models and agents all
+  start and show the same downloads. A button turns into its progress, with Pause, Resume, Retry and Cancel, and time left. Downloads go on after
+  a restart from where they were ([Models](docs/models.md#downloads)).
+- **Download all** gets everything the open workflow needs in one go, and the button says how much that is.
+- A repository with several files lists them, also when a workflow names it.
+- **Download on the node:** a model that is not installed is named in the warning colour, its node has a mark in the header, and the field has a
+  Download button when Graft knows the file.
+- MCP: `list_downloads` shows every download; `prepare_workflow` with its id pauses, resumes or cancels it.
+- The Models panel and the model pickers work with the keyboard: arrow keys, Home, End, Enter, Space and Tab.
+- **Model cards:** Graft's packs describe their downloads as 84 models with a maker, a line on what each is good for, its versions, what else it
+  needs and what its licence allows in one plain sentence. The engine gives them in one call (`list_model_cards`) with what fits your graphics
+  card, what is installed and how much there is left to download, for the new model library. Plugins add their own with `g.declare_card` or
+  `[[tool.graft.cards]]` ([Plugins](docs/plugins.md#cards-for-the-model-library)). Manifests with cards still load in an older Graft, and
+  plugins without cards keep their models listed. The model lists of the command line and MCP name the card a model belongs to.
+- **Artwork of the model library:** pictures, loops and sounds for each of the 84 model cards, bundled with the app (`examples/library`, 15 MB). All of
+  it is AI-generated, 16 of them with the model of their card and the workflow that made them; the others are drawings. The model, prompt, seed
+  and licence of every file are in `index.json`.
+- **Living wires:** while a workflow runs, dashes run along the wires that feed the running node, in each wire's own colour, and the outputs
+  they come from light up. A node that finishes sends one pulse along its wires to the nodes that read its result; a cached node sends none.
+  It works through reroutes, Set and Get, bypassed and collapsed nodes and subgraphs. Preferences > Canvas > Living wires turns it off, and
+  reduced motion shows the wires in use without any movement.
+- **Nodes by keyboard:** Enter goes into the selected node, Tab and Shift+Tab stay in it and reach its texts, numbers, switches, lists and models,
+  and Esc comes back to the canvas. Alt+Left and Alt+Right follow the wires to the next node.
+- **Moving around the canvas is easier:** hold Space and drag to pan (a tap still opens Add Node), Shift and the wheel move sideways and Ctrl+Shift and
+  the wheel up and down, the arrows move the view with nothing selected, and a node, wire or selection box held at an edge scrolls the canvas.
+  A wheel notch now zooms about an eighth instead of a third, the same as Ctrl+= and Ctrl+-, and eases in (not with reduced motion). F with
+  nodes selected zooms to them and, pressed again, fits everything; Fit keeps clear of the Run widget; a workflow too large to read opens at
+  its left end instead of as blank blocks.
+- **Nodes can be read far out:** blocks too small for their content carry the node's name, and a node's title is no longer cut to make room for its
+  category. Nodes waiting in the queue keep their normal border; the "queued" tag says it.
+- **Finding nodes:** a wire dropped on empty canvas first suggests the nodes the templates connect to that output, and Add Node without a
+  history of your own offers the common ones. Search puts a match in the name first ("upscale" finds the upscalers before DyPE), leaves out
+  letters-scattered matches when a word is found, and shows names in full. Find Node shows the prompt, model or frame of look-alikes and the
+  view follows the row you are on.
+- **Tidy Up and Align** (Workflow menu): lays the selection or the whole workflow out by its links, or lines the selected nodes up and spaces
+  them evenly, each as one undo step. New frames and subgraphs ask for their name at once.
+- **A larger prompt editor** (the button on a prompt, Ctrl+E or Workflow menu): the positive and negative prompts side by side in a wide
+  panel, with the same highlighting, completion and token count.
+- **Assistant, attachments:** text and code files beside pictures; paste files copied in a file manager, drop files anywhere on the panel, drag
+  results from Outputs or a node with a result from the canvas. Tiles show name and size, a click shows one large, and all of it works with
+  the keyboard. What the Assistant cannot read (video, sound, 3D, PDF) is refused with what to attach instead.
+- Templates "Describe a picture", "Cut out a picture", "Depth map" and "Camera move over a still picture".
+- Graft now offers the pose model of Wan 2.2 Animate (ViTPose-H whole-body), Florence-2 large and the WD EVA02 tagger, 249 files in all.
+- A line of the Log opens whole with a click, with Copy Line and, for a failed run, Show the Run.
+- Text buttons can be reached with Tab and pressed with Enter or Space.
+- `tools/frame_times.py` starts Graft and prints the window's frame times every second, to look into stutter.
+- **The minimap shows the run:** what is done, cached, waiting and failed, and how far the running node is. A click on a failed or running node goes
+  there. It shows wires, frames and the colour of what each node makes too.
+- The minimap can be resized at its corner, moved to another corner by its bar, and used with the keyboard alone.
+
+### Changed
+
+- **Clearer tabs and icons:** every workflow tab has the icon of the Workflows panel at its left and its close button at the right, evenly
+  spaced, and nothing moves when a run starts or the pointer comes. While a workflow runs a real spinner turns in the icon's place (it
+  stands still with reduced motion); a run that waits shows a clock. The cube now stands for Assets and a robot for Models; 3D and objects
+  have icons of their own.
+- **Lists that fold look and work like a tree:** what is in an open heading or row stands indented under it with a thin line, sizes stay in one
+  column, and Right and Left open, close and go to the row above. In Models, Installed, Workflows, Templates, Recent, Add Node, the Queue, the
+  Assistant, the details of a model and the Python setup ([The window](docs/window.md)).
+- **Model library** is a button at the top of the Models panel and under the list of every model field, with the same name and icon as in the Window menu, on Start
+  and in Ctrl+K.
+- **Writing in a prompt is instant in any workflow:** a key press looks at the text it changed and no longer at every node. With 1,500 nodes, a prompt of
+  2,000 words and 5,000 assets it takes 3 ms instead of 211.
+- **Python setup no longer covers the window at every start.** Later is remembered, and a run that needs Python offers it. It says what is
+  downloaded and what it takes on the disk. When Python was set up before and an update of Graft needs no more than 50 MB of new packages, they are fetched
+  without a question and the status bar says so.
+- **Problems are said in plain words**, with one button that helps (Network Settings… or Open Log). The words of a program or a library go to the Log.
+- "Workflow" is the one word for what you open, edit and run; the Graph menu is now the Workflow menu. The panels stand in the Window menu in the
+  order of their shortcuts.
+- The template search finds names and tasks instead of whole groups, and Esc clears it.
+- A ComfyUI workflow opens in full view with its note, and no node lies on another one.
+- Plugins whose Python is not set up yet say so, instead of "missing".
+- **Run stays Run:** while runs go, Run in the Run widget reads Add, in the same place, and queues that many more. Stop is no longer under it
+  but in a second part that opens above the row and says what goes on: which run, the time left, the node and its step, and how many failed.
+- **Stop and Cancel say what they stop:** Stop in the Run widget and Ctrl+. are for the workflow on screen and ask first when more runs are to
+  come: this run, or all that are left. It says "Stopping" until the runs have ended. In the Queue, Stop Run stops one run and Stop Batch
+  its batch. Run > Stop All Runs stops everything; before, every one of these did. **Esc no longer stops runs.**
+- **The number of runs doubles and halves:** plus doubles it and minus halves it. A click on the number selects it, so typing replaces it, and opens a list of numbers
+  with Until stopped. A number over 9999 is refused instead of cut down.
+- What keeps a workflow from running, and how many runs failed, stay in sight in the Run widget with a button that shows them. Changing the
+  number of runs no longer hides the reason.
+- The Queue and the Log no longer open by themselves at a run, which moved the Run widget away from the pointer.
+- Quitting or closing the window while runs wait or go asks first and says how many are kept and how many end.
+- **The runs of a batch go one after the other.** Those without a Python node all started at once.
+- **Run Until Stopped** (was Run Until Cancelled) ends by itself after a run when nothing in the workflow varies, and says so. Pick, Run on Change
+  and the Assistant start one run, whatever the number in the Run widget is.
+- The history keeps 5000 runs instead of 200, keeps failed runs longest and is written in the background. Clear asks first.
+- A failed job shows its error above the runs of its batch, and a long batch scrolls in its own place.
+- Graft asks before a download only when there is something to know: a licence with limits or one it does not know, a model that needs your own
+  access, or a disk that is too full. Cancel asks before it deletes what has arrived.
+- **In the Assistant's model list only the Download button starts a download**, not a click or Enter on the row.
+- **The Models panel is small and to the point:** what this workflow needs with one Download all, the downloads that go on, the models you used last
+  and two to try. The long list of downloads, the storage page and the details are in the Model library now; memory is in the Run menu.
+- **The list on a model field** shows what fits first, with the files you used last on top, and below what you could download for it, the best for your PC first.
+- Tabs of the Model library and Assets are there again after a restart, where you left them.
+- **Panels leave the canvas its room:** the canvas keeps two fifths of the window. A panel made wide on a large screen is narrower in a smaller window and
+  has its width again on the large one. Where a panel has no room for the names of its tabs it shows their icons, with the name when you point at
+  one, and the search of the Log stays usable in a narrow panel.
+- An open Models panel no longer slows the window down while a workflow runs: in the same test a frame takes 2 to 3 ms to draw instead of 11 to 18, as without
+  the panel.
+- Escape in the Models panel clears the search first.
+- **Preferences has one rule: a Save button means you are in a dialog, everywhere else it is already saved.** Switches, choices and shortcuts
+  are saved when you change them, and the row says so. Folders, addresses, keys and variables have a dialog with Save and Cancel; the form
+  under the list of variables is gone. Closing a dialog with something typed in it asks first.
+- The notes, trigger words and defaults you give a model are saved while you type, without a Save button. **Save Mask** in Outputs is called
+  Create Mask File, and **Apply** under separated stems Add the Mix as Nodes: they make something new.
+- **Preferences is sorted anew:** clear groups in plain words on every page, a search over all settings that says how many each page has,
+  Reset on a changed setting, and Reset Page… for all of them. It works in a small window, at 200 % and with the keyboard alone.
+- **Preferences > Storage shows what Graft keeps on the disk:** what previews and kept results take, their limits, Clear…, and how much free space Graft leaves. A queue that
+  waits for disk space has a button to it.
+- **One kind of dialog:** unsaved work, plugins, Python setup, approvals, About, help and the editors of fields look and work alike: Escape and
+  Enter, Tab stays inside, the keyboard goes back to where it was, and what goes for good is never the answer Enter gives.
+- The Queue shows a workflow of a thousand nodes as fast as a small one, and the window is drawn again only when something it shows changed.
+- The Assistant's lines and its list of models no longer cut the names of model files.
+- **One list everywhere:** choices on nodes and in Preferences, prompt completions, the node search, the model and LoRA pickers and long menus share the
+  same behaviour: they stay inside the window, open up or down where there is room, scroll with the wheel and a visible bar, take the arrow
+  keys, Page Up, Page Down, Home and End, and filter as you type.
+- **Undo while typing** goes back by stretches instead of everything since you entered the field.
+- **Whole numbers and seeds are typed like slider numbers:** Enter keeps, Esc drops, and a value past a limit is held there with a message.
+- Ctrl+click on an input's name no longer resets its value: it selects the node like everywhere else. The button at the end of the row and the
+  right-click menu reset.
+- The description of a node opens from its info icon. Only a node with a problem or something to report opens its card by itself; the card
+  never lies over its own node, lets clicks through and closes on any key, press, pan or zoom.
+- The length of a prompt in tokens stands beside the input's name, and a prompt that is longer than its field ends in a fade and three dots.
+- **Only what moves is drawn again while a workflow runs.** The glow of the running node, a progress bar without a step count and the mark of an agent's
+  edit move at the display's own rate instead of 26 to 28 times a second, also in a window that does not have the focus, and only the moving
+  parts are redrawn: the cards, the wires at rest, the minimap and the panels stand still. With nothing moving in view no frame is drawn.
+- Every node that runs glows, not only the one that reported last.
+- A burst of progress, previews and log lines is one update of the window at most per frame, and preview pictures are made ready off the UI
+  thread.
+- JPEG, WebP, GIF, BMP and TIFF outputs can be zoomed, compared and masked like PNG.
+- Comparing in Outputs has one menu with the modes the two outputs can show, zoom buttons in every picture mode, and pictures of the same
+  shape are compared at one size, also in the Compare node.
+- Thumbnails show the whole picture, and long names are cut in the middle.
+- Double click on a 3D model, splat, material or SVG drawing no longer resets the view; F and the button do.
+- **Assistant, reading:** there is always room between the last line and the message box, and a new question goes to the top of the chat while
+  its answer grows below it.
+- **The Assistant's model list is in groups:** in use, ready on this PC, your own programs, download, and what this PC cannot run on one line, with size,
+  fit, sign-in and where messages go, the download in its row, and more keys (Page Up, Page Down, Home, End, Delete).
+- **Assistant:** a second message written while an answer comes is added to the one that waits instead of replacing it; a fold of steps says how
+  many did not work; a question about a node that sends something names the node as the canvas does.
+- The list of starter models is gone: they are the same models as the others. A model you downloaded from it counts as installed.
+- When a workflow asks for one size of a model, its other sizes are offered too, and one that is installed is used.
+- The templates for Whisper, Cohere Transcribe and OmniVoice cloning start from a short clip that comes with Graft, so they no longer download
+  Kokoro to speak a sample.
+- **The minimap and the zoom controls are one card** that matches the Run widget, with switches for the map and Snap to Grid, Fit, and minus and plus
+  beside the percentage. The map always is the whole workflow and stands still while the view moves; its frame is dragged from where you take it.
+- **Memory reads as it is sold:** a 16 GB card says 16 GB in the status bar, in Preferences and in every message, where it said 17.2. RAM is counted the
+  same way; files and disks stay in decimal units.
+- Fit says whether it goes to the selection or shows everything, and leaves room for the status over Run.
+- Where the canvas has little room the minimap folds to its bar and opens over the canvas when you ask for it. It and the Run widget never cover each other.
+  In a low canvas (a small window at 200 %) the bar is one button beside the Run widget, so that the workflow keeps the room above them.
+- **A first download is told in plain words:** "Getting Python", "Getting the Python parts" and "Setting up Python" instead of the names of packages, with
+  speed and time left for Python too. While the models of a workflow are on their way, Run says so with the percentage and the time left instead of "2 models are
+  missing", and the Models panel no longer offers to download them.
+- A card of Start and the Model library says "and Python" beside its size while Python is not set up, as its button counts it.
+- **Write what you want to see** puts the cursor into the prompt.
+- `graft run` prints memory as the window does: a GB of memory is 2^30 bytes.
+
+### Fixed
+
+- **A batch no longer fails run by run on a fault all runs share.** When Python does not start, or two runs in a row stop with the same error that is not about
+  their own values, the queue pauses, keeps the runs that wait and says once what is wrong, with Repair, Resume and Show Details.
+- **Two versions of Graft open at once on Linux** no longer remove each other's Python files. Each build has its own copy, and only copies nobody uses are cleaned up.
+- **Graft puts its own plugins back by itself** when their files are gone, and no longer asks to install what it came with. A workflow of another version
+  just opens; for a node this Graft does not have, the message names the version that has it.
+- A workflow with many missing models no longer stops the window for seconds after an edit.
+- The window no longer waits for the disk while unsaved work is kept for recovery.
+- A screen reader no longer loses the canvas, the tabs and the lists while they stand still.
+- The Models panel offers the sizes that fit your graphics card from the start. Its rows and its button could name different files until the workflow was
+  changed.
+- A selection box held at the edge of the canvas no longer moves the workflow out of view.
+- The Ideogram 4.6 edit, outpaint and upscale templates could not be run: the size latent of "Fit Ideogram 4.6 reference" had no family, so every node
+  after it was refused.
+- **SeedVR2 at any size:** the upscaler stopped with "Padding size 4 is not supported for 5D input tensor" when a side of the result was not a
+  multiple of 16. The same mistake in the Wan video networks, for a latent with an odd side, is gone too.
+- A saved video with an odd width or height no longer has a black line at its right or bottom edge.
+- The Assistant counted the preview of a saved picture as a second picture ("Made 2 pictures" for one).
+- **Arranging leaves nothing behind:** frames go with their nodes or are fitted to them, a new stage takes over the old frame of its nodes, and frames left
+  empty are removed in the same undo step and named. Nodes no longer end up half in a frame or on top of each other. Tidy Up in the window does the same.
+- **Depth Anything V2 works from its download:** the depth map asked for a config.json that the download does not bring.
+- Two places that asked for the same file downloaded it twice; now they share one download.
+- A model file that was cut short or has the wrong content is no longer listed as installed.
+- A button that looked disabled could still be pressed in some places.
+- Starting a download moved the list away under the pointer. A row stayed on "started" after its download had failed.
+- Add Loader in the Models panel says whether the loader was added, and why not.
+- **Long lists scroll:** a list longer than the window ran past its edge and could not be scrolled.
+- A click into a prompt puts the cursor where you clicked, and the text no longer jumps.
+- The wheel over a prompt you edit scrolls the prompt instead of zooming the canvas.
+- A prompt that grows no longer covers the node below it.
+- Esc leaves a text field on a node.
+- Duplicating hundreds of nodes takes a third of the time.
+- Pictures dropped on the canvas are read and copied in the background, and go to the workflow they were dropped on.
+- **A large result no longer makes the window hitch:** Outputs shows its thumbnail at once and then a copy as fine as the view, handed over in
+  small tiles, and reads the full size only when you zoom in, which also takes far less memory.
+- **A long batch no longer fills the disk with previews:** temporary files take at most 5 GB per session. The oldest runs' previews go first;
+  what an open workflow shows, a viewer has open or a run still reads stays. The Queue, Outputs and MCP say "preview no longer kept" for one
+  that went, and a cached result whose file went is computed again.
+- **Streamed sound:** a node that plays while it generates (ACE-Step Flash, Qwen3-TTS, VoxCPM2 and others) no longer copies the whole
+  sound for every new piece, which made long ones stutter and the window stall.
+- The options of the Run menu (sound, notification, keep awake, Run on Change) were back to their defaults after every restart.
+- Run Until Cancelled chimed and notified after every run instead of once at its end.
+- A cancelled run looked like a successful one in the Queue, and a batch stopped near its end was shown as cancelled as a whole.
+- A batch that ended with a good run hid that others had failed.
+- The right-click menu of a thumbnail, and other menus opened with the right button, take the arrow keys, Enter and Esc.
+- The question whether to delete an output no longer stays when another output is selected.
+- The numbers under sounds, 3D models, materials and drawings can be read in full in a narrow panel (point at them).
+- "Open Files…" says when the system's file dialog does not open.
+- **Assistant:** a picture whose file is gone no longer makes every later answer of the chat fail. The time a question waited for you is not
+  counted as run time. A run that made only a text shows its start instead of an empty picture frame. Copy on a block of code no longer covers
+  its first line, renaming a chat selects its name, and the first screen and the empty chat scroll in a low panel.
+- Files that nodes only pass on to each other are deleted when their run ends, not when Graft closes.
+- The disk cache makes room before it writes a result, and leaves no half-written files behind on a full disk or after a crash.
+- The log of a long session stays under 10 MB, and a full disk no longer leaves an empty Queue history file behind.
+- **ObsSplat upscale video** saved a white clip: Save video and Preview video now take clips whose frames are kept as bytes.
+- The status bar no longer blinks between two nodes or two runs.
+- One long run shows the time left in the Run widget, the same as the status bar says.
+- **Loading a model is said:** the node, the Run widget and the status bar read "loading" while a model is read from disk or moved to the card, and
+  "Starting Python" while the worker comes up, instead of only the node's name or "Getting ready".
+- Comparing the settings of two outputs names nodes by their title, with the id only where two have the same one.
+- **No process of the old version stays after an update on Linux:** the runtime of the old AppImage (a small process holding the replaced file) stayed as long as the new
+  version ran. From an update made by 0.1.5 on it ends with the old version.
+- The state of a node ("Starting Python", "1.4 s", a step count) no longer lies on a long title: it moves up above the card.
+- Tidy Up leaves the whole workflow in view, clear of the Run widget and the minimap, and a wide workflow opens clear of them too.
+- Start and the Model library say the same about a PC without a graphics card: small picture, sound and speech models work there, slowly.
+- **Try it** and **Get it ready** name the whole download, with Python when it is missing.
+- A small update of Python parts that cannot be fetched says "Python parts not updated" and why, not "Python setup failed", and Start notices when
+  Python is ready.
+- A download that ended before 0.1.5 shows no time instead of the time it began.
+- A workflow is no longer marked as changed after Undo went back to what is in its file.
+- Stop Run and Stop Batch of a running batch are in the Queue once, on its card.
+- The live preview of Z-Image shows its real colours, also without the small preview decoder.
+- With the Run widget on the left or right edge, the status that opens beside it covered nodes that a fitted view showed.
+- The minimap was cut off at a large interface size with the Queue open.
+- The names in menus were cut to nothing at 200 % interface size.
+- The canvas could be dragged so far that the workflow was lost.
+- The reason of a failure that is cut in the Run widget shows whole when the pointer rests on it.
+- A download whose connection was lost went on showing its last speed for up to a minute. After five seconds without a byte it says "waiting for the
+  connection", and the bar no longer jumps back to the last finished file while it tries again.
+- Zoomed out below 60 %, as a workflow opens in a small window, the first click on a field of a node did nothing. One click now goes into a prompt, opens a
+  list or turns a switch at every size.
+- Shortcuts did nothing after a workflow was opened from the Start page and the tour was skipped, until the first click into the window.
+- One download that cannot be read no longer empties the whole list of downloads: the others stay, and the lost one is named.
+- When the changed plugin is not one of Graft's own, the status bar says "Update Python parts" too, not "Set up Python".
+- Save As and every other button that opens a file dialog says so when the system has none (Linux without a desktop portal), instead of doing nothing.
+- A wide workflow in a small window no longer opens with a node under the minimap.
 
 ## [0.1.4] - 2026-12-26
 

@@ -4,7 +4,7 @@
 //! | Slot | Where | What stands here |
 //! |---|---|---|
 //! | [`model_button`] | under the box, left | the model's name and the picker (`models`); a skeleton until it is known |
-//! | [`switch_model`] | beside "This model cannot see pictures." | the button that opens the picker |
+//! | [`switch_model`] | beside "… cannot see pictures." | a model that is ready and can, else the picker |
 //! | [`first_screen`] | instead of the starters when no model can answer | the recommended model and the Python parts in one card |
 //! | [`question`] | a row of the transcript | a card (`cards`); the window's dialog stays away while it is shown |
 //! | [`run_card`] | a row of the transcript | a run with its progress and results, or the progress of a preparation (`cards`) |
@@ -22,8 +22,8 @@ use super::rows::Row;
 type Cx<'a> = Context<'a, AssistantPanel>;
 
 /// The model that answers, and the picker that opens from it (`models`).
-pub(super) fn model_button(panel: &AssistantPanel, cx: &mut Cx) -> AnyElement {
-    models::model_button(panel, cx)
+pub(super) fn model_button(panel: &AssistantPanel, window: &Window, cx: &mut Cx) -> AnyElement {
+    models::model_button(panel, window, cx)
 }
 
 /// Offers a model that can see the pictures in the box.
@@ -38,8 +38,8 @@ pub(super) fn first_screen(panel: &AssistantPanel, why: &str, cx: &mut Cx) -> An
 }
 
 /// The turn waits for the user's answer (`State::Question`; `Talk::answer`): a card in place of the next line.
-pub(super) fn question(panel: &mut AssistantPanel, cx: &mut Cx) -> AnyElement {
-    cards::question(panel, cx)
+pub(super) fn question(panel: &mut AssistantPanel, window: &mut Window, cx: &mut Cx) -> AnyElement {
+    cards::question(panel, window, cx)
 }
 
 /// A run the assistant started, or the preparation of a workflow it began.
@@ -47,8 +47,12 @@ pub(super) fn run_card(
     panel: &mut AssistantPanel,
     row: &Row,
     run: &ToolUse,
+    window: &mut Window,
     cx: &mut Cx,
 ) -> AnyElement {
+    if !run.assets.is_empty() {
+        return cards::asset(panel, row, run, window, cx);
+    }
     match &run.preparation {
         Some(id) => cards::progress(panel, id, cx),
         None => cards::run(panel, row, run, cx),

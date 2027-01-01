@@ -27,7 +27,7 @@ pub struct CardCtx<'a> {
 }
 
 /// The header: the collapse chevron, the semibold title, the muted category, the lock glyph's room and the
-/// info icon (the node's description as a tooltip), over a hairline (none when collapsed to the header).
+/// info icon (the hover card with the node's description), over a hairline (none when collapsed to the header).
 fn title_band(ix: u32, node: &CanvasNode, title: bool, fit: &super::header::HeaderFit, actions: &RowActions) -> Div {
     let (fill, _) = fills(node);
     // The card clips its children to its box, not its rounded corners: the band rounds its own top corners
@@ -47,8 +47,8 @@ fn title_band(ix: u32, node: &CanvasNode, title: bool, fit: &super::header::Head
         .child(icon_rem(caret, Size::IconSmall, ColorRole::Muted))
         .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
         .on_click(move |_, window, cx| act(RowAct::Collapse(ix), window, cx));
-    let summary = node.summary.clone();
-    let info = (!summary.is_empty()).then(|| {
+    // The hover card opens over it (`hovercard`).
+    let info = (!node.summary.is_empty()).then(|| {
         div()
             .id(ElementId::NamedInteger("info".into(), u64::from(ix)))
             .size(rem_size(Size::Icon))
@@ -57,7 +57,6 @@ fn title_band(ix: u32, node: &CanvasNode, title: bool, fit: &super::header::Head
             .items_center()
             .justify_center()
             .child(icon_rem(Icon::Info, Size::Icon, ColorRole::Muted))
-            .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(summary.clone()).build(window, cx))
     });
     div()
         .h(rem_size(Size::NodeTitleBand))
@@ -225,7 +224,10 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
     if let Some(text) = input.port.adds() {
         return add_row(text.clone(), here, ctx.actions);
     }
-    let buttons = row_buttons(&input.port, here, input.changed, ctx.actions);
+    let mut buttons = row_buttons(&input.port, here, input.changed, ctx.actions);
+    if matches!(input.widget, Some(WidgetKind::Prompt)) {
+        buttons.push(row_button("row-large", here, Icon::Fit, "Open in a larger editor".into(), RowAct::LargePrompt(key), ctx.actions));
+    }
     if !rows::captioned(input) {
         let line = div()
             .h(rem_size(Size::NodeRow))
@@ -238,15 +240,20 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
             .children(mark)
             .child(div().flex_1())
             .children(buttons);
-        return frame.child(line).into_any_element();
+        let note = input.note.clone().map(|n| {
+            let id = ElementId::NamedInteger("input-note".into(), (u64::from(ix) << 16) | i as u64);
+            div().id(id).role(Role::Paragraph).aria_label(n.clone()).px(rem_space(Space::M)).type_role_rem(tk::TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(div().truncate().child(n))
+        });
+        return frame.child(line).children(note).into_any_element();
     }
     // The media slot's drop zone and Choose button pick a loader's file: its row names the file, read-only.
     let picked_in_slot = matches!(&node.media, Some(MediaSpec::Loader { input: m, .. }) if *m == i);
     let live = input.widget.as_ref().filter(|_| !picked_in_slot);
     let control = live.map(|kind| {
         let state = cache.ensure(key, ctx.set, kind, &input.value, window, cx);
-        let row = RowCtx { row: input, width: node.width, key, kind, value: &input.value, state, actions: ctx.actions };
-        (rich::curve_channels(&row), controls::control(ctx.set, row, window, cx))
+        let download = node.issues.iter().position(|n| n.download.is_some() && n.port.as_ref() == Some(&input.port.name));
+        let row = RowCtx { row: input, width: node.width, key, kind, value: &input.value, state, download, actions: ctx.actions };
+        (rich::curve_channels(&row).or_else(|| rich::prompt_notes(&row, window, cx)), controls::control(ctx.set, row, window, cx))
     });
     let (chips, control) = control.map_or((None, None), |(c, e)| (c, Some(e)));
     let picked = picked_in_slot.then(|| picked_file(&input.value)).flatten();
@@ -264,8 +271,11 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
         .child(div().flex_1())
         .children(chips)
         .children(buttons);
-    let body = div().px(rem_space(Space::M)).children(control).children(picked.map(|p| div().h(rem_size(Size::NodeControl)).flex().items_center().child(p)));
-    let frame = frame.child(caption).child(body);
+    let inner = node.width - 2.0 * tk::space(Space::M);
+    let names = input.named.as_ref().map(|n| controls::chips::chips(key, n, inner, ctx.actions, window, cx));
+    let body = div().px(rem_space(Space::M)).children(control).children(names).children(picked.map(|p| div().h(rem_size(Size::NodeControl)).flex().items_center().child(p)));
+    let frame = if rows::first_line(input) > 0.0 { frame.child(caption) } else { frame };
+    let frame = frame.child(body);
     if matches!(live, Some(WidgetKind::File { .. })) { drop_target(frame, key, ctx.actions).into_any_element() } else { frame.into_any_element() }
 }
 
@@ -284,7 +294,7 @@ pub fn media_only(ix: u32, host: &Entity<crate::media::NodeMedia>) -> AnyElement
 pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window, cx: &mut App) -> AnyElement {
     let node = &ctx.graph.nodes[ix as usize];
     let (_, body_fill) = fills(node);
-    let fit = super::header::fit(window, node);
+    let fit = super::header::fit(window, node, ctx.actions.zoom.get());
     let shell = div()
         .id(ElementId::NamedInteger("node".into(), u64::from(ix)))
         .size_full()
@@ -320,7 +330,7 @@ pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window
                 .child(label(p.label.clone()))
                 .into_any_element(),
         };
-        parts.push((rows::body_top() + i as f32 * geometry::row_height(), row));
+        parts.push((node.slots.outputs + i as f32 * geometry::row_height(), row));
     }
     for i in 0..node.inputs.len() {
         if let Some(span) = geometry::input_span(node, i) {

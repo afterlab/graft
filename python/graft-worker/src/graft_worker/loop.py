@@ -217,6 +217,7 @@ class Worker:
         self._transfers = Transfers(send=self.send, store=self._store, torch=self._torch, shm_prefix=msg.shm_prefix,
                                     worker_id=msg.worker_id, temp_dir=msg.dirs.temp)
         self._store.worker_id = msg.worker_id
+        self._store.temp_dir = msg.dirs.temp
         self._models = ModelManager(self._torch, msg.settings.device_index, vram_budget_bytes=msg.settings.vram_budget_bytes,
                                     ram_budget_bytes=msg.settings.ram_budget_bytes, ram_keep_free_bytes=msg.settings.ram_keep_free_bytes)
         self._models.on_change = self._report_models

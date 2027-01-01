@@ -247,12 +247,19 @@ impl StubEngine {
             duration_ms: None,
             meta: serde_json::json!({"mime": "image/png", "width": w, "height": h}),
             kind: OutputKind::Saved,
+            removed: false,
         })
     }
 }
 
 #[async_trait::async_trait]
 impl EngineApi for StubEngine {
+    async fn asset_report(&self, _: RunRequest) -> Result<AssetReport> {
+        Ok(AssetReport::default())
+    }
+    async fn asset_call(&self, _: types::AssetCall) -> Result<types::AssetReply> {
+        Ok(types::AssetReply::List(types::AssetList::default()))
+    }
     async fn search_nodes(&self, q: NodeQuery) -> Result<Vec<NodeSummary>> {
         let all = [
             ("graft.core@1.0/Sampler", "Sampler", "sampling"),
@@ -464,6 +471,7 @@ impl EngineApi for StubEngine {
                     error: None,
                     outputs: vec![],
                     info: Default::default(),
+                    paused: None,
                 };
                 st.jobs.insert(job.clone(), snap);
                 job
@@ -507,6 +515,21 @@ impl EngineApi for StubEngine {
     }
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>> {
         self.job_status(job).await.map(|j| j.outputs)
+    }
+    async fn list_outputs(&self, _: OutputQuery) -> Result<OutputsPage> {
+        Ok(OutputsPage::default())
+    }
+    async fn mark_outputs(&self, _: Vec<PathBuf>, _: Option<OutputMark>) -> Result<()> {
+        Ok(())
+    }
+    async fn storage(&self) -> Result<StorageState> {
+        Ok(StorageState::default())
+    }
+    async fn clear_storage(&self, _: StoragePart) -> Result<StorageCleared> {
+        Ok(StorageCleared::default())
+    }
+    async fn queue(&self, _: QueueAction, _: Origin) -> Result<QueueStatus> {
+        Ok(QueueStatus::default())
     }
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
         Ok(stub_models()
@@ -559,6 +582,18 @@ impl EngineApi for StubEngine {
     }
     async fn list_declared_models(&self) -> Result<Vec<DeclaredModelInfo>> {
         Ok(Vec::new())
+    }
+    async fn list_model_cards(&self) -> Result<Vec<graft_core::ModelCardInfo>> {
+        Ok(Vec::new())
+    }
+    async fn installed_models(&self) -> Result<graft_core::InstalledModels> {
+        Ok(Default::default())
+    }
+    async fn trash_models(&self, _req: graft_core::TrashModels) -> Result<graft_core::TrashReport> {
+        Err(unsupported("trash_models"))
+    }
+    async fn restore_models(&self, _id: String) -> Result<graft_core::TrashedModels> {
+        Err(unsupported("restore_models"))
     }
     async fn download_models(&self, _req: ModelDownloadRequest) -> Result<ModelDownloadReport> {
         Err(unsupported("download_models"))

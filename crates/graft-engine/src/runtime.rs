@@ -10,17 +10,18 @@ use crate::{
     ledger::{EffectsLedger, LedgerEntry},
     limits::ResultLimits,
     sched::{LogFn, RunOrder, Scheduler},
+    storage::{Storage, StorageLimits},
 };
 use graft_compile::{CacheKey, JsonSeedState, Plan};
 use graft_graph::Transaction;
 use graft_protocol::{CancelReason, TaskId};
 use graft_registry::{ModelRegistry, NodeRegistry, SharedRegistry};
 use graft_std::RustNode;
-use graft_types::{PluginManifest, PluginName, fs_util::size_label};
+use graft_types::{PluginManifest, PluginName, fs_util::memory_label};
 use graft_workers::fanout::Fanout;
 use graft_workers::{EnvId, WorkerError, WorkerHandle, WorkerLifecycle, WorkerPool};
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -30,8 +31,8 @@ use std::{
 };
 use tokio::sync::{Notify, Semaphore, broadcast, mpsc};
 
-/// Ended jobs whose run manifest (with its whole graph) stays in memory: as many as the queue's history
-/// shows.
+/// Ended jobs whose run manifest (with its whole graph) stays in memory. Jobs that never ran have none and do
+/// not count: cancelling a long queue does not push out the runs that did.
 const KEEP_MANIFESTS: usize = 200;
 /// Ended jobs whose snapshot can still be asked for.
 const KEEP_JOBS: usize = 1000;
@@ -44,8 +45,14 @@ pub struct RuntimeConfig {
     /// Previews and other session files; removed when the runtime is dropped.
     pub temp_dir: PathBuf,
     pub cache_dir: PathBuf,
-    /// Disk cache bound (default 20 GiB).
+    /// Disk cache bound (default 20 GB).
     pub disk_cache_bytes: u64,
+    /// Bound of the session's temporary files (default 5 GB).
+    pub temp_bytes: u64,
+    /// Free space that stays on the disk (default 0: not looked at; the core sets its `[storage]` value).
+    pub keep_free_bytes: u64,
+    /// The queue pauses only below this much free space when `keep_free_bytes` is more.
+    pub pause_below: Option<u64>,
     pub wildcard_dirs: Vec<PathBuf>,
     /// Bounds of the in-memory result cache (default: shares of this machine's RAM).
     pub results: ResultLimits,
@@ -65,7 +72,10 @@ impl RuntimeConfig {
                 .join("tmp")
                 .join(format!("session-{}", std::process::id())),
             cache_dir: data_dir.join("cache"),
-            disk_cache_bytes: 20 << 30,
+            disk_cache_bytes: StorageLimits::default().cache,
+            temp_bytes: StorageLimits::default().temp,
+            keep_free_bytes: 0,
+            pause_below: None,
             wildcard_dirs: Vec::new(),
             results: ResultLimits::for_ram(crate::limits::machine_ram()),
             ledger_path: data_dir.join("effects-ledger.jsonl"),
@@ -89,6 +99,10 @@ pub struct JobSpec {
     pub outputs_dir: Option<PathBuf>,
     /// The job's place in its request's batch (none for a single run).
     pub batch: Option<crate::JobBatch>,
+    /// The open document it runs: what its nodes show stays while the document is open.
+    pub doc: Option<String>,
+    /// Temporary files its graph names, which stay until it has ended.
+    pub files: Vec<PathBuf>,
 }
 
 #[derive(
@@ -112,6 +126,7 @@ pub enum CacheMode {
 }
 
 type RustNodes = Arc<dyn Fn(&str) -> Option<&'static RustNode> + Send + Sync>;
+type Mender = Arc<dyn Fn() -> futures::future::BoxFuture<'static, bool> + Send + Sync>;
 
 pub(crate) struct Queued {
     pub spec: JobSpec,
@@ -135,6 +150,12 @@ pub(crate) struct Inner {
     /// When results were last dropped because the system ran low on memory.
     relieved: Mutex<Option<Instant>>,
     pub disk: DiskCache,
+    /// The session's temporary files, the space left on the disk and whether the queue waits for it.
+    pub storage: Storage,
+    /// The pause somebody made (`pause`), or one for a fault (`fault`).
+    pub asked_pause: Mutex<Option<crate::QueuePause>>,
+    /// How the last run failed, until one ends well.
+    pub last_failure: Mutex<Option<crate::fault::Failure>>,
     pub ledger: EffectsLedger,
     /// Files identical earlier runs saved (`<cache>/saved-outputs.jsonl`).
     pub saved: crate::exec::saved::SavedOutputs,
@@ -146,6 +167,8 @@ pub(crate) struct Inner {
     pub jobs: Mutex<BTreeMap<JobId, Arc<JobState>>>,
     /// Jobs that ended, oldest first (see `retire`).
     ended: Mutex<VecDeque<JobId>>,
+    /// Those of them that have a manifest, oldest first.
+    with_manifest: Mutex<VecDeque<JobId>>,
     /// What nodes warned about when they made a result this session: said again when it comes from the cache.
     pub warned: Mutex<HashMap<graft_compile::CacheKey, Vec<String>>>,
     pub queue: Mutex<Vec<Queued>>,
@@ -154,6 +177,7 @@ pub(crate) struct Inner {
     scheds: Mutex<HashMap<EnvId, Arc<Scheduler>>>,
     live: Mutex<HashMap<EnvId, WorkerHandle>>,
     rust_nodes: Mutex<Option<RustNodes>>,
+    mender: Mutex<Option<Mender>>,
     task_seq: AtomicU64,
     pub job_seq: AtomicU64,
     /// The outputs folder of jobs outside a project (`config.outputs_dir` until it is changed).
@@ -188,7 +212,7 @@ impl Inner {
                 Scheduler::new(
                     env.clone(),
                     self.config.run_order,
-                    self.pool.config.settings.ram_budget_bytes,
+                    self.pool.config.settings.clone(),
                     self.gpu.clone(),
                     log,
                 )
@@ -198,7 +222,16 @@ impl Inner {
 
     /// The live worker of an environment, started on demand.
     pub async fn handle(self: &Arc<Self>, env: &EnvId) -> Result<WorkerHandle, WorkerError> {
-        let h = self.pool.ensure(env).await?;
+        let h = match self.pool.ensure(env).await {
+            Err(e) => {
+                let mender = crate::lock(&self.mender).clone();
+                match mender {
+                    Some(mend) if mend().await => self.pool.ensure(env).await?,
+                    _ => return Err(e),
+                }
+            }
+            started => started?,
+        };
         crate::lock(&self.live).insert(env.clone(), h.clone());
         self.scheduler(env).set_handle(Some(h.clone()));
         Ok(h)
@@ -232,10 +265,14 @@ impl Inner {
         let mut ended = crate::lock(&self.ended);
         ended.push_back(state.id.clone());
         let mut jobs = crate::lock(&self.jobs);
-        if let Some(old) = ended.len().checked_sub(KEEP_MANIFESTS + 1)
-            && let Some(job) = jobs.get(&ended[old])
-        {
-            *crate::lock(&job.manifest) = None;
+        if crate::lock(&state.manifest).is_some() {
+            let mut kept = crate::lock(&self.with_manifest);
+            kept.push_back(state.id.clone());
+            if kept.len() > KEEP_MANIFESTS
+                && let Some(job) = kept.pop_front().and_then(|old| jobs.get(&old))
+            {
+                *crate::lock(&job.manifest) = None;
+            }
         }
         while ended.len() > KEEP_JOBS {
             if let Some(id) = ended.pop_front() {
@@ -315,9 +352,9 @@ impl Inner {
                 "cache",
                 format!(
                     "the system has {} of memory left: dropped the {} oldest cached result(s) ({})",
-                    size_label(free),
+                    memory_label(free),
                     gone.entries,
-                    size_label(gone.ram)
+                    memory_label(gone.ram)
                 ),
             );
         }
@@ -382,12 +419,25 @@ impl Runtime {
             let _ = std::fs::create_dir_all(dir);
         }
         let session_lock = crate::session::claim(&config.temp_dir);
+        let disk = DiskCache::new(config.cache_dir.clone(), config.disk_cache_bytes);
+        disk.clean_unfinished(|pid| {
+            let other = config.temp_dir.with_file_name(format!("session-{pid}"));
+            pid != std::process::id() && crate::session::held(&other)
+        });
+        let limits = StorageLimits {
+            temp: config.temp_bytes,
+            cache: config.disk_cache_bytes,
+            keep_free: config.keep_free_bytes,
+        };
         let (gone, released) = mpsc::unbounded_channel();
         let inner = Arc::new(Inner {
             memory: Arc::new(MemoryCache::new(config.results)),
             gone,
             relieved: Mutex::default(),
-            disk: DiskCache::new(config.cache_dir.clone(), config.disk_cache_bytes),
+            disk,
+            storage: Storage::new(config.temp_dir.clone(), limits, config.pause_below),
+            asked_pause: Mutex::default(),
+            last_failure: Mutex::default(),
             ledger: EffectsLedger::open(config.ledger_path.clone()),
             saved: crate::exec::saved::SavedOutputs::open(
                 config.cache_dir.join("saved-outputs.jsonl"),
@@ -403,6 +453,7 @@ impl Runtime {
             assistant: Default::default(),
             jobs: Mutex::default(),
             ended: Mutex::default(),
+            with_manifest: Mutex::default(),
             warned: Mutex::default(),
             queue: Mutex::default(),
             queue_wake: Notify::new(),
@@ -410,6 +461,7 @@ impl Runtime {
             scheds: Mutex::default(),
             live: Mutex::default(),
             rust_nodes: Mutex::default(),
+            mender: Mutex::default(),
             task_seq: AtomicU64::new(0),
             job_seq: AtomicU64::new(0),
             outputs_dir: Mutex::new(config.outputs_dir.clone()),
@@ -428,6 +480,7 @@ impl Runtime {
         tokio::spawn(crate::queue::dispatch(rt.inner.clone()));
         tokio::spawn(crate::hold::release(Arc::downgrade(&rt.inner), released));
         tokio::spawn(watch_memory(Arc::downgrade(&rt.inner)));
+        tokio::spawn(crate::storage::watch(Arc::downgrade(&rt.inner)));
         rt
     }
 
@@ -530,6 +583,14 @@ impl Runtime {
         *crate::lock(&self.inner.rust_nodes) = Some(Arc::new(f));
     }
 
+    /// Asked when a worker did not start: whether something was put right, so that it is worth one more try.
+    pub fn set_mender(
+        &self,
+        f: impl Fn() -> futures::future::BoxFuture<'static, bool> + Send + Sync + 'static,
+    ) {
+        *crate::lock(&self.inner.mender) = Some(Arc::new(f));
+    }
+
     pub fn subscribe(&self) -> mpsc::UnboundedReceiver<RunEvent> {
         self.inner.events.subscribe()
     }
@@ -537,8 +598,12 @@ impl Runtime {
     pub fn enqueue(&self, job: JobSpec) -> JobId {
         let id = job.job.clone();
         let job_batch = job.batch.clone();
-        let state = Arc::new(JobState::new(id.clone(), job.title.clone(), job.priority));
+        let mut state = JobState::new(id.clone(), job.title.clone(), job.priority);
+        state.batch = job.batch.as_ref().map(|b| b.first.clone());
+        let state = Arc::new(state);
         crate::lock(&self.inner.jobs).insert(id.clone(), state.clone());
+        let files = job.files.iter().map(PathBuf::as_path);
+        self.inner.storage.reads(&id, files);
         let seq = self.inner.job_seq.fetch_add(1, Ordering::Relaxed);
         crate::lock(&self.inner.queue).push(Queued {
             spec: job,
@@ -563,30 +628,53 @@ impl Runtime {
     /// Queued tasks dropped; running worker tasks get `Cancel` (kill after grace); Rust tasks stop
     /// between items. Produced values stay cached.
     pub fn cancel(&self, job: &JobId) {
-        let Some(state) = crate::lock(&self.inner.jobs).get(job).cloned() else {
-            return;
+        self.cancel_all(std::slice::from_ref(job));
+    }
+
+    /// Cancels these jobs at once: none of them starts because one before it was cancelled first.
+    pub fn cancel_all(&self, jobs: &[JobId]) {
+        let states: Vec<Arc<JobState>> = {
+            let known = crate::lock(&self.inner.jobs);
+            jobs.iter().filter_map(|j| known.get(j).cloned()).collect()
         };
-        state.cancel.cancel(CancelReason::User);
-        let queued = {
-            let mut q = crate::lock(&self.inner.queue);
-            let before = q.len();
-            q.retain(|j| &j.state.id != job);
-            before != q.len()
-        };
-        if queued {
-            crate::queue::finish_unstarted(&self.inner, &state, JobStatus::Cancelled, None);
+        for state in &states {
+            state.cancel.cancel(CancelReason::User);
         }
+        let gone: BTreeSet<&JobId> = states.iter().map(|s| &s.id).collect();
+        self.inner.turns.leave(&gone);
+        let mut waited = Vec::new();
+        crate::lock(&self.inner.queue).retain(|j| {
+            let stays = !gone.contains(&j.state.id);
+            if !stays {
+                waited.push(j.state.clone());
+            }
+            stays
+        });
+        for state in waited {
+            crate::queue::finish_unstarted(&self.inner, &state, JobStatus::Cancelled, None);
+            self.inner.queue_wake.notify_one();
+        }
+        self.inner.forget_fault();
     }
 
     pub fn snapshot(&self, job: &JobId) -> Option<JobSnapshot> {
-        crate::lock(&self.inner.jobs).get(job).map(|s| s.snapshot())
+        let snap = crate::lock(&self.inner.jobs).get(job)?.snapshot();
+        let mut snap = self.told(snap);
+        crate::storage::mark_removed(&mut snap.outputs);
+        Some(snap)
     }
 
     pub fn jobs(&self) -> Vec<JobSnapshot> {
-        crate::lock(&self.inner.jobs)
-            .values()
-            .map(|s| s.snapshot())
-            .collect()
+        let jobs: Vec<Arc<JobState>> = crate::lock(&self.inner.jobs).values().cloned().collect();
+        jobs.iter().map(|s| self.told(s.snapshot())).collect()
+    }
+
+    /// With why it waits.
+    fn told(&self, mut snap: JobSnapshot) -> JobSnapshot {
+        if snap.status == JobStatus::Queued {
+            snap.paused = self.queue_pause().map(|p| p.message);
+        }
+        snap
     }
 
     /// Waits until the job has finished and returns its final snapshot.
@@ -630,6 +718,12 @@ impl Runtime {
     /// VRAM and RAM used / total and every resident model, from the live workers' last reports.
     pub fn memory_state(&self) -> crate::memory::MemoryState {
         self.inner.memory_state()
+    }
+
+    /// New bounds of the results kept in memory hold at once: what is over them goes, except what a job needs.
+    pub fn set_result_limits(&self, limits: ResultLimits) {
+        self.inner.memory.set_limits(limits);
+        let _ = self.inner.mem_tx.send(self.inner.memory_state());
     }
 
     /// The memory picture after every worker report and worker stop (status bar, resident-model card).

@@ -11,11 +11,20 @@ use std::{
 
 /// Lower-case hex SHA-256 of a file. Returns `ErrorKind::Interrupted` once `cancel` is set.
 pub fn sha256_file(path: &Path, cancel: Option<&AtomicBool>) -> io::Result<String> {
+    sha256_file_while(path, &|_| {
+        !cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+    })
+}
+
+/// The same, asking `go` before each piece, with how many bytes were read since the last time: it may wait, and
+/// `false` ends the work with `ErrorKind::Interrupted`.
+pub fn sha256_file_while(path: &Path, go: &dyn Fn(u64) -> bool) -> io::Result<String> {
+    let mut read = 0;
     let mut f = fs::File::open(path)?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 4 << 20];
     loop {
-        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        if !go(read) {
             return Err(io::Error::new(
                 io::ErrorKind::Interrupted,
                 "hashing cancelled",
@@ -26,6 +35,7 @@ pub fn sha256_file(path: &Path, cancel: Option<&AtomicBool>) -> io::Result<Strin
             break;
         }
         hasher.update(&buf[..n]);
+        read = n as u64;
     }
     Ok(hex(&hasher.finalize()))
 }
@@ -185,7 +195,12 @@ pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
 
 /// The current UTC time as RFC 3339 (`2026-12-12T10:30:00Z`).
 pub fn rfc3339_now() -> String {
-    let secs = SystemTime::now()
+    rfc3339(SystemTime::now())
+}
+
+/// `at` in RFC 3339, UTC, to the second.
+pub fn rfc3339(at: SystemTime) -> String {
+    let secs = at
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs()) as i64;
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
@@ -236,8 +251,52 @@ pub fn size_label(bytes: u64) -> String {
     }
 }
 
+/// Graphics memory and RAM as they are sold and as every system counts them, a GB being 2^30 bytes: `812 MB`, `6.1 GB`.
+/// Files and disks are in decimal units ([`size_label`]).
+pub fn memory_label(bytes: u64) -> String {
+    match bytes {
+        0 => "0 MB".to_owned(),
+        // 1023.6 MB would round to "1024 MB".
+        _ if bytes < (1 << 30) - (1 << 19) => {
+            format!("{:.0} MB", bytes as f64 / f64::from(1 << 20))
+        }
+        _ => format!("{:.1} GB", gigabytes(bytes)),
+    }
+}
+
+/// The memory of a graphics card as it stands on its box: "24 GB", where the driver tells a little less.
+pub fn card_label(total: u64) -> String {
+    format!("{:.0} GB", gigabytes(total).round())
+}
+
+fn gigabytes(memory: u64) -> f64 {
+    memory as f64 / f64::from(1 << 30)
+}
+
 #[cfg(test)]
 mod tests {
+    /// What the driver says of the usual cards, in MiB.
+    #[test]
+    fn a_card_has_the_memory_it_is_sold_with() {
+        let sold = [
+            (6144, 6),
+            (8188, 8),
+            (10240, 10),
+            (12282, 12),
+            (16311, 16),
+            (16376, 16),
+            (24564, 24),
+            (32607, 32),
+        ];
+        for (mib, gb) in sold {
+            assert_eq!(super::card_label(mib << 20), format!("{gb} GB"));
+        }
+        assert_eq!(super::memory_label(3 << 29), "1.5 GB");
+        assert_eq!(super::memory_label(300 << 20), "300 MB");
+        assert_eq!(super::memory_label((1 << 30) - 1), "1.0 GB");
+        assert_eq!(super::memory_label(0), "0 MB");
+    }
+
     #[test]
     fn a_date_is_the_utc_day() {
         let at = |s| std::time::UNIX_EPOCH + std::time::Duration::from_secs(s);

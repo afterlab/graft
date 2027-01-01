@@ -10,7 +10,7 @@ use crate::{
     util::{io_err, other},
 };
 use graft_graph::{Diagnostics, Severity, file_sites, rewrite_in_place};
-use graft_types::FileRef;
+use graft_types::{FileRef, FileState, Sha256};
 use std::path::{Path, PathBuf};
 
 impl LocalEngine {
@@ -32,6 +32,7 @@ impl LocalEngine {
         opts: &crate::ExportOptions,
     ) -> Result<BundleReport> {
         let (_, mut graph) = self.graph_of(doc)?;
+        graph.drop_unused_assets();
         graph.requires = self.requires_kept(&graph);
         let dir = self.doc_dir(doc);
         let missing: Vec<_> = self
@@ -70,6 +71,17 @@ impl LocalEngine {
             ));
         }
         rewrite_in_place(&mut graph, &changes);
+        for (rel, src, sha256) in self.pack_assets(&mut graph.assets, opts, dir.as_deref())? {
+            if !files.iter().any(|(r, _)| *r == rel) {
+                let bytes = std::fs::metadata(&src).map_or(0, |m| m.len());
+                report.push(BundleFile {
+                    path: rel.clone(),
+                    sha256,
+                    bytes,
+                });
+                files.push((rel, src));
+            }
+        }
         let mut plugins = Vec::new();
         if opts.vendor_plugins {
             files.extend(self.vendor_files(&graph.requires)?);
@@ -106,6 +118,78 @@ impl LocalEngine {
             bytes,
             plugins,
         })
+    }
+
+    /// The table of assets as it travels: with their files (and where each goes in the bundle), their words and what is
+    /// known of their LoRAs, or with nothing but name, identity, version, type, labels and hashes.
+    fn pack_assets(
+        &self,
+        table: &mut graft_graph::assets::AssetTable,
+        opts: &crate::ExportOptions,
+        dir: Option<&Path>,
+    ) -> Result<Vec<(String, PathBuf, Sha256)>> {
+        let mut files = Vec::new();
+        if table.is_empty() {
+            return Ok(files);
+        }
+        let names: Vec<String> = table.keys().map(|n| format!("@{n}")).collect();
+        let names = names.join(", ");
+        let Some(include) = opts.assets else {
+            return Err(other(format!(
+                "this workflow uses assets ({names}). Say whether their files go along: include them, or leave them out, and \
+                 then only names and fingerprints travel"
+            )));
+        };
+        for (name, binding) in table.iter_mut() {
+            let asset = self.asset_library().get(&binding.id);
+            if !include || opts.leave_assets.contains(name) {
+                for f in &mut binding.files {
+                    f.path = None;
+                    f.extra.remove("said");
+                }
+                (binding.called, binding.description) = (None, None);
+                binding.loras.clear();
+                continue;
+            }
+            let versions = || asset.iter().flat_map(|a| &a.versions);
+            for file in &mut binding.files {
+                let known = versions()
+                    .flat_map(|v| &v.files)
+                    .find(|f| f.sha256 == file.sha256);
+                let brought = file.path.as_ref().and_then(|path| {
+                    let file = FileRef {
+                        path: path.clone(),
+                        sha256: None,
+                    };
+                    self.find_input(&file, dir)
+                });
+                let src = match known.map(|f| self.asset_library().file_state(f)) {
+                    Some(FileState::Ready { path }) => path,
+                    _ => brought.ok_or_else(|| {
+                        other(format!(
+                            "@{name}: the file of {} is not where it was, or was changed. Find it in Assets, or export \
+                             without the assets",
+                            file.label
+                        ))
+                    })?,
+                };
+                if let Some(said) = known.and_then(|f| f.said.clone()) {
+                    file.extra.insert("said".into(), said.into());
+                }
+                let ending = src.extension().map(|e| e.to_string_lossy().to_lowercase());
+                let ending = ending.map(|e| format!(".{e}")).unwrap_or_default();
+                let to = file_name(&format!("{name}-{}{ending}", file.label));
+                let rel = store_path(&file.sha256, &to);
+                file.path = Some(rel.clone());
+                files.push((rel, src, file.sha256.clone()));
+            }
+            if let Some(v) = versions().find(|v| v.n == binding.version) {
+                binding.called = Some(v.called.clone());
+                binding.description = Some(v.description.clone());
+                binding.loras = v.loras.clone();
+            }
+        }
+        Ok(files)
     }
 
     /// Opens a bundle: a folder opens its `workflow.graft` in place; a zip is unpacked first

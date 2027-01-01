@@ -10,7 +10,7 @@ use graft_engine::ResidentModel;
 use graft_tokens::{self as tk, breakpoints::Breakpoint};
 
 use super::gpu::Gpu;
-use super::{Over, gib, size_text};
+use super::{Over, card_label, gib, size_text};
 use crate::chrome;
 use crate::shell::Shell;
 use crate::theme::{self, StyledExt};
@@ -151,7 +151,7 @@ impl Shell {
         );
         let mem = block(
             "VRAM",
-            Some(format!("of {}", gib(g.vram_total))),
+            Some(format!("of {}", card_label(g.vram_total))),
             gib(g.vram_used),
             (!vram.is_empty()).then(|| bytes(peak(&vram))),
             chart(("memory-vram", ix), &vram, g.vram_total as f64, bytes),

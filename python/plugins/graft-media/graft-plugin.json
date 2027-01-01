@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.media",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "title": "Graft media",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -7678,5 +7678,5 @@
     }
   ],
   "manifest_hash": "94ef0d6a878e4a02cb334e27fc2ea1c84a1674b68190abb3502b86d8ab8792b8",
-  "code_hash": "d7579335b85d794fbe035e131857f3c440b9db923bb4a60f986ed7fe335dc861"
+  "code_hash": "bf6cf5b2baa2c45e81c01ba20c824726425f7028bb752acd8366534b60b6d0d6"
 }

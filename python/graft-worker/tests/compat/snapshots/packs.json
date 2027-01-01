@@ -114,7 +114,7 @@
       }
     },
     "model_kinds": ["annotator", "audio_encoder", "checkpoint", "clip_vision", "diffusion_model", "lora", "lut", "model_patch", "sam", "text_encoder", "upscale", "vae", "captioner", "embedding"],
-    "types": ["graft.core.crop", "graft.core.frame_guides", "graft.core.h3_references", "graft.core.llm", "graft.core.upscale_model", "graft.core.cameras", "graft.core.unlimited_svg"],
+    "types": ["graft.core.crop", "graft.core.frame_guides", "graft.core.h3_references", "graft.core.llm", "graft.core.upscale_model", "graft.core.cameras", "graft.core.unlimited_svg", "graft.asset"],
     "model_rules": [
       {"kind": "vae", "arch": "qwen_image", "capabilities": ["encoder"], "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 16, 3, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [3, null, 3, 3, 3]}, {"name": "conv2.weight", "shape": [16, 16, 1, 1, 1]}, {"name": "encoder.conv1.weight", "shape": [null, 3, 3, 3, 3]}, {"name": "conv1.weight", "shape": [32, 32, 1, 1, 1]}]},
       {"kind": "vae", "arch": "qwen_image", "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 16, 3, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [3, null, 3, 3, 3]}, {"name": "conv2.weight", "shape": [16, 16, 1, 1, 1]}]},
@@ -390,7 +390,13 @@
       "wan22-i2v-4step-low-lora": {"kind": "lora", "arch": "wan21", "files": "4967bde9ac3fb8ef"},
       "yolov10m": {"kind": "annotator", "arch": "dwpose_det", "files": "e5a6a935f4a7aaa1"},
       "sam2-hiera-large": {"kind": "sam", "files": "649eec19fc07cb39"},
+      "vitpose-h-wholebody": {"kind": "annotator", "arch": "dwpose_pose", "files": "6ec92a4b3f9b0f23"},
+      "vitpose-h-wholebody-data": {"kind": "annotator", "files": "aa3db9ff380e1455"},
       "loxi-edit": {"kind": "diffusion_model", "arch": "loxi_edit", "folder": true, "files": "093603623b43532c"},
+      "florence-2-large": {"kind": "annotator", "arch": "florence2", "files": "b2ba33a266d3fd42"},
+      "florence-2-large-config": {"kind": "annotator", "folder": true, "files": "2b66eed08105d2cd"},
+      "wd-eva02-large-tagger-v3": {"kind": "annotator", "arch": "wd_tagger", "files": "48cae2f8cedcd82a"},
+      "wd-eva02-large-tagger-v3-tags": {"kind": "annotator", "folder": true, "files": "a4c9188e91a4404f"},
       "wav2vec2-base-chinese": {"kind": "audio_encoder", "arch": "wav2vec2_base", "files": "616eecdaf36248c9"},
       "ideogram-4.6-dmd2-2step-lora": {"kind": "lora", "arch": "ideogram46", "files": "221a8856df8c7380"},
       "sensenova-u1.6-tokenizer": {"kind": "diffusion_model", "folder": true, "files": "f0f171e395a55f3a"},
@@ -783,7 +789,7 @@
     }
   },
   "graft.sand3d": {"archs": {}, "model_kinds": [], "types": []},
-  "graft.std": {"archs": {}, "model_kinds": [], "types": ["graft.secret", "graft.mesh3d.mesh"]},
+  "graft.std": {"archs": {}, "model_kinds": [], "types": ["graft.secret", "graft.mesh3d.mesh", "graft.asset"]},
   "graft.stems": {
     "archs": {"bs_roformer": {}, "demucs": {}, "mel_band_roformer": {}, "roformer": {}},
     "model_kinds": ["stems"],

@@ -484,6 +484,15 @@ impl MediaHost {
         self.selected
     }
 
+    /// The file shown large, of a list the selected one.
+    pub fn shown_path(&self, cx: &App) -> Option<std::path::PathBuf> {
+        let at = match &self.body {
+            Body::Still(v) => v.read(cx).selected(),
+            _ => self.selected,
+        };
+        self.sources.get(at).map(|s| s.path.clone())
+    }
+
     /// The picture a list of stills shows large.
     #[cfg(test)]
     pub fn shown_still(&self, cx: &App) -> Option<usize> {
@@ -500,6 +509,50 @@ impl MediaHost {
 
     pub fn is_empty(&self) -> bool {
         self.sources.is_empty()
+    }
+
+    /// Space: plays or pauses the clip, sound or pair shown. False when nothing here plays.
+    pub fn toggle_play(&mut self, cx: &mut Context<Self>) -> bool {
+        match &self.body {
+            Body::Video(p) => p.update(cx, |p, cx| p.toggle(cx)),
+            Body::Audio(p) => p.update(cx, |p, cx| p.toggle(cx)),
+            Body::Compare(v) => return v.update(cx, |v, cx| v.toggle_play(cx)),
+            _ => return false,
+        }
+        true
+    }
+
+    /// F: a model, splat, material or drawing as it was at first, the whole of a sound.
+    pub fn reset_view(&mut self, cx: &mut Context<Self>) {
+        match &self.body {
+            Body::Mesh(v) => v.update(cx, |v, cx| v.reset(cx)),
+            Body::Svg(v) => v.update(cx, |v, cx| v.fit(cx)),
+            Body::Material(v) => v.update(cx, |v, cx| v.reset(cx)),
+            Body::Splat(v) => v.update(cx, |v, cx| v.reset(cx)),
+            Body::Audio(p) => p.update(cx, |p, cx| p.fit(cx)),
+            _ => {}
+        }
+    }
+
+    /// 1: a drawing at its own size.
+    pub fn actual_size(&mut self, cx: &mut Context<Self>) {
+        if let Body::Svg(v) = &self.body {
+            v.update(cx, |v, cx| v.actual_size(cx));
+        }
+    }
+
+    /// Whether somebody is watching, listening or looking closely: something plays, or a view was turned, moved or
+    /// zoomed.
+    pub fn busy(&self, cx: &App) -> bool {
+        match &self.body {
+            Body::Video(p) => p.read(cx).plays(),
+            Body::Audio(p) => p.read(cx).plays(),
+            Body::Mesh(v) => v.read(cx).moved(),
+            Body::Svg(v) => v.read(cx).moved(),
+            Body::Material(v) => v.read(cx).moved(),
+            Body::Splat(v) => v.read(cx).moved(),
+            _ => false,
+        }
     }
 
     /// Level of detail from the canvas: a full player only at `Full`, the still frame at `Compact`,

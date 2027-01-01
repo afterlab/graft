@@ -1,4 +1,4 @@
-//! The menu bar's content: File, Edit, View, Graph, Run, Window and Help, each item one action of the
+//! The menu bar's content: File, Edit, View, Workflow, Run, Window and Help, each item one action of the
 //! keymap (the menus show the shortcuts bound to their actions). Installed once at start-up; the
 //! menu bar (`menubar`) draws them and greys the rows that would do nothing now.
 
@@ -26,13 +26,21 @@ pub fn install(cx: &mut App) {
     cx.set_menus(menus(&[], RunState::default()));
 }
 
-/// What the Run menu shows: jobs the Run button started that are queued or running, the Run count of the
-/// workflow on screen, and whether Run Until Cancelled is going.
+/// What the Run menu shows: jobs the Run button started that are queued or running, and the Run count of the
+/// workflow on screen.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RunState {
     pub live: usize,
     pub count: u32,
-    pub until: bool,
+    /// Every job that waits or goes, whoever queued it, and those of them in the batch that goes now.
+    pub all: usize,
+    pub batch: usize,
+    /// Cancelled runs that Bring Back would queue again.
+    pub cancelled: usize,
+    /// Something is selected on the canvas: View > Zoom to Fit says it zooms to that.
+    pub selection: bool,
+    /// They wait for Resume.
+    pub held: bool,
 }
 
 impl Default for RunState {
@@ -40,7 +48,11 @@ impl Default for RunState {
         Self {
             live: 0,
             count: 1,
-            until: false,
+            all: 0,
+            batch: 0,
+            cancelled: 0,
+            selection: false,
+            held: false,
         }
     }
 }
@@ -97,13 +109,13 @@ fn open_recent(recent: &[Recent]) -> MenuItem {
 /// The menus; `run` is what the Run menu (and the Run widget's dropdown) shows.
 pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
     let sep = MenuItem::separator;
-    let RunState { live, count, until } = run;
-    let cancel = match live {
-        _ if until => "Cancel Run (until cancelled)".to_owned(),
-        0 => "Cancel Run".to_owned(),
-        1 => "Cancel Run (1 job)".to_owned(),
-        n => format!("Cancel Run ({n} jobs)"),
+    let RunState { live, count, .. } = run;
+    // "Stop All Runs (380)": how many it stops.
+    let counted = |name: &str, n: usize| match n {
+        0 => name.to_owned(),
+        n => format!("{name} ({n})"),
     };
+    let bring_back = crate::runs::back_words(run.cancelled, run.held);
     let mut menus = vec![
         menu(
             "File",
@@ -116,7 +128,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Save", SaveDocument),
                 item("Save As…", SaveDocumentAs),
                 sep(),
-                item("Import Workflow from PNG…", ImportWorkflowPng),
+                item("Import…", ImportWorkflow),
                 item("Export Workflow…", ExportWorkflow),
                 item(
                     "Export Workflow with Plugin Sources…",
@@ -170,7 +182,14 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Zoom In", ZoomIn),
                 item("Zoom Out", ZoomOut),
                 item("Zoom to 100%", ZoomReset),
-                item("Zoom to Fit", FitView),
+                item(
+                    if run.selection {
+                        "Zoom to Selection"
+                    } else {
+                        "Zoom to Fit"
+                    },
+                    FitView,
+                ),
                 sep(),
                 item("Snap to Grid", ToggleSnap),
                 item("Show Grid", ToggleGrid),
@@ -201,18 +220,29 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                     ],
                 )),
                 sep(),
+                item("Full View of the Output", ToggleFullView),
+                sep(),
                 item("Left Sidebar", ToggleLeftSidebar),
                 item("Right Sidebar", ToggleRightSidebar),
                 item("Bottom Panel", ToggleBottomPanel),
             ],
         ),
         menu(
-            "Graph",
+            "Workflow",
             vec![
                 item("Convert to Subgraph", GroupNodes),
                 item("Unpack Subgraph", UngroupNodes),
                 item("Frame Selection", FrameSelection),
                 item("Align to Grid", AlignToGrid),
+                item("Tidy Up", TidyUp),
+                MenuItem::submenu(menu(
+                    "Align",
+                    AlignHow::ALL
+                        .into_iter()
+                        .map(|how| item(how.label(), AlignNodes { how }))
+                        .collect(),
+                )),
+                item("Larger Prompt Editor", LargePrompt),
                 sep(),
                 item("Add Part", AddPart),
                 item("Remove Last Part", RemovePart),
@@ -232,9 +262,17 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
             "Run",
             vec![
                 MenuItem::action(run_label(live, count), RunGraph),
-                item("Run Until Cancelled", RunUntilCancelled),
+                item("Run Until Stopped", RunUntilCancelled),
                 item("Run to Selected", RunToSelected),
-                MenuItem::action(cancel, CancelRun),
+                sep(),
+                item("Pause the Queue", PauseQueue),
+                item("Resume the Queue", ResumeQueue),
+                sep(),
+                item("Stop", CancelRun),
+                item("Stop This Run", CancelThisRun),
+                MenuItem::action(counted("Stop Batch", run.batch), CancelThisBatch),
+                MenuItem::action(counted("Stop All Runs", run.all), CancelAllRuns),
+                MenuItem::action(bring_back, BringBackRuns),
                 sep(),
                 item("Run Count…", FocusRunCount),
                 sep(),
@@ -264,13 +302,13 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                     ],
                 )),
                 sep(),
-                item("Graph", ShowGraph),
+                item("Canvas", ShowGraph),
                 item("Queue", ShowQueue),
                 item("Outputs", ShowOutputs),
                 item("Log", ShowLog),
+                item("Models", ShowModels),
                 item("Workflows", ShowWorkflows),
                 item("Templates", ShowTemplates),
-                item("Models", ShowModels),
                 item("Assistant", ShowAssistant),
                 sep(),
                 item("Plugins…", ShowPlugins),
@@ -285,6 +323,19 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 sep(),
                 item("Reset Layout", ResetLayout),
             ];
+            // The large pages stand under the panels.
+            let under = window
+                .iter()
+                .position(|i| matches!(i, MenuItem::Action { name, .. } if name == "Plugins…"));
+            let at = under.map_or(window.len(), |ix| ix - 1);
+            let pages = crate::pages::PageKind::ALL.map(|page| MenuItem::Action {
+                name: page.title().into(),
+                action: page.action(),
+                os_action: None,
+                checked: false,
+                disabled: false,
+            });
+            window.splice(at..at, pages);
             if !PanelKind::Assistant.enabled() {
                 let there = |i: &MenuItem| matches!(i, MenuItem::Action { name, .. } if name == "Assistant");
                 window.retain(|i| !there(i));
@@ -294,6 +345,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
         menu(
             "Help",
             vec![
+                item("Find an Action…", FindAction),
                 item("Keyboard Shortcuts…", ShowPreferences { page: Page::Keys }),
                 item("Documentation", OpenDocumentation),
                 item(
@@ -308,7 +360,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                     ShowPreferences { page: Page::Agents },
                 ),
                 sep(),
-                item("Welcome", ShowStart),
+                item("Start Page", ShowStart),
                 item("Check for Updates…", CheckForUpdates),
                 item("About Graft", ShowAbout),
             ],
@@ -323,7 +375,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
             "File" => Section::File,
             "Edit" => Section::Edit,
             "View" => Section::View,
-            "Graph" => Section::Graph,
+            "Workflow" => Section::Graph,
             "Run" => Section::Run,
             "Window" => Section::Window,
             _ => Section::Help,
@@ -335,4 +387,83 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
         }
     }
     menus
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Menu, MenuItem, RunState, menus};
+    use crate::actions::action_shortcut;
+
+    fn named(name: &str) -> Menu {
+        let all = menus(&[], RunState::default());
+        all.into_iter().find(|m| m.name == name).expect(name)
+    }
+
+    /// Ctrl+1 to Ctrl+8 stand in their order.
+    #[test]
+    fn the_window_menu_counts_up() {
+        let keys: Vec<String> = named("Window")
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                MenuItem::Action { action, .. } => action_shortcut(action.as_ref()),
+                _ => None,
+            })
+            .filter(|k| k.starts_with("Ctrl+") && k.ends_with(|c: char| c.is_ascii_digit()))
+            .collect();
+        let mut sorted = keys.clone();
+        sorted.sort();
+        assert!(keys.len() > 5);
+        assert_eq!(keys, sorted);
+    }
+
+    /// Every panel and page has its own icon in the Window menu, so its column has no holes.
+    #[test]
+    fn every_panel_of_the_window_menu_has_its_icon() {
+        use crate::{pages::PageKind, panels::PanelKind};
+        let window = named("Window");
+        let mut rows = Vec::new();
+        for item in &window.items {
+            if let MenuItem::Action { name, action, .. } = item {
+                let page = PageKind::opened_by(action.as_ref()).map(|p| p.title());
+                let panel = PanelKind::opened_by(action.as_ref()).map(PanelKind::title);
+                if let Some(title) = page.or(panel) {
+                    assert_eq!(name.as_ref(), title);
+                    rows.push(title);
+                }
+            }
+        }
+        assert_eq!(rows.len(), PanelKind::ALL.len() + PageKind::ALL.len());
+    }
+
+    /// Every row that opens something more ends in "…", never in three dots, and no row spells its state.
+    #[test]
+    fn the_rows_are_written_alike() {
+        fn all(items: &[MenuItem], seen: &mut Vec<String>) {
+            for item in items {
+                match item {
+                    MenuItem::Action { name, .. } => seen.push(name.to_string()),
+                    MenuItem::Submenu(menu) => all(&menu.items, seen),
+                    _ => {}
+                }
+            }
+        }
+        let mut names = Vec::new();
+        for menu in menus(&[], RunState::default()) {
+            all(&menu.items, &mut names);
+        }
+        for name in names {
+            assert!(
+                !name.contains("...") && !name.ends_with(": On") && !name.ends_with(": Off"),
+                "{name}"
+            );
+            assert!(
+                !name
+                    .to_lowercase()
+                    .replace("subgraph", "")
+                    .contains("graph"),
+                "{name}"
+            );
+        }
+    }
 }

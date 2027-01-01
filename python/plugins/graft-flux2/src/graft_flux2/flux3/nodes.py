@@ -123,6 +123,8 @@ def encode(ctx: g.Context, clip: g.ModelHandle, prompt: str, max_length: int = f
 
 @g.node(
     id="TextEncodeFlux3",
+    references=g.refs.after("graft.core/ReferenceLatent", latent="latent", words={"picture": "the {nth} image"},
+                            size=g.refs.sized("Flux3ReferenceImage", set={"references": "one"}, set_several={"references": "several"})),
     version="1.0",
     title="Text encode (FLUX 3)",
     category="conditioning/text-encode",
@@ -309,6 +311,7 @@ def _source(value: str) -> str:
         In("source_box", "String", default="", advanced=True, widget=g.w.bbox(single=True),
            description="Its box in the reference picture (x0, y0, x1, y1 in 0..1), for a reference source."),
     ],
+    names_in=[],
     outputs=[Out("layout", "String")],
     device="cpu",
 )

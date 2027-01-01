@@ -34,7 +34,7 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
 - Helpers: `g.arch(bound=None, from_input=…, from_model_file=…, from_input_or_model_file=(input, file))`, `g.tvar()`, `g.seed(mode, value)`,
   `g.w.<widget>(…)` (the closed widget set, including `g.w.video()`, `g.w.audio()`, `g.w.text_file(*extensions)`, `g.w.folder()`),
   `g.comfy(class_type, inputs, outputs, widgets)` (provisional), `In(..., requires=["encoder"])`, `In(..., regex="...")`, `Out(..., caps_from="vae", description="...")`, `Out(..., when={"keep": ["both", "shadows"]})` (provisional: the output is there only with these choices of the input),
-  `In(..., variadic=(min, max))`, `node(..., require_any=[["image", "video"]])` (at least one input of each list is wired or set), `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
+  `In(..., variadic=(min, max))`, `node(..., require_any=[["image", "video"]])` (at least one input of each list is wired or set), `node(..., references=g.refs.slots(picture=["image_1", "image_2"], words={"picture": "Picture {n}"}), text_through={...}, names_in=[...])` (provisional: how names of assets in a prompt bring their files, [plugin-manifest.md §3.2](plugin-manifest.md)), `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
   (plugin-manifest.md §3), `node(..., category_labels={"io": "I/O"})`, `node(..., keywords=["KSampler"])` (search words, sorted and de-duplicated in the manifest).
 - Renaming (plugins.md, "Changing a node"): `node(..., was=[old ids])`, `In(..., was=[old names], choices_were={old choice: current choice})`, `Out(..., was=[old names])`, with a minor version
   bump; anything else that changes what a saved workflow means is a new major with `migrations`. `graft.deprecated(old, new)` logs once per plugin that a
@@ -84,6 +84,7 @@ after the pyproject entries for the plugin whose modules made them (an arch decl
 | `g.arch_spec(id, title, parent=None, latent={channels, downscale, size_step, max_pixels, kind, temporal, frames_rule, audio_rate, sample_rate, parts}, text_encoder=None, vae=False, sampling=None)` | `archs`; Empty latent offers the family when its latent is an image or a video, Load text encoder when `text_encoder` names the encoder its text slot reads (`qwen3_4b`), Load VAE when `vae` is set. `sampling` (provisional): the Sampler settings that fit its models, `{steps, cfg, sampler, scheduler, variants}` (plugin-manifest.md, `archs`); `graft_core.toolkit.family.fitting(defaults, variants)` makes it from a family's `SamplingDefaults` |
 | `g.model_rule(kind, tensors=[{name, shape}], arch=, subtype=, capabilities=, prefixes=, description=, folder=, config=, files=)` | `[[tool.graft.model_rules]]` (None or -1 in a shape = any size) |
 | `g.declare_model(id=, title=, kind=, files=[...], huggingface={...}, ...)` | `[[tool.graft.models]]` (`graft.model_decl` keys) |
+| `g.declare_card(id=, title=, maker=, section=, summary=, versions=[...], tags=, extras=, template=, pick=)` (since 0.1.5) | `[[tool.graft.cards]]` (`graft.card_decl` keys): the model library's card for declared models |
 | `g.category_label(path, label)` | `[tool.graft.category_labels]` |
 
 `modules` entries may be globs over the plugin's `src` (`*` one name part, `**` any number):

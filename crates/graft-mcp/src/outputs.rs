@@ -4,10 +4,10 @@ use crate::{
     args::{self, parse},
     call::Call,
     reply::{Reply, ToolResult},
-    results::{Output, Outputs},
+    results::{Marked, Output, Outputs},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use graft_core::JobId;
+use graft_core::{JobId, OutputMark, OutputQuery};
 use image::{ImageFormat, ImageReader, imageops::FilterType};
 use serde_json::{Map, Value};
 use std::{io::Cursor, path::Path};
@@ -55,11 +55,20 @@ pub(crate) async fn outputs_reply(
 ) -> ToolResult {
     let records = c.engine.outputs(job.clone()).await?;
     let max_side = max_side.clamp(16, 2048);
+    let kept = crate::shown::withheld(c, &records).await;
     let mut listing = Vec::with_capacity(records.len());
     let mut images: Vec<String> = Vec::new();
-    for rec in &records {
+    for (i, rec) in records.iter().enumerate() {
         let mut entry = Output::from(rec);
-        if thumbnails && rec.mime == "image/png" {
+        if let Some(why) = kept.get(&i) {
+            entry.text = None;
+            entry.thumbnail = Some(format!("not shown: {why}"));
+        } else if rec.removed {
+            entry.thumbnail = Some(format!(
+                "{}; run the workflow again to make it",
+                graft_core::NO_LONGER_KEPT
+            ));
+        } else if thumbnails && rec.mime == "image/png" {
             if images.len() >= MAX_IMAGE_BLOCKS {
                 entry.thumbnail = Some(format!(
                     "skipped: more than {MAX_IMAGE_BLOCKS} images, open the path"
@@ -69,6 +78,7 @@ pub(crate) async fn outputs_reply(
                 match tokio::task::spawn_blocking(move || thumbnail(&path, max_side)).await {
                     Ok(Ok(png)) => {
                         entry.image_block = Some(images.len());
+                        c.assets.gave(&rec.path);
                         images.push(STANDARD.encode(png));
                     }
                     Ok(Err(e)) => entry.thumbnail = Some(format!("unavailable: {e}")),
@@ -89,6 +99,28 @@ pub(crate) async fn outputs_reply(
         reply = reply.image(png, "image/png");
     }
     Ok(reply)
+}
+
+pub(crate) async fn list_outputs(c: &Call<'_>, a: Option<Map<String, Value>>) -> ToolResult {
+    let a: args::ListOutputs = parse("list_outputs", a)?;
+    let all = OutputQuery::default();
+    let q = OutputQuery {
+        mark: a.mark,
+        limit: a.limit.unwrap_or(all.limit),
+    };
+    Ok(Reply::json(&c.engine.list_outputs(q).await?))
+}
+
+pub(crate) async fn mark_outputs(c: &Call<'_>, a: Option<Map<String, Value>>) -> ToolResult {
+    let a: args::MarkOutputs = parse("mark_outputs", a)?;
+    let mark = match a.mark {
+        args::Mark::Keep => Some(OutputMark::Keep),
+        args::Mark::Reject => Some(OutputMark::Reject),
+        args::Mark::None => None,
+    };
+    let marked = a.paths.len();
+    c.engine.mark_outputs(a.paths, mark).await?;
+    Ok(Reply::json(&Marked { marked }))
 }
 
 pub async fn get_outputs(c: &Call<'_>, a: Option<Map<String, Value>>) -> ToolResult {

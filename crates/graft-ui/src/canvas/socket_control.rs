@@ -2,7 +2,7 @@
 //! typed, renamed, put in order and removed here. One Apply is one step of the history, and what it changes
 //! on the cards that run the subgraph is listed before it happens.
 
-use gpui_kit::component::input::{Enter, Escape, Input, InputEvent, InputState, Paste};
+use gpui_kit::component::input::{Enter, Input, InputEvent, InputState, Paste};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -17,7 +17,8 @@ use super::view::CanvasView;
 use crate::chrome::icon_button;
 use crate::icons::Icon;
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
-use crate::widgets::{modal, text_button};
+use crate::dialog::{Dialog, Held, Width};
+use crate::widgets::text_button;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Shown {
@@ -60,11 +61,17 @@ pub(super) struct ControlDialog {
     /// The text the input has by default now, which the two text controls keep.
     text: Option<String>,
     next: u64,
-    focus: FocusHandle,
+    pub(super) held: Held,
+    /// The name, the control and the options as they were: Cancel asks when they differ.
+    before: Option<(String, Shown, Vec<ChoiceOption>, Option<String>)>,
     _label: Subscription,
 }
 
 impl ControlDialog {
+    fn state(&self, cx: &App) -> (String, Shown, Vec<ChoiceOption>, Option<String>) {
+        (self.label.read(cx).value().to_string(), self.shown, self.options(cx), self.default(cx))
+    }
+
     fn options(&self, cx: &App) -> Vec<ChoiceOption> {
         self.rows.iter().map(|r| ChoiceOption { name: r.name(cx), was: r.was.clone() }).collect()
     }
@@ -103,13 +110,13 @@ impl CanvasView {
         let text = port.default.as_ref().and_then(serde_json::Value::as_str).map(str::to_owned);
         let choices = port.constraints.choices.clone();
         let _label = cx.subscribe(&label, |_, _, _: &InputEvent, cx| cx.notify());
-        let mut d = ControlDialog { socket, label, shown, rows: Vec::new(), default: None, text, next: 0, focus: cx.focus_handle(), _label };
+        let mut d = ControlDialog { socket, label, shown, rows: Vec::new(), default: None, text, next: 0, held: Held::new(window, cx), before: None, _label };
         for (i, c) in choices.into_iter().enumerate() {
             let row = new_row(&mut d, &c, true, window, cx);
             d.rows.insert(i, row);
         }
         d.default = d.text.as_ref().and_then(|t| d.rows.iter().find(|r| r.was.as_ref() == Some(t))).map(|r| r.id);
-        window.focus(&d.focus, cx);
+        d.before = Some(d.state(cx));
         self.log(format_args!("control open {} {:?}", d.socket.name, d.shown));
         self.control = Some(d);
         cx.notify();
@@ -169,7 +176,7 @@ impl CanvasView {
         }
         match d.rows.get(i).or(d.rows.last()) {
             Some(r) => r.field.update(cx, |f, cx| f.focus(window, cx)),
-            None => window.focus(&d.focus, cx),
+            None => window.focus(&d.held.frame(), cx),
         }
         cx.notify();
     }
@@ -290,8 +297,7 @@ impl CanvasView {
             .flex()
             .flex_col()
             .gap(px_space(Space::M))
-            .child(div().type_role(TypeRole::Title).child("Subgraph input"))
-            .child(line("Name").child(div().flex_1().min_w_0().child(Input::new(&d.label))))
+            .child(line("Name").child(div().flex_1().min_w_0().child(Input::new(&d.label).aria_label("Name"))))
             .child(line("Shown as").child(div().flex().gap(px_space(Space::Xxs)).children(shown)))
             .when(d.shown == Shown::Dropdown, |b| b.child(self.options_element(d, cx)))
             .map(|b| match &notes {
@@ -304,41 +310,12 @@ impl CanvasView {
                         .when(more > 0, |b| b.child(small(format!("And {more} more."), ColorRole::Foreground)))
                 }
             })
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(px_space(Space::S))
-                    .child(text_button("control-cancel", "Cancel", false, true).on_click(cx.listener(|this, _, window, cx| {
-                        this.close_control(window, cx);
-                    })))
-                    .child(
-                        text_button("control-apply", "Apply", notes.is_ok(), notes.is_ok())
-                            .border_1()
-                            .border_color(theme::color(if notes.is_ok() { ColorRole::Accent } else { ColorRole::Border }))
-                            .when(notes.is_ok(), |b| b.on_click(cx.listener(|this, _, window, cx| this.apply_control(window, cx)))),
-                    ),
-            );
-        let dialog = modal("socket-control", 2.0, body)
-            .key_context("CanvasMenu")
-            .track_focus(&d.focus)
-            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
-                this.close_control(window, cx);
-                cx.stop_propagation();
-            }))
             .capture_action(cx.listener(|this, e: &Enter, window, cx| {
-                cx.stop_propagation();
-                this.control_enter(e.secondary, window, cx);
-            }))
-            .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
-                match e.keystroke.key.as_str() {
-                    "escape" => {
-                        this.close_control(window, cx);
-                    }
-                    "enter" => this.control_enter(true, window, cx),
-                    _ => return,
+                // In an option: the next one. Elsewhere, and with Ctrl, Enter belongs to the dialog.
+                if !e.secondary && this.option_at(window, cx).is_some() {
+                    cx.stop_propagation();
+                    this.next_option(window, cx);
                 }
-                cx.stop_propagation();
             }))
             .capture_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                 // Alt+Up and Alt+Down move the option with the cursor, as they move a socket on the canvas.
@@ -352,13 +329,21 @@ impl CanvasView {
                     cx.stop_propagation();
                 }
             }));
-        Some(dialog.into_any_element())
+        let dialog = Dialog::new("socket-control", "Subgraph input", &d.held)
+            .width(Width::Medium)
+            .child(body)
+            .first(d.held.frame())
+            .dirty(d.before.as_ref() != Some(&d.state(cx)))
+            .cancel("Cancel", cx.listener(|this, _: &(), window, cx| {
+                this.close_control(window, cx);
+            }))
+            .main("Save", notes.is_ok(), cx.listener(|this, _: &(), window, cx| this.apply_control(window, cx)));
+        Some(super::sockets::over_canvas(dialog))
     }
 
-    /// Enter: the next option, a new one after the last; elsewhere, and with Ctrl, Apply.
-    fn control_enter(&mut self, apply: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let at = self.option_at(window, cx).filter(|_| !apply);
-        let Some(i) = at else { return self.apply_control(window, cx) };
+    /// Enter in an option: the next one, a new one after the last.
+    fn next_option(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(i) = self.option_at(window, cx) else { return };
         let rows = self.control.as_ref().map_or(&[][..], |d| d.rows.as_slice());
         match rows.get(i + 1) {
             Some(next) => next.field.clone().update(cx, |f, cx| f.focus(window, cx)),
