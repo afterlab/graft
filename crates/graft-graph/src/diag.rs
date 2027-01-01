@@ -30,6 +30,10 @@ pub struct Diagnostic {
     /// `download_models` / `graft models download <plugin> <model>`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download: Option<crate::DeclaredModelRef>,
+    /// `p_...`: names the problem until it is gone, also over later edits and a reopen. Left out where nobody gave one.
+    /// Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
 }
 
 #[derive(

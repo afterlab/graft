@@ -5,7 +5,10 @@ use graft_engine::{
     CacheMode, JobId, JobSnapshot, OutputRecord, QueuePause, StepRequest, StepRun, StorageCleared,
     StorageState,
 };
-use graft_graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, Transaction};
+use graft_graph::{
+    Applied, ChangesSince, CheckLevel, Diagnostics, EditChanges, GraphDoc, GraphPart, GraphQuery,
+    Hold, Origin, Revision, RunPath, SubgraphAbout, Transaction, Undone, Unproven,
+};
 use graft_registry::{ModelEntry, ModelQuery, NodeQuery, NodeSummary};
 use graft_types::{FrameId, NodeId, NodeSpec, NodeTypeRef, PortName};
 use serde::{Deserialize, Serialize};
@@ -86,6 +89,9 @@ pub struct RunRequest {
     pub approvals: Vec<crate::ApprovalGrant>,
     #[serde(default)]
     pub cache: CacheMode,
+    /// What the run must not do: a test run of an agent sends and saves nothing. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Hold::is_none")]
+    pub hold: Hold,
     pub origin: Origin,
 }
 
@@ -94,6 +100,39 @@ fn one() -> u32 {
 }
 
 pub use graft_graph::MAX_RUN_COUNT;
+
+/// What `check` looks at, and how far.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct CheckRequest {
+    pub source: GraphSource,
+    /// Up to this level; every level when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<CheckLevel>,
+    /// The run that is judged.
+    #[serde(default)]
+    pub targets: RunTargets,
+    #[serde(default, skip_serializing_if = "Hold::is_none")]
+    pub hold: Hold,
+}
+
+/// What `check` found.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct CheckReport {
+    /// Each with its `id`.
+    pub problems: Diagnostics,
+    /// From the level `execution` on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<RunPath>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unproven: Vec<Unproven>,
+}
+
+/// The call is in the protocol, but this build does not do it.
+pub fn not_built(what: &str) -> CoreError {
+    CoreError::Other {
+        message: format!("{what} is not built in this version of Graft"),
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RecipeInfo {
@@ -441,6 +480,41 @@ pub trait EngineApi: Send + Sync {
     /// One call on the user's library of assets (contract: core-api.md §11). Clients use the methods of
     /// [`assets()`](crate::AssetsExt::assets) instead.
     async fn asset_call(&self, call: graft_types::AssetCall) -> Result<graft_types::AssetReply>;
+
+    // Large workflows and test runs (contract: core-api.md §12). Added in 0.1.6.
+
+    /// The problems of a workflow up to a level, each with an id, and what a run of the targets would do. Runs nothing.
+    async fn check(&self, req: CheckRequest) -> Result<CheckReport>;
+    /// A part of an open document.
+    async fn read_graph(&self, doc: DocId, query: GraphQuery) -> Result<GraphPart>;
+    /// A subgraph of an open document, by its id, with every node that calls it.
+    async fn describe_subgraph(&self, doc: DocId, id: String) -> Result<SubgraphAbout>;
+    /// What changed since a revision.
+    async fn changes_since(&self, doc: DocId, since: Revision) -> Result<ChangesSince>;
+    /// What `edit_graph` would answer. The document, its history, its revision and every client stay as they are.
+    async fn preview_edit(
+        &self,
+        doc: DocId,
+        tx: Transaction,
+        base: Option<Revision>,
+        origin: Origin,
+    ) -> Result<Applied>;
+    /// What one edit changed, by its id ([`Applied::edit`]).
+    async fn edit_changes(&self, doc: DocId, edit: String) -> Result<EditChanges>;
+    /// Takes one edit of `origin` back as a new step, also when others came after it; what was changed since stays.
+    /// `preview`: only says what would happen.
+    async fn undo_edit(
+        &self,
+        doc: DocId,
+        edit: String,
+        base: Option<Revision>,
+        origin: Origin,
+        preview: bool,
+    ) -> Result<Undone>;
+    /// `list_models` that can look at the folders again first, and say how well each file fits a name.
+    async fn find_models(&self, req: crate::ModelFind) -> Result<Vec<crate::FoundModel>>;
+    /// Looks at a model file of the user's and, with `start`, asks the user and brings it into Graft's folders.
+    async fn import_model(&self, req: crate::ImportModel) -> Result<crate::ImportReport>;
 }
 
 /// Runs the steps of the assistant (contract: core-api.md §8a). [`LocalEngine`](crate::LocalEngine) runs them with the

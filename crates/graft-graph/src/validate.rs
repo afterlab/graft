@@ -32,6 +32,7 @@ impl Out {
             hint: None,
             fix: None,
             download: None,
+            id: None,
         });
         self.0.last_mut().expect("just pushed")
     }

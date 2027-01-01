@@ -1,7 +1,7 @@
 //! What a question of the chat says: its title, the facts under it, the two buttons, and what is left behind once
 //! it is answered. Pure, so the words are tested without a window.
 
-use graft_core::{ApprovalKind, ApprovalRequest, AssetAction};
+use graft_core::{ApprovalKind, ApprovalRequest, AssetAction, ImportHow};
 use graft_graph::{GraphDoc, Input};
 use graft_types::NodeTypeRef;
 use graft_types::fs_util::size_label;
@@ -179,6 +179,37 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
             refused: "The models stay".into(),
             remember: false,
         },
+        ApprovalKind::ImportModel {
+            from,
+            to,
+            bytes,
+            how,
+            can_run_code,
+        } => {
+            let name = std::path::Path::new(from).file_name();
+            let name = name.map_or(from.clone(), |n| n.to_string_lossy().into_owned());
+            let (yes, done) = match how {
+                ImportHow::Copy => ("Copy", "copying"),
+                ImportHow::Move => ("Move", "moving"),
+                ImportHow::Link => ("Link", "linking"),
+            };
+            Asked {
+                glyph: Icon::Download,
+                title: format!("{yes} {name} into Graft's model folders?"),
+                facts: vec![
+                    ("File", from.clone()),
+                    ("Goes to", to.clone()),
+                    ("Size", size_label(*bytes)),
+                ],
+                note: can_run_code.then(|| format!("{}.", text::CAN_RUN_CODE)),
+                page: None,
+                yes,
+                no: "Not now",
+                allowed: format!("You allowed {done} {name}"),
+                refused: format!("{name} stays where it is"),
+                remember: false,
+            }
+        }
         ApprovalKind::AssetChange {
             action,
             name,

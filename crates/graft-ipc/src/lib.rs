@@ -13,6 +13,8 @@ pub mod endpoint;
 pub mod handover;
 pub mod lock;
 pub mod messages;
+#[cfg(test)]
+mod older_tests;
 pub mod server;
 pub mod side;
 #[cfg(test)]

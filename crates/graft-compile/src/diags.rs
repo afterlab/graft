@@ -37,6 +37,7 @@ impl Diags {
             hint: None,
             fix: None,
             download: None,
+            id: None,
         });
     }
     pub fn error(
@@ -78,6 +79,7 @@ impl Diags {
             hint: None,
             fix: None,
             download: None,
+            id: None,
         });
     }
     /// Whether a node (the user-document node an inlined node reports on) has an error already.

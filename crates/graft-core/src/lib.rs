@@ -15,6 +15,7 @@ pub mod download;
 pub mod events;
 pub mod gitsrc;
 pub mod hub;
+pub mod import;
 pub mod installed;
 pub mod library_art;
 pub mod local;
@@ -51,6 +52,7 @@ pub use credentials::CredentialStore;
 pub use events::*;
 /// What `EngineApi::asset_report` says.
 pub use graft_graph::AssetReport;
+pub use import::*;
 pub use installed::*;
 pub use local::*;
 pub use marks::OutputMarks;

@@ -394,13 +394,14 @@ async fn gate_closed(gate: Option<&mut watch::Receiver<bool>>) -> bool {
 /// `minor`: the client's protocol minor; an event it cannot read would end its connection.
 async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<ServerMsg>, minor: u16) {
     while let Ok(event) = events.recv().await {
-        use graft_core::ApprovalKindTag::{AssetChange, AssetRead};
+        use graft_core::ApprovalKindTag::{AssetChange, AssetRead, ImportModel};
         use graft_core::EngineEvent::{ApprovalRequested, AssetsChanged, OutputsMarked, Storage};
         let since = match &event {
             AssetsChanged { .. } => ASSETS_SINCE,
             ApprovalRequested { req } if matches!(req.kind.tag(), AssetChange | AssetRead) => {
                 ASSETS_SINCE
             }
+            ApprovalRequested { req } if req.kind.tag() == ImportModel => PARTS_SINCE,
             Storage { .. } | OutputsMarked { .. } => STORAGE_SINCE,
             _ => 0,
         };
@@ -474,5 +475,34 @@ mod tests {
             count
         };
         assert_eq!((told(1).await, told(STORAGE_SINCE).await), (1, 4));
+    }
+
+    /// The question about a model file is of a kind an older client cannot read: it would end its connection.
+    #[tokio::test]
+    async fn an_older_client_is_not_sent_a_question_it_cannot_read() {
+        for (minor, sent) in [(PARTS_SINCE - 1, 0), (PARTS_SINCE, 1)] {
+            let (events, from) = async_channel::unbounded();
+            let (out, mut to) = mpsc::channel(4);
+            let req = graft_core::ApprovalRequest {
+                id: "a".into(),
+                kind: graft_core::ApprovalKind::ImportModel {
+                    from: "a".into(),
+                    to: "b".into(),
+                    bytes: 1,
+                    how: graft_core::ImportHow::Copy,
+                    can_run_code: false,
+                },
+                summary: String::new(),
+                details: serde_json::Value::Null,
+                origin: graft_core::graph::Origin::Cli,
+            };
+            events
+                .try_send(EngineEvent::ApprovalRequested { req })
+                .unwrap();
+            drop(events);
+            forward_events(from, out, minor).await;
+            let got = usize::from(to.recv().await.is_some());
+            assert_eq!(got, sent, "1.{minor}");
+        }
     }
 }

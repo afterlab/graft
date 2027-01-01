@@ -373,6 +373,12 @@ pub struct Applied {
     /// them (the app's gestures make those in the same step; an agent's edit does only what it says). PROVISIONAL in 0.1.1.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fitting: Vec<crate::Fitting>,
+    /// `e_...`: the edit, for its changes and for taking it back while the document is open. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<String>,
+    /// The edit in numbers. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<crate::EditSummary>,
 }
 
 /// Fine-grained invalidation for the UI and MCP: no full reloads.

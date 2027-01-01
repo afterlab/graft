@@ -68,6 +68,12 @@ pub struct JobSnapshot {
     /// Why a queued job does not start: the queue is paused (`Paused: disk space …`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused: Option<String>,
+    /// The nodes this run did not perform because it was asked to hold them. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<graft_graph::HeldNode>,
+    /// The nodes that were skipped because they need a held one. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_run: Vec<graft_graph::NotRun>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

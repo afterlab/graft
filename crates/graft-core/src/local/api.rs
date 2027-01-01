@@ -7,13 +7,17 @@ use crate::{
     NodeSummary, Preparation, PrepareAction, PreparePlan, PrepareRequest, RecipeInfo, Result,
     RunRequest, StoragePart, util::other,
 };
-use crate::{QueueAction, QueueStatus};
+use crate::{
+    CheckReport, CheckRequest, FoundModel, ImportModel, ImportReport, ModelFind, QueueAction,
+    QueueStatus, not_built,
+};
 use graft_engine::{
     JobId, JobSnapshot, JobStatus, OutputRecord, PauseReason, QueuePause, StorageCleared,
     StorageState,
 };
 use graft_graph::{
-    Applied, Diagnostics, GraphDoc, Origin, Revision, SelectOp, Selection, Transaction,
+    Applied, ChangesSince, Diagnostics, EditChanges, GraphDoc, GraphPart, GraphQuery, Origin,
+    Revision, SelectOp, Selection, SubgraphAbout, Transaction, Undone,
 };
 use graft_types::{NodeSpec, NodeTypeRef};
 use std::path::PathBuf;
@@ -92,6 +96,10 @@ impl EngineApi for LocalEngine {
     }
 
     async fn run(&self, req: RunRequest) -> Result<Vec<JobId>> {
+        // Never run as if nothing had been asked.
+        if !req.hold.is_none() {
+            return Err(not_built("a run that holds requests or files"));
+        }
         self.run_jobs(req).await
     }
 
@@ -341,6 +349,55 @@ impl EngineApi for LocalEngine {
 
     async fn list_preparations(&self) -> Result<Vec<Preparation>> {
         Ok(self.preparations())
+    }
+
+    async fn check(&self, _req: CheckRequest) -> Result<CheckReport> {
+        Err(not_built("a check by level"))
+    }
+
+    async fn read_graph(&self, _doc: DocId, _query: GraphQuery) -> Result<GraphPart> {
+        Err(not_built("a part of a workflow"))
+    }
+
+    async fn describe_subgraph(&self, _doc: DocId, _id: String) -> Result<SubgraphAbout> {
+        Err(not_built("the description of a subgraph"))
+    }
+
+    async fn changes_since(&self, _doc: DocId, _since: Revision) -> Result<ChangesSince> {
+        Err(not_built("what changed since a revision"))
+    }
+
+    async fn preview_edit(
+        &self,
+        _doc: DocId,
+        _tx: Transaction,
+        _base: Option<Revision>,
+        _origin: Origin,
+    ) -> Result<Applied> {
+        Err(not_built("the preview of an edit"))
+    }
+
+    async fn edit_changes(&self, _doc: DocId, _edit: String) -> Result<EditChanges> {
+        Err(not_built("what one edit changed"))
+    }
+
+    async fn undo_edit(
+        &self,
+        _doc: DocId,
+        _edit: String,
+        _base: Option<Revision>,
+        _origin: Origin,
+        _preview: bool,
+    ) -> Result<Undone> {
+        Err(not_built("taking back one edit"))
+    }
+
+    async fn find_models(&self, _req: ModelFind) -> Result<Vec<FoundModel>> {
+        Err(not_built("resolve and rescan of models"))
+    }
+
+    async fn import_model(&self, _req: ImportModel) -> Result<ImportReport> {
+        Err(not_built("the import of models"))
     }
 
     fn subscribe(&self) -> EventStream {

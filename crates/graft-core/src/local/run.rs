@@ -98,6 +98,7 @@ fn root_diagnostic(severity: Severity, code: &str, message: String) -> Diagnosti
         hint: None,
         fix: None,
         download: None,
+        id: None,
     }
 }
 

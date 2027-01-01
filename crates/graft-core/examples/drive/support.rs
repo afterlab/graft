@@ -256,6 +256,7 @@ pub fn run_request(source: GraphSource, origin: graft_graph::Origin) -> RunReque
         priority: 0,
         approvals: Vec::new(),
         cache: CacheMode::Use,
+        hold: Default::default(),
         origin,
     }
 }

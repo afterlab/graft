@@ -259,6 +259,7 @@ impl LocalEngine {
                 hint: Some(hint.to_owned()),
                 fix: None,
                 download: None,
+                id: None,
             };
             match self.find_input(&site.file, doc_dir) {
                 None => {

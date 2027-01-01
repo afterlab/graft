@@ -1,7 +1,10 @@
 //! The words of an approval dialog: what is asked, who asks, what could go wrong.
 
-use graft_core::{ApprovalKind, ApprovalRequest, AssetAction};
+use graft_core::{ApprovalKind, ApprovalRequest, AssetAction, ImportHow};
 use graft_graph::Origin;
+
+/// Said of a pickle file, which Graft does not open to look at it.
+pub const CAN_RUN_CODE: &str = "A file of this kind can run code when it is loaded";
 
 pub struct ApprovalText {
     pub title: String,
@@ -135,6 +138,37 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
                 "Workflows that use them do not run until you restore them in the Model library.",
                 "Move to trash",
             )
+        }
+        ApprovalKind::ImportModel {
+            from,
+            to,
+            bytes,
+            how,
+            can_run_code,
+        } => {
+            lines.push(("File", from.clone()));
+            lines.push(("Goes to", to.clone()));
+            lines.push(("Size", graft_types::fs_util::size_label(*bytes)));
+            if *can_run_code {
+                lines.push(("Careful", CAN_RUN_CODE.into()));
+            }
+            match how {
+                ImportHow::Copy => (
+                    "Copy a model into Graft's folders",
+                    "The file also stays where it is.",
+                    "Copy",
+                ),
+                ImportHow::Move => (
+                    "Move a model into Graft's folders",
+                    "The file leaves the place where it is now.",
+                    "Move",
+                ),
+                ImportHow::Link => (
+                    "Link a model into Graft's folders",
+                    "The file stays where it is; without it the link leads nowhere.",
+                    "Link",
+                ),
+            }
         }
         ApprovalKind::AssetChange {
             action,

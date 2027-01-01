@@ -191,6 +191,8 @@ impl Session {
                 changes: words.changes(before.assets != self.doc.assets),
                 diagnostics: words.news(),
                 fitting: Vec::new(),
+                edit: None,
+                summary: None,
             };
         }
         let changes = changes::diff(&before, &self.doc, &*self.specs, &*self.models);
@@ -217,6 +219,8 @@ impl Session {
             changes,
             diagnostics,
             fitting: Vec::new(),
+            edit: None,
+            summary: None,
         }
     }
 
@@ -242,6 +246,8 @@ impl Session {
                 changes: ChangeSet::default(),
                 diagnostics: Vec::new(),
                 fitting: Vec::new(),
+                edit: None,
+                summary: None,
             });
         }
         let selection_before = self.selection.clone();

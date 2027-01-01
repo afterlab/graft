@@ -64,6 +64,7 @@ impl LocalEngine {
                 priority: 0,
                 approvals,
                 cache: Default::default(),
+                hold: Default::default(),
                 origin: p.origin.clone(),
             };
             match self.run_jobs(run).await {

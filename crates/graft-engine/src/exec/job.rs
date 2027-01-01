@@ -108,6 +108,8 @@ impl JobState {
             outputs: Vec::new(),
             info: BTreeMap::new(),
             paused: None,
+            held: Vec::new(),
+            not_run: Vec::new(),
         };
         Self {
             id,

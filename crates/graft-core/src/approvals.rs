@@ -20,6 +20,8 @@
 //!    agent request. Reading asks only for programs whose answers leave Graft: an MCP client follows "Agent actions", a
 //!    program in the assistant's chat only the user's own answer. A yes to reading lasts for the chat and is never kept.
 //!
+//! 7. **Model files brought in by an agent** (`ImportModel`): only the user's own answer in the app counts, every time.
+//!
 //! Origins are what the client says it is; they are policy for well-behaved clients, not a security
 //! boundary (any process of the user can run `graft` itself).
 
@@ -92,6 +94,18 @@ pub enum ApprovalKind {
         title: String,
         bytes: u64,
     },
+    /// An agent brings a model file of the user's into Graft's model folders (`import_model`). Always a question, and only
+    /// the user's own answer counts: a move takes a file from its place. Added in 0.1.6.
+    ImportModel {
+        /// The file as it is now, links followed, and the one it becomes.
+        from: String,
+        to: String,
+        bytes: u64,
+        how: crate::ImportHow,
+        /// The file can run code when it is loaded.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        can_run_code: bool,
+    },
     /// An agent deletes an asset of the user's library, or removes or replaces files of one (`edit_asset`). The request's
     /// `details` have what a card draws: `asset` (its id), `files` (label, kind, sha256) and `used_by` (titles).
     AssetChange {
@@ -163,15 +177,20 @@ pub enum ApprovalKindTag {
     AgentAccount,
     RenameFile,
     TrashModels,
+    ImportModel,
     AssetChange,
     AssetRead,
 }
 
 impl ApprovalKindTag {
-    /// A question about a program of another vendor in the assistant's chat: only the user's own answer counts, never
-    /// a setting, a grant of the command line or (for a tool) an earlier answer.
+    /// A question about a program of another vendor in the assistant's chat, or about a file that leaves its place: only
+    /// the user's own answer counts, never a setting, a grant of the command line or (but for the account) an earlier
+    /// answer.
     pub fn only_the_user(self) -> bool {
-        matches!(self, Self::AgentTool | Self::AgentAccount)
+        matches!(
+            self,
+            Self::AgentTool | Self::AgentAccount | Self::ImportModel
+        )
     }
 
     pub fn as_str(self) -> &'static str {
@@ -184,6 +203,7 @@ impl ApprovalKindTag {
             Self::AgentAccount => "agent_account",
             Self::RenameFile => "rename_file",
             Self::TrashModels => "trash_models",
+            Self::ImportModel => "import_model",
             Self::AssetChange => "asset_change",
             Self::AssetRead => "asset_read",
         }
@@ -222,6 +242,7 @@ impl ApprovalKind {
             Self::AgentAccount { .. } => ApprovalKindTag::AgentAccount,
             Self::RenameFile { .. } => ApprovalKindTag::RenameFile,
             Self::TrashModels { .. } => ApprovalKindTag::TrashModels,
+            Self::ImportModel { .. } => ApprovalKindTag::ImportModel,
             Self::AssetChange { .. } => ApprovalKindTag::AssetChange,
             Self::AssetRead { .. } => ApprovalKindTag::AssetRead,
         }
@@ -232,6 +253,7 @@ impl ApprovalKind {
         match self.tag() {
             ApprovalKindTag::AgentTool
             | ApprovalKindTag::TrashModels
+            | ApprovalKindTag::ImportModel
             | ApprovalKindTag::AssetRead => false,
             ApprovalKindTag::AgentAccount => true,
             _ => asked,
@@ -250,6 +272,7 @@ impl ApprovalKind {
             Self::AgentAccount { agent, .. } => agent.clone(),
             Self::RenameFile { from, to } => format!("{from}:{to}"),
             Self::TrashModels { title, .. } => title.clone(),
+            Self::ImportModel { from, to, .. } => format!("{from}:{to}"),
             Self::AssetChange {
                 action,
                 asset,
