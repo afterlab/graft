@@ -29,6 +29,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   update. It keeps the workflow and settings of each output itself, so Outputs shows, compares and opens them as before, for every kind of
   file, also after you rename, move or restore it. To have the files again, turn on Preferences > General > **Save a details file beside
   each output** ([What made an output](docs/workflows.md#what-made-an-output)).
+- A question with more than three answers, or with answers too long for one line, has them one below the other: the usual one first, Cancel last. Before, the
+  main button could slip to a second line.
 - A click beside a question cancels it. A button is red only when something goes for good; what the trash or Undo brings back is not.
 - Stop waits for your answer as long as you like. Its question used to close after 6 seconds.
 - Asking whether to delete an output no longer selects it.
@@ -38,6 +40,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Enter that is still held down when a question opens no longer answers it.
+- A tooltip no longer stays over a question, a menu or a list that opens, and none opens for what lies behind it.
 - A message with Undo no longer lies over a question, and Quit no longer asks behind one.
 - A question closes when what it is about is gone.
 - A clip, sound or text shows its settings in Outputs as soon as its run is done. It said that they were missing until Graft was started again.

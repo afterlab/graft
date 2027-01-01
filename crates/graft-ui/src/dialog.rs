@@ -2,7 +2,8 @@
 //!
 //! - It takes the keyboard when it opens (its first field, or its safe button) and holds it: Tab goes round inside.
 //! - Escape is Cancel. Enter is the main button, from any one-line field.
-//! - Cancel and the main button stand at the bottom right, and stay in view when the content scrolls.
+//! - Cancel and the main button stand at the bottom right, and stay in view when the content scrolls. With more than three
+//!   answers, or with words that do not fit on one line, they stand one below the other: the main one first, Cancel last.
 //! - A question ([`Dialog::question`]) is also cancelled by a click beside it, and a key held from before answers nothing.
 //! - With something typed ([`Dialog::dirty`]) Cancel, Escape and closing the window ask "Discard what you typed?" first.
 //! - When it closes, the keyboard goes back to what had it before.
@@ -42,6 +43,7 @@ use std::time::Instant;
 use crate::actions::{CloseOverlay, ctx};
 use crate::follow::Follow;
 use crate::theme::{self, StyledExt};
+use crate::tip;
 use crate::widgets::{ButtonKind, button};
 
 type FilesDropped = Box<dyn Fn(&ExternalPaths, &mut Window, &mut App)>;
@@ -465,6 +467,38 @@ impl RenderOnce for Dialog {
                 })
         };
         let mut buttons: Vec<Stateful<Div>> = Vec::new();
+        let width = theme::scaled(match self.width {
+            Width::Small => tk::dialog::SMALL,
+            Width::Medium => tk::dialog::MEDIUM,
+            Width::Large => tk::dialog::LARGE,
+        });
+        // Beside something on screen there may be less room than the dialog likes.
+        let spot = self.beside.map(|target| {
+            let gap = theme::px_space(tk::Space::M);
+            let target = target.dilate(theme::px_space(tk::Space::Xs));
+            // Whole pixels, or a line of light shows between two parts of the shade.
+            let (from, to) = (target.origin, target.bottom_right());
+            let target = Bounds::from_corners(
+                point(from.x.floor(), from.y.floor()),
+                point(to.x.ceil(), to.y.ceil()),
+            );
+            let least = theme::scaled(tk::dialog::BESIDE_MIN);
+            let place = beside::place(target, window.viewport_size(), width, gap, least);
+            (target, place)
+        });
+        let outer = match &spot {
+            Some((_, place)) => place.area.size.width,
+            None => window.viewport_size().width - theme::px_space(tk::Space::L) * 2.0,
+        };
+        // Inside its padding and its border.
+        let room = width.min(outer) - theme::px_space(tk::Space::L) * 2.0 - px(2.0);
+        let labels: Vec<SharedString> = if asking {
+            vec!["Discard".into(), "Keep Editing".into()]
+        } else {
+            let all = self.cancel.iter().chain(&self.others).chain(&self.main);
+            all.map(|b| b.label.clone()).collect()
+        };
+        let stacked = !one_line(&labels, room, window);
         if asking {
             let (held, discard) = (
                 self.held.clone(),
@@ -512,15 +546,20 @@ impl RenderOnce for Dialog {
             ),
             false => self.aside,
         };
-        let footer = div()
-            .flex_none()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_end()
-            .gap(theme::px_space(tk::Space::S))
-            .child(div().flex_1().min_w_0().children(aside))
-            .children(buttons);
+        let footer = div().flex_none().flex().gap(theme::px_space(tk::Space::S));
+        let footer = match stacked {
+            // One below the other, each as wide as the dialog: the main one first, Cancel last.
+            true => footer
+                .flex_col()
+                .children(aside)
+                .children(buttons.into_iter().rev()),
+            false => footer
+                .flex_wrap()
+                .items_center()
+                .justify_end()
+                .child(div().flex_1().min_w_0().children(aside))
+                .children(buttons),
+        };
 
         let parts: Vec<_> = self
             .content
@@ -541,11 +580,6 @@ impl RenderOnce for Dialog {
         let scroll = follow.scroll.clone();
         let (by_action, by_key) = (escape.clone(), escape);
         let (by_field, by_frame) = (accept.clone(), accept);
-        let width = theme::scaled(match self.width {
-            Width::Small => tk::dialog::SMALL,
-            Width::Medium => tk::dialog::MEDIUM,
-            Width::Large => tk::dialog::LARGE,
-        });
         let id = self.id.clone();
         let panel = div()
             .id(self.id.clone())
@@ -627,6 +661,7 @@ impl RenderOnce for Dialog {
             .elevation(tk::Elevation::Dialog)
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
+            .child(tip::modal(SharedString::from(format!("{}-mark", self.id))))
             .child(
                 div()
                     .flex_none()
@@ -674,7 +709,7 @@ impl RenderOnce for Dialog {
                 })
             })
             .when_some(self.files, |d, take| d.on_drop(take));
-        let Some(target) = self.beside else {
+        let Some((target, place)) = spot else {
             return scrim
                 .p(theme::px_space(tk::Space::L))
                 .flex()
@@ -683,17 +718,7 @@ impl RenderOnce for Dialog {
                 .bg(shade)
                 .child(panel);
         };
-        let gap = theme::px_space(tk::Space::M);
-        let target = target.dilate(theme::px_space(tk::Space::Xs));
-        // Whole pixels, or a line of light shows between two parts of the shade.
-        let (from, to) = (target.origin, target.bottom_right());
-        let target = Bounds::from_corners(
-            point(from.x.floor(), from.y.floor()),
-            point(to.x.ceil(), to.y.ceil()),
-        );
         let room = window.viewport_size();
-        let least = theme::scaled(tk::dialog::BESIDE_MIN);
-        let place = beside::place(target, room, width, gap, least);
         let at = |b: Bounds<Pixels>| {
             div()
                 .absolute()
@@ -719,6 +744,33 @@ impl RenderOnce for Dialog {
                 .child(panel),
         )
     }
+}
+
+/// Whether the answers stand side by side: three at most, and all on one line with room for them.
+fn one_line(labels: &[SharedString], room: Pixels, window: &Window) -> bool {
+    let role = tk::font(tk::TypeRole::Ui);
+    let mut face = font(role.family);
+    face.weight = FontWeight(f32::from(role.weight));
+    let size = theme::scaled(role.size);
+    // A button is its word, the room beside it and its frame.
+    let around = theme::px_space(tk::Space::M) * 2.0 + px(2.0);
+    let gap = theme::px_space(tk::Space::S);
+    let mut wide = gap * labels.len().saturating_sub(1) as f32;
+    for label in labels {
+        let run = TextRun {
+            len: label.len(),
+            font: face.clone(),
+            color: Hsla::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line = window
+            .text_system()
+            .shape_line(label.clone(), size, &[run], None);
+        wide += line.width + around;
+    }
+    labels.len() <= 3 && wide <= room
 }
 
 struct Layer {

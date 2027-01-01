@@ -14,7 +14,7 @@ use crate::theme::{self, px_radius, px_size, px_space};
 pub fn packs_missing() -> Stateful<Div> {
     crate::chrome::status_item("packs-missing")
         .tooltip(|window, cx| {
-            gpui_kit::component::tooltip::Tooltip::new(
+            crate::tip::Tooltip::new(
                 "Most nodes cannot load. Your workflows keep them. Press to repair; the Log says where Graft looked.",
             )
             .build(window, cx)

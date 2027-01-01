@@ -3,7 +3,7 @@
 //! guides and scopes each add one row over the view while they are on.
 
 use gpui_kit::component::resizable::{resizable_panel, v_resizable};
-use gpui_kit::component::tooltip::Tooltip;
+use crate::tip::Tooltip;
 use gpui_kit::*;
 use graft_tokens as tk;
 

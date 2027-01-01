@@ -1,6 +1,8 @@
 //! How each row of the transcript looks: the message of the user in a quiet bubble, answers as plain text, work as one
 //! muted line. Rows keep their height while text streams and while the pointer passes over them.
 
+use crate::tip::Tooltip;
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::bubble::{Bubble, BubbleContent, BubbleVariant};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::collapsible::Collapsible;
@@ -10,7 +12,6 @@ use gpui_kit::component::marker::{
 use gpui_kit::component::message::MessageAlignment;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::text::{TextView, TextViewState, TextViewStyle};
-use gpui_kit::component::{Sizable as _, tooltip::Tooltip};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::State;

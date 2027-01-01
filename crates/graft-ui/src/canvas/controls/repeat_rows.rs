@@ -467,7 +467,7 @@ fn icon_button(id: ElementId, glyph: Icon, tip: &'static str, enabled: bool) -> 
             },
         ))
         .tooltip(move |window, cx| {
-            gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx)
+            crate::tip::Tooltip::new(tip).build(window, cx)
         })
 }
 
@@ -531,7 +531,7 @@ fn row_line(
                             ))
                         })
                         .tooltip(move |window, cx| {
-                            gpui_kit::component::tooltip::Tooltip::new(if on {
+                            crate::tip::Tooltip::new(if on {
                                 "On (click to switch off)"
                             } else {
                                 "Off (click to switch on)"
@@ -611,7 +611,7 @@ fn row_line(
                         .bg(theme::color(ColorRole::Field))
                         .cursor(CursorStyle::ResizeLeftRight)
                         .tooltip(move |window, cx| {
-                            gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+                            crate::tip::Tooltip::new(tip.clone()).build(window, cx)
                         })
                         .on_mouse_down(MouseButton::Left, move |e, window, cx| {
                             window.prevent_default();

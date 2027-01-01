@@ -4,7 +4,7 @@ use crate::frame;
 use crate::models::Status;
 use crate::pages::PageKind;
 use crate::queue::{span, tally_text};
-use gpui_kit::component::tooltip::Tooltip;
+use crate::tip::Tooltip;
 use graft_engine::{PauseReason, QueuePause};
 
 /// What the status bar says of the engine.

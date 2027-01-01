@@ -160,7 +160,7 @@ pub(super) fn slider_value(row: &RowCtx, window: &Window, cx: &mut App) -> AnyEl
         .group(lit.clone())
         .cursor_text()
         .child(numeric::outline(TextAlign::Right).invisible().group_hover(lit, |s| s.visible()))
-        .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
+        .tooltip(move |window, cx| crate::tip::Tooltip::new(tip.clone()).build(window, cx))
         .on_mouse_down(MouseButton::Left, |_, window, cx| {
             // The focus goes to the field the click opens.
             window.prevent_default();
@@ -185,7 +185,7 @@ pub(super) fn field_value(row: &RowCtx, window: &Window, cx: &mut App) -> AnyEle
     place
         .id(id("number", row.key))
         .cursor_text()
-        .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
+        .tooltip(move |window, cx| crate::tip::Tooltip::new(tip.clone()).build(window, cx))
         .on_mouse_down(MouseButton::Left, |_, window, cx| {
             window.prevent_default();
             cx.stop_propagation();

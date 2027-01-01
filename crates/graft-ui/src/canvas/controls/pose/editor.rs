@@ -190,6 +190,7 @@ pub(super) fn panel(view: View, act: Act) -> AnyElement {
         .border_1()
         .border_color(theme::color(ColorRole::Border))
         .shadow_lg()
+        .child(crate::tip::popover("pose-mark"))
         .child(header)
         .child(frame(&view, &act))
         .child(tools)

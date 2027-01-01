@@ -90,6 +90,7 @@ mod snack;
 mod spinner;
 mod tab_store;
 mod theme_map;
+mod tip;
 mod titlebar;
 mod unsaved;
 mod updates;

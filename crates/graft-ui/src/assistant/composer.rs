@@ -1,12 +1,12 @@
 //! The message box: text of one to eight lines, pictures, nodes and results named with "@", the button that sends or
 //! stops, and what waits over it (the next message, a question before a message is changed).
 
+use crate::tip::Tooltip;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::input::{
     Backspace, Enter, Escape, IndentInline, InlineToken, InputContent, InputEvent, MoveDown,
     MoveRight, MoveUp, OutdentInline, Textarea, TextareaState,
 };
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::State;
@@ -32,7 +32,7 @@ use crate::theme::{self, StyledExt as _};
 
 /// What the empty box says: what Enter does.
 const ASKS: &str = "Ask for a change or something new";
-const STEERS: &str = "Enter steers, Ctrl+Enter sends it after";
+const STEERS: &str = "Enter steers";
 
 /// A node the message names; pictures are cards over the text.
 const NODE: &str = "node:";

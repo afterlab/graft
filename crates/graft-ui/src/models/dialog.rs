@@ -37,6 +37,7 @@ pub fn picker_popover(
                 .bg(theme::color(tk::ColorRole::SurfaceRaised))
                 .elevation(tk::Elevation::Popup)
                 .on_click(|_, _, cx| cx.stop_propagation())
+                .child(crate::tip::modal("model-picker-mark"))
                 .child(picker.clone()),
         )
 }

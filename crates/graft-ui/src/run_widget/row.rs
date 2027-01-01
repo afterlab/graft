@@ -329,6 +329,7 @@ impl RunWidget {
             .flex_col()
             .p(theme::px_space(Space::S))
             .gap(theme::px_space(Space::Gutter))
+            .child(crate::tip::popover("run-widget-list-mark"))
             .child(head);
         if !self.list {
             return card.into_any_element();

@@ -4,7 +4,7 @@
 //! A picture goes to the model as a file, a text file as text in the message. Everything else is refused with a
 //! sentence that says what to do instead: no model and no program behind the Assistant takes sound or video.
 
-use gpui_kit::component::tooltip::Tooltip;
+use crate::tip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::chats::{Draft, TextFile};
@@ -783,6 +783,7 @@ impl AssistantPanel {
         let dark = tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::chat::LOOK_SCRIM);
         let layer = div()
             .id("assistant-look")
+            .child(crate::tip::modal("assistant-look-mark"))
             .role(Role::Dialog)
             .aria_label(name.clone())
             .track_focus(&look.focus)

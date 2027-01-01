@@ -391,6 +391,7 @@ dimmed, wherever you began: a side bar, a menu, a card or the full view. In Pref
 
 - The title names what it is about, a line says what happens and whether it can come back, and the button says what it does. The button is red only when
   something goes for good.
+- With more than three answers, or when they do not fit on one line, they stand one below the other: the usual one first, Cancel last.
 - **Esc**, Cancel and a click beside the question leave everything as it is. Enter presses the button that is lit: that is Cancel when something would
   go for good, otherwise the action. Tab goes from button to button.
 - Nothing behind it can be clicked and no key reaches it, but runs, downloads and answers go on. When what it asks about is gone meanwhile, the
