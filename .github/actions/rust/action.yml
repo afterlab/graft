@@ -68,12 +68,21 @@ runs:
 
     # Two build scripts ask to run again when a folder is newer than what they wrote: the sources of aws-lc-sys, which every run unpacks
     # anew, and the system's libraries (fontconfig), some of which were installed above. Everything that uses TLS or draws would be built
-    # again with them, so these folders get an old date.
+    # again with them, so these folders get an old date. On Windows aws-lc-sys notes its folder by the short name (AWS-LC~2), which goes by
+    # the order in which folders appear: they are put there once more, always in the same order.
     - name: Sources older than the cache
       shell: bash
       run: |
         cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
-        find "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/aws-lc-sys-* -exec touch -d 2020-01-01 {} +
+        cd "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/
+        if [ "$RUNNER_OS" = Windows ]; then
+          mkdir again
+          mv aws-lc-* again/
+          mv again/aws-lc-rs-* .
+          mv again/aws-lc-sys-* .
+          rmdir again
+        fi
+        find aws-lc-sys-* -exec touch -d 2020-01-01 {} +
         if [ "$RUNNER_OS" = Linux ]; then
           sudo find "$(pkg-config --variable=libdir fontconfig)" -exec touch -h -d 2020-01-01 {} +
         fi

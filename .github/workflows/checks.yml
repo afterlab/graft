@@ -201,8 +201,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Not the two that take most memory (4: 11 GB, 3: 8 GB) in one job, which has 16.
-        shares: ["1 and 3", "2 and 4"]
+        # Share 4 takes most memory (8.5 GB), share 1 least (3); a job has 16.
+        shares: ["1 and 4", "2 and 3"]
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     defaults:
