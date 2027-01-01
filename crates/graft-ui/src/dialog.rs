@@ -37,6 +37,7 @@ use graft_tokens as tk;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Instant;
 
 use crate::actions::{CloseOverlay, ctx};
 use crate::follow::Follow;
@@ -55,6 +56,11 @@ const OVER_ALL: usize = 30;
 #[derive(Clone)]
 pub struct Held(Rc<Kept>);
 
+/// The keys that press a button.
+fn answers(key: &Keystroke) -> bool {
+    matches!(key.key.as_str(), "enter" | "space")
+}
+
 struct Kept {
     /// The dialog itself: the keyboard stays inside it.
     frame: FocusHandle,
@@ -71,6 +77,8 @@ struct Kept {
     drawn: Cell<bool>,
     dirty: Cell<bool>,
     asking: Cell<bool>,
+    /// When Enter or Space came up last.
+    released: Cell<Option<Instant>>,
 }
 
 impl Held {
@@ -92,6 +100,7 @@ impl Held {
             drawn: Cell::new(false),
             dirty: Cell::new(false),
             asking: Cell::new(false),
+            released: Cell::new(None),
         }))
     }
 
@@ -549,12 +558,24 @@ impl RenderOnce for Dialog {
             .aria_label(self.title.clone())
             .key_context(ctx::DIALOG)
             .when(self.question, |d| {
-                d.occlude().capture_key_down(|e, window, cx| {
-                    if e.is_held && matches!(e.keystroke.key.as_str(), "enter" | "space") {
-                        window.prevent_default();
-                        cx.stop_propagation();
-                    }
-                })
+                let (up, down) = (kept.clone(), kept.clone());
+                d.occlude()
+                    .capture_key_up(move |e, _, cx| {
+                        if answers(&e.keystroke) {
+                            up.released.set(Some(cx.background_executor().now()));
+                        }
+                    })
+                    .capture_key_down(move |e, window, cx| {
+                        // X11 tells a held key as one that comes up and goes down again in the same moment.
+                        let now = cx.background_executor().now();
+                        let again = down.released.get().is_some_and(|up| {
+                            now.saturating_duration_since(up) < tk::timing::KEY_REPEAT
+                        });
+                        if answers(&e.keystroke) && (e.is_held || again) {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        }
+                    })
             })
             .on_action(move |_: &CloseOverlay, window, cx| by_action(&(), window, cx))
             .on_action(move |_: &Enter, window, cx| {

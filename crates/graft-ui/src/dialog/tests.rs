@@ -232,9 +232,22 @@ fn a_key_held_from_before_answers_nothing(cx: &mut TestAppContext) {
                 prefer_character_input: false,
             });
         }
+        // X11 says it otherwise: the key comes up and goes down again at once, each time.
+        for _ in 0..3 {
+            t.cx.simulate_event(KeyUpEvent {
+                keystroke: keystroke.clone(),
+            });
+            t.cx.simulate_event(KeyDownEvent {
+                keystroke: keystroke.clone(),
+                is_held: false,
+                prefer_character_input: false,
+            });
+        }
         t.cx.simulate_event(KeyUpEvent { keystroke });
         t.draw();
         assert_eq!((yes.get(), t.open()), (0, true), "{key}");
+        t.cx.executor()
+            .advance_clock(graft_tokens::timing::KEY_REPEAT);
         t.key(key);
         assert_eq!((yes.get(), t.open()), (1, false), "a new press answers");
     }
