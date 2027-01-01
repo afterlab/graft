@@ -679,7 +679,7 @@ impl AssistantPanel {
             })
         });
         // After Undo it stays in its place, so that Redo is where Undo was.
-        let show = (there || redo).then(|| {
+        let show = (there || redo && !nodes.is_empty()).then(|| {
             let show = words(("show-turn", hash(&turn.id)), "Show");
             match there && !redo {
                 true => {
