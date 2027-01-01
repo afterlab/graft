@@ -47,7 +47,7 @@ one Undo. It runs on your own graphics card and sends nothing anywhere, or it ca
 
 | In the box | |
 |---|---|
-| **154 templates** | ready workflows, grouped by 55 model families; with the examples there are 352 |
+| **154 templates** | ready workflows, grouped by 55 model families; with the examples there are 368 |
 | **[560 nodes](docs/nodes.md)** in 17 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
 | **[44 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
 | **[45 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
