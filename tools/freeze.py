@@ -4,7 +4,7 @@
     python tools/freeze.py update [app|sdk]               add what is new to the snapshots; refuses while something is broken
     python tools/freeze.py released                       the snapshots still hold everything the last 0.1.x release had
 
-`app`: nodes, formats, command line, MCP tools and what they answer; it runs `cargo run -p graft --example surface` (or takes its output with --surface).
+`app`: nodes, formats, command line, MCP tools and what they answer; it runs `cargo run --example surface` (or takes its output with --surface).
 `sdk`: the signatures of `graft` and `graft_core.toolkit` (what is provisional there in a list of its own, which may change), the keys of `[tool.graft]` and `python -m graft`; needs an environment with PyTorch and the core pack's packages. Without
 either word, both. --complete also fails when something new is not in the snapshots yet.
 
@@ -198,7 +198,8 @@ def app_surface(file: str | None) -> Json:
     if file:
         text = Path(file).read_text(encoding="utf-8")
     else:
-        text = subprocess.run(["cargo", "run", "--quiet", "--locked", "-p", "graft", "--example", "surface"], cwd=ROOT, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
+        # Without `-p`: the same features as in a build of the tests, so nothing is built twice.
+        text = subprocess.run(["cargo", "run", "--quiet", "--locked", "--example", "surface"], cwd=ROOT, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
     app = json.loads(text)
     packs = sorted(app["packs"], key=lambda m: m["name"])
     return {

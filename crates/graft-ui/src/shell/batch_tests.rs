@@ -128,7 +128,9 @@ pub(super) fn open_as<'a>(
 impl Stage<'_> {
     #[track_caller]
     pub(super) fn wait(&mut self, what: &str, ok: impl Fn(&Shell, &gpui_kit::App) -> bool) {
-        for _ in 0..2000 {
+        // By the clock, not by rounds: a runner with four processors needs up to a minute for 150 runs.
+        let end = std::time::Instant::now() + Duration::from_secs(120);
+        while std::time::Instant::now() < end {
             self.cx.run_until_parked();
             self.cx.executor().advance_clock(Duration::from_millis(100));
             if self.shell.read_with(self.cx, |s, cx| ok(s, cx)) {

@@ -96,20 +96,13 @@ jobs:
           fi
           echo "version=$crate" >> "$GITHUB_OUTPUT"
 
-      - name: Linux packages
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config \
-            libasound2-dev libdbus-1-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev libzstd-dev libssl-dev squashfs-tools
-
-      - name: Rust toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/rust
         with:
-          key: release
+          cache: release
+
+      - name: Tools for the AppImage
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends squashfs-tools
 
       - name: Build
         env:
@@ -339,10 +332,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Windows
-            os: windows-latest
-          - name: Linux
-            os: ubuntu-22.04
+          # Windows builds and runs slower, so two jobs share it: the second takes every crate that the first does not name.
+          # caches.yml has the same list.
+          - { name: "Windows, window", os: windows-latest, cache: dev-window, crates: -p graft-ui -p graft }
+          - { name: "Windows, the rest", os: windows-latest, cache: dev-rest, crates: --workspace --exclude graft-ui --exclude graft, workers: true }
+          - { name: Linux, os: ubuntu-22.04, cache: dev, crates: --workspace, workers: true }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -363,27 +357,30 @@ jobs:
 
       - uses: ./.github/actions/rust
         with:
-          cache: dev
+          cache: ${{ matrix.cache }}
 
-      # Every command of this job asks for the whole workspace, so that each crate is built once: which features a dependency is built
-      # with follows from the packages that are asked for, and another choice of them builds it, and all that uses it, again.
+      # Every command of a job asks for the same crates, so that each is built once: which features a dependency is built with follows
+      # from the crates that are asked for, and another choice of them builds it, and all that uses it, again.
+      - name: The stand-in nvidia-smi
+        if: matrix.workers
+        run: cargo build --locked ${{ matrix.crates }} --example fake_nvidia_smi
+
       - name: Build
-        run: |
-          cargo build --locked --workspace --example fake_nvidia_smi
-          cargo test --locked --workspace --tests --no-run --timings
+        run: cargo test --locked ${{ matrix.crates }} --tests --no-run --timings
 
       # What took how long in the build.
       - uses: actions/upload-artifact@v7
         with:
-          name: build-times-${{ runner.os }}
+          name: build-times-${{ runner.os }}-${{ matrix.cache }}
           path: target/cargo-timings/cargo-timing.html
           retention-days: 7
 
       # A real uv finds versions for every PyTorch build a plugin lists (CUDA 13.0, 12.8, 12.6, CPU), for Linux and
       # Windows both: package lists and metadata from the network, nothing is installed.
       - name: Every PyTorch build can be installed
+        if: matrix.workers
         timeout-minutes: 15
-        run: cargo test --locked --workspace --lib every_wheel_set_has_a_solution -- --ignored --nocapture
+        run: cargo test --locked ${{ matrix.crates }} --lib every_wheel_set_has_a_solution -- --ignored --nocapture
 
       - name: What is in the runner's own folders
         run: python tools/left_behind.py before "$RUNNER_TEMP/found.json"
@@ -408,7 +405,7 @@ jobs:
       #   audio device or font of the runner is used.
       - name: Every test
         # All of them, also after one that failed: a run shows every fault of this system, not only the first.
-        run: cargo test --locked --workspace --tests --no-fail-fast
+        run: cargo test --locked ${{ matrix.crates }} --tests --no-fail-fast
       - name: No test wrote into the runner's documents, settings, data or trash
         if: success() || failure()
         run: python tools/left_behind.py after "$RUNNER_TEMP/found.json"

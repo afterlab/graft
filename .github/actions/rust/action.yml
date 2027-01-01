@@ -1,15 +1,16 @@
-# What every job that builds Graft for its tests needs: the system's packages, the toolchain, one way to compile and one cache.
+# What every job that builds Graft needs: the system's packages, the toolchain, one way to compile and one cache.
 #
-# One way to compile, because a cache only serves a build with the same flags: no debug information (a failed test names its line without
-# it, and the build and its cache are much smaller), and Graft's own crates without optimisation (the tests take a little longer, the build
-# much less). The dependencies and graft-mesh keep the level Cargo.toml gives them. Releases are not built this way (release.yml, `build`).
+# One way to compile the tests (the caches `dev*`), because a cache only serves a build with the same flags: no debug information (a failed test
+# names its line without it, and the build and its cache are much smaller), and Graft's own crates without optimisation (the tests take a
+# little longer, the build much less). The dependencies and graft-mesh keep the level Cargo.toml gives them. What users get (cache
+# `release`) is built with the release profile as it is in Cargo and with no flag from here.
 #
-# The cache holds the dependencies. A branch can read its own caches and those of main (caches.yml), and the whole repository has 10 GB:
+# The caches hold the dependencies. A branch can read its own caches and those of main (caches.yml), and the whole repository has 10 GB:
 # a branch that writes its own pushes out the others'. So main and t/* write, and another branch only while main has none.
-name: Rust for tests
+name: Rust
 inputs:
   cache:
-    description: The name of the cache, the same for jobs that build the same dependencies
+    description: dev, dev-* (the tests of all crates or of some) or release; one name for jobs that build the same dependencies alike
     required: true
   write:
     description: Set to "false" for a job that builds only some of the dependencies of its cache
@@ -30,10 +31,14 @@ runs:
           libasound2-dev libdbus-1-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev \
           libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev libzstd-dev libssl-dev
 
-    - name: Toolchain and flags
+    - name: Toolchain
+      shell: bash
+      run: rustup show active-toolchain || rustup toolchain install
+
+    - name: Flags of the tests
+      if: inputs.cache != 'release'
       shell: bash
       run: |
-        rustup show active-toolchain || rustup toolchain install
         {
           echo "CARGO_PROFILE_DEV_DEBUG=0"
           echo "CARGO_PROFILE_DEV_OPT_LEVEL=0"
@@ -61,9 +66,23 @@ runs:
         shared-key: ${{ inputs.cache }}
         save-if: ${{ steps.write.outputs.write }}
 
-    # aws-lc-sys asks to be built again when its source folders are newer than its build, and every run unpacks them anew.
-    - name: Sources keep the age of the cache
+    # Two build scripts ask to run again when a folder is newer than what they wrote: the sources of aws-lc-sys, which every run unpacks
+    # anew, and the system's libraries (fontconfig), some of which were installed above. Everything that uses TLS or draws would be built
+    # again with them, so these folders get an old date. On Windows aws-lc-sys notes its folder by the short name (AWS-LC~2), which goes by
+    # the order in which folders appear: they are put there once more, always in the same order.
+    - name: Sources older than the cache
       shell: bash
       run: |
-        cargo fetch --locked
-        find "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/aws-lc-sys-* -type d -exec touch -d 2020-01-01 {} +
+        cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
+        cd "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/
+        if [ "$RUNNER_OS" = Windows ]; then
+          mkdir again
+          mv aws-lc-* again/
+          mv again/aws-lc-rs-* .
+          mv again/aws-lc-sys-* .
+          rmdir again
+        fi
+        find aws-lc-sys-* -exec touch -d 2020-01-01 {} +
+        if [ "$RUNNER_OS" = Linux ]; then
+          sudo find "$(pkg-config --variable=libdir fontconfig)" -exec touch -h -d 2020-01-01 {} +
+        fi

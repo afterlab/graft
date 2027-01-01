@@ -305,10 +305,11 @@ def problems(name: str, *, only: str | None = None, seen: list[str] | None = Non
     return out
 
 
-# Seconds of what a run does on the slowest runner of the CI (AMD EPYC 7763, 4 processors), to share it among the jobs; the rest counts 15.
-COSTS = {"ace_step": 254, "h3": 238, "cases": 190, "ace_flash": 154, "qwen_image": 74, "minimax_music3": 66, "wan_animate": 66, "h3_image": 56,
-         "ltx2": 51, "pixal3d": 49, "encoders": 40, "bfloat16": 40, "krea2": 36, "qwen_image21": 36,
-         "direct3d_v3": 40, "kandinsky_vsr": 40}
+# Seconds of what a run does on the slowest runner of the CI (AMD EPYC 7763), two side by side on its 4 processors, to share it among the
+# processes; the rest counts 20.
+COSTS = {"h3": 397, "ace_step": 330, "h3_image": 293, "cases": 290, "kandinsky_vsr": 170, "ace_flash": 164, "direct3d_v3": 164, "qwen_image": 98,
+         "obssplat": 92, "pixal3d": 90, "minimax_music3": 85, "wan_animate": 67, "ltx2": 67, "sharp": 44, "kandinsky_sr": 42, "encoders": 40,
+         "bfloat16": 40, "splat_training": 40, "qwen_image21": 38, "krea2": 35, "sana_video25": 34, "flux2": 32}
 
 
 def share(spec: str) -> set[str]:
@@ -317,9 +318,9 @@ def share(spec: str) -> set[str]:
     the longest first."""
     index, count = (int(n) for n in spec.split("/"))
     load, mine = [0] * count, set()
-    for unit in sorted([*harnesses(), "cases", "encoders", "bfloat16"], key=lambda u: (-COSTS.get(u, 15), u)):
+    for unit in sorted([*harnesses(), "cases", "encoders", "bfloat16"], key=lambda u: (-COSTS.get(u, 20), u)):
         job = min(range(count), key=lambda j: (load[j], j))
-        load[job] += COSTS.get(unit, 15)
+        load[job] += COSTS.get(unit, 20)
         if job == index - 1:
             mine.add(unit)
     return mine

@@ -91,3 +91,11 @@ opt-level = 2
 # Remeshing is all arithmetic: its tests take minutes without optimisation.
 [profile.dev.package.graft-mesh]
 opt-level = 3
+
+# Every start of Graft, and most tests of its engine, read the manifests of all packs in these two: they keep this level in a build
+# that turns it off for the rest (CARGO_PROFILE_DEV_OPT_LEVEL=0, as CI does).
+[profile.dev.package.graft-types]
+opt-level = 1
+
+[profile.dev.package.graft-registry]
+opt-level = 1
