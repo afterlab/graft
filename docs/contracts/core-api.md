@@ -851,7 +851,8 @@ defaults. `import_model(ImportModel)` looks at a file by its header (a pickle fi
 moves or links it into a model folder without overwriting anything.
 
 **Results.** `find_results(ResultFind)` takes names (`ResultRef`: `output:n`, job, node, port, a saved path, at most 9) and gives the output with
-the facts from the record of its run. No other file can be reached, and the answer for a path Graft does not know is the same whether the file is there.
+the facts from the record of its run, with the edits that give the workflow the values and seeds of that run (`take_over`) and what no edit can give
+(`not_taken`). A run without a result is refused with how it stands. No other file can be reached, and the answer for a path Graft does not know is the same whether the file is there.
 
 **Runs.**
 

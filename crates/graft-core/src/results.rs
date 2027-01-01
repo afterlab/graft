@@ -1,7 +1,7 @@
 //! Looking at results: which ones an agent names, and what made them (contract: core-api.md §12). Added in 0.1.6.
 
 use graft_engine::{JobId, OutputRecord};
-use graft_graph::Origin;
+use graft_graph::{EditOp, Origin};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::BTreeMap, fmt, path::PathBuf, str::FromStr};
@@ -138,6 +138,12 @@ pub struct ResultFacts {
     /// What the run was given in place of the values of the workflow, by `node:port`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub values: BTreeMap<String, Value>,
+    /// The edits that give the workflow these values and the seeds of this result, fixed: the next run makes it again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub take_over: Vec<EditOp>,
+    /// What of them no edit can give, each in a sentence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_taken: Vec<String>,
     /// With `details`: every value that is not the default, by `node:port`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub settings: BTreeMap<String, Value>,

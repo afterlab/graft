@@ -746,3 +746,42 @@ async fn the_words_for_the_assistant_stay_short() {
     );
     let _ = JobId::fresh();
 }
+
+/// The Assistant gets the edits with the seed in them, whole or not at all.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_edits_that_take_a_result_over_are_never_cut() {
+    let app = App::start("edits", Reader::Here);
+    mapped(64, 64).save(app.path("a.png")).unwrap();
+    for (count, whole) in [(1, true), (40, false)] {
+        let path = app.keep(&format!("j{count}"), "a.png", |r| {
+            r["seeds"] = json!({});
+            for n in 0..count {
+                let id = format!("draw_{n}");
+                let seed = json!({"value": {"mode": "fixed", "value": n + 5}});
+                r["graph"]["nodes"][&id] = json!({"type": "graft.std@1.0/Wildcard", "inputs": {"text": {"value": "a"}, "seed": seed}});
+                r["graph"]["nodes"]["save"]["inputs"][format!("more.{n}")] =
+                    json!({"from": format!("{id}:text")});
+                r["seeds"][&id] = json!(n + 5);
+            }
+            r["values"] = json!({"make:steps": 30});
+        });
+        let args = json!({"of": [path]});
+        let said = graft_mcp::look::in_words(&app.call(), args.as_object().cloned(), &[]).await;
+        let (text, _) = said.unwrap_or_else(|no| panic!("{:?}", no.content));
+        assert!(text.len() <= 1_500, "{} bytes", text.len());
+        let line = text
+            .lines()
+            .find(|l| l.contains("To take them and the seed over"));
+        let line = line.unwrap_or_else(|| panic!("{text}"));
+        match line.split_once("edit_graph ") {
+            Some((_, edits)) => {
+                assert!(whole, "{line}");
+                let edits: Value = serde_json::from_str(edits).unwrap();
+                let fixed = json!({"mode": "fixed", "value": 5});
+                let seed = json!({"op": "set_input", "to": "draw_0:seed", "value": fixed});
+                assert_eq!(edits["ops"][1], seed);
+            }
+            None => assert!(!whole && line.contains("set_input for each"), "{line}"),
+        }
+    }
+}

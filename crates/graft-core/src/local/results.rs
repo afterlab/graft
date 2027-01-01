@@ -326,6 +326,9 @@ impl LocalEngine {
         {
             out.workflow = snap.graph_title;
         }
+        if let (Some(whole), Some(part)) = (&whole, &part) {
+            (out.take_over, out.not_taken) = self.taking_over(whole, part, &out.values, &out.seeds);
+        }
         let Some(part) = part.as_ref().filter(|_| details) else {
             return out;
         };

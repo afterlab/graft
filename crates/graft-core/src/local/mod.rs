@@ -44,6 +44,7 @@ mod setup;
 mod step;
 mod storage;
 mod tabs;
+mod take_over;
 
 pub use again::KeptRun;
 pub use assets::ffmpeg;
