@@ -293,6 +293,15 @@ fn runs_that_go_on_by_themselves_have_one_card(cx: &mut TestAppContext) {
         run.jobs.iter().all(|j| status(j) == JobStatus::Cancelled)
     });
     w.until("the card ends", |_| true);
+    // Its card says so, and still does after a restart.
+    let stopped = |ends: crate::runs::Tally| (ends.ok, ends.failed, ends.cancelled);
+    let ends = w.panel.read_with(w.cx, |p, cx| p.ends_of(&run, cx));
+    assert_eq!(stopped(ends), (0, 0, 3));
+    w.shell
+        .clone()
+        .update_in(w.cx, |s, _, cx| s.write_history(cx));
+    let next = crate::queue::History::load(Some(&w.dir.0));
+    assert_eq!(stopped(next.ends_of(&run.jobs)), (0, 0, 3));
     // What was stopped is made again: another card, with the values of each.
     w.ask("again");
     w.ended();
