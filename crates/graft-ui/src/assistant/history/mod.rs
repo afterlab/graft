@@ -22,6 +22,7 @@ use std::rc::Rc;
 
 use super::panel::AssistantPanel;
 use super::transcript;
+use crate::dialog::{self, Ask};
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt as _};
 
@@ -47,8 +48,6 @@ pub(super) struct History {
     busy: Vec<(String, bool)>,
     /// The chat that is being renamed, and its field.
     renaming: Option<(String, Entity<InputState>)>,
-    /// The chat that waits for "Remove this chat?".
-    deleting: Option<String>,
     /// A chat of another workflow, with that workflow's id: opened as soon as that workflow is on screen.
     pub(super) pending: Option<(String, String)>,
     /// The left edge of the list beside the chat, for its divider.
@@ -148,7 +147,6 @@ impl AssistantPanel {
         } else {
             self.history.open = !self.history.open;
             self.history.renaming = None;
-            self.history.deleting = None;
             self.history.take_focus = self.history.open;
             self.cards.refocus = !self.history.open;
         }
@@ -174,7 +172,6 @@ impl AssistantPanel {
         self.cards.refocus |= self.list_shown() && !self.wide();
         self.history.open = false;
         self.history.renaming = None;
-        self.history.deleting = None;
         cx.notify();
     }
 
@@ -304,7 +301,6 @@ impl AssistantPanel {
         crate::numeric::focus_all(&state, window, cx);
         self.history.renaming = Some((head.id.clone(), state));
         self.history._enter = Some(enter);
-        self.history.deleting = None;
         cx.notify();
     }
 
@@ -317,18 +313,31 @@ impl AssistantPanel {
     }
 
     /// The bin: asks first.
-    pub(super) fn ask_delete(&mut self, id: &str, cx: &mut Cx) {
-        self.history.deleting = Some(id.to_owned());
+    pub(super) fn ask_delete(&mut self, id: &str, window: &mut Window, cx: &mut Cx) {
         self.history.renaming = None;
+        let (me, id) = (cx.entity(), id.to_owned());
+        let panel = me.downgrade();
+        dialog::confirm_about(&me, window, cx, move |this, _| {
+            let (panel, chat) = (panel.clone(), id.clone());
+            let ask = this.delete_question(&id)?;
+            Some(ask.does(move |_, cx| {
+                panel.update(cx, |this, cx| this.delete(&chat, cx)).ok();
+            }))
+        });
         cx.notify();
     }
 
-    /// The question before a chat is removed; it says so when the chat answers now.
-    pub(super) fn delete_question(&self, id: &str) -> &'static str {
-        match self.answers(id) {
-            Some(_) => "This chat is answering. Stop it and remove it for good?",
-            None => "Remove this chat for good?",
-        }
+    /// The question before a chat is removed; it says so when the chat answers now. None once the chat is gone.
+    fn delete_question(&self, id: &str) -> Option<Ask> {
+        let shown = self.shown.iter().map(|s| &s.chat.head);
+        let mut heads = self.history.heads.iter().flatten().chain(shown);
+        let title = super::lines::short(&self.row_title(heads.find(|h| h.id == id)?));
+        Some(match self.answers(id) {
+            Some(_) => Ask::danger(format!("Stop and remove the chat “{title}”?"), "Stop and Remove")
+                .text("It is answering now: the answer stops. The chat goes for good; what it did in the workflow stays."),
+            None => Ask::danger(format!("Remove the chat “{title}”?"), "Remove")
+                .text("It goes for good. What it did in the workflow stays."),
+        })
     }
 
     /// Whether this chat's answer goes on (`Some(false)`) or waits for the model (`Some(true)`).
@@ -343,7 +352,9 @@ impl AssistantPanel {
         {
             tracing::warn!("the chat was not deleted: {e}");
         }
-        self.history.deleting = None;
+        if let Some(heads) = &mut self.history.heads {
+            heads.retain(|h| h.id != id);
+        }
         // The chat on screen may be another one now.
         self.follow(cx);
         self.refresh(cx);
@@ -375,12 +386,6 @@ impl AssistantPanel {
             .renaming
             .as_ref()
             .map(|(_, state)| state.clone())
-    }
-
-    /// The chat that waits for its question, while one does.
-    #[cfg(test)]
-    pub(super) fn deleting(&self) -> Option<&str> {
-        self.history.deleting.as_deref()
     }
 
     /// The list as it would be drawn: `(part, day, title, second line)` of each row.
@@ -638,41 +643,6 @@ impl AssistantPanel {
                 .child(Input::new(field).small())
                 .into_any_element();
         }
-        if self.history.deleting.as_deref() == Some(head.id.as_str()) {
-            let id = head.id.clone();
-            return div()
-                .id(key)
-                .w_full()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(theme::px_space(tk::Space::S))
-                .py(theme::px_space(tk::Space::S))
-                .px(theme::px_space(tk::Space::S))
-                .rounded(theme::px_radius(tk::Radius::Medium))
-                .border_1()
-                .border_color(theme::color(tk::ColorRole::Border))
-                .type_role(tk::TypeRole::Ui)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(self.delete_question(&head.id)),
-                )
-                .child(
-                    transcript::words("history-delete-yes", "Remove")
-                        .on_click(cx.listener(move |this, _, _, cx| this.delete(&id, cx))),
-                )
-                .child(
-                    transcript::words("history-delete-no", "Keep it").on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.history.deleting = None;
-                            cx.notify();
-                        },
-                    )),
-                )
-                .into_any_element();
-        }
         let (open, rename, delete) = (head.clone(), head.clone(), head.id.clone());
         let name = self.row_title(head);
         let line = self.row_line(head);
@@ -749,9 +719,9 @@ impl AssistantPanel {
                                 "Remove",
                             )
                             .on_click(cx.listener(
-                                move |this, _, _, cx| {
+                                move |this, _, window, cx| {
                                     cx.stop_propagation();
-                                    this.ask_delete(&delete, cx);
+                                    this.ask_delete(&delete, window, cx);
                                 },
                             )),
                         ),

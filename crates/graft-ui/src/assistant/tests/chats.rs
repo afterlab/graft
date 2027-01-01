@@ -283,16 +283,12 @@ fn deleting_asks_stops_an_answer_and_shows_the_newest_other_chat(cx: &mut TestAp
     w.open_list();
     // One that answers: the question says it is stopped first.
     let id = counting.chat_id();
-    w.act(|p, _, cx| p.ask_delete(&id, cx));
-    assert_eq!(
-        w.read(|p| p.deleting().map(str::to_owned)),
-        Some(id.clone())
-    );
-    assert_eq!(
-        w.read(|p| p.delete_question(&id)),
-        "This chat is answering. Stop it and remove it for good?"
-    );
-    w.act(|p, _, cx| p.delete(&id, cx));
+    w.act(|p, window, cx| p.ask_delete(&id, window, cx));
+    let (title, text) = w.asked().expect("a question");
+    assert_eq!(title, "Stop and remove the chat “count”?");
+    assert!(text[0].starts_with("It is answering now"), "{text:?}");
+    assert!(counting.is_running(), "nothing happened yet");
+    w.press("ask-main");
     w.wait("stopped", |_| !counting.is_running());
     assert_eq!(
         counting
@@ -307,13 +303,20 @@ fn deleting_asks_stops_an_answer_and_shows_the_newest_other_chat(cx: &mut TestAp
         !w.listed().iter().any(|r| r.2 == "count")
     });
     assert!(w.read(|p| p.rows.is_empty()), "the chat on screen stays");
-    assert_eq!(
-        w.read(|p| p.delete_question(&one)),
-        "Remove this chat for good?"
-    );
     // The open one: the newest other chat of the workflow comes.
     w.pick(&one);
+    w.act(|p, window, cx| p.ask_delete(&one, window, cx));
+    assert_eq!(w.asked().unwrap().0, "Remove the chat “one”?");
+    w.press("ask-cancel");
+    assert_eq!(w.chat(), one, "no is no");
+    w.act(|p, window, cx| p.ask_delete(&one, window, cx));
+    // It goes some other way meanwhile: the question goes with it.
     w.act(|p, _, cx| p.delete(&one, cx));
+    w.until("the list without it", |p| {
+        p.history_titles()
+            .is_some_and(|t| !t.iter().any(|t| t == "one"))
+    });
+    assert!(w.asked().is_none());
     assert_eq!(w.chat(), zero);
     assert_eq!(w.last().draft.text, "zero");
     w.act(|p, _, cx| p.delete(&zero, cx));

@@ -13,6 +13,8 @@ use std::{
     path::PathBuf,
 };
 
+use crate::dialog::Ask;
+
 /// What a row stands for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pick {
@@ -308,22 +310,16 @@ pub fn short(title: &str) -> &str {
     title.split(',').next().unwrap_or(title).trim()
 }
 
-/// What the row asks before it moves a model to the trash, and what its yes is called: the model that answers now is
-/// unloaded first, by the same button.
-pub fn removal(item: &Item) -> (String, &'static str) {
-    if item.current {
-        let say = format!(
-            "{} answers now. Unload it and move it to the trash? You can restore it from there.",
-            item.title
-        );
-        (say, "Unload and move to Trash")
-    } else {
-        let say = format!(
-            "Move {} ({}) to the trash? You can restore it from there.",
-            item.title,
-            super::words::size(item.size)
-        );
-        (say, "Move to Trash")
+/// What is asked before a model goes to the trash: the one that answers now is unloaded first, by the same button.
+pub fn removal(item: &Item) -> Ask {
+    let size = super::words::size(item.size);
+    let back =
+        format!("You can restore it from there; its {size} are free once the trash is emptied.");
+    let title = format!("Move {} to the trash?", item.title);
+    match item.current {
+        true => Ask::new(title, "Unload and Move to Trash")
+            .text(format!("It answers now and is unloaded first. {back}")),
+        false => Ask::new(title, "Move to Trash").text(back),
     }
 }
 
@@ -449,15 +445,19 @@ mod tests {
             "",
         );
         let item = |id: &str| all.iter().find(|i| i.pick.id() == id).unwrap();
-        let (say, yes) = removal(item("qwen3.5-4b"));
+        let (title, say, yes) = removal(item("qwen3.5-4b")).words();
         assert!(
-            say.contains("answers now") && say.contains("Unload"),
+            title.starts_with("Move Qwen3.5 4B") && title.ends_with(" to the trash?"),
+            "{title}"
+        );
+        assert!(
+            say.contains("answers now") && say.contains("unloaded first"),
             "{say}"
         );
-        assert_eq!(yes, "Unload and move to Trash");
-        let (say, yes) = removal(item("qwen3.5-9b"));
+        assert_eq!(yes, "Unload and Move to Trash");
+        let (_, say, yes) = removal(item("qwen3.5-9b")).words();
         assert!(
-            say.starts_with("Move Qwen3.5 9B (") && say.contains("trash"),
+            say.contains("restore it") && !say.contains("unloaded"),
             "{say}"
         );
         assert_eq!(yes, "Move to Trash");
