@@ -54,7 +54,7 @@ GitHub Actions runs the tests on Linux and Windows for every push to a branch an
 - **Flags.** The tests are built without debug information and with Graft's own crates unoptimised (`.github/actions/rust`). To get
   the same build, set `CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_PROFILE_DEV_OPT_LEVEL=0`, and ask for the whole workspace:
   `cargo test --workspace --tests`. With `-p` Cargo chooses other features for some dependencies and builds them once more.
-- **Python in shares.** `python tools/run_python_tests.py` runs every test; CI gives each job a share (`--shard 1/3`), and a job after them
+- **Python in shares.** `python tools/run_python_tests.py` runs every test; CI gives each job a share (`--shard 1/2`), and a job after them
   fails when a test file was run by none of them. A new test file needs no entry anywhere; one that takes more than ten seconds
   belongs in the table `SECONDS` of that file, so that the shares stay even.
 - **Caches.** A branch reads the cache of `main` and writes one of its own only while `main` has none. The first run after a change of

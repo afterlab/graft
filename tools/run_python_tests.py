@@ -1,7 +1,7 @@
-"""Runs every Python test folder of the repository, each in a process of its own (one torch process at a time, and the test
-modules of two packs may have the same name).
+"""Runs every Python test folder of the repository, each in a process of its own (the test modules of two packs may have the same name),
+one at a time if not told otherwise.
 
-    python tools/run_python_tests.py [--shard 1/3] [--ran ran.json] [folder-name-part ...]
+    python tools/run_python_tests.py [--shard 1/2] [--processes 2] [--ran ran.json] [folder-name-part ...]
     python tools/run_python_tests.py coverage ran-*.json
 
 Needs an environment with PyTorch (the CPU build is enough) and what the packs import; see tools/ci_python.py. No GPU, no model
@@ -9,8 +9,9 @@ file and no network are used. The folders are python/graft-sdk/tests, python/gra
 arguments only the folders whose path contains one of them are run. The name of every test file is printed before it starts, so that
 the last one says where a process died that could not say it itself.
 
-`--shard 2/3` runs the second of three shares (SECONDS has what takes how long) and `--ran` writes the names of the tests it ran;
-`coverage` takes those of all shares and fails when a test file was run by none of them or by two.
+`--shard 1/2` runs the first of two shares (SECONDS has what takes how long), `--processes 2` does two halves of it at a time, each with
+half of the processors, and `--ran` writes the names of the tests that ran; `coverage` takes those of all shares and fails when a test file
+was run by none of them or by two.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ import tempfile
 import time
 import unittest
 from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -47,6 +49,9 @@ SECONDS = {
     "test_qwen4.py": 7, "test_toolkit.py": 7, "test_dust.py": 5,
 }
 OTHER_CHECKS = 110  # what the first share's job does beside the tests (`graft check` on every pack; .github/workflows/checks.yml)
+
+
+Unit = tuple[int, str, list[str]]  # seconds, folder, files: what is not divided further
 
 
 def test_folders() -> list[Path]:
@@ -95,23 +100,34 @@ def test_files(folder: Path) -> list[str]:
     return sorted(p.name for p in folder.glob("test*.py"))
 
 
-def share(spec: str) -> dict[str, list[str]]:
-    """What the job `spec` ("2/3": the second of three) runs, folder -> files: the longest first, each to the job with the least to do so far."""
-    index, count = (int(n) for n in spec.split("/"))
-    units: list[tuple[int, str, list[str]]] = []
+def share(units: list[Unit], index: int, count: int, first: int = 0) -> list[Unit]:
+    """What number `index` of `count` runs of `units`: the longest first, each to the one with the least to do so far. `first`: seconds that
+    number 1 has to do beside them."""
+    load, mine = [first] + [0] * (count - 1), []
+    for unit in sorted(units, key=lambda u: (-u[0], u[1:])):
+        job = min(range(count), key=lambda j: (load[j], j))
+        load[job] += unit[0]
+        if job == index - 1:
+            mine.append(unit)
+    return mine
+
+
+def all_units() -> list[Unit]:
+    units: list[Unit] = []
     for path in test_folders():
         folder, files = path.relative_to(ROOT).as_posix(), test_files(path)
         if folder in SPLIT:
             units += [(SECONDS.get(name, 2), folder, [name]) for name in files]
         else:
             units.append((SECONDS.get(folder, 5), folder, files))
-    load, mine = [OTHER_CHECKS if count > 1 else 0] + [0] * (count - 1), {}
-    for seconds, folder, files in sorted(units, key=lambda u: (-u[0], u[1:])):
-        job = min(range(count), key=lambda j: (load[j], j))
-        load[job] += seconds
-        if job == index - 1:
-            mine.setdefault(folder, []).extend(files)
-    return {folder: sorted(files) for folder, files in sorted(mine.items())}
+    return units
+
+
+def by_folder(units: list[Unit]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for _, folder, files in units:
+        out.setdefault(folder, []).extend(files)
+    return {folder: sorted(files) for folder, files in sorted(out.items())}
 
 
 def coverage(ran: Iterable[str]) -> int:
@@ -146,6 +162,7 @@ def main(args: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("folder", nargs="*")
     ap.add_argument("--shard", default="1/1")
+    ap.add_argument("--processes", type=int, default=1)
     ap.add_argument("--ran", type=Path)
     given = ap.parse_args(args)
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(str(p) for p in ci_python.source_folders()), "PYTHONUTF8": "1",
@@ -154,20 +171,35 @@ def main(args: list[str]) -> int:
         # Some Windows machines of GitHub promise AMX and die of it (0xc000001d); Graft does the same for its workers on such a machine
         # (crates/graft-workers/src/cpu.rs).
         env.setdefault("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_FP16")
-    failed, tests = [], {}
-    for name, files in share(given.shard).items():
-        if given.folder and not any(a in name for a in given.folder):
-            continue
-        started = time.monotonic()
-        print(f"== {name}", flush=True)
-        with tempfile.TemporaryDirectory() as tmp:
-            ran = Path(tmp) / "ran.json"
-            done = subprocess.run([sys.executable, "-X", "faulthandler", __file__, FOLDER, str(ROOT / name), str(ran), *files], env=env, cwd=ROOT)
-            if ran.exists():
-                tests |= {f"{name}/{file}": found for file, found in json.loads(ran.read_text(encoding="utf-8")).items()}
-        print(f"-- {name}: {'ok' if done.returncode == 0 else f'FAILED ({done.returncode:#x})'} in {time.monotonic() - started:.0f} s", flush=True)
-        if done.returncode:
-            failed.append(name)
+    if given.processes > 1:
+        env["OMP_NUM_THREADS"] = str(max(1, (os.cpu_count() or 1) // given.processes))
+    index, count = (int(n) for n in given.shard.split("/"))
+    units = share(all_units(), index, count, first=OTHER_CHECKS if count > 1 else 0)
+    units = [u for u in units if not given.folder or any(a in u[1] for a in given.folder)]
+    failed: list[str] = []
+    tests: dict[str, list[str]] = {}
+
+    def lane(number: int) -> None:
+        before = f"{number}| " if given.processes > 1 else ""
+        for name, files in by_folder(share(units, number, given.processes)).items():
+            started = time.monotonic()
+            print(f"{before}== {name}", flush=True)
+            with tempfile.TemporaryDirectory() as tmp:
+                ran = Path(tmp) / "ran.json"
+                command = [sys.executable, "-X", "faulthandler", __file__, FOLDER, str(ROOT / name), str(ran), *files]
+                with subprocess.Popen(command, env=env, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                      encoding="utf-8", errors="replace") as run:
+                    for line in run.stdout:  # type: ignore[union-attr]
+                        print(before + line, end="", flush=True)
+                if ran.exists():
+                    tests.update({f"{name}/{file}": found for file, found in json.loads(ran.read_text(encoding="utf-8")).items()})
+            ended = "ok" if run.returncode == 0 else f"FAILED ({run.returncode:#x})"
+            print(f"{before}-- {name}: {ended} in {time.monotonic() - started:.0f} s", flush=True)
+            if run.returncode:
+                failed.append(name)
+
+    with ThreadPoolExecutor(given.processes) as lanes:
+        list(lanes.map(lane, range(1, given.processes + 1)))
     if given.ran:
         given.ran.write_text(json.dumps(tests, indent=1), encoding="utf-8")
     if failed:
