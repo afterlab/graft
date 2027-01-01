@@ -3,7 +3,7 @@
 All notable changes to Graft are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.6] - unreleased
 
 ### Added
 
@@ -15,12 +15,34 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - A message can answer a question in the chat, and a run or a download goes on while the assistant reads what you wrote.
 - **Templates of your own.** Right-click a workflow's tab and choose **Save as Template…**: it is under Yours in Templates and on the Start page, and the
   Assistant finds it too ([Your own templates](docs/workflows.md#your-own-templates)).
+- **The Assistant starts runs and goes on.** For long work it answers at once, and a card in the chat shows how far the runs are, with **Stop**, and then
+  their results with what tells them apart ([Runs](docs/assistant.md#runs)). It can list the queue, say why a run failed, run failed ones again and put runs first.
+- **Runs with other values:** "try it with 20, 30 and 40 steps" runs the workflow once for each, with the same seed, and leaves the workflow as it is. The
+  Queue, the history and each result keep the values (MCP: `run` with `sets`).
+- **The Assistant and agents can look at results:** pictures, moments of a film, a sound drawn as a curve and texts, up to nine side by side, with the
+  prompt, seed, models and settings that made each (MCP: `view_result`; [Look at results](docs/assistant.md#look-at-results)).
+- **Test a workflow without sending or saving anything.** An agent or the Assistant can run a part of it, or all of it, with everything that would
+  send, upload or save held back and named. It is a guard against accidents, not a sandbox.
+- **Large workflows are read in parts.** The Assistant gets what you selected and the problems in groups; later, Claude Agent and Codex are told only what changed.
+  Agents can ask for one part of a workflow, what a node reads or feeds, what changed, and a long text whole.
+- **See an edit before it is made, and take one back.** An agent can preview an edit and undo one edit of its own after others; what you changed since stays.
+- **Problems before a run:** an agent can check what a run would do, skip or miss (missing models, Python parts, disk space), each problem with an id.
+- **Subgraphs and copies:** the Assistant makes and dissolves subgraphs, changes their sockets, gives one call a copy of its own and writes notes. It opens, lists,
+  saves and compares workflows, opens those of ComfyUI, and tries things on a copy in a tab beside yours.
+- **Memory and model files:** what the card, RAM and disk have free and which models are loaded, and unloading them; and a model file of yours brought into
+  Graft's folders after your yes (MCP: `memory`, `import_model`; `list_models` also tells trigger words and recommended settings).
+- MCP: `job_status` with `brief` or `log`, `queue` with `list`, `retry`, `first` and `cancel`, `list_documents` of saved files, `list_outputs` with words and pages.
 - **Tidy up old details files:** Preferences > General says how many older versions left beside your outputs and how large they are, and moves
   them to the trash once Graft has taken in what they say.
 - `graft storage details-files [on|off]`, and `[outputs] details_file` in the config file.
 
 ### Changed
 
+- **An agent asks before it cancels your runs.** `cancel_job` of a run you started is now a question, as are cancelling with `queue`, putting runs before
+  yours and freeing memory while yours wait; only your answer counts, and an older agent can get "denied". Runs it started itself it cancels as before.
+- The Assistant asks before it starts more than 8 runs with one call, and Claude Agent and Codex ask once in a chat before they see results they did not make.
+- An agent that closes a workflow with unsaved changes no longer loses them: Graft offers them at its next start.
+- A problem in a part of a workflow that a run does not use, such as the branch a switch leaves out, is a warning and no longer stops the run.
 - Enter while an answer comes steers it. Before, it kept the message for after the answer; that is Ctrl+Enter now.
 - Stop puts messages that were not read back into the box.
 - **Questions stand in the middle of the window.** Deleting an output, removing a chat, a model of the Assistant or the history of the Queue, stopping one of many
@@ -41,6 +63,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An agent that stops waiting for a run no longer cancels a run that somebody else began.
+- `validate_graph` and `run` with a `path` find the files that stand beside that workflow.
+- A run answered from the cache shows the previews of every element of a list again.
+- A download cancelled in the moment before it began no longer runs on.
+- With the keyboard, Tab from a question in the chat reaches its buttons.
 - Enter that is still held down when a question opens no longer answers it.
 - A tooltip no longer stays over a question, a menu or a list that opens, and none opens for what lies behind it.
 - A message with Undo no longer lies over a question, and Quit no longer asks behind one.
@@ -1527,7 +1554,8 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.4...HEAD
+[0.1.6]: https://github.com/afterlab/graft/compare/v0.1.5...v0.1.6
+[0.1.5]: https://github.com/afterlab/graft/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/afterlab/graft/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/afterlab/graft/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/afterlab/graft/compare/v0.1.1...v0.1.2

@@ -163,8 +163,10 @@ Check for Updates, the restart) is in `crates/graft/src/install.rs` and `crates/
 
 ## Releases
 
-`.github/workflows/release.yml` builds, packs and publishes. On pull requests and on pushes to branches other than
-main it builds both platforms and packs them, keeping the packages as workflow artifacts for a week. On a tag
+`.github/workflows/release.yml` builds, packs and publishes. On pull requests, on pushes to `t/*` branches and when started by hand it builds both
+platforms and packs them, keeping the packages as workflow artifacts for a week; other branches run the tests only. A push that changes only
+guides and pictures skips the long tests (`tools/ci_changes.py`). `.github/workflows/caches.yml` runs on main and keeps the compiled dependencies that every
+branch starts from. On a tag
 `v<version>` it also downloads the newest earlier release (so the packages include a delta), and a last job
 creates the GitHub Release with every package of both platforms and the version's CHANGELOG section as its notes.
 Versions with `-beta` or `-rc` are published as pre-releases, which only copies of a pre-release version are offered; every other

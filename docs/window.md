@@ -341,7 +341,10 @@ named asset goes to whom; its cross takes the name out again. **+** also offers 
 a card with its picture and **Undo**, and before it deletes something or a program reads your assets, it asks; nothing is deleted or sent
 before your answer.
 
-**While an answer comes**, **Enter** in the message box steers it and **Ctrl+Enter** keeps the message for after the answer; the button reads **Steer**, its
+Runs that go on by themselves have a card in the chat with their progress and **Stop**, and then their results with the values that tell them apart
+([Runs](assistant.md#runs)).
+
+**While an answer comes**, **Enter** in the message box sends your message into it and **Ctrl+Enter** keeps the message for after the answer; the button reads **Steer**, its
 arrow has both, and Stop (**Esc**) stands beside it ([Steer an answer](assistant.md#steer-an-answer-while-it-comes)).
 
 ### Names in a prompt
@@ -382,6 +385,8 @@ Its details go to the previous and the next failed run, show only the failed one
 inputs and seeds, also after a restart. **Stop Run** stops one run and the batch goes on, **Stop Batch** stops that batch.
 Stopped runs come back with **Resume**, cancelled ones with **Bring Back**. A batch whose rest waits for Resume reads "Stopped at 3 of 12".
 [More about batches](workflows.md#the-queue).
+
+Runs that the Assistant or an agent started with other values (three step counts, say) show those values beside each run, in the Queue and its history.
 
 **Clear…** in the history asks first; the list is then gone for good, the files the runs saved stay.
 

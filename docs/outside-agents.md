@@ -25,7 +25,7 @@ nothing is sent to anybody unless you choose one of these.
 
 ## What it can do
 
-- **In the workflow:** the same tools the local model has, on the workflow of the chat only. Every message is one Undo.
+- **In the workflow:** the same tools the local model has, on the workflow of the chat (and a copy or another tab when it opens one, where the chat goes along). Every message is one Undo.
   Runs that act outside Graft and downloads ask as always.
 - **On your computer:** the program has tools of its own, for commands, files and web pages. Each use is a question in the chat with the
   whole command or file in it. No setting and no "remember" answers it for you. It starts in an empty folder in Graft's data
@@ -43,6 +43,14 @@ Switching in the middle of a chat is fine in both directions: the conversation s
 tools of its own stays in the chat and its file (their arguments whole, the last 4,000 characters of a result), but another model is
 not told of it.
 
+## What it is told, and what it sees
+
+The first message of a conversation describes the workflow; of a large one, the part round what you selected and the problems in groups. Each later message says only
+what changed since the one before, and what the program changed itself is not told to it again unless somebody else edited in between.
+
+The pictures of runs it began, and results you attached or named, go to it as before. Before it looks at any other result, Graft asks once in the chat
+("wants to see results it did not make"). Only your answer counts. A result that shows an asset keeps the asset's own question.
+
 ## What of your assets goes to it
 
 The program works with your [assets](assets.md) by their names, and Graft sends no more than this:
@@ -59,8 +67,8 @@ Only you answer these questions: "Agent actions: Allow" and "remember" do not co
 message, without another question. Deleting an asset and removing or replacing its files is a question as well.
 
 The local model may read all of your library, because nothing leaves this PC. When you switch to a program in the middle of a chat, what its
-tools said of assets is left out of the conversation that goes along; what was said in the answers is part of it. A result of a run is
-part of the workflow: the program sees its pictures as it always did. Only a result that is the asset itself, with no model between (an Asset
+tools said of assets is left out of the conversation that goes along; what was said in the answers is part of it. A result of a run that
+the program began it sees as it always did. A result that is the asset itself, with no model between (an Asset
 node wired to a preview), needs the same yes as looking at the asset. What the program does with something it was allowed to see is between you and its vendor.
 
 ## What Graft never does
