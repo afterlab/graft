@@ -479,16 +479,16 @@ async fn another_chat_in_between_changes_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_gives_a_turn_at_its_limit_new_room() {
     let limits = Limits {
-        model_time: Duration::from_millis(900),
+        model_time: Duration::from_millis(3000),
         ..Limits::default()
     };
     let app = app_within("steer-limit", vec![long(), long()], limits).await;
     let talk = app.talk();
     talk.send("Go".into());
     writing(&talk).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    tokio::time::sleep(Duration::from_millis(1800)).await;
     talk.steer("on".into());
-    tokio::time::sleep(Duration::from_millis(600)).await;
+    tokio::time::sleep(Duration::from_millis(1900)).await;
     assert!(talk.is_running(), "its time counts from the message");
     assert_eq!(last(&ended(&talk).await).end, Some(End::Limit));
 }
