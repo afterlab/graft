@@ -304,3 +304,17 @@ pub(crate) fn take(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn an_asset_gets_the_prompt_of_the_output_it_is_made_from() {
+        let t = crate::viewer::made_up::Made::new("asset-prompt");
+        let prompt = || super::prompt_of(Some(&t.records), &t.film);
+        assert_eq!(prompt(), None);
+        t.beside();
+        assert_eq!(prompt().as_deref(), Some("a red kettle"));
+        t.only_kept();
+        assert_eq!(prompt().as_deref(), Some("a red kettle"));
+    }
+}

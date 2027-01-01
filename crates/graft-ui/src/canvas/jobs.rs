@@ -503,8 +503,19 @@ fn issue_keys(issues: &HashMap<String, Vec<super::model::Issue>>) -> std::collec
 
 #[cfg(test)]
 mod tests {
-    use super::{JobOwners, KEEP_ENDED};
+    use super::{JobOwners, KEEP_ENDED, run_seeds};
     use graft_engine::JobId;
+
+    #[test]
+    fn the_seeds_of_a_run_are_known_with_and_without_a_details_file() {
+        let t = crate::viewer::made_up::Made::new("seeds");
+        let seed = || run_seeds(&t.records, &t.film).map(|s| s["n_1"]);
+        assert_eq!(seed(), None);
+        t.beside();
+        assert_eq!(seed(), Some(7));
+        t.only_kept();
+        assert_eq!(seed(), Some(7));
+    }
 
     #[test]
     fn ended_jobs_are_forgotten_after_a_while() {
