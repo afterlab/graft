@@ -178,7 +178,7 @@ impl Past {
             batch: run.batch.map(|tag| PastBatch::new(tag, session)),
             again: None,
             work: run.work,
-            computed: run.computed(),
+            computed: run.computed() && !run.holds(),
             bytes: run.bytes,
             outputs: files(OutputKind::Saved),
             previews: files(OutputKind::Preview),

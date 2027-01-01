@@ -178,6 +178,11 @@ impl JobRun {
         (self.nodes.iter()).any(|n| n.started.is_some() && !shows(n))
     }
 
+    /// It left nodes out because it was asked to: how long it took says nothing of a whole run.
+    pub fn holds(&self) -> bool {
+        self.nodes.iter().any(|n| n.held.is_some())
+    }
+
     /// Seconds since the job began running (to its end once finished).
     pub fn elapsed_ms(&self) -> Option<u64> {
         let start = self.started?;
@@ -336,8 +341,9 @@ impl BatchState {
 
     fn count(&mut self, job: &JobRun) {
         self.tally.add(job.status);
-        self.worked += u32::from(job.worked());
-        self.computed += u32::from(job.computed());
+        // A run that held a node is not one that found everything there.
+        self.worked += u32::from(job.worked() || job.holds());
+        self.computed += u32::from(job.computed() || job.holds());
         if let Some(start) = job.started {
             self.started = Some(self.started.map_or(start, |s| s.min(start)));
             if job.status != JobStatus::Cancelled {

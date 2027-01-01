@@ -194,6 +194,10 @@ fn a_held_node_says_so_and_why_also_to_a_screen_reader(cx: &mut TestAppContext) 
         let states: Vec<&str> = past.nodes.iter().map(|n| n.state.as_str()).collect();
         assert_eq!(states, ["done", "held", "not run"]);
         assert_eq!(past.status, "succeeded");
+        assert!(!past.computed, "its time is no estimate for a whole run");
+        let parts = [crate::runs::Part::One(job("a"))];
+        let runs = p.bridge.read(cx).board().together(&parts);
+        assert!(runs.worked == 1 && runs.computed == 1, "the Run widget does not say that nothing is new");
         // The history file keeps it.
         let kept = serde_json::to_string(&past).unwrap();
         let back: crate::queue::Past = serde_json::from_str(&kept).unwrap();

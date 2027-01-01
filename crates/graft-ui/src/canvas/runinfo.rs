@@ -426,7 +426,9 @@ impl RunLog {
                     }
                 // A cancelled or failed run leaves nodes that never finished: they stop looking busy.
                 // A node still waiting when the run succeeded was not needed: its result came from the cache.
-                let succeeded = *status == graft_engine::JobStatus::Succeeded;
+                // A run that holds something says itself what it skipped; the rest it was not asked for.
+                let held = self.nodes.values().any(|n| n.held.is_some());
+                let succeeded = *status == graft_engine::JobStatus::Succeeded && !held;
                 for run in self.nodes.values_mut() {
                     match run.state {
                         Some(NodeRunState::Queued) if succeeded => {
@@ -524,6 +526,9 @@ mod tests {
         assert_eq!(tag(&log, "group", true).as_deref(), Some("held"));
         assert_eq!(tag(&log, "after", false).as_deref(), Some("not run"), "it only needed the held one");
         assert_eq!(log.get_any(&["save".into()]).unwrap().held.as_deref(), Some("It saves files"));
+        log.queue(["other".to_owned()]);
+        log.apply(&RunEvent::JobFinished { job: job.clone(), status: graft_engine::JobStatus::Succeeded, outputs: Vec::new(), error: None });
+        assert_eq!(tag(&log, "other", false), None, "no result of it was there");
         log.apply(&RunEvent::JobStarted { job: job.clone() });
         log.apply(&RunEvent::NodeState { job: job.clone(), node: "save".into(), state: NodeRunState::Skipped });
         assert_eq!(tag(&log, "save", false).as_deref(), Some("not run"));
