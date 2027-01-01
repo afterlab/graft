@@ -555,6 +555,7 @@ mod tests {
     /// Every title is drawn in full, and inside the pane, however small the viewer is.
     #[gpui_kit::test]
     fn titles_are_whole_in_a_small_viewer(cx: &mut TestAppContext) {
+        let _alone = crate::viewer::overlay::ONE_TEST.lock().unwrap_or_else(|e| e.into_inner());
         const TITLES: [&str; 3] = ["scope-Histogram", "scope-Waveform", "scope-Vectorscope"];
         cx.update(|cx| {
             gpui_kit::init(cx);
@@ -596,5 +597,6 @@ mod tests {
             assert_eq!(widths(w, h), whole, "titles cut short at {w} x {h}");
         }
         update(|s| *s = Default::default());
+        super::overlay::show(false);
     }
 }
