@@ -343,6 +343,9 @@ the size and the licence. Where a model comes in several sizes, it is the larges
 same one. The node takes the file as soon as it has arrived. For the other models,
 download the files from the model's page; its page in [families](families/) says which ones and where they go.
 
+A model file you already have outside Graft's folders can be brought in by the Assistant or an agent: give its path. It says what the file is and where it would go,
+and after your yes copies, moves or links it; nothing is overwritten ([MCP](mcp.md#memory-and-model-files)).
+
 To get everything a workflow needs at once, press **Download all** under "This workflow needs" in the Models tab, or ask the assistant to
 "install what this workflow needs". The button names the size of all of it; the assistant shows one list (names, sizes, sources, licences and
 what they leave out, free disk space) and downloads nothing before you agree. The download goes on in the background, also after a restart, and

@@ -275,6 +275,9 @@ Next Failed go through the failed ones, and Run N Failed Again queues them as a 
 seeds it had. Run Again does so for one failed run. Both also work after a restart, for runs of 0.1.5 and later. Open Workflow
 opens the workflow as it ran in a new tab.
 
+An agent and the Assistant see the same queue and can run a workflow with other values without changing it; each such run shows its values here and keeps them
+with its results ([MCP](mcp.md#runs), [The Assistant](assistant.md#runs)).
+
 When a queue of several runs has ended, one notification says how many finished and how many failed. The status bar keeps the
 same summary until you open it; a click shows the first failed run.
 
