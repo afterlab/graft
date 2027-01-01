@@ -447,15 +447,18 @@ async fn answer(shared: Arc<Shared>, out: mpsc::Sender<ServerMsg>, id: u64, call
 }
 
 fn track_jobs(shared: &Shared, result: &Result<serde_json::Value, CoreError>) {
-    let Ok(v) = result else { return };
-    // The jobs themselves, or what became of runs that were made again.
-    let ids = match v.get("new") {
-        Some(new) => new,
-        None => v,
+    let jobs = new_jobs(result);
+    shared.jobs.lock().expect("jobs lock").extend(jobs);
+}
+
+/// The runs an answer queued: the jobs themselves, or the new ones of runs that were made again.
+fn new_jobs(result: &Result<serde_json::Value, CoreError>) -> Vec<JobId> {
+    let Ok(v) = result else { return Vec::new() };
+    let ids = match v {
+        serde_json::Value::Object(_) => v.get("new").cloned().unwrap_or_default(),
+        list => list.clone(),
     };
-    if let Ok(ids) = serde_json::from_value::<Vec<JobId>>(ids.clone()) {
-        shared.jobs.lock().expect("jobs lock").extend(ids);
-    }
+    serde_json::from_value(ids).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -519,6 +522,38 @@ mod tests {
             let got = usize::from(to.recv().await.is_some());
             assert_eq!(got, sent, "1.{minor}");
         }
+    }
+
+    /// Runs made again belong to the client as those it began, and only what queues runs is refused while handing over.
+    #[test]
+    fn runs_made_again_are_the_clients_runs() {
+        use graft_core::{RunsAction, RunsChanged, RunsControl};
+        let call = |action| ApiCall::ControlRuns {
+            req: RunsControl {
+                action,
+                jobs: vec![],
+                state: None,
+                origin: graft_core::graph::Origin::Cli,
+            },
+        };
+        assert!(call(RunsAction::Retry).starts_runs() && call(RunsAction::Retry).may_ask());
+        for action in [RunsAction::First, RunsAction::Cancel] {
+            assert!(!call(action).starts_runs() && call(action).may_ask());
+        }
+        let job = |id: &str| JobId(id.to_owned());
+        let changed = |new| {
+            Ok(serde_json::json!(RunsChanged {
+                jobs: vec![job("old")],
+                new,
+                left: vec![],
+            }))
+        };
+        assert_eq!(
+            new_jobs(&changed(vec![job("a"), job("b")])),
+            [job("a"), job("b")]
+        );
+        assert!(new_jobs(&changed(vec![])).is_empty());
+        assert_eq!(new_jobs(&Ok(serde_json::json!(["c"]))), [job("c")]);
     }
 
     /// So are the questions about runs and results.
