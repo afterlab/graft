@@ -16,6 +16,10 @@
 //! | `heard` | says the whole message as it came |
 //! | `env`, `cwd`, `pid`, `pictures` | says the names of its environment, its folder, its number, how many pictures came |
 //!
+//! What is said into a running turn is acknowledged at once and read where the real programs read it: after the line that is
+//! being done. Its lines are done next. `--no-steering` takes none (an older Codex, an agent without the extension),
+//! `--late-steering` says the turn is over.
+//!
 //! Started with `--signed-out`, `--crash` (at once), `--no-asking` (cannot be told to ask). With `--log file` it keeps every
 //! line it was sent, those of Graft's tools among them.
 
@@ -23,7 +27,10 @@ use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
     process::{Command, Stdio},
-    sync::mpsc::{Receiver, channel},
+    sync::{
+        Arc, Mutex,
+        mpsc::{Receiver, channel},
+    },
     time::Duration,
 };
 
@@ -51,10 +58,21 @@ fn main() {
         .map(|i| args[i + 1].clone());
     let (tx, lines) = channel();
     let said = log.clone();
+    let steering = Steering {
+        codex: has("app-server"),
+        refuses: has("--no-steering"),
+        late: has("--late-steering"),
+        said: Arc::default(),
+    };
+    let hears = steering.clone();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
             keep(said.as_deref(), &line);
-            let message = serde_json::from_str(&line).expect("a message");
+            let message: Value = serde_json::from_str(&line).expect("a message");
+            // While a tool works, too.
+            if hears.hear(&message) {
+                continue;
+            }
             if tx.send(message).is_err() {
                 return;
             }
@@ -63,6 +81,8 @@ fn main() {
     let mut play = Play {
         lines,
         codex: has("app-server"),
+        steering,
+        writes: 0,
         signed_out: has("--signed-out"),
         no_asking: has("--no-asking"),
         tools: Value::Null,
@@ -88,9 +108,64 @@ fn keep(log: Option<&str>, line: &str) {
         .expect("the log");
 }
 
+/// What is said into the turn. `None`: no turn goes on.
+#[derive(Clone)]
+struct Steering {
+    codex: bool,
+    refuses: bool,
+    late: bool,
+    said: Arc<Mutex<Option<Vec<Value>>>>,
+}
+
+impl Steering {
+    /// Whether this was for it.
+    fn hear(&self, m: &Value) -> bool {
+        let method = m["method"].as_str().unwrap_or_default();
+        if !["turn/steer", "_session/steering"].contains(&method) {
+            return false;
+        }
+        assert_eq!(method == "turn/steer", self.codex);
+        let mut said = self.said.lock().expect("the lock");
+        let turn = said.as_mut().filter(|_| !self.late);
+        let answer = match (self.codex, turn) {
+            (true, _) if self.refuses => {
+                json!({"error": {"code": -32600, "message": "Invalid request: unknown variant `turn/steer`"}})
+            }
+            (false, _) if self.refuses => panic!("it said that it takes none"),
+            (true, None) => {
+                json!({"error": {"code": -32600, "message": "no active turn to steer"}})
+            }
+            (false, None) => {
+                json!({"result": {"outcome": "promptRequired", "reason": "noRunningTurn"}})
+            }
+            (codex, Some(said)) => {
+                said.push(m["params"].clone());
+                match codex {
+                    true => {
+                        assert_eq!(m["params"]["expectedTurnId"], "u1");
+                        json!({"result": {"turnId": "u1"}})
+                    }
+                    false => {
+                        let idle = &m["params"]["_meta"]["steering"]["idleBehavior"];
+                        assert_eq!(idle, "promptRequired");
+                        json!({"result": {"outcome": "injected"}})
+                    }
+                }
+            }
+        };
+        let mut answer = answer;
+        answer["id"] = m["id"].clone();
+        send(answer, self.codex);
+        true
+    }
+}
+
 struct Play {
     lines: Receiver<Value>,
     codex: bool,
+    steering: Steering,
+    /// The message it writes, by its number (ACP).
+    writes: u32,
     signed_out: bool,
     no_asking: bool,
     /// How to start Graft's tools: `command`, `args`, `env`.
@@ -143,7 +218,8 @@ impl Play {
             "initialize" => self.reply(
                 m,
                 json!({"protocolVersion": 1, "authMethods": [], "agentCapabilities": {
-                    "promptCapabilities": {"image": true}}}),
+                    "promptCapabilities": {"image": true}},
+                    "_meta": {"steering": {"supported": !self.steering.refuses}}}),
             ),
             // The Agent Client Protocol.
             "session/new" if self.signed_out => self.refuse(m, -32000, "Authentication required"),
@@ -255,7 +331,10 @@ impl Play {
             true => "agent_thought_chunk",
             false => "agent_message_chunk",
         };
-        self.update(json!({"sessionUpdate": kind, "content": {"type": "text", "text": text}}));
+        self.update(
+            json!({"sessionUpdate": kind, "messageId": format!("m{}", self.writes),
+            "content": {"type": "text", "text": text}}),
+        );
     }
 
     fn words(&mut self, thinking: bool, text: &str) {
@@ -275,14 +354,66 @@ impl Play {
         self.stopped && !self.deaf
     }
 
-    fn act(&mut self, message: &str, pictures: usize) -> End {
-        (self.stopped, self.deaf) = (false, false);
+    /// The lines of a message that say what to do.
+    fn commands(message: &str) -> Vec<String> {
         let said = message
             .split("Go on from there.\n")
             .last()
             .unwrap_or_default();
         let said = said.split("<workflow>").next().unwrap_or_default();
-        for line in said.lines().filter(|l| !l.trim().is_empty()) {
+        let lines = said.lines().filter(|l| !l.trim().is_empty());
+        lines.map(str::to_owned).collect()
+    }
+
+    /// Reads what was said on the way. `None`: nothing; `last` ends the turn then.
+    fn take_in(&mut self, last: bool) -> Option<Vec<String>> {
+        let said = {
+            let mut said = self.steering.said.lock().expect("the lock");
+            let new = std::mem::take(said.as_mut()?);
+            if new.is_empty() {
+                if last {
+                    *said = None;
+                }
+                return None;
+            }
+            new
+        };
+        self.writes += 1;
+        let mut commands = Vec::new();
+        for m in said {
+            let content = &m[if self.codex { "input" } else { "prompt" }];
+            if self.codex {
+                let item = json!({"type": "userMessage", "id": self.id("s"),
+                    "clientId": m["clientUserMessageId"], "content": content});
+                self.note("item/started", json!({"item": item}));
+                self.note("item/completed", json!({"item": item}));
+            }
+            commands.extend(Self::commands(
+                content[0]["text"].as_str().unwrap_or_default(),
+            ));
+        }
+        Some(commands)
+    }
+
+    fn act(&mut self, message: &str, pictures: usize) -> End {
+        *self.steering.said.lock().expect("the lock") = Some(Vec::new());
+        let end = self.play(message, pictures);
+        *self.steering.said.lock().expect("the lock") = None;
+        end
+    }
+
+    fn play(&mut self, message: &str, pictures: usize) -> End {
+        (self.stopped, self.deaf) = (false, false);
+        self.writes += 1;
+        let mut lines = std::collections::VecDeque::from(Self::commands(message));
+        loop {
+            for line in self.take_in(lines.is_empty()).into_iter().flatten().rev() {
+                lines.push_front(line);
+            }
+            let Some(line) = lines.pop_front() else {
+                return End::Done;
+            };
+            let line = line.as_str();
             let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
             match word {
                 "say" => self.words(false, rest),
@@ -360,7 +491,6 @@ impl Play {
                 return End::Stopped;
             }
         }
-        End::Done
     }
 
     /// Graft's tool, the way the real programs do it: told, agreed to, called, told again.

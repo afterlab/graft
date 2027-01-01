@@ -48,7 +48,7 @@
 //! | `Queued` | another chat goes first ([`Assistant::at_work`]) | [`Talk::stop`] |
 //! | `WaitingForRun` | "Waiting for the run to finish" | stop |
 //! | `Loading`, `Reading` | the model is loaded, the conversation is read; with numbers when known | stop |
-//! | `Thinking`, `Writing` | text comes as [`Event::Text`] | stop; [`Talk::send`] holds one message as `next` |
+//! | `Thinking`, `Writing` | text comes as [`Event::Text`] | stop; [`Talk::steer`] says something into the turn, [`Talk::send`] keeps a message for after it |
 //! | `Tool` | the tool part whose state is `Running`; `jobs` are in it when the run has ended | stop |
 //! | `Question` | the question in the chat; never in the window-wide dialog while the chat is open | [`Talk::answer`], stop |
 //! | `Stopping` | under a second | |
@@ -59,6 +59,15 @@
 //! | `Stopped`, `Limit` | Continue ([`Talk::go_on`]): it goes on from the last word |
 //! | `Repeated` | its sentence; go on |
 //! | `Failed` | its sentence, and what [`chats::Help`] says: try again ([`Talk::go_on`]), a smaller or another model, the Python setup |
+//!
+//! # A message while a turn goes on
+//!
+//! [`Talk::steer`] puts it into the turn as [`chats::Part::Said`]: the model on this PC reads it before its next step (what it
+//! writes at that moment ends there), a program of another vendor is handed it on its way. Until it is read it is the last part
+//! of the turn, and [`Talk::take`] gets it back while its state is `Waiting`. One the turn ended before reading becomes the next
+//! message. [`Talk::send`] keeps a message in [`chats::Chat::waiting`] instead: sent when the turn has answered, in order; it
+//! can be taken back, moved ([`Talk::move_waiting`]) and sent now ([`Talk::send_now`]). After a Stop or a failure everything unread
+//! is there; the window puts it back into the box after the user's own Stop ([`Talk::take_waiting`]).
 //!
 //! After a turn with `changes > 0`, [`Talk::edits`] says whether its Undo is there ([`Talk::undo`]), has become Redo, or is
 //! grey because the user changed the workflow since. Ask again when the document changes.
@@ -96,3 +105,6 @@ pub use agent::{Assistant, Event, Limits, Snapshot, State, Talk};
 
 /// Ends the line of a file in a run's answer that is a preview: it goes away with the session.
 pub const PREVIEW_MARK: &str = " (preview)";
+
+/// Begins what a run answers when the user said something before it was done: it goes on, and its card stays.
+pub const GOES_ON: &str = "The run goes on";

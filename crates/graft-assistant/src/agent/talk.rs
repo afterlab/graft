@@ -2,17 +2,17 @@
 
 use super::{Shared, calls, lock, stop::Stop, turn};
 use crate::{
-    chats::{Chat, Draft, End, Entry, Head, Part, ToolState, Turn},
+    chats::{Chat, Draft, End, Entry, Head, Part, Said, SaidState, ToolState, Turn, Waiting},
     models::{self, Choice},
     outside::Agent,
 };
 use graft_core::{
-    ApprovalDecision, ApprovalRequest, DocId, LocalEngine,
+    ApprovalDecision, ApprovalRequest, DocId, EngineApi as _, JobId, LocalEngine,
     graph::{CoalesceKey, TurnEdits},
     types::{Asset, AssetId, AssetUndo},
 };
 use graft_mcp::assets::{Access, Reader};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// What the assistant does right now.
 #[derive(Clone, Debug, Default)]
@@ -79,8 +79,6 @@ pub struct Snapshot {
     pub doc: DocId,
     pub chat: Chat,
     pub state: State,
-    /// Written while a turn went on; sent when it has answered.
-    pub next: Option<Draft>,
     /// Turns before this one are no longer read: the line "Earlier messages are no longer read" stands there. 0: all are.
     pub first_read: usize,
     /// The chat is of a workflow that is not open (its file is gone, or it was never saved): it is shown and cannot go
@@ -94,11 +92,12 @@ pub(super) struct Inner {
     /// See [`Snapshot::read_only`].
     read_only: bool,
     state: State,
-    next: Option<Draft>,
     pub first: usize,
     /// Tokens the last step could use, when that was less than asked.
     pub context: Option<u32>,
     stop: Option<Arc<Stop>>,
+    /// Set while the turn that goes on has a message nobody has taken yet.
+    pub said: Arc<Stop>,
     pub started: Arc<calls::Started>,
     /// What the user let the model on this PC (`None`) and each program of another vendor see of their assets, in this
     /// chat and until it is closed.
@@ -139,10 +138,10 @@ impl Talk {
             chat,
             read_only,
             state: State::Idle,
-            next: None,
             first: 0,
             context: None,
             stop: None,
+            said: Arc::default(),
             started: Arc::default(),
             access: Vec::new(),
             deleted: false,
@@ -183,7 +182,6 @@ impl Talk {
             doc: t.doc.clone(),
             chat: t.chat.clone(),
             state: t.state.clone(),
-            next: t.next.clone(),
             first_read: t.first,
             read_only: t.read_only,
         }
@@ -196,25 +194,74 @@ impl Talk {
         rx
     }
 
-    /// Sends a message. While a turn goes on it waits for the answer, and replaces one that waits already. Nothing
-    /// happens in a read-only chat.
+    /// Sends a message. While a turn goes on it waits for the answer, behind those that wait already. Nothing happens in a
+    /// read-only chat.
     pub fn send(&self, draft: Draft) {
         let mut t = lock(&self.inner);
         if t.read_only || t.deleted {
             return;
         }
         if t.stop.is_some() {
-            t.next = Some(draft);
-            t.tell(Event::Changed);
+            t.chat.waiting.push(Waiting::new(draft, false));
+            return self.changed(t);
+        }
+        self.begin(t, draft, Vec::new());
+    }
+
+    /// Says something into the turn that goes on: it is read at the next point where that is possible, and the turn goes on
+    /// with it. When the turn ends before that, it is the next message. Without a turn it is sent as any other.
+    pub fn steer(&self, draft: Draft) {
+        let mut t = lock(&self.inner);
+        if t.read_only || t.deleted {
             return;
         }
+        let Some(stop) = t.stop.clone() else {
+            return self.begin(t, draft, Vec::new());
+        };
+        match t.last_turn() {
+            Some(turn) if turn.end.is_none() && !stop.is_set() => {
+                turn.parts.push(Part::Said(Said::new(draft)));
+            }
+            // It ends at this very moment.
+            _ => {
+                let waiting = &mut t.chat.waiting;
+                let at = waiting.iter().take_while(|w| w.steer).count();
+                waiting.insert(at, Waiting::new(draft, true));
+            }
+        }
+        self.changed(t);
+    }
+
+    /// Answers an open question with a message: the question is refused with these words, and the turn goes on with them.
+    pub fn answer_with(&self, question: &str, draft: Draft) {
+        let reason = Some(format!("the user answers: {}", draft.text.trim()));
+        // First the message, so that it is there when the tool has its answer.
+        self.steer(draft);
+        let engine = &self.shared.engine;
+        engine.resolve_approval(question, ApprovalDecision::Denied { reason });
+    }
+
+    /// A new turn. `more`: said right behind its message, to be read with it.
+    fn begin(&self, mut t: MutexGuard<'_, Inner>, draft: Draft, more: Vec<Draft>) {
         let id = uuid::Uuid::now_v7().to_string();
+        let more = more.into_iter().map(|d| Part::Said(Said::new(d)));
         t.chat.entries.push(Entry::Turn(Turn {
             id: id.clone(),
             draft,
+            parts: more.collect(),
             ..Turn::default()
         }));
         self.start(t, id);
+    }
+
+    /// What waits is another: it is told and written.
+    fn changed(&self, mut t: MutexGuard<'_, Inner>) {
+        t.flag();
+        t.tell(Event::Changed);
+        drop(t);
+        let me = self.clone();
+        let handle = self.shared.engine.handle();
+        handle.spawn(async move { me.save() });
     }
 
     /// The user began to write: the model is loaded and reads the chat, so that the answer comes sooner. Call it once, at the
@@ -225,14 +272,70 @@ impl Talk {
         handle.spawn(async move { turn::prepare(&me).await });
     }
 
-    /// Takes the waiting message back, into the box.
-    pub fn take_next(&self) -> Option<Draft> {
+    /// Takes a message back: one that waits for the end of the answer, or one in the turn that nobody has taken yet.
+    /// `None`: it is read, or on its way.
+    pub fn take(&self, id: &str) -> Option<Draft> {
         let mut t = lock(&self.inner);
-        let next = t.next.take();
-        if next.is_some() {
-            t.tell(Event::Changed);
+        let waiting = &mut t.chat.waiting;
+        let draft = match waiting.iter().position(|w| w.id == id) {
+            Some(at) => waiting.remove(at).draft,
+            None => {
+                let turn = t.last_turn()?;
+                let is = |p: &Part| matches!(p, Part::Said(s) if s.id == id && s.state == SaidState::Waiting);
+                let at = turn.parts.iter().position(is)?;
+                let Part::Said(said) = turn.parts.remove(at) else {
+                    return None;
+                };
+                said.draft
+            }
+        };
+        self.changed(t);
+        Some(draft)
+    }
+
+    /// Takes back everything that waits for the end of the answer.
+    pub fn take_waiting(&self) -> Vec<Draft> {
+        let mut t = lock(&self.inner);
+        let all = std::mem::take(&mut t.chat.waiting);
+        if !all.is_empty() {
+            self.changed(t);
         }
-        next
+        all.into_iter().map(|w| w.draft).collect()
+    }
+
+    /// A message that waits goes out now: into the turn that goes on, or as the next one.
+    pub fn send_now(&self, id: &str) {
+        if let Some(draft) = self.take(id) {
+            self.steer(draft);
+        }
+    }
+
+    /// One place up or down among those that wait.
+    pub fn move_waiting(&self, id: &str, up: bool) {
+        let mut t = lock(&self.inner);
+        let waiting = &mut t.chat.waiting;
+        let Some(at) = waiting.iter().position(|w| w.id == id) else {
+            return;
+        };
+        let to = match up {
+            true => at.checked_sub(1),
+            false => Some(at + 1).filter(|to| *to < waiting.len()),
+        };
+        if let Some(to) = to {
+            waiting.swap(at, to);
+            self.changed(t);
+        }
+    }
+
+    /// Ends runs of this chat that go on without their tool.
+    pub fn stop_runs(&self, jobs: Vec<String>) {
+        let engine = self.shared.engine.clone();
+        let handle = engine.handle().clone();
+        handle.spawn(async move {
+            for job in jobs {
+                let _ = engine.cancel(JobId(job)).await;
+            }
+        });
     }
 
     /// Goes on with the last turn from where it ended: "Continue" after a limit or Stop, "Try again" after a failure.
@@ -248,11 +351,21 @@ impl Talk {
         }
         turn.end = None;
         let id = turn.id.clone();
+        // What was meant for it and never read goes along.
+        let (meant, rest): (Vec<Waiting>, _) = std::mem::take(&mut t.chat.waiting)
+            .into_iter()
+            .partition(|w| w.steer);
+        t.chat.waiting = rest;
+        if let Some(turn) = t.last_turn() {
+            let said = meant.into_iter().map(|w| Part::Said(Said::new(w.draft)));
+            turn.parts.extend(said);
+        }
         self.start(t, id);
     }
 
     /// Asks again from one of the user's messages, changed or as it was: that turn and all after it leave the chat. What
-    /// they changed in the workflow stays (it has its Undo). `false` while a turn goes on.
+    /// they changed in the workflow stays (it has its Undo). As it was, what the user said on the way is said again too.
+    /// `false` while a turn goes on.
     pub fn edit(&self, turn: &str, draft: Draft) -> bool {
         let mut t = lock(&self.inner);
         if t.stop.is_some() || t.read_only || t.deleted {
@@ -262,10 +375,13 @@ impl Talk {
         let Some(at) = t.chat.entries.iter().position(at) else {
             return false;
         };
+        let more = match &t.chat.entries[at] {
+            Entry::Turn(old) if old.draft == draft => old.said().map(|s| s.draft.clone()).collect(),
+            _ => Vec::new(),
+        };
         t.chat.entries.truncate(at);
         t.first = 0;
-        drop(t);
-        self.send(draft);
+        self.begin(t, draft, more);
         true
     }
 
@@ -537,10 +653,11 @@ impl Talk {
         });
     }
 
-    fn start(&self, mut t: std::sync::MutexGuard<'_, Inner>, id: String) {
+    fn start(&self, mut t: MutexGuard<'_, Inner>, id: String) {
         let stop = Arc::new(Stop::default());
         t.stop = Some(stop.clone());
         t.started = Arc::default();
+        t.flag();
         t.set_state(State::Queued);
         t.tell(Event::Changed);
         drop(t);
@@ -554,12 +671,19 @@ impl Talk {
 
     fn ended(&self, id: &str, end: End) {
         let mut t = lock(&self.inner);
-        let answered = end == End::Answered;
+        let (answered, broke) = (
+            end == End::Answered,
+            matches!(end, End::Stopped | End::Failed(_)),
+        );
+        let mut unread = Vec::new();
         if let Some(turn) = t.chat.turn_mut(id) {
+            unread = turn.take_unread();
             turn.parts
                 .retain(|p| !matches!(p, Part::Tool(u) if u.state == ToolState::Writing));
             turn.end = Some(end);
         }
+        t.chat.hold_unread(unread);
+        t.flag();
         drop(t);
         // Who sees that the turn is over finds it in its file.
         self.save();
@@ -568,15 +692,19 @@ impl Talk {
         t.set_state(State::Idle);
         t.tell(Event::Changed);
         if t.deleted {
-            t.next = None;
+            t.chat.waiting.clear();
             return;
         }
-        // After a Stop or a failure the waiting message stays where the user can see and take it.
-        let next = answered.then(|| t.next.take()).flatten();
-        drop(t);
-        if let Some(next) = next {
-            self.send(next);
+        // After a Stop or a failure what waits stays where the user can see and take it. At a limit only a message that was
+        // meant for this turn goes on with it.
+        let steers = t.chat.waiting.iter().take_while(|w| w.steer).count();
+        if t.chat.waiting.is_empty() || !(answered || steers > 0 && !broke) {
+            return;
         }
+        let mut next = t.chat.waiting.drain(..steers.max(1)).map(|w| w.draft);
+        let first = next.next().unwrap_or_default();
+        let more = next.collect();
+        self.begin(t, first, more);
     }
 
     /// The chat is deleted: it is never written again, and a turn that goes on is stopped.
@@ -734,6 +862,37 @@ fn is_newest(engine: &LocalEngine, chain: &[AssetUndo]) -> bool {
 }
 
 impl Inner {
+    /// Whether the turn that goes on has a message to take.
+    pub fn flag(&mut self) {
+        let goes_on = self.last_turn().filter(|t| t.end.is_none());
+        let waits = goes_on.is_some_and(|t| t.said().any(|s| s.state == SaidState::Waiting));
+        self.said.say(waits);
+    }
+
+    /// The messages of a turn that nobody has taken yet become `state`, in order.
+    pub fn take_said(&mut self, turn: &str, state: SaidState) -> Vec<(String, Draft)> {
+        let Some(t) = self.chat.turn_mut(turn) else {
+            return Vec::new();
+        };
+        let waits = t.said().filter(|s| s.state == SaidState::Waiting);
+        let all: Vec<(String, Draft)> = waits.map(|s| (s.id.clone(), s.draft.clone())).collect();
+        for (id, _) in &all {
+            match state {
+                SaidState::Read => t.read(id, false),
+                _ => {
+                    if let Some(said) = t.said_mut(id) {
+                        said.state = state;
+                    }
+                }
+            }
+        }
+        if !all.is_empty() {
+            self.flag();
+            self.tell(Event::Changed);
+        }
+        all
+    }
+
     pub fn tell(&mut self, event: Event) {
         self.listeners.retain(|l| l.try_send(event.clone()).is_ok());
     }

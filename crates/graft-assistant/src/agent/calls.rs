@@ -9,8 +9,8 @@ use crate::context::{
     problem,
 };
 use graft_core::{
-    ASSISTANT, ASSISTANT_FOLDERS, ApprovalDecision, DocId, EngineApi, JobId, JobSnapshot,
-    LocalEngine, OutputRecord, Preparation, PreparePlan,
+    ASSISTANT, ASSISTANT_FOLDERS, ApprovalDecision, DocId, EngineApi, EngineEvent, JobId,
+    JobSnapshot, LocalEngine, OutputRecord, Preparation, PreparePlan,
     graph::{CoalesceKey, Diagnostic, GraphDoc, Severity},
     types::{AssetUndo, fs_util::size_label},
 };
@@ -119,6 +119,8 @@ pub(super) struct Tools<'a> {
     pub engine: &'a Arc<LocalEngine>,
     pub api: &'a Arc<dyn EngineApi>,
     pub stop: &'a Stop,
+    /// The user said something: a tool that only waits answers at once, so that it is read.
+    pub said: &'a Stop,
     pub started: &'a Started,
     pub doc: DocId,
     pub turn: CoalesceKey,
@@ -673,9 +675,18 @@ impl Tools<'_> {
         }
         self.started
             .set_download(Some((plugin.to_owned(), model.to_owned())));
-        let done = self
-            .json("download_models", only(args, &["plugin", "model"]))
-            .await;
+        let asked = only(args, &["plugin", "model"]);
+        let done = tokio::select! {
+            biased;
+            done = self.json("download_models", asked) => done,
+            // Not before it was allowed: the question stays. It goes on by itself, and Stop still ends it.
+            () = self.downloads(plugin, model) => {
+                return Ok(Answer::ok(format!(
+                    "The download of {model} goes on: the user wrote something meanwhile. Read that first. Call \
+                     download_models again to wait for it."
+                )));
+            }
+        };
         self.started.set_download(None);
         done?;
         let left = self.problems().await.unwrap_or_default();
@@ -721,11 +732,17 @@ impl Tools<'_> {
             ..Answer::default()
         };
         let mut ended = Vec::new();
+        let mut goes_on = false;
         for job in &jobs {
             // A failed run is an answer, flagged as a refusal.
-            let (_, blocks) = self
-                .raw("job_status", json!({"job_id": job, "wait": true}))
-                .await;
+            let (_, blocks) = tokio::select! {
+                biased;
+                done = self.raw("job_status", json!({"job_id": job, "wait": true})) => done,
+                () = self.said.wait() => {
+                    goes_on = true;
+                    break;
+                }
+            };
             let text = blocks.first().cloned().unwrap_or_default();
             let Ok(v) = serde_json::from_str::<Value>(&text) else {
                 return Ok(Answer {
@@ -743,8 +760,36 @@ impl Tools<'_> {
             let kept = graft_mcp::shown::withheld(&self.context(), &outputs).await;
             self.ran(v, &results, &kept, &mut answer);
         }
+        if goes_on {
+            // First, where the window looks for it.
+            answer.text.insert_str(
+                0,
+                &format!(
+                    "{}: the user wrote something meanwhile. Read that first. What the run makes is shown to the user \
+                     here when it is done; only the user can stop it.\n",
+                    crate::GOES_ON
+                ),
+            );
+        }
         answer.text = answer.text.trim_end().to_owned();
         Ok(answer)
+    }
+
+    /// Until this download is under way and the user said something.
+    async fn downloads(&self, plugin: &str, model: &str) {
+        let events = self.api.subscribe();
+        loop {
+            match events.recv().await {
+                Ok(EngineEvent::ModelDownload { progress: p })
+                    if p.plugin == plugin && p.model == model =>
+                {
+                    break;
+                }
+                Ok(_) => {}
+                Err(_) => std::future::pending().await,
+            }
+        }
+        self.said.wait().await;
     }
 
     /// `results`: for the numbers edit_asset takes them by.

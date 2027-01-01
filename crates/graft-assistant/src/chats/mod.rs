@@ -18,6 +18,28 @@ pub struct Chat {
     #[serde(flatten)]
     pub head: Head,
     pub entries: Vec<Entry>,
+    /// Written while an answer came and kept for after it, the next one first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting: Vec<Waiting>,
+}
+
+/// A message that waits for the end of the answer.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Waiting {
+    pub id: String,
+    pub draft: Draft,
+    /// It was meant for the turn that went on, which ended before it was read: the next turn begins with it, and
+    /// "Continue" takes it along.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub steer: bool,
+}
+
+impl Waiting {
+    pub(crate) fn new(draft: Draft, steer: bool) -> Self {
+        let id = uuid::Uuid::now_v7().to_string();
+        Self { id, draft, steer }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -161,6 +183,46 @@ pub enum Part {
         text: String,
     },
     Tool(ToolUse),
+    /// What the user said while the turn went on, at the place where it was read. Those not read yet are the last parts
+    /// of the turn: what goes on meanwhile stands before them.
+    Said(Said),
+}
+
+/// A message into the running turn.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Said {
+    pub id: String,
+    pub draft: Draft,
+    pub state: SaidState,
+    /// The program that answers takes no message on its way: it was stopped for this one and went on with it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SaidState {
+    /// With Graft: it can be taken back.
+    #[default]
+    Waiting,
+    /// The program has it and reads it at its next step.
+    Given,
+    Read,
+}
+
+impl Said {
+    pub(crate) fn new(draft: Draft) -> Self {
+        Self {
+            id: uuid::Uuid::now_v7().to_string(),
+            draft,
+            ..Self::default()
+        }
+    }
+
+    pub fn is_read(&self) -> bool {
+        self.state == SaidState::Read
+    }
 }
 
 /// One tool call, as the chat shows it.
@@ -272,6 +334,59 @@ impl Turn {
     pub fn key(&self) -> graft_core::graph::CoalesceKey {
         graft_core::graph::CoalesceKey::turn(&self.id)
     }
+
+    /// The parts without the messages nobody has read yet.
+    pub fn work(&self) -> &[Part] {
+        let unread = |p: &&Part| matches!(p, Part::Said(s) if !s.is_read());
+        let unread = self.parts.iter().rev().take_while(unread).count();
+        &self.parts[..self.parts.len() - unread]
+    }
+
+    /// What the user said while it went on, in order.
+    pub fn said(&self) -> impl Iterator<Item = &Said> {
+        self.parts.iter().filter_map(|p| match p {
+            Part::Said(s) => Some(s),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn said_mut(&mut self, id: &str) -> Option<&mut Said> {
+        self.parts.iter_mut().find_map(|p| match p {
+            Part::Said(s) if s.id == id => Some(s),
+            _ => None,
+        })
+    }
+
+    /// Adds what the assistant does, before the messages it has not read. Its place among the parts.
+    pub(crate) fn put(&mut self, part: Part) -> usize {
+        let at = self.work().len();
+        self.parts.insert(at, part);
+        at
+    }
+
+    /// This message is read now: it keeps its place from here on.
+    pub(crate) fn read(&mut self, id: &str, stopped: bool) {
+        let is = |p: &Part| matches!(p, Part::Said(s) if s.id == id && !s.is_read());
+        let Some(at) = self.parts.iter().position(is) else {
+            return;
+        };
+        let to = self.work().len();
+        let mut part = self.parts.remove(at);
+        if let Part::Said(said) = &mut part {
+            (said.state, said.stopped) = (SaidState::Read, stopped);
+        }
+        self.parts.insert(to, part);
+    }
+
+    /// Takes out what was not read.
+    pub(crate) fn take_unread(&mut self) -> Vec<Draft> {
+        let unread = self.parts.split_off(self.work().len());
+        let draft = |p| match p {
+            Part::Said(s) => Some(s.draft),
+            _ => None,
+        };
+        unread.into_iter().filter_map(draft).collect()
+    }
 }
 
 impl Chat {
@@ -282,9 +397,22 @@ impl Chat {
         })
     }
 
-    /// Every file attached in it, in order: `attachment:1` is the first.
+    /// Every file attached in it, in order: `attachment:1` is the first. Those of a message that can still be taken back
+    /// have no number yet.
     pub fn attached(&self) -> Vec<PathBuf> {
-        self.turns().flat_map(|t| t.draft.attached()).collect()
+        let said = |t: &Turn| -> Vec<PathBuf> {
+            let given = t.said().filter(|s| s.state != SaidState::Waiting);
+            given.flat_map(|s| s.draft.attached()).collect()
+        };
+        self.turns()
+            .flat_map(|t| t.draft.attached().into_iter().chain(said(t)))
+            .collect()
+    }
+
+    /// What a turn that is over left unread waits before everything else.
+    pub(crate) fn hold_unread(&mut self, unread: Vec<Draft>) {
+        let unread = unread.into_iter().map(|d| Waiting::new(d, true));
+        self.waiting.splice(0..0, unread);
     }
 
     pub fn turn_mut(&mut self, id: &str) -> Option<&mut Turn> {

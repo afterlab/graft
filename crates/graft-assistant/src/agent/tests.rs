@@ -34,7 +34,7 @@ async fn open(engine: &Arc<LocalEngine>, title: &str) -> DocId {
         .unwrap()
 }
 
-async fn app_within(name: &str, steps: Vec<Step>, limits: Limits) -> App {
+pub(super) async fn app_within(name: &str, steps: Vec<Step>, limits: Limits) -> App {
     app_of(name, steps, limits, |_| ()).await
 }
 
@@ -71,13 +71,22 @@ async fn app_of(name: &str, steps: Vec<Step>, limits: Limits, packs: impl FnOnce
     }
 }
 
-async fn app(name: &str, steps: Vec<Step>) -> App {
+pub(super) async fn app(name: &str, steps: Vec<Step>) -> App {
     app_within(name, steps, Limits::default()).await
 }
 
 impl App {
     pub fn talk(&self) -> Talk {
         self.assistant.talk(&self.doc).unwrap()
+    }
+
+    pub fn assistant(&self) -> &Assistant {
+        &self.assistant
+    }
+
+    /// The app's own folder, with `data` in it.
+    pub fn folder(&self) -> &Path {
+        &self.dir
     }
 
     async fn nodes(&self, doc: &DocId) -> Vec<String> {
@@ -787,6 +796,7 @@ async fn a_message_written_meanwhile_is_sent_after_the_answer() {
     let steps = vec![
         slow(Step::say("one two three")),
         Step::say("second"),
+        Step::say("third"),
         long,
         Step::say("edited"),
     ];
@@ -795,11 +805,11 @@ async fn a_message_written_meanwhile_is_sent_after_the_answer() {
     talk.send("a".into());
     talk.send("b".into());
     talk.send("c".into());
-    let both = |s: &Snapshot| s.state == State::Idle && s.chat.turns().count() == 2;
-    let s = until(&talk, "both", both).await;
+    let all = |s: &Snapshot| s.state == State::Idle && s.chat.turns().count() == 3;
+    let s = until(&talk, "all", all).await;
     assert_eq!(
         (last(&s).draft.text.as_str(), text(&s).as_str()),
-        ("c", "second")
+        ("c", "third")
     );
     // After Stop it stays where the user can take it back.
     talk.send("d".into());
@@ -807,11 +817,8 @@ async fn a_message_written_meanwhile_is_sent_after_the_answer() {
     talk.send("e".into());
     talk.stop();
     let s = ended(&talk).await;
-    assert_eq!(
-        (s.next, s.chat.turns().count()),
-        (Some(Draft::from("e")), 3)
-    );
-    assert_eq!(talk.take_next(), Some(Draft::from("e")));
+    assert_eq!((s.chat.waiting.len(), s.chat.turns().count()), (1, 4));
+    assert_eq!(talk.take_waiting(), [Draft::from("e")]);
     // From an earlier message on, anew.
     let second = s.chat.turns().nth(1).unwrap().id.clone();
     assert!(talk.edit(&second, "other".into()));
