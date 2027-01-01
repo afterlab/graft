@@ -646,6 +646,9 @@ pub mod dialog {
     pub const LARGE: f32 = 760.0;
     /// The least height a dialog beside something on screen gets; with less room it stands in the middle.
     pub const BESIDE_MIN: f32 = 180.0;
+    /// How high the picture of what a question is about stands: of one thing, and of each of several.
+    pub const PICTURE: f32 = 160.0;
+    pub const PICTURE_SMALL: f32 = 64.0;
 }
 
 /// The Start page.
