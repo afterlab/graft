@@ -29,6 +29,8 @@ pub enum Kind {
     Status,
     /// A question to the user (slot).
     Question,
+    /// What the user said while the turn went on.
+    Message,
     /// "You allowed the download": what was answered, under the tool that asked.
     Answered,
     Changes,
@@ -124,7 +126,7 @@ impl Rows {
             (None, _) => Gap::None,
             (_, Kind::User | Kind::Earlier | Kind::Switched) => Gap::Turn,
             // The row of buttons under a message is its space.
-            (Some(Kind::User), _) | (_, Kind::Actions) => Gap::None,
+            (Some(Kind::User | Kind::Message), _) | (_, Kind::Actions) => Gap::None,
             (Some(a), b) if is_line(a) && is_line(b) => Gap::None,
             _ => Gap::Part,
         };
@@ -146,7 +148,9 @@ impl Rows {
     fn one(&mut self, t: &Turn, state: &State, open: &HashSet<Key>, said: &Said) {
         self.add(Kind::User, 0);
         let on = t.end.is_none() && *state != State::Idle;
-        let last = t.parts.len().saturating_sub(1);
+        // What nobody has read yet stands under the work that goes on.
+        let work = t.work().len();
+        let last = work.saturating_sub(1);
         let live = |ix: usize| match &t.parts[ix] {
             // A tool that asks the user waits: the question is under it.
             Part::Tool(u) => {
@@ -155,13 +159,15 @@ impl Rows {
             }
             Part::Thinking { .. } => on && ix == last && *state == State::Thinking,
             Part::Text { .. } => on && ix == last && *state == State::Writing,
+            Part::Said(_) => false,
         };
         let mut ix = 0;
-        while ix < t.parts.len() {
-            let until = ix + t.parts[ix..].iter().take_while(|p| folds(p)).count();
+        while ix < work {
+            let until = ix + t.parts[ix..work].iter().take_while(|p| folds(p)).count();
             if until == ix {
                 let kind = match &t.parts[ix] {
                     Part::Tool(_) => Kind::Run,
+                    Part::Said(_) => Kind::Message,
                     _ => Kind::Text,
                 };
                 // A model may start with an empty line before its first tool.
@@ -176,12 +182,15 @@ impl Rows {
             self.answered(t, ix..until, said);
             ix = until;
         }
-        if t.parts.is_empty() || !self.list.last().is_some_and(|r| r.live) {
+        if work == 0 || !self.list.last().is_some_and(|r| r.live) {
             match state {
                 State::Idle => {}
                 State::Question(_) => self.add(Kind::Question, 0).live = true,
                 _ => self.add(Kind::Status, 0).live = true,
             }
+        }
+        for ix in work..t.parts.len() {
+            self.add(Kind::Message, ix);
         }
         let Some(end) = &t.end else { return };
         if t.changes > 0 {
@@ -258,7 +267,7 @@ fn is_line(kind: Kind) -> bool {
 /// Parts that fold with their neighbours. A run stays: its pictures are what the user asked for.
 fn folds(part: &Part) -> bool {
     match part {
-        Part::Text { .. } => false,
+        Part::Text { .. } | Part::Said(_) => false,
         Part::Thinking { .. } => true,
         Part::Tool(u) => u.name != "run" && u.preparation.is_none() && u.assets.is_empty(),
     }
@@ -345,9 +354,9 @@ mod tests {
             chat: Chat {
                 head,
                 entries: turns.into_iter().map(Entry::Turn).collect(),
+                waiting: Vec::new(),
             },
             state,
-            next: None,
             first_read: 0,
             read_only: false,
         }
@@ -507,6 +516,43 @@ mod tests {
             .map(|r| r.key.kind)
             .collect();
         assert_eq!(all, [User, Steps, Run, Text, Actions]);
+    }
+
+    #[test]
+    fn what_was_said_on_the_way_waits_under_the_work_and_stays_where_it_was_read() {
+        use Kind::*;
+        use graft_assistant::chats::{Said, SaidState};
+        let said = |text: &str, state| {
+            Part::Said(Said {
+                draft: text.into(),
+                state,
+                ..Said::default()
+            })
+        };
+        let parts = vec![
+            text("First"),
+            said("wide", SaidState::Read),
+            done("edit_graph"),
+            text("Now it"),
+            said("blue", SaidState::Given),
+            said("fox", SaidState::Waiting),
+        ];
+        let s = snapshot(vec![turn("a", parts, None)], State::Writing);
+        let all = [
+            (User, false),
+            (Text, false),
+            (Message, false),
+            (Tool, false),
+            (Text, true),
+            (Message, false),
+            (Message, false),
+        ];
+        assert_eq!(kinds(&s, &HashSet::new()), all);
+        // The status stands before them, not after.
+        let parts = vec![said("wide", SaidState::Waiting)];
+        let s = snapshot(vec![turn("a", parts, None)], State::Thinking);
+        let all = [(User, false), (Status, true), (Message, false)];
+        assert_eq!(kinds(&s, &HashSet::new()), all);
     }
 
     #[test]

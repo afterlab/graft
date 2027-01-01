@@ -5,7 +5,7 @@
 pub mod graph;
 pub mod prepare;
 
-use crate::chats::{Chat, Part, ToolUse, Turn};
+use crate::chats::{Chat, Draft, Part, ToolUse, Turn};
 use graft_core::{
     Preparation,
     graph::{Diagnostic, GraphDoc, Severity},
@@ -125,8 +125,8 @@ pub struct Messages {
     pub first: usize,
 }
 
-/// The chat as messages that fit `room` tokens, from turn `first` on; `now` stands at the end of the newest one the user
-/// wrote. (none before a new one is written). When it is too long the oldest turns go, then the older tool answers of the last turn.
+/// The chat as messages that fit `room` tokens, from turn `first` on; `now` stands at the end of the newest one of the user
+/// that was read. (none before a new one is written). When it is too long the oldest turns go, then the older tool answers of the last turn.
 pub fn messages(chat: &Chat, now: Option<&str>, first: usize, room: usize) -> Messages {
     let turns: Vec<&Turn> = chat.turns().collect();
     let Some(last) = turns.len().checked_sub(1) else {
@@ -176,14 +176,14 @@ fn pictures(all: &[PathBuf]) -> (Vec<&PathBuf>, String) {
     (there, line.collect::<Vec<_>>().join("\n"))
 }
 
-/// One turn: the user's message, then an assistant message per step with the answers of its tools.
-fn turn(turn: &Turn, now: Option<&str>) -> Vec<Value> {
-    let mut text = turn.draft.said();
+/// A message of the user.
+fn user(draft: &Draft, now: Option<&str>) -> Value {
+    let mut text = draft.said();
     if let Some(now) = now {
         text = format!("{text}\n\n{now}").trim_start().to_owned();
     }
     let mut user = json!({"role": "user", "text": text});
-    let (there, gone) = pictures(&turn.draft.pictures);
+    let (there, gone) = pictures(&draft.pictures);
     if !there.is_empty() {
         user["pictures"] = json!(there);
     }
@@ -191,10 +191,20 @@ fn turn(turn: &Turn, now: Option<&str>) -> Vec<Value> {
         let text = user["text"].as_str().unwrap_or_default();
         user["text"] = json!(format!("{text}\n\n{gone}").trim_start());
     }
-    let mut out = vec![user];
+    user
+}
+
+/// One turn: the user's message, then an assistant message per step with the answers of its tools, and what the user said
+/// on the way where it was read.
+fn turn(turn: &Turn, now: Option<&str>) -> Vec<Value> {
+    let newest = turn.said().filter(|s| s.is_read()).last().map(|s| &s.id);
+    let mut out = vec![user(&turn.draft, now.filter(|_| newest.is_none()))];
     let (mut said, mut thought) = (String::new(), String::new());
     let mut calls: Vec<&ToolUse> = Vec::new();
-    let mut close = |said: &mut String, thought: &mut String, calls: &mut Vec<&ToolUse>| {
+    let close = |out: &mut Vec<Value>,
+                 said: &mut String,
+                 thought: &mut String,
+                 calls: &mut Vec<&ToolUse>| {
         if said.is_empty() && calls.is_empty() {
             thought.clear();
             return;
@@ -219,13 +229,13 @@ fn turn(turn: &Turn, now: Option<&str>) -> Vec<Value> {
         match part {
             Part::Thinking { text } => {
                 if !calls.is_empty() {
-                    close(&mut said, &mut thought, &mut calls);
+                    close(&mut out, &mut said, &mut thought, &mut calls);
                 }
                 thought.push_str(text);
             }
             Part::Text { text } => {
                 if !calls.is_empty() {
-                    close(&mut said, &mut thought, &mut calls);
+                    close(&mut out, &mut said, &mut thought, &mut calls);
                 }
                 said.push_str(text);
             }
@@ -234,13 +244,18 @@ fn turn(turn: &Turn, now: Option<&str>) -> Vec<Value> {
             Part::Tool(t) if t.arguments.is_null() || !t.title.is_empty() => {}
             Part::Tool(t) => {
                 if calls.last().is_some_and(|c| c.step != t.step) {
-                    close(&mut said, &mut thought, &mut calls);
+                    close(&mut out, &mut said, &mut thought, &mut calls);
                 }
                 calls.push(t);
             }
+            Part::Said(s) if s.is_read() => {
+                close(&mut out, &mut said, &mut thought, &mut calls);
+                out.push(user(&s.draft, now.filter(|_| newest == Some(&s.id))));
+            }
+            Part::Said(_) => {}
         }
     }
-    close(&mut said, &mut thought, &mut calls);
+    close(&mut out, &mut said, &mut thought, &mut calls);
     out
 }
 

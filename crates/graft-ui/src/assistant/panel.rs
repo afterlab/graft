@@ -21,7 +21,7 @@ use std::time::Instant;
 
 use super::attach::{Dragged, Facts, Look};
 use super::cards::Cards;
-use super::composer::Composer;
+use super::composer::{Composer, together};
 use super::history::{Divider, History};
 use super::models::{Hub, HubEvent};
 use super::rows::{self, Block, Key, Kind, Row};
@@ -128,7 +128,10 @@ impl AssistantPanel {
             cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| {
                 // The card of a run follows it, and the card of a preparation goes on after the turn is over.
                 let prepares = matches!(&*event.0, graft_core::EngineEvent::Preparation { .. });
-                if prepares || this.shown.as_ref().is_some_and(|s| s.state == State::Tool) {
+                if prepares
+                    || this.shown.as_ref().is_some_and(|s| s.state == State::Tool)
+                    || this.follows_a_run()
+                {
                     cx.notify();
                 }
             }),
@@ -254,7 +257,7 @@ impl AssistantPanel {
     fn opens_a_template(&self) -> bool {
         let now = self.talk.as_ref().map(|t| t.snapshot());
         let last = now.as_ref().and_then(|s| s.chat.turns().next_back());
-        last.and_then(|t| t.parts.last()).is_some_and(|p| {
+        last.and_then(|t| t.work().last()).is_some_and(|p| {
             matches!(p, Part::Tool(t) if t.name == "open_template" && t.state == ToolState::Running)
         })
     }
@@ -317,8 +320,10 @@ impl AssistantPanel {
 
     /// Takes the talk as it is now.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
-        let Some(talk) = &self.talk else { return };
-        let now = talk.snapshot();
+        let Some(talk) = self.talk.clone() else {
+            return;
+        };
+        let mut now = talk.snapshot();
         let was = self.shown.take();
         let kind = std::mem::discriminant::<State>;
         if was.as_ref().map(|s| kind(&s.state)) != Some(kind(&now.state)) {
@@ -344,6 +349,16 @@ impl AssistantPanel {
             }
             if was.state != State::Idle && now.state == State::Idle {
                 self.know_sign_in(&now, cx);
+            }
+            if now.state == State::Idle && self.composer.stopped.take() == Some(talk.chat_id()) {
+                // The user's own Stop: what was not read goes back into the box, before what is written there.
+                let back = talk.take_waiting();
+                if !back.is_empty() {
+                    now = talk.snapshot();
+                    let here = self.restore.take().unwrap_or_else(|| self.draft(cx));
+                    let all = back.into_iter().chain([here]);
+                    self.restore = Some(all.fold(Draft::default(), together));
+                }
             }
         }
         self.shown = Some(now);
@@ -505,7 +520,7 @@ impl AssistantPanel {
         let Some(turn) = now.chat.turns().next_back() else {
             return;
         };
-        let last = turn.parts.len().saturating_sub(1);
+        let last = turn.work().len().saturating_sub(1);
         for (part, p) in turn.parts.iter().enumerate() {
             if !matches!(p, Part::Thinking { .. }) {
                 continue;
@@ -603,6 +618,7 @@ impl AssistantPanel {
         for tool in tools(now).iter().skip(heard) {
             said.push(lines::line(tool, &names, false));
         }
+        said.extend(messages(was, now));
         if matches!(now.state, State::Question(_)) && !matches!(was.state, State::Question(_)) {
             said.push("The assistant asks you something".to_owned());
             loud = true;
@@ -927,6 +943,30 @@ impl AssistantPanel {
                 .with_jump_button_label("Go to the newest message"),
             )
     }
+}
+
+/// What became of the user's messages, in words for a screen reader.
+fn messages(was: &Snapshot, now: &Snapshot) -> Vec<String> {
+    let all = |s: &Snapshot| -> HashMap<String, bool> {
+        let said = s.chat.turns().flat_map(|t| t.said());
+        said.map(|s| (s.id.clone(), s.is_read())).collect()
+    };
+    let (before, after) = (all(was), all(now));
+    let count =
+        |f: &dyn Fn(&String, bool) -> bool| after.iter().filter(|(id, r)| f(id, **r)).count();
+    let came = count(&|id, read| !read && !before.contains_key(id));
+    let read = count(&|id, read| read && before.get(id) != Some(&true));
+    let mut out = Vec::new();
+    if came > 0 {
+        out.push("Your message waits to be read".to_owned());
+    }
+    if read > 0 && was.chat.head.id == now.chat.head.id {
+        out.push("Your message was read".to_owned());
+    }
+    if now.state != State::Idle && now.chat.waiting.len() > was.chat.waiting.len() {
+        out.push("Your message is sent after this answer".to_owned());
+    }
+    out
 }
 
 impl Focusable for AssistantPanel {

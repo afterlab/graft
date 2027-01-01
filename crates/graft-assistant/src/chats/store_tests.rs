@@ -95,7 +95,7 @@ fn a_damaged_or_newer_file_is_left_alone_and_hides_nothing() {
     chats.save(&mut good).unwrap();
     let folder = dir.0.join("assistant/chats");
     let mut newer = good.head.clone();
-    newer.version = VERSION + 1;
+    newer.version = STEERED + 1;
     let newer = serde_json::to_string(&newer).unwrap();
     let damaged = folder.join(format!("{}.jsonl", uuid::Uuid::now_v7()));
     for (path, text) in [

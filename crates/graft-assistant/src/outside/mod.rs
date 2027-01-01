@@ -204,10 +204,25 @@ pub enum Heard {
         why: Option<String>,
         answer: Box<dyn FnOnce(bool) + Send>,
     },
+    /// What became of the message with this id that [`Session::steer`] gave it.
+    Steered(String, Steered),
     /// The answer is complete (`true`), or it was cut off by a limit of the program's own.
     Done(bool),
     Stopped,
     Failed(Trouble),
+}
+
+/// What became of a message into a running turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Steered {
+    /// The program has it, and reads it at its next step.
+    Taken,
+    /// It is read: what comes now knows it.
+    Read,
+    /// The turn was over already: it was not taken, and is the next message.
+    Late,
+    /// This program takes none while it works. It was not taken.
+    Refused,
 }
 
 /// What one of the program's own tools does.
@@ -309,6 +324,9 @@ pub trait Session: Send {
     fn say(&mut self, message: Message);
     /// The next thing it does. May be dropped and called again: nothing is lost.
     async fn hear(&mut self) -> Heard;
+    /// Says something into the turn that goes on; [`Heard::Steered`] with this id tells what comes of it. Only while
+    /// [`Self::hear`] has not told the end.
+    fn steer(&mut self, id: &str, message: Message);
     /// It shall stop what it does; `Stopped` follows when it listens.
     fn stop(&mut self);
 }

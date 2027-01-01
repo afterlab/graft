@@ -328,6 +328,9 @@ named asset goes to whom; its cross takes the name out again. **+** also offers 
 a card with its picture and **Undo**, and before it deletes something or a program reads your assets, it asks; nothing is deleted or sent
 before your answer.
 
+**While an answer comes**, **Enter** in the message box steers it and **Ctrl+Enter** keeps the message for after the answer; the button reads **Steer**, its
+arrow has both, and Stop (**Esc**) stands beside it ([Steer an answer](assistant.md#steer-an-answer-while-it-comes)).
+
 ### Names in a prompt
 
 Type **@** in a prompt, in a text node or in the larger editor. The list opens at once, the last used first, then all of them, each with its picture. Go on

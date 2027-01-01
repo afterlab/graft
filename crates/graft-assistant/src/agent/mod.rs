@@ -435,4 +435,6 @@ mod asset_tests;
 #[cfg(test)]
 mod prepare_tests;
 #[cfg(test)]
+mod steer_tests;
+#[cfg(test)]
 mod tests;

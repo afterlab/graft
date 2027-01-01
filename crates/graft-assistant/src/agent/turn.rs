@@ -7,7 +7,7 @@ use super::{
     talk::{Event, Inner, State, Talk},
 };
 use crate::{
-    chats::{Draft, End, Failure, Help, Part, ToolState, ToolUse, Turn},
+    chats::{Draft, End, Failure, Help, Part, SaidState, ToolState, ToolUse, Turn},
     context::{self, Now},
     models::Picked,
 };
@@ -46,6 +46,8 @@ const CUTS: u32 = 3;
 enum Stepped {
     Done(Value),
     Stopped,
+    /// The user said something: what was written stays, and the next step reads it.
+    Steered,
     TimeUp,
     Failed(ErrorInfo),
 }
@@ -54,9 +56,11 @@ pub(super) struct Run<'a> {
     pub talk: &'a Talk,
     pub id: &'a str,
     pub stop: &'a Stop,
+    /// Set while the user has said something that was not taken yet.
+    pub said: Arc<Stop>,
     model: Arc<Picked>,
     tools: Vec<Value>,
-    /// The block about the workflow as it was when the turn began: the same for all its steps.
+    /// The block about the workflow as it was when the newest message was read: the same for all steps until the next.
     pub now: String,
     /// What this model or program may see of the user's assets, in this chat.
     access: Arc<Access>,
@@ -94,11 +98,14 @@ pub(super) async fn run(talk: &Talk, id: &str, stop: &Stop) -> End {
     let outside = model.agent;
     let access = talk.access(outside);
     access.next_message();
-    let now = now(talk, id, &access).await;
+    let first = with_turn(talk, id, |t| t.draft.clone()).unwrap_or_default();
+    let now = now(talk, id, &access, &[first]).await;
+    let said = lock(&talk.inner).said.clone();
     let mut run = Run {
         talk,
         id,
         stop,
+        said,
         model,
         tools: definitions(),
         now,
@@ -122,8 +129,8 @@ pub(super) fn with_turn<R>(talk: &Talk, id: &str, f: impl FnOnce(&mut Turn) -> R
     done
 }
 
-/// The workflow at the start of the turn, for the end of the newest message.
-async fn now(talk: &Talk, id: &str, access: &Access) -> String {
+/// The workflow as it is now, for the end of the newest message. `new`: what the user says with it.
+async fn now(talk: &Talk, id: &str, access: &Access, new: &[Draft]) -> String {
     let (engine, api) = (&talk.shared.engine, &talk.shared.api);
     let doc = talk.doc();
     let Ok((_, graph)) = api.get_graph(doc.clone()).await else {
@@ -137,7 +144,20 @@ async fn now(talk: &Talk, id: &str, access: &Access) -> String {
     let problems = api.validate(GraphSource::Doc { doc: doc.clone() }).await;
     let Diagnostics(mut problems) = problems.unwrap_or_default();
     graft_mcp::names::problems(access, &mut problems);
-    let named = with_turn(talk, id, |t| t.draft.nodes.clone()).unwrap_or_default();
+    // All the turn is about: its message, and what was said on the way.
+    let about = with_turn(talk, id, |t| {
+        let said = t.said().filter(|s| s.state != SaidState::Waiting);
+        let drafts = std::iter::once(&t.draft).chain(said.map(|s| &s.draft));
+        let (mut nodes, mut texts): (Vec<String>, Vec<&str>) = Default::default();
+        for draft in drafts {
+            let new = draft.nodes.iter().filter(|n| !nodes.contains(n));
+            let new: Vec<String> = new.cloned().collect();
+            nodes.extend(new);
+            texts.push(&draft.text);
+        }
+        (nodes, texts.join("\n"))
+    });
+    let (named, said) = about.unwrap_or_default();
     let card = talk
         .shared
         .pc()
@@ -157,18 +177,17 @@ async fn now(talk: &Talk, id: &str, access: &Access) -> String {
         card,
     };
     let mut out = block.block(&named);
-    let said = with_turn(talk, id, |t| t.draft.clone()).unwrap_or_default();
-    if let Some(line) = attached(&lock(&talk.inner).chat, &said) {
+    if let Some(line) = attached(&lock(&talk.inner).chat, new) {
         let _ = write!(out, "\n{line}");
     }
     if let Some(line) = last_results(&calls::results(engine, &doc)) {
         let _ = write!(out, "\n{line}");
     }
-    let assets = named_assets(engine, &said.text);
+    let assets = named_assets(engine, &said);
     let mut about = access.named(&assets);
     // Whether there is one with a name like it is a word about the list.
     if !access.leaves() {
-        for hint in close_names(engine, &said.text) {
+        for hint in close_names(engine, &said) {
             let _ = write!(about, "\n{hint}");
         }
     }
@@ -199,17 +218,17 @@ fn last_results(all: &[graft_mcp::assets::Thing]) -> Option<String> {
     })
 }
 
-/// How edit_asset takes the files of this message: "attached to this message: attachment:3 (picture)".
-fn attached(chat: &crate::chats::Chat, draft: &Draft) -> Option<String> {
-    let mine = draft.attached().len();
-    let before = chat.attached().len().checked_sub(mine)?;
-    let kind = |i: usize| match i < draft.pictures.len() {
-        true => "picture",
-        false => "text",
+/// How edit_asset takes the files of these messages, the newest: "attached to this message: attachment:3 (picture)".
+fn attached(chat: &crate::chats::Chat, new: &[Draft]) -> Option<String> {
+    let kinds = |d: &Draft| {
+        let pictures = std::iter::repeat_n("picture", d.pictures.len());
+        pictures.chain(std::iter::repeat_n("text", d.files.len()))
     };
-    let one = |i: usize| format!("attachment:{} ({})", before + i + 1, kind(i));
-    let all: Vec<String> = (0..mine).map(one).collect();
-    (mine > 0).then(|| format!("attached to this message: {}", all.join(", ")))
+    let kinds: Vec<&str> = new.iter().flat_map(kinds).collect();
+    let before = chat.attached().len().checked_sub(kinds.len())?;
+    let one = |(i, kind): (usize, &&str)| format!("attachment:{} ({kind})", before + i + 1);
+    let all: Vec<String> = kinds.iter().enumerate().map(one).collect();
+    (!all.is_empty()).then(|| format!("attached to this message: {}", all.join(", ")))
 }
 
 fn known(engine: &LocalEngine) -> KnownNames {
@@ -262,9 +281,15 @@ impl Run<'_> {
     async fn work(mut self) -> End {
         let (mut cuts, mut lengths) = (0, 0);
         loop {
+            if self.read().await {
+                (lengths, self.more) = (0, 0);
+            }
             let result = match self.step().await {
                 Stepped::Done(result) => result,
+                Stepped::Steered => continue,
                 Stepped::Stopped => return End::Stopped,
+                // A new word of the user is as good as "Continue".
+                Stepped::TimeUp if self.said.is_set() => continue,
                 Stepped::TimeUp => return End::Limit,
                 Stepped::Failed(error) => return End::Failed(failure(error)),
             };
@@ -289,20 +314,48 @@ impl Run<'_> {
                     self.more = new_tokens(self.model.context);
                     continue;
                 }
+                Some("length") if self.said.is_set() => continue,
                 Some("length") => return End::Limit,
                 _ => (lengths, self.more) = (0, 0),
             }
             let calls = result["message"]["calls"].as_array().map_or(0, Vec::len);
+            if calls == 0 && self.said.is_set() {
+                continue;
+            }
             if calls == 0 {
                 return End::Answered;
             }
-            if let Some(end) = self.answer_calls().await {
-                return end;
+            match self.answer_calls().await {
+                Some(End::Limit | End::Repeated { .. }) if self.said.is_set() => continue,
+                Some(end) => return end,
+                None if self.said.is_set() => continue,
+                None => {}
             }
             if self.calls >= self.talk.shared.limits.calls || self.left.is_zero() {
                 return End::Limit;
             }
         }
+    }
+
+    /// Takes what the user said meanwhile: the next step reads it. Whether there was something.
+    async fn read(&mut self) -> bool {
+        let new = lock(&self.talk.inner).take_said(self.id, SaidState::Read);
+        if new.is_empty() {
+            return false;
+        }
+        let new: Vec<Draft> = new.into_iter().map(|(_, draft)| draft).collect();
+        self.now = self.now_with(&new).await;
+        let limits = self.talk.shared.limits;
+        (self.calls, self.left) = (0, limits.model_time);
+        self.refused.clear();
+        self.talk.save();
+        true
+    }
+
+    /// The workflow for the end of a new message, which may ask again for what was refused before.
+    pub(super) async fn now_with(&self, new: &[Draft]) -> String {
+        self.access.next_message();
+        now(self.talk, self.id, &self.access, new).await
     }
 
     /// One step of the model. What it has written of this step before (Continue) is not written again.
@@ -311,6 +364,8 @@ impl Run<'_> {
         let mut step = self.talk.shared.steps.run_step(req);
         let mut tool = String::new();
         let mut working: Option<Instant> = None;
+        // A load would only begin anew.
+        let mut loading = false;
         let last = loop {
             let end = working.map(|since| since + self.left);
             let time_up = async {
@@ -320,11 +375,18 @@ impl Run<'_> {
                 }
             };
             let event = tokio::select! {
+                // A step that is done counts, also when something else came at the same moment.
+                biased;
                 event = step.next() => event,
                 () = self.stop.wait() => {
                     step.stop();
                     self.rest_of(&mut step, &mut tool).await;
                     break Stepped::Stopped;
+                }
+                () = self.said.wait(), if !loading => {
+                    step.stop();
+                    self.rest_of(&mut step, &mut tool).await;
+                    break Stepped::Steered;
                 }
                 () = time_up => {
                     step.stop();
@@ -347,7 +409,11 @@ impl Run<'_> {
                 }
                 Some(StepEvent::Stopped) => break Stepped::Stopped,
                 Some(StepEvent::Failed { error }) => break Stepped::Failed(error),
-                Some(event) => self.show(event, &mut tool),
+                Some(event) => {
+                    loading = matches!(&event, StepEvent::Progress { activity, .. }
+                        if matches!(activity.as_str(), "load" | "place"));
+                    self.show(event, &mut tool);
+                }
                 None => {
                     break Stepped::Failed(ErrorInfo {
                         kind: ErrorKind::WorkerCrashed,
@@ -399,11 +465,12 @@ impl Run<'_> {
         let mut chat = t.chat.clone();
         let mut so_far = BTreeMap::new();
         if let Some(turn) = chat.turn_mut(self.id) {
-            for part in turn.parts.split_off(finished(&turn.parts)) {
+            let from = finished(&turn.parts);
+            for part in turn.parts.split_off(from) {
                 let (port, text) = match part {
                     Part::Text { text } => ("answer", text),
                     Part::Thinking { text } => ("thinking", text),
-                    Part::Tool(_) => continue,
+                    Part::Tool(_) | Part::Said(_) => continue,
                 };
                 so_far
                     .entry(port.to_owned())
@@ -457,7 +524,7 @@ impl Run<'_> {
                             ..ToolUse::default()
                         });
                         self.talk.set_state(State::Writing);
-                        with_turn(self.talk, self.id, |t| t.parts.push(part));
+                        with_turn(self.talk, self.id, |t| t.put(part));
                         *tool = rest;
                     }
                 }
@@ -476,7 +543,8 @@ impl Run<'_> {
         let Some(turn) = t.chat.turn_mut(self.id) else {
             return;
         };
-        let same = match turn.parts.last_mut() {
+        let last = turn.work().len().checked_sub(1);
+        let same = match last.and_then(|at| turn.parts.get_mut(at)) {
             Some(Part::Thinking { text: all }) if thinking => Some(all),
             Some(Part::Text { text: all }) if !thinking => Some(all),
             _ => None,
@@ -491,7 +559,7 @@ impl Run<'_> {
             });
             return;
         }
-        turn.parts.push(match thinking {
+        turn.put(match thinking {
             true => Part::Thinking { text },
             false => Part::Text { text },
         });
@@ -525,6 +593,7 @@ impl Run<'_> {
         let Some(turn) = t.chat.turn_mut(self.id) else {
             return;
         };
+        let unread = turn.parts.split_off(turn.work().len());
         turn.parts.truncate(finished(&turn.parts));
         let step = turn.parts.iter().rev().find_map(|p| match p {
             Part::Tool(u) => Some(u.step + 1),
@@ -547,6 +616,7 @@ impl Run<'_> {
                 ..ToolUse::default()
             })
         }));
+        turn.parts.extend(unread);
         t.tell(Event::Changed);
     }
 
@@ -571,6 +641,13 @@ impl Run<'_> {
             }
             // Every call gets an answer, also those after the end: the conversation stays whole.
             let (state, answer, seconds) = match &end {
+                None if self.said.is_set() => (
+                    ToolState::Stopped,
+                    not_done(
+                        "the user wrote something meanwhile. Read it, then call this again if it is still right",
+                    ),
+                    0.0,
+                ),
                 Some(_) => (
                     ToolState::Stopped,
                     not_done("the turn had ended. Call it again if it is still needed"),
@@ -628,6 +705,7 @@ impl Run<'_> {
             engine: &shared.engine,
             api: &shared.api,
             stop: self.stop,
+            said: &self.said,
             started: &started,
             doc: doc.clone(),
             turn: CoalesceKey::turn(self.id),
@@ -826,10 +904,13 @@ pub(super) async fn prepare(talk: &Talk) {
     *lock(&shared.preparing) = None;
 }
 
-/// How many parts belong to finished steps: up to the last call that has its arguments.
+/// How many parts belong to finished steps: up to the last call that has its arguments, or the last message that was read.
 fn finished(parts: &[Part]) -> usize {
-    let whole =
-        |p: &Part| matches!(p, Part::Tool(u) if !u.arguments.is_null() && u.title.is_empty());
+    let whole = |p: &Part| match p {
+        Part::Tool(u) => !u.arguments.is_null() && u.title.is_empty(),
+        Part::Said(s) => s.is_read(),
+        _ => false,
+    };
     parts.iter().rposition(whole).map_or(0, |at| at + 1)
 }
 

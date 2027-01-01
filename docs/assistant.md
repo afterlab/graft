@@ -70,6 +70,26 @@ asset stays text, and it is told which asset is called almost so.
 With Claude Agent or Codex more questions come, because then something leaves this PC
 ([what goes to them](outside-agents.md#what-of-your-assets-goes-to-it)).
 
+## Steer an answer while it comes
+
+You need not wait for an answer, or stop it, to say something. Write in the box while it comes: the round button becomes **Steer**, with Stop beside it.
+
+- **Enter steers.** Your message shows at once under the work that goes on ("Waiting to be read"). The assistant reads it at its next step, normally after the
+  tool that works now; a long text it is writing ends there. It goes on with your message in the same answer, so nothing it did is lost and one
+  Undo still takes all of it back. The message then stands where it was read ("Read"). Several messages are read in the order you sent them.
+- **Ctrl+Enter keeps it for after this answer.** These messages stand in a list over the box, where you can send one now, edit, move and
+  remove it. They are sent one by one, each after the answer to the one before. The arrow beside Steer has both ways too.
+- **Change your mind:** until a message is read, it has Edit, Send after this answer and Remove under it. Up in an empty box takes the newest one back.
+- **A question in the chat stays.** Your message waits for your answer to it. Or choose **Answer the Question With This** behind the arrow: that is a no to
+  what was asked, with your words as the reason.
+- **A run or a download goes on** while your message is read. Its card keeps showing how far it is, and only you stop it.
+- **Stop** puts everything that was not read back into the box. After an error, and when you close Graft in between, it stands over the box ("Not sent
+  yet") and nothing is sent by itself. **Continue** and **Try again** take along what was meant for that answer.
+
+A message that comes as the answer ends is the next message. Pictures, files, nodes and assets in such a message go by the same rules as in any other.
+With Claude Agent and Codex it goes into their running conversation; a version that takes none is stopped at the next safe point and goes on with your message, and
+the line under it says so ([how](outside-agents.md#how-it-works)). A chat with such messages cannot be opened by Graft 0.1.5 or older.
+
 ## Chats
 
 Each workflow has its own chats. The clock button in the panel's header shows the list: this workflow's chats first, then the others, by

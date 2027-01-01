@@ -164,6 +164,7 @@ fn a_large_workflow_is_its_count_and_what_is_near_the_selection() {
 fn chat(turns: Vec<Turn>) -> Chat {
     let head = json!({"version": 1, "id": "c", "graph": "g", "workflow": "w", "created": "", "updated": ""});
     Chat {
+        waiting: Vec::new(),
         head: serde_json::from_value::<Head>(head).unwrap(),
         entries: turns.into_iter().map(Entry::Turn).collect(),
     }

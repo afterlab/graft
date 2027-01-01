@@ -5,6 +5,22 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Steer an answer while it comes.** Enter in the Assistant's box sends your message into the running answer: the assistant reads it at its next step and goes on
+  with it, nothing it did is lost, and one Undo still takes back all of it. It works with the models on this PC, Codex and Claude Agent
+  ([Steer an answer](docs/assistant.md#steer-an-answer-while-it-comes)).
+- **A list of messages for after the answer.** Ctrl+Enter keeps a message until the answer is done. What waits stands over the box and can be sent now, edited, moved
+  and removed.
+- A message can answer a question in the chat, and a run or a download goes on while the assistant reads what you wrote.
+
+### Changed
+
+- Enter while an answer comes steers it. Before, it kept the message for after the answer; that is Ctrl+Enter now.
+- Stop puts messages that were not read back into the box.
+- The Python setup says which PyTorch build your computer gets and why, and when a newer driver would give you a newer build. When no versions of the
+  Python packages fit together, it says so in plain words first.
+
 ### Fixed
 
 - **Python setup works with older NVIDIA drivers and cards.** With a driver from before 580, or a GTX 900, GTX 10 or TITAN V card with any driver,
@@ -16,11 +32,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
   processor.
 - A run that waits for the Python setup goes on waiting when the setup fails, and goes when **Retry** worked. It used to fail with it.
 - After a failed setup, PyTorch no longer shows a bar as if it went on.
-
-### Changed
-
-- The Python setup says which PyTorch build your computer gets and why, and when a newer driver would give you a newer build. When no versions of the
-  Python packages fit together, it says so in plain words first.
 
 ## [0.1.5] - 2027-01-01
 

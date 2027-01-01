@@ -73,7 +73,7 @@ vendor's terms. Graft is not connected with Anthropic or OpenAI.
 
 For contributors; the code is `crates/graft-assistant/src/outside`.
 
-- `Backend` and `Session` are the surface the chat needs: open, say, hear, stop. `acp.rs` speaks the
+- `Backend` and `Session` are the surface the chat needs: open, say, steer, hear, stop. `acp.rs` speaks the
   [Agent Client Protocol](https://agentclientprotocol.com) with Claude's adapter, through the Rust SDK of the protocol. `codex.rs` speaks to
   `codex app-server`, the interface [OpenAI documents](https://learn.chatgpt.com/docs/app-server) for other programs: Codex's adapter for the
   Agent Client Protocol needs an installation of Node.
@@ -83,6 +83,11 @@ For contributors; the code is `crates/graft-assistant/src/outside`.
   for that session, and nothing else. Outside a turn every call is refused.
 - Claude is put into its mode "default" and Codex into its sandbox "read-only" with approvals "on-request" and without its tools `shell_tool`, `view_image` and `apps`, for this conversation only. If the program
   does not agree to that, it is not used. Yes is always "once", so nothing is written into the vendor's settings.
+- A message while it works goes to Codex with `turn/steer` and the id of the turn, and to Claude with `_session/steering`, an extension its adapter
+  announces in its first answer. Codex shows the message where it reads it. Claude's adapter does not, so it counts as read once Claude writes or calls something after the
+  next result of a tool or the next message. While a tool of Graft works, the message goes out before the tool's answer, so both are read together.
+  A program that knows neither (an older version, a turn that takes nothing) is stopped when no tool works and gets the message in the same conversation.
+  When the turn was over already, it is the next message.
 - `agent/outside.rs` is the turn. The limits of the local model (20 tools, 5 minutes, the same refusal three times) are not applied: these programs have
   their own, and Stop ends everything within a second.
 - What a reader may see of the assets is decided in `crates/graft-mcp/src/assets.rs`, for these programs, for MCP clients and for the local model alike.
