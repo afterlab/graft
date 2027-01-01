@@ -363,9 +363,7 @@ jobs:
       # from the crates that are asked for, and another choice of them builds it, and all that uses it, again.
       - name: The stand-in nvidia-smi
         if: matrix.workers
-        run: |
-          cargo build --locked ${{ matrix.crates }} --example fake_nvidia_smi -v 2> build.log || { cat build.log; exit 1; }
-          grep Dirty build.log | grep -v 'Dirty graft' | cut -c1-500 | head -20 || true
+        run: cargo build --locked ${{ matrix.crates }} --example fake_nvidia_smi
 
       - name: Build
         run: cargo test --locked ${{ matrix.crates }} --tests --no-run --timings
@@ -403,7 +401,7 @@ jobs:
       # - the app's windows: GPUI's test platform lays them out and drives them in memory, so no display, GPU,
       #   audio device or font of the runner is used.
       - name: Every test
-        run: cargo test --locked ${{ matrix.crates }} --tests
+        run: cargo test --locked ${{ matrix.crates }} --tests --no-fail-fast
 
       # Upload to Object Storage against a real server: SeaweedFS in a throwaway Docker container of its own
       # (tools/s3-test.sh starts it, runs crates/graft-publish/tests/docker_s3.rs and removes it). Pictures, a
