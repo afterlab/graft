@@ -5,7 +5,8 @@
                                              the GPU builds of onnxruntime become the CPU one and bitsandbytes is left out. A pack
                                              with an environment of its own (graft-sand3d: bpy) is left out: CI builds that one
                                              from its own lock
-    python tools/ci_python.py torch          the versions of torch and torchvision that Graft's lock installs, for the CPU index
+    python tools/ci_python.py torch [cu128]  the versions of torch and torchvision that Graft's lock installs, for the CPU index; with a
+                                             wheel set, those a computer gets that needs this set
     python tools/ci_python.py pythonpath     the source folders of the SDK, the worker, the packs and the samples, as a PYTHONPATH
     python tools/ci_python.py plugins        the pack folders, as GRAFT_PLUGIN_DIRS
 
@@ -64,6 +65,13 @@ def locked_torch() -> list[str]:
     return [f"{name}=={found[name]}" for name in ("torch", "torchvision")]
 
 
+def torch_of(wheel_set: str) -> list[str]:
+    """The last release of a closed wheel set (LAST_RELEASE, from which Graft's setup takes it too)."""
+    table = (ROOT / "crates" / "graft-workers" / "src" / "env" / "project.rs").read_text(encoding="utf-8")
+    torch, vision = re.search(rf'\("{wheel_set}", "([\d.]+)", "([\d.]+)"\)', table).groups()  # type: ignore[union-attr]
+    return [f"torch=={torch}", f"torchvision=={vision}"]
+
+
 def source_folders() -> list[Path]:
     folders = [SDK / "src", WORKER / "src"]
     for folder in [*PACKS, *SAMPLES]:
@@ -76,7 +84,7 @@ def main(argv: list[str]) -> int:
     if what == "requirements":
         print("\n".join(requirements()))
     elif what == "torch":
-        print("\n".join(locked_torch()))
+        print("\n".join(torch_of(argv[1]) if len(argv) > 1 and argv[1] else locked_torch()))
     elif what == "pythonpath":
         print(os.pathsep.join(str(p) for p in source_folders()))
     elif what == "plugins":
