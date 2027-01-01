@@ -524,6 +524,12 @@ def later(x: Any) -> Later: ...
     def test_what_is_provisional_in_a_class_is_not_promised_with_it(self):
         self.assertEqual((self.reached("Spec"), self.reached("Spec", "loose")), (["Hidden"], []))
 
+    def test_what_is_provisional_in_a_function_is_not_promised_with_it(self):
+        api = public_api.Public()
+        loose = {"references", "text_through", "names_in"}
+        self.assertFalse(loose & public_api.surface(api)["graft"]["node"]["def"].keys())
+        self.assertEqual({k for k in public_api.provisional_surface(api)["graft"] if k.startswith("node.")}, {f"node.{k}" for k in loose})
+
     def test_an_alias_in_a_signature_is_reported(self):
         self.assertEqual(list(public_api.unguarded(self.module.register)), ["Factory in a signature is an alias: write out what it stands for"])
         self.assertEqual(list(public_api.unguarded(self.module.later)), [])

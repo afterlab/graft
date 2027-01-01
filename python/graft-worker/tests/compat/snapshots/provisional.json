@@ -11,6 +11,9 @@
     "hold_cache": {"def": {"key": "str", "label": "str", "size": "Callable[[], int]", "release": "Callable[[], None]"}, "returns": "None"},
     "lookup_loader": {"def": {"name": "str"}, "returns": "Callable[[dict[str, Any]], Any]"},
     "model_folders": {"def": {}, "returns": "tuple[Path, ...]"},
+    "node.names_in": {"type": "list[str] | None = None"},
+    "node.references": {"type": "dict[str, Any] | None = None"},
+    "node.text_through": {"type": "dict[str, str] | None = None"},
     "refs": {
       "class": [],
       "members": {
