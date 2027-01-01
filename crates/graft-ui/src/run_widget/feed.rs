@@ -653,7 +653,13 @@ impl RunFeed {
             Some(BlockAction::Repair) => crate::repair::PARTS_MISSING.to_owned(),
             None => what.to_owned(),
         };
+        let repair = matches!(block.action, Some(BlockAction::Repair));
+        // One message at a time: the one with Repair and Show Details is on screen.
+        if repair && crate::snack::says(crate::repair::PARTS_MISSING, cx) {
+            return Phase::Ready;
+        }
         let place = match (node.is_empty(), &block.action) {
+            _ if repair => String::new(),
             (true, Some(_)) => format!("{what}{more}"),
             _ => format!("{node}{more}"),
         };
@@ -667,6 +673,7 @@ impl RunFeed {
             title: title.into(),
             place: place.trim_start().to_owned().into(),
             show: !whole,
+            repair,
             coming: false,
         }
     }
@@ -784,6 +791,7 @@ fn coming_phase(missing: usize, p: &graft_core::Preparation) -> Phase {
         }
         .into(),
         show: true,
+        repair: false,
         coming: true,
     }
 }

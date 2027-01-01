@@ -304,7 +304,7 @@ fn a_workflow_that_cannot_run_says_so_before_it_is_run(cx: &mut TestAppContext) 
         "show": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": "send:text"}}}}),
     );
     // Graft's own plugins are no plugins to install.
-    s.says("graft.std@1.0/NoSuchNode is not in this Graft");
+    s.says("Not in this Graft | NoSuchNode");
     s.workflow(
         &dir,
         "gone",

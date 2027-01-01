@@ -84,6 +84,12 @@ pub fn hide(cx: &mut App) {
     }
 }
 
+/// Whether the message on screen begins with `text`.
+pub fn says(text: &str, cx: &App) -> bool {
+    let shown = cx.try_global::<Current>().and_then(|c| c.shown.as_ref());
+    shown.is_some_and(|s| s.text.starts_with(text))
+}
+
 /// The message on screen and its buttons, for the tests.
 #[cfg(test)]
 pub fn shown(cx: &App) -> Option<(String, Vec<String>)> {

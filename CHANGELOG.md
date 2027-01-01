@@ -18,7 +18,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   with the keyboard.
 - **Memory limits in Preferences > Performance:** how models use the graphics card, and how much RAM models, results and other programs get.
 - File > Import… opens workflows made in ComfyUI and pictures that carry one.
-- **The Model library:** Window > Model Library opens a tab with every model Graft can run, by what you want to make, with a picture, film or sound
+- **The Model library:** Window > Model library opens a tab with every model Graft can run, by what you want to make, with a picture, film or sound
   made by each. A model's page shows its versions with the right one for your card chosen, what is downloaded, the licence in plain words and what works well with
   it. **Try it** downloads what is missing and opens the workflow of the picture, ready to run ([Models](docs/models.md#the-model-library)).
 - **Installed, a real manager for your models:** in the library, one line for each model with its size, when a run last used it, which workflows use it and
@@ -159,6 +159,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Lists that fold look and work like a tree:** what is in an open heading or row stands indented under it with a thin line, sizes stay in one
+  column, and Right and Left open, close and go to the row above. In Models, Installed, Workflows, Templates, Recent, Add Node, the Queue, the
+  Assistant, the details of a model and the Python setup ([The window](docs/window.md)).
+- **Model library** is a button at the top of the Models panel and under the list of every model field, with the same name and icon as in the Window menu, on Start
+  and in Ctrl+K.
 - **Writing in a prompt is instant in any workflow:** a key press looks at the text it changed and no longer at every node. With 1,500 nodes, a prompt of
   2,000 words and 5,000 assets it takes 3 ms instead of 211.
 - **Python setup no longer covers the window at every start.** Later is remembered, and a run that needs Python offers it. It says what is
@@ -259,6 +264,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A batch no longer fails run by run on a fault all runs share.** When Python does not start, or two runs in a row stop with the same error that is not about
+  their own values, the queue pauses, keeps the runs that wait and says once what is wrong, with Repair, Resume and Show Details.
+- **Two versions of Graft open at once on Linux** no longer remove each other's Python files. Each build has its own copy, and only copies nobody uses are cleaned up.
+- **Graft puts its own plugins back by itself** when their files are gone, and no longer asks to install what it came with. A workflow of another version
+  just opens; for a node this Graft does not have, the message names the version that has it.
 - A workflow with many missing models no longer stops the window for seconds after an edit.
 - The window no longer waits for the disk while unsaved work is kept for recovery.
 - A screen reader no longer loses the canvas, the tabs and the lists while they stand still.

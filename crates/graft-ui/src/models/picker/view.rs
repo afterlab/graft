@@ -885,6 +885,8 @@ impl Render for ModelPicker {
             .map(|root| Self::with_keys(root, cx))
             .w_full()
             .max_h_full()
+            // The list gives way, not the button under it.
+            .min_h_0()
             .flex()
             .flex_col()
             .text_color(theme::color(tk::ColorRole::Foreground))

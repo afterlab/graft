@@ -133,7 +133,9 @@ say, and holds everything that stops.
 - **Resume.** The runs that All left stopped are kept, also when Graft is closed or crashes: **Resume 256** goes on with them in the same
   count and with their seeds. The cross lets them go ([what is kept](workflows.md#pause-resume-and-what-is-kept)).
 - **Pause** lets the run that goes end and starts no other until you press **Resume**. When the disk is short of room Graft pauses by itself
-  and says how much is free; a click on that opens the output folder.
+  and says how much is free; a click on that opens the output folder. It also pauses by itself when Python does not start, or when two runs in a
+  row stop with the same error, so that a long batch does not fail run by run. **Show details** opens the run that failed
+  ([what to do](troubleshooting.md#common-problems)).
 - **Afterwards** it says how many are done and how long they took, until the next edit or run. When every result was there
   already it says "Nothing new". Failures stay until you press **Show**, which opens the Queue; **Run 3 again** repeats the failed ones with
   their inputs and seeds.
@@ -146,6 +148,9 @@ a run. It counts the same runs as the Queue and the status bar; runs you bring b
 ## Workflows and Templates
 
 **Templates** has a ready workflow for each model, grouped by model, with a search. Small technical tests are folded at the end.
+
+Lists that fold are trees: what is in an open heading or row stands indented under it, with a thin line. Right opens it and Left closes it, or goes to
+the row it is in.
 
 **Workflows** has your own files: the recent ones, your workflows folder, and any other folder you opened. Right-click to make,
 rename, duplicate or move files and folders to the trash, and drag to move them
@@ -255,11 +260,12 @@ In the full view Up and Down go to the previous and the next output too, and Pag
 
 ## Models
 
-What the open workflow still needs, with one Download all; what is downloading; the models you used last; and two to try. **Open model library** goes to
-all of them, with [Installed](models.md#installed) for size, last use, copies and the trash. A download can be paused, goes on after a restart, and is the same one
+What the open workflow still needs, with one Download all; what is downloading; the models you used last; and two to try. **Model library**, under
+the search, goes to all of them, with [Installed](models.md#installed) for size, last use, copies and the trash. A download can be paused, goes on after a restart, and is the same one
 wherever you look at it. [Models](models.md) says which models work.
 
-A node without its file says in its field what it needs. Its list offers the download when Graft knows where the file is:
+A node without its file says in its field what it needs. Its list offers the download when Graft knows where the file is, and **Model library** stands
+under every such list:
 
 <p align="center">
   <img src="images/model-offer.jpg" alt="The window with a workflow whose models are missing. The list of the text encoder node is open: it says that no Qwen3 text encoder is there yet and offers the downloads that fit, with size and licence">

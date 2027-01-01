@@ -123,11 +123,12 @@ impl Shell {
                 this.tell("Repaired: Python starts again.", cx);
                 return;
             };
-            this.failed("Repair did not help", &e, cx);
             let parts = this.bridge.read(cx).missing_packs().is_some();
+            // The question says that it did not help.
             let Some(env) = env.filter(|_| !parts) else {
-                return;
+                return this.failed("Repair did not help", &e, cx);
             };
+            tracing::error!("Python still does not start after a repair: {e}");
             let shell = cx.weak_entity();
             cx.defer(move |cx| {
                 handle

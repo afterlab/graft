@@ -262,6 +262,9 @@ fn it_is_as_high_as_its_list(cx: &mut TestAppContext) {
         cx.run_until_parked();
         let last = cx.debug_bounds("pick-file-1").is_some();
         let frame = cx.debug_bounds("model-picker-box").expect("it is drawn");
+        // The way to the library stays in the frame under a long list.
+        let library = cx.debug_bounds("picker-library").expect("it is drawn");
+        assert!(library.bottom() <= frame.bottom(), "{library:?} {frame:?}");
         (frame.size.height, last)
     };
     let most = theme::px_size(tk::Size::ModelsDetailHeight);

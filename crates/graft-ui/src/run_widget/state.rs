@@ -49,6 +49,8 @@ pub enum Phase {
         place: SharedString,
         /// There is a node, or a place that fixes it, to go to.
         show: bool,
+        /// Graft's own parts are missing: the button repairs them.
+        repair: bool,
         /// What is missing is on its way.
         coming: bool,
     },
@@ -518,6 +520,7 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
             title,
             place,
             show,
+            repair,
             coming,
         } => Deck {
             mark: (!coming).then_some(Mark::Error),
@@ -526,9 +529,10 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
                 true => Vec::new(),
                 false => vec![Piece::Plain(place.clone())],
             },
-            words: match show {
-                true => vec![word(Act::ShowBlocker, "Show")],
-                false => Vec::new(),
+            words: match (show, repair) {
+                (_, true) => vec![word(Act::ShowBlocker, "Repair")],
+                (true, _) => vec![word(Act::ShowBlocker, "Show")],
+                (false, _) => Vec::new(),
             },
             ..Deck::default()
         },
@@ -631,8 +635,8 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
             },
             line: match (disk, new) {
                 _ if fault.is_some() => vec![
-                    Piece::Plain(format!("{left} wait").into()),
                     Piece::Link(Act::ShowFault, "Show details".into()),
+                    Piece::Plain(format!("{left} wait").into()),
                 ],
                 (Some(free), _) if *left == 0 => plain(format!("{free} free")),
                 (Some(free), _) => plain(format!("{free} free · {left} left")),

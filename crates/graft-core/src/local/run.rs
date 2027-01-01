@@ -488,6 +488,14 @@ impl LocalEngine {
                 };
                 info = now;
             }
+            let settled = |state: &EnvState| matches!(state, EnvState::Ready | EnvState::Syncing);
+            // No question for what Graft can put right itself: its own files went missing under it.
+            if !settled(&info.state)
+                && self.mend().await
+                && let Some(now) = self.runtime.workers.envs.info(&id)
+            {
+                info = now;
+            }
             match info.state {
                 EnvState::Ready | EnvState::Syncing | EnvState::Disabled => {}
                 _ => {

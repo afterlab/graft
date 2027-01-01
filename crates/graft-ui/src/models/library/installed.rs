@@ -1105,7 +1105,7 @@ impl LibraryView {
         }
         // A file stands under the name of its heading; the frame of the table stays where it is.
         let start = theme::px_space(tk::Space::L);
-        let row = rows::inside_of(start, 1, row.aria_level(2).border_l_0());
+        let row = rows::inside_of(start, 1, row.aria_level(2));
         div()
             .w_full()
             .border_l_1()

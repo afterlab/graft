@@ -118,9 +118,12 @@ impl LocalEngine {
         &self,
         extra: Vec<EnvId>,
     ) -> tokio::task::JoinHandle<Result<Vec<EnvInfo>, SetupFailure>> {
-        let envs = self.runtime.workers.envs.clone();
-        self.handle
-            .spawn(async move { envs.setup_with(&extra).await })
+        let (envs, me) = (self.runtime.workers.envs.clone(), self.me.clone());
+        self.handle.spawn(async move {
+            let done = envs.setup_with(&extra).await;
+            go_on(&me, done.is_ok()).await;
+            done
+        })
     }
 
     /// The environments built on demand among those an approval request names (`ApprovalKind::SyncEnvironment`'s `env`,
@@ -159,8 +162,12 @@ impl LocalEngine {
     pub fn start_core_setup(&self) -> tokio::task::JoinHandle<Result<Vec<EnvInfo>, SetupFailure>> {
         let envs = self.runtime.workers.envs.clone();
         let only: Vec<EnvId> = self.core_env().map(|e| e.id).into_iter().collect();
-        self.handle
-            .spawn(async move { envs.setup(Some(&only)).await })
+        let me = self.me.clone();
+        self.handle.spawn(async move {
+            let done = envs.setup(Some(&only)).await;
+            go_on(&me, done.is_ok()).await;
+            done
+        })
     }
 
     /// Download ffmpeg (Windows) into Graft's folder, and hand it to the running workers and the
@@ -196,6 +203,16 @@ impl LocalEngine {
     /// uv's own output lines and phase changes.
     pub fn env_setup_lines(&self) -> UnboundedReceiver<EnvEvent> {
         self.runtime.workers.envs.subscribe()
+    }
+}
+
+/// Python was set up: a queue that waited because it did not start goes on.
+async fn go_on(engine: &std::sync::Weak<LocalEngine>, done: bool) {
+    if let Some(engine) = engine.upgrade().filter(|_| done) {
+        let fault = engine.queue_pause().and_then(|p| p.fault);
+        if fault.is_some_and(|f| f.worker.is_some()) {
+            engine.resume_fault().await;
+        }
     }
 }
 

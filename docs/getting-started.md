@@ -53,7 +53,7 @@ The rest of this page is the same by hand, with a model of your choice.
 
 Open the **Models** tab on the right of the window (Ctrl+5). There are two ways:
 
-- **Download a model.** **Open model library** shows each one with a picture, its size and its licence. Stable Diffusion 1.5 is
+- **Download a model.** **Model library** shows each one with a picture, its size and its licence. Stable Diffusion 1.5 is
   the smallest for pictures (2.1 GB); SDXL (6.9 GB) makes larger ones.
 - **Use files you already have**, as the next section says.
 
@@ -156,8 +156,9 @@ Running a newer `Setup.exe` over an installed Graft keeps these folders as well.
 The `Setup.exe` of an alpha does not do this: uninstall 0.1.0 before you run one.
 
 **Linux.** An update replaces the AppImage file and nothing beside it. Graft copies its examples and nodes to
-`~/.local/share/graft-app/<version>` and removes the copy of the version before; what you saved in there moves to
-`~/.local/share/graft/My files` first.
+`~/.local/share/graft-app`, each build in a folder of its own (`<version>-<letters and digits>`). Copies no open Graft uses are removed at the next
+start; what you saved in there moves to `~/.local/share/graft/My files` first. Two versions can be open at the same time, and files missing from a copy are
+put back by themselves.
 
 Everything else is where [Troubleshooting](troubleshooting.md#where-things-are) lists it, away from the program, and no update touches it.
 

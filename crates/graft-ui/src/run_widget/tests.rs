@@ -588,6 +588,7 @@ fn another_count_keeps_the_blocker(cx: &mut TestAppContext) {
         title: "Latent is not connected".into(),
         place: "Sampler and 2 more".into(),
         show: true,
+        repair: false,
         coming: false,
     };
     assert_eq!(b.phase(), want);

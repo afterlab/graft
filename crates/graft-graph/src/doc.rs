@@ -132,7 +132,7 @@ impl Requires {
     }
 
     /// The Graft that has a part this one lacks, as the document records it.
-    fn other_graft(&self, plugin: &str) -> Option<&str> {
+    pub fn other_graft(&self, plugin: &str) -> Option<&str> {
         let pin = self.plugins.get(plugin)?.pin()?;
         let other = pin.source == "builtin" && pin.version != env!("CARGO_PKG_VERSION");
         other.then_some(pin.version.as_str())
