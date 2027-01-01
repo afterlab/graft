@@ -11,15 +11,12 @@ use crate::{
     assets::{self, Thing},
     call::Call,
     reply::{Reply, ToolResult, bad_args},
-    shown,
     texts::TextPage,
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use graft_core::{
     FoundResult, JobId, MOST_RESULTS, NO_LONGER_KEPT, OutputKind, OutputRecord, PromptFact,
-    ResultFind, ResultRef, SourceResult,
-    graph::{EditOp, GraphDoc, Scope},
-    types::{InPortRef, NodeId, NodeTypeRef, PortName},
+    ResultFind, ResultRef, SourceResult, graph::EditOp,
 };
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -107,9 +104,12 @@ pub struct ViewedResult {
     /// What the run was given in place of the values of the workflow.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub values: BTreeMap<String, Value>,
-    /// The edits that take these values over, for `edit_graph`.
+    /// The edits that take these values and the seeds over, for `edit_graph`: the next run makes this result again.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub take_over: Vec<EditOp>,
+    /// What of them no edit can take over, and why.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_taken: Vec<String>,
     /// With `details`.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub settings: BTreeMap<String, Value>,
@@ -326,10 +326,6 @@ fn fit_together(a: &args::ViewResult, records: &[OutputRecord]) -> Result<(), Re
 fn about(number: usize, f: FoundResult, details: bool) -> ViewedResult {
     let o = f.output;
     let made = f.made.unwrap_or_default();
-    let take_over = match made.values.is_empty() {
-        true => Vec::new(),
-        false => shown::ran(&o.manifest).map_or_else(Vec::new, |g| take_over(&g, &made.values)),
-    };
     let mut prompts = made.prompts;
     for p in prompts.iter_mut().filter(|_| !details) {
         p.text = cut(&p.text, PROMPT);
@@ -359,7 +355,8 @@ fn about(number: usize, f: FoundResult, details: bool) -> ViewedResult {
         seeds: made.seeds,
         models: made.models,
         values: made.values,
-        take_over,
+        take_over: made.take_over,
+        not_taken: made.not_taken,
         settings: made.settings,
         node_ms: made.node_ms,
         cached: made.cached,
@@ -373,36 +370,6 @@ fn cut(text: &str, most: usize) -> String {
         Some((end, _)) => format!("{}…", &text[..end]),
         None => text.to_owned(),
     }
-}
-
-/// The edits that put these values into the workflow. Inside a subgraph an edit holds for every call of it, as the value
-/// did in the run.
-fn take_over(graph: &GraphDoc, values: &BTreeMap<String, Value>) -> Vec<EditOp> {
-    let op = |(name, value): (&String, &Value)| {
-        let (path, port) = name.rsplit_once(':')?;
-        let (calls, node) = match path.rsplit_once('/') {
-            Some((calls, node)) => (calls, node),
-            None => ("", path),
-        };
-        let mut scope = Scope::Root;
-        for call in calls.split('/').filter(|c| !c.is_empty()) {
-            let call = graph.scope_nodes(&scope)?.get(&NodeId::new(call))?;
-            let NodeTypeRef::Subgraph(inner) = &call.ty else {
-                return None;
-            };
-            scope = Scope::Subgraph(inner.clone());
-        }
-        let to = InPortRef {
-            node: NodeId::new(node),
-            port: PortName::new(port),
-        };
-        Some(EditOp::SetInput {
-            scope,
-            to,
-            value: value.clone(),
-        })
-    };
-    values.iter().filter_map(op).collect()
 }
 
 /// Opens it and says what there is to see; `of`: how many are looked at together.

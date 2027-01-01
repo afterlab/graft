@@ -28,6 +28,7 @@ pub mod options;
 mod part;
 pub mod parts;
 mod past;
+mod place;
 pub mod problems;
 pub mod reading;
 pub mod selection;
@@ -59,6 +60,7 @@ pub use migrate::{Migrated, current_input, current_type, migrate_document, migra
 pub use ops::*;
 pub use part::{describe_subgraph, read_part};
 pub use parts::Parts;
+pub use place::{node_at, seed_port, value_place};
 pub use problems::*;
 pub use reading::*;
 pub use selection::*;

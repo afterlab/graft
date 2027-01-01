@@ -46,7 +46,23 @@ pub(super) fn words(all: &ViewedResults, details: bool) -> String {
             let _ = write!(one, "\n  {said}");
         }
         if !r.take_over.is_empty() && results.len() == 1 {
-            let _ = write!(one, "\n  To take them over: edit_graph {}", take_over(r));
+            let what = match (r.values.is_empty(), r.seeds.is_empty()) {
+                (_, true) => "them",
+                (true, false) => "the seed",
+                (false, false) => "them and the seed",
+            };
+            let line = format!("\n  To take {what} over: edit_graph {}", take_over(r));
+            one.push_str(&match one.len() + line.len() > share {
+                // Half an edit is none.
+                true => format!(
+                    "\n  To take {what} over: set_input for each (a seed as {{\"mode\":\"fixed\",\"value\":1}})"
+                ),
+                false => line,
+            });
+        }
+        if !r.not_taken.is_empty() && results.len() == 1 {
+            let not = some(r.not_taken.iter().cloned(), SEEDS);
+            let _ = write!(one, "\n  Cannot be taken over: {not}");
         }
         if details {
             one.push_str(&more(r));
@@ -67,7 +83,7 @@ pub(super) fn words(all: &ViewedResults, details: bool) -> String {
         }
     }
     if results.len() > 1 && results.iter().any(|r| !r.take_over.is_empty()) {
-        out.push_str("To take the values of one over, set them with edit_graph, or look at that one alone.\n");
+        out.push_str("To take one over with its values and seed, look at that one alone: it says the edits.\n");
     }
     if all.more > 0 {
         let _ = writeln!(out, "{} more: name one node, or output:2 and on.", all.more);
@@ -135,7 +151,7 @@ fn first_line(r: &ViewedResult, of: usize) -> String {
     out
 }
 
-/// The edits that take the values over, as the Assistant's `edit_graph` is called: one scope for all of them, or each says its
+/// The edits that take values and seeds over, as the Assistant's `edit_graph` is called: one scope for all of them, or each says its
 /// own.
 fn take_over(r: &ViewedResult) -> Value {
     let mut ops = json!(r.take_over);

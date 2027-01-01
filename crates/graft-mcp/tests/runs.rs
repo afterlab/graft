@@ -311,3 +311,366 @@ async fn a_sweep_is_listed_read_and_told_apart() {
         .await;
     assert!(error && said.to_string().contains("set 2"), "{said}");
 }
+
+fn plain(name: &str, inputs: Value) -> Value {
+    json!({"type": format!("graft.std@1.0/{name}"), "inputs": inputs})
+}
+
+/// Eight drawn digits.
+fn draw(seed: Value) -> Value {
+    plain(
+        "Wildcard",
+        json!({"text": {"value": "{0|1|2|3|4|5|6|7|8|9}".repeat(8)}, "seed": seed}),
+    )
+}
+
+/// A workflow that joins `from` with a word and shows it.
+fn drawn(name: &str, from: &str, mut nodes: Value, subgraphs: Value) -> Value {
+    nodes["join"] = plain(
+        "StringConcat",
+        json!({"parts.0": {"from": from}, "parts.1": {"value": "-"}}),
+    );
+    nodes["show"] = plain("PreviewText", json!({"text": {"from": "join:text"}}));
+    json!({"format": "graft.graph", "version": 1, "id": format!("g-{name}"), "meta": {"title": name}, "nodes": nodes, "subgraphs": subgraphs})
+}
+
+impl Home {
+    async fn open(&self, graph: &Value) -> String {
+        let path = self
+            .dir
+            .join(format!("{}.graft", graph["id"].as_str().unwrap()));
+        std::fs::write(&path, graph.to_string()).unwrap();
+        let (error, said) = self.call("open_graph", json!({"path": path})).await;
+        assert!(!error, "{said}");
+        said["doc"].as_str().unwrap().to_owned()
+    }
+
+    async fn ran(&self, args: Value) -> Vec<JobId> {
+        let (error, said) = self.call("run", args).await;
+        assert!(!error, "{said}");
+        let jobs: Vec<String> = serde_json::from_value(said["job_ids"].clone()).unwrap();
+        let jobs: Vec<JobId> = jobs.into_iter().map(JobId).collect();
+        for job in &jobs {
+            let end = timeout(SOON, self.engine.wait_job(job)).await.unwrap();
+            assert_eq!(end.unwrap().status, JobStatus::Succeeded);
+        }
+        jobs
+    }
+
+    async fn looked(&self, of: &str) -> Value {
+        let (error, said) = self.call("view_result", json!({"of": [of]})).await;
+        assert!(!error, "{said}");
+        said["results"][0].clone()
+    }
+}
+
+/// A random seed, three sets, one is chosen: its edits give the workflow its values and its seed, and the next run is that
+/// result, from the cache. Wherever the seed stands, only that input changes.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_result_that_is_taken_over_is_the_one_the_next_run_gives() {
+    let home = Home::new("chosen").await;
+    home.engine
+        .queue(QueueAction::Resume, Origin::Ui)
+        .await
+        .unwrap();
+    let random = json!({"value": {"mode": "random", "value": 0}});
+    let sub = |seed: Value, inputs: Value| {
+        json!({"sg_1": {"title": "s", "inputs": inputs, "nodes": {"pick": draw(seed)},
+        "outputs": [{"name": "text", "type": "String", "from": "pick:text"}]}})
+    };
+    let call = |inputs: Value| json!({"one": {"type": "@sub/sg_1", "inputs": inputs}});
+    let given = json!([{"name": "seed", "type": "Seed"}]);
+    let by_itself =
+        json!([{"name": "seed", "type": "Seed", "default": {"mode": "random", "value": 0}}]);
+    let cases = [
+        (
+            drawn(
+                "input",
+                "pick:text",
+                json!({"pick": draw(random.clone())}),
+                json!({}),
+            ),
+            ("root", "pick:seed"),
+        ),
+        (
+            drawn(
+                "default",
+                "pick:text",
+                json!({"pick": plain("Wildcard", json!({"text": {"value": "{1|2|3|4}".repeat(12)}}))}),
+                json!({}),
+            ),
+            ("root", "pick:seed"),
+        ),
+        (
+            drawn(
+                "node",
+                "pick:text",
+                json!({"seed": plain("Seed", json!({"seed": random})), "pick": draw(json!({"from": "seed:seed"}))}),
+                json!({}),
+            ),
+            ("root", "seed:seed"),
+        ),
+        (
+            drawn(
+                "inside",
+                "one:text",
+                call(json!({})),
+                sub(random.clone(), json!([])),
+            ),
+            ("sg_1", "pick:seed"),
+        ),
+        (
+            drawn(
+                "given",
+                "one:text",
+                call(json!({"seed": random})),
+                sub(json!({"from": "$in:seed"}), given),
+            ),
+            ("root", "one:seed"),
+        ),
+        (
+            drawn(
+                "unset",
+                "one:text",
+                call(json!({})),
+                sub(json!({"from": "$in:seed"}), by_itself),
+            ),
+            ("root", "one:seed"),
+        ),
+    ];
+    for (graph, (scope, to)) in cases {
+        let title = graph["meta"]["title"].as_str().unwrap();
+        let doc = home.open(&graph).await;
+        let sets = json!([{"join:parts.1": "a"}, {"join:parts.1": "b"}, {"join:parts.1": "c"}]);
+        let jobs = home.ran(json!({"doc": doc, "sets": sets})).await;
+        let chosen = home.looked(&jobs[1].0).await;
+        let seed = chosen["seeds"]
+            .as_object()
+            .unwrap()
+            .values()
+            .next()
+            .unwrap();
+        let op = |scope: &str, to: &str, value: Value| json!({"op": "set_input", "scope": scope, "to": to, "value": value});
+        let fixed = json!({"mode": "fixed", "value": seed});
+        assert_eq!(
+            chosen["take_over"],
+            json!([
+                op("root", "join:parts.1", json!("b")),
+                op(scope, to, fixed.clone())
+            ]),
+            "{title}"
+        );
+        assert!(chosen.get("not_taken").is_none(), "{title}: {chosen}");
+        let before = json!(
+            home.engine
+                .get_graph(graft_core::DocId(doc.clone()))
+                .await
+                .unwrap()
+                .1
+        );
+        let take = json!({"doc": doc, "ops": chosen["take_over"]});
+        let (error, said) = home.call("edit_graph", take).await;
+        assert!(!error, "{title}: {said}");
+        let after = json!(
+            home.engine
+                .get_graph(graft_core::DocId(doc.clone()))
+                .await
+                .unwrap()
+                .1
+        );
+        let mut wanted = before;
+        let (node, port) = to.split_once(':').unwrap();
+        let nodes = match scope {
+            "root" => &mut wanted["nodes"],
+            sub => &mut wanted["subgraphs"][sub]["nodes"],
+        };
+        nodes[node]["inputs"][port] = json!({"value": fixed});
+        wanted["nodes"]["join"]["inputs"]["parts.1"] = json!({"value": "b"});
+        assert_eq!(after["nodes"], wanted["nodes"], "{title}");
+        assert_eq!(after["subgraphs"], wanted["subgraphs"], "{title}");
+
+        let next = home.ran(json!({"doc": doc})).await.remove(0);
+        let again = home.looked(&next.0).await;
+        assert_eq!(again["text"]["text"], chosen["text"]["text"], "{title}");
+        assert_eq!(again["seeds"], chosen["seeds"], "{title}");
+        let end = home.engine.job_snapshot(&next).unwrap();
+        // The others are worked out before the run.
+        assert_eq!(
+            json!(end.nodes["show"])["state"],
+            "cached",
+            "{title}: {:?}",
+            end.nodes
+        );
+    }
+}
+
+/// A run without values has its seed to take over; what no edit can give is said, and nothing is made up.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_cannot_be_taken_over_is_said() {
+    let home = Home::new("not-taken").await;
+    home.engine
+        .queue(QueueAction::Resume, Origin::Ui)
+        .await
+        .unwrap();
+    let random = json!({"value": {"mode": "random", "value": 0}});
+    let graph = drawn(
+        "plain",
+        "pick:text",
+        json!({"pick": draw(random.clone())}),
+        json!({}),
+    );
+    let jobs = home.ran(json!({"graph": graph, "count": 2})).await;
+    let one = home.looked(&jobs[0].0).await;
+    assert_eq!(one["take_over"][0]["value"]["value"], one["seeds"]["pick"]);
+
+    // No seed: the values alone, and not a word about seeds.
+    let graph = drawn(
+        "none",
+        "word:text",
+        json!({"word": plain("StringConcat", json!({"parts.0": {"value": "x"}}))}),
+        json!({}),
+    );
+    let jobs = home
+        .ran(json!({"graph": graph, "sets": [{"join:parts.1": "a"}]}))
+        .await;
+    let one = home.looked(&jobs[0].0).await;
+    assert_eq!(one["take_over"].as_array().unwrap().len(), 1);
+    assert!(one.get("not_taken").is_none());
+
+    // A subgraph takes it as a number: so does the edit.
+    let inside = json!({"sg_1": {"title": "s", "inputs": [{"name": "n", "type": "Int"}], "nodes": {"pick": draw(json!({"from": "$in:n"}))},
+        "outputs": [{"name": "text", "type": "String", "from": "pick:text"}]}});
+    let nodes = json!({"one": {"type": "@sub/sg_1", "inputs": {"n": {"value": 5}}}});
+    let graph = drawn("number", "one:text", nodes, inside);
+    let jobs = home.ran(json!({"graph": graph})).await;
+    let one = home.looked(&jobs[0].0).await;
+    assert_eq!(
+        one["take_over"],
+        json!([{"op": "set_input", "scope": "root", "to": "one:n", "value": 5}])
+    );
+
+    // A number decides it over a wire.
+    let nodes = json!({"number": plain("Int", json!({"value": {"value": 4}})), "pick": draw(json!({"from": "number:value"}))});
+    let graph = drawn("linked", "pick:text", nodes, json!({}));
+    let jobs = home
+        .ran(json!({"graph": graph, "sets": [{"join:parts.1": "a"}]}))
+        .await;
+    let one = home.looked(&jobs[0].0).await;
+    assert_eq!(one["take_over"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        one["not_taken"],
+        json!(["the seed of pick: number:value decides it"])
+    );
+
+    // Two calls of one subgraph drew one each: its input holds one for both. The value in it is taken over.
+    let inside = json!({"sg_1": {"title": "s", "inputs": [], "nodes": {"pick": draw(random), "more": plain("StringConcat", json!({"parts.0": {"from": "pick:text"}, "parts.1": {"value": ""}}))},
+        "outputs": [{"name": "text", "type": "String", "from": "more:text"}]}});
+    let call = json!({"type": "@sub/sg_1", "inputs": {}});
+    let nodes = json!({"one": call, "two": call, "both": plain("StringConcat", json!({"parts.0": {"from": "one:text"}, "parts.1": {"from": "two:text"}}))});
+    let graph = drawn("twice", "both:text", nodes, inside);
+    let jobs = home
+        .ran(json!({"graph": graph, "sets": [{"sg_1/more:parts.1": "!"}]}))
+        .await;
+    let one = home.looked(&jobs[0].0).await;
+    assert_eq!(
+        one["take_over"],
+        json!([{"op": "set_input", "scope": "sg_1", "to": "more:parts.1", "value": "!"}])
+    );
+    let not = one["not_taken"][0].as_str().unwrap();
+    assert!(
+        not.contains("one/pick") && not.contains("two/pick") && not.contains("pick:seed"),
+        "{not}"
+    );
+}
+
+/// A run without a result says how it stands, in words that are true.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_without_a_result_says_why() {
+    let home = Home::new("why").await;
+    let why = async |of: &str| {
+        let (error, said) = home.call("view_result", json!({"of": [of]})).await;
+        assert!(error, "{said}");
+        said.as_str().unwrap().to_owned()
+    };
+    let mine = home.mine(json!({"count": 2})).await;
+    assert!(
+        why(&mine[0])
+            .await
+            .contains("made nothing yet: it waits in the queue")
+    );
+    home.call("cancel_job", json!({"job_id": mine[0]})).await;
+    assert!(
+        why(&mine[0])
+            .await
+            .contains("made nothing: it was cancelled")
+    );
+    home.engine
+        .queue(QueueAction::Resume, Origin::Ui)
+        .await
+        .unwrap();
+
+    std::fs::write(
+        home.dir.join("tri.obj"),
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
+    )
+    .unwrap();
+    let mesh = plain(
+        "Remesh",
+        json!({"file": {"value": {"path": home.dir.join("tri.obj")}}}),
+    );
+    let word = plain("StringConcat", json!({"parts.0": {"value": "/x"}}));
+    let send = plain(
+        "HttpRequest",
+        json!({"url": {"value": "http://127.0.0.1:9"}, "path": {"from": "word:text"}, "method": {"value": "GET"}, "body": {"value": "none"}}),
+    );
+    let graph = |nodes: Value| json!({"format": "graft.graph", "version": 1, "id": "h", "meta": {"title": "h"}, "nodes": nodes});
+    let hold = json!(["requests", "files"]);
+    let held = home
+        .ran(json!({"graph": graph(json!({"mesh": mesh, "word": word, "send": send})), "hold": hold}))
+        .await;
+    let said = why(&held[0].0).await;
+    assert!(
+        !said.contains("nothing yet") && !said.contains("succeeded"),
+        "{said}"
+    );
+    assert!(
+        said.contains("saving was held, as the run asked (mesh)"),
+        "{said}"
+    );
+    assert!(
+        said.contains("sending was held, as the run asked (send)"),
+        "{said}"
+    );
+    assert!(said.contains("target node:port, here word:text"), "{said}");
+
+    // Another node of it has a preview: the held one still says why it has none.
+    let show = plain("PreviewText", json!({"text": {"from": "word:text"}}));
+    let held = home
+        .ran(json!({"graph": graph(json!({"mesh": mesh, "word": word, "show": show})), "hold": hold}))
+        .await;
+    let said = why(&format!("{}/mesh", held[0].0)).await;
+    assert!(
+        said.contains("saving was held") && said.contains("show"),
+        "{said}"
+    );
+
+    let other = home
+        .ran(json!({"graph": graph(json!({"word": word, "show": show})), "targets": ["word"]}))
+        .await;
+    let said = why(&other[0].0).await;
+    assert!(said.contains("is done and gave no result"), "{said}");
+
+    let missing = plain("Variable", json!({"name": {"value": "NOT_SET_ANYWHERE"}}));
+    let mut send = send.clone();
+    send["inputs"]["key"] = json!({"from": "key:secret"});
+    let args =
+        json!({"graph": graph(json!({"key": missing, "word": word, "send": send})), "hold": hold});
+    let (_, said) = home.call("run", args).await;
+    let job = said["job_ids"][0].as_str().unwrap().to_owned();
+    home.engine.wait_job(&JobId(job.clone())).await.unwrap();
+    let said = why(&job).await;
+    assert!(
+        said.contains("made nothing: it failed") && said.contains("NOT_SET_ANYWHERE"),
+        "{said}"
+    );
+}

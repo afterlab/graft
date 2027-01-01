@@ -231,7 +231,7 @@ mapped implicitly without a `Map` node.
 ## 5. Output manifests and PNG embedding
 
 Every run that saves something has a manifest (`RunManifest` in `crates/graft-engine`):
-resolved graph (interface overrides applied, every seed fixed), seeds by node path, model references
+resolved graph (interface overrides applied, every seed fixed, one that a call gives to its subgraph at the call), seeds by node path, model references
 (name + hash, never absolute paths), plugin versions with manifest and code hashes, worker environment
 (Python, torch, device model, lock hash), output file hashes, timings and cache hit counts.
 

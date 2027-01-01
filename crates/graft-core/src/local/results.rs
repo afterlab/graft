@@ -6,11 +6,11 @@ use crate::{
     SourceResult, util::other,
 };
 use graft_engine::{
-    JobId, JobSnapshot, OutputKind, OutputRecord, RunManifest, facts,
+    JobId, JobSnapshot, JobStatus, OutputKind, OutputRecord, RunManifest, facts,
     manifest::sidecar_path,
     records::{self, DetailsFrom},
 };
-use graft_graph::GraphDoc;
+use graft_graph::{GraphDoc, HeldFor, HeldNode, Input};
 use graft_types::{NodeTypeRef, fs_util};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -54,24 +54,94 @@ impl LocalEngine {
             ResultRef::Newest(n) => vec![self.newest(*n)?],
             ResultRef::Path(path) => vec![self.at_path(path)?],
             ResultRef::Job { job, node, port } => {
-                let all = match self.runtime.snapshot(job) {
-                    Some(snap) if snap.outputs.is_empty() => {
-                        let why = match snap.error {
-                            Some(e) => format!("it failed: {}", e.message),
-                            None => format!("it is {}", word(&snap)),
-                        };
-                        return Err(other(format!("{} made nothing yet: {why}", job.0)));
-                    }
+                let snap = self.runtime.snapshot(job);
+                if let Some(snap) = snap.as_ref().filter(|s| s.outputs.is_empty()) {
+                    return Err(other(self.why_nothing(snap)));
+                }
+                // Why this one node gave nothing, where the run says it.
+                let why = (snap.as_ref().zip(node.as_deref()))
+                    .and_then(|(snap, node)| self.why_not_of(snap, node));
+                let all = match snap {
                     Some(snap) => self.of_session(snap),
                     None => self.of_before(job),
                 };
                 if all.is_empty() {
                     return Err(CoreError::UnknownJob { job: job.clone() });
                 }
-                of_node(all, job, node.as_deref(), port.as_deref())?
+                of_node(all, job, node.as_deref(), port.as_deref(), why)?
             }
         };
         Ok(found)
+    }
+
+    /// Why there is no result of this run to look at.
+    fn why_nothing(&self, snap: &JobSnapshot) -> String {
+        let job = &snap.job.0;
+        let held = !snap.held.is_empty();
+        match state(snap) {
+            Some((true, why)) => format!("{job} made nothing yet: {why}"),
+            Some((false, why)) => format!("{job} made nothing: {why}"),
+            None if held => {
+                let all: Vec<&HeldNode> = snap.held.iter().collect();
+                format!("{job} is done, but {}", self.held_words(snap, &all))
+            }
+            None => format!(
+                "{job} is done and gave no result: no node in it saved or showed one. To see a value, {}",
+                target(None)
+            ),
+        }
+    }
+
+    /// The same of one node, or of all that is in it, in a run that has results of others.
+    fn why_not_of(&self, snap: &JobSnapshot, node: &str) -> Option<String> {
+        let held = snap.held.iter().filter(|h| is_in(&h.node, node));
+        let held: Vec<&HeldNode> = held.collect();
+        match held.is_empty() {
+            false => Some(self.held_words(snap, &held)),
+            true => state(snap).map(|(_, why)| why),
+        }
+    }
+
+    /// Which nodes were held, and how to see what they would have got.
+    fn held_words(&self, snap: &JobSnapshot, held: &[&HeldNode]) -> String {
+        const MOST: usize = 5;
+        let of = |why: HeldFor| -> Vec<&str> {
+            let all = held.iter().filter(|h| h.held == why);
+            all.map(|h| h.node.as_str()).collect()
+        };
+        let said = [
+            ("saving", of(HeldFor::Files)),
+            ("sending", of(HeldFor::Requests)),
+        ];
+        let said = said.iter().filter(|(_, nodes)| !nodes.is_empty());
+        let said = said.map(|(what, nodes)| {
+            let more = match nodes.len().saturating_sub(MOST) {
+                0 => String::new(),
+                more => format!(" and {more} more"),
+            };
+            let nodes = nodes[..nodes.len().min(MOST)].join(", ");
+            format!("{what} was held, as the run asked ({nodes}{more})")
+        });
+        let said: Vec<String> = said.collect();
+        let graph = self.runtime.manifest(&snap.job);
+        let graph = graph.and_then(|m| GraphDoc::load(&m.graph.to_string()).ok());
+        let gets = |h: &&HeldNode| {
+            let graph = graph.as_ref()?;
+            let (scope, id) = graft_graph::node_at(graph, &*self.nodes, &h.node)?;
+            let inputs = graph.node(&scope, &id)?.inputs.values();
+            let from = inputs.filter_map(|i| match i {
+                Input::Link { from } if !from.node.is_subgraph_inputs() => Some(from),
+                _ => None,
+            });
+            let calls = h.node.strip_suffix(id.as_str())?;
+            from.map(|from| format!("{calls}{from}")).next()
+        };
+        let example = held.iter().find_map(gets);
+        format!(
+            "{}. To see a value without saving it, {}",
+            said.join("; "),
+            target(example.as_deref())
+        )
     }
 
     /// What a run of this session made: what it saved before its previews.
@@ -256,6 +326,9 @@ impl LocalEngine {
         {
             out.workflow = snap.graph_title;
         }
+        if let (Some(whole), Some(part)) = (&whole, &part) {
+            (out.take_over, out.not_taken) = self.taking_over(whole, part, &out.values, &out.seeds);
+        }
         let Some(part) = part.as_ref().filter(|_| details) else {
             return out;
         };
@@ -295,36 +368,70 @@ fn of_node(
     job: &JobId,
     node: Option<&str>,
     port: Option<&str>,
+    why: Option<String>,
 ) -> Result<Vec<Known>> {
     let Some(node) = node else {
         return Ok(all);
     };
     let nodes: std::collections::BTreeSet<String> =
         all.iter().map(|(o, _)| o.node.clone()).collect();
-    let inside = |o: &OutputRecord| {
-        let rest = o.node.strip_prefix(node);
-        rest.is_some_and(|r| r.is_empty() || r.starts_with(['/', '[']))
-    };
-    let mut found: Vec<Known> = all.into_iter().filter(|(o, _)| inside(o)).collect();
+    let mut found: Vec<Known> = all
+        .into_iter()
+        .filter(|(o, _)| is_in(&o.node, node))
+        .collect();
     // Of a node that saves or shows, the input it takes is as good a name as the file it makes.
     if found.iter().any(|(o, _)| Some(o.port.as_str()) == port) {
         found.retain(|(o, _)| Some(o.port.as_str()) == port);
     }
     if found.is_empty() {
         let nodes: Vec<String> = nodes.into_iter().collect();
-        return Err(other(format!(
-            "{node} has no result in {}; these nodes have: {}. To see what another node gives, run with the target node:port",
-            job.0,
-            nodes.join(", ")
-        )));
+        let (job, nodes) = (&job.0, nodes.join(", "));
+        return Err(other(match why {
+            Some(why) => format!("{node} has no result in {job}: {why}. These nodes have: {nodes}"),
+            None => format!(
+                "{node} has no result in {job}; these nodes have: {nodes}. To see what another node gives, {}",
+                target(None)
+            ),
+        }));
     }
     Ok(found)
 }
 
-fn word(snap: &JobSnapshot) -> String {
-    let word = serde_json::to_value(snap.status).ok();
-    word.and_then(|w| Some(w.as_str()?.to_owned()))
-        .unwrap_or_default()
+/// Whether the path is this node, or in it when it is a subgraph, a map or a loop.
+fn is_in(path: &str, node: &str) -> bool {
+    let rest = path.strip_prefix(node);
+    rest.is_some_and(|r| r.is_empty() || r.starts_with(['/', '[']))
+}
+
+/// How a run stands that is not done, and whether it goes on.
+fn state(snap: &JobSnapshot) -> Option<(bool, String)> {
+    Some(match snap.status {
+        JobStatus::Queued => {
+            let paused = snap.paused.as_ref().map(|why| format!(" ({why})"));
+            let paused = paused.unwrap_or_default();
+            (true, format!("it waits in the queue{paused}"))
+        }
+        JobStatus::Compiling => (true, "it is starting".into()),
+        JobStatus::Running => {
+            let at = snap.current.as_ref().map(|node| format!(" ({node})"));
+            (true, format!("it is running{}", at.unwrap_or_default()))
+        }
+        JobStatus::Cancelled => (false, "it was cancelled".into()),
+        JobStatus::Failed => {
+            let why = snap.error.as_ref().map(|e| match &e.node {
+                Some(node) => format!(" at {node}: {}", e.message),
+                None => format!(": {}", e.message),
+            });
+            (false, format!("it failed{}", why.unwrap_or_default()))
+        }
+        JobStatus::Succeeded => return None,
+    })
+}
+
+/// How the value of any output is seen.
+fn target(example: Option<&str>) -> String {
+    let example = example.map(|e| format!(", here {e}")).unwrap_or_default();
+    format!("run with the target node:port{example}")
 }
 
 fn read(manifest: &Path) -> Option<RunManifest> {

@@ -86,7 +86,8 @@ skipped and named.
   or **Stop All**. When they are over it shows the pictures, each with what sets it apart ("Seed 3"), at most 12, and "and 4 more in Outputs"; texts
   stand with their values. The chat's own Stop leaves these runs going.
 - **Other values.** "Try it with 20, 30 and 40 steps" runs once for each, with the same seed and the workflow left as it is. The Queue and the
-  history show the values of each run. Ask it to take the ones you like.
+  history show the values of each run. Ask it to take the one you like: it sets its values and its seed, and the next run
+  gives the same result.
 - **The queue.** It can list the runs and the time left, say why one failed, run failed ones again with the same seeds and values, put runs first,
   cancel, pause and resume. A pause you made stays.
 - **You are asked** before it starts more than 8 runs with one call, cancels runs of yours, puts other runs before yours, or frees memory while your runs

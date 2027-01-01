@@ -457,7 +457,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "view_result",
-            "Look at results: pictures, moments of a film, a sound as a curve, texts; 2 to 9 side by side, numbered, in one picture. For each: size, run time, prompts, seeds, models, and the values its run was given, with the edits that take them over (take_over).",
+            "Look at results: pictures, moments of a film, a sound as a curve, texts; 2 to 9 side by side, numbered, in one picture. For each: size, run time, prompts, seeds, models, and the values its run was given; take_over: the edits that take these and the seeds over.",
             object(
                 json!({
                     "of": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 9, "description": "output:1 (the newest), a job, job/node, job/node:port, or a path of list_outputs."},

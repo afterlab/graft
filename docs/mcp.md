@@ -122,7 +122,10 @@ connections or files is not seen ([how](contracts/core-api.md#8-execution)).
 `view_result` shows what was made: a picture, six moments of a film or one second of it (`at`, needs ffmpeg), a sound drawn as a curve, a text
 in pages. It takes results by name (`output:1` is the newest, a job, `job/node`, `job/node:port`, or a path `list_outputs` gave), up to nine side by
 side with numbers, and `crop` takes the same part of each at full size. It says what made each one: prompts, seeds, models, run time, the values the
-run was given, and the edits that take those values over. `details` adds changed settings, whole prompts, node times and source files.
+run was given, and in `take_over` the edits that take those values and the seeds over, for `edit_graph`: a random seed becomes the fixed one that was
+drawn, so that the next run gives the same result. `not_taken` names what no edit can take over, such as a seed that another node decides, or the
+seeds of two calls of one subgraph. `details` adds changed settings, whole prompts, node times and source files. Of a run without a result it says how
+it stands: waiting, running, cancelled, failed and why, or held, with the nodes that were held and the target that shows the value.
 
 ## Workflows beside each other
 
