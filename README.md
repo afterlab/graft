@@ -17,19 +17,24 @@ and clips you already have. You open a ready workflow, press Run, and change any
 
 It is one native app: no browser tab, no server to start, no Python to install, no account. It is free and open source.
 
+<p align="center">
+  <img src="docs/images/hero.jpg" alt="The Graft window after a run. A woman in a yellow raincoat hangs on a rope under a living thundercloud while men on the ground pull at the other end; the picture is large in its node, next to its prompt and settings, and in Outputs at the right, above thumbnails of other pictures, clips and a song" width="100%">
+  <br><sub><b>Write a prompt, press Run.</b> <a href="docs/families/flux2.md">FLUX.2 klein</a> made this picture. The pictures, clips and the song on the right came out of Graft too.</sub>
+</p>
+
 **0.1.0 is the first release that promises to stay compatible:** your workflows, plugins and scripts keep working in every 0.1.x
 ([the promise](#what-you-can-build-on)).
 
-**New in 0.1.5**
+**New in 0.1.6**
 
-- **Your first picture with one button.** The new Start page picks a model that fits your graphics card, fetches it with everything it needs and opens
-  the workflow. When you come back, your last workflows are there.
-- **A model library.** See what each model makes, in pictures, films and sounds, and press Try it. It also shows what you have installed and what you no
-  longer use.
-- **Long batches you can leave alone.** Pause and resume them, also after a restart, run only the failed ones again, and go through the results with two keys:
-  keep or reject.
-- **Your characters, places and styles by name.** Save them once and write @mira in a prompt.
-- **A calmer window.** Only what moves is drawn again while a workflow runs, settings save themselves, and Ctrl+K finds every action.
+- **Setup for older NVIDIA drivers and cards.** With a driver from before 580, or a GTX 900 or GTX 10 card, the setup ended with an error. Now Graft picks
+  the PyTorch made for your driver and card, and says which one and why ([the list](docs/getting-started.md#which-drivers-and-cards-work)).
+- **Steer the Assistant while it works.** Press Enter and your message goes into the running answer. Ctrl+Enter keeps it for afterwards.
+- **A clean outputs folder.** Only what you made is in it. Graft remembers the workflow and settings of each file elsewhere, and can tidy up the small files
+  that older versions left there.
+- **Questions you cannot miss.** Before something is deleted or stopped, Graft asks in the middle of the window and shows what it is about.
+- **More for AI agents.** They can test a workflow without sending or saving anything, see what an edit would do before it is made, take back a single
+  edit, read only the part of a large workflow they need, and bring a model file you have into Graft after you say yes.
 
 Everything else, and the versions before it, is in the [changelog](CHANGELOG.md).
 
@@ -41,41 +46,41 @@ one Undo. It runs on your own graphics card and sends nothing anywhere, or it ca
 |---|---|
 | **154 templates** | ready workflows, grouped by 55 model families; with the examples there are 352 |
 | **[560 nodes](docs/nodes.md)** in 17 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
-| **[41 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
-| **[43 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
+| **[42 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
+| **[45 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
+
+## What else it does
 
 <p align="center">
-  <img src="docs/images/hero.jpg" alt="The Graft window after a text-to-image run. The workflow reads from left to right: model, text encoder, prompt, sampler, decode and save. The result, a ramen bar on a rainy night with a red neon sign that says GRAFT, is large in its node and in Outputs, above thumbnails of other pictures, two clips and a 3D model" width="100%">
-  <br><sub><b>Write a prompt, press Run.</b> The <a href="docs/families/zimage.md">Z-Image Turbo</a> template made this picture in about 11 seconds on a 24 GB card.
-  The thumbnails on the right came out of Graft too.</sub>
-</p>
-
-## What else it makes
-
-<p align="center">
-  <img src="docs/images/edit.jpg" alt="An image editing workflow after a run: on the left the photo of a red cabin by a lake in summer and the prompt that asks for winter, on the right the same cabin and boat in deep snow under northern lights" width="100%">
-  <br><sub><b>Change a picture by saying what to change.</b> Same cabin, same boat, another season, with <a href="docs/families/moss.md">MOSS-Image</a>.</sub>
+  <img src="docs/images/edit.jpg" alt="A picture edit after a run: on the left the photo of five people looking up in a dry, sunny street, in the middle the words that ask for rain, on the right the same five people soaked and shouting in a storm, with lightning behind them" width="100%">
+  <br><sub><b>Change a picture by saying what to change.</b> Same people, same street, and the first rain in forty years, with <a href="docs/families/qwen-image.md">Qwen-Image-Edit</a>.
+  The steps of the edit are folded into one node here, and in the next picture too.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/video.webp" alt="An image-to-video workflow: a photo of a steam train on a viaduct, and the clip made from it playing in its node and in Outputs, with the train moving and the steam rolling over the carriages" width="100%">
-  <br><sub><b>Bring a photo to life.</b> Three seconds at 1280x704 with <a href="docs/families/wan.md">Wan 2.2 TI2V 5B</a>.</sub>
+  <img src="docs/images/video.webp" alt="A picture turned into a clip: on the left the still of a woman in a yellow raincoat jumping from a lorry, on the right the clip, in which she swings out on a rope, kicks a white car and swings back" width="100%">
+  <br><sub><b>Make a picture move.</b> Three seconds from one still, with <a href="docs/families/wan.md">Wan 2.2</a>.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/photo-to-3d.jpg" alt="A photo-to-3D workflow after a run: a photo of a mint green scooter on the left, and on the right its textured 3D model, turned to show the front, in its node and large in Outputs with its triangle count" width="100%">
-  <br><sub><b>One photo, a textured 3D model</b> to turn in the window and save as GLB, with <a href="docs/families/trellis2.md">TRELLIS.2</a>.
-  The photo shows the scooter from the side only. The steps of the template are folded into one node here.</sub>
+  <img src="docs/images/model-library.jpg" alt="The Model library: cards with a picture, a clip or a sound made by each model, what it is good at, whether it fits the graphics card, and what its licence allows" width="100%">
+  <br><sub><b>See what a model makes before you download it.</b> The <a href="docs/models.md#the-model-library">Model library</a> says what fits your card and what you may use for work.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/speech.jpg" alt="A text-to-speech workflow after a run: the text on the left, the sound as a waveform in its Save node and in Outputs, each with its own player" width="100%">
-  <br><sub><b>Speech, music and sound effects</b> have their own player. This voice is <a href="docs/families/kokoro-tts.md">Kokoro</a>.</sub>
+  <img src="docs/images/assistant.jpg" alt="The Assistant beside a music workflow. Asked for a slower, darker piece with a cello, it has changed the speed and the instruments; a second message, 30 seconds long, please, came while it was answering, and it has changed the length too. The two changed nodes glow" width="100%">
+  <br><sub><b>Ask for a change, and add to it on the way.</b> The <a href="docs/assistant.md">Assistant</a> works on the open workflow, here a piece of music, and one Undo takes an answer back.
+  The conversation was written for this picture and played back; the changes to the workflow are real.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/canvas.jpg" alt="The window: the list of workflows on the left, a text-to-image workflow with its result, a paper village at night, in the middle with the Run widget and the minimap, and Outputs on the right" width="100%">
-  <br><sub><b>Everything in one window:</b> your workflows, the one you work on with a map of it, and what you made. <a href="docs/window.md">How the window works</a>.</sub>
+  <img src="docs/images/assets.jpg" alt="The Assets page with eight cards: the characters @driver, @engineer, @kid and @hunter, the object @tanker, the place @dry_harbour, the sound @night_crossing and the style @storm_oil" width="100%">
+  <br><sub><b>Your characters, places and styles by name.</b> Save them once as <a href="docs/assets.md">Assets</a> and write <code>@driver</code> in a prompt.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/outputs.jpg" alt="One picture of 28 in the full view of Outputs: a driver behind a cracked windscreen, with white cars in the wing mirror. Under it are the buttons Reject and Keep and a strip of the other results, some of them marked" width="100%">
+  <br><sub><b>Go through a long batch with two keys.</b> 28 seeds of one prompt: K keeps, X rejects, and <a href="docs/window.md#outputs">Outputs</a> counts what is left.</sub>
 </p>
 
 ## Why try it
@@ -238,7 +243,7 @@ shows what the plugin can do and asks before it installs an exact commit.
 | **Windows 10 or 11** | [graft-app-win-Setup.exe](https://github.com/afterlab/graft/releases/latest/download/graft-app-win-Setup.exe) |
 | **Linux** | [graft-app.AppImage](https://github.com/afterlab/graft/releases/latest/download/graft-app.AppImage) |
 
-You need a 64-bit system, an **NVIDIA graphics card** with a current driver, and free disk space: PyTorch and the
+You need a 64-bit system, an **NVIDIA graphics card** ([which cards and drivers work](docs/getting-started.md#which-drivers-and-cards-work)), and free disk space: PyTorch and the
 models take many gigabytes. The video workflows are sized for a card with 24 GB; smaller cards run the smaller models and
 [many of the large ones](#large-models-on-smaller-cards). Video and sound also need ffmpeg: on Windows the setup offers it, on Linux it
 comes from your package manager. Graft keeps itself up to date.
@@ -250,20 +255,24 @@ comes from your package manager. Graft keeps itself up to date.
 
 ## Your first picture
 
-1. **Set up Python.** Graft shows what it will download and how large it is. Choose **Set up**. This happens once.
-2. **Get a model.** Open **Models** on the right and download one, or add the folder your models are in. Stable Diffusion 1.5 is the
-   smallest (2.1 GB).
-3. **Open a template.** Open **Templates** on the left and pick one for your model, such as "SD 1.5 text to image".
-4. **Press Run**, or Ctrl+Enter. The picture appears in its node and in **Outputs**: about
-   2 seconds with SD 1.5 and 5 with SDXL on a 24 GB card, once the model has been read from the disk.
+Graft opens on the Start page. The card **Make your first picture** names a model that fits your graphics card.
 
-[Getting started](docs/getting-started.md) goes through the same steps with more detail.
+1. **Press Get it ready.** It downloads Python for Graft and the model, and the button says how much that is. This goes on in the background, also after a restart.
+2. **Press Write what you want to see.** The workflow opens with the cursor in its prompt.
+3. **Press Run**, or Ctrl+Enter. The picture appears in its node and in **Outputs**.
+
+To start with something else, choose another model on the card, pick one of the templates below it, or open the **Model library** and press **Try it**.
+Do you have models already? [Show Graft the folder](docs/getting-started.md#tell-graft-where-your-models-are).
+
+[Getting started](docs/getting-started.md) goes through this with more detail.
 
 ## Good to know
 
-- **NVIDIA only** for making pictures, video, sound and 3D models. Nodes that work on pictures, text and media files also run without such a card.
+- **Made for NVIDIA cards.** Without one, the nodes that work on pictures, text and media files run, and small models such as Stable Diffusion 1.5 and
+  Kokoro do too, slowly.
 - **No macOS version.**
 - **Windows** was tested by automated tests only, a first start and an update among them. Nobody has used this release there by hand.
+- **The setups for older drivers and cards** install, but nobody has run them on such a computer yet.
 - **The 8 and 12 GB figures** come from a 24 GB card with a limit, not from real small cards.
 - **Licences:** the models have their own, and some do not allow commercial use or leave out some countries.
 - What the models do less well is under [known limits](docs/models.md#known-limits).
