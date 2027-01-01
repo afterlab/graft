@@ -21,6 +21,8 @@ pub struct Presets {
     pub canvas: canvas::CanvasOptions,
     /// Recorded answers in place of a model for the Assistant (with an engine).
     pub assistant: Option<graft_assistant::fake::Fake>,
+    /// With recorded answers: the program that plays Codex for the chat (`graft-scripted-agent`), which is then chosen.
+    pub assistant_program: Option<std::path::PathBuf>,
     /// The Assistant on a PC with this card (name and MiB of memory) or with none, as the driver would tell: for pictures.
     pub assistant_card: Option<Option<(String, u64)>>,
     /// The state of the downloads and of the Python setup, for pictures (`assistant::models::demo`).
@@ -140,4 +142,20 @@ impl AtLaunch {
             shell.show_model_picker(want, at, None, window, cx);
         }
     }
+}
+
+/// The Assistant with recorded answers, and with the program that plays Codex when there is one.
+pub(crate) fn assistant(
+    engine: std::sync::Arc<graft_core::LocalEngine>,
+    answers: graft_assistant::fake::Fake,
+    program: Option<std::path::PathBuf>,
+) -> graft_assistant::Assistant {
+    use graft_assistant::{Assistant, models::Choice, outside};
+    let Some(program) = program else {
+        return Assistant::scripted(engine, answers);
+    };
+    let agents = outside::Agents::scripted(engine.config.data_dir.clone(), program, &[]);
+    let made = Assistant::scripted_beside(engine, answers, agents);
+    made.use_model(Choice::Outside(outside::Agent::Codex));
+    made
 }

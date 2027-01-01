@@ -150,6 +150,7 @@ pub fn run_with(launch: Launch) {
         canvas,
         assistant,
         assistant_card,
+        assistant_program,
         assistant_demo,
         mut at_launch,
     } = launch.dev;
@@ -209,14 +210,16 @@ pub fn run_with(launch: Launch) {
                 match (assistant, pc) {
                     (Some(answers), pc) => {
                         let scripted =
-                            graft_assistant::Assistant::scripted(engine.clone(), answers);
+                            dev::assistant(engine.clone(), answers, assistant_program.clone());
                         let scripted = match pc {
                             Some(pc) => scripted.on(pc),
                             None => scripted,
                         };
                         // It goes by the name of the model the config chooses.
                         let choice = &engine.config.assistant;
-                        scripted.use_model(graft_assistant::models::Choice::from(choice));
+                        if assistant_program.is_none() {
+                            scripted.use_model(graft_assistant::models::Choice::from(choice));
+                        }
                         assistant::share(scripted, cx);
                     }
                     (None, Some(pc)) => {
