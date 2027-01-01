@@ -27,6 +27,7 @@ mod plugins;
 mod portable;
 mod prefs;
 mod prepare;
+mod reading;
 mod recipes;
 mod recovery;
 mod requires;
