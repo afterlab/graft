@@ -212,10 +212,16 @@ impl Shell {
                         this.focus_canvas(window, cx);
                         crate::help::first_workflow(cx);
                     }
-                    StartEvent::Write { graph } => {
-                        this.open_graph(graph.clone(), None, cx);
+                    StartEvent::First { graph, write } => {
+                        match this.tab_like(graph, cx) {
+                            Some(uid) => this.show_workflow(uid, window, cx),
+                            None => this.open_graph(graph.clone(), None, cx),
+                        }
                         this.focus_canvas(window, cx);
                         crate::help::first_workflow(cx);
+                        if !*write {
+                            return;
+                        }
                         let canvas = this.panels.graph().clone();
                         // Once the canvas shows it. The tour of a first workflow keeps the keyboard.
                         window.on_next_frame(move |window, cx| {
@@ -286,6 +292,7 @@ impl Shell {
                 this.open_bottom_on_activity(window, cx);
                 this.follow_until(cx);
                 this.follow_queue(cx);
+                this.follow_models(cx);
                 this.open_tried(window, cx);
                 this.restart_if_idle(window, cx);
                 this.redraw_if_said(cx);
@@ -1085,6 +1092,7 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &actions::ShowAssets, w, cx| this.show_assets(None, w, cx)),
             )
+            .on_action(cx.listener(|this, _: &actions::AddAsset, w, cx| this.add_asset(w, cx)))
             .on_action(cx.listener(|this, a: &actions::OpenAssets, w, cx| {
                 this.show_assets(Some(a.place.clone()), w, cx)
             }))

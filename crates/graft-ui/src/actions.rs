@@ -89,8 +89,9 @@ actions!(
         ShowModels,
         // The Model library, a tab beside the workflows.
         ShowModelLibrary,
-        // The user's own files under a name, a tab too.
+        // The user's own files under a name, a tab too; and a new one.
         ShowAssets,
+        AddAsset,
         // The Assistant panel, with the cursor in its box; from there it closes the panel.
         ShowAssistant,
         ShowPlugins,

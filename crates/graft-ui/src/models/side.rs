@@ -419,7 +419,7 @@ impl ModelsPanel {
         let about = format!(
             "{} · {}",
             section(&e.info.section).name,
-            words::size_and_python(e.best().download_bytes, python)
+            words::card_size(&e.info, python)
         );
         let (entry, at) = (e.clone(), e.info.recommended);
         let id = SharedString::from(format!("new-{}", e.key));

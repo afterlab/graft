@@ -183,7 +183,7 @@ impl Page<'_> {
 
     fn opened(&self) -> Option<String> {
         match self.heard.borrow().last() {
-            Some(StartEvent::Open { graph, .. } | StartEvent::Write { graph }) => Some(graph.meta.title.clone()),
+            Some(StartEvent::Open { graph, .. } | StartEvent::First { graph, .. }) => Some(graph.meta.title.clone()),
             _ => None,
         }
     }
@@ -269,7 +269,7 @@ fn somebody_new_gets_one_way_to_a_picture(cx: &mut TestAppContext) {
     let open = p.at("first-open").unwrap();
     p.cx.simulate_click(open.center(), Default::default());
     assert_eq!(p.opened().as_deref(), Some("Z-Image Turbo text to image"));
-    assert!(matches!(p.heard.borrow().last(), Some(StartEvent::Write { .. })), "with the cursor in the prompt");
+    assert!(matches!(p.heard.borrow().last(), Some(StartEvent::First { write: true, .. })), "with the cursor in the prompt");
     // What went wrong is no dead end either.
     p.start.update(p.cx, |s, cx| s.know_plan(key, Err("no".into()), cx));
     p.draw();

@@ -751,9 +751,12 @@ pub fn about(d: Duration) -> String {
     }
 }
 
-/// "about 40 min left": a rough time, the same words wherever it is said.
+/// "about 40 min left": a rough time, the same words wherever it is said. Near the end no number, for it would stand still.
 pub fn left(ms: u64) -> String {
-    format!("{} left", about(Duration::from_millis(ms)))
+    match ms {
+        0..7500 => "a few seconds left".into(),
+        _ => format!("{} left", about(Duration::from_millis(ms))),
+    }
 }
 
 #[cfg(test)]
@@ -887,6 +890,12 @@ mod tests {
                 "about 5.5 h"
             ]
         );
+        assert_eq!(
+            left(7_400),
+            "a few seconds left",
+            "no number that stands still"
+        );
+        assert_eq!(left(7_600), "about 10 s left");
         assert_eq!(
             texts(clock, &[14, 599, 2345, 29_460]),
             ["0:14", "9:59", "39 min", "8 h 11 min"]

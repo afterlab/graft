@@ -413,6 +413,10 @@ impl Shell {
     /// The Python setup in the status bar while its screen is hidden: progress, a failure, or that
     /// it is needed; a click opens the screen.
     pub(super) fn setup_badge(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        // The first picture's card offers it, or does it, in sight.
+        if self.start_open && self.start.read(cx).sets_up_python(cx) {
+            return None;
+        }
         let (label, loud) = self
             .setup
             .read(cx)
