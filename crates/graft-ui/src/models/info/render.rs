@@ -187,6 +187,7 @@ impl InfoPane {
             .map(|d| match sha {
                 Some(sha) => div()
                     .flex()
+                    .justify_end()
                     .gap(theme::px_space(tk::Space::S))
                     .child(d)
                     .child(link("model-copy-hash", "Copy", move |_, cx| {

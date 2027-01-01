@@ -621,7 +621,7 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
             },
             title: match disk {
                 Some(_) => "Paused, disk low".into(),
-                None if *fault == Some(true) => "Python did not start".into(),
+                None if *fault == Some(true) => "Python won't start".into(),
                 None if fault.is_some() => "Same error twice".into(),
                 None if *left == 0 => "Paused".into(),
                 None => format!("Paused at {at}").into(),

@@ -109,7 +109,7 @@ pub struct QueuePause {
 pub struct QueueFault {
     /// The run that failed last.
     pub job: JobId,
-    /// The environment whose Python did not start; none when two runs in a row had the same error.
+    /// The environment whose Python won't start; none when two runs in a row had the same error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worker: Option<String>,
     /// The cause in plain words, and as it was reported.
