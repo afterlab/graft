@@ -46,6 +46,32 @@ pub(super) fn spoken(cx: &mut VisualTestContext) -> Vec<String> {
     nodes.map(line).collect()
 }
 
+/// Nothing of the window keeps the engine once the app is gone: neither a page, nor a chat, nor a task.
+#[test]
+fn the_engine_goes_with_the_app() {
+    let dir = Dir::new("engine-goes");
+    let mut cx = TestAppContext::single();
+    let engine = {
+        let lib = Lib::start(&dir, &["tom"], &mut cx);
+        lib.cx.dispatch_action(actions::ShowAssistant);
+        lib.cx.run_until_parked();
+        Arc::downgrade(&lib.engine)
+    };
+    // What was asked of the engine meanwhile is answered: an answer nobody takes any more stays with its task.
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(50));
+        cx.run_until_parked();
+    }
+    cx.quit();
+    drop(cx);
+    let began = Instant::now();
+    while engine.strong_count() > 0 {
+        let held = engine.strong_count();
+        assert!(began.elapsed().as_secs() < 30, "{held} still hold it");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 impl<'a> Lib<'a> {
     pub fn start(dir: &Dir, names: &[&str], cx: &'a mut TestAppContext) -> Self {
         Self::start_with(dir, names, Vec::new(), cx)

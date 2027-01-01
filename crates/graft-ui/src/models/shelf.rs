@@ -130,10 +130,13 @@ impl Shelf {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             return;
         };
+        let engine = Arc::downgrade(&engine);
         self.watch = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(timing::MEMORY_POLL).await;
-                let models = engine.models();
+                let Some(models) = engine.upgrade().map(|e| e.models()) else {
+                    break;
+                };
                 let now = cx
                     .background_executor()
                     .spawn(async move { models.hash_state() });

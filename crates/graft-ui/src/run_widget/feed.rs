@@ -479,8 +479,12 @@ impl RunFeed {
             return;
         }
         let asked = work.clone();
+        let engine = Arc::downgrade(&engine);
         let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(QUIET).await;
+            let Some(engine) = engine.upgrade() else {
+                return;
+            };
             let Ok(source) = this.read_with(cx, |this, cx| {
                 let canvas = this.canvas.read(cx);
                 (canvas.active_uid() == uid)
