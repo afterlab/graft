@@ -289,6 +289,19 @@ async fn until<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
     }
 }
 
+/// Graft closes in the middle of a download: the server sends the rest only once the download was told to stop, or it
+/// could all be here before that.
+async fn close_halfway(engine: Arc<LocalEngine>, files: &Files) {
+    let closing = engine.clone();
+    let closed = tokio::spawn(async move { closing.shutdown().await });
+    until("the download to be told", || {
+        engine.transfers.stopping().then_some(())
+    })
+    .await;
+    files.release();
+    closed.await.expect("closed");
+}
+
 async fn over(engine: &LocalEngine, id: &str) -> Preparation {
     let all = || engine.preparations();
     until("the end", || {
@@ -798,11 +811,7 @@ async fn it_goes_on_after_a_restart() {
         all().into_iter().find(|p| p.files[0].done_bytes >= 1 << 20)
     })
     .await;
-    let closing = engine.clone();
-    let closed = tokio::spawn(async move { closing.shutdown().await });
-    home.files.release();
-    closed.await.expect("closed");
-    drop(engine);
+    close_halfway(engine, &home.files).await;
     assert!(!home.installed("net-big"));
 
     home.files.hold("decoder.safetensors", 10);
