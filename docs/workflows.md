@@ -217,7 +217,7 @@ of its batch and with its seeds; press it again for the stop before that.
   their own values. It says once what is wrong, and the runs that wait keep their places. **Repair** puts Graft's own files back and
   tries Python again, **Resume** goes on with the next run, and **Show Details** opens the run that failed. A run that fails for a reason of its own, such as
   a bad value or one broken picture, does not stop the others.
-- **Stop, then All left** keeps the runs that have not ended, the one it stopped too. The widget says "Stopped at 137" with **Resume 256**: they go
+- **Stop, then Stop All** keeps the runs that have not ended, the one it stopped too. The widget says "Stopped at 137" with **Resume 256**: they go
   on in the same count, with the same settings and seeds, whatever you changed in the workflow since. The cross lets them go, with an
   Undo for a few seconds.
 - **After Graft was closed, or ended by a crash or a power cut,** the runs you started that had not ended are there again at the

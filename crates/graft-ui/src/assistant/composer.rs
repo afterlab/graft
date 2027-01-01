@@ -22,6 +22,7 @@ use super::panel::AssistantPanel;
 use super::{attach, slots, transcript};
 use crate::assets_tab::at_list;
 use crate::bridge::Severity;
+use crate::dialog::{self, Ask};
 use crate::file_dialog::{self, Purpose};
 use crate::icons::{Icon, icon};
 use crate::pick_list::{self, PickList};
@@ -46,8 +47,6 @@ pub(super) struct Composer {
     pub strip: attach::Strip,
     /// The message that is being changed, by its turn.
     pub editing: Option<String>,
-    /// A changed message waits for "Keep the changes?".
-    pub asking: Option<(String, Draft)>,
     pub at: Option<Mention>,
     /// The chat the user stopped: what was not read comes back into the box.
     pub stopped: Option<String>,
@@ -220,7 +219,7 @@ impl AssistantPanel {
     /// Enter and the Send button. While an answer comes it steers; `after` (Ctrl+Enter) keeps it for after the answer.
     pub(super) fn submit(&mut self, after: bool, window: &mut Window, cx: &mut Context<Self>) {
         let draft = self.draft(cx);
-        if draft.is_empty() || self.composer.asking.is_some() || !self.all_there(cx) {
+        if draft.is_empty() || !self.all_there(cx) {
             return;
         }
         match self.composer.editing.clone() {
@@ -263,11 +262,45 @@ impl AssistantPanel {
         let back =
             |t: &String| self.talk.as_ref().map(|talk| talk.edits(t)) == Some(TurnEdits::Newest);
         if changed.first().is_some_and(back) {
-            self.composer.asking = Some((turn, draft));
-            cx.notify();
-            return;
+            return self.ask_keep(turn, draft, window, cx);
         }
         self.replace(turn, draft, window, cx);
+    }
+
+    /// The answer that goes had changed the workflow: whether those changes stay. The chat may move on meanwhile.
+    fn ask_keep(
+        &mut self,
+        turn: String,
+        draft: Draft,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let me = cx.entity();
+        let panel = me.downgrade();
+        dialog::confirm_about(&me, window, cx, move |this, _| {
+            let asked = this.turn(&turn).filter(|_| !this.running())?;
+            let title = match in_a_line(&asked.draft) {
+                said if asked.draft.text.is_empty() => format!("Replace the answer to {said}?"),
+                said => format!("Replace the answer to “{}”?", super::lines::short(&said)),
+            };
+            let answer = |keep: bool| {
+                let (panel, turn, draft) = (panel.clone(), turn.clone(), draft.clone());
+                move |window: &mut Window, cx: &mut App| {
+                    let (turn, draft) = (turn.clone(), draft.clone());
+                    panel
+                        .update(cx, |p, cx| p.answer_keep(turn, draft, keep, window, cx))
+                        .ok();
+                }
+            };
+            let ask = Ask::new(title, "Replace")
+                .text("The answer and what came after it go, and your message is sent again.")
+                .text(
+                    "The answer changed the workflow. Replace keeps those changes, Undo and Replace takes them back first.",
+                )
+                .or("take-back", "Undo and Replace", answer(false))
+                .does(answer(true));
+            Some(ask)
+        });
     }
 
     /// The turns from this one on that changed the workflow, newest first.
@@ -286,11 +319,14 @@ impl AssistantPanel {
         turns
     }
 
-    /// The answer to "Keep the changes?".
-    pub(super) fn answer_keep(&mut self, keep: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((turn, draft)) = self.composer.asking.take() else {
-            return;
-        };
+    fn answer_keep(
+        &mut self,
+        turn: String,
+        draft: Draft,
+        keep: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let (false, Some(talk)) = (keep, &self.talk) {
             for changed in self.changed_since(&turn) {
                 if talk.edits(&changed) == TurnEdits::Newest
@@ -329,7 +365,6 @@ impl AssistantPanel {
 
     fn leave_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.composer.editing = None;
-        self.composer.asking = None;
         self.fill(Draft::default(), window, cx);
     }
 
@@ -905,7 +940,6 @@ impl AssistantPanel {
             // Ctrl+Enter is the box's; over here it must not start the workflow.
             .on_action(cx.listener(|_, _: &Enter, _, cx| cx.stop_propagation()))
             .children(self.refusal(cx))
-            .children(self.keep_or_take_back(cx))
             .children(self.waiting(running, cx))
             .children(self.editing_note(cx))
             .child(boxed)
@@ -1162,8 +1196,7 @@ impl AssistantPanel {
     }
 
     fn editing_note(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let editing = self.composer.editing.is_some() && self.composer.asking.is_none();
-        editing.then(|| {
+        self.composer.editing.is_some().then(|| {
             note(Icon::Edit, "Sending this replaces what followed", false).child(
                 transcript::press("assistant-edit-leave", Icon::Close, "Cancel (Esc)").on_click(
                     cx.listener(|this, _, window, cx| {
@@ -1173,24 +1206,6 @@ impl AssistantPanel {
                 ),
             )
         })
-    }
-
-    fn keep_or_take_back(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        self.composer.asking.as_ref()?;
-        let choice = |id: &'static str, label: &'static str, keep: bool, cx: &mut Context<Self>| {
-            transcript::words(id, label).on_click(
-                cx.listener(move |this, _, window, cx| this.answer_keep(keep, window, cx)),
-            )
-        };
-        Some(
-            note(Icon::Workflow, "Keep the changes?", false)
-                .id("assistant-keep-changes")
-                .tooltip(|window, cx| {
-                    Tooltip::new("The answer you replace changed the workflow").build(window, cx)
-                })
-                .child(choice("assistant-take-back", "Take back", false, cx))
-                .child(choice("assistant-keep", "Keep", true, cx)),
-        )
     }
 
     /// The State says whether a turn goes on.

@@ -2,7 +2,7 @@
 
 // By name: gpui's own `test` attribute comes with a glob import.
 use gpui_kit::{
-    AppContext as _, Bounds, Context, Entity, Focusable as _, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point,
+    AppContext as _, Bounds, Context, Entity, Focusable as _, IntoElement, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point,
     ParentElement as _, Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px, size,
 };
 use graft_core::{EngineEvent, OutputMark};
@@ -13,7 +13,7 @@ use super::{OutputsPanel, ViewMode, folders};
 use crate::bridge::EngineBridge;
 use crate::viewer::item::{self, Thumb};
 use crate::viewer::options::ViewerOptions;
-use crate::{opener, popup, snack};
+use crate::{dialog, opener, popup, snack};
 
 struct Dir(PathBuf);
 
@@ -50,14 +50,47 @@ impl Drop for Dir {
 
 type Feed = async_channel::Sender<EngineEvent>;
 
+/// The question on screen: its title and what it says.
+fn asked(cx: &mut VisualTestContext) -> Option<(String, Vec<String>)> {
+    cx.update(|window, cx| dialog::asked(window, cx))
+}
+
+/// A key on the question; a button is pressed when the key comes up.
+fn answer(key: &'static str, cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes(key);
+    cx.simulate_event(KeyUpEvent { keystroke: Keystroke::parse(key).unwrap() });
+    settle(cx);
+}
+
+/// An output that goes while it is asked about takes its question along; of several, the others are still asked about.
+#[gpui_kit::test]
+fn the_question_follows_the_outputs_it_is_about(cx: &mut TestAppContext) {
+    let dir = Dir::new("gone").pictures(&["a.png", "b.png", "c.png"]);
+    let (panel, _feed, cx) = open(&dir.0, cx);
+    cx.simulate_keystrokes("ctrl-a delete");
+    settle(cx);
+    assert_eq!(asked(cx).unwrap().0, "Delete 3 outputs?");
+    let forget = |name: &str, cx: &mut VisualTestContext| {
+        let id = id_of(&panel, name, cx);
+        panel.update(cx, |p, cx| p.delete(vec![id], cx));
+        settle(cx);
+    };
+    forget("a.png", cx);
+    assert_eq!(asked(cx).unwrap().0, "Delete 2 outputs?");
+    forget("b.png", cx);
+    assert_eq!(asked(cx).unwrap().0, "Delete c.png?");
+    forget("c.png", cx);
+    assert!(asked(cx).is_none(), "nothing is left to ask about");
+}
+
 /// The panel in a window that gives way to its full view, as the shell's does.
 struct Stage(Entity<OutputsPanel>);
 
 impl Render for Stage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let full = self.0.read(cx).full();
         let panel = if full.is_none() { Some(self.0.clone()) } else { None };
-        div().size_full().children(full).children(panel)
+        div().relative().size_full().children(full).children(panel).children(dialog::layer(window, cx))
     }
 }
 
@@ -221,23 +254,31 @@ fn a_mask_stays_until_it_is_saved_or_cleared(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_deleted_output_comes_back_and_the_question_is_about_the_one_shown(cx: &mut TestAppContext) {
+fn a_deleted_output_comes_back_and_the_question_names_it(cx: &mut TestAppContext) {
     let dir = Dir::new("delete").pictures(&["a.png", "b.png", "c.png"]);
     std::fs::write(item::sidecar_of(&dir.0.join("b.png")), b"{}").unwrap();
     let (panel, _feed, cx) = open(&dir.0, cx);
-    cx.simulate_keystrokes("delete");
-    panel.read_with(cx, |p, _| assert_eq!(p.confirm_delete, p.a));
+    cx.simulate_keystrokes("right delete");
+    settle(cx);
+    let (title, text) = asked(cx).expect("a question");
+    assert_eq!(title, "Delete b.png?");
+    assert!(text[0].starts_with("It goes to the trash."), "{text:?}");
+    let (ask, window) = (place("ask".into(), cx), cx.update(|window, _| window.viewport_size()));
+    assert!((ask.center().x - window.width / 2.0).abs() < px(1.0) && (ask.center().y - window.height / 2.0).abs() < px(1.0), "{ask:?} in {window:?}");
+    let b = id_of(&panel, "b.png", cx);
+    let picture = place(format!("asked-output-{b}"), cx);
+    assert!(ask.contains(&picture.origin) && ask.contains(&picture.bottom_right()), "its picture is in it: {picture:?}");
     cx.simulate_keystrokes("right");
     settle(cx);
-    assert_eq!(selected(&panel, cx).as_deref(), Some("b.png"));
-    panel.read_with(cx, |p, _| assert_eq!(p.confirm_delete, None, "another output: the question goes"));
+    assert_eq!(selected(&panel, cx).as_deref(), Some("b.png"), "keys stay in the question");
 
-    cx.simulate_keystrokes("delete escape");
-    panel.read_with(cx, |p, _| assert_eq!(p.confirm_delete, None));
+    answer("escape", cx);
+    assert!(asked(cx).is_none());
     assert_eq!(names(&panel, cx).len(), 3);
 
-    cx.simulate_keystrokes("delete enter");
+    cx.simulate_keystrokes("delete");
     settle(cx);
+    answer("enter", cx);
     assert_eq!(names(&panel, cx), ["a.png", "c.png"]);
     assert!(!dir.0.join("b.png").exists() && !item::sidecar_of(&dir.0.join("b.png")).exists());
     let (text, buttons) = cx.update(|_, cx| snack::shown(cx)).unwrap();
@@ -303,7 +344,8 @@ fn the_menu_of_a_thumbnail_has_the_keyboard(cx: &mut TestAppContext) {
     assert_eq!(selected(&panel, cx).as_deref(), Some("a.png"));
     assert!(cx.update(|window, cx| popup::press("Delete…", window, cx)));
     settle(cx);
-    assert_eq!(selected(&panel, cx).as_deref(), Some("b.png"), "the question is under its picture");
+    assert_eq!(asked(cx).unwrap().0, "Delete b.png?");
+    assert_eq!(selected(&panel, cx).as_deref(), Some("a.png"), "what is on screen stays");
 }
 
 #[gpui_kit::test]
@@ -405,8 +447,9 @@ fn a_night_of_pictures_is_reviewed_with_the_keyboard(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!((names(&panel, cx).len(), mark_of(&panel, "1.png", cx)), (8, Some(Reject)), "no key but Enter answers it");
     clicks(clear, 1, cx);
-    cx.simulate_keystrokes("enter");
     settle(cx);
+    assert_eq!(asked(cx).unwrap().0, "Delete 2 outputs?");
+    answer("enter", cx);
     assert_eq!(names(&panel, cx), ["0.png", "3.png", "4.png", "5.png", "6.png", "7.png"]);
     assert!(!dir.0.join("1.png").exists() && !dir.0.join("2.png").exists());
     assert_eq!(cx.update(|_, cx| snack::shown(cx)).unwrap().0, "Moved 2 outputs to the trash.");
@@ -484,9 +527,10 @@ fn several_are_chosen_as_in_a_file_manager(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
     assert!(cx.update(|window, cx| popup::press("Delete 5…", window, cx)));
     settle(cx);
-    assert!(cx.debug_bounds("delete-question").is_some());
-    cx.simulate_keystrokes("escape");
-    settle(cx);
+    let (title, text) = asked(cx).expect("a question");
+    assert_eq!(title, "Delete 5 outputs?");
+    assert!(text[0].starts_with("They go to the trash"), "{text:?}");
+    answer("escape", cx);
     assert_eq!((names(&panel, cx).len(), chosen(&panel, cx).len()), (5, 5), "no is no");
 }
 
@@ -499,7 +543,9 @@ fn of_two_compared_the_question_says_which(cx: &mut TestAppContext) {
     ctrl_click(b, cx);
     cx.simulate_keystrokes("delete");
     settle(cx);
-    let both = place("delete-both".into(), cx).center();
+    let (title, text) = asked(cx).expect("a question");
+    assert_eq!((title.as_str(), text[1].as_str()), ("Delete a.png?", "You compare it with b.png."));
+    let both = place("ask-both".into(), cx).center();
     clicks(both, 1, cx);
     assert_eq!(names(&panel, cx), ["c.png"]);
     cx.simulate_keystrokes("ctrl-z");

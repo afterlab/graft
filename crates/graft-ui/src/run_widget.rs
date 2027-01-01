@@ -31,6 +31,7 @@ use crate::bridge::EngineBridge;
 use crate::canvas::run_dock::{RunExtent, narrow, pill_size};
 use crate::canvas::widgets::{Press, drop_places, tracker};
 use crate::canvas::{CanvasView, RunDock};
+use crate::dialog::{self, Ask};
 use crate::icons::Icon;
 use crate::shell::Shell;
 use crate::theme::{self, StyledExt, scaled};
@@ -118,9 +119,6 @@ pub struct RunWidget {
     list: bool,
     /// "Until stopped" was chosen in place of a number.
     endless: bool,
-    /// Stop asked which runs; each time it asks has its number, so an old timer closes nothing.
-    asking: bool,
-    asked: u64,
     /// The time so far is shown in place of the time left.
     so_far: bool,
     /// The button without a word under the pointer, and its hint once the pointer rested there.
@@ -206,8 +204,6 @@ impl RunWidget {
             unkept: false,
             list: false,
             endless: false,
-            asking: false,
-            asked: 0,
             so_far: false,
             pointed: None,
             hint: None,
@@ -281,16 +277,13 @@ impl RunWidget {
             self.endless = false;
         }
         self.state = state;
-        if self.asking && !state::stop_asks(&self.state.phase) {
-            self.asking = false;
-        }
         self.changed(cx);
         true
     }
 
     /// The state, or what was chosen in the widget, is different: the deck follows.
     fn changed(&mut self, cx: &mut Context<Self>) {
-        self.deck = state::deck(&self.state.phase, self.asking, self.so_far);
+        self.deck = state::deck(&self.state.phase, self.so_far);
         let height = self.deck.as_ref().map_or(0.0, Deck::height);
         if height != self.opening.to {
             self.opening = Opening {
@@ -468,10 +461,6 @@ impl RunWidget {
         let at = |list: &[FocusHandle]| list.iter().position(|f| f.is_focused(window));
         let (row, deck) = (at(&self.row_focus), at(&self.deck_focus));
         if key == "escape" {
-            if self.asking {
-                self.stop_asking(window, cx);
-                return true;
-            }
             if row.is_none() && deck.is_none() {
                 return false;
             }
@@ -597,32 +586,29 @@ impl RunWidget {
         true
     }
 
+    /// Which runs end: asked over the window, and the runs go on meanwhile. The question follows them, and goes when
+    /// there is nothing left to choose.
     fn ask_stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.hush();
-        self.asking = true;
-        self.asked += 1;
-        let asked = self.asked;
-        self.changed(cx);
-        // The milder answer has the keyboard.
-        window.focus(&self.deck_focus[0], cx);
-        cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(pill::CHOICE).await;
-            this.update_in(cx, |this, window, cx| {
-                if this.asking && this.asked == asked {
-                    this.stop_asking(window, cx);
+        let me = cx.entity();
+        let widget = me.downgrade();
+        dialog::confirm_about(&me, window, cx, move |this, _| {
+            let asks = state::stop_question(&this.state.phase)?;
+            let answer = |act: Act| {
+                let widget = widget.clone();
+                move |window: &mut Window, cx: &mut App| {
+                    widget.update(cx, |w, cx| w.act(act, window, cx)).ok();
                 }
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    fn stop_asking(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.asking = false;
-        self.changed(cx);
-        if self.deck_focus.iter().any(|f| f.is_focused(window)) {
-            self.to_canvas(window, cx);
-        }
+            };
+            let (act, label) = asks.main;
+            let ask = Ask::new(asks.title, label)
+                .text(asks.text)
+                .does(answer(act));
+            let others = asks.others.into_iter();
+            Some(others.fold(ask, |ask, (part, act, label)| {
+                ask.or(part, label, answer(act))
+            }))
+        });
     }
 
     fn drag_move(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {

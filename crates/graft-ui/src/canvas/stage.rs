@@ -26,7 +26,7 @@ impl<'a> Stage<'a> {
         let (_, cx) = cx.add_window_view(|window, cx| {
             let canvas = cx.new(|cx| CanvasView::with_engine(CanvasOptions::default(), None, cx));
             view = Some(canvas.clone());
-            Root::new(canvas, window, cx)
+            Root::new(cx.new(|_| crate::dialog::Under(canvas.into())), window, cx)
         });
         cx.simulate_resize(size(px(1600.0), px(1000.0)));
         let mut stage = Stage { view: view.unwrap(), cx };

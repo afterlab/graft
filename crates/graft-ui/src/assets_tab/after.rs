@@ -181,7 +181,8 @@ pub fn delete(
             Ok(uses) => {
                 let names: Vec<String> = which.into_iter().map(|(_, name)| name).collect();
                 let (title, text) = words::delete_question(&names, &uses);
-                confirm(Ask::danger(title, "Delete").text(text), window, cx, go);
+                let ask = Ask::new(title, "Delete").text(text);
+                confirm(ask, window, cx, go);
             }
             Err(e) => failed(format!("Not deleted: {}", words::failure(&e)), cx),
         }

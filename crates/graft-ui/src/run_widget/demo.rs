@@ -20,8 +20,6 @@ pub(crate) const SCENES: &[&str] = &[
     "one",
     "batch",
     "added",
-    "stop",
-    "stop-others",
     "stopping",
     "stopped",
     "let-go",
@@ -30,7 +28,6 @@ pub(crate) const SCENES: &[&str] = &[
     "paused-empty",
     "disk",
     "until",
-    "until-stop",
     "done",
     "nothing",
     "repeats",
@@ -288,7 +285,7 @@ impl RunWidget {
         self.actions = Rc::new(Pressed(Rc::clone(&pressed)));
         self.feed = None;
         self.hush();
-        (self.asking, self.list, self.too_many, self.endless) = (false, false, false, false);
+        (self.list, self.too_many, self.endless) = (false, false, false);
         self.pressed = None;
         self.to_canvas(window, cx);
         self.state = state;

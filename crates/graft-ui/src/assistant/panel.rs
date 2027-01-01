@@ -245,7 +245,6 @@ impl AssistantPanel {
                 false => self.draft(cx),
             };
             self.drafts.insert(old.chat_id(), draft);
-            self.composer.asking = None;
             self.composer.editing = None;
         }
         let id = talk.chat_id();

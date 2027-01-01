@@ -221,9 +221,8 @@ impl OutputsPanel {
         items.push(act("Show in Folder", |p, id, cx| p.show_in_folder(id, cx)));
         items.push(act("Open with System App", |p, id, cx| p.open_external(id, cx)).keys("O"));
         items.push(Item::separator());
-        items.push(
-            act("Delete…", |p, id, cx| p.ask_delete(id, cx)).keys("Del"),
-        );
+        let delete = move |window: &mut Window, cx: &mut App| me.update(cx, |p, cx| p.ask_delete(id, window, cx));
+        items.push(Item::new("Delete…", delete).keys("Del"));
         items
     }
 
@@ -265,7 +264,9 @@ impl OutputsPanel {
         items.push(act(format!("Move {n} to Folder…"), |p, ids, cx| p.send_to_folder(ids, true, cx)));
         items.extend(self.asset_items(&ids, cx));
         items.push(Item::separator());
-        items.push(act(format!("Delete {n}…"), |p, ids, cx| p.ask_delete_many(ids, cx)).keys("Del"));
+        let (me, ids) = (me.clone(), ids.clone());
+        let delete = move |window: &mut Window, cx: &mut App| me.update(cx, |p, cx| p.ask_delete_many(ids.clone(), window, cx));
+        items.push(Item::new(format!("Delete {n}…"), delete).keys("Del"));
         items
     }
 
@@ -550,70 +551,6 @@ impl OutputsPanel {
         )
     }
 
-    /// "Move graft_00012.png to the trash?" with its answers, until one is pressed.
-    pub(super) fn confirm(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let (what, yes) = match self.confirm_delete.and_then(|id| self.item(id)) {
-            // What Graft wrote beside it (its settings, a mesh's poster, a material's maps) goes too.
-            Some(item) if item.manifest().is_some() => (format!("Move {} and the files saved with it to the trash?", item.name), "Delete".to_owned()),
-            Some(item) => (format!("Move {} to the trash?", item.name), "Delete".to_owned()),
-            None if self.confirm_many.is_empty() => return None,
-            None => {
-                let n = self.confirm_many.len();
-                let kept = self.confirm_many.iter().filter(|id| self.item(**id).is_some_and(|i| i.mark == Some(OutputMark::Keep))).count();
-                let hidden = self.confirm_many.iter().filter(|id| !self.visible().any(|(_, i)| i.id == **id)).count();
-                let mut what = format!("Move {n} outputs and the files saved with them to the trash?");
-                if kept > 0 {
-                    what.push_str(&format!(" {kept} of them you marked Keep."));
-                }
-                if hidden > 0 {
-                    what.push_str(&format!(" {hidden} of them the filter hides."));
-                }
-                (what, format!("Delete {n}"))
-            }
-        };
-        // Of two that are compared, which one is said; both are a choice.
-        let pair = self.confirm_delete.and(self.a.zip(self.b));
-        let yes = match pair {
-            Some((a, _)) => if self.confirm_delete == Some(a) { "Delete A".to_owned() } else { "Delete B".to_owned() },
-            None => yes,
-        };
-        let both = pair.map(|(a, b)| {
-            self.button(icon_text_button("delete-both", Icon::Trash, "Delete Both", true))
-                .text_color(theme::color(tk::ColorRole::Error))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.delete(vec![a, b], cx)))
-        });
-        Some(
-            div()
-                .debug_selector(|| "delete-question".into())
-                .flex_none()
-                .mx(rows::inset())
-                .my(theme::px_space(tk::Space::Xs))
-                .p(theme::px_space(tk::Space::S))
-                .flex()
-                .flex_col()
-                .gap(theme::px_space(tk::Space::S))
-                .rounded(theme::px_radius(tk::Radius::Medium))
-                .bg(theme::color(tk::ColorRole::SurfaceRaised))
-                .child(what)
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(theme::px_space(tk::Space::Xs))
-                        .child(
-                            self.button(icon_text_button("delete-yes", Icon::Trash, yes, true))
-                                .tooltip(|window, cx| popup::tooltip("Delete (Enter)", window, cx))
-                                .text_color(theme::color(tk::ColorRole::Error))
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    this.confirm_it(cx);
-                                })),
-                        )
-                        .children(both)
-                        .child(self.button(text_button("delete-no", "Cancel", false, true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.keep_all(cx)))),
-                ),
-        )
-    }
-
     /// Files are being copied or moved.
     pub(super) fn working_line(&self) -> Option<Div> {
         let text = self.working.clone()?;
@@ -806,8 +743,7 @@ impl OutputsPanel {
             .on_action(cx.listener(|this, _: &CopyFilePath, _, cx| this.copy_paths(cx)))
             // Space plays what plays; a picture opens over the window, and closes there.
             .on_action(cx.listener(|this, _: &PlayPause, window, cx| {
-                if this.asks() || this.play_pause(cx) {
-                } else if !this.close_full(cx) {
+                if !this.play_pause(cx) && !this.close_full(cx) {
                     this.open_full(window, cx);
                 }
             }))
@@ -816,11 +752,7 @@ impl OutputsPanel {
                     cx.propagate()
                 }
             }))
-            .on_action(cx.listener(|this, _: &Confirm, window, cx| {
-                if !this.confirm_it(cx) {
-                    this.open_full(window, cx);
-                }
-            }))
+            .on_action(cx.listener(|this, _: &Confirm, window, cx| this.open_full(window, cx)))
             .on_action(cx.listener(|this, _: &UndoEdit, _, cx| {
                 if !this.undo(cx) {
                     cx.propagate()
@@ -839,13 +771,9 @@ impl OutputsPanel {
                     this.toggle_overlays(cx)
                 }
             }))
-            .on_action(cx.listener(|this, _: &DeleteOutput, _, cx| {
-                if !this.chosen.is_empty() {
-                    let ids = this.targets();
-                    this.ask_delete_many(ids, cx)
-                } else if let Some(id) = this.a {
-                    this.ask_delete(id, cx)
-                }
+            .on_action(cx.listener(|this, _: &DeleteOutput, window, cx| {
+                let ids = this.targets();
+                this.ask_delete_many(ids, window, cx)
             }))
             .on_action(cx.listener(|this, _: &BrushSmaller, _, cx| {
                 this.mask_edit(|m| m.resize_brush(false), cx)
@@ -881,7 +809,6 @@ impl OutputsPanel {
             .children(self.overlay_row(cx))
             .child(stage)
             .children(self.controls(cx))
-            .children(self.confirm(cx))
             .children(self.working_line())
             .children(self.notice_line(cx))
             .children(self.facts().filter(|_| self.mode != ViewMode::Mask))

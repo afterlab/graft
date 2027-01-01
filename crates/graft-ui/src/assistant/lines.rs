@@ -439,7 +439,8 @@ fn model_file(text: &str) -> bool {
     ENDS.iter().any(|end| text.ends_with(end))
 }
 
-fn short(text: &str) -> String {
+/// A text in one line, cut after a whole word when it is long.
+pub(super) fn short(text: &str) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if line.chars().count() <= VALUE {
         return line;

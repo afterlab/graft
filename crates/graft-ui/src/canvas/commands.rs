@@ -179,7 +179,7 @@ impl CanvasView {
 
     /// Escape: cancels a gesture, else closes a popup, else clears the selection.
     pub(super) fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.cancel_gesture(cx) || self.answer(false, window, cx) || self.close_control(window, cx) {
+        if self.cancel_gesture(cx) || self.close_control(window, cx) {
             return;
         }
         if self.context.is_some() {

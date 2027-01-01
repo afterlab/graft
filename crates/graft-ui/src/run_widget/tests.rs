@@ -326,23 +326,54 @@ fn a_double_click_on_run_is_one_press(cx: &mut TestAppContext) {
 fn a_batch_never_stops_by_one_click(cx: &mut TestAppContext) {
     let mut b = bench("stop", cx);
     let presses = b.scene("batch");
-    // A second click in the same place closes the question.
-    b.click("run-widget-stop");
-    assert!(b.bounds("run-widget-stop-all").is_some());
-    b.click("run-widget-close");
-    assert!(b.bounds("run-widget-stop").is_some() && presses.borrow().is_empty());
     let (stop, run) = (b.bounds("run-widget-stop"), b.bounds("run-widget-run"));
     assert!(!stop.unwrap().intersects(&run.unwrap()));
-    // It goes back by itself.
     b.click("run-widget-stop");
-    b.wait(pill::CHOICE);
-    assert!(b.bounds("run-widget-stop-all").is_none() && presses.borrow().is_empty());
+    // In the middle of the window, whatever edge the widget is at.
+    let at = b.bounds("ask").expect("a question").center();
+    assert!(
+        (at.x - px(800.0)).abs() < px(1.0) && (at.y - px(500.0)).abs() < px(1.0),
+        "{at:?}"
+    );
+    // A second click in the same place is beside the question: it closes, and stops nothing.
+    let same = stop.unwrap().center();
+    b.cx.simulate_click(same, Modifiers::none());
+    b.cx.run_until_parked();
+    assert!(b.bounds("ask").is_none() && presses.borrow().is_empty());
     b.click("run-widget-stop");
-    b.click("run-widget-stop-this");
+    b.click("ask-main");
     assert_eq!(*presses.borrow(), [Act::StopThis]);
     b.click("run-widget-stop");
-    b.click("run-widget-stop-all");
+    b.click("ask-all");
     assert_eq!(*presses.borrow(), [Act::StopThis, Act::StopAll]);
+}
+
+/// The runs go on while the question is open: it counts with them, and goes when there is nothing left to choose.
+#[gpui_kit::test]
+fn the_question_of_stop_follows_the_runs(cx: &mut TestAppContext) {
+    let mut b = bench("follows", cx);
+    b.queue(3);
+    b.wait(pill::EVERY);
+    b.click("run-widget-stop");
+    let title = |b: &mut Bench| {
+        b.cx.update(|window, cx| crate::dialog::asked(window, cx))
+            .map(|a| a.0)
+    };
+    assert_eq!(
+        title(&mut b).as_deref(),
+        Some("Stop run 1 of 3, or all 3 that are left?")
+    );
+    b.finish(1, JobStatus::Succeeded);
+    b.cx.run_until_parked();
+    b.wait(pill::EVERY);
+    assert_eq!(
+        title(&mut b).as_deref(),
+        Some("Stop run 2 of 3, or all 2 that are left?")
+    );
+    b.finish(2, JobStatus::Succeeded);
+    b.cx.run_until_parked();
+    b.wait(pill::EVERY);
+    assert_eq!(title(&mut b), None, "one run is left: nothing to choose");
 }
 
 #[gpui_kit::test]
@@ -362,11 +393,11 @@ fn the_keyboard_answers_stop(cx: &mut TestAppContext) {
     b.press("enter");
     assert_eq!(*presses.borrow(), [Act::StopThis]);
     b.press("ctrl-.");
-    b.press("right enter");
+    b.press("shift-tab enter");
     assert_eq!(*presses.borrow(), [Act::StopThis, Act::StopAll]);
     b.press("ctrl-.");
     b.press("escape");
-    assert!(b.bounds("run-widget-stop-all").is_none());
+    assert!(b.bounds("ask").is_none());
     assert_eq!(presses.borrow().len(), 2, "Escape stops nothing");
 }
 
@@ -702,7 +733,7 @@ fn a_pause_for_disk_space_is_said(cx: &mut TestAppContext) {
     assert_eq!(title, "Paused, disk low");
     assert!(line.contains("1.8 GB free · 4 left"), "{line}");
     b.click("run-widget-stop");
-    assert!(b.bounds("run-widget-stop-all").is_some());
+    assert!(b.bounds("ask").is_some());
     b.press("escape");
     b.events.send_blocking(storage(false)).unwrap();
     b.cx.run_until_parked();

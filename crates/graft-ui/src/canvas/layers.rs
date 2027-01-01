@@ -198,7 +198,6 @@ impl CanvasView {
             .children(self.palette_element(cx))
             .children(self.context_element(cx))
             .children(self.rename_element(cx))
-            .children(self.question_element(cx))
             .children(self.control_element(cx))
     }
 }

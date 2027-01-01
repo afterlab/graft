@@ -3,12 +3,14 @@
 //! - It takes the keyboard when it opens (its first field, or its safe button) and holds it: Tab goes round inside.
 //! - Escape is Cancel. Enter is the main button, from any one-line field.
 //! - Cancel and the main button stand at the bottom right, and stay in view when the content scrolls.
+//! - A question ([`Dialog::question`]) is also cancelled by a click beside it, and a key held from before answers nothing.
 //! - With something typed ([`Dialog::dirty`]) Cancel, Escape and closing the window ask "Discard what you typed?" first.
 //! - When it closes, the keyboard goes back to what had it before.
 //!
 //! Three ways to use it, from the simplest:
 //!
-//! - [`confirm`]: a question with one answer that does something ("Remove this?").
+//! - [`confirm`]: a question with one answer that does something ("Remove this?"); [`confirm_about`] when what it is about
+//!   may change or go while it is open.
 //! - [`form`]: one or more fields with Save ([`form::Form`]), errors under the field they are about.
 //! - [`open`]: a view of your own that draws a [`Dialog`] with the [`Held`] it is given; [`close`] takes it away.
 //!
@@ -16,6 +18,10 @@
 //! be opened from inside a panel. A view that draws its dialog itself keeps a [`Held`] for as long as it is open.
 //!
 //! A Save button belongs in a dialog. Outside one, a change is saved at once.
+//!
+//! Every question before an action the person started is one of these, in the middle of the window it was started in, never
+//! a line or a box in a panel. A question stands in its place only where the answer needs what is around it: the
+//! Assistant's questions in the chat. `tests::no_question_is_built_past_the_dialog` holds the list.
 
 mod beside;
 pub mod form;
@@ -31,6 +37,7 @@ use graft_tokens as tk;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Instant;
 
 use crate::actions::{CloseOverlay, ctx};
 use crate::follow::Follow;
@@ -39,11 +46,20 @@ use crate::widgets::{ButtonKind, button};
 
 type FilesDropped = Box<dyn Fn(&ExternalPaths, &mut Window, &mut App)>;
 type Act = Rc<dyn Fn(&(), &mut Window, &mut App)>;
+type Shown = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+
+/// A question lies over everything: popovers, the messages with Undo, the viewer over the window.
+const OVER_ALL: usize = 30;
 
 /// What an open dialog keeps between two draws: its place in the focus order, what had the keyboard before, and whether
 /// it asks about what was typed. Make one when the dialog opens and keep it until it closes.
 #[derive(Clone)]
 pub struct Held(Rc<Kept>);
+
+/// The keys that press a button.
+fn answers(key: &Keystroke) -> bool {
+    matches!(key.key.as_str(), "enter" | "space")
+}
 
 struct Kept {
     /// The dialog itself: the keyboard stays inside it.
@@ -52,7 +68,7 @@ struct Kept {
     main: FocusHandle,
     /// Keep Editing, the safe answer of "Discard what you typed?".
     keep: FocusHandle,
-    before: Option<FocusHandle>,
+    before: RefCell<Option<FocusHandle>>,
     follow: Follow,
     /// What had the keyboard inside the dialog when it asked about what was typed.
     typing: RefCell<Option<FocusHandle>>,
@@ -61,6 +77,8 @@ struct Kept {
     drawn: Cell<bool>,
     dirty: Cell<bool>,
     asking: Cell<bool>,
+    /// When Enter or Space came up last.
+    released: Cell<Option<Instant>>,
 }
 
 impl Held {
@@ -75,20 +93,21 @@ impl Held {
             cancel: stop(cx),
             main: stop(cx),
             keep: stop(cx),
-            before,
+            before: RefCell::new(before),
             follow: Follow::default(),
             typing: RefCell::new(None),
             next: RefCell::new(None),
             drawn: Cell::new(false),
             dirty: Cell::new(false),
             asking: Cell::new(false),
+            released: Cell::new(None),
         }))
     }
 
     /// The dialog closed: the keyboard goes back to what had it before.
     pub fn give_back(&self, window: &mut Window, cx: &mut App) {
-        if let Some(before) = &self.0.before {
-            window.focus(before, cx);
+        if let Some(before) = self.0.before.borrow().clone() {
+            window.focus(&before, cx);
         }
     }
 
@@ -143,7 +162,7 @@ impl While {
     /// was before the first.
     pub fn renew(&mut self, cx: &mut App) {
         if let Some(held) = self.0.take() {
-            self.0 = Some(Held::after(held.0.before.clone(), cx));
+            self.0 = Some(Held::after(held.0.before.borrow().clone(), cx));
         }
     }
 
@@ -200,6 +219,7 @@ pub struct Dialog {
     cautious: bool,
     busy: bool,
     dirty: bool,
+    question: bool,
     first: Option<FocusHandle>,
     beside: Option<Bounds<Pixels>>,
     files: Option<FilesDropped>,
@@ -222,6 +242,7 @@ impl Dialog {
             cautious: false,
             busy: false,
             dirty: false,
+            question: false,
             first: None,
             beside: None,
             files: None,
@@ -331,6 +352,13 @@ impl Dialog {
         self
     }
 
+    /// It asks before something happens: a click beside it is Cancel, and a key that was held down when it opened presses
+    /// none of its buttons.
+    pub fn question(mut self) -> Self {
+        self.question = true;
+        self
+    }
+
     /// Points at something in the window: a ring round it, the rest dimmed, and the dialog where it does not cover it.
     /// Without a place the dialog stands in the middle as usual.
     pub fn beside(mut self, target: Option<Bounds<Pixels>>) -> Self {
@@ -412,6 +440,7 @@ impl RenderOnce for Dialog {
                 cancel(&(), window, cx);
             }
         });
+        let beside = leave.clone();
         let held = self.held.clone();
         let escape: Act = {
             let leave = leave.clone();
@@ -528,6 +557,26 @@ impl RenderOnce for Dialog {
             })
             .aria_label(self.title.clone())
             .key_context(ctx::DIALOG)
+            .when(self.question, |d| {
+                let (up, down) = (kept.clone(), kept.clone());
+                d.occlude()
+                    .capture_key_up(move |e, _, cx| {
+                        if answers(&e.keystroke) {
+                            up.released.set(Some(cx.background_executor().now()));
+                        }
+                    })
+                    .capture_key_down(move |e, window, cx| {
+                        // X11 tells a held key as one that comes up and goes down again in the same moment.
+                        let now = cx.background_executor().now();
+                        let again = down.released.get().is_some_and(|up| {
+                            now.saturating_duration_since(up) < tk::timing::KEY_REPEAT
+                        });
+                        if answers(&e.keystroke) && (e.is_held || again) {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        }
+                    })
+            })
             .on_action(move |_: &CloseOverlay, window, cx| by_action(&(), window, cx))
             .on_action(move |_: &Enter, window, cx| {
                 if let Some(accept) = &by_field {
@@ -616,6 +665,14 @@ impl RenderOnce for Dialog {
             .absolute()
             .inset_0()
             .occlude()
+            .when(self.question, |d| {
+                // The second click of a double click on the button that asked is no answer.
+                d.on_click(move |e, window, cx| {
+                    if e.click_count() < 2 {
+                        beside(&(), window, cx);
+                    }
+                })
+            })
             .when_some(self.files, |d, take| d.on_drop(take));
         let Some(target) = self.beside else {
             return scrim
@@ -759,24 +816,32 @@ pub fn layer(window: &Window, cx: &App) -> Vec<AnyElement> {
         .collect()
 }
 
-/// A question with one answer that does something.
+/// A question before something happens: what it is about, what becomes of it, and the answers.
 pub struct Ask {
     title: SharedString,
+    shown: Option<Shown>,
     text: Vec<SharedString>,
     yes: SharedString,
+    does: Act,
+    others: Vec<(&'static str, SharedString, Act)>,
     no: SharedString,
     danger: bool,
+    cautious: bool,
 }
 
 impl Ask {
-    /// `yes` names what happens ("Install"), never "OK".
+    /// `title` names the thing ("Delete harbour.png?"), `yes` what happens ("Delete"), never "OK".
     pub fn new(title: impl Into<SharedString>, yes: impl Into<SharedString>) -> Self {
         Self {
             title: title.into(),
+            shown: None,
             text: Vec::new(),
             yes: yes.into(),
+            does: Rc::new(|_, _, _| {}),
+            others: Vec::new(),
             no: "Cancel".into(),
             danger: false,
+            cautious: false,
         }
     }
 
@@ -786,6 +851,12 @@ impl Ask {
             danger: true,
             ..Self::new(title, yes)
         }
+    }
+
+    /// The keyboard starts on Cancel: nothing is lost, but it takes long or costs much to have it again.
+    pub fn cautious(mut self) -> Self {
+        self.cautious = true;
+        self
     }
 
     /// The word on the button that does nothing, when "Cancel" does not fit: something is only being said.
@@ -799,47 +870,206 @@ impl Ask {
         self.text.push(text.into());
         self
     }
+
+    /// What it is about, as a picture under the title.
+    pub fn show(mut self, shown: impl Fn(&mut Window, &mut App) -> AnyElement + 'static) -> Self {
+        self.shown = Some(Rc::new(shown));
+        self
+    }
+
+    /// What `yes` does, once the question is closed.
+    pub fn does(mut self, act: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.does = Rc::new(move |_, window, cx| act(window, cx));
+        self
+    }
+
+    /// Its title, its text and the word on its button.
+    #[cfg(test)]
+    pub(crate) fn words(&self) -> (String, String, String) {
+        (
+            self.title.to_string(),
+            self.text.join(" "),
+            self.yes.to_string(),
+        )
+    }
+
+    /// Another answer that does something, beside the main one. Its button's id is "ask-<part>".
+    pub fn or(
+        mut self,
+        part: &'static str,
+        label: impl Into<SharedString>,
+        act: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        let act: Act = Rc::new(move |_, window, cx| act(window, cx));
+        self.others.push((part, label.into(), act));
+        self
+    }
 }
 
-type Once = RefCell<Option<Box<dyn FnOnce(&mut Window, &mut App)>>>;
+/// Reads what the question is about once more: what it says now, or nothing when that is gone.
+type Again = Box<dyn Fn(&App) -> Option<Ask>>;
 
 struct Question {
     ask: Ask,
+    again: Option<Again>,
     held: Held,
-    yes: Rc<Once>,
+    answered: Rc<Cell<bool>>,
+    _about: Option<Subscription>,
 }
 
-impl Render for Question {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let yes = self.yes.clone();
-        let dialog = Dialog::new("ask", self.ask.title.clone(), &self.held)
-            .cancel(self.ask.no.clone(), |_, window, cx| close(window, cx))
-            .main(self.ask.yes.clone(), true, move |_, window, cx| {
-                // Closed first, so the answer may open the next dialog.
-                if let Some(yes) = yes.borrow_mut().take() {
-                    close(window, cx);
-                    yes(window, cx);
-                }
-            });
-        let dialog = self.ask.text.iter().fold(dialog, |d, t| d.text(t.clone()));
-        if self.ask.danger {
-            dialog.danger()
-        } else {
-            dialog
+impl Question {
+    fn new(ask: Ask, held: Held) -> Self {
+        Self {
+            ask,
+            again: None,
+            held,
+            answered: Rc::default(),
+            _about: None,
+        }
+    }
+
+    fn look_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.again.as_ref().and_then(|again| again(cx)) {
+            Some(ask) => {
+                self.ask = ask;
+                cx.notify();
+            }
+            None if self.answered.replace(true) => {}
+            None => {
+                let me = cx.entity_id();
+                window.defer(cx, move |window, cx| take_away(me, window, cx));
+            }
         }
     }
 }
 
-/// Asks `ask` over the window; `yes` runs after the answer. Cancel and Escape do nothing.
+impl Render for Question {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Closed first, so the answer may open the next dialog; and once, however often it is pressed.
+        let answer = |act: &Act| {
+            let (act, answered) = (act.clone(), self.answered.clone());
+            move |_: &(), window: &mut Window, cx: &mut App| {
+                if !answered.replace(true) {
+                    close(window, cx);
+                    act(&(), window, cx);
+                }
+            }
+        };
+        let nothing: Act = Rc::new(|_, _, _| {});
+        let shown = self.ask.shown.clone().map(|shown| shown(window, cx));
+        let mut dialog = Dialog::new("ask", self.ask.title.clone(), &self.held)
+            .question()
+            .cautious(self.ask.cautious)
+            .children(shown)
+            .cancel(self.ask.no.clone(), answer(&nothing));
+        for text in &self.ask.text {
+            dialog = dialog.text(text.clone());
+        }
+        for (part, label, act) in &self.ask.others {
+            dialog = dialog.other(part, label.clone(), answer(act));
+        }
+        dialog = dialog.main(self.ask.yes.clone(), true, answer(&self.ask.does));
+        if self.ask.danger {
+            dialog = dialog.danger();
+        }
+        deferred(div().absolute().inset_0().child(dialog)).with_priority(OVER_ALL)
+    }
+}
+
+/// Takes one dialog of the window away, also when another one lies over it.
+fn take_away(view: EntityId, window: &mut Window, cx: &mut App) {
+    let id = window.window_handle().window_id();
+    let layers = cx.default_global::<Layers>().0.get_mut(&id);
+    let Some(layers) = layers else { return };
+    let Some(at) = layers.iter().position(|l| l.view.entity_id() == view) else {
+        return;
+    };
+    let gone = layers.remove(at);
+    match layers.get(at) {
+        // The one over it gives the keyboard back to where it was before both.
+        Some(over) => over.held.0.before.replace(gone.held.0.before.take()),
+        None => {
+            gone.held.give_back(window, cx);
+            None
+        }
+    };
+    window.refresh();
+}
+
+/// Cancels the question in front, when something more urgent asks (Quit): two questions never lie over each other then.
+pub fn withdraw(window: &mut Window, cx: &mut App) {
+    let id = window.window_handle().window_id();
+    let layers = cx.try_global::<Layers>().and_then(|l| l.0.get(&id));
+    let top = layers.and_then(|l| l.last()).map(|l| l.view.clone());
+    if top.is_some_and(|view| view.downcast::<Question>().is_ok()) {
+        close(window, cx);
+    }
+}
+
+/// Asks `ask` over the window; `yes` runs after the answer. Cancel, Escape and a click beside it do nothing.
 pub fn confirm(
     ask: Ask,
     window: &mut Window,
     cx: &mut App,
     yes: impl FnOnce(&mut Window, &mut App) + 'static,
 ) {
-    open(window, cx, |held, _, _| Question {
-        ask,
-        held,
-        yes: Rc::new(RefCell::new(Some(Box::new(yes)))),
+    let yes = RefCell::new(Some(yes));
+    let ask = ask.does(move |window, cx| {
+        if let Some(yes) = yes.borrow_mut().take() {
+            yes(window, cx);
+        }
     });
+    open(window, cx, |held, _, _| Question::new(ask, held));
+}
+
+/// Asks about something that may change while the question is open: `say` is read again whenever `about` changes. With
+/// nothing to say the question closes (or does not open). What the answers do stands in the [`Ask`].
+pub fn confirm_about<T: 'static>(
+    about: &Entity<T>,
+    window: &mut Window,
+    cx: &mut App,
+    say: impl Fn(&T, &App) -> Option<Ask> + 'static,
+) {
+    let about = about.clone();
+    // Whoever asks is often in the middle of changing `about`: it is read after that.
+    window.defer(cx, move |window, cx| {
+        let Some(ask) = say(about.read(cx), cx) else {
+            return;
+        };
+        open(window, cx, |held, window, cx| {
+            let watch = cx.observe_in(&about, window, |this: &mut Question, _, window, cx| {
+                this.look_again(window, cx)
+            });
+            let about = about.downgrade();
+            Question {
+                again: Some(Box::new(move |cx| say(about.upgrade()?.read(cx), cx))),
+                _about: Some(watch),
+                ..Question::new(ask, held)
+            }
+        });
+    });
+}
+
+/// The question in front, for tests: its title and what it says.
+#[cfg(test)]
+pub(crate) fn asked(window: &Window, cx: &App) -> Option<(String, Vec<String>)> {
+    let question = top_view::<Question>(window, cx)?;
+    let ask = &question.read(cx).ask;
+    let text = ask.text.iter().map(|t| t.to_string()).collect();
+    Some((ask.title.to_string(), text))
+}
+
+/// A view with the dialogs of its window over it, as the windows of the app draw them, for tests of one panel.
+#[cfg(test)]
+pub(crate) struct Under(pub AnyView);
+
+#[cfg(test)]
+impl Render for Under {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .relative()
+            .size_full()
+            .child(self.0.clone())
+            .children(layer(window, cx))
+    }
 }

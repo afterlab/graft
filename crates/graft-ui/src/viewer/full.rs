@@ -80,7 +80,6 @@ impl OutputsPanel {
             .children(self.mode_row(cx))
             .children(self.overlay_row(cx))
             .child(stage)
-            .children(self.confirm(cx))
             .children(self.working_line())
             .children(self.notice_line(cx))
             .children(self.review_bar(cx))

@@ -211,8 +211,6 @@ pub struct CanvasView {
     pub(super) socket: Option<super::sockets::SubSocket>,
     /// What "Add Output" and "Add Input" list, filled when their menu opens.
     pub(super) choices: [Option<super::sockets::Choices>; 2],
-    /// A socket removal that waits for an answer.
-    pub(super) question: Option<super::sockets::Question>,
     /// The open dialog for the control of a subgraph input.
     pub(super) control: Option<super::socket_control::ControlDialog>,
     /// The socket a refused Run points at (it pulses briefly).
@@ -434,7 +432,6 @@ impl CanvasView {
             pulse: None,
             socket: None,
             choices: [None, None],
-            question: None,
             control: None,
             pressed_live: None,
             passed_on: None,

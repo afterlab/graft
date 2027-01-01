@@ -23,6 +23,7 @@ use crate::actions::{self, ctx};
 use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::canvas::{CanvasView, duration_text};
 use crate::chrome::icon_button;
+use crate::dialog::{self, Ask};
 use crate::icons::{Icon, icon};
 use crate::panels::PanelKind;
 use crate::queue::{self as jobs_queue, Batch, History, Past, PastBatch, Summary, span};
@@ -45,8 +46,6 @@ pub struct QueuePanel {
     /// In a narrow panel the details cover the list.
     pub(super) reading: bool,
     pub(super) failed_only: bool,
-    /// "Remove all history?" is asked in the place of the filter.
-    clearing: bool,
     /// Finished jobs, also of earlier sessions.
     pub(super) history: History,
     /// When this panel was made: tells the batches of two sessions apart in the history.
@@ -118,7 +117,6 @@ impl QueuePanel {
             selected: None,
             reading: false,
             failed_only: false,
-            clearing: false,
             write_due: false,
             session: jobs_queue::now(),
             running: Vec::new(),
@@ -1078,25 +1076,34 @@ impl QueuePanel {
             .child(bring_back("queue-bring-back", self.bridge.read(cx)))
     }
 
-    /// "History" with its filter and Clear, or the question Clear asks.
-    fn history_heading(&self, cx: &Context<Self>) -> Stateful<Div> {
-        if self.clearing {
-            let answer = |id: &'static str, label: &'static str, remove: bool| {
-                text_button(id, label, false, true).on_click(cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.clearing = false;
-                    if remove {
+    /// Clear: asks before the finished runs go.
+    fn ask_clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let me = cx.entity();
+        let panel = me.downgrade();
+        dialog::confirm_about(&me, window, cx, move |this, _| {
+            let runs = this.history.items().len();
+            let ask = match runs {
+                0 => return None,
+                n => format!("Remove {} from the history?", jobs_queue::runs_text(n)),
+            };
+            let panel = panel.clone();
+            let ask = Ask::danger(ask, "Remove").text(
+                "Their times, errors and logs go for good. The files they saved stay, and so do runs that wait or go.",
+            );
+            Some(ask.does(move |_, cx| {
+                panel
+                    .update(cx, |this, cx| {
                         this.history.clear();
                         this.write_soon(cx);
-                    }
-                    cx.notify();
-                }))
-            };
-            return self
-                .stage(Line::History, "Remove all history?", cx)
-                .child(answer("history-remove", "Remove", true))
-                .child(answer("history-keep", "Keep", false));
-        }
+                        cx.notify();
+                    })
+                    .ok();
+            }))
+        });
+    }
+
+    /// "History" with its filter and Clear.
+    fn history_heading(&self, cx: &Context<Self>) -> Stateful<Div> {
         let filter = |label: &'static str, failed: bool| {
             text_button(label, label, self.failed_only == failed, true).on_click(cx.listener(
                 move |this, _, _, cx| {
@@ -1111,10 +1118,9 @@ impl QueuePanel {
             .child(filter("Failed", true))
             .child(
                 text_button("Clear", "Clear…", false, true).on_click(cx.listener(
-                    |this, _, _, cx| {
+                    |this, _, window, cx| {
                         cx.stop_propagation();
-                        this.clearing = true;
-                        cx.notify();
+                        this.ask_clear(window, cx);
                     },
                 )),
             )

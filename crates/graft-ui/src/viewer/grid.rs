@@ -101,7 +101,7 @@ fn mark_badge(mark: OutputMark) -> Div {
 }
 
 /// The picture of an output on its tile, or what kind of file it is.
-fn face(item: &OutputItem) -> AnyElement {
+pub(super) fn face(item: &OutputItem) -> AnyElement {
     match &item.thumb {
         // The whole picture, whatever its shape: a wide one is told from a square one.
         Thumb::Ready(image) => img(image.clone()).size_full().object_fit(ObjectFit::Contain).into_any_element(),
@@ -193,7 +193,7 @@ impl OutputsPanel {
             div().flex().px(rows::inset()).pb(theme::px_space(tk::Space::Xs)).child(
                 self.button(icon_text_button("trash-rejected", Icon::Trash, label, true))
                     .text_color(theme::color(tk::ColorRole::Error))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.ask_delete_rejected(cx))),
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.ask_delete_rejected(window, cx))),
             )
         });
         Some(div().flex_none().w_full().child(tabs).children(clear))
@@ -226,9 +226,9 @@ impl OutputsPanel {
                 .child(div().flex_1())
                 .child(act("choice-keep", Icon::Check, "Keep (K)").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mark(Some(OutputMark::Keep), cx))))
                 .child(act("choice-reject", Icon::Close, "Reject (X)").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mark(Some(OutputMark::Reject), cx))))
-                .child(act("choice-delete", Icon::Trash, "Delete (Del)").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                .child(act("choice-delete", Icon::Trash, "Delete (Del)").on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     let ids = this.targets();
-                    this.ask_delete_many(ids, cx)
+                    this.ask_delete_many(ids, window, cx)
                 })))
                 .child(
                     act("choice-more", Icon::MoreVertical, "Copy, move and more")

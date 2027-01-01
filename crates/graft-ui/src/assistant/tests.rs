@@ -180,6 +180,20 @@ impl<'a> Window<'a> {
         self.cx.run_until_parked();
     }
 
+    /// The question over the window: its title and what it says.
+    fn asked(&mut self) -> Option<(String, Vec<String>)> {
+        self.cx
+            .update(|window, cx| crate::dialog::asked(window, cx))
+    }
+
+    #[track_caller]
+    fn press(&mut self, button: &'static str) {
+        let at = self.cx.debug_bounds(button);
+        let at = at.unwrap_or_else(|| panic!("no {button}")).center();
+        self.cx.simulate_click(at, Default::default());
+        self.cx.run_until_parked();
+    }
+
     /// Lets the turn go on until the panel shows this; fails after 20 s.
     #[track_caller]
     fn until(&mut self, what: &str, shows: impl Fn(&AssistantPanel) -> bool) {
@@ -515,9 +529,20 @@ fn change_a_message(keep: bool, cx: &mut TestAppContext) {
     assert!(w.in_box());
     w.write(" or two");
     w.keys("enter");
-    assert!(w.read(|p| p.composer.asking.is_some()), "it asks first");
+    assert_eq!(
+        w.asked().expect("it asks first").0,
+        "Replace the answer to “add one”?"
+    );
     assert_eq!(text(&w.last()), "One.");
-    w.act(|p, window, cx| p.answer_keep(keep, window, cx));
+    w.press("ask-cancel");
+    assert_eq!(
+        w.in_the_box(),
+        "add one or two",
+        "nothing that was typed is lost"
+    );
+    w.act(|p, window, cx| p.focus_box(window, cx));
+    w.keys("enter");
+    w.press(if keep { "ask-main" } else { "ask-take-back" });
     w.ended();
     assert_eq!(w.last().draft.text, "add one or two");
     assert_eq!(

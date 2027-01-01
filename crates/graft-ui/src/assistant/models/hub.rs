@@ -183,8 +183,6 @@ pub struct Hub {
     pub problems: HashMap<String, Problem>,
     /// What the last refused file said.
     pub said: Option<String>,
-    /// A row waiting for the user's yes to its removal.
-    pub confirm: Option<String>,
     /// The first screen shows the two parts of what is being set up.
     pub details: bool,
     /// The Python parts: Graft's setup, or a stand-in in tests.
@@ -249,7 +247,6 @@ impl Hub {
             after: None,
             problems: HashMap::new(),
             said: None,
-            confirm: None,
             details: false,
             parts: Rc::new(Own),
             resolver: Rc::new(|model| model.resolved(&NetworkSettings::load())),
@@ -594,7 +591,6 @@ impl Hub {
             tracing::warn!("the choice of model is not kept: {e}");
         }
         self.picker = None;
-        self.confirm = None;
         self.said = None;
         cx.emit(HubEvent::Chosen);
         cx.notify();
@@ -678,7 +674,6 @@ impl Hub {
 
     /// After the user's yes: the model of the list, unloaded if it is in use, then to the trash.
     pub fn remove(&mut self, id: &str, cx: &mut Context<Self>) {
-        self.confirm = None;
         let (Some(engine), Some(assistant)) = (self.engine(cx), self.assistant.clone()) else {
             return;
         };
@@ -760,14 +755,12 @@ impl Hub {
             _typed: typed,
         });
         self.said = None;
-        self.confirm = None;
         window.focus(&focus, cx);
         cx.notify();
     }
 
     pub fn close_picker(&mut self, cx: &mut Context<Self>) {
         if self.picker.take().is_some() {
-            self.confirm = None;
             self.said = None;
             cx.notify();
         }
@@ -826,7 +819,6 @@ impl Hub {
             list::place(&items, p.at)
         };
         p.scroll.scroll_to_item(place);
-        self.confirm = None;
         cx.notify();
     }
 
@@ -862,27 +854,44 @@ impl Hub {
         }
     }
 
-    /// Enter in the picker: the row the highlight is on. While it asks whether to remove the model, Enter says yes.
+    /// Enter in the picker: the row the highlight is on.
     pub fn take_at(&mut self, current: Option<&str>, cx: &mut Context<Self>) {
         let at = self.picker.as_ref().map_or(0, |p| p.at);
         let items = self.items(current, cx);
-        let Some(item) = items.get(at) else { return };
-        match (&item.pick, &self.confirm) {
-            (Pick::Listed(id), Some(asked)) if id == asked => self.remove(&id.clone(), cx),
-            _ => self.pick(item, cx),
+        if let Some(item) = items.get(at) {
+            self.pick(item, cx);
         }
     }
 
     /// Delete in the picker: asks whether the model goes to the trash. `false`: there is nothing to remove.
-    pub fn ask_remove_at(&mut self, current: Option<&str>, cx: &mut Context<Self>) -> bool {
+    pub fn ask_remove_at(
+        &mut self,
+        current: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let at = self.picker.as_ref().map_or(0, |p| p.at);
         let items = self.items(current, cx);
-        let Some(Pick::Listed(id)) = items.get(at).filter(|i| i.removable()).map(|i| &i.pick)
-        else {
+        let item = items.get(at).filter(|i| i.removable());
+        item.is_some_and(|item| self.ask_remove(item, window, cx))
+    }
+
+    /// Asks whether a model of the list goes to the trash.
+    pub fn ask_remove(&mut self, item: &Item, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Pick::Listed(id) = &item.pick else {
             return false;
         };
-        self.confirm = Some(id.clone());
-        cx.notify();
+        let (me, id, item) = (cx.entity(), id.clone(), item.clone());
+        let hub = me.downgrade();
+        crate::dialog::confirm_about(&me, window, cx, move |this, _| {
+            let (hub, gone) = (hub.clone(), id.clone());
+            let here = this.here.contains(&id);
+            here.then(|| {
+                list::removal(&item).does(move |_, cx| {
+                    hub.update(cx, |h, cx| h.remove(&gone, cx)).ok();
+                })
+            })
+        });
         true
     }
 

@@ -88,7 +88,6 @@ impl OutputsPanel {
     pub(in crate::viewer) fn show_marked(&mut self, only: Option<MarkFilter>, cx: &mut Context<Self>) {
         self.mark_filter = only;
         self.chosen.clear();
-        self.confirm_many.clear();
         // The view shows one of those in the list.
         let first = self.shelf().order.first().map(|(_, id)| *id);
         let seen = self.visible().any(|(_, i)| Some(i.id) == self.a);
@@ -131,7 +130,6 @@ impl OutputsPanel {
 
     /// Several are chosen: no comparison, and no mask over one of them.
     fn choose(&mut self, ids: HashSet<ItemId>, show: ItemId, cx: &mut Context<Self>) {
-        self.confirm_many.clear();
         self.chosen.clear();
         if self.b.is_some() || self.mode != ViewMode::Single {
             self.b = None;
@@ -193,7 +191,6 @@ impl OutputsPanel {
 
     pub(in crate::viewer) fn choose_none(&mut self, cx: &mut Context<Self>) {
         self.chosen.clear();
-        self.confirm_many.clear();
         self.anchor = self.a;
         cx.notify();
     }

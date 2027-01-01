@@ -84,13 +84,14 @@ fn stop_all_holds_the_rest_and_resume_brings_it_back(cx: &mut TestAppContext) {
     let jobs = s.run(5);
     s.says("Run 1 of 5");
     s.click("run-widget-stop");
-    s.says("All 5 left");
+    let asked = s.cx.update(|window, cx| crate::dialog::asked(window, cx));
+    assert_eq!(asked.unwrap().0, "Stop run 1 of 5, or all 5 that are left?");
     assert_eq!(
         s.shell.read_with(s.cx, live),
         5,
         "nothing stops by one click"
     );
-    s.click("run-widget-stop-all");
+    s.click("ask-all");
     s.answer.store(200, Ordering::SeqCst);
     s.says("5 runs left | Resume 5");
     assert_eq!(s.engine.held_runs().len(), 5);
