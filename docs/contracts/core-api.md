@@ -334,6 +334,7 @@ hit equals a miss.
 | `card_views(doc) -> CardViews` | the cards of a workflow as its window drew them last, by scope and node: `{size?, down?, picture?}`, and how much taller its frames are drawn. Empty without a window; a node that changed since has no `size`. The window tells them with `LocalEngine::set_card_views`. Default: empty |
 | `asset_report(RunRequest) -> AssetReport` | what the names of assets become in a run, without running (§11). Provisional |
 | `asset_call(AssetCall) -> AssetReply` | one call on the user's library of assets; clients use the methods of `engine.assets()` (§11). Provisional |
+| `check(CheckRequest) -> CheckReport`, `read_graph`, `describe_subgraph`, `changes_since`, `preview_edit`, `edit_changes`, `undo_edit`, `find_models`, `import_model`, `find_results`, `list_runs`, `control_runs`, `run_log`, `memory`, `open_workflow`, `copy_document`, `compare_document`, `list_workflows`, `put_away` (since 0.1.6) | §12 |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
 ### 7a. Git plugin sources (`crates/graft-core/src/gitsrc/`, `local/gitplug.rs`, `local/requires.rs`)
@@ -823,3 +824,44 @@ composed (NFC), compared without case, unique in the library (deleted ones not c
 bytes it takes and whether it stands between double quotes. An @ after a letter, a digit, `.`, `+` or `_` starts no name
 (`ann@example.com`), except after a letter of a writing without spaces. In such writing, and before Korean particles, the longest
 known name counts. A word that is no known name is text.
+
+## 12. Large workflows, results, runs and workflows beside each other (since 0.1.6)
+
+Types are in `graft_core` (`api.rs`, `results.rs`, `runs.rs`, `tabs.rs`, `numbers.rs`, `import.rs`) and `graft_graph`; over IPC they are protocol 1.3,
+and an older side is told to restart instead of losing a part without a word. The MCP tools that use them are in [mcp-cli.md](mcp-cli.md).
+
+**Problems and parts.**
+
+- `check(CheckRequest) -> CheckReport`: the problems of a workflow up to a `CheckLevel` (`structural`, `semantic`, `execution`, `resource`), each with an id
+  that stays across unrelated edits, a rename and a reopen; `summary` groups equal ones; from `execution` on, and with `targets` or `hold`, `path`
+  says what runs, what is held or skipped and why, and `unproven` what only a run can show. It runs nothing.
+- `read_graph`, `describe_subgraph`: a part of a document; `changes_since(doc, revision)`: revisions go on counting when a document is opened again within one run of the
+  app, and a revision from before that is `too_old`.
+- `preview_edit` answers as `edit_graph` would and changes nothing. Every `Applied` has an `edit` id; `edit_changes` tells what it changed;
+  `undo_edit` takes that one edit back as a new step, also after later ones, and keeps what was changed since (`Kept`).
+- The ops `copy_subgraph` and `change_sockets` give one call a definition of its own and change the sockets of a subgraph; each is one undo step.
+
+**Model files.** `find_models(ModelFind)` can rescan the folders, says how well each file fits a name, and for one left file its trigger words and
+defaults. `import_model(ImportModel)` looks at a file by its header (a pickle file is never unpickled) and with `start` asks the user and copies,
+moves or links it into a model folder without overwriting anything.
+
+**Results.** `find_results(ResultFind)` takes names (`ResultRef`: `output:n`, job, node, port, a saved path, at most 9) and gives the output with
+the facts from the record of its run. No other file can be reached, and the answer for a path Graft does not know is the same whether the file is there.
+
+**Runs.**
+
+- `RunRequest.values` (`ValueSets`: up to 64 sets of `node:port` values, `SetSeed` same or each) queues one run per set into the run's own copy of the
+  graph; all are checked before the first is queued. `targets` may name `node:port` (up to 9), which adds a preview to that copy.
+- `list_runs`, `control_runs(RunsControl { action: retry | first | cancel, … })` and `run_log` see and steer the runs of this session. A call of an agent
+  that would cancel or overtake runs of the user asks first; everybody but an MCP client and the Assistant counts as the user.
+- A log is kept for the 50 newest runs (warnings and the last 200 lines); home folder and things that look like keys are blanked.
+
+**Memory.** `memory(MemoryAsk)`: card, RAM, disks, loaded models and kept results, and `free` (names, `all`, `results`). What runs now is never touched.
+
+**Workflows beside each other.** `open_workflow` also takes a ComfyUI file, read by the app's importer (refused without a window); `copy_document` opens
+an unsaved copy with files named in full; `compare_document` with another document, a file or the saved file; `list_workflows`; `put_away` closes a
+document and keeps its unsaved changes for the next start.
+
+**Questions** (approval kinds): `import_model`, `runs {action: start | cancel | first | free_memory}`, `result_read`. Only the user's own answer grants them,
+except `start` (the Assistant above 8 runs in one call), which "Agent actions" can allow. None is remembered.
+
