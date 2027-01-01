@@ -36,6 +36,7 @@ pub mod remembered;
 pub mod results;
 pub mod runs;
 pub mod save_folders;
+mod scrub;
 pub mod sources;
 pub mod tabs;
 pub mod templates;

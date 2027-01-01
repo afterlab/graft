@@ -172,14 +172,7 @@ impl EngineApi for LocalEngine {
                 self.resume_queue().await;
             }
         }
-        let jobs = self.runtime.jobs();
-        let count =
-            |of: &[JobStatus]| jobs.iter().filter(|j| of.contains(&j.status)).count() as u32;
-        Ok(QueueStatus {
-            paused: self.queue_pause(),
-            running: count(&[JobStatus::Compiling, JobStatus::Running]),
-            waiting: count(&[JobStatus::Queued]),
-        })
+        Ok(self.queue_now())
     }
 
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
