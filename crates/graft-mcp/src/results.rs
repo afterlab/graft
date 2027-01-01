@@ -508,8 +508,13 @@ pub struct ImportAnswer {
     /// The same file, when it is here already.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub same: Vec<ModelRow>,
-    /// The name it gets.
+    /// The name it gets; a free one when `taken`.
     pub name: String,
+    /// The name the folder has already.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taken: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     /// After `start`: its row of `list_models`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelRow>,
@@ -525,6 +530,8 @@ impl From<ImportReport> for ImportAnswer {
             folders: r.folders,
             same: r.same.into_iter().map(ModelRow::from).collect(),
             name: r.name,
+            taken: r.taken,
+            note: r.note,
             model: r.model.map(ModelRow::from),
             preparation: r.preparation,
         }
