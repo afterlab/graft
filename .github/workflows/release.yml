@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: release-${{ github.event.pull_request.number || github.ref }}
@@ -35,6 +36,23 @@ env:
   PACK_ID: graft-app
 
 jobs:
+  # A push that changes only guides and pictures needs no tests (tools/ci_changes.py); a tag and t/* always have all of them.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_changes.py | tee -a "$GITHUB_OUTPUT"
+
   build:
     name: Build (${{ matrix.name }})
     if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/t/')
@@ -315,6 +333,8 @@ jobs:
 
   tests:
     name: Tests (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -326,8 +346,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
-      # A failed test names its line without debug info, and the build and its cache are much smaller.
-      CARGO_PROFILE_DEV_DEBUG: "0"
+      GRAFT_TEST_EXPECT_NO_GPU: "1"
     defaults:
       run:
         shell: bash
@@ -342,40 +361,35 @@ jobs:
           python3 tools/brand/generate_app_icons --check
           python3 tools/brand/make_ui_glyph --check
 
-      - name: Linux packages
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config \
-            libasound2-dev libdbus-1-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev libzstd-dev libssl-dev
-
-      - name: Rust toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/rust
         with:
-          key: tests
+          cache: dev
 
-      # The downloader against a local HTTP server (and, on Windows, the append-only handle that cannot be
-      # truncated: the alpha.1 failure itself), the busy-file retries, the nvidia-smi lookup against a
-      # stand-in (found outside PATH, run, timed out) and the no-driver reason, host RAM, the committed
-      # plugin manifests against their code as checked out. The library of assets: writers killed at any moment,
-      # four at once, and on Linux a volume that is full.
-      - name: Downloader and file handling
-        env:
-          GRAFT_TEST_EXPECT_NO_GPU: "1"
+      # Every command of this job asks for the whole workspace, so that each crate is built once: which features a dependency is built
+      # with follows from the packages that are asked for, and another choice of them builds it, and all that uses it, again.
+      - name: Build
         run: |
-          cargo build --locked -p graft-workers --example fake_nvidia_smi
-          cargo test --locked -p graft-tokens -p graft-types -p graft-registry -p graft-assets -p graft-workers --lib
+          cargo build --locked --workspace --example fake_nvidia_smi
+          cargo test --locked --workspace --tests --no-run --timings
+
+      # What took how long in the build.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build-times-${{ runner.os }}
+          path: target/cargo-timings/cargo-timing.html
+          retention-days: 7
 
       # A real uv finds versions for every PyTorch build a plugin lists (CUDA 13.0, 12.8, 12.6, CPU), for Linux and
       # Windows both: package lists and metadata from the network, nothing is installed.
       - name: Every PyTorch build can be installed
         timeout-minutes: 15
-        run: cargo test --locked -p graft-tokens -p graft-types -p graft-registry -p graft-assets -p graft-workers --lib every_wheel_set_has_a_solution -- --ignored --nocapture
+        run: cargo test --locked --workspace --lib every_wheel_set_has_a_solution -- --ignored --nocapture
 
-      # One command, so the crates are built once for all of them:
+      # Among them:
+      # - the downloader against a local HTTP server (and, on Windows, the append-only handle that cannot be truncated: the alpha.1
+      #   failure itself), the busy-file retries, the nvidia-smi lookup against a stand-in (found outside PATH, run, timed out) and the
+      #   no-driver reason, host RAM, the committed plugin manifests against their code as checked out.
+      # - the library of assets: writers killed at any moment, four at once, and on Linux a volume that is full.
       # - core: folder junctions for linked plugins (Windows), project files, the config file.
       # - engine: the result cache's limits (bytes, entries, the memory the system has left), on both systems
       #   because each asks for its RAM in its own way.
@@ -389,8 +403,8 @@ jobs:
 # - the real keychain, on Windows only: a throwaway Credential Manager entry, made and deleted by the test.
       # - the app's windows: GPUI's test platform lays them out and drives them in memory, so no display, GPU,
       #   audio device or font of the runner is used.
-      - name: Engine, graph and windows
-        run: cargo test --locked -p graft -p graft-core -p graft-mesh -p graft-engine -p graft-graph -p graft-compile -p graft-ipc -p graft-mcp -p graft-assistant -p graft-std -p graft-publish -p graft-ui --tests
+      - name: Every test
+        run: cargo test --locked --workspace --tests
 
       # Upload to Object Storage against a real server: SeaweedFS in a throwaway Docker container of its own
       # (tools/s3-test.sh starts it, runs crates/graft-publish/tests/docker_s3.rs and removes it). Pictures, a
@@ -401,7 +415,10 @@ jobs:
 
   publish:
     name: Publish
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Each of them by name: a job that was skipped is not a failure to GitHub.
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success' && needs.first-run.result == 'success'
+      && needs.tests.result == 'success'
     needs: [build, first-run, tests]
     runs-on: ubuntu-latest
     permissions:
