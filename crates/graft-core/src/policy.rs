@@ -18,6 +18,11 @@ pub(crate) fn headless_decision(
     consent: Option<&RunConsent>,
 ) -> ApprovalDecision {
     let mut why = match (&req.kind, &req.origin) {
+        // No setting answers these.
+        (kind, _) if kind.tag().only_the_user() => format!(
+            "{}: not approved. Only the user can allow it, each time, in the Graft app",
+            req.summary
+        ),
         // An agent's requests follow one row of the user's settings.
         (_, Origin::Mcp { .. }) => format!(
             "{}: not approved. Agent requests follow \"Agent actions\" in Preferences > Agents and Approvals (Allow approves them; Ask asks in the Graft app)",

@@ -46,7 +46,11 @@ async fn an_agent_looks_at_a_file_and_brings_nothing_in_by_itself() {
             )
             .await;
         assert!(
-            error && no[0].as_str().unwrap().contains("denied"),
+            error
+                && no[0]
+                    .as_str()
+                    .unwrap()
+                    .contains("Only the user can allow it"),
             "{no:?}"
         );
         assert!(c.structured.is_none());
