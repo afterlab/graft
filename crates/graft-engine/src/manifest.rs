@@ -21,6 +21,10 @@ pub struct RunManifest {
     /// The resolved graph (overrides applied, every seed fixed).
     pub graph: serde_json::Value,
     pub seeds: BTreeMap<String, u64>,
+    /// The values the run was given in place of those of the workflow, by `node:port`; `graph` has them in it. Added in
+    /// 0.1.6.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, serde_json::Value>,
     pub models: Vec<graft_types::ModelRef>,
     pub plugins: Vec<PluginRecord>,
     /// The assets the run used, and what the model called their files.
@@ -169,6 +173,9 @@ pub struct Timings {
 pub struct CacheStats {
     pub hits: u32,
     pub misses: u32,
+    /// The paths of the nodes whose result was there already. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nodes: Vec<String>,
 }
 
 pub(crate) const MANIFEST_FORMAT: &str = "graft.manifest";

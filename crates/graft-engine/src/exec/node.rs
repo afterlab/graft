@@ -29,7 +29,7 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
         && job.cache == CacheMode::Use
         && let Some(hit) = store::lookup(&job, k, n.spec.cache == CachePolicy::Disk, &path)
     {
-        job.count(true);
+        job.count(Some(&path));
         job.set_node(&path, NodeRunState::Cached);
         let warned = crate::lock(&job.rt.warned).get(k).cloned();
         for message in warned.into_iter().flatten() {
@@ -42,7 +42,7 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
         return Ok(hit);
     }
     if key.is_some() {
-        job.count(false);
+        job.count(None);
     }
     let t0 = Instant::now();
     match execute(&inst, i, n, &path, key.is_none()).await {

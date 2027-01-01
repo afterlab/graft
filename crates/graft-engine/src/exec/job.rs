@@ -110,6 +110,8 @@ impl JobState {
             paused: None,
             held: Vec::new(),
             not_run: Vec::new(),
+            values: BTreeMap::new(),
+            elapsed_ms: None,
         };
         Self {
             id,
@@ -502,12 +504,15 @@ impl JobCtx {
             .insert(path.to_owned(), ms);
     }
 
-    pub fn count(&self, hit: bool) {
+    /// `hit`: the node whose result was there already; none: one that had to be made.
+    pub fn count(&self, hit: Option<&str>) {
         let mut m = crate::lock(&self.manifest);
-        if hit {
-            m.cache.hits += 1;
-        } else {
-            m.cache.misses += 1;
+        match hit {
+            Some(path) => {
+                m.cache.hits += 1;
+                m.cache.nodes.push(path.to_owned());
+            }
+            None => m.cache.misses += 1,
         }
     }
 

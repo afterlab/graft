@@ -74,6 +74,13 @@ pub struct JobSnapshot {
     /// The nodes that were skipped because they need a held one. Added in 0.1.6.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub not_run: Vec<graft_graph::NotRun>,
+    /// The values this run was given in place of those of the workflow, by `node:port` (`RunRequest.sets`). Added in
+    /// 0.1.6.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, serde_json::Value>,
+    /// How long it has run, or ran; none before it starts. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

@@ -316,6 +316,7 @@ fn initial_manifest(inner: &Inner, plan: &Plan, job: &JobId) -> RunManifest {
         app: AppInfo::current(),
         graph: serde_json::to_value(&plan.resolved).unwrap_or_default(),
         seeds: plan.seeds.iter().map(|(k, v)| (k.0.clone(), *v)).collect(),
+        values: BTreeMap::new(),
         models,
         plugins: plugins.into_values().collect(),
         assets,
