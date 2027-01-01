@@ -5,15 +5,16 @@
 
 use super::{
     EnvError, EnvInfo, EnvPlugin,
-    plan::{Pin, is_own, locked_pins, normalize},
+    plan::{Pin, is_own, locked, normalize, public},
+    ranges,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 use toml::{Table, Value};
 
-const TORCH_INDEX_PREFIX: &str = "https://download.pytorch.org/whl/";
+pub(super) const TORCH_INDEX_PREFIX: &str = "https://download.pytorch.org/whl/";
 /// Closes the description of a generated project, which names its plugins (`old` reads them there).
 pub(super) const DESCRIPTION_END: &str = ". Generated; do not edit.";
 /// The runtime projects every environment gets, from `python_root` (never from a plugin).
@@ -29,6 +30,33 @@ const CUDA_DRIVERS: [(&str, u32); 7] = [
     ("cu121", 530),
     ("cu118", 520),
 ];
+
+/// The last torch and torchvision of the wheel sets PyTorch no longer builds for both systems. The two belong
+/// together: torchvision works with the one torch it was built for.
+const LAST_RELEASE: [(&str, &str, &str); 6] = [
+    ("cu130", "2.14.1", "0.29.1"),
+    ("cu128", "2.11.0", "0.26.0"),
+    ("cu126", "2.14.1", "0.29.1"),
+    ("cu124", "2.6.0", "0.21.0"),
+    ("cu121", "2.5.1", "0.20.1"),
+    ("cu118", "2.7.1", "0.22.1"),
+];
+
+/// The version of `package` (torch, torchvision) to install from the wheel set `set` where a lock has `locked`: the
+/// same release, or the last one of the set when it ended before that.
+pub(crate) fn release_in(set: &str, package: &str, locked: &str) -> String {
+    let locked = public(locked);
+    let last = LAST_RELEASE.iter().find(|(name, ..)| *name == set);
+    let last = last.and_then(|(_, torch, vision)| match package {
+        "torch" => Some(*torch),
+        "torchvision" => Some(*vision),
+        _ => None,
+    });
+    match last {
+        Some(last) if !ranges::admits(&format!("<={last}"), locked) => last.to_string(),
+        _ => locked.to_string(),
+    }
+}
 
 /// The CUDA number of a wheel set (`cu126` is 126).
 fn cuda_number(set: &str) -> Option<u32> {
@@ -196,7 +224,7 @@ struct Builder<'a> {
     pins: Vec<Pin>,
     uses_torch_index: bool,
     /// Packages whose source became the chosen `pytorch` index (torch, torchvision).
-    torch_packages: std::collections::BTreeSet<String>,
+    torch_packages: BTreeSet<String>,
     /// Some plugin declares a PyTorch wheel set other than the chosen one.
     foreign_torch_set: bool,
 }
@@ -306,6 +334,11 @@ impl Builder<'_> {
         }
     }
 
+    /// The locks were made with another PyTorch wheel set than the one this machine gets.
+    fn other_set(&self) -> bool {
+        self.env.pins.list.iter().any(|pin| !self.keeps(pin))
+    }
+
     /// The pins of the SDK and the worker only fill names no plugin pinned.
     fn add_runtime_pins(&mut self, pins: Vec<Pin>) {
         for pin in pins {
@@ -344,10 +377,17 @@ fn names_index(spec: &Value, name: &str) -> bool {
 /// machine without an NVIDIA driver, `cu128` on an older driver) uv refused the environment with
 /// "conflicting indexes for package torch". An override is lowered with this project's sources, so
 /// those requirements resolve from the chosen index too; the pins still bound the versions.
-fn torch_overrides(packages: &std::collections::BTreeSet<String>, deps: &[String]) -> Vec<String> {
+///
+/// An override also hides which torch a torchvision was built for, so the two must come as the pair in `releases`
+/// (package, version, marker); without one, only the bounds count.
+fn torch_overrides(
+    packages: &BTreeSet<String>,
+    deps: &[String],
+    releases: &[(String, String, Option<String>)],
+) -> Vec<String> {
     packages
         .iter()
-        .map(|pkg| {
+        .flat_map(|pkg| {
             let bounds: Vec<&str> = deps
                 .iter()
                 .filter(|d| requirement_name(d) == normalize(pkg))
@@ -362,7 +402,21 @@ fn torch_overrides(packages: &std::collections::BTreeSet<String>, deps: &[String
                 })
                 .filter(|b| !b.is_empty())
                 .collect();
-            format!("{pkg}{}", bounds.join(","))
+            let name = normalize(pkg);
+            let entries: Vec<String> = releases
+                .iter()
+                .filter(|(n, ..)| *n == name)
+                .map(|(_, version, marker)| {
+                    let mut all: Vec<String> = bounds.iter().map(|b| b.to_string()).collect();
+                    all.push(format!("=={version}"));
+                    let marker = marker.as_ref().map(|m| format!(" ; {m}"));
+                    format!("{pkg}{}{}", all.join(","), marker.unwrap_or_default())
+                })
+                .collect();
+            if entries.is_empty() {
+                return vec![format!("{pkg}{}", bounds.join(","))];
+            }
+            entries
         })
         .collect()
 }
@@ -386,13 +440,49 @@ fn strings(items: impl IntoIterator<Item = String>) -> Value {
     Value::Array(items.into_iter().map(Value::String).collect())
 }
 
-/// The project text for `env`. Deterministic: same plugins, locks and index give the same bytes,
-/// so its hash tells whether an existing environment is current.
+/// What the plugins' locks count for when this machine gets another PyTorch wheel set than the one they were made with.
+/// With the locks' own set all three give the same text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Locks {
+    /// Every version is required, but those only PyTorch asks for: its builds need different ones.
+    Required,
+    /// Every version is a wish: for a set whose PyTorch does not go with some of them.
+    Preferred,
+    /// As Graft up to 0.1.5 wrote it. An environment that was built that way works and stays.
+    Before,
+}
+
+/// A generated environment project.
+pub(crate) struct Project {
+    pub text: String,
+    /// The `uv.lock` to start from, with another wheel set than the one of the locks: uv keeps its versions where they
+    /// fit. They are the plugins' locked ones.
+    pub wishes: Option<String>,
+}
+
+/// A `uv.lock` with these versions and nothing else. uv takes what a lock holds as preferences and writes it anew.
+fn wishes(pins: &[Pin], python: &str) -> String {
+    let mut text = format!("version = 1\nrequires-python = \"=={python}.*\"\n");
+    // A package with a version per system is torch or torchvision, which the overrides settle.
+    for pin in pins.iter().filter(|p| p.marker.is_none()) {
+        if let Some(registry) = &pin.registry {
+            text += &format!(
+                "\n[[package]]\nname = \"{}\"\nversion = \"{}\"\nsource = {{ registry = \"{registry}\" }}\n",
+                pin.name, pin.version
+            );
+        }
+    }
+    text
+}
+
+/// The project for `env`. Deterministic: same plugins, locks and index give the same bytes,
+/// so the hash of its text tells whether an existing environment is current.
 pub(crate) fn generate(
     env: &EnvInfo,
     python_root: &Path,
     torch_index: Option<&str>,
-) -> Result<String, EnvError> {
+    locks: Locks,
+) -> Result<Project, EnvError> {
     let mut b = Builder {
         env,
         torch_index,
@@ -407,6 +497,8 @@ pub(crate) fn generate(
     for plugin in &env.plugins {
         b.add_plugin(plugin)?;
     }
+    let other_set = b.other_set() && locks != Locks::Before;
+    let mut apart = env.pins.apart.clone();
     b.pins = env
         .pins
         .list
@@ -422,7 +514,9 @@ pub(crate) fn generate(
                 python_root.display()
             )));
         }
-        b.add_runtime_pins(locked_pins(&dir.join("uv.lock")).unwrap_or_default());
+        let (pins, needed) = locked(&dir.join("uv.lock")).unwrap_or_default();
+        b.add_runtime_pins(pins);
+        apart.extend(needed);
         let source = table([
             ("path", Value::String(dir.to_string_lossy().into_owned())),
             ("editable", Value::Boolean(true)),
@@ -432,11 +526,26 @@ pub(crate) fn generate(
 
     let names: Vec<&str> = env.plugins.iter().map(|p| p.name.as_str()).collect();
     let mut deps: Vec<String> = RUNTIME.iter().map(|s| s.to_string()).collect();
-    deps.extend(b.deps);
+    deps.append(&mut b.deps);
     // Only when some plugin names another wheel set: an environment for the set the plugins declare
     // (cu130 for the built-in packs) generates the same text as before, so it is not rebuilt.
+    let mut releases = Vec::new();
+    let mut wanted = None;
+    if let (true, Some(set)) = (other_set, torch_index) {
+        for pin in &env.pins.list {
+            let version = if b.keeps(pin) {
+                pin.version.clone()
+            } else {
+                release_in(set, &pin.name, &pin.version)
+            };
+            releases.push((pin.name.clone(), version, pin.marker.clone()));
+        }
+        wanted = Some(wishes(&b.pins, &env.python_version));
+        b.pins
+            .retain(|p| locks == Locks::Required && apart.contains(&p.name));
+    }
     let overrides = (b.uses_torch_index && b.foreign_torch_set && !b.torch_packages.is_empty())
-        .then(|| torch_overrides(&b.torch_packages, &deps));
+        .then(|| torch_overrides(&b.torch_packages, &deps, &releases));
     let project = table([
         ("name", Value::String(format!("graft-env-{}", env.id.0))),
         ("version", Value::String("0.0.0".into())),
@@ -491,10 +600,14 @@ pub(crate) fn generate(
     ]);
     let body = toml::to_string(&doc)
         .map_err(|e| EnvError::Uv(format!("generating the environment project: {e}")))?;
-    Ok(format!(
+    let text = format!(
         "# Generated by Graft for environment {}. Rebuilt from the plugins' manifests and locks; edits are lost.\n{body}",
         env.id.0
-    ))
+    );
+    Ok(Project {
+        text,
+        wishes: wanted,
+    })
 }
 
 #[cfg(test)]
@@ -534,8 +647,21 @@ mod tests {
         .map(String::from)
         .into();
         assert_eq!(
-            torch_overrides(&packages, &deps),
+            torch_overrides(&packages, &deps, &[]),
             ["torch>=2.9,<3", "torchvision>=0.24"]
+        );
+        let linux = Some("sys_platform == 'linux'".to_string());
+        let releases = [
+            ("torch".to_string(), "2.14.1".to_string(), linux),
+            ("torch".to_string(), "2.15.0".to_string(), None),
+        ];
+        assert_eq!(
+            torch_overrides(&packages, &deps, &releases),
+            [
+                "torch>=2.9,<3,==2.14.1 ; sys_platform == 'linux'",
+                "torch>=2.9,<3,==2.15.0",
+                "torchvision>=0.24"
+            ]
         );
         let spec: Value = toml::from_str::<Table>("s = [{ index = \"pytorch\", marker = \"x\" }]")
             .unwrap()["s"]

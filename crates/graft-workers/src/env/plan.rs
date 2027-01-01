@@ -11,6 +11,7 @@
 
 use super::{
     EnvId, EnvInfo, EnvPlugin, EnvState,
+    project::TORCH_INDEX_PREFIX,
     ranges::{self, Need},
     sizes::{marker_holds, python_tuple},
 };
@@ -62,6 +63,12 @@ pub(crate) fn normalize(name: &str) -> String {
 /// dependencies (optional extras of the root are not followed; extras requested by a dependency
 /// are). Local path, editable and virtual sources are never pinned.
 pub(crate) fn locked_pins(lock: &Path) -> Result<Vec<Pin>, String> {
+    locked(lock).map(|(pins, _)| pins)
+}
+
+/// [`locked_pins`], and the names among them that something else than PyTorch asks for: the packages that are still
+/// reached when those of a PyTorch index (torch, torchvision) are not followed.
+pub(crate) fn locked(lock: &Path) -> Result<(Vec<Pin>, BTreeSet<String>), String> {
     let text = std::fs::read_to_string(lock).map_err(|e| format!("{}: {e}", lock.display()))?;
     let doc: toml::Table = toml::from_str(&text).map_err(|e| format!("{}: {e}", lock.display()))?;
     let packages: Vec<&toml::Table> = doc
@@ -103,63 +110,78 @@ pub(crate) fn locked_pins(lock: &Path) -> Result<Vec<Pin>, String> {
         })
         .ok_or_else(|| format!("{}: no root project", lock.display()))?;
 
-    let mut seen: BTreeSet<usize> = BTreeSet::new();
-    let mut stack: Vec<(usize, Vec<String>)> = vec![(root, Vec::new())];
-    while let Some((idx, extras)) = stack.pop() {
-        let pkg = packages[idx];
-        let mut deps: Vec<&toml::Value> = pkg
-            .get("dependencies")
-            .and_then(|d| d.as_array())
-            .map(|a| a.iter().collect())
-            .unwrap_or_default();
-        if let Some(opt) = pkg.get("optional-dependencies").and_then(|o| o.as_table()) {
-            for extra in &extras {
-                deps.extend(
-                    opt.get(extra)
-                        .and_then(|d| d.as_array())
-                        .into_iter()
-                        .flatten(),
-                );
+    let registry_of = |p: &toml::Table| {
+        p.get("source")
+            .and_then(|s| s.get("registry"))
+            .and_then(|r| r.as_str())
+            .map(str::to_string)
+    };
+    // By name: the lock holds another torch, from PyPI, for the systems the PyTorch index has no wheels for.
+    let of_torch: BTreeSet<String> = packages
+        .iter()
+        .filter(|p| registry_of(p).is_some_and(|r| r.starts_with(TORCH_INDEX_PREFIX)))
+        .map(|p| name_of(p))
+        .collect();
+    let reach = |through_torch: bool| {
+        let mut seen: BTreeSet<usize> = BTreeSet::new();
+        let mut stack: Vec<(usize, Vec<String>)> = vec![(root, Vec::new())];
+        while let Some((idx, extras)) = stack.pop() {
+            let pkg = packages[idx];
+            if !through_torch && of_torch.contains(&name_of(pkg)) {
+                continue;
             }
-        }
-        for dep in deps.into_iter().filter_map(|d| d.as_table()) {
-            let name = dep
-                .get("name")
-                .and_then(|v| v.as_str())
-                .map(normalize)
+            let mut deps: Vec<&toml::Value> = pkg
+                .get("dependencies")
+                .and_then(|d| d.as_array())
+                .map(|a| a.iter().collect())
                 .unwrap_or_default();
-            let want_version = dep.get("version").and_then(|v| v.as_str());
-            let dep_extras: Vec<String> = dep
-                .get("extra")
-                .and_then(|e| e.as_array())
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|x| x.as_str().map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
-            for &target in by_name.get(&name).into_iter().flatten() {
-                if want_version.is_some_and(|v| v != version_of(packages[target])) {
-                    continue;
-                }
-                if seen.insert(target) || !dep_extras.is_empty() {
-                    stack.push((target, dep_extras.clone()));
+            if let Some(opt) = pkg.get("optional-dependencies").and_then(|o| o.as_table()) {
+                for extra in &extras {
+                    deps.extend(
+                        opt.get(extra)
+                            .and_then(|d| d.as_array())
+                            .into_iter()
+                            .flatten(),
+                    );
                 }
             }
+            for dep in deps.into_iter().filter_map(|d| d.as_table()) {
+                let name = dep
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .map(normalize)
+                    .unwrap_or_default();
+                let want_version = dep.get("version").and_then(|v| v.as_str());
+                let dep_extras: Vec<String> = dep
+                    .get("extra")
+                    .and_then(|e| e.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for &target in by_name.get(&name).into_iter().flatten() {
+                    if want_version.is_some_and(|v| v != version_of(packages[target])) {
+                        continue;
+                    }
+                    if seen.insert(target) || !dep_extras.is_empty() {
+                        stack.push((target, dep_extras.clone()));
+                    }
+                }
+            }
         }
-    }
+        seen
+    };
+    let apart = reach(false).iter().map(|i| name_of(packages[*i])).collect();
 
     let mut pins = Vec::new();
-    for idx in seen {
+    for idx in reach(true) {
         let pkg = packages[idx];
         if idx == root || local(pkg) {
             continue;
         }
-        let source = pkg.get("source").and_then(|s| s.as_table());
-        let Some(registry) = source
-            .and_then(|s| s.get("registry"))
-            .and_then(|r| r.as_str())
-        else {
+        let Some(registry) = registry_of(pkg) else {
             continue; // git and URL sources come from the plugin's own [tool.uv.sources]
         };
         let name = name_of(pkg);
@@ -178,13 +200,13 @@ pub(crate) fn locked_pins(lock: &Path) -> Result<Vec<Pin>, String> {
             name,
             version: version_of(pkg),
             marker,
-            registry: Some(registry.to_string()),
+            registry: Some(registry),
         };
         if !pins.contains(&pin) {
             pins.push(pin);
         }
     }
-    Ok(pins)
+    Ok((pins, apart))
 }
 
 /// A plugin with a Python side, read for planning.
@@ -196,6 +218,8 @@ struct Part {
     /// One of Graft's own: its versions win, and it never has to fit.
     own: bool,
     pins: Vec<Pin>,
+    /// The names among them that not only PyTorch asks for ([`locked`]).
+    apart: BTreeSet<String>,
     needs: Vec<Need>,
     requires_python: String,
     torch_indexes: Vec<String>,
@@ -234,6 +258,7 @@ impl Part {
             group: spec.group.clone(),
             own: is_own(manifest.name.as_str()),
             pins: Vec::new(),
+            apart: BTreeSet::new(),
             needs: Vec::new(),
             requires_python: String::new(),
             torch_indexes: spec
@@ -250,13 +275,13 @@ impl Part {
             return Some(part);
         }
         part.builds_on = python_plugins_below(manifest, all);
-        part.pins = locked_pins(&part.plugin.lock).unwrap_or_else(|e| {
+        (part.pins, part.apart) = locked(&part.plugin.lock).unwrap_or_else(|e| {
             // Detail for the Log, not the setup screen: the build still works, unpinned.
             tracing::info!(
                 "{}: lock not read ({e}); its packages are resolved unpinned",
                 manifest.name
             );
-            Vec::new()
+            Default::default()
         });
         match super::project::read_pyproject(root) {
             Ok(doc) => {
@@ -496,7 +521,7 @@ impl Draft {
 }
 
 /// A version without its local part (`2.9.1+cu130` is 2.9.1 to a reader).
-fn public(version: &str) -> &str {
+pub(crate) fn public(version: &str) -> &str {
     version.split('+').next().unwrap_or(version)
 }
 
@@ -677,6 +702,8 @@ pub(crate) struct Pins {
     pub list: Vec<Pin>,
     /// The packages Graft's own plugins lock.
     pub own: BTreeSet<String>,
+    /// The packages some plugin needs for more than PyTorch; the others are PyTorch's own ([`locked`]).
+    pub apart: BTreeSet<String>,
 }
 
 fn finish(mut d: Draft, data_dir: &Path) -> EnvInfo {
@@ -692,6 +719,7 @@ fn finish(mut d: Draft, data_dir: &Path) -> EnvInfo {
     // One plugin built on demand makes its whole environment so (a plugin that builds on it shares it).
     let on_demand = d.parts.iter().find_map(|p| p.on_demand.clone());
     for p in &d.parts {
+        pins.apart.extend(p.apart.iter().cloned());
         for pin in &p.pins {
             let chosen = d.pins.get(&pin.name).is_some_and(|h| {
                 h.pins

@@ -372,7 +372,7 @@ fn a_plugin_on_two_others_brings_them_together_or_is_turned_off() {
 }
 
 /// The packs of this checkout and both sample plugins.
-fn checkout_plugins() -> Vec<(PluginManifest, PathBuf)> {
+pub(crate) fn checkout_plugins() -> Vec<(PluginManifest, PathBuf)> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut plugins = Vec::new();
     for dir in ["python/plugins", "examples/plugins"] {

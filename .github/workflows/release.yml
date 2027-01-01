@@ -369,6 +369,12 @@ jobs:
           cargo build --locked -p graft-workers --example fake_nvidia_smi
           cargo test --locked -p graft-tokens -p graft-types -p graft-registry -p graft-assets -p graft-workers --lib
 
+      # A real uv finds versions for every PyTorch build a plugin lists (CUDA 13.0, 12.8, 12.6, CPU), for Linux and
+      # Windows both: package lists and metadata from the network, nothing is installed.
+      - name: Every PyTorch build can be installed
+        timeout-minutes: 15
+        run: cargo test --locked -p graft-tokens -p graft-types -p graft-registry -p graft-assets -p graft-workers --lib every_wheel_set_has_a_solution -- --ignored --nocapture
+
       # One command, so the crates are built once for all of them:
       # - core: folder junctions for linked plugins (Windows), project files, the config file.
       # - engine: the result cache's limits (bytes, entries, the memory the system has left), on both systems
