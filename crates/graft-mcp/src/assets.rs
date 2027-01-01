@@ -80,6 +80,8 @@ struct State {
     jobs: Vec<JobId>,
     /// What is never told of the files of each asset, as long as it has this revision.
     own: BTreeMap<AssetId, OwnFiles>,
+    /// The results whose pictures it was given.
+    given: HashSet<PathBuf>,
 }
 
 /// An MCP client: the one that is asked about everything.
@@ -114,6 +116,18 @@ impl Access {
     /// The user wrote another message: what they refused before may be asked again.
     pub fn next_message(&self) {
         self.state().refused.clear();
+    }
+
+    /// Whether the user agreed to show it this file.
+    fn saw(&self, id: &AssetId, sha256: &str) -> bool {
+        let state = self.state();
+        let had = state.shown.get(id);
+        had.is_some_and(|had| had.iter().any(|f| f.contains(sha256)))
+    }
+
+    /// It was given the picture of this result: a picture of the workflow may show it too.
+    pub fn gave(&self, path: &Path) {
+        self.state().given.insert(path.to_path_buf());
     }
 
     pub(crate) fn began(&self, jobs: &[JobId]) {
@@ -854,6 +868,34 @@ pub(crate) async fn may_show(c: &Call<'_>, file: &Shown) -> Said<()> {
     let shown = vec![json!({"label": label, "kind": kind, "sha256": sha256})];
     let answer = may_see(c, (&id, &name), vec![label.clone()], shown, Vec::new()).await;
     answer.map_err(|_| format!("it shows @{name} ({label}), and the user did not allow that"))
+}
+
+/// Whether this reader may see the picture at this path without a question: one on this PC any, another one a result it was
+/// given and a file of an asset the user showed it.
+pub(crate) async fn sees(c: &Call<'_>, path: &Path) -> bool {
+    if !c.assets.leaves() || c.assets.state().given.contains(path) {
+        return true;
+    }
+    match by_path(c, &path.display().to_string()).await {
+        Some(Shown::File { id, sha256, .. }) => c.assets.saw(&id, &sha256),
+        _ => false,
+    }
+}
+
+/// The small picture of a file of an asset, as an Asset node shows it: `Err` when this reader was not shown the file.
+pub(crate) async fn face(
+    c: &Call<'_>,
+    id: &AssetId,
+    f: &graft_core::types::BoundFile,
+) -> Result<Option<PathBuf>, ()> {
+    if c.assets.leaves() && !c.assets.saw(id, f.sha256.as_str()) {
+        return Err(());
+    }
+    let thumb = c.engine.assets().thumb(id.clone(), f.sha256.clone()).await;
+    Ok(match thumb {
+        Ok(AssetThumb::Picture { path }) => Some(path),
+        _ => None,
+    })
 }
 
 /// The file of an asset that is at this path: a copy in the library, or a linked one.

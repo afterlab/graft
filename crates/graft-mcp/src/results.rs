@@ -7,7 +7,10 @@ use graft_core::{
     OutputKind, OutputRecord, PluginCapabilities, PluginCheck, PluginGcReport, PluginInfo,
     PluginVersions, Preparation, PreparePlan, ReloadReport, ResolvedPlugin, SyncReport,
     TrashReport, VariableName,
-    graph::{ChangeSet, Diagnostic, Diagnostics, Fitting, GraphDoc, Revision, Selection},
+    graph::{
+        ChangeSet, Diagnostic, Diagnostics, Fitting, GraphDoc, Revision, Selection,
+        arrange::look::Arrangement,
+    },
     templates::Template,
     types::{ArchId, LicenseInfo, ModelKind, NodeSpec, Sha256},
 };
@@ -85,6 +88,10 @@ pub struct GraphAnswer {
     pub doc: DocId,
     pub revision: Revision,
     pub graph: GraphView,
+    /// With `include_layout`: for each graph of the document where its nodes and frames are, with the sizes of the cards as
+    /// the user sees them, and what is wrong with that.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub arrangement: Vec<Arrangement>,
 }
 
 /// The document, without its layout unless that was asked for.
@@ -157,6 +164,29 @@ pub struct Tidied {
     /// Why the file was not renamed: the user said no.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub not_renamed: Option<String>,
+    /// Every frame that was added, moved, fitted, changed or removed, and those that had a reason to stay.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub frames: Vec<graft_core::graph::arrange::FrameChange>,
+    /// How it is arranged now; `issues` is empty when it is tidy.
+    pub arrangement: Arrangement,
+}
+
+/// What `view_workflow` shows; the picture is the image block after it.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Viewed {
+    pub doc: DocId,
+    pub revision: Revision,
+    pub scope: String,
+    /// The part of the canvas in the picture: x, y, width, height in graph units.
+    pub shows: [f32; 4],
+    /// The picture's width and height in pixels.
+    pub size: [u32; 2],
+    pub issues: Vec<graft_core::graph::arrange::look::Issue>,
+    /// Issues beyond those listed.
+    pub more_issues: usize,
+    /// Nodes that show a result or a picture of the user's that this program was not shown: left blank.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blank: Vec<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -594,6 +624,7 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("get_graph", schema::<GraphAnswer>()),
         ("edit_graph", schema::<Edited>()),
         ("tidy_workflow", schema::<Tidied>()),
+        ("view_workflow", schema::<Viewed>()),
         ("set_selection", schema::<Selected>()),
         ("validate_graph", schema::<Validated>()),
         ("save_graph", schema::<Saved>()),

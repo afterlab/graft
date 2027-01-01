@@ -7,9 +7,11 @@
 //! - [`wait`]: waiting for jobs with progress notifications and client cancellation.
 //! - [`assets`]: the user's library, and what of it a caller may see; [`names`]: what "@name" in a workflow became;
 //!   [`shown`]: results that are an asset as it is.
+//! - [`tidy`], [`picture`]: how a workflow is arranged, and a picture of it.
 //! - [`recipes`]: dynamic recipe tools and the `tools/list_changed` watcher.
 
 mod args;
+mod arranged;
 pub mod assets;
 pub mod call;
 mod handler;
@@ -17,6 +19,7 @@ pub mod jobs;
 pub mod models;
 pub mod names;
 pub mod outputs;
+pub mod picture;
 pub mod plugins;
 pub mod prepare;
 pub mod recipes;
@@ -45,6 +48,7 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "get_graph",
     "edit_graph",
     "tidy_workflow",
+    "view_workflow",
     "set_selection",
     "validate_graph",
     "save_graph",
@@ -145,6 +149,7 @@ async fn route(
         "get_graph" => statics::get_graph(c, args).await,
         "edit_graph" => statics::edit_graph(c, args).await,
         "tidy_workflow" => tidy::tidy_workflow(c, args).await,
+        "view_workflow" => picture::view_workflow(c, args).await,
         "set_selection" => statics::set_selection(c, args).await,
         "validate_graph" => statics::validate_graph(c, args).await,
         "save_graph" => statics::save_graph(c, args).await,

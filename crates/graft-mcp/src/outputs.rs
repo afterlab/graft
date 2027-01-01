@@ -78,6 +78,7 @@ pub(crate) async fn outputs_reply(
                 match tokio::task::spawn_blocking(move || thumbnail(&path, max_side)).await {
                     Ok(Ok(png)) => {
                         entry.image_block = Some(images.len());
+                        c.assets.gave(&rec.path);
                         images.push(STANDARD.encode(png));
                     }
                     Ok(Err(e)) => entry.thumbnail = Some(format!("unavailable: {e}")),
