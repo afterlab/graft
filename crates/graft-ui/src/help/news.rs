@@ -1,4 +1,4 @@
-//! Help > What's New: what the changelog says of this version, a sentence for each entry, and the line that offers it once
+//! Help > What's New: what the changelog says of this version in short, and the line that offers it once
 //! at the first start after an update.
 
 use gpui_kit::*;
@@ -10,6 +10,8 @@ const CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The window is up and quiet by then.
 const SOON: std::time::Duration = std::time::Duration::from_secs(2);
+
+pub(super) const TITLE: &str = "What's New";
 
 /// The version that ran here last, under the data folder.
 const MARKER: [&str; 2] = ["ui", "version"];
@@ -35,7 +37,7 @@ pub(super) fn install(cx: &mut App) {
         cx.spawn(async move |cx| {
             cx.background_executor().timer(SOON).await;
             cx.update(|cx| {
-                let look = snack::Action::new("What's New", |_, cx| show(cx));
+                let look = snack::Action::new(TITLE, |_, cx| show(cx));
                 snack::show(
                     Severity::Info,
                     format!("Graft is now {VERSION}."),
@@ -55,18 +57,15 @@ fn came_from_older(last: Option<&str>, used_before: bool) -> bool {
 }
 
 pub(super) fn show(cx: &mut App) {
+    // The line that offers it would lie on the page.
+    snack::hide(cx);
     let text =
         news(CHANGELOG, VERSION).unwrap_or_else(|| "Nothing is written about this version.".into());
     let all = format!("{REPOSITORY}/releases/tag/v{VERSION}");
-    super::open_page(
-        format!("What's New in Graft {VERSION}"),
-        text,
-        Some(all),
-        cx,
-    );
+    super::open_page(format!("{TITLE} in Graft {VERSION}"), text, Some(all), cx);
 }
 
-/// The section of `version`: its headings, and the first sentence of each entry as plain words.
+/// The section of `version`: its headings, and each entry in short, as plain words.
 fn news(changelog: &str, version: &str) -> Option<String> {
     let start = format!("## [{version}]");
     let mut lines = changelog.lines().skip_while(|l| !l.starts_with(&start));
@@ -81,11 +80,19 @@ fn news(changelog: &str, version: &str) -> Option<String> {
             _ => {}
         }
     }
-    let lines: Vec<String> = entries
-        .iter()
-        .map(|e| first_sentence(&plain(e)).to_owned())
-        .collect();
+    let lines: Vec<String> = entries.iter().map(|e| in_short(e)).collect();
     Some(lines.join("\n").trim().to_owned())
+}
+
+/// The headline of an entry when it says enough alone, else its first sentence.
+fn in_short(entry: &str) -> String {
+    let headline = entry
+        .strip_prefix("- **")
+        .and_then(|e| Some(e.split_once("**")?.0));
+    match headline.filter(|h| h.split(' ').count() > 2) {
+        Some(headline) => format!("- {}", plain(headline).trim_end_matches([':', '.'])),
+        None => first_sentence(&plain(entry)).to_owned(),
+    }
 }
 
 /// Without the signs of Markdown; a link is its words.
@@ -130,12 +137,12 @@ mod tests {
     use super::{CHANGELOG, VERSION, came_from_older, news};
 
     #[test]
-    fn an_entry_is_its_first_sentence_in_plain_words() {
-        let log = "# Changelog\n\n## [0.2.0] - unreleased\n\n### Added\n\n- **A page.** Long\n  story.\n- `x` lists (a. b) what\n  [Docs](docs/a.md#b) say. More.\n\n### Fixed\n\n- One.\n\n## [0.1.0]\n\n- Old.\n";
+    fn an_entry_is_its_headline_or_first_sentence_in_plain_words() {
+        let log = "# Changelog\n\n## [0.2.0] - unreleased\n\n### Added\n\n- **A page.** Long\n  story.\n- **A page for `x`:** long story.\n- `x` lists (a. b) what\n  [Docs](docs/a.md#b) say. More.\n\n### Fixed\n\n- One.\n\n## [0.1.0]\n\n- Old.\n";
         let said = news(log, "0.2.0").expect("a section");
         assert_eq!(
             said,
-            "### Added\n- A page.\n- x lists (a. b) what Docs say.\n\n### Fixed\n- One."
+            "### Added\n- A page.\n- A page for x\n- x lists (a. b) what Docs say.\n\n### Fixed\n- One."
         );
         assert_eq!(news(log, "9.9.9"), None);
     }

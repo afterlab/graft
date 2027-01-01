@@ -158,7 +158,7 @@ pub(crate) fn menu_items(section: Section) -> Vec<MenuItem> {
         Section::Help => vec![
             MenuItem::action("Node Help", ShowNodeHelp),
             MenuItem::action("Take the Tour", ShowTour),
-            MenuItem::action("What's New", ShowNews),
+            MenuItem::action(news::TITLE, ShowNews),
         ],
         Section::Graph => vec![MenuItem::action(
             "Publish Subgraph to My Nodes",
