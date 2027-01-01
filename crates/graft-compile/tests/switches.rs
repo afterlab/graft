@@ -256,7 +256,7 @@ fn a_list_without_items_has_no_first_one() {
     assert!(
         !ran && told
             .iter()
-            .any(|t| t.starts_with("error") && t.contains("n_item")),
+            .any(|t| t.starts_with("error fold.failed n_item")),
         "{told:?}"
     );
 }

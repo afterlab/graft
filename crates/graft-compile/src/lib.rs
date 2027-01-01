@@ -2,7 +2,7 @@
 //! own module: resolve and override (`prepare`, `inline`) → inline subgraphs and resolve named wires
 //! (Set/Get become direct links, `inline`) → modes
 //! (`modes`) → type and capability check (`check`) → seeds and `auto` constants (`seeds`) → constant
-//! folding (`fold`) → pruning (`prune`) → names of assets (`assets`; its nodes are put in before the type check) → exact output sizes (`sizes`) → implicit-map lifting (`maps`) →
+//! folding (`fold`) → pruning (`prune`) → what the constants leave out of the run (`unused`) and what only the run decides (`unproven`) → names of assets (`assets`; its nodes are put in before the type check) → exact output sizes (`sizes`) → implicit-map lifting (`maps`) →
 //! plan assembly with cache keys and placement (`assemble`, `hash`, `place`). Flow bodies run the same steps (`pipeline`).
 
 mod assemble;

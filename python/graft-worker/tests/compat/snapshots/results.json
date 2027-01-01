@@ -3441,6 +3441,7 @@
           "severity": {"type": "Severity", "required": true},
           "count": {"type": "integer", "required": true, "min": 0},
           "cause": {"type": "string | null"},
+          "causes": {"type": "integer", "min": 0},
           "scopes": {"type": "list<string>", "required": true},
           "more_scopes": {"type": "integer", "min": 0},
           "calls": {"type": "integer", "min": 0},
@@ -3615,6 +3616,8 @@
       "RunPath": {
         "fields": {
           "runs": {"type": "list<string>", "required": true},
+          "more_runs": {"type": "integer", "min": 0},
+          "more_not_run": {"type": "integer", "min": 0},
           "held": {"type": "list<HeldNode>"},
           "not_run": {"type": "list<NotRun>"},
           "missing": {"type": "list<string>"}
