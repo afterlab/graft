@@ -178,6 +178,11 @@ pub struct PrefsWindow {
     python_on: bool,
     limits: StorageLimits,
     storage: Option<StorageState>,
+    /// The questions about the storage so far, and the latest of them that was answered.
+    storage_asked: u64,
+    storage_heard: u64,
+    /// What the bridge had last: it speaks of other things too, and then its state is an old one.
+    storage_told: Option<StorageState>,
     /// The client the Agents page shows the configuration of, and whether it was just copied.
     agent_client: agents::Client,
     copied: bool,
@@ -204,8 +209,9 @@ impl PrefsWindow {
         let media = config.as_ref().map(|c| c.media.clone()).unwrap_or_default();
         let subscriptions = vec![
             cx.observe(&bridge, |this, bridge, cx| {
-                if let Some(state) = bridge.read(cx).storage().cloned() {
-                    this.storage = Some(state);
+                let told = bridge.read(cx).storage().cloned();
+                if told.is_some() && told != this.storage_told {
+                    (this.storage, this.storage_told) = (told.clone(), told);
                 }
                 cx.notify();
             }),
@@ -258,6 +264,9 @@ impl PrefsWindow {
             #[cfg(test)]
             python_on: false,
             storage: None,
+            storage_asked: 0,
+            storage_heard: 0,
+            storage_told: None,
             agent_client: agents::Client::default(),
             copied: false,
             remembered: None,

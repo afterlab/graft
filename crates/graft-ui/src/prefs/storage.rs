@@ -2,7 +2,7 @@
 //! space the queue leaves (`[storage]` and `[cache] disk_gb` of the config file; the engine takes a change at once).
 
 use gpui_kit::*;
-use graft_core::{StorageLimits, StoragePart, StorageUse};
+use graft_core::{StorageLimits, StoragePart, StorageState, StorageUse};
 use graft_tokens as tk;
 use graft_types::fs_util::size_label;
 
@@ -117,8 +117,24 @@ impl PrefsWindow {
 
     pub(super) fn load_storage(&mut self, cx: &mut Context<Self>) {
         let Some(engine) = self.engine(cx) else { return };
-        crate::rt::call(cx, async move { engine.storage_state().await }, |this, state, cx| {
-            this.storage = Some(state);
+        self.ask_storage(async move { engine.storage_state().await }, |_, state, _| state, cx);
+    }
+
+    /// Asks the engine something that answers with the storage as it is then. Answers come in any order: an older one
+    /// does not replace what a newer question brought.
+    pub(super) fn ask_storage<T: Send + 'static>(
+        &mut self,
+        answer: impl Future<Output = T> + Send + 'static,
+        state: impl FnOnce(&mut Self, T, &mut Context<Self>) -> StorageState + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.storage_asked += 1;
+        let asked = self.storage_asked;
+        crate::rt::call(cx, answer, move |this, got, cx| {
+            let state = state(this, got, cx);
+            if asked > this.storage_heard {
+                (this.storage_heard, this.storage) = (asked, Some(state));
+            }
             cx.notify();
         });
     }
@@ -130,11 +146,9 @@ impl PrefsWindow {
         let gb: toml_edit::Value = if bytes.is_multiple_of(GB) { ((bytes / GB) as i64).into() } else { (bytes as f64 / GB as f64).into() };
         self.save_config(limit.row(), cx, |doc| store::set(doc, table, key, toml_edit::value(gb)));
         let Some(engine) = self.engine(cx) else { return };
-        let limits = self.limits;
-        crate::rt::call(cx, async move { engine.set_storage_limits(limits).await }, |this, state, cx| {
-            this.storage = Some(state);
-            cx.notify();
-        });
+        // The limits hold from this call on, so the last one chosen is the last one set.
+        let set = engine.set_storage_limits(self.limits);
+        self.ask_storage(set, |_, state, _| state, cx);
     }
 
     fn ask_clear(&mut self, limit: Limit, window: &mut Window, cx: &mut Context<Self>) {
@@ -150,14 +164,16 @@ impl PrefsWindow {
         let Some(engine) = self.engine(cx) else { return };
         self.busy = true;
         self.say(row, "Clearing…", tk::ColorRole::Muted, cx);
-        crate::rt::call(cx, async move { engine.clear_storage_part(part).await }, move |this, cleared, cx| {
+        let cleared = async move { engine.clear_storage_part(part).await };
+        let said = move |this: &mut Self, cleared: graft_core::StorageCleared, cx: &mut Context<Self>| {
             this.busy = false;
-            this.storage = Some(cleared.after);
             let said = match cleared.bytes {
                 0 => "Nothing could go: it is all in use now.".to_owned(),
                 bytes => format!("Freed {}.", size_label(bytes)),
             };
             this.say(row, said, tk::ColorRole::Muted, cx);
-        });
+            cleared.after
+        };
+        self.ask_storage(cleared, said, cx);
     }
 }

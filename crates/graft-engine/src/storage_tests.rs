@@ -286,6 +286,21 @@ async fn a_thousand_runs_with_previews_stay_under_the_limit() {
     );
 }
 
+/// Each choice in Preferences asks by itself, and the answers are worked on in any order.
+#[tokio::test(flavor = "multi_thread")]
+async fn of_two_limits_the_one_set_last_holds() {
+    let s = stage("order", PLENTY);
+    let keep = |keep_free| StorageLimits {
+        keep_free,
+        ..PLENTY
+    };
+    let first = s.rt.set_storage_limits(keep(1));
+    let last = s.rt.set_storage_limits(keep(2));
+    assert_eq!(last.await.keep_free, 2);
+    assert_eq!(first.await.keep_free, 2);
+    assert_eq!(s.rt.storage_limits().keep_free, 2);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cached_result_whose_preview_went_is_made_again() {
     let s = stage("again", PLENTY);

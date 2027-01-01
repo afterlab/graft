@@ -839,19 +839,25 @@ impl Runtime {
         self.inner.storage.limits()
     }
 
-    /// New limits hold at once.
-    pub async fn set_storage_limits(&self, limits: StorageLimits) -> StorageState {
+    /// New limits hold from this call on, whenever its answer is awaited: of two calls the later one counts.
+    pub fn set_storage_limits(
+        &self,
+        limits: StorageLimits,
+    ) -> impl Future<Output = StorageState> + Send + use<> {
         *crate::lock(&self.inner.storage.limits) = limits;
         self.inner.disk.set_limit(limits.cache);
-        off_thread(&self.inner, |i| {
-            let (_, removed) = i.trim(Goal::Limit);
-            i.disk.enforce();
-            i.make_room(None);
-            i.storage_changed(removed);
-            i.storage_state()
-        })
-        .await
-        .unwrap_or_default()
+        let inner = self.inner.clone();
+        async move {
+            off_thread(&inner, |i| {
+                let (_, removed) = i.trim(Goal::Limit);
+                i.disk.enforce();
+                i.make_room(None);
+                i.storage_changed(removed);
+                i.storage_state()
+            })
+            .await
+            .unwrap_or_default()
+        }
     }
 
     /// Deletes every temporary file nothing uses.

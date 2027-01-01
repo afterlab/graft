@@ -277,6 +277,40 @@ fn a_choice_is_saved_at_once_says_so_and_goes_back(cx: &mut TestAppContext) {
     t.until("the default", |p| p.limits.keep_free == graft_core::StorageLimits::default().keep_free);
 }
 
+/// Two questions about the storage: the answer to the first comes last and is old by then. What the bridge had before
+/// is no news either.
+#[gpui_kit::test]
+fn an_older_answer_does_not_replace_a_newer_one(cx: &mut TestAppContext) {
+    let dir = Dir::new("answers");
+    let mut t = whole(&dir.0, cx);
+    t.until("the first answer", |p| p.storage.is_some() && p.storage_heard == p.storage_asked);
+    let state = |keep_free| graft_core::StorageState { keep_free, ..Default::default() };
+    let (late, answer) = async_channel::bounded::<()>(1);
+    t.view.update(t.cx, |p, cx| {
+        let slow = async move {
+            answer.recv().await.ok();
+            state(1)
+        };
+        p.ask_storage(slow, |_, state, _| state, cx);
+        p.ask_storage(async move { state(2) }, |_, state, _| state, cx);
+    });
+    t.until("the newer answer", |p| p.storage.as_ref().is_some_and(|s| s.keep_free == 2));
+    let (told, heard) = async_channel::bounded(1);
+    t.view.update(t.cx, |p, cx| {
+        late.try_send(()).unwrap();
+        p.ask_storage(async move { state(2) }, |_, state, _| state, cx);
+        // The older answer is on its way before this one.
+        crate::rt::call(cx, async { std::thread::sleep(std::time::Duration::from_millis(100)) }, move |_, (), _| assert!(told.try_send(()).is_ok()));
+    });
+    while heard.try_recv().is_err() {
+        t.draw();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    t.view.update(t.cx, |p, cx| p.bridge.update(cx, |_, cx| cx.notify()));
+    t.draw();
+    assert_eq!(t.view.read_with(t.cx, |p, _| p.storage.as_ref().unwrap().keep_free), 2);
+}
+
 /// The memory limits needed the settings file before.
 #[gpui_kit::test]
 fn the_memory_limits_are_settings(cx: &mut TestAppContext) {

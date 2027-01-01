@@ -36,9 +36,13 @@ impl LocalEngine {
     }
 
     /// New limits, which hold at once (`[storage]` and `[cache] disk_gb` of the config file are for the next start).
-    pub async fn set_storage_limits(&self, limits: StorageLimits) -> StorageState {
+    /// They are set by the call; what is over them goes while the answer is awaited.
+    pub fn set_storage_limits(
+        &self,
+        limits: StorageLimits,
+    ) -> impl Future<Output = StorageState> + Send + use<> {
         self.asset_library().set_keep_free(limits.keep_free);
-        self.runtime.set_storage_limits(limits).await
+        self.runtime.set_storage_limits(limits)
     }
 
     /// Deletes the temporary files nothing uses, or empties the disk cache.
