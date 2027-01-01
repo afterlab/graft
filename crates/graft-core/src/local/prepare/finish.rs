@@ -91,7 +91,7 @@ impl LocalEngine {
             jobs.iter().find(|j| j.kept.shown.id == id)?.kept.clone()
         };
         match &kept.source {
-            Some(GraphSource::Graph { graph }) => Some(self.filled(graph, &kept)),
+            Some(GraphSource::Graph { graph, .. }) => Some(self.filled(graph, &kept)),
             _ => None,
         }
     }

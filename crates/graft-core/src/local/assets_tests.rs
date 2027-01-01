@@ -467,7 +467,7 @@ fn a_run_writes_down_what_it_used() {
         let used = |id: &AssetId| library.get(id).unwrap().used;
         assert_eq!(used(&intro), None);
         let jobs = engine
-            .run(request(crate::GraphSource::Graph { graph }))
+            .run(request(crate::GraphSource::graph(graph)))
             .await
             .unwrap();
         let end = engine.wait_job(&jobs[0]).await.unwrap();

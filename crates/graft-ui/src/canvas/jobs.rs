@@ -162,7 +162,7 @@ impl CanvasView {
         let editor = self.editor_of(uid)?;
         let source = match editor.doc_id() {
             Some(id) => GraphSource::Doc { doc: id.clone() },
-            None => GraphSource::Graph { graph: (*editor.doc()).clone() },
+            None => GraphSource::graph((*editor.doc()).clone()),
         };
         // The queue names the run as the engine names every run (graph title, else file name).
         let title = graft_types::docfile::run_title(&editor.doc().meta.title, editor.path().as_deref());
@@ -205,7 +205,7 @@ impl CanvasView {
     fn graph_source(&self, doc: &graft_graph::GraphDoc) -> GraphSource {
         match self.editor.doc_id() {
             Some(id) => GraphSource::Doc { doc: id.clone() },
-            None => GraphSource::Graph { graph: doc.clone() },
+            None => GraphSource::graph(doc.clone()),
         }
     }
 

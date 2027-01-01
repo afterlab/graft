@@ -104,9 +104,7 @@ impl Server {
                 "n_send": {"type": "graft.std@1.0/HttpRequest", "inputs": {"url": {"value": self.url},
                     "method": {"value": "GET"}, "body": {"value": "none"}, "path": {"from": "n_path:text"}}}}});
         RunRequest {
-            source: GraphSource::Graph {
-                graph: serde_json::from_value(graph).unwrap(),
-            },
+            source: GraphSource::graph(serde_json::from_value(graph).unwrap()),
             inputs: Default::default(),
             set: Vec::new(),
             targets: Default::default(),

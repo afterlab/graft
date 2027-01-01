@@ -82,9 +82,7 @@ fn run(nodes: Value, subgraphs: Value, hold: Hold) -> RunRequest {
     let graph = json!({"format": "graft.graph", "version": 1, "id": "0193c6a8-0000-7000-8000-0000000000ab",
         "meta": {"title": "Held"}, "nodes": nodes, "subgraphs": subgraphs});
     RunRequest {
-        source: GraphSource::Graph {
-            graph: serde_json::from_value(graph).unwrap(),
-        },
+        source: GraphSource::graph(serde_json::from_value(graph).unwrap()),
         inputs: Default::default(),
         set: Vec::new(),
         targets: Default::default(),

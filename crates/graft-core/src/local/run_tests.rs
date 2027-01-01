@@ -63,7 +63,7 @@ fn what_a_run_gives_a_workflow_of_an_alpha_is_in_the_numbers_of_the_file() {
     };
     let graph: GraphDoc = serde_json::from_value(saved()).unwrap();
     assert_eq!(
-        given(GraphSource::Graph { graph }),
+        given(GraphSource::graph(graph)),
         (json!(4.5), json!(1), json!(3.5))
     );
     // Opened it has the numbers of now, and a run of it is given those.

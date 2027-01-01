@@ -143,7 +143,7 @@ pub async fn anchor_folders(
     path: &Path,
 ) {
     let graft_core::RunRequest { source, set, .. } = request;
-    let graft_core::GraphSource::Graph { graph } = source else {
+    let graft_core::GraphSource::Graph { graph, .. } = source else {
         return;
     };
     let Some(dir) = std::path::absolute(path)

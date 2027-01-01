@@ -64,7 +64,7 @@ impl PluginPrompt {
         cx.notify();
         let (engine, graph) = (self.engine.clone(), self.graph.clone());
         let req = PluginSync {
-            graph: GraphSource::Graph { graph },
+            graph: GraphSource::graph(graph),
             approved: true,
             origin: Origin::Ui,
         };

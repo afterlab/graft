@@ -237,7 +237,7 @@ impl LocalEngine {
             .upgrade()
             .ok_or_else(|| other("the engine is shutting down"))?;
         let mut wanted = graph.clone();
-        if let GraphSource::Graph { graph } = src
+        if let GraphSource::Graph { graph, .. } = src
             && !changes.instead.is_empty()
         {
             // Not with the files that are here in its inputs: another size was asked for.

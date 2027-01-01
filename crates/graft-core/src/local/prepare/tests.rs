@@ -495,9 +495,7 @@ async fn a_size_is_taken_though_another_one_is_here() {
     home.model("net-q4", "diffusion_model", "net", 90, json!({}));
     let engine = home.engine().await;
     let take = |model: &str| PrepareRequest {
-        source: GraphSource::Graph {
-            graph: graph(json!({})).with_new_id(),
-        },
+        source: GraphSource::graph(graph(json!({})).with_new_id()),
         origin: Origin::Ui,
         skip: Vec::new(),
         instead: vec![("test.pack".to_owned(), model.to_owned())],

@@ -20,7 +20,7 @@ pub(crate) async fn became(c: &Call<'_>, source: GraphSource) -> Vec<String> {
         GraphSource::Doc { doc } => (c.engine.get_graph(doc.clone()).await)
             .map(|(_, graph)| graph.asset_names_used())
             .unwrap_or_default(),
-        GraphSource::Graph { graph } => graph.asset_names_used(),
+        GraphSource::Graph { graph, .. } => graph.asset_names_used(),
         _ => BTreeSet::new(),
     };
     if used.is_empty() {

@@ -996,6 +996,12 @@ async fn a_saved_workflow_keeps_the_files_of_assets_to_itself() {
         "another file is named"
     );
 
+    // Asked for as a file and not as the open document, its files are where they are from its folder.
+    let there = c.ok("validate_graph", json!({"path": file})).await;
+    assert!(!there.contains("file.missing"), "{there}");
+    let ran = c.ok("run", json!({"path": file, "wait": true})).await;
+    assert!(ran.contains(r#""status":"succeeded""#), "{ran}");
+
     // Gone from their places: the problems name them no more than the rest did.
     std::fs::remove_file(&linked).unwrap();
     std::fs::remove_dir_all(home.join("inputs")).unwrap();

@@ -3,7 +3,7 @@
 use super::tests::{Desk, join, me, see, text, transaction};
 use super::*;
 use crate::{EngineApi, EngineEvent};
-use graft_graph::Kept;
+use graft_graph::{Kept, TurnEdits};
 use serde_json::{Value, json};
 
 fn desk(name: &str) -> Desk {
@@ -43,15 +43,19 @@ fn back(d: &Desk, edit: &str) -> Undone {
     let tried = d
         .wait(
             d.engine
-                .undo_edit(d.doc.clone(), edit.into(), None, me(), true),
+                .undo_edit(d.doc.clone(), edit.into(), None, me(), None, true),
         )
         .unwrap();
     assert_eq!(d.revision(), revision, "a preview changes nothing");
     let done = d
-        .wait(
-            d.engine
-                .undo_edit(d.doc.clone(), edit.into(), Some(revision), me(), false),
-        )
+        .wait(d.engine.undo_edit(
+            d.doc.clone(),
+            edit.into(),
+            Some(revision),
+            me(),
+            None,
+            false,
+        ))
         .unwrap();
     assert_eq!(
         (&tried.kept, &tried.applied.changes),
@@ -540,7 +544,7 @@ fn no_undo_breaks_a_graph() {
             if pick(3) == 0 {
                 let call = d
                     .engine
-                    .undo_edit(d.doc.clone(), edit.clone(), None, me(), false);
+                    .undo_edit(d.doc.clone(), edit.clone(), None, me(), None, false);
                 assert!(d.wait(call).unwrap().kept.is_empty());
                 assert_eq!(d.graph(), before, "the last one goes back exactly");
             }
@@ -548,7 +552,9 @@ fn no_undo_breaks_a_graph() {
             links(&d);
             if pick(4) == 0 {
                 let edit = mine[pick(mine.len())].clone();
-                let call = d.engine.undo_edit(d.doc.clone(), edit, None, me(), false);
+                let call = d
+                    .engine
+                    .undo_edit(d.doc.clone(), edit, None, me(), None, false);
                 d.wait(call).unwrap();
                 links(&d);
             }
@@ -582,7 +588,7 @@ fn only_its_own_edits_and_only_once() {
     let no = |edit: &str, base: Option<Revision>| {
         let call = d
             .engine
-            .undo_edit(d.doc.clone(), edit.into(), base, me(), false);
+            .undo_edit(d.doc.clone(), edit.into(), base, me(), None, false);
         d.wait(call).unwrap_err().to_string()
     };
     for id in [&theirs, &foreign] {
@@ -601,4 +607,53 @@ fn only_its_own_edits_and_only_once() {
     let revision = d.revision();
     let twice = back(&d, &mine);
     assert!(twice.kept.is_empty() && twice.applied.edit.is_none() && d.revision() == revision);
+}
+
+/// What an assistant takes back in its turn is part of the turn: one step with its edits, and no later edit of another.
+#[test]
+fn taking_back_is_part_of_the_turn() {
+    let d = desk("turn");
+    let (first, second) = (CoalesceKey::turn("1"), CoalesceKey::turn("2"));
+    let by = |turn: &CoalesceKey, ops: Value| {
+        let mut tx = transaction(ops);
+        tx.coalesce = Some(turn.clone());
+        d.engine.edit(&d.doc, tx, None, me()).unwrap().edit.unwrap()
+    };
+    let undo = |turn: &CoalesceKey, edit: &str| {
+        let call = d.engine.undo_edit(
+            d.doc.clone(),
+            edit.into(),
+            None,
+            me(),
+            Some(turn.clone()),
+            false,
+        );
+        d.wait(call).unwrap().applied.edit.unwrap()
+    };
+    let old = by(&first, json!([set("n_a:value", "one")]));
+    let before = d.graph();
+    let new = by(&second, json!([set("n_b:value", "two")]));
+    assert_eq!(undo(&second, &old), new, "one step has one id");
+    assert_eq!(d.engine.turn_edits(&d.doc, &second), TurnEdits::Newest);
+    assert_eq!(d.engine.turn_edits(&d.doc, &first), TurnEdits::Older);
+    assert!(d.engine.undo_turn(&d.doc, &second).unwrap().is_some());
+    assert_eq!(d.graph(), before, "the whole turn goes with one undo");
+    assert!(d.engine.redo_turn(&d.doc, &second).unwrap().is_some());
+
+    // Its own edit of the same turn, and the way back to every revision.
+    let (third, start) = (CoalesceKey::turn("3"), d.revision());
+    let now = d.graph();
+    let edit = by(&third, json!([set("n_c:value", "three"), remove("n_see")]));
+    let after = d.graph();
+    assert_eq!(undo(&third, &edit), edit);
+    assert_eq!(d.graph(), now);
+    let at = |revision| {
+        d.engine
+            .with_session(&d.doc, |s| s.at(revision))
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!((at(start), at(start + 1)), (now.clone(), after));
+    d.engine.undo_turn(&d.doc, &third).unwrap();
+    assert_eq!(d.graph(), now);
 }

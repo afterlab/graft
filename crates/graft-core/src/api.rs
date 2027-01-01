@@ -52,9 +52,25 @@ pub struct DocInfo {
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum GraphSource {
-    Doc { doc: DocId },
-    Graph { graph: GraphDoc },
-    Recipe { slug: String },
+    Doc {
+        doc: DocId,
+    },
+    Graph {
+        graph: GraphDoc,
+        /// The folder of the file it was read from: files the workflow names beside it are there. None: it is of no file.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dir: Option<PathBuf>,
+    },
+    Recipe {
+        slug: String,
+    },
+}
+
+impl GraphSource {
+    /// A workflow that is of no file.
+    pub fn graph(graph: GraphDoc) -> Self {
+        Self::Graph { graph, dir: None }
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
@@ -505,13 +521,14 @@ pub trait EngineApi: Send + Sync {
     /// What one edit changed, by its id ([`Applied::edit`]).
     async fn edit_changes(&self, doc: DocId, edit: String) -> Result<EditChanges>;
     /// Takes one edit of `origin` back as a new step, also when others came after it; what was changed since stays.
-    /// `preview`: only says what would happen.
+    /// `turn`: of an assistant's turn, whose edits are one undo step. `preview`: only says what would happen.
     async fn undo_edit(
         &self,
         doc: DocId,
         edit: String,
         base: Option<Revision>,
         origin: Origin,
+        turn: Option<graft_graph::CoalesceKey>,
         preview: bool,
     ) -> Result<Undone>;
     /// `list_models` that can look at the folders again first, and say how well each file fits a name.

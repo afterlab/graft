@@ -249,7 +249,7 @@ fn check_templates(engine: &Arc<LocalEngine>) {
     for t in graft_ui::start::templates() {
         let graph = t.instantiate(&models);
         let diagnostics = rt
-            .block_on(engine.validate(graft_core::GraphSource::Graph { graph }))
+            .block_on(engine.validate(graft_core::GraphSource::graph(graph)))
             .expect("validate");
         println!("{}: {} diagnostics", t.title, diagnostics.0.len());
         for d in &diagnostics.0 {

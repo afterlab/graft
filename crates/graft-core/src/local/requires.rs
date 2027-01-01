@@ -247,7 +247,7 @@ impl LocalEngine {
 
     pub(crate) async fn graph_for(&self, src: &GraphSource) -> Result<GraphDoc> {
         match src {
-            GraphSource::Graph { graph } => Ok(graph.clone()),
+            GraphSource::Graph { graph, .. } => Ok(graph.clone()),
             GraphSource::Doc { doc } => Ok(self.graph_of(doc)?.1),
             GraphSource::Recipe { slug } => Ok(self.recipe_graph(slug)?.0),
         }

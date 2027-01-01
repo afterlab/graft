@@ -9,15 +9,15 @@ use crate::{
 };
 use crate::{
     CheckReport, CheckRequest, FoundModel, ImportModel, ImportReport, ModelFind, QueueAction,
-    QueueStatus, not_built,
+    QueueStatus,
 };
 use graft_engine::{
     JobId, JobSnapshot, JobStatus, OutputRecord, PauseReason, QueuePause, StorageCleared,
     StorageState,
 };
 use graft_graph::{
-    Applied, ChangesSince, Diagnostics, EditChanges, GraphDoc, GraphPart, GraphQuery, Origin,
-    Revision, SelectOp, Selection, SubgraphAbout, Transaction, Undone,
+    Applied, ChangesSince, CoalesceKey, Diagnostics, EditChanges, GraphDoc, GraphPart, GraphQuery,
+    Origin, Revision, SelectOp, Selection, SubgraphAbout, Transaction, Undone,
 };
 use graft_types::{NodeSpec, NodeTypeRef};
 use std::path::PathBuf;
@@ -389,9 +389,11 @@ impl EngineApi for LocalEngine {
         edit: String,
         base: Option<Revision>,
         origin: Origin,
+        turn: Option<CoalesceKey>,
         preview: bool,
     ) -> Result<Undone> {
-        self.take_back(doc, &edit, base, origin, preview).await
+        self.take_back(doc, &edit, base, origin, turn, preview)
+            .await
     }
 
     async fn find_models(&self, req: ModelFind) -> Result<Vec<FoundModel>> {

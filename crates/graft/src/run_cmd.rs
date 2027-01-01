@@ -40,7 +40,7 @@ pub async fn run(args: RunArgs) -> CliResult {
         _ => None,
     };
     let mut request = RunRequest {
-        source: GraphSource::Graph { graph },
+        source: GraphSource::graph(graph),
         inputs: graph_io::inputs(&args.inputs)?,
         set: graph_io::sets(&args.sets)?,
         targets: targets(&args.targets),
@@ -64,7 +64,7 @@ pub async fn run(args: RunArgs) -> CliResult {
     let mode = Mode::from_flags(args.attach, args.headless);
     let session = engine::open(mode, true, "graft run", config).await?;
     graph_io::anchor_folders(&*session.api, &mut request, Path::new(&args.graph)).await;
-    if let GraphSource::Graph { graph } = &request.source
+    if let GraphSource::Graph { graph, .. } = &request.source
         && let Err(e) = crate::plugin_git_cmd::run_check(&session.api, graph, &args.graph).await
     {
         session.close().await;
@@ -120,7 +120,7 @@ fn project_outputs(graph: &Path) -> Option<std::path::PathBuf> {
 /// The nodes of the graph that name their saved files (a `filename_prefix` input): a batch run sets it
 /// to the input file's stem.
 async fn prefix_nodes(session: &Session, request: &RunRequest) -> Vec<String> {
-    let GraphSource::Graph { graph } = &request.source else {
+    let GraphSource::Graph { graph, .. } = &request.source else {
         return Vec::new();
     };
     let mut found = Vec::new();
@@ -139,7 +139,7 @@ async fn prefix_nodes(session: &Session, request: &RunRequest) -> Vec<String> {
 
 /// Where the save nodes of a batch write: the folder each one names (`--set node:folder=…` first), else `out`.
 fn save_dirs(base: &RunRequest, nodes: &[String], out: &Path) -> Vec<std::path::PathBuf> {
-    let GraphSource::Graph { graph } = &base.source else {
+    let GraphSource::Graph { graph, .. } = &base.source else {
         return vec![out.to_path_buf()];
     };
     let own = |id: &str| {

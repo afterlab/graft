@@ -287,6 +287,8 @@ pub(crate) enum ApiCall {
         edit: String,
         base: Option<graph::Revision>,
         origin: graph::Origin,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        turn: Option<graph::CoalesceKey>,
         preview: bool,
     },
     FindModels {
@@ -501,8 +503,13 @@ pub(crate) async fn call_engine(
             edit,
             base,
             origin,
+            turn,
             preview,
-        } => value(engine.undo_edit(doc, edit, base, origin, preview).await?),
+        } => value(
+            engine
+                .undo_edit(doc, edit, base, origin, turn, preview)
+                .await?,
+        ),
         ApiCall::FindModels { req } => value(engine.find_models(req).await?),
         ApiCall::ImportModel { req } => value(engine.import_model(req).await?),
     }

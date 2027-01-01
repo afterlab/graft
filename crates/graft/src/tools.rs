@@ -17,7 +17,7 @@ pub async fn validate(graph: PathBuf, json: bool) -> CliResult {
     let doc = graph_io::load_graph(&graph)?;
     let session = engine::open(Mode::Auto, false, "graft validate", engine::load_config()?).await?;
     let names = !doc.assets.is_empty();
-    let source = GraphSource::Graph { graph: doc };
+    let source = GraphSource::graph(doc);
     let result = session.api.validate(source.clone()).await;
     let report = match names && !json {
         true => session.api.asset_report(request(source)).await.ok(),

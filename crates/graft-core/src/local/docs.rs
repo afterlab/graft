@@ -43,12 +43,25 @@ pub type Renamer = Arc<
 pub(crate) struct DocTable {
     pub docs: BTreeMap<DocId, DocEntry>,
     pub active: Option<DocId>,
+    /// The last revision of each workflow that was closed, by its graph id. Who read one of them and asks what changed
+    /// since is told that it is too old, also when the workflow is open again.
+    closed: BTreeMap<String, Revision>,
 }
 
 impl DocTable {
+    fn insert(&mut self, id: DocId, mut entry: DocEntry) {
+        if let Some(last) = self.closed.get(&entry.session.snapshot().id) {
+            entry.session.count_on(*last);
+        }
+        self.docs.insert(id, entry);
+    }
+
     /// Takes a document out; the last one left becomes the active one in its place.
     pub fn remove(&mut self, doc: &DocId) -> Option<DocEntry> {
         let gone = self.docs.remove(doc)?;
+        let last = self.closed.entry(gone.session.snapshot().id.clone());
+        let last = last.or_default();
+        *last = (*last).max(gone.session.revision());
         if self.active.as_ref() == Some(doc) {
             self.active = self.docs.keys().next_back().cloned();
         }
@@ -161,7 +174,7 @@ impl LocalEngine {
     pub(crate) fn insert_entry(&self, id: DocId, entry: DocEntry) {
         {
             let mut t = lock(&self.docs);
-            t.docs.insert(id.clone(), entry);
+            t.insert(id.clone(), entry);
             t.active = Some(id.clone());
         }
         self.hub.publish(EngineEvent::DocOpened { doc: id });

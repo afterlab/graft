@@ -126,7 +126,7 @@ impl LocalEngine {
                     migrated: Vec::new(),
                 })
                 .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() }),
-            GraphSource::Graph { graph } => Ok(saved(graph.clone(), None)),
+            GraphSource::Graph { graph, dir } => Ok(saved(graph.clone(), dir.clone())),
             GraphSource::Recipe { slug } => {
                 let (graph, path) = self.recipe_graph(slug)?;
                 Ok(saved(graph, path.parent().map(PathBuf::from)))
@@ -246,7 +246,7 @@ impl LocalEngine {
         targets: &RunTargets,
         input_dir: PathBuf,
     ) -> Result<CompileInput> {
-        let mut source = self.source_graph(&GraphSource::Graph { graph })?;
+        let mut source = self.source_graph(&GraphSource::graph(graph))?;
         source.dir = Some(input_dir);
         let parts = RunRequestParts {
             inputs,

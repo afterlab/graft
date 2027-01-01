@@ -657,6 +657,7 @@ impl EngineApi for IpcEngine {
         edit: String,
         base: Option<graph::Revision>,
         origin: graph::Origin,
+        turn: Option<graph::CoalesceKey>,
         preview: bool,
     ) -> Result<graph::Undone> {
         self.rpc(ApiCall::UndoEdit {
@@ -664,6 +665,7 @@ impl EngineApi for IpcEngine {
             edit,
             base,
             origin,
+            turn,
             preview,
         })
         .await

@@ -25,7 +25,7 @@ async fn no_template_has_a_new_error() {
             continue;
         }
         let graph = GraphDoc::load(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        let found = engine.validate(GraphSource::Graph { graph }).await.unwrap();
+        let found = engine.validate(GraphSource::graph(graph)).await.unwrap();
         let errors = found.0.iter().filter(|d| d.severity == Severity::Error);
         let mut errors: Vec<String> = errors
             .map(|d| format!("{} {} {:?} {:?}", d.code, d.scope, d.node, d.port))

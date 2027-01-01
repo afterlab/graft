@@ -49,6 +49,13 @@ pub(crate) struct EditStates {
 }
 
 impl Session {
+    /// The document was open before and had revisions up to `last`: this session counts on from there, so that none of
+    /// them names another state.
+    pub fn count_on(&mut self, last: Revision) {
+        self.past.oldest = last + 1;
+        self.start_at(last + 1);
+    }
+
     /// The document at an earlier revision. In the middle of a gesture that is where it began. None: too long ago, or a
     /// revision this session never had.
     pub fn at(&self, revision: Revision) -> Option<GraphDoc> {

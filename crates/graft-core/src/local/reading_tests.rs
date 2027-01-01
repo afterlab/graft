@@ -563,6 +563,32 @@ fn what_changed_since_a_revision() {
     );
 }
 
+/// Who read a workflow before it was closed is told so, and not what changed since another state with the same number.
+#[test]
+fn what_was_read_before_a_workflow_was_opened_again_is_too_old() {
+    let mut d = Desk::open(
+        "again",
+        json!({"n_a": text("a"), "n_b": text("b")}),
+        json!({}),
+    );
+    let title = |n: usize| json!([{"op": "set_node_title", "scope": "root", "id": "n_a", "title": format!("{n}")}]);
+    d.by(me(), title(1));
+    d.by(me(), title(2));
+    let (read, graph) = (d.revision(), d.graph());
+    d.engine.close_document(&d.doc).unwrap();
+    d.doc = d.engine.open(DocSource::Json { graph }).unwrap();
+    let opened = d.revision();
+    for n in 3..8 {
+        d.by(me(), title(n));
+        for old in [0, read] {
+            let since = d.since(old);
+            assert!(since.too_old && since.changes.is_empty(), "{since:?}");
+        }
+    }
+    let since = d.since(opened);
+    assert!(!since.too_old && since.changes.nodes_changed.len() == 1);
+}
+
 /// A problem has one id in the check, in an edit's numbers and in what changed since.
 #[test]
 fn an_edit_is_told_in_numbers() {

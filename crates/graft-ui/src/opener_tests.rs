@@ -207,9 +207,7 @@ fn a_preview_open_in_another_app_survives_the_clean_up(cx: &mut TestAppContext) 
         let graph = serde_json::json!({"format": "graft.graph", "version": 1, "id": "0193c6a8-0000-7000-8000-0000000000ab",
             "nodes": {"n_show": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"value": text}}}}});
         let request = RunRequest {
-            source: GraphSource::Graph {
-                graph: serde_json::from_value(graph).unwrap(),
-            },
+            source: GraphSource::graph(serde_json::from_value(graph).unwrap()),
             inputs: Default::default(),
             set: Vec::new(),
             targets: Default::default(),

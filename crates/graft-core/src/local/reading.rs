@@ -6,8 +6,8 @@ use crate::{
     util::{lock, other},
 };
 use graft_graph::{
-    Applied, Changes, ChangesSince, Diagnostic, EditChanges, EditSummary, GraphDoc, GraphPart,
-    GraphQuery, Origin, Revision, Scope, Severity, SubgraphAbout, Transaction, Undone,
+    Applied, Changes, ChangesSince, CoalesceKey, Diagnostic, EditChanges, EditSummary, GraphDoc,
+    GraphPart, GraphQuery, Origin, Revision, Scope, Severity, SubgraphAbout, Transaction, Undone,
     named::ScopeWires,
 };
 use graft_types::{InPortRef, NodeId, SubgraphId};
@@ -240,6 +240,7 @@ impl LocalEngine {
         edit: &str,
         base: Option<Revision>,
         origin: Origin,
+        turn: Option<CoalesceKey>,
         preview: bool,
     ) -> Result<Undone> {
         let (mut undone, seen) = {
@@ -251,7 +252,7 @@ impl LocalEngine {
                 .map_err(|edit| CoreError::Edit { edit })?;
             let (before, revision) = (session.snapshot(), session.revision());
             let (undone, after) = session
-                .take_back(edit, origin.clone(), preview)
+                .take_back(edit, origin.clone(), turn, preview)
                 .map_err(other)?;
             if undone.applied.revision != revision {
                 self.hub.publish(EngineEvent::DocChanged {

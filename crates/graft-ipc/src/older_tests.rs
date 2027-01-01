@@ -106,7 +106,9 @@ async fn new_calls(e: &IpcEngine) -> Vec<(&'static str, Option<String>)> {
         ("edit_changes", why(e.edit_changes(doc(), edit()).await)),
         (
             "undo_edit",
-            why(e.undo_edit(doc(), edit(), None, Origin::Cli, true).await),
+            why(e
+                .undo_edit(doc(), edit(), None, Origin::Cli, None, true)
+                .await),
         ),
         (
             "find_models",

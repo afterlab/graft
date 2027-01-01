@@ -374,10 +374,11 @@ impl EngineApi for SwitchEngine {
         edit: String,
         base: Option<Revision>,
         origin: Origin,
+        turn: Option<graft_core::graph::CoalesceKey>,
         preview: bool,
     ) -> Result<Undone> {
         self.engine()
-            .undo_edit(self.doc(doc), edit, base, origin, preview)
+            .undo_edit(self.doc(doc), edit, base, origin, turn, preview)
             .await
     }
     async fn find_models(&self, req: graft_core::ModelFind) -> Result<Vec<graft_core::FoundModel>> {

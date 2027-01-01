@@ -113,6 +113,10 @@ impl Session {
         )
     }
 
+    pub(crate) fn start_at(&mut self, revision: Revision) {
+        self.revision = revision;
+    }
+
     pub(crate) fn sources(&self) -> (&dyn SpecSource, &dyn ModelTypes) {
         (&*self.specs, &*self.models)
     }
@@ -332,11 +336,13 @@ impl Session {
 
     /// Takes back one edit that need not be the newest, as a new step of `origin`: every place that still is as the edit
     /// left it is as it was before, and what was changed since stays and is named. `preview`: only what it would do. With
-    /// the document as it is then. Err: why there is nothing to take back.
+    /// the document as it is then. `turn`: of an assistant's turn, whose edits are one step. Err: why there is nothing to
+    /// take back.
     pub fn take_back(
         &mut self,
         edit: &str,
         origin: Origin,
+        turn: Option<CoalesceKey>,
         preview: bool,
     ) -> Result<(Undone, GraphDoc), String> {
         let found = self.edit_states(edit)?;
@@ -365,18 +371,17 @@ impl Session {
         let selection_before = self.selection.clone();
         let mut applied = self.install(out.doc, out.id_map, out.inverse.clone());
         self.dirty = self.clean.as_ref() != Some(&self.doc);
-        let id = self.history.fresh_id();
-        applied.edit = Some(id.clone());
-        self.history.record(HistoryEntry {
-            id,
+        let replaced = self.history.record(HistoryEntry {
+            id: self.history.fresh_id(),
             tx: out.resolved,
             inverse: out.inverse.clone(),
             label,
             origin,
             selection_before,
-            key: None,
+            key: turn,
         });
-        self.past.step(self.revision, out.inverse, false);
+        applied.edit = self.history.undo.last().map(|e| e.id.clone());
+        self.past.step(self.revision, out.inverse, replaced);
         Ok((Undone { applied, kept }, (*self.doc).clone()))
     }
 

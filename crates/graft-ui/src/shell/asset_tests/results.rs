@@ -19,9 +19,7 @@ impl Lib<'_> {
         let graph = json!({"format": "graft.graph", "version": 1, "id": "0193c6a8-0000-7000-8000-0000000000ab",
             "nodes": {"n_show": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"value": text}}}}});
         let request = RunRequest {
-            source: GraphSource::Graph {
-                graph: serde_json::from_value(graph).expect("a graph"),
-            },
+            source: GraphSource::graph(serde_json::from_value(graph).expect("a graph")),
             inputs: Default::default(),
             set: Vec::new(),
             targets: Default::default(),

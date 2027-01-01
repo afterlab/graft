@@ -444,7 +444,7 @@ impl EngineApi for StubEngine {
     async fn run(&self, req: RunRequest) -> Result<Vec<JobId>> {
         let mut title = match &req.source {
             GraphSource::Doc { doc } => self.doc_or(doc, |d| d.graph.meta.title.clone())?,
-            GraphSource::Graph { graph } => graph.meta.title.clone(),
+            GraphSource::Graph { graph, .. } => graph.meta.title.clone(),
             GraphSource::Recipe { slug } => slug.clone(),
         };
         if !req.inputs.is_empty() {
@@ -701,6 +701,7 @@ impl EngineApi for StubEngine {
         _edit: String,
         _base: Option<Revision>,
         _origin: Origin,
+        _turn: Option<graph::CoalesceKey>,
         _preview: bool,
     ) -> Result<graph::Undone> {
         Err(unsupported("undo_edit"))

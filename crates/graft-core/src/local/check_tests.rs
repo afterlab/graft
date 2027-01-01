@@ -14,7 +14,7 @@ impl Drop for Home {
 fn check(engine: &LocalEngine, nodes: Value) -> RunCheck {
     let graph = json!({"format": "graft.graph", "version": 1, "id": "check", "nodes": nodes});
     let graph = serde_json::from_value(graph).unwrap();
-    let source = GraphSource::Graph { graph };
+    let source = GraphSource::graph(graph);
     engine.handle().block_on(engine.check_run(&source)).unwrap()
 }
 
@@ -69,9 +69,7 @@ fn graph_of(nodes: Value, subgraphs: Value) -> GraphDoc {
 
 fn asked(graph: &GraphDoc, level: Option<CheckLevel>, targets: &[&str]) -> CheckRequest {
     CheckRequest {
-        source: GraphSource::Graph {
-            graph: graph.clone(),
-        },
+        source: GraphSource::graph(graph.clone()),
         level,
         targets: match targets {
             [] => RunTargets::AllOutputs,
@@ -301,7 +299,7 @@ fn a_branch_that_is_not_taken_stops_no_run() {
     let path = found.path.unwrap();
     assert_eq!(path.runs, ["n_fox", "n_sw", "n_show"]);
     assert!(path.missing.is_empty() && path.not_run[0].node == "n_bad");
-    let source = GraphSource::Graph { graph };
+    let source = GraphSource::graph(graph);
     assert!(
         !engine
             .handle()

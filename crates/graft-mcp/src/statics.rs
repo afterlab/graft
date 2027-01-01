@@ -15,7 +15,7 @@ use graft_core::{
     CheckReport, CheckRequest, CoreError, DocId, DocSource, GraphSource, ModelFind, ModelQuery,
     NodeQuery,
     graph::{
-        Applied, CheckLevel, EditError, EditOp, GraphDoc, Grouping, Hold, Kept, Scope, SelectOp,
+        Applied, CheckLevel, EditError, EditOp, GraphDoc, Grouping, Kept, Scope, SelectOp,
         Transaction, summarize,
     },
     templates::{self, Template},
@@ -368,7 +368,14 @@ pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
             let doc = c.doc(a.doc).await?;
             let undone = c
                 .engine
-                .undo_edit(doc.clone(), edit, a.base_revision, c.origin(), a.preview)
+                .undo_edit(
+                    doc.clone(),
+                    edit,
+                    a.base_revision,
+                    c.origin(),
+                    c.turn.clone(),
+                    a.preview,
+                )
                 .await?;
             return Ok(edited(c, doc, undone.applied, undone.kept, a.preview, &[]).await);
         }
@@ -536,12 +543,13 @@ pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
         .await?;
     let plain = a.is_plain();
     // What the run would do is long: it is told to who asks how far a run would get.
-    let path = a.targets.is_some() || a.level.is_some_and(|l| l >= CheckLevel::Execution);
+    let path = a.targets.is_some()
+        || a.level.is_some_and(|l| l >= CheckLevel::Execution);
     let req = CheckRequest {
         source: src.clone(),
         level: a.level,
         targets: jobs::targets("validate_graph", a.targets.take())?,
-        hold: Hold::default(),
+        hold: graft_core::graph::Hold::default(),
     };
     let mut found = match c.engine.check(req).await {
         // The app that is running may be from before 0.1.6.
@@ -557,7 +565,7 @@ pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
     names::problems(c.assets, &mut found.problems.0);
     let ok = !found.problems.has_errors();
     let doc = match &src {
-        GraphSource::Graph { graph } => Some(graph.clone()),
+        GraphSource::Graph { graph, .. } => Some(graph.clone()),
         GraphSource::Doc { doc } => (c.engine.get_graph(doc.clone()).await.ok()).map(|(_, g)| g),
         GraphSource::Recipe { .. } => None,
     };
