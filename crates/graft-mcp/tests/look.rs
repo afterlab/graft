@@ -614,6 +614,22 @@ async fn a_program_is_not_asked_about_what_it_was_given_and_a_client_about_nothi
     assert!(app.asked.lock().unwrap().is_empty() && client.asked.lock().unwrap().is_empty());
 }
 
+/// What was given under one name of its folder is known under the other.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_given_by_another_name_of_its_folder_is_not_asked_about() {
+    let reader = Reader::Program {
+        name: "Codex".into(),
+        company: "OpenAI".into(),
+    };
+    let app = App::start("two-names", reader);
+    let path = app.picture("j1", &mapped(64, 64));
+    std::os::unix::fs::symlink(app.dir.join("outputs"), app.dir.join("short")).unwrap();
+    app.access.gave(&app.dir.join("short/j1.png"));
+    let seen = app.look("two-names", json!({"of": [path]})).await.1;
+    assert!(seen.is_some() && app.asked.lock().unwrap().is_empty());
+}
+
 /// A sheet with the picture of an asset in it: whoever is not on this PC gets it after the question, and a no leaves a grey
 /// field under its number. The model on this PC is not asked.
 #[tokio::test(flavor = "multi_thread")]

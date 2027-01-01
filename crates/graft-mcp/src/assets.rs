@@ -133,7 +133,7 @@ impl Access {
 
     /// It was given the picture of this result: a picture of the workflow may show it too.
     pub fn gave(&self, path: &Path) {
-        self.state().given.insert(path.to_path_buf());
+        self.state().given.insert(one_spelling(path));
     }
 
     pub(crate) fn began(&self, jobs: &[JobId]) {
@@ -796,6 +796,11 @@ fn goes(to: Option<&str>) -> String {
     }
 }
 
+/// A file by its full name: a link or a short name of Windows (`RUNNER~1`) leads to the same one.
+fn one_spelling(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
 /// Before a program of another vendor in the chat sees results it did not make and was not given: asked once, and a yes
 /// holds for the chat. An MCP client has their paths already and is not asked.
 pub(crate) async fn may_see_results(c: &Call<'_>, all: &[OutputRecord]) -> Said<()> {
@@ -804,7 +809,7 @@ pub(crate) async fn may_see_results(c: &Call<'_>, all: &[OutputRecord]) -> Said<
     }
     let own = |r: &OutputRecord| {
         let state = c.assets.state();
-        state.jobs.contains(&r.job) || state.given.contains(&r.path)
+        state.jobs.contains(&r.job) || state.given.contains(&one_spelling(&r.path))
     };
     if all.iter().all(own) {
         return Ok(());
@@ -1109,7 +1114,7 @@ pub(crate) async fn may_show(c: &Call<'_>, file: &Shown) -> Said<()> {
 /// Whether this reader may see the picture at this path without a question: one on this PC any, another one a result it was
 /// given and a file of an asset the user showed it.
 pub(crate) async fn sees(c: &Call<'_>, path: &Path) -> bool {
-    if !c.assets.leaves() || c.assets.state().given.contains(path) {
+    if !c.assets.leaves() || c.assets.state().given.contains(&one_spelling(path)) {
         return true;
     }
     match by_path(c, &path.display().to_string()).await {
