@@ -252,8 +252,8 @@ pub struct Word {
 pub enum Glyph {
     Pause,
     Stop,
-    /// The cross; `None` closes the choice of Stop.
-    Close(Option<Act>),
+    /// The cross.
+    Close(Act),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -319,53 +319,85 @@ impl Word {
     }
 }
 
-/// The choice Stop gives for these runs: the first word is the milder one.
-fn choice(phase: &Phase) -> Option<Deck> {
-    let mut deck = Deck {
-        title: "Stop".into(),
-        glyphs: vec![Glyph::Close(None)],
-        ..Deck::default()
-    };
-    match phase {
-        Phase::Live(live) => {
-            deck.line = match live.others {
-                0 => vec![Piece::Plain(live.place().into())],
-                // The runs of the others only stop when they are named.
-                _ => vec![Piece::Link(Act::StopEverything, "Every run".into())],
-            };
-            deck.words = match live.total {
-                Some(_) => vec![
-                    word(Act::StopThis, "This run").or("This"),
-                    word(Act::StopAll, format!("All {} left", live.rest()))
-                        .or(format!("All {}", live.rest())),
-                ],
-                None => vec![
-                    word(Act::StopAfterThis, "After this run").or("After this"),
-                    word(Act::StopAll, "Now"),
-                ],
-            };
-            deck.bar = Some(Bar {
-                share: live.share,
-                held: false,
-            });
-        }
-        Phase::Waiting { runs: n, .. } => {
-            deck.line = vec![Piece::Plain(format!("{} waiting", runs(*n)).into())];
-            deck.words = vec![word(Act::StopAll, format!("All {n}"))];
-        }
-        Phase::Paused {
-            at, left, share, ..
-        } if *left > 0 => {
-            deck.line = vec![Piece::Plain(format!("Paused at {at}").into())];
-            deck.words = vec![word(Act::StopAll, format!("All {left} left"))];
-            deck.bar = Some(Bar {
-                share: *share,
-                held: true,
-            });
-        }
-        _ => return None,
+/// What Stop asks when more than one run would end.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StopAsks {
+    pub title: String,
+    pub text: String,
+    /// The milder answer: the keyboard starts on it.
+    pub main: (Act, String),
+    /// The others, each with the name of its button.
+    pub others: Vec<(&'static str, Act, String)>,
+}
+
+/// The question of Stop about these runs; none when one press is enough.
+pub fn stop_question(phase: &Phase) -> Option<StopAsks> {
+    if !stop_asks(phase) {
+        return None;
     }
-    Some(deck)
+    let all = |n: u32| (Act::StopAll, format!("Stop All {n}"));
+    let kept = "What the runs saved stays, and Resume brings back the ones that had not ended.";
+    Some(match phase {
+        Phase::Live(live) => {
+            let (title, text, main, all) = match live.total {
+                Some(total) => {
+                    let n = live.rest();
+                    (
+                        format!(
+                            "Stop run {} of {total}, or all {n} that are left?",
+                            live.at()
+                        ),
+                        format!("After this run the next one starts. {kept}"),
+                        (Act::StopThis, "Stop This Run".to_owned()),
+                        all(n),
+                    )
+                }
+                None => (
+                    format!("Stop after run {}, or now?", live.at()),
+                    "Until then it goes on by itself. What the runs saved stays.".to_owned(),
+                    (Act::StopAfterThis, "Stop After This Run".to_owned()),
+                    (Act::StopAll, "Stop Now".to_owned()),
+                ),
+            };
+            let mut others = vec![("all", all.0, all.1)];
+            let mut text = text;
+            // The runs of the others only stop when they are named.
+            if live.others > 0 {
+                text.push_str(&format!(
+                    " {} of other workflows or agents {} too: Stop Every Run ends those as well.",
+                    runs(live.others),
+                    if live.others == 1 {
+                        "waits or goes"
+                    } else {
+                        "wait or go"
+                    }
+                ));
+                others.insert(
+                    0,
+                    ("every", Act::StopEverything, "Stop Every Run".to_owned()),
+                );
+            }
+            StopAsks {
+                title,
+                text,
+                main,
+                others,
+            }
+        }
+        Phase::Waiting { runs: n, .. } => StopAsks {
+            title: format!("Stop the {n} runs that wait?"),
+            text: "None of them has started. Resume brings them back.".to_owned(),
+            main: all(*n),
+            others: Vec::new(),
+        },
+        Phase::Paused { left: n, .. } => StopAsks {
+            title: format!("Stop the {n} runs that are left?"),
+            text: kept.to_owned(),
+            main: all(*n),
+            others: Vec::new(),
+        },
+        _ => return None,
+    })
 }
 
 /// Stop asks which runs before it stops any.
@@ -474,16 +506,8 @@ fn live_deck(live: &Live, so_far: bool) -> Deck {
     }
 }
 
-/// The deck for a phase: none when there is nothing to say. `stopping` opens the choice of Stop, `so_far` shows the
-/// time so far in place of the time left.
-pub fn deck(phase: &Phase, stopping: bool, so_far: bool) -> Option<Deck> {
-    match stopping.then(|| choice(phase)).flatten() {
-        Some(choice) => Some(choice),
-        None => words(phase, so_far),
-    }
-}
-
-fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
+/// The deck for a phase: none when there is nothing to say. `so_far` shows the time so far in place of the time left.
+pub fn deck(phase: &Phase, so_far: bool) -> Option<Deck> {
     let plain = |text: String| vec![Piece::Plain(text.into())];
     let held = |share: &Share| {
         Some(Bar {
@@ -592,10 +616,10 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
                 true => vec![resume(format!("Resume {left}"))],
                 false => Vec::new(),
             },
-            glyphs: vec![Glyph::Close(Some(match kept {
+            glyphs: vec![Glyph::Close(match kept {
                 true => Act::LetGo,
                 false => Act::Close,
-            }))],
+            })],
             bar: held(share),
             ..Deck::default()
         },
@@ -671,7 +695,7 @@ fn words(phase: &Phase, so_far: bool) -> Option<Deck> {
                 },
                 line: plain(line),
                 words: vary(*seed),
-                glyphs: vec![Glyph::Close(Some(Act::Close))],
+                glyphs: vec![Glyph::Close(Act::Close)],
                 ..Deck::default()
             }
         }
@@ -801,10 +825,17 @@ mod tests {
     fn stop_of_a_batch_asks_and_counts_the_run_that_goes() {
         let phase = batch(136, 392);
         assert!(stop_asks(&phase) && !stop_asks(&batch(0, 1)));
-        let deck = deck(&phase, true, false).unwrap();
-        assert_eq!(labels(&deck), ["This run", "All 256 left"]);
-        assert_eq!(deck.glyphs, [Glyph::Close(None)]);
-        assert_eq!(deck.line, [Piece::Plain("137 of 392".into())]);
+        assert_eq!(stop_question(&batch(0, 1)), None);
+        let asked = stop_question(&phase).unwrap();
+        assert_eq!(
+            asked.title,
+            "Stop run 137 of 392, or all 256 that are left?"
+        );
+        assert_eq!(asked.main, (Act::StopThis, "Stop This Run".to_owned()));
+        assert_eq!(
+            asked.others,
+            [("all", Act::StopAll, "Stop All 256".to_owned())]
+        );
     }
 
     #[test]
@@ -816,7 +847,7 @@ mod tests {
             why: None,
         };
         assert_eq!(
-            labels(&deck(&failed, false, false).unwrap()),
+            labels(&deck(&failed, false).unwrap()),
             ["Show", "Run 3 again"]
         );
         let stopped = Phase::Failed {
@@ -826,7 +857,7 @@ mod tests {
             why: None,
         };
         assert_eq!(
-            deck(&stopped, false, false).unwrap().line,
+            deck(&stopped, false).unwrap().line,
             [Piece::Plain("10 done · 7 cancelled".into())]
         );
         let mut live = Live {
@@ -836,7 +867,7 @@ mod tests {
             ..Live::default()
         };
         let added = |phase| {
-            let line = deck(&phase, false, false).unwrap().line;
+            let line = deck(&phase, false).unwrap().line;
             let undo = Piece::Link(Act::UndoAdd, "Undo".into());
             line == [Piece::Bright("12 added".into()), undo]
         };
@@ -852,7 +883,7 @@ mod tests {
             share: Share::Unknown,
         };
         assert!(added(paused(256, Some(12))));
-        let line = deck(&paused(256, None), false, false).unwrap().line;
+        let line = deck(&paused(256, None), false).unwrap().line;
         assert_eq!(
             line,
             [
@@ -861,7 +892,7 @@ mod tests {
             ]
         );
         // Nothing is left, and the queue is still paused: it says so, and there is nothing to stop.
-        let empty = deck(&paused(0, None), false, false).unwrap();
+        let empty = deck(&paused(0, None), false).unwrap();
         assert_eq!(
             (labels(&empty), empty.glyphs.len()),
             (vec!["Resume".to_owned()], 0)
@@ -869,7 +900,7 @@ mod tests {
         live.added = None;
         assert_eq!((live.at(), live.rest()), (137, 256));
         live.pausing = true;
-        let pausing = deck(&Phase::Live(live), false, false).unwrap();
+        let pausing = deck(&Phase::Live(live), false).unwrap();
         assert_eq!(
             (labels(&pausing), pausing.glyphs),
             (vec!["Resume".to_owned()], vec![Glyph::Stop])
@@ -886,10 +917,16 @@ mod tests {
                 ..Live::default()
             })
         };
-        let line = |others| deck(&live(others), true, false).unwrap().line;
-        assert_eq!(line(0), [Piece::Plain("3 of 12".into())]);
-        let all = Piece::Link(Act::StopEverything, "Every run".into());
-        assert_eq!(line(24), [all]);
+        let acts = |others| -> Vec<Act> {
+            let asked = stop_question(&live(others)).unwrap();
+            assert_eq!(
+                asked.text.contains("24 runs of other workflows"),
+                others > 0
+            );
+            asked.others.iter().map(|o| o.1).collect()
+        };
+        assert_eq!(acts(0), [Act::StopAll]);
+        assert_eq!(acts(24), [Act::StopEverything, Act::StopAll]);
     }
 
     #[test]

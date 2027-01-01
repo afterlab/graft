@@ -34,7 +34,7 @@ fn open(cx: &mut TestAppContext, width: f32) -> Stage<'_> {
         let focus = panel.read(cx).focus.clone();
         window.focus(&focus, cx);
         made = Some(panel.clone());
-        Root::new(panel, window, cx)
+        Root::new(cx.new(|_| crate::dialog::Under(panel.into())), window, cx)
     });
     cx.simulate_resize(size(px(width), px(400.0)));
     let mut stage = Stage {
@@ -445,10 +445,14 @@ fn clear_asks_before_it_removes_the_history(cx: &mut TestAppContext) {
     let kept = |s: &mut Stage| s.panel.read_with(s.cx, |p, _| p.history.items().len());
     press(&mut s, "Clear");
     assert_eq!(kept(&mut s), 2, "the question changes nothing");
-    press(&mut s, "history-keep");
+    let (title, _) =
+        s.cx.update(|window, cx| crate::dialog::asked(window, cx))
+            .unwrap();
+    assert_eq!(title, "Remove 2 runs from the history?");
+    press(&mut s, "ask-cancel");
     assert_eq!(kept(&mut s), 2);
     press(&mut s, "Clear");
-    press(&mut s, "history-remove");
+    press(&mut s, "ask-main");
     assert_eq!(kept(&mut s), 0);
 }
 
@@ -506,7 +510,10 @@ fn a_batch_of_hundreds_keeps_the_error_on_screen(cx: &mut TestAppContext) {
 fn the_buttons_of_the_queue_work_with_the_keyboard(cx: &mut TestAppContext) {
     let mut s = open(cx, 1200.0);
     batch(&mut s, 2, &[JobStatus::Succeeded, JobStatus::Failed]);
-    let asks = |s: &mut Stage| s.panel.read_with(s.cx, |p, _| p.clearing);
+    let asks = |s: &mut Stage| {
+        let asked = s.cx.update(|window, cx| crate::dialog::asked(window, cx));
+        asked.is_some_and(|(title, _)| title == "Remove 2 runs from the history?")
+    };
     for _ in 0..12 {
         s.keys("tab enter");
         // A button is pressed when the key goes up.
