@@ -7,7 +7,7 @@
 //! (Edit > Find Node…, `find`) it lists the nodes and frames of the graph on screen instead.
 
 use gpui_kit::component::input::{Enter, Escape, Input, InputState, MoveDown, MovePageDown, MovePageUp, MoveUp};
-use gpui_kit::component::tooltip::Tooltip;
+use crate::tip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_graph::{EditOp, Item, SelectOp, Transaction};
@@ -751,6 +751,7 @@ impl CanvasView {
                 anchored().position(p.at).snap_to_window_with_margin(px_space(Space::S)).child(
                     div()
                         .id("canvas-palette")
+                        .child(crate::tip::modal("palette-mark"))
                         .key_context(crate::actions::ctx::PALETTE)
                         .occlude()
                         .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {

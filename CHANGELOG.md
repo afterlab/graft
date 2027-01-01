@@ -33,6 +33,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Enter that is still held down when a question opens no longer answers it.
+- A tooltip no longer stays over a question, a menu or a list that opens, and none opens for what lies behind it.
 - A message with Undo no longer lies over a question, and Quit no longer asks behind one.
 - A question closes when what it is about is gone.
 - **Python setup works with older NVIDIA drivers and cards.** With a driver from before 580, or a GTX 900, GTX 10 or TITAN V card with any driver,

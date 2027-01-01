@@ -2,13 +2,13 @@
 //! Mouse and keyboard: arrows, pages, Home and End move the highlight, Enter takes the row, Delete asks to remove a
 //! model.
 
+use crate::tip::Tooltip;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{
     Delete, Enter, Escape, Input, MoveDown, MoveEnd, MoveHome, MoveLeft, MovePageDown, MovePageUp,
     MoveRight, MoveUp,
 };
 use gpui_kit::component::skeleton::Skeleton;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::models::Fit;
@@ -196,6 +196,7 @@ fn picker(panel: &AssistantPanel, window: &Window, cx: &mut Cx) -> AnyElement {
     let (leave, chosen) = (cx.entity(), cx.entity());
     let panel_box = div()
         .id("assistant-picker")
+        .child(crate::tip::modal("assistant-picker-mark"))
         .role(Role::ListBox)
         .aria_label("Models")
         .occlude()

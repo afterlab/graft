@@ -513,7 +513,8 @@ impl Shell {
                         .flex()
                         .flex_col()
                         .child(card)
-                        .child(crate::pick_list::scrollbar(&s.scroll)),
+                        .child(crate::pick_list::scrollbar(&s.scroll))
+                        .child(crate::tip::modal("switcher-mark")),
                 )
                 .into_any_element(),
         )

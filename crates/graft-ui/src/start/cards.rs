@@ -207,7 +207,7 @@ impl StartScreen {
         self.card(format!("recent {}", r.path.display()), format!("{name}, {about}"), cols, cx)
             .tooltip({
                 let path = SharedString::from(r.path.display().to_string());
-                move |window, cx| gpui_kit::component::tooltip::Tooltip::new(path.clone()).build(window, cx)
+                move |window, cx| crate::tip::Tooltip::new(path.clone()).build(window, cx)
             })
             .on_click(cx.listener(move |this, _, _, cx| this.open_path(path.clone(), cx)))
             .child(div().h(theme::scaled(tk::start::RECENT_PICTURE)).flex_none().child(self.face(shows, alt, Icon::Workflow, cx)))

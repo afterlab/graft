@@ -824,7 +824,7 @@ fn model_trigger(row: &RowCtx) -> AnyElement {
             .role(Role::Button)
             .aria_label("Download this model")
             .child(icon_rem(Icon::Download, Size::IconSmall, ColorRole::Foreground))
-            .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new("Download this model").build(window, cx))
+            .tooltip(|window, cx| crate::tip::Tooltip::new("Download this model").build(window, cx))
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
                 act(RowAct::Download(key.0, n), window, cx);

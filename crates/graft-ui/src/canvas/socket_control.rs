@@ -3,7 +3,7 @@
 //! on the cards that run the subgraph is listed before it happens.
 
 use gpui_kit::component::input::{Enter, Input, InputEvent, InputState, Paste};
-use gpui_kit::component::tooltip::Tooltip;
+use crate::tip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_graph::options::{Becomes, ChoiceOption, ControlPlan, TextControl, ValueChange, check_options, socket_control};

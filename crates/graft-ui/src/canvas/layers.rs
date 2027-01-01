@@ -192,7 +192,7 @@ impl CanvasView {
             .children(self.history_element(cx))
             .children(self.recovered_element(cx))
             .children(self.notice_element())
-            .children(self.hover_card_element(cx))
+            .children(self.hover_card_element(cx).filter(|_| !crate::dialog::is_open(window, cx)))
             .children(self.menu_element())
             .children(self.large_prompt_element(window, cx))
             .children(self.palette_element(cx))

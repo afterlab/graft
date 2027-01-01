@@ -173,7 +173,7 @@ fn mode_button(row: &RowCtx) -> impl IntoElement {
         .cursor_pointer()
         .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
         .child(icon_rem(glyph, Size::IconSmall, if lit { ColorRole::Accent } else { ColorRole::Muted }))
-        .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(mode_tip).build(window, cx))
+        .tooltip(move |window, cx| crate::tip::Tooltip::new(mode_tip).build(window, cx))
         .on_click(move |_, window, cx| open(key, window, cx))
 }
 
@@ -189,7 +189,7 @@ fn randomize_button(row: &RowCtx) -> impl IntoElement {
         .justify_center()
         .cursor_pointer()
         .child(icon_rem(Icon::Bolt, Size::IconSmall, ColorRole::Muted))
-        .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new("New random seed").build(window, cx))
+        .tooltip(|window, cx| crate::tip::Tooltip::new("New random seed").build(window, cx))
         .on_click(move |_, window, cx| set(key, Value::Int(fresh_seed()), window, cx))
 }
 

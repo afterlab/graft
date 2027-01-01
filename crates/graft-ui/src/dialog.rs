@@ -43,6 +43,7 @@ use std::time::Instant;
 use crate::actions::{CloseOverlay, ctx};
 use crate::follow::Follow;
 use crate::theme::{self, StyledExt};
+use crate::tip;
 use crate::widgets::{ButtonKind, button};
 
 type FilesDropped = Box<dyn Fn(&ExternalPaths, &mut Window, &mut App)>;
@@ -660,6 +661,7 @@ impl RenderOnce for Dialog {
             .elevation(tk::Elevation::Dialog)
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
+            .child(tip::modal(SharedString::from(format!("{}-mark", self.id))))
             .child(
                 div()
                     .flex_none()

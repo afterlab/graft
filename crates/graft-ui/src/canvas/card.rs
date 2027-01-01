@@ -45,7 +45,7 @@ fn title_band(ix: u32, node: &CanvasNode, title: bool, fit: &super::header::Head
         .justify_center()
         .cursor_pointer()
         .child(icon_rem(caret, Size::IconSmall, ColorRole::Muted))
-        .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
+        .tooltip(move |window, cx| crate::tip::Tooltip::new(tip).build(window, cx))
         .on_click(move |_, window, cx| act(RowAct::Collapse(ix), window, cx));
     // The hover card opens over it (`hovercard`).
     let info = (!node.summary.is_empty()).then(|| {
@@ -139,7 +139,7 @@ fn dot(ix: u32, input: usize) -> Stateful<Div> {
         .size(rem_size(Size::NodeChangedDot))
         .rounded(rem_radius(Radius::Full))
         .bg(theme::color(ColorRole::Accent))
-        .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new("Changed from the default").build(window, cx))
+        .tooltip(|window, cx| crate::tip::Tooltip::new("Changed from the default").build(window, cx))
 }
 
 /// The group a row's hover-only actions follow.
@@ -161,7 +161,7 @@ fn row_button(id: &'static str, s: Socket, glyph: Icon, tip: SharedString, does:
         .group_hover(ROW_GROUP, |s| s.visible())
         .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
         .child(icon_rem(glyph, Size::IconSmall, ColorRole::Muted))
-        .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
+        .tooltip(move |window, cx| crate::tip::Tooltip::new(tip.clone()).build(window, cx))
         .on_click(move |_, window, cx| act(does.clone(), window, cx))
 }
 

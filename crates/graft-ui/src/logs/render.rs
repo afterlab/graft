@@ -1,6 +1,6 @@
 //! Drawing the log console: filter bar, the virtual list of lines.
 
-use gpui_kit::component::tooltip::Tooltip;
+use crate::tip::Tooltip;
 use gpui_kit::*;
 use graft_tokens as tk;
 
