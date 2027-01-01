@@ -229,13 +229,16 @@ impl Said {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ToolUse {
-    /// One of the names of [`crate::agent::TOOLS`], or `own_…` ([`crate::outside::Kind::name`]) when `title` is set.
+    /// One of the names of [`crate::agent::TOOLS`] and [`crate::agent::MORE`], or `own_…` ([`crate::outside::Kind::name`]) when `title` is set.
     pub name: String,
     /// What a program of another vendor did with a tool of its own: the command, the file, the address, or
     /// "server · tool". Empty for Graft's tools. No model reads such a call; `arguments` is what it was called with when
     /// Graft has no kind for it, else null.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub title: String,
+    /// It was called through `more_tools` ([`crate::agent::MORE`]): `name` and `arguments` are those of the tool behind it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub more: bool,
     /// Which step of the turn asked for it: calls of one step belong to one message.
     pub step: u32,
     pub arguments: Value,
@@ -407,6 +410,16 @@ impl Chat {
         self.turns()
             .flat_map(|t| t.draft.attached().into_iter().chain(said(t)))
             .collect()
+    }
+
+    /// The runs its tools began, in order.
+    pub fn runs(&self) -> Vec<String> {
+        let parts = self.turns().flat_map(|t| &t.parts);
+        let runs = parts.filter_map(|p| match p {
+            Part::Tool(u) => Some(&u.jobs),
+            _ => None,
+        });
+        runs.flatten().cloned().collect()
     }
 
     /// What a turn that is over left unread waits before everything else.

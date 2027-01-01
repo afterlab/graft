@@ -1,7 +1,13 @@
 //! One tool call: the model's arguments to the tool, the tool's answer to short text. The tools themselves are Graft's MCP
 //! ones ([`graft_mcp::call_tool`]); their refusals reach the model word for word.
 
-use super::{OPS, TOOLS, stop::Stop, turn::without_places, views};
+use super::{
+    DOOR, TOOLS, more,
+    stop::Stop,
+    tools::{EDIT_OPS, MORE_OPS},
+    turn::without_places,
+    views,
+};
 use crate::chats::AssetTouch;
 use crate::context::prepare;
 use crate::context::{
@@ -10,21 +16,23 @@ use crate::context::{
 };
 use graft_core::{
     ASSISTANT, ASSISTANT_FOLDERS, ApprovalDecision, DocId, EngineApi, EngineEvent, ImportFolder,
-    ImportFound, JobId, JobSnapshot, LocalEngine, OutputRecord, Preparation, PreparePlan,
+    ImportFound, JobId, JobSnapshot, LocalEngine, Preparation, PreparePlan,
     graph::{
         ChangesSince, CoalesceKey, Diagnostic, GraphDoc, HeldNode, NotRun, Revision, RunPath,
-        Severity, SubgraphAbout, SubgraphSocket, Unproven,
+        Scope, Severity, SubgraphAbout, SubgraphSocket, Unproven,
     },
     types::{AssetUndo, fs_util::size_label},
 };
 use graft_mcp::{
     assets::{self, Access, Things},
     call::{Call, Caller},
-    lines::{LARGE, Types, Which, count, lines, near as neighbours, places, quoted, short_value},
+    lines::{LARGE, Types, count, near as neighbours, places, quoted, short_value},
+    reply::Reply,
+    texts,
 };
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     fmt::Write,
     path::PathBuf,
     sync::{Arc, Mutex, PoisonError},
@@ -34,8 +42,6 @@ use std::{
 const HITS: u32 = 10;
 const FILES: usize = 30;
 const DOWNLOADS: usize = 15;
-/// Pictures of a run a model that sees is shown.
-const SHOWN: usize = 2;
 /// Said with an asset the Assistant made or changed, as a version keeps it.
 const MADE_BY: &str = "the Assistant, from this chat";
 /// Bytes of an answer about a large workflow, and of those the lines of its nodes; the ids of the rest follow.
@@ -47,13 +53,11 @@ const PROBLEMS: usize = 2_600;
 const CALLS: usize = 12;
 /// Nodes a run held or left out, told one by one.
 const LEFT: usize = 8;
-/// Characters of an error's details.
-const DETAIL: usize = 600;
 
 /// What the tools of a turn started and Stop has to end.
 #[derive(Default)]
 pub(super) struct Started {
-    jobs: Mutex<Vec<JobId>>,
+    pub(super) jobs: Mutex<Vec<JobId>>,
     download: Mutex<Option<(String, String)>>,
 }
 
@@ -115,7 +119,7 @@ pub(super) struct Answer {
 }
 
 impl Answer {
-    fn ok(text: impl Into<String>) -> Self {
+    pub(super) fn ok(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
             ..Self::default()
@@ -130,6 +134,7 @@ impl Answer {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Tools<'a> {
     pub engine: &'a Arc<LocalEngine>,
     pub api: &'a Arc<dyn EngineApi>,
@@ -144,6 +149,8 @@ pub(super) struct Tools<'a> {
     pub access: &'a Access,
     /// The files attached in this chat, in order.
     pub attached: &'a [PathBuf],
+    /// The runs this chat began.
+    pub ran: &'a [String],
 }
 
 #[async_trait::async_trait]
@@ -166,7 +173,9 @@ impl Tools<'_> {
             "search_nodes" => self.search(args).await,
             "describe_node" => self.describe(args).await,
             "get_graph" => self.graph(args).await,
-            "edit_graph" => self.edit(args).await,
+            "edit_graph" => self.edit(args, &[]).await,
+            "edit_more" => self.edit(args, &MORE_OPS).await,
+            "edit_frames" => self.tidy(&only(args, &["frames", "scope"])).await,
             "tidy_workflow" => self.tidy(args).await,
             "view_workflow" => self.view(args).await,
             "validate_graph" => self.validate(args).await,
@@ -176,6 +185,13 @@ impl Tools<'_> {
             "download_models" => self.download(args).await,
             "prepare_workflow" => self.prepare(args).await,
             "run" => self.run(args).await,
+            "queue" => self.queue(args).await,
+            "view_result" => self.view_result(args).await,
+            "workflows" => self.workflows(args).await,
+            "memory" => self.memory(args).await,
+            "list_plugins" => self.plugins().await,
+            "list_variables" => self.variables().await,
+            DOOR => more::ask(args).map(Answer::ok),
             "open_template" => self.template(args).await,
             "list_outputs" => self.outputs(args).await,
             "mark_outputs" => self.mark(args).await,
@@ -183,8 +199,9 @@ impl Tools<'_> {
             "edit_asset" => self.edit_asset(args).await,
             // Whatever the model is talked into: nothing but these.
             _ => Err(format!(
-                "there is no tool {name:?}; the tools are {}",
-                TOOLS.join(", ")
+                "there is no tool {name:?}; the tools are {}; behind {DOOR} are {}",
+                TOOLS.join(", "),
+                more::MORE.join(", ")
             )),
         };
         let mut answer = done.unwrap_or_else(Answer::failed);
@@ -194,7 +211,7 @@ impl Tools<'_> {
         answer
     }
 
-    fn context(&self) -> Call<'_> {
+    pub(super) fn context(&self) -> Call<'_> {
         Call {
             engine: self.api,
             caller: &self.stop,
@@ -232,12 +249,12 @@ impl Tools<'_> {
         })
     }
 
-    fn results(&self) -> Vec<assets::Thing> {
+    pub(super) fn results(&self) -> Vec<assets::Thing> {
         results(self.engine, &self.doc)
     }
 
     /// The tool's answer as text, and whether it is a refusal.
-    async fn raw(&self, name: &str, args: Value) -> (bool, Vec<String>) {
+    pub(super) async fn raw(&self, name: &str, args: Value) -> (bool, Vec<String>) {
         let (refused, blocks) = self.blocks(name, args).await;
         let text = |b: &Value| b["text"].as_str().map(str::to_owned);
         (refused, blocks.iter().filter_map(text).collect())
@@ -255,7 +272,7 @@ impl Tools<'_> {
     }
 
     /// The tool's JSON answer; a refusal as the sentence it gave, with the problems it names.
-    async fn json(&self, name: &str, args: Value) -> Result<Value, String> {
+    pub(super) async fn json(&self, name: &str, args: Value) -> Result<Value, String> {
         let (refused, blocks) = self.raw(name, args).await;
         let first = blocks.first().cloned().unwrap_or_default();
         if !refused {
@@ -269,11 +286,11 @@ impl Tools<'_> {
         Err(new.fold(first.clone(), |text, line| format!("{text}\n- {line}")))
     }
 
-    fn types(&self) -> Types {
+    pub(super) fn types(&self) -> Types {
         types(self.engine)
     }
 
-    async fn document(&self) -> Result<GraphDoc, String> {
+    pub(super) async fn document(&self) -> Result<GraphDoc, String> {
         // Not from the tool: what get_graph answers leaves out what a program of another vendor is not told of the assets,
         // and is no workflow any more.
         let got = self.api.get_graph(self.doc.clone()).await;
@@ -332,6 +349,9 @@ impl Tools<'_> {
         if let Some(since) = args["since"].as_u64() {
             return self.since(since).await;
         }
+        if !str(&args["text"]).is_empty() {
+            return self.text(args).await;
+        }
         let doc = self.document().await?;
         let mut asked = only(args, &["scope", "types", "find", "upstream", "downstream"]);
         let ids = strings(&args["nodes"]);
@@ -384,6 +404,34 @@ impl Tools<'_> {
         Ok(Answer::ok(out.trim_end()))
     }
 
+    /// A page of one long text.
+    async fn text(&self, args: &Value) -> Result<Answer, String> {
+        let scope = match str(&args["scope"]) {
+            "" => Scope::Root,
+            scope => scope.parse()?,
+        };
+        let (at, offset) = (str(&args["text"]), args["offset"].as_u64().unwrap_or(0));
+        let call = self.context();
+        let page = texts::read(
+            &call,
+            &self.doc,
+            &scope,
+            at,
+            offset as usize,
+            texts::SHORT_PAGE,
+        );
+        let page = page.await.map_err(diagnosed)?;
+        let to = page.offset + page.text.chars().count();
+        let next = page.next.map(|n| format!("; offset {n} goes on"));
+        Ok(Answer::ok(format!(
+            "{at}, characters {} to {to} of {}{}:\n{}",
+            page.offset,
+            page.chars,
+            next.unwrap_or_default(),
+            page.text
+        )))
+    }
+
     async fn since(&self, since: Revision) -> Result<Answer, String> {
         let got = self.json("get_graph", json!({"since": since})).await?;
         let got: ChangesSince = serde_json::from_value(got).map_err(|e| e.to_string())?;
@@ -411,7 +459,7 @@ impl Tools<'_> {
     }
 
     /// Problems in the room those of a message have.
-    fn told(&self, doc: &GraphDoc, problems: &[Diagnostic]) -> String {
+    pub(super) fn told(&self, doc: &GraphDoc, problems: &[Diagnostic]) -> String {
         let first = First {
             near: &BTreeSet::new(),
             fresh: &[],
@@ -420,7 +468,7 @@ impl Tools<'_> {
         told(doc, problems, &first, bytes)
     }
 
-    async fn problems(&self) -> Result<Vec<Diagnostic>, String> {
+    pub(super) async fn problems(&self) -> Result<Vec<Diagnostic>, String> {
         let v = self.json("validate_graph", json!({})).await?;
         Ok(diagnostics(&v["diagnostics"]))
     }
@@ -491,7 +539,8 @@ impl Tools<'_> {
     }
 
     /// The edit, and the problems it made: those that were there before are not its fault.
-    async fn edit(&self, args: &Value) -> Result<Answer, String> {
+    /// `more`: the ops that are taken beside the common ones.
+    async fn edit(&self, args: &Value, more: &[&str]) -> Result<Answer, String> {
         let undo = str(&args["undo"]);
         let mut ops = args["ops"].as_array().cloned().unwrap_or_default();
         match (ops.is_empty(), undo.is_empty()) {
@@ -504,11 +553,8 @@ impl Tools<'_> {
                 op.entry("scope").or_insert(json!(scope));
             }
             let name = str(&op["op"]);
-            if !OPS.contains(&name) {
-                return Err(format!(
-                    "ops[{i}]: no op {name:?}; the ops are {}",
-                    OPS.join(", ")
-                ));
+            if !EDIT_OPS.contains(&name) && !more.contains(&name) {
+                return Err(more::no_op(i, name));
             }
             if let Some(ty) = op["type"].as_str() {
                 let full = graft_core::resolve_node_type(&**self.api, ty).await;
@@ -778,7 +824,8 @@ impl Tools<'_> {
     }
 
     async fn outputs(&self, args: &Value) -> Result<Answer, String> {
-        let mut q = only(args, &["mark"]);
+        let mut q = only(args, &["mark", "query", "offset"]);
+        let given = !str(&args["query"]).is_empty();
         q["limit"] = json!(HITS);
         let page = self.json("list_outputs", q).await?;
         let mut out = format!(
@@ -790,6 +837,16 @@ impl Tools<'_> {
                 .as_str()
                 .map_or(String::new(), |m| format!(", {m}"));
             let _ = write!(out, "\n{} ({}{mark})", str(&o["path"]), str(&o["modified"]));
+        }
+        let found = page["outputs"].as_array().map_or(0, Vec::len) as u64;
+        if found == 0 {
+            out.push_str(match given {
+                true => "\nNone like that.",
+                false => "",
+            });
+        } else if found == u64::from(HITS) {
+            let next = args["offset"].as_u64().unwrap_or(0) + found;
+            let _ = write!(out, "\nOlder ones: offset {next}.");
         }
         Ok(Answer::ok(out))
     }
@@ -923,75 +980,6 @@ impl Tools<'_> {
         })
     }
 
-    /// Queues first and waits then, so that Stop knows the runs it has to cancel.
-    async fn run(&self, args: &Value) -> Result<Answer, String> {
-        let targets = strings(&args["targets"]);
-        let mut asked = only(args, &["count"]);
-        // A part of the workflow is run to see whether it works: it sends, uploads and saves nothing.
-        if args["test"] == true || !targets.is_empty() {
-            asked["hold"] = json!(["requests", "files"]);
-        }
-        if !targets.is_empty() {
-            asked["targets"] = json!(targets);
-        }
-        let queued = self.json("run", asked).await?;
-        let jobs = strings(&queued["job_ids"]);
-        {
-            let mut started = self
-                .started
-                .jobs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            started.extend(jobs.iter().cloned().map(JobId));
-        }
-        let mut answer = Answer {
-            jobs: jobs.clone(),
-            ..Answer::default()
-        };
-        let mut ended = Vec::new();
-        let mut goes_on = false;
-        for job in &jobs {
-            // A failed run is an answer, flagged as a refusal.
-            let (_, blocks) = tokio::select! {
-                biased;
-                done = self.raw("job_status", json!({"job_id": job, "wait": true})) => done,
-                () = self.said.wait() => {
-                    goes_on = true;
-                    break;
-                }
-            };
-            let text = blocks.first().cloned().unwrap_or_default();
-            let Ok(v) = serde_json::from_str::<Value>(&text) else {
-                return Ok(Answer {
-                    failed: true,
-                    text,
-                    ..answer
-                });
-            };
-            ended.push(v);
-        }
-        let results = self.results();
-        for v in &ended {
-            let outputs: Vec<OutputRecord> =
-                serde_json::from_value(v["outputs"].clone()).unwrap_or_default();
-            let kept = graft_mcp::shown::withheld(&self.context(), &outputs).await;
-            self.ran(v, &results, &kept, &targets, &mut answer);
-        }
-        if goes_on {
-            // First, where the window looks for it.
-            answer.text.insert_str(
-                0,
-                &format!(
-                    "{}: the user wrote something meanwhile. Read that first. What the run makes is shown to the user \
-                     here when it is done; only the user can stop it.\n",
-                    crate::GOES_ON
-                ),
-            );
-        }
-        answer.text = answer.text.trim_end().to_owned();
-        Ok(answer)
-    }
-
     /// Until this download is under way and the user said something.
     async fn downloads(&self, plugin: &str, model: &str) {
         let events = self.api.subscribe();
@@ -1009,90 +997,10 @@ impl Tools<'_> {
         self.said.wait().await;
     }
 
-    /// `results`: for the numbers edit_asset takes them by.
-    /// `kept`: results that are an asset as it is and that the user does not show.
-    fn ran(
-        &self,
-        job: &Value,
-        results: &[assets::Thing],
-        kept: &BTreeMap<usize, String>,
-        targets: &[String],
-        answer: &mut Answer,
-    ) {
-        let held: Vec<HeldNode> = serde_json::from_value(job["held"].clone()).unwrap_or_default();
-        let not_run: Vec<NotRun> =
-            serde_json::from_value(job["not_run"].clone()).unwrap_or_default();
-        let (asked, held): (Vec<HeldNode>, Vec<HeldNode>) =
-            held.into_iter().partition(|h| targets.contains(&h.node));
-        let out = &mut answer.text;
-        // What was asked for and did not run comes first.
-        for h in asked {
-            let _ = writeln!(out, "{}: {}", h.node, h.why);
-        }
-        match str(&job["status"]) {
-            "succeeded" => out.push_str("The run is done.\n"),
-            "cancelled" => {
-                answer.failed = true;
-                out.push_str("The run was cancelled.\n");
-            }
-            _ => {
-                answer.failed = true;
-                let e = &job["error"];
-                let at = e["node"]
-                    .as_str()
-                    .map_or(String::new(), |n| format!(" at {n}"));
-                let _ = writeln!(out, "The run failed{at}: {}", str(&e["message"]));
-                if let Some(detail) = e["detail"].as_str() {
-                    // The end of a traceback says most.
-                    let skip = detail.chars().count().saturating_sub(DETAIL);
-                    let end: String = detail.chars().skip(skip).collect();
-                    let _ = writeln!(out, "{end}");
-                }
-            }
-        }
-        out.push_str(&left_out(&held, &not_run));
-        for (i, o) in (job["outputs"].as_array().into_iter().flatten()).enumerate() {
-            if let Some(why) = kept.get(&i) {
-                let _ = writeln!(
-                    out,
-                    "{} made something that is not shown: {why}",
-                    str(&o["node"])
-                );
-                continue;
-            }
-            let path = PathBuf::from(str(&o["path"]));
-            out.push_str(&made(o, &path));
-            if let Some(n) = results.iter().position(|r| r.path == path) {
-                let _ = write!(out, " (output:{})", n + 1);
-            }
-            out.push('\n');
-            let picture = str(&o["mime"]).starts_with("image/");
-            if self.sees && picture && answer.pictures.len() < SHOWN {
-                self.access.gave(&path);
-                answer.pictures.push(path);
-            }
-        }
-    }
-
     async fn template(&self, args: &Value) -> Result<Answer, String> {
         let opened = self.json("open_template", only(args, &["name"])).await?;
-        let doc = DocId(str(&opened["doc"]).to_owned());
-        let there = Tools {
-            doc: doc.clone(),
-            turn: self.turn.clone(),
-            ..*self
-        };
-        let graph = there.document().await?;
-        let mut out = format!("Opened in a new tab: {}\n", quoted(&graph.meta.title));
-        if count(&graph) <= LARGE {
-            out.push_str(&lines(&graph, &self.types(), &Which::All));
-        }
-        let problems = there.problems().await.unwrap_or_default();
-        out.push_str(&there.told(&graph, &problems));
-        Ok(Answer {
-            moved: Some(doc),
-            ..Answer::ok(out.trim_end())
-        })
+        self.gone_to(str(&opened["doc"]), "Opened in a new tab", "")
+            .await
     }
 }
 
@@ -1230,7 +1138,7 @@ fn skipped(not_run: &[NotRun]) -> String {
 }
 
 /// What a run held and what needed that.
-fn left_out(held: &[HeldNode], not_run: &[NotRun]) -> String {
+pub(super) fn left_out(held: &[HeldNode], not_run: &[NotRun]) -> String {
     let mut out = String::new();
     let held: Vec<String> = held
         .iter()
@@ -1416,7 +1324,7 @@ fn port(p: &Value) -> String {
 }
 
 /// "1 node", "3 nodes".
-fn many(n: u64, what: &str) -> String {
+pub(super) fn many(n: u64, what: &str) -> String {
     match n {
         1 => format!("1 {what}"),
         n => format!("{n} {what}s"),
@@ -1424,7 +1332,7 @@ fn many(n: u64, what: &str) -> String {
 }
 
 /// What a run's answer says of one file it made.
-fn made(o: &Value, path: &std::path::Path) -> String {
+pub(super) fn made(o: &Value, path: &std::path::Path) -> String {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let mut line = format!("{} made {}", str(&o["node"]), quoted(&name));
     if let (Some(w), Some(h)) = (o["width"].as_u64(), o["height"].as_u64()) {
@@ -1439,13 +1347,19 @@ fn made(o: &Value, path: &std::path::Path) -> String {
     line
 }
 
-fn str(v: &Value) -> &str {
+pub(super) fn str(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
 }
 
-fn strings(v: &Value) -> Vec<String> {
+pub(super) fn strings(v: &Value) -> Vec<String> {
     let all = v.as_array().into_iter().flatten();
     all.filter_map(|s| s.as_str().map(str::to_owned)).collect()
+}
+
+/// The sentence of a refusal.
+pub(super) fn diagnosed(refusal: Reply) -> String {
+    let first = refusal.content.first().map(|b| json!(b));
+    first.map_or_else(String::new, |b| str(&b["text"]).to_owned())
 }
 
 fn diagnostics(v: &Value) -> Vec<Diagnostic> {
@@ -1453,7 +1367,7 @@ fn diagnostics(v: &Value) -> Vec<Diagnostic> {
 }
 
 /// The arguments the model was shown, without the empty ones; a tool knows more than it is told here.
-fn only(args: &Value, names: &[&str]) -> Value {
+pub(super) fn only(args: &Value, names: &[&str]) -> Value {
     let given = names.iter().filter_map(|n| {
         let v = args.get(*n).filter(|v| !v.is_null() && **v != json!(""))?;
         Some(((*n).to_owned(), v.clone()))

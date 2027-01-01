@@ -5,6 +5,7 @@
 use super::{
     calls::Answer,
     lock,
+    more::opened,
     turn::{GRACE, Run, Told as Knows, with_turn},
 };
 use crate::{
@@ -523,6 +524,7 @@ async fn tool(
     ask: Ask,
     knows: &mut Option<Knows>,
 ) -> (oneshot::Sender<Told>, Told) {
+    let (name, args, more) = opened(&ask.name, &ask.args);
     let doc = run.talk.doc();
     let was = run.talk.shared.engine.graph_revision(&doc);
     let at = with_turn(run.talk, run.id, |t| {
@@ -532,14 +534,15 @@ async fn tool(
         });
         let step = steps.max().unwrap_or(0);
         t.put(Part::Tool(ToolUse {
-            name: ask.name.clone(),
+            name: name.clone(),
+            more,
             step,
-            arguments: ask.args.clone(),
+            arguments: args.clone(),
             state: ToolState::Running,
             ..ToolUse::default()
         }))
     });
-    let (state, answer, took) = run.call(&ask.name, &ask.args).await;
+    let (state, answer, took) = run.call(&name, &args).await;
     let Answer {
         text,
         failed,
@@ -728,15 +731,18 @@ fn message(run: &Run<'_>, new: bool, goes_on: bool) -> Message {
     }
 }
 
-/// The chat without what tools said of assets, their pictures and what they were asked: the model on this PC may read all
-/// of it, and what one program was allowed to see is not another's.
+/// The chat without what tools said of assets and of results that were looked at, their pictures and what they were asked:
+/// the model on this PC may read all of it, and what one program was allowed to see is not another's.
 fn without_assets(chat: &Chat) -> Chat {
     let mut chat = chat.clone();
     for entry in &mut chat.entries {
         let Entry::Turn(turn) = entry else { continue };
         for part in &mut turn.parts {
             if let Part::Tool(u) = part
-                && matches!(u.name.as_str(), "list_assets" | "edit_asset")
+                && matches!(
+                    u.name.as_str(),
+                    "list_assets" | "edit_asset" | "view_result"
+                )
             {
                 (u.arguments, u.pictures) = (json!({}), Vec::new());
                 "(not passed on; call it again if you need it)".clone_into(&mut u.result);
