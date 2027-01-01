@@ -40,6 +40,14 @@ impl Stage<'_> {
         self.cx.run_until_parked();
     }
 
+    /// Lets the server answer when the stop has reached the engine: a run that gets its answer before is done, not held.
+    fn answer_once_stopped(&mut self) {
+        self.wait("the stop is there", |s, cx| {
+            s.bridge.read(cx).board().jobs().any(|j| j.stopping)
+        });
+        self.answer.store(200, Ordering::SeqCst);
+    }
+
     /// Lets the server answer until so many runs of this session ended well.
     fn finish(&mut self, ok: usize) {
         self.answer.store(200, Ordering::SeqCst);
@@ -92,7 +100,7 @@ fn stop_all_holds_the_rest_and_resume_brings_it_back(cx: &mut TestAppContext) {
         "nothing stops by one click"
     );
     s.click("ask-all");
-    s.answer.store(200, Ordering::SeqCst);
+    s.answer_once_stopped();
     s.says("5 runs left | Resume 5");
     assert_eq!(s.engine.held_runs().len(), 5);
     // Let go, and kept after all.
@@ -133,7 +141,7 @@ fn held_runs_that_are_let_go_are_gone(cx: &mut TestAppContext) {
     let mut s = open_as(&dir, &server(), false, cx);
     s.run(3);
     s.act(|s, _, cx| s.cancel_run(cx));
-    s.answer.store(200, Ordering::SeqCst);
+    s.answer_once_stopped();
     s.says("Resume 3");
     s.click("run-widget-close");
     s.says("let go");
@@ -329,7 +337,7 @@ fn runs_of_a_closed_workflow_come_back(cx: &mut TestAppContext) {
     let mut s = open_as(&dir, &server(), false, cx);
     s.run(3);
     s.act(|s, _, cx| s.cancel_run(cx));
-    s.answer.store(200, Ordering::SeqCst);
+    s.answer_once_stopped();
     s.says("Resume 3");
     s.workflow(&dir, "other", json!({}));
     let uid = s.act(|s, _, cx| s.panels.graph().read(cx).active_uid());
