@@ -47,12 +47,12 @@ fn fact(name: &'static str, value: impl IntoElement) -> Div {
     table_row()
         .child(
             div()
-                .flex_1()
-                .min_w_0()
+                .flex_none()
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(name),
         )
-        .child(div().min_w_0().text_right().child(value))
+        // A long value wraps; its name never does.
+        .child(div().flex_1().min_w_0().text_right().child(value))
 }
 
 impl InfoPane {
@@ -159,7 +159,9 @@ impl InfoPane {
     fn facts(&self, row: &Row, cx: &mut Context<Self>) -> Div {
         let d = &row.entry.detected;
         let open = self.facts;
+        // Its caret stands at the edge of the page, as the other headings do.
         let fold = crate::rows::fold_heading("model-facts", "File", open, 0)
+            .pl_0()
             .tab_index(0)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.facts = !this.facts;
@@ -209,7 +211,7 @@ impl InfoPane {
             .flex_col()
             .gap(theme::px_space(tk::Space::S))
             .child(fold)
-            .child(crate::rows::inside(1, table(rows)))
+            .child(crate::rows::inside_of(Pixels::ZERO, 1, table(rows)))
     }
 
     /// Size, use, workflows and folder.

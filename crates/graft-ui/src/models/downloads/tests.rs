@@ -204,7 +204,7 @@ fn the_list_stays_under_the_pointer(cx: &mut TestAppContext) {
         // Low enough that the list is longer than the window.
         b.cx.simulate_resize(size(px(320.0), px(260.0)));
         let shelf = b.cx.update(|_, cx| crate::models::shelf::of(&b.bridge, cx));
-        b.until("library", |b| shelf.read_with(b.cx, |s, _| s.read));
+        b.until("library", |b| shelf.read_with(b.cx, |s, _| s.quiet()));
         let all = crate::models::library::installed::tests::some();
         let cards = crate::models::library::catalog::tests::all();
         shelf.update(b.cx, |s, cx| s.preset(cards, all, cx));

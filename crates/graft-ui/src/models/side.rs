@@ -174,9 +174,8 @@ fn about_line(about: impl Into<SharedString>, size: String) -> Div {
                 .truncate(),
         )
         .child(
-            small(size, tk::ColorRole::Muted)
-                .flex_none()
-                .whitespace_nowrap(),
+            // The size goes before what it is; in the smallest panel it is cut too, never drawn over the button.
+            small(size, tk::ColorRole::Muted).min_w_0().truncate(),
         )
 }
 

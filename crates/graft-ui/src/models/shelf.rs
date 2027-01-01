@@ -165,6 +165,12 @@ impl Shelf {
         crate::rt::call(cx, done, |this, (), cx| this.refresh(cx));
     }
 
+    /// Nothing is being read that would take the place of a [`Self::preset`].
+    #[cfg(test)]
+    pub(crate) fn quiet(&self) -> bool {
+        self.read && !self.busy && self.soon.is_none()
+    }
+
     #[cfg(test)]
     pub(crate) fn preset(
         &mut self,
