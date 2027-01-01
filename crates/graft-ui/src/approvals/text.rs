@@ -15,6 +15,8 @@ pub struct ApprovalText {
     pub approve_label: &'static str,
     /// A page to open before deciding (a model's licence and terms).
     pub link: Option<String>,
+    /// "Remember" is offered: of a question that is asked every time nothing is kept.
+    pub remember: bool,
 }
 
 /// Who raised the request, as the dialog names it.
@@ -213,8 +215,12 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
             }
         }
     };
-    // Of a download the lines above say all of it.
-    if !matches!(req.kind, ApprovalKind::Download { .. }) {
+    // Of a download and an import the lines above say all of it.
+    let said = matches!(
+        req.kind,
+        ApprovalKind::Download { .. } | ApprovalKind::ImportModel { .. }
+    );
+    if !said {
         lines.push(("Summary", req.summary.clone()));
     }
     ApprovalText {
@@ -223,6 +229,7 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
         risk,
         approve_label,
         link,
+        remember: req.kind.keeps(true),
     }
 }
 

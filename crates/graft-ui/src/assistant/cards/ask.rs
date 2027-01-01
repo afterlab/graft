@@ -469,7 +469,8 @@ mod tests {
                 format!("{yes} 4x.pth into Graft's model folders?")
             );
             assert_eq!((card.yes, dialog.approve_label), (yes, yes));
-            assert!(!card.remember);
+            assert!(!card.remember && !dialog.remember, "asked every time");
+            assert!(dialog.lines.iter().all(|(name, _)| *name != "Summary"));
             let facts = [
                 ("File", "/downloads/4x.pth"),
                 ("Goes to", "/models/upscale_models/4x.pth"),
