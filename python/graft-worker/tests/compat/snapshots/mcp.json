@@ -52,7 +52,10 @@
     "active": {"type": "boolean"},
     "values": {"type": "boolean"},
     "since": {"type": "integer"},
-    "edit": {"type": "string"}
+    "edit": {"type": "string"},
+    "against": {"type": "string"},
+    "text": {"type": "string"},
+    "offset": {"type": "integer", "min": 0}
   },
   "get_outputs": {
     "job_id": {"type": "string", "required": true},
@@ -81,7 +84,8 @@
     "job_id": {"type": "string", "required": true},
     "wait": {"type": "boolean", "default": false},
     "timeout_s": {"type": "number", "min": 0},
-    "brief": {"type": "boolean"}
+    "brief": {"type": "boolean"},
+    "log": {"type": "integer", "min": 1, "max": 200}
   },
   "list_assets": {
     "query": {"type": "string"},
@@ -97,7 +101,9 @@
     "missing": {"type": "boolean"},
     "limit": {"type": "integer", "min": 1}
   },
-  "list_documents": {},
+  "list_documents": {
+    "saved": {"type": "boolean"}
+  },
   "list_downloads": {},
   "list_model_cards": {
     "section": {"type": "string"},
@@ -114,7 +120,9 @@
   },
   "list_outputs": {
     "mark": {"type": "\"keep\" | \"reject\" | \"unmarked\""},
-    "limit": {"type": "integer", "default": 50}
+    "limit": {"type": "integer", "default": 50},
+    "query": {"type": "string"},
+    "offset": {"type": "integer", "min": 0}
   },
   "list_plugins": {},
   "list_templates": {
@@ -126,10 +134,14 @@
     "paths": {"type": "list<string>", "required": true},
     "mark": {"type": "\"keep\" | \"reject\" | \"none\"", "required": true}
   },
+  "memory": {
+    "free": {"type": "list<string>"}
+  },
   "open_graph": {
     "path": {"type": "string"},
     "new_title": {"type": "string"},
-    "png": {"type": "string"}
+    "png": {"type": "string"},
+    "copy": {"type": "string"}
   },
   "open_template": {
     "name": {"type": "string", "required": true}
@@ -157,7 +169,10 @@
     "action": {"type": "\"pause\" | \"resume\" | \"cancel\""}
   },
   "queue": {
-    "action": {"type": "\"status\" | \"pause\" | \"resume\"", "default": "status"}
+    "action": {"type": "\"status\" | \"list\" | \"retry\" | \"first\" | \"cancel\" | \"pause\" | \"resume\"", "default": "status"},
+    "jobs": {"type": "list<string>"},
+    "state": {"type": "\"queued\" | \"running\" | \"succeeded\" | \"failed\" | \"cancelled\""},
+    "limit": {"type": "integer", "min": 1, "default": 20}
   },
   "reload_plugins": {
     "plugins": {"type": "list<string>"},
@@ -171,7 +186,9 @@
     "targets": {"type": "list<string> | \"interface\" | \"all_outputs\""},
     "count": {"type": "integer", "min": 1, "max": 9999, "default": 1},
     "wait": {"type": "boolean", "default": false},
-    "hold": {"type": "list<\"requests\" | \"files\">"}
+    "hold": {"type": "list<\"requests\" | \"files\">"},
+    "sets": {"type": "list<object>"},
+    "seed": {"type": "\"same\" | \"each\""}
   },
   "save_graph": {
     "doc": {"type": "string"},
@@ -225,6 +242,14 @@
     "ids": {"type": "list<string>"},
     "offset": {"type": "integer", "min": 0},
     "limit": {"type": "integer", "min": 0}
+  },
+  "view_result": {
+    "of": {"type": "list<string>", "required": true},
+    "crop": {"type": "[number, number, number, number]"},
+    "at": {"type": "number"},
+    "details": {"type": "boolean"},
+    "offset": {"type": "integer", "min": 0},
+    "max_side": {"type": "integer", "min": 64, "max": 4096, "default": 1568}
   },
   "view_workflow": {
     "doc": {"type": "string"},

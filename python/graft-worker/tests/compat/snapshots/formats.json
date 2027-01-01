@@ -304,6 +304,22 @@
         "remove_subgraph": {
           "id": {"type": "string", "required": true}
         },
+        "copy_subgraph": {
+          "scope": {"type": "string", "required": true},
+          "id": {"type": "string", "required": true},
+          "subgraph": {"type": "string | null"}
+        },
+        "change_sockets": {
+          "id": {"type": "string", "required": true},
+          "add_inputs": {"type": "list<NewInput>"},
+          "add_outputs": {"type": "list<NewOutput>"},
+          "rename_inputs": {"type": "map<string>"},
+          "rename_outputs": {"type": "map<string>"},
+          "remove_inputs": {"type": "list<string>"},
+          "remove_outputs": {"type": "list<string>"},
+          "order_inputs": {"type": "list<string>"},
+          "order_outputs": {"type": "list<string>"}
+        },
         "expose_input": {
           "input": {"type": "InterfaceInput", "required": true}
         },
@@ -565,6 +581,18 @@
           "model": {"type": "string", "required": true},
           "plugin": {"type": "string", "required": true}
         }
+      }
+    },
+    "NewInput": {
+      "fields": {
+        "name": {"type": "string", "required": true},
+        "to": {"type": "string", "required": true}
+      }
+    },
+    "NewOutput": {
+      "fields": {
+        "name": {"type": "string", "required": true},
+        "from": {"type": "string", "required": true}
       }
     },
     "Node": {
