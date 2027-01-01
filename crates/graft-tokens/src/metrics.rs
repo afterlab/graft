@@ -250,6 +250,8 @@ pub enum Size {
     ChatDetailLabel,
     /// The tallest the list of nodes and results over the box gets.
     ChatListMax,
+    /// The messages that wait over the box, before their list scrolls.
+    ChatWaitingMax,
     /// The Right Sidebar's least width when it is first opened for the Assistant.
     ChatPanelWidth,
     /// From this width on the Assistant's list of chats stands beside the chat; a narrower panel opens it from the
@@ -380,6 +382,7 @@ pub fn size(s: Size) -> f32 {
         ChatSent => 200.0,
         ChatDetailLabel => 84.0,
         ChatListMax => 240.0,
+        ChatWaitingMax => 120.0,
         ChatPanelWidth => 360.0,
         ChatThreadsWide => 600.0,
         ChatThreadsWidth => 240.0,

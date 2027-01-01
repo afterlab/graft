@@ -68,7 +68,9 @@ pub(in crate::assistant) fn run(
     cx: &mut Cx,
 ) -> AnyElement {
     let side = theme::px_size(tk::Size::ChatPicture);
-    let running = run.state == ToolState::Running;
+    // It may go on while the answer does something else.
+    let alone = panel.goes_on_alone(run, cx);
+    let running = run.state == ToolState::Running || alone;
     let results = match run.state {
         ToolState::Done => panel.outputs.read(cx).results_of(&run.jobs),
         _ => Vec::new(),
@@ -84,7 +86,7 @@ pub(in crate::assistant) fn run(
         .filter(|_| run.state == ToolState::Done);
     let nothing = pictures.is_empty() && others.is_empty();
     let coming = nothing
-        && lines::made_pictures(run)
+        && (lines::made_pictures(run) || lines::went_on(run) && !alone)
         && (job.as_ref()).is_some_and(|j| {
             let ended = j
                 .finished
@@ -102,7 +104,7 @@ pub(in crate::assistant) fn run(
     }
     let text = job.filter(|_| nothing && !coming).and_then(|j| j.text);
     // While the user is asked whether it may run, nothing runs.
-    let running = running && panel.asking_request().is_none();
+    let running = running && (alone || panel.asking_request().is_none());
     let live = running.then(|| live(panel, run, cx));
     div()
         .w_full()
@@ -200,6 +202,7 @@ fn live(panel: &AssistantPanel, run: &ToolUse, cx: &mut Cx) -> Option<Div> {
             .map(|t| t.to_string())
     });
     let me = cx.entity();
+    let alone = panel.goes_on_alone(run, cx).then(|| run.jobs.clone());
     Some(
         super::frame()
             .child(
@@ -217,8 +220,12 @@ fn live(panel: &AssistantPanel, run: &ToolUse, cx: &mut Cx) -> Option<Div> {
                             .child(now.step),
                     )
                     .child(
-                        transcript::words("run-stop", "Stop")
-                            .on_click(move |_, _, cx| me.update(cx, |this, cx| this.stop(cx))),
+                        transcript::words("run-stop", "Stop").on_click(move |_, _, cx| {
+                            me.update(cx, |this, cx| match (&alone, &this.talk) {
+                                (Some(jobs), Some(talk)) => talk.stop_runs(jobs.clone()),
+                                _ => this.stop(cx),
+                            })
+                        }),
                     ),
             )
             .child(match now.fraction {
@@ -286,6 +293,22 @@ impl AssistantPanel {
         let board = self.bridge.read(cx).board();
         let mut jobs = board.jobs().filter(|j| run.jobs.contains(&j.id.0));
         jobs.next().cloned()
+    }
+
+    /// This run goes on though its tool has answered: the user said something meanwhile.
+    pub(in crate::assistant) fn goes_on_alone(&self, run: &ToolUse, cx: &App) -> bool {
+        let goes = |j: JobRun| j.finished.is_none();
+        run.state == ToolState::Done
+            && lines::went_on(run)
+            && self.job_of(run, cx).is_some_and(goes)
+    }
+
+    /// A run of this chat goes on without its tool: its card follows it.
+    pub(in crate::assistant) fn follows_a_run(&self) -> bool {
+        let turns = self.shown.iter().flat_map(|s| s.chat.turns().rev().take(2));
+        turns
+            .flat_map(|t| &t.parts)
+            .any(|p| matches!(p, graft_assistant::chats::Part::Tool(t) if lines::went_on(t)))
     }
 
     /// Selects a result in Outputs.

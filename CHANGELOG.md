@@ -3,6 +3,22 @@
 All notable changes to Graft are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Steer an answer while it comes.** Enter in the Assistant's box sends your message into the running answer: the assistant reads it at its next step and goes on
+  with it, nothing it did is lost, and one Undo still takes back all of it. It works with the models on this PC, Codex and Claude Agent
+  ([Steer an answer](docs/assistant.md#steer-an-answer-while-it-comes)).
+- **A list of messages for after the answer.** Ctrl+Enter keeps a message until the answer is done. What waits stands over the box and can be sent now, edited, moved
+  and removed.
+- A message can answer a question in the chat, and a run or a download goes on while the assistant reads what you wrote.
+
+### Changed
+
+- Enter while an answer comes steers it. Before, it kept the message for after the answer; that is Ctrl+Enter now.
+- Stop puts messages that were not read back into the box.
+
 ## [0.1.5] - 2027-01-01
 
 ### Added
