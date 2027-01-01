@@ -35,6 +35,8 @@ pub struct WorkflowInfo {
     /// The next single click in the Workflows panel takes its place.
     pub preview: bool,
     pub activity: TabActivity,
+    /// It is the file of a template of the user's own, opened to change the template.
+    pub template: bool,
     /// The document in the engine, for the chat that works on it.
     pub doc: Option<graft_core::DocId>,
 }
@@ -86,6 +88,8 @@ pub(super) struct Workflows {
     pub(super) beside: Option<(u64, PathBuf)>,
     /// The order of use, the visits, the pins, the preview and the closed tabs.
     pub(super) book: TabBook,
+    /// The newest picture each made since Graft was started.
+    pub(super) made: HashMap<u64, PathBuf>,
     /// Workflows whose file is being written now.
     pub(super) writing: HashSet<u64>,
 }
@@ -210,14 +214,18 @@ impl CanvasView {
         let editors: Vec<&Editor> = (0..w.parked.len()).filter_map(|i| self.editor_at(i)).collect();
         let names: Vec<(String, Option<PathBuf>)> = editors.iter().map(|e| (title_of(e), e.path())).collect();
         let folders = tell_apart(&names);
+        let templates = self.templates_folder();
+        let is_template = |path: &PathBuf| templates.as_deref().is_some_and(|dir| graft_core::templates::own::is_in(dir, path));
         (editors.into_iter().zip(names).zip(folders))
             .map(|((editor, (title, path)), folder)| {
                 let uid = editor.uid();
+                let template = path.as_ref().is_some_and(is_template);
                 WorkflowInfo {
                     uid,
                     title,
-                    folder,
+                    folder: if template { Some("template".into()) } else { folder },
                     path,
+                    template,
                     dirty: editor.is_dirty(),
                     active: uid == self.editor.uid(),
                     pinned: w.book.is_pinned(uid),
@@ -496,7 +504,9 @@ impl CanvasView {
         }
         match Self::read_graph(&path) {
             Ok(doc) => {
-                self.flows.last_dir = path.parent().map(Path::to_path_buf);
+                if !self.is_template(&path) {
+                    self.flows.last_dir = path.parent().map(Path::to_path_buf);
+                }
                 cx.emit(CanvasEvent::PathUsed { path: path.clone(), title: doc.meta.title.clone() });
                 self.flag_outside(&doc);
                 self.open_workflow(doc, Some(path), cx);
@@ -528,9 +538,7 @@ impl CanvasView {
     /// The folder file dialogs start in: the active workflow's, else the one a workflow was last opened
     /// from or saved to, else the workflows folder, else the home folder.
     pub fn workflow_dir(&self) -> PathBuf {
-        self.editor
-            .path()
-            .and_then(|p| p.parent().map(Path::to_path_buf))
+        self.home_of(&self.editor)
             .or_else(|| self.flows.last_dir.clone())
             .or_else(|| self.engine.as_ref().map(|e| e.workflows_folder()).filter(|d| d.is_dir()))
             .or_else(std::env::home_dir)
@@ -540,7 +548,7 @@ impl CanvasView {
     /// Where Save asks first for workflow `uid`: its own folder, the original's for a copy, else the workflows
     /// folder, which is made now.
     pub(crate) fn save_dir(&self, uid: u64) -> PathBuf {
-        let own = self.editor_of(uid).and_then(|e| e.path()?.parent().map(Path::to_path_buf));
+        let own = self.editor_of(uid).and_then(|e| self.home_of(e));
         let beside = || self.flows.beside.clone().filter(|(copy, _)| *copy == uid).map(|(_, dir)| dir);
         let kept = || {
             let dir = self.engine.as_ref()?.workflows_folder();
@@ -645,7 +653,9 @@ impl CanvasView {
             engine.publish_trust().saved(&editor.doc().id);
         }
         self.keep_preview(uid, cx);
-        self.flows.last_dir = path.parent().map(Path::to_path_buf);
+        if !self.is_template(&path) {
+            self.flows.last_dir = path.parent().map(Path::to_path_buf);
+        }
         self.log(format_args!("saved {}", path.display()));
         cx.emit(CanvasEvent::PathUsed { path, title });
         if uid == self.editor.uid() {

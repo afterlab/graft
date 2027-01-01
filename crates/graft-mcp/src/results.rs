@@ -13,7 +13,7 @@ use graft_core::{
         Fitting, GraphDoc, HeldNode, InputValue, Kept, NotRun, ProblemSummary, Revision, RunPath,
         ScopePlace, Selection, SubgraphAbout, Transaction, Unproven, arrange::look::Arrangement,
     },
-    templates::Template,
+    templates::Hit,
     types::{ArchId, LicenseInfo, ModelKind, NodeId, NodeSpec, PortName, Sha256},
 };
 use serde::Serialize;
@@ -70,20 +70,28 @@ pub struct TemplateRow {
     pub tags: Vec<String>,
     /// The models it loads: kind, and the architecture when it names one.
     pub models: Vec<String>,
+    /// The user made it; absent for one that comes with Graft.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub yours: bool,
 }
 
-impl From<&Template> for TemplateRow {
-    fn from(t: &Template) -> Self {
-        let models = t.models.iter().map(|m| match &m.arch {
+impl From<Hit<'_>> for TemplateRow {
+    fn from(hit: Hit) -> Self {
+        let (name, title, description, tags, models) = match hit {
+            Hit::Shipped(t) => (t.name.clone(), &t.title, &t.description, &t.tags, &t.models),
+            Hit::Own(t) => (t.name(), &t.title, &t.description, &t.tags, &t.models),
+        };
+        let models = models.iter().map(|m| match &m.arch {
             Some(arch) => format!("{} ({arch})", m.kind),
             None => m.kind.clone(),
         });
         Self {
-            name: t.name.clone(),
-            title: t.title.clone(),
-            description: t.description.clone(),
-            tags: t.tags.clone(),
+            name,
+            title: title.clone(),
+            description: description.clone(),
+            tags: tags.clone(),
             models: models.collect(),
+            yours: matches!(hit, Hit::Own(_)),
         }
     }
 }

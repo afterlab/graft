@@ -43,6 +43,8 @@ Graft opens on the Start page. Help > Start Page (Ctrl+Shift+N) shows it again.
   **Get it ready** fetches Python and the model and shows how far it is. You can go on working, lose the connection or close Graft: it goes on
   from where it was. Then **Write what you want to see** opens the workflow with the cursor in its prompt. The list beside it has other models, and
   **Not now** puts the card away.
+- **Yours** has [your own templates](workflows.md#your-own-templates), the newest first, once you have saved one. The list on the left has
+  all of them.
 - **Good first choices** are templates for a start. The list on the left shows all of them by kind, and the search finds them by name, model or
   task. A card says how much is still to download, or that everything is there. "and Python" beside the size means that Python comes with it, once.
 - **By keyboard:** Tab goes through the page, the arrow keys go from card to card, Enter opens one, and Esc clears the search.
@@ -149,6 +151,8 @@ a run. It counts the same runs as the Queue and the status bar; runs you bring b
 ## Workflows and Templates
 
 **Templates** has a ready workflow for each model, grouped by model, with a search. Small technical tests are folded at the end.
+[Your own templates](workflows.md#your-own-templates) are the first group, **Yours**: right-click a workflow's tab and choose **Save as
+Template…** to make one.
 
 Lists that fold are trees: what is in an open heading or row stands indented under it, with a thin line. Right opens it and Left closes it, or goes to
 the row it is in.

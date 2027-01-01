@@ -316,6 +316,10 @@ impl EngineApi for LocalEngine {
         self.rename_doc(&doc, &name).await
     }
 
+    fn templates_folder(&self) -> Option<PathBuf> {
+        Some(crate::templates::own::folder(&self.config.data_dir))
+    }
+
     async fn card_views(&self, doc: DocId) -> Result<crate::CardViews> {
         self.cards_of(&doc)
     }

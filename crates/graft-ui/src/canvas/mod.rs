@@ -35,6 +35,7 @@
 //! | `harness`, `overlay`, `probe`, `fixture`, `fixture_doc` | development examples only (`--features dev`): frame-time overlay, history list, evidence probes, the 1,200-node fixture (as a document) |
 
 mod activity;
+mod own_templates;
 mod agent;
 mod align;
 mod asset_drop;
@@ -198,6 +199,7 @@ pub use jobs::RunTicket;
 pub use run_dock::RunDock;
 pub use wires::WireStyle;
 pub use tab_commands::CloseTabs;
+pub(crate) use own_templates::TemplateSource;
 pub(crate) use tab_commands::{copy_title, name_problem, renamed};
 pub use workflows::{TabActivity, WorkflowInfo};
 pub use view::{CanvasOptions, CanvasView};

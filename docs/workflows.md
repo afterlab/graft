@@ -128,8 +128,33 @@ another one in Preferences > General; it is made when you first save a workflow.
 - The tree shows folders and workflows, no other files, and follows what other programs change. Links to folders are not
   followed. The search looks into closed folders too.
 
-The **Templates** tab (Ctrl+8) has the workflows that come with Graft. Opening one makes a new workflow, so the original stays
-as it is.
+The **Templates** tab (Ctrl+8) has your own templates and the workflows that come with Graft. Opening one makes a new workflow,
+so the original stays as it is.
+
+### Your own templates
+
+To start new work from one of your workflows, make it a template: right-click its tab, or the workflow in the Workflows tab, and
+choose **Save as Template…**. It is in the File menu and under Ctrl+K too.
+
+- Give it a name, a description if you like, and a picture: the newest one the workflow made, another file, or none.
+- It takes what is on the canvas, unsaved changes too, with values, notes, frames, subgraphs and assets. The workflow you have
+  open stays as it is: its file, its name and its unsaved changes. Results of runs and the undo history are not part of a template.
+- Files the workflow names by a relative path are named in full in the template, so they are found wherever you save the new
+  workflow. They are not copied: a file you delete or move is missing in the template too.
+- When you have a template of that name, Graft asks before it replaces it. The old one goes to the trash.
+
+Your templates are the first group, **Yours**, in the Templates tab and on the Start page, the newest first. The search finds them
+by name, description and model, and the Assistant and connected agents find them too.
+
+- **Open** (or a double click) makes a new workflow with the template's name. Save asks where to put it, and never writes into the
+  template.
+- **Edit Template** opens the template itself. Its tab has a star and says "template"; Save changes the template.
+- **Rename and Description…** (F2), **Change Picture…**, **Show in Folder** and **Move to Trash** (Del) are in the same right-click
+  menu.
+
+A template is a plain `.graft` file in the `templates` folder of Graft's data, with its picture beside it under the same name.
+Show in Folder opens that folder. A workflow file you put there is a template too, and one Graft cannot read is listed with the
+reason. Updates of Graft leave the folder alone.
 
 ## Workflow tabs
 

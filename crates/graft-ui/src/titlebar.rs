@@ -118,6 +118,11 @@ impl Shell {
                 engine && !self.panels.graph().read(cx).run_targets().is_empty(),
                 None,
             ),
+            // Of the workflow on screen: there is none under the Start page or a page.
+            _ if is(&actions::SaveAsTemplate) => (
+                engine && !self.start_open && self.pages.shown().is_none(),
+                None,
+            ),
             _ if is(&actions::ReopenClosedWorkflow) => {
                 (self.panels.graph().read(cx).can_reopen(), None)
             }

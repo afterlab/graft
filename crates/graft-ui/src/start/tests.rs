@@ -99,10 +99,10 @@ fn the_steps_say_what_is_still_to_come() {
     assert_eq!(Steps::of_plan(&plan).python, Step::Open(7));
 }
 
-struct Dir(PathBuf);
+pub(super) struct Dir(pub(super) PathBuf);
 
 impl Dir {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("graft-start-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -116,13 +116,13 @@ impl Drop for Dir {
     }
 }
 
-struct Page<'a> {
-    start: Entity<StartScreen>,
+pub(super) struct Page<'a> {
+    pub(super) start: Entity<StartScreen>,
     heard: Rc<RefCell<Vec<StartEvent>>>,
-    cx: &'a mut VisualTestContext,
+    pub(super) cx: &'a mut VisualTestContext,
 }
 
-fn page<'a>(dir: &Dir, cx: &'a mut TestAppContext) -> Page<'a> {
+pub(super) fn page<'a>(dir: &Dir, cx: &'a mut TestAppContext) -> Page<'a> {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::apply(cx);
@@ -152,7 +152,7 @@ fn page<'a>(dir: &Dir, cx: &'a mut TestAppContext) -> Page<'a> {
 }
 
 impl Page<'_> {
-    fn draw(&mut self) {
+    pub(super) fn draw(&mut self) {
         for _ in 0..3 {
             self.cx.run_until_parked();
             self.cx.update(|window, _| window.refresh());
@@ -172,7 +172,7 @@ impl Page<'_> {
         self.draw();
     }
 
-    fn at(&mut self, id: &'static str) -> Option<gpui_kit::Bounds<Pixels>> {
+    pub(super) fn at(&mut self, id: &'static str) -> Option<gpui_kit::Bounds<Pixels>> {
         self.cx.debug_bounds(id)
     }
 

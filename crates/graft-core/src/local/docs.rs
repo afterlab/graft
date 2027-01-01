@@ -333,6 +333,10 @@ impl LocalEngine {
             return Err(other(format!("{} is there already.", new.display())));
         }
         std::fs::rename(&old, &new).map_err(|e| io_err(old.display(), e))?;
+        let templates = crate::templates::own::folder(&self.config.data_dir);
+        if crate::templates::own::is_in(&templates, &docfile::canonical(&new)) {
+            crate::templates::own::renamed(&old, &new);
+        }
         self.with_session(doc, |s| match s.is_dirty() {
             true => s.file_moved(new.clone()),
             false => s.mark_saved(new.clone()),

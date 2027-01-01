@@ -109,6 +109,10 @@ impl TabRow {
 /// What a screen reader says about a tab, and its tooltip under the name: everything its marks show.
 fn marks(t: &WorkflowInfo) -> Vec<&'static str> {
     [
+        (
+            t.template,
+            "a template of yours: saving changes the template",
+        ),
         (t.pinned, "pinned"),
         (t.preview, "preview: double-click keeps it open"),
         (t.dirty, "unsaved changes"),
@@ -244,6 +248,7 @@ impl Workspace {
                 ("wf-assistant", uid),
             )
             .into_any_element(),
+            TabActivity::Idle if t.template => still(Icon::Star),
             TabActivity::Idle => still(page.map_or(Icon::Workflow, PageKind::icon)),
         };
         let title = match self.tabs.rename.as_ref().filter(|r| r.uid == uid) {

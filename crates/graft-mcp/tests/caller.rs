@@ -296,6 +296,79 @@ async fn every_template_opens_without_a_broken_link() {
     }
 }
 
+/// The user's own templates stand beside Graft's: they say so, and nothing tells where their files are.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_users_own_templates_are_found_and_opened() {
+    use graft_core::{templates::own, trash_bin::Bin};
+    let app = App::start("own-templates");
+    let doc = app.open("empty").await;
+    let turn = CoalesceKey::turn("1");
+    let folder = app.engine.templates_folder().unwrap();
+    let mut graph = graft_core::graph::GraphDoc::new("x");
+    graph.meta.description = "kiosk signs for the winter fair".into();
+    let bin = Bin::Folder(app.dir.join("trash"));
+    for name in ["Fair signs", "SDXL text to image"] {
+        own::save(&folder, name, &graph, Some(b"png"), false, &bin).unwrap();
+    }
+    std::fs::write(folder.join("Broken.graft"), "{").unwrap();
+    let rows = app
+        .ok(
+            &doc,
+            &turn,
+            "list_templates",
+            json!({"query": "winter fair", "limit": 2}),
+        )
+        .await;
+    let first = &rows[0];
+    assert_eq!(
+        (&first["yours"], &first["title"]),
+        (&json!(true), &json!("Fair signs"))
+    );
+    let all = app.ok(&doc, &turn, "list_templates", json!({})).await;
+    let text = all.to_string();
+    let place = app.dir.file_name().unwrap().to_string_lossy();
+    assert!(!text.contains(&*place) && !text.contains(".graft") && !text.contains("Broken"));
+    let shipped = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "sdxl-text-to-image");
+    assert!(shipped.unwrap().get("yours").is_none());
+    let opened = |name: &str| {
+        let args = json!({"name": name});
+        let (app, doc, turn) = (&app, &doc, &turn);
+        async move {
+            let answer = app.ok(doc, turn, "open_template", args).await;
+            let new = DocId(answer["doc"].as_str().unwrap().to_owned());
+            let infos = app.engine.list_documents().await.unwrap();
+            let info = infos.into_iter().find(|d| d.doc == new).unwrap();
+            assert!(info.path.is_none(), "a new workflow, in no file");
+            (info.title, app.nodes(&new).await)
+        }
+    };
+    assert_eq!(opened("yours/Fair signs").await, ("Fair signs".into(), 0));
+    assert_eq!(opened("fair signs").await.1, 0);
+    // The title of one of Graft's opens Graft's, as before; the user's has a name of its own.
+    assert!(opened("SDXL text to image").await.1 > 0);
+    assert_eq!(opened("yours/SDXL text to image").await.1, 0);
+    let (refused, why) = app
+        .call(
+            &doc,
+            &turn,
+            "open_template",
+            json!({"name": "signs winter"}),
+        )
+        .await;
+    assert!(
+        refused
+            && why
+                .as_str()
+                .unwrap()
+                .contains("yours/Fair signs (the user's own)"),
+        "{why}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_preview_stays_while_it_is_shown_or_asked_for_and_is_named_when_it_went() {
     let app = App::start("previews");

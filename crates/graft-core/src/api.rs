@@ -514,6 +514,11 @@ pub trait EngineApi: Send + Sync {
         Ok(CardViews::default())
     }
 
+    /// The folder of the user's own templates ([`crate::templates::own`]), on this computer. Added in 0.1.6.
+    fn templates_folder(&self) -> Option<PathBuf> {
+        None
+    }
+
     /// What the names of assets in a workflow become in a run: for each prompt the text and the numbered files the model
     /// gets, and what is left out and why. Queues nothing; also when the run would be refused (contract: core-api.md §11).
     /// `count`, `priority`, `approvals` and `cache` of the request do not matter.

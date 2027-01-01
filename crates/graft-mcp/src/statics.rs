@@ -19,7 +19,7 @@ use graft_core::{
         Applied, CheckLevel, EditError, EditOp, GraphDoc, Grouping, Kept, Scope, SelectOp,
         Transaction, summarize,
     },
-    templates::{self, Template},
+    templates::{self, Hit, Template, own},
     types::{NodeId, NodeSpec, NodeTypeRef, Type, TypeExpr},
 };
 use rmcp::model::ContentBlock;
@@ -163,21 +163,28 @@ struct TemplateQuery {
     limit: Option<usize>,
 }
 
-/// The shipped workflows that fit the words, the best first.
-pub async fn list_templates(_: &Call<'_>, a: Args) -> ToolResult {
+/// The user's own templates.
+async fn own_templates(c: &Call<'_>) -> Vec<own::Own> {
+    let Some(dir) = c.engine.templates_folder() else {
+        return Vec::new();
+    };
+    let read = tokio::task::spawn_blocking(move || own::list(&dir).templates);
+    read.await.unwrap_or_default()
+}
+
+/// The user's own templates and the shipped workflows that fit the words, the best first.
+pub async fn list_templates(c: &Call<'_>, a: Args) -> ToolResult {
     let q: TemplateQuery = parse("list_templates", a)?;
-    let all = templates::templates();
-    let mut found = templates::search(&all, &q.query);
+    let (mine, all) = (own_templates(c).await, templates::templates());
+    let mut found = templates::search_all(&mine, &all, &q.query);
     found.truncate(q.limit.unwrap_or(usize::MAX));
     Ok(Reply::json(
-        &found
-            .iter()
-            .map(|t| TemplateRow::from(*t))
-            .collect::<Vec<_>>(),
+        &found.into_iter().map(TemplateRow::from).collect::<Vec<_>>(),
     ))
 }
 
-/// Opens a shipped workflow as a new document. A name that fits none is answered with the closest.
+/// Opens a template as a new document: one of the user's own or a shipped workflow. A name that fits none is answered with
+/// the closest. Graft's own answer to their names first, as they always did; `yours/…` always means the user's.
 pub async fn open_template(c: &Call<'_>, a: Args) -> ToolResult {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -185,17 +192,31 @@ pub async fn open_template(c: &Call<'_>, a: Args) -> ToolResult {
         name: String,
     }
     let name = parse::<Name>("open_template", a)?.name;
-    let all = templates::templates();
+    let (mine, all) = (own_templates(c).await, templates::templates());
     let same = |t: &&Template| {
         [&t.name, &t.title]
             .iter()
             .any(|n| n.eq_ignore_ascii_case(&name))
     };
-    let Some(template) = all.iter().find(same) else {
-        let close: Vec<String> = templates::search(&all, &name)
-            .iter()
+    let named = |t: &&own::Own| {
+        let bare = name.strip_prefix(own::YOURS).unwrap_or(&name);
+        t.title.to_lowercase() == bare.to_lowercase()
+    };
+    let graph = if let Some(t) = all.iter().find(same) {
+        // The engine fills its model inputs with the installed files, as for every document it opens.
+        t.new_document()
+    } else if let Some(t) = mine.iter().find(named) {
+        // Without the reason's own words, which may name files.
+        t.new_document()
+            .map_err(|_| Reply::error("this template of the user's cannot be read any more"))?
+    } else {
+        let close: Vec<String> = templates::search_all(&mine, &all, &name)
+            .into_iter()
             .take(8)
-            .map(|t| format!("{} ({})", t.name, t.title))
+            .map(|hit| match hit {
+                Hit::Shipped(t) => format!("{} ({})", t.name, t.title),
+                Hit::Own(t) => format!("{} (the user's own)", t.name()),
+            })
             .collect();
         return Err(Reply::error(if close.is_empty() {
             format!("no template is called {name:?}, and none fits these words")
@@ -206,8 +227,6 @@ pub async fn open_template(c: &Call<'_>, a: Args) -> ToolResult {
             )
         }));
     };
-    // The engine fills its model inputs with the installed files, as for every document it opens.
-    let graph = template.new_document();
     let doc = c.engine.open_document(DocSource::Json { graph }).await?;
     Ok(Reply::json(&Opened {
         doc,

@@ -153,7 +153,8 @@ impl WorkflowsPanel {
                                     cx.stop_propagation();
                                     this.select(pick.clone(), cx);
                                     let me = cx.entity();
-                                    let items = std::iter::once(open_item(&path))
+                                    let items = [open_item(&path), template_item(&path)]
+                                        .into_iter()
                                         .chain(place_items(&me, &path));
                                     popup::open(items.collect(), e.position, window, cx);
                                 }),
@@ -286,6 +287,14 @@ fn open_item(path: &Path) -> Item {
     })
 }
 
+fn template_item(path: &Path) -> Item {
+    let path = path.to_path_buf();
+    Item::new("Save as Template\u{2026}", move |window, cx| {
+        let path = path.clone();
+        window.dispatch_action(Box::new(actions::SaveFileAsTemplate { path }), cx)
+    })
+}
+
 fn new_items(me: &Entity<WorkflowsPanel>, dir: &Path) -> Vec<Item> {
     vec![
         item(me, dir, "New Workflow", |this, dir, window, cx| {
@@ -327,6 +336,7 @@ fn entry_menu(me: &Entity<WorkflowsPanel>, path: &Path) -> Vec<Item> {
         items.push(item(me, path, "Duplicate", |this, path, _, cx| {
             this.duplicate(path, cx)
         }));
+        items.push(template_item(path));
     }
     items.push(
         item(me, path, "Move to Trash", |this, path, _, cx| {

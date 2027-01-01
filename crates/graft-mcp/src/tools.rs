@@ -225,7 +225,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "list_templates",
-            "The workflows Graft ships with: name (for open_template), title, description, tags and the models each loads. Starting from one is the surest way to a working graph.",
+            "The workflows Graft ships with and the user's own templates (yours): name (for open_template), title, description, tags and the models each loads. Starting from one is the surest way to a working graph.",
             object(
                 json!({
                     "query": {"type": "string", "description": "Words for what it should make or the model, e.g. 'upscale photo'; empty lists all."},
@@ -237,7 +237,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "open_template",
-            "Open a shipped workflow as a new document, with the installed models filled in. Returns the document id; the next edits go to it.",
+            "Open a template, shipped or the user's own, as a new document, with the installed models filled in. Returns the document id; the next edits go to it.",
             object(
                 json!({
                     "name": {"type": "string", "description": "A name from list_templates, e.g. 'sdxl-text-to-image'."},

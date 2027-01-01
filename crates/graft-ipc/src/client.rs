@@ -617,6 +617,9 @@ impl EngineApi for IpcEngine {
     async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf> {
         self.rpc(ApiCall::RenameDocument { doc, name }).await
     }
+    fn templates_folder(&self) -> Option<PathBuf> {
+        Some(graft_core::templates::own::folder(&self.inner.data_dir))
+    }
     async fn check(&self, req: CheckRequest) -> Result<CheckReport> {
         self.rpc(ApiCall::Check { req }).await
     }

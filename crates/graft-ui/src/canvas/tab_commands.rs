@@ -220,6 +220,7 @@ impl CanvasView {
             self.flows.book.land(uid);
         }
         for uid in &gone {
+            self.flows.made.remove(uid);
             if let Some(editor) = self.editor_of(*uid) {
                 editor.forget_recovery();
             }
@@ -528,7 +529,8 @@ impl CanvasView {
         }
         self.activate_workflow(self.tab_of(uid).unwrap_or(self.flows.active), cx);
         let copy = self.make_editor(doc, None);
-        self.flows.beside = path.as_deref().and_then(Path::parent).map(|dir| (copy.uid(), dir.to_path_buf()));
+        let home = path.as_deref().filter(|p| !self.is_template(p)).and_then(Path::parent);
+        self.flows.beside = home.map(|dir| (copy.uid(), dir.to_path_buf()));
         copy.with(|s| s.mark_unsaved());
         self.show_editor(copy, cx);
         if let Some(at) = self.tab_of(uid) {

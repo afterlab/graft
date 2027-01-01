@@ -1,18 +1,24 @@
 //! The cards of the Start page and the small parts they share.
 
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_core::library_art::{ArtKind, CardArt};
+use graft_core::templates::own::Own;
 use graft_tokens as tk;
+use std::cell::Cell;
 use std::path::Path;
+use std::rc::Rc;
 
 use super::faces::{Face, Outline, drawing};
 use super::recent::Recent;
 use super::screen::StartScreen;
 use super::templates::{Template, display_name, is_shipped};
+use super::yours;
 use crate::gallery::cover::{Picture, still};
 use crate::icons::{Icon, icon};
 use crate::models::words;
+use crate::popup;
 use crate::theme::{self, StyledExt};
 
 /// How many cards no narrower than `least` stand side by side, and how wide each is then.
@@ -218,6 +224,65 @@ impl StartScreen {
                     .flex_col()
                     .child(div().type_role(tk::TypeRole::Title).truncate().child(name))
                     .child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).truncate().child(about)),
+            )
+    }
+
+    /// A template of the user's own: its picture, or its nodes; what it is for; and when it was saved.
+    pub(super) fn yours_card(&self, t: &Own, (cols, width): (usize, Pixels), cx: &mut Context<Self>) -> Stateful<Div> {
+        let (face, alt) = match &t.picture {
+            Some(picture) => (picture, "The picture of the template"),
+            None => (&t.path, "The nodes of the template"),
+        };
+        let saved = t.saved.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let saved = when(saved);
+        let said = [t.title.as_str(), &t.description, "A template of yours", &saved];
+        let said = said.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(". ");
+        let height = width * tk::library::COVER_RATIO;
+        let (me, at) = (cx.entity(), Rc::new(Cell::new(Point::default())));
+        let menu = {
+            let (me, own) = (me.clone(), t.clone());
+            move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
+                let (page, it) = (me.clone(), own.clone());
+                let open = move |_: &mut Window, cx: &mut App| page.update(cx, |this, cx| this.open_yours(&it, cx));
+                let yours = me.read(cx).yours.clone();
+                popup::open(yours::menu(&yours, &own, open), at, window, cx);
+            }
+        };
+        let (pressed, place, own) = (menu.clone(), at.clone(), t.clone());
+        let clicked = t.clone();
+        self.card(format!("template {}", t.name()), said, cols, cx)
+            .on_click(cx.listener(move |this, _, _, cx| this.open_yours(&clicked, cx)))
+            .on_prepaint(move |bounds, _, _| at.set(bounds.center()))
+            .on_mouse_down(MouseButton::Right, move |e, window, cx| {
+                cx.stop_propagation();
+                pressed(e.position, window, cx);
+            })
+            .on_key_down(move |e, window, cx| {
+                let (key, m) = (e.keystroke.key.as_str(), &e.keystroke.modifiers);
+                let yours = me.read(cx).yours.clone();
+                match key {
+                    "menu" => menu(place.get(), window, cx),
+                    "f10" if m.shift => menu(place.get(), window, cx),
+                    "f2" if !m.modified() => yours::details(&yours, &own, window, cx),
+                    "delete" if !m.modified() => yours::ask_trash(&yours, &own.path, &own.title, window, cx),
+                    _ => return,
+                }
+                cx.stop_propagation();
+            })
+            .child(div().h(height).flex_none().child(self.face(face, alt, Icon::Workflow, cx)))
+            .child(
+                div()
+                    .flex_1()
+                    .p(theme::px_space(tk::Space::M))
+                    .flex()
+                    .flex_col()
+                    .gap(theme::px_space(tk::Space::Xs))
+                    .child(div().type_role(tk::TypeRole::Title).line_clamp(2).text_ellipsis().child(t.title.clone()))
+                    .when(!t.description.is_empty(), |d| {
+                        d.child(div().text_color(theme::color(tk::ColorRole::Muted)).line_clamp(2).text_ellipsis().child(t.description.clone()))
+                    })
+                    .child(div().flex_1())
+                    .child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(saved)),
             )
     }
 

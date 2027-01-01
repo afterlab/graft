@@ -127,6 +127,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 sep(),
                 item("Save", SaveDocument),
                 item("Save As…", SaveDocumentAs),
+                item("Save as Template…", SaveAsTemplate),
                 sep(),
                 item("Import…", ImportWorkflow),
                 item("Export Workflow…", ExportWorkflow),
