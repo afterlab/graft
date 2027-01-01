@@ -197,10 +197,13 @@ impl Shell {
                 |this, _, event: &StartEvent, window, cx| match event {
                     StartEvent::Open { graph, source } => {
                         this.open_graph(graph.clone(), source.clone(), cx);
+                        // The page had the keyboard, and is gone.
+                        this.focus_canvas(window, cx);
                         crate::help::first_workflow(cx);
                     }
                     StartEvent::Write { graph } => {
                         this.open_graph(graph.clone(), None, cx);
+                        this.focus_canvas(window, cx);
                         crate::help::first_workflow(cx);
                         let canvas = this.panels.graph().clone();
                         // Once the canvas shows it. The tour of a first workflow keeps the keyboard.
@@ -212,6 +215,7 @@ impl Shell {
                     }
                     StartEvent::OpenFile { path } => {
                         this.set_start(false, cx);
+                        this.focus_canvas(window, cx);
                         this.open_any(path.clone(), cx);
                     }
                     StartEvent::Dismissed => {
