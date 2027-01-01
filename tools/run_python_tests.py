@@ -163,7 +163,8 @@ def main(args: list[str]) -> int:
         with tempfile.TemporaryDirectory() as tmp:
             ran = Path(tmp) / "ran.json"
             done = subprocess.run([sys.executable, "-X", "faulthandler", __file__, FOLDER, str(ROOT / name), str(ran), *files],
-                                  env={**env, "GRAFT_TE_CACHE_DIR": str(Path(tmp) / "te")}, cwd=ROOT)  # not in the data folder of whoever runs them
+                                  env={**env, "GRAFT_TE_CACHE_DIR": str(Path(tmp) / "te"),  # not in the data folder of whoever runs them
+                                       "YOLO_CONFIG_DIR": tmp}, cwd=ROOT)  # Ultralytics writes its settings when it is imported
             if ran.exists():
                 tests |= {f"{name}/{file}": found for file, found in json.loads(ran.read_text(encoding="utf-8")).items()}
         print(f"-- {name}: {'ok' if done.returncode == 0 else f'FAILED ({done.returncode:#x})'} in {time.monotonic() - started:.0f} s", flush=True)
