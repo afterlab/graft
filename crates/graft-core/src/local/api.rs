@@ -392,12 +392,12 @@ impl EngineApi for LocalEngine {
         Err(not_built("taking back one edit"))
     }
 
-    async fn find_models(&self, _req: ModelFind) -> Result<Vec<FoundModel>> {
-        Err(not_built("resolve and rescan of models"))
+    async fn find_models(&self, req: ModelFind) -> Result<Vec<FoundModel>> {
+        self.find_model_files(req).await
     }
 
-    async fn import_model(&self, _req: ImportModel) -> Result<ImportReport> {
-        Err(not_built("the import of models"))
+    async fn import_model(&self, req: ImportModel) -> Result<ImportReport> {
+        self.bring_in(req).await
     }
 
     fn subscribe(&self) -> EventStream {

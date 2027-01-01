@@ -17,6 +17,7 @@ mod folders;
 mod gitgc;
 mod gitplug;
 mod iface;
+mod import;
 mod install;
 mod installed;
 mod journal;

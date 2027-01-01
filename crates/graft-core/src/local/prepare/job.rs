@@ -14,14 +14,14 @@ use crate::{
 };
 use graft_registry::{
     DeclaredEntry,
-    download::{DownloadError, DownloadProgress, DownloadState, ErrorKind},
+    download::{DownloadError, DownloadProgress, DownloadState, ErrorKind, same_drive},
 };
 use graft_types::fs_util::size_label;
 use graft_workers::{EnvId, SetupProgress, StepKey};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     pin::Pin,
     sync::{
         Arc,
@@ -63,6 +63,9 @@ pub(super) struct Kept {
     /// The download folder its unfinished files are in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<PathBuf>,
+    /// It is no download: a file of the user's is copied into a model folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub import: Option<super::bring::ImportPlan>,
 }
 
 pub(super) struct Job {
@@ -147,6 +150,7 @@ impl LocalEngine {
             links: Vec::new(),
             line: None,
             folder: None,
+            import: None,
         };
         lock(&self.preparing.jobs).push(Job::new(kept, Vec::new()));
         let preparation = Box::new(shown);
@@ -364,6 +368,7 @@ impl LocalEngine {
             links: Vec::new(),
             line: None,
             folder: Some(plan.folder),
+            import: None,
         };
         kept.recount();
         let id = kept.shown.id.clone();
@@ -400,9 +405,7 @@ impl LocalEngine {
         let state = self.preparation(id)?.state;
         match (action, state) {
             (PrepareAction::Pause, PrepareState::Downloading) => {
-                let task = self.halt(id);
-                self.change(id, true, |k| rest(k, PrepareState::Paused));
-                self.drop_job(id, task);
+                self.end_job(id, PrepareState::Paused);
             }
             (PrepareAction::Resume, PrepareState::Paused | PrepareState::Failed) => {
                 return self.resume_preparation(id);
@@ -411,13 +414,19 @@ impl LocalEngine {
                 PrepareAction::Cancel,
                 PrepareState::Downloading | PrepareState::Paused | PrepareState::Failed,
             ) => {
-                let task = self.halt(id);
-                self.change(id, true, |k| rest(k, PrepareState::Cancelled));
-                self.drop_job(id, task);
+                self.end_job(id, PrepareState::Cancelled);
             }
             _ => {}
         }
         self.preparation(id)
+    }
+
+    fn end_job(&self, id: &str, state: PrepareState) {
+        let task = self.halt(id);
+        self.change(id, true, |k| rest(k, state));
+        // One that was in the list a moment before its work began may have begun between the two.
+        let task = task.or_else(|| self.halt(id));
+        self.drop_job(id, task);
     }
 
     /// After Pause and Cancel: once the work has let go of its files, what is on the disk is counted, or thrown away.
@@ -457,6 +466,9 @@ impl LocalEngine {
         if k.shown.files[at].state == PrepareFileState::Done {
             return None;
         }
+        if k.import.is_some() {
+            return Some(0);
+        }
         let dir = k.folder.clone().unwrap_or_else(|| self.download_folder());
         let units = self.units(k, at).ok()?;
         Some(units.iter().map(|u| u.here(&dir)).sum())
@@ -481,15 +493,26 @@ impl LocalEngine {
         }
     }
 
-    /// Bytes the running downloads will still take, each file once, without those of `except`.
+    /// Bytes the running downloads will still take in the download folder, each file once, without those of `except`.
     pub(in crate::local) fn promised(&self, except: &[(String, String)]) -> u64 {
+        self.promised_in(&self.download_folder(), except)
+    }
+
+    /// The same for the drive of any folder: a model that is brought in can go to another one.
+    pub(in crate::local) fn promised_in(&self, dir: &Path, except: &[(String, String)]) -> u64 {
+        let downloads = self.download_folder();
+        let here = |k: &Kept| {
+            let to = (k.import.as_ref()).map_or(downloads.as_path(), |i| i.to.as_path());
+            to.starts_with(dir) || same_drive(to, dir)
+        };
         let jobs = lock(&self.preparing.jobs);
         let mut seen: BTreeSet<(&str, &str)> = except
             .iter()
             .map(|(plugin, model)| (plugin.as_str(), model.as_str()))
             .collect();
-        let running = jobs.iter().map(|j| &j.kept.shown);
-        let running = running.filter(|p| p.state == PrepareState::Downloading);
+        let running = jobs.iter().map(|j| &j.kept);
+        let running = running.filter(|k| k.shown.state == PrepareState::Downloading && here(k));
+        let running = running.map(|k| &k.shown);
         let mut bytes = 0;
         for f in running.flat_map(|p| &p.files) {
             let open = !matches!(f.state, PrepareFileState::Done | PrepareFileState::Failed);
@@ -571,6 +594,10 @@ impl LocalEngine {
                 let p = &j.kept.shown;
                 p.id != id && (!p.state.is_over() || p.state == PrepareState::Failed)
             });
+            if job.kept.import.is_some() {
+                // The copy took its part away itself when it stopped.
+                return job.kept.shown.done_bytes;
+            }
             let wanted: Vec<Kept> = others.map(|j| j.kept.clone()).collect();
             (job.kept.clone(), wanted)
         };
@@ -606,17 +633,25 @@ impl LocalEngine {
         let Some(job) = jobs.iter_mut().find(|j| j.kept.shown.id == id) else {
             return;
         };
+        // Paused or cancelled by somebody who saw it in the list before this.
+        if job.kept.shown.state != PrepareState::Downloading {
+            return;
+        }
         let stop = Arc::new(AtomicBool::new(false));
         job.stop = stop.clone();
         let before = job.task.take();
         // Now, not in the task: the tasks of two downloads begin in any order.
         let turn = job.kept.line.as_ref().map(|name| self.stand_in_line(name));
+        let import = job.kept.import.clone();
         let (me, id) = (self.me.clone(), id.to_owned());
         job.task = Some(self.handle.spawn(async move {
             if let Some(t) = before {
                 let _ = t.await;
             }
             let Some(engine) = me.upgrade() else { return };
+            if let Some(plan) = import {
+                return engine.run_import(&id, &stop, plan).await;
+            }
             tokio::join!(
                 engine.fetch_files(&id, &stop, turn),
                 engine.fetch_python(&id, &stop)
@@ -641,7 +676,13 @@ impl LocalEngine {
         }
     }
 
-    fn on_file(&self, id: &str, at: usize, save: bool, f: impl FnOnce(&mut PrepareFile)) {
+    pub(super) fn on_file(
+        &self,
+        id: &str,
+        at: usize,
+        save: bool,
+        f: impl FnOnce(&mut PrepareFile),
+    ) {
         self.change(id, save, |k| f(&mut k.shown.files[at]));
     }
 
@@ -1027,10 +1068,11 @@ fn unread(title: String) -> Kept {
         links: Vec::new(),
         line: None,
         folder: None,
+        import: None,
     }
 }
 
-fn retry(message: String) -> PrepareProblem {
+pub(super) fn retry(message: String) -> PrepareProblem {
     PrepareProblem {
         help: PrepareHelp::Retry,
         message,

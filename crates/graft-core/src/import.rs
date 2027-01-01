@@ -2,6 +2,7 @@
 //! (contract: core-api.md §12).
 
 use graft_graph::Origin;
+pub use graft_registry::ModelMatch;
 use graft_registry::{ModelEntry, ModelQuery};
 use graft_types::{ArchId, ModelKind};
 use serde::{Deserialize, Serialize};
@@ -12,26 +13,13 @@ use std::path::PathBuf;
 pub struct ModelFind {
     #[serde(default)]
     pub query: ModelQuery,
-    /// A model's name as a workflow has it: only files that could be it, the surest first.
+    /// A model's name as a workflow has it, or the SHA-256 of its content: only files that could be it, the surest first.
+    /// The kind and the family of `query` say what it has to be then, and leave nothing out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolve: Option<String>,
     /// Look at the folders again first.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rescan: bool,
-}
-
-/// How sure it is that a file is the one a workflow names.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum ModelMatch {
-    /// The same content, or the same name and kind and nothing that speaks against it. Only this is filled in by itself.
-    Exact,
-    /// The same family and kind, and a name close to it.
-    Compatible,
-    /// Only the name is close.
-    Similar,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -86,8 +74,15 @@ pub struct ImportReport {
     /// The same file, when it is here already: nothing needs to be brought in.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub same: Vec<ModelEntry>,
-    /// The name it gets in the folder.
+    /// The name it gets in the folder. A free one when `taken`: give it with `start`.
     pub name: String,
+    /// The name that was asked for, or the file's own, when the folder has it already. Nothing is written over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken: Option<String>,
+    /// What else there is to know, in a sentence: Graft does not know the file as what it is brought in for, or the old
+    /// file of a move stayed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     /// The model as Graft lists it now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelEntry>,
