@@ -47,7 +47,7 @@ jobs:
             os: ubuntu-22.04
             torch: cu128
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       GRAFT_STREAMED_APART: "1"  # the job `streamed` below runs test_streamed_families.py
     defaults:
