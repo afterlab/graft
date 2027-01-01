@@ -106,7 +106,16 @@ async fn nothing_stays_of_an_assistant_that_is_gone() {
     drop((other, talk));
     assert!(clone.talk(&app.doc).is_some(), "one handle is left");
     drop(clone);
-    assert_eq!(Arc::strong_count(&app.engine), before);
+    // Its own threads let go of the engine a moment later.
+    let began = Instant::now();
+    while Arc::strong_count(&app.engine) != before {
+        assert!(
+            began.elapsed().as_secs() < 20,
+            "{} handles, {before} before it",
+            Arc::strong_count(&app.engine)
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
 }
 
 /// Waits for a state; fails after 20 s.
