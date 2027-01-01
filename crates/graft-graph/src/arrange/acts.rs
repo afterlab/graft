@@ -23,7 +23,8 @@ impl Work<'_> {
                     return Err(format!("there is a frame {id} already"));
                 }
                 Some(id) => FrameId::new(id),
-                None => frame_id(title, &self.now),
+                // Not the id a stage of this title has: it is a group, which a later staging keeps.
+                None => frame_id(&format!("group {title}"), &self.now),
             };
             let next = FRAME_COLORS[self.now.frames.len() % FRAME_COLORS.len()];
             let frame = Frame {

@@ -5,7 +5,7 @@ use super::{
     Arrange, FRAME_COLORS, FrameChange, FrameWhat, Laid, Links, StagesAs, Tidied, by_links,
     column_gap, corner, frame_head, frame_id, frame_pad, order_columns, row_gap, snap, snap_up,
 };
-use crate::{EditOp, Frame, FrameMode, GraphDoc, Scope, ScopeLayout};
+use crate::{EditOp, Extra, Frame, FrameMode, GraphDoc, Scope, ScopeLayout};
 use graft_types::{FrameId, InPortRef, NodeId, NoteId, RerouteId, TokenName};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -48,6 +48,22 @@ fn snap_down(v: f32) -> f32 {
 
 fn shifted(r: Rect, d: [f32; 2]) -> Rect {
     [r[0] + d[0], r[1] + d[1], r[2], r[3]]
+}
+
+/// The mark of a frame that is a stage, kept in the document: another staging replaces it, and never a frame the user made.
+const STAGE: &str = "stage";
+
+fn staged(mut extra: Extra) -> Extra {
+    extra.insert(STAGE.into(), true.into());
+    extra
+}
+
+/// Graft 0.1.4 and before made frames of stages without the mark: their ids come from their titles.
+fn is_stage(id: &FrameId, f: &Frame) -> bool {
+    match f.extra.get(STAGE) {
+        Some(mark) => *mark == true,
+        None => *id == frame_id(&f.title, &ScopeLayout::default()),
+    }
 }
 
 /// Whether a note belongs to a frame: its corner is in it, and not only on the edge.
@@ -588,6 +604,12 @@ impl<'a> Work<'a> {
                 Some(_) if active && again => {
                     self.drop_frame(&id, "another frame is round the same nodes");
                 }
+                Some(i) if active && named(i) && is_stage(&id, f) => {
+                    self.drop_frame(
+                        &id,
+                        "it was a stage before, and its nodes are in another one now",
+                    );
+                }
                 Some(_) => inside.push((id, held)),
                 None if !held.is_subset(&free) => left.push((id, &held - &free)),
                 None if active => self.drop_frame(&id, "its nodes went into different stages"),
@@ -727,6 +749,7 @@ impl<'a> Work<'a> {
                     Some(f) => Frame {
                         rect,
                         title: name.clone(),
+                        extra: staged(f.extra.clone()),
                         ..f.clone()
                     },
                     None => Frame {
@@ -735,7 +758,7 @@ impl<'a> Work<'a> {
                         color: TokenName::new(colors.next().unwrap_or("label1")),
                         locked: false,
                         mode: FrameMode::Active,
-                        extra: Default::default(),
+                        extra: staged(Default::default()),
                     },
                 };
                 self.now.frames.insert(id.clone(), frame);

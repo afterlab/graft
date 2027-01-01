@@ -425,11 +425,11 @@ fn a_frame_is_added_renamed_coloured_fitted_moved_and_removed() {
         act(json!({"do": "add", "title": "Seeds", "nodes": ["size", "seed"], "color": "Teal"}));
     let (d, t) = tidied(&d, &add);
     assert_eq!(t.frames[0].what, FrameWhat::Added);
-    assert!(frames(&d).contains(&row("f_seeds", "Seeds", "seed size")));
+    assert!(frames(&d).contains(&row("f_group_seeds", "Seeds", "seed size")));
     assert_eq!(seen(&d).issues, []);
     let frame = |d: &GraphDoc| {
         let l = d.scope_layout(&Scope::Root).unwrap();
-        l.frames[&FrameId::new("f_seeds")].clone()
+        l.frames[&FrameId::new("f_group_seeds")].clone()
     };
     assert_eq!(frame(&d).color.as_str(), "label5");
     let (d, _) = tidied(
@@ -447,16 +447,19 @@ fn a_frame_is_added_renamed_coloured_fitted_moved_and_removed() {
     // Moved, with its nodes.
     let (d, t) = tidied(
         &d,
-        &act(json!({"do": "move", "id": "f_seeds", "by": [0, 500]})),
+        &act(json!({"do": "move", "id": "f_group_seeds", "by": [0, 500]})),
     );
     assert_eq!(t.moved.len(), 2);
-    assert!(frames(&d).contains(&row("f_seeds", "Numbers", "seed size")));
+    assert!(frames(&d).contains(&row("f_group_seeds", "Numbers", "seed size")));
     let mut wide = d.clone();
     let l = wide.scope_layout_mut(&Scope::Root);
-    l.frames.get_mut(&FrameId::new("f_seeds")).unwrap().rect[3] += 400.0;
-    let (fit, _) = tidied(&wide, &act(json!({"do": "fit", "id": "f_seeds"})));
+    l.frames
+        .get_mut(&FrameId::new("f_group_seeds"))
+        .unwrap()
+        .rect[3] += 400.0;
+    let (fit, _) = tidied(&wide, &act(json!({"do": "fit", "id": "f_group_seeds"})));
     assert_eq!(frame(&fit).rect, frame(&d).rect);
-    let (d, t) = tidied(&d, &act(json!({"do": "remove", "id": "f_seeds"})));
+    let (d, t) = tidied(&d, &act(json!({"do": "remove", "id": "f_group_seeds"})));
     assert_eq!((t.moved.len(), frames(&d).len()), (0, 3));
 
     let no = |v: Value| tidy(&d, &Scope::Root, &act(v), &size).unwrap_err();
