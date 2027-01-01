@@ -152,6 +152,8 @@ pub(crate) struct JobCtx {
     pub outputs_dir: PathBuf,
     /// The open document it runs (`JobSpec.doc`).
     pub doc: Option<String>,
+    /// What it must not do.
+    pub holding: crate::Holding,
     pub graph_json: String,
     /// The names of assets the workflow uses, and where one that was written during the run is told already.
     pub names: graft_types::asset_names::KnownNames,
@@ -179,6 +181,9 @@ impl JobCtx {
         n: &PlanNode,
         inputs: &BTreeMap<PortName, Value>,
     ) -> Result<PathBuf, String> {
+        if self.holding.hold.files {
+            return Ok(self.temp_dir());
+        }
         let own = folder_input(n).and_then(|p| inputs.get(p)?.as_const());
         match own {
             Some(ConstValue::String(text)) => graft_types::folder::resolve(&self.outputs_dir, text),
@@ -189,6 +194,76 @@ impl JobCtx {
     /// This job's preview folder, `<session temp>/<job>/` (removed with the session).
     pub fn temp_dir(&self) -> PathBuf {
         self.rt.config.temp_dir.join(&self.id().0)
+    }
+
+    /// The folder nodes are told the run's files go to: one of the session when the run holds files.
+    pub fn outputs_root(&self) -> PathBuf {
+        match self.holding.hold.files {
+            true => self.temp_dir(),
+            false => self.outputs_dir.clone(),
+        }
+    }
+
+    /// The run does not perform this node.
+    pub fn held(&self, entry: graft_graph::HeldNode) {
+        let mut snap = crate::lock(&self.state.snap);
+        // A node that runs once per element of a list has one path.
+        if snap.held.contains(&entry) {
+            return;
+        }
+        snap.held.push(entry.clone());
+        drop(snap);
+        let path = entry.node.clone();
+        self.emit(RunEvent::NodeHeld {
+            job: self.id().clone(),
+            held: entry,
+        });
+        self.set_node(&path, NodeRunState::Skipped);
+    }
+
+    /// This node does not run, and why. It is no failure.
+    pub fn not_run(&self, path: &str, why: String) {
+        let entry = graft_graph::NotRun {
+            node: path.to_owned(),
+            why,
+        };
+        let mut snap = crate::lock(&self.state.snap);
+        if !snap.not_run.contains(&entry) {
+            snap.not_run.push(entry);
+        }
+        drop(snap);
+        self.set_node(path, NodeRunState::Skipped);
+    }
+
+    /// The first node this run held inside the region shown as `region`.
+    pub fn held_in(&self, region: &str) -> Option<String> {
+        let snap = crate::lock(&self.state.snap);
+        let inside = |node: &str| {
+            let rest = node.strip_prefix(region);
+            rest.is_some_and(|rest| rest.starts_with(['/', '[']))
+        };
+        let held = snap.held.iter().find(|h| inside(&h.node));
+        held.map(|h| h.node.clone())
+    }
+
+    /// The nodes that still wait at the end of a run that held something and that no cached result made unnecessary:
+    /// only a node that did not run would have read them.
+    pub fn unread(&self, body: &super::BodyData) -> Vec<String> {
+        let snap = crate::lock(&self.state.snap);
+        if snap.held.is_empty() {
+            return Vec::new();
+        }
+        let state = |i: usize| snap.nodes.get(&body.nodes[i].path.0);
+        let mut behind = vec![false; body.nodes.len()];
+        for (i, n) in body.nodes.iter().enumerate().rev() {
+            if behind[i] || state(i) == Some(&NodeRunState::Cached) {
+                let links = n.inputs.values().filter_map(super::body::link_of);
+                links.for_each(|j| behind[j] = true);
+            }
+        }
+        let waits = |i: &usize| !behind[*i] && state(*i) == Some(&NodeRunState::Queued);
+        let waiting = (0..behind.len()).filter(waits);
+        waiting.map(|i| body.nodes[i].path.0.clone()).collect()
     }
 
     /// Waits for the worker slot when the job started without it: every result it needs was cached, and one has gone since.
@@ -460,6 +535,7 @@ impl JobCtx {
                 self.state.cancel.cancel(CancelReason::JobFailed);
             }
             Fail::Skipped => self.set_node(path, NodeRunState::Skipped),
+            Fail::Held { node } => self.not_run(path, crate::holding::needs(node)),
             Fail::Cancelled => {
                 if crate::lock(&self.state.started).contains_key(path) {
                     self.set_node(path, NodeRunState::Cancelled);

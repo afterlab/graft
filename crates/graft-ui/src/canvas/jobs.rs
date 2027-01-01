@@ -106,6 +106,7 @@ fn job_of(event: &RunEvent) -> Option<&JobId> {
         RunEvent::JobQueued { job, .. }
         | RunEvent::JobStarted { job }
         | RunEvent::NodeState { job, .. }
+        | RunEvent::NodeHeld { job, .. }
         | RunEvent::NodeProgress { job, .. }
         | RunEvent::NodePreview { job, .. }
         | RunEvent::NodeAudio { job, .. }

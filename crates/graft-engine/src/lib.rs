@@ -6,6 +6,7 @@ mod cache;
 mod exec;
 mod fault;
 mod hold;
+pub mod holding;
 pub mod jobs;
 mod ledger;
 pub mod limits;
@@ -23,6 +24,7 @@ pub mod storage;
 mod turns;
 mod value;
 
+pub use holding::Holding;
 pub use jobs::*;
 pub use limits::ResultLimits;
 pub use manifest::*;

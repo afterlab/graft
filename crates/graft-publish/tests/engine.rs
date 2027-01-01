@@ -107,9 +107,41 @@ static TEST_NODES: std::sync::LazyLock<graft_std::RustNode> =
         want: None,
     });
 
+/// The variables, and the secrets whose value was read.
+#[derive(Default)]
+struct Told {
+    vars: MemoryVariables,
+    read: std::sync::Mutex<Vec<String>>,
+}
+
+impl std::ops::Deref for Told {
+    type Target = MemoryVariables;
+    fn deref(&self) -> &MemoryVariables {
+        &self.vars
+    }
+}
+
+impl graft_publish::Variables for Told {
+    fn lookup(&self, name: &str) -> Result<Option<graft_publish::VarKind>, String> {
+        self.vars.lookup(name)
+    }
+
+    fn secret_value(&self, name: &str) -> Result<Option<String>, String> {
+        self.read.lock().unwrap().push(name.to_owned());
+        self.vars.secret_value(name)
+    }
+}
+
+impl Told {
+    fn reads(&self, name: &str) -> usize {
+        let read = self.read.lock().unwrap();
+        read.iter().filter(|n| *n == name).count()
+    }
+}
+
 /// One store for the whole test binary: the nodes read the installed one, and tests run in parallel.
-static VARS: std::sync::LazyLock<Arc<MemoryVariables>> = std::sync::LazyLock::new(|| {
-    let vars = Arc::new(MemoryVariables::default());
+static VARS: std::sync::LazyLock<Arc<Told>> = std::sync::LazyLock::new(|| {
+    let vars = Arc::new(Told::default());
     graft_publish::install(vars.clone());
     vars
 });
@@ -183,6 +215,10 @@ impl Engine {
     }
 
     async fn run(&self, doc: &GraphDoc) -> JobSnapshot {
+        self.run_holding(doc, Holding::default()).await
+    }
+
+    async fn run_holding(&self, doc: &GraphDoc, holding: Holding) -> JobSnapshot {
         let plan = self.plan(doc);
         let id = self.rt.enqueue(JobSpec {
             job: JobId::fresh(),
@@ -195,6 +231,7 @@ impl Engine {
             batch: None,
             doc: None,
             files: Vec::new(),
+            holding,
         });
         self.rt.wait(&id).await.unwrap()
     }
@@ -310,6 +347,43 @@ async fn a_secret_reaches_the_server_and_nothing_else() {
     let mut files = Vec::new();
     files_holding(&dir, KEY, &mut files);
     assert!(files.is_empty(), "the key is in {files:?}");
+    engine.rt.shutdown().await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A run that holds requests: the server counts none, and no secret is read to find that out. Without hold both nodes send.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_held_run_sends_nothing_and_reads_no_secret() {
+    let server = Server::start(|_, _| Reply::json(200, "{}"));
+    VARS.set_secret("HELD_KEY", "held-key-0123456789", &["127.0.0.1"]);
+    let dir = std::env::temp_dir().join(format!("graft-publish-held-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("inputs")).unwrap();
+    std::fs::write(dir.join("inputs/pic.png"), pictures::png()).unwrap();
+    let engine = Engine::new(&dir);
+    let graph = doc(json!({
+        "n_key": {"type": "graft.std@1.0/Variable", "inputs": {"name": {"value": "HELD_KEY"}}},
+        "n_send": {"type": "graft.std@1.0/HttpRequest", "inputs": {"url": {"value": server.url()}, "auth": {"value": "bearer"}, "key": {"from": "n_key:secret"}, "file": {"value": {"path": "pic.png"}}}},
+        "n_put": {"type": "graft.std@1.0/UploadObjectStorage", "inputs": {"endpoint": {"value": server.url()}, "bucket": {"value": "b"},
+            "access_key": {"from": "n_key:secret"}, "secret_key": {"from": "n_key:secret"}, "file": {"value": {"path": "pic.png"}}}},
+    }));
+    let holding = Holding {
+        hold: graft_graph::Hold {
+            requests: true,
+            files: false,
+        },
+        ..Default::default()
+    };
+    let end = engine.run_holding(&graph, holding).await;
+    assert_eq!(end.status, JobStatus::Succeeded, "{:?}", end.error);
+    let mut held: Vec<&str> = end.held.iter().map(|h| h.node.as_str()).collect();
+    held.sort();
+    assert_eq!(held, ["n_put", "n_send"]);
+    assert_eq!((server.count(), VARS.reads("HELD_KEY")), (0, 0));
+    assert_eq!(engine.rt.ledger().len(), 0);
+
+    engine.run(&graph).await;
+    assert!(server.count() >= 2 && VARS.reads("HELD_KEY") >= 2);
     engine.rt.shutdown().await;
     let _ = std::fs::remove_dir_all(&dir);
 }

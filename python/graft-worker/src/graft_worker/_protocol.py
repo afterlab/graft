@@ -166,8 +166,8 @@ CancelReason = Literal["user", "job_failed", "shutdown"]
 CANCEL_REASON_VALUES: tuple[str, ...] = ("user", "job_failed", "shutdown",)
 _dec_CancelReason = _enum("CancelReason", CANCEL_REASON_VALUES, None)
 
-ErrorKind = Literal["invalid_input", "out_of_memory", "cancelled", "dependency", "model_load", "unsupported", "worker_crashed", "protocol", "internal", "unknown"]
-ERROR_KIND_VALUES: tuple[str, ...] = ("invalid_input", "out_of_memory", "cancelled", "dependency", "model_load", "unsupported", "worker_crashed", "protocol", "internal", "unknown",)
+ErrorKind = Literal["invalid_input", "out_of_memory", "cancelled", "dependency", "model_load", "unsupported", "worker_crashed", "protocol", "internal", "held", "unknown"]
+ERROR_KIND_VALUES: tuple[str, ...] = ("invalid_input", "out_of_memory", "cancelled", "dependency", "model_load", "unsupported", "worker_crashed", "protocol", "internal", "held", "unknown",)
 _dec_ErrorKind = _enum("ErrorKind", ERROR_KIND_VALUES, "unknown")
 
 FreeMode = Literal["offload", "unload", "trim"]
@@ -402,6 +402,8 @@ class Execute:
     # Implementation entry from the manifest: `graft_core.sampling.nodes:sampler`.
     entry: str
     hints: ExecHints = field(default_factory=lambda: ExecHints.from_wire(_json.loads("{\"device_index\":null,\"dtype\":null,\"memory_mode\":null,\"oom_retry\":false}")))
+    # The run holds something: the worker stops what the node does against it. Added in 0.1.6.
+    hold: HoldCtx | None = None
     inputs: dict[str, ValueDesc]
     job: str
     # The folders searched for models when the task was sent, for files a node or a preview finds by name. Empty (an
@@ -427,6 +429,7 @@ class Execute:
             effect=_field_or(d, "effect", _opt(EffectCtx.from_wire), "Execute", None),
             entry=_field(d, "entry", _str, "Execute"),
             hints=_field_or(d, "hints", ExecHints.from_wire, "Execute", lambda: ExecHints.from_wire(_json.loads("{\"device_index\":null,\"dtype\":null,\"memory_mode\":null,\"oom_retry\":false}"))),
+            hold=_field_or(d, "hold", _opt(HoldCtx.from_wire), "Execute", None),
             inputs=_field(d, "inputs", _map(ValueDesc.from_wire), "Execute"),
             job=_field(d, "job", _str, "Execute"),
             model_roots=_field_or(d, "model_roots", _list(_str), "Execute", lambda: _list(_str)(_json.loads("[]"))),
@@ -445,6 +448,7 @@ class Execute:
             "effect": _eopt(EffectCtx.to_wire)(self.effect),
             "entry": self.entry,
             "hints": ExecHints.to_wire(self.hints),
+            "hold": _eopt(HoldCtx.to_wire)(self.hold),
             "inputs": _emap(ValueDesc.to_wire)(self.inputs),
             "job": self.job,
             "model_roots": self.model_roots,
@@ -497,6 +501,34 @@ class Hello:
             "transfer": self.transfer,
             "version": self.version,
             "worker_kind": self.worker_kind,
+        }
+
+
+@dataclass(kw_only=True, slots=True)
+class HoldCtx:
+    """What a node may not do, whatever it declares: it then fails with `held`."""
+
+    # No file outside the session's folder, the worker's cache folder and the temporary folder.
+    files: bool
+    # A node of Graft's own: it may start the programs Graft works with (ffmpeg). Any other may start none.
+    own: bool
+    # No connection to another program or computer.
+    requests: bool
+
+    @classmethod
+    def from_wire(cls, d: Any) -> HoldCtx:
+        d = _map_of(d)
+        return cls(
+            files=_field(d, "files", _bool, "HoldCtx"),
+            own=_field(d, "own", _bool, "HoldCtx"),
+            requests=_field(d, "requests", _bool, "HoldCtx"),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "files": self.files,
+            "own": self.own,
+            "requests": self.requests,
         }
 
 

@@ -42,9 +42,10 @@ worker: hello {protocol, version, worker_kind, sdk_version, pid, runtime, device
 host:   init {worker_id, env_id, plugins[{name, version, root, manifest_hash, interface_hash?}], settings, dirs,
               path_map, shm_prefix, log_level}
 worker: ready {nodes, warnings, failed[{plugin, error}]}        (or init_failed: no plugin could be loaded)
-host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?, outputs_dir?, model_roots?}
+host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?, outputs_dir?, model_roots?, hold?}
         hints: {memory_mode?, device_index?, dtype?, oom_retry}; outputs_dir: the outputs folder of this job;
-        model_roots: the folders searched for models when the task was sent (since 0.1.1; without it: GRAFT_MODEL_DIRS of the worker)
+        model_roots: the folders searched for models when the task was sent (since 0.1.1; without it: GRAFT_MODEL_DIRS of the worker);
+        hold: {requests, files, own}, only in a run that holds something (since 0.1.6): see "Held runs" below
 worker: started → progress* / preview* / audio_chunk* / text_chunk* / log* → result | failed | cancelled
 worker: model_state
 host:   call {task, plugin, entry, params, model_roots?}
@@ -67,8 +68,17 @@ the host sends only entries of Graft's own core pack. `cancel` and the task ids 
 `assistant` in `model_state` until a node uses them (§7).
 
 Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `dependency`,
-`model_load`, `unsupported`, `worker_crashed`, `protocol`, `internal`; each with a one-sentence
+`model_load`, `unsupported`, `worker_crashed`, `protocol`, `internal`, `held` (since 0.1.6); each with a one-sentence
 `message`, optional `detail` (traceback or last stderr lines) and `hint`.
+
+**Held runs** (core-api.md §8). The host does not send the nodes that a run holds. `hold` is the second net, for a node that does more than it
+declares: while it is active, and in threads it leaves behind, the worker refuses what the run holds and the task ends with `held`, also when
+the node caught the refusal. `requests`: no connection, also none to this computer. `files`: no file written, moved or removed outside the
+session's folder, the worker's cache folders and the temporary folder. Either: no other program, except ffmpeg, ffprobe, bwrap and this
+Python for a node of Graft's own (`own`), and those with no address to send to. It uses an audit hook of Python (`graft_worker/guard.py`),
+installed at the first such node. **It is no sandbox:** compiled code that opens its own sockets and files is not seen (PyTorch's and
+safetensors' writers are; the video and picture libraries are not), nor is what a plugin does while it is imported, or what it does over a
+connection that another library kept open from an earlier run.
 
 ### Worker runtime behaviour (implemented in `graft_worker`)
 

@@ -182,6 +182,7 @@ pub fn exec(task: TaskId, node: &str, inputs: &[(&str, &str, Value)]) -> Execute
         model_roots: Vec::new(),
         sink: None,
         effect: None,
+        hold: None,
     }
 }
 

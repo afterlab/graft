@@ -326,6 +326,11 @@ fn host_messages() -> Vec<HostMsg> {
             idempotency_key: "idem-1".into(),
             approved: false,
         }),
+        hold: Some(HoldCtx {
+            requests: true,
+            files: false,
+            own: true,
+        }),
     };
     let mut bare = execute.clone();
     bare.inputs.clear();
@@ -334,6 +339,7 @@ fn host_messages() -> Vec<HostMsg> {
     bare.hints = ExecHints::default();
     bare.sink = None;
     bare.effect = None;
+    bare.hold = None;
     vec![
         HostMsg::Init(init),
         HostMsg::Execute(execute),

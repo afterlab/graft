@@ -45,8 +45,8 @@ pub enum NodeRunState {
     },
     /// Stopped by a cancel while it ran.
     Cancelled,
-    /// Never ran: an upstream node failed, the job was cancelled first, or the run did not approve
-    /// its side effect.
+    /// Never ran: an upstream node failed, the job was cancelled first, or the run holds what it does
+    /// (`JobSnapshot.held`, `RunEvent::NodeHeld`) or what it needs (`JobSnapshot.not_run`).
     Skipped,
 }
 
@@ -213,6 +213,12 @@ pub enum RunEvent {
         job: JobId,
         node: String,
         message: String,
+    },
+    /// A node does not run because the run holds what it does; its state is `skipped`. Added in 0.1.6.
+    NodeHeld {
+        job: JobId,
+        #[serde(flatten)]
+        held: graft_graph::HeldNode,
     },
     JobFinished {
         job: JobId,

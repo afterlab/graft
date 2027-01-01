@@ -125,6 +125,7 @@ impl Bench {
             batch,
             doc: Some("doc".into()),
             files: Vec::new(),
+            holding: Default::default(),
         });
     }
 

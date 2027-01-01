@@ -778,6 +778,7 @@
           "recipe": {"type": "RecipeMeta | null"}
         }
       },
+      "HeldFor": {"values": ["requests", "files"]},
       "ImplSpec": {
         "fields": {
           "worker": {"type": "WorkerKind", "required": true},
@@ -1018,6 +1019,7 @@
           "pure": {"type": "boolean", "required": true, "default": false},
           "effect": {"type": "EffectSpec | null", "required": true},
           "output_node": {"type": "boolean", "required": true, "default": false},
+          "writes": {"type": "Writes | null"},
           "deprecated": {"type": "string | null", "required": true},
           "migrations": {"type": "list<Migration>", "required": true, "default": []},
           "comfy": {"type": "ComfyAlias | null", "required": true},
@@ -1420,6 +1422,12 @@
             "node": {"type": "string", "required": true},
             "message": {"type": "string", "required": true}
           },
+          "node_held": {
+            "job": {"type": "string", "required": true},
+            "node": {"type": "string", "required": true},
+            "held": {"type": "HeldFor", "required": true},
+            "why": {"type": "string", "required": true}
+          },
           "job_finished": {
             "job": {"type": "string", "required": true},
             "status": {"type": "JobStatus", "required": true},
@@ -1645,7 +1653,8 @@
           }
         }
       },
-      "WorkerKind": {"values": ["rust", "python", "native", "wsl2", "comfy_compat", "unknown"]}
+      "WorkerKind": {"values": ["rust", "python", "native", "wsl2", "comfy_compat", "unknown"]},
+      "Writes": {"values": ["session"]}
     }
   },
   "tools": {
@@ -2959,6 +2968,7 @@
           "pure": {"type": "boolean", "required": true, "default": false},
           "effect": {"type": "EffectSpec | null", "required": true},
           "output_node": {"type": "boolean", "required": true, "default": false},
+          "writes": {"type": "Writes | null"},
           "deprecated": {"type": "string | null", "required": true},
           "migrations": {"type": "list<Migration>", "required": true, "default": []},
           "comfy": {"type": "ComfyAlias | null", "required": true},
@@ -3949,6 +3959,7 @@
         }
       },
       "WorkerKind": {"values": ["rust", "python", "native", "wsl2", "comfy_compat", "unknown"]},
+      "Writes": {"values": ["session"]},
       "string": {"type": "string"}
     }
   }

@@ -302,6 +302,7 @@
         "chain": "bool = False",
         "cache": "str = 'memory'",
         "output_node": "bool = False",
+        "writes": "str | None = None",
         "effect": "dict[str, Any] | None = None",
         "deprecated": "str | None = None",
         "migrations": "list[dict[str, Any]] | None = None",

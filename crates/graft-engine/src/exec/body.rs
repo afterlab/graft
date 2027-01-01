@@ -50,7 +50,7 @@ pub(crate) struct BodyData {
     pub targets: Vec<usize>,
 }
 
-fn link_of(pi: &PlanInput) -> Option<usize> {
+pub(super) fn link_of(pi: &PlanInput) -> Option<usize> {
     match pi {
         PlanInput::Link { node, .. } => Some(*node),
         PlanInput::Lazy(inner) => link_of(inner),
@@ -307,7 +307,10 @@ impl Instance {
                         let from = self.display(&producer.path.0);
                         match producer.exec {
                             // A region output fed by a skipped side effect.
-                            graft_compile::ExecTarget::Region(_) => Fail::Skipped,
+                            graft_compile::ExecTarget::Region(_) => match self.job.held_in(&from) {
+                                Some(node) => Fail::Held { node },
+                                None => Fail::Skipped,
+                            },
                             _ => match producer.spec.outputs.iter().find(|o| o.name == *port) {
                                 // Its setting came over a link, so only the run could know.
                                 Some(o) if !o.when.is_empty() => {
@@ -332,12 +335,21 @@ impl Instance {
                         }
                     })
                 }
-                PlanInput::RegionParam(name) => self.params.get(name).cloned().ok_or(Fail::Error {
-                    node: None,
-                    kind: "internal".into(),
-                    message: format!("region parameter {} is not bound", name.as_str()),
-                    detail: None,
-                }),
+                PlanInput::RegionParam(name) => {
+                    self.params.get(name).cloned().ok_or_else(|| {
+                        // The round before it held what gives this value.
+                        let region = self.to.rsplit_once('[').map_or("", |(region, _)| region);
+                        match self.job.held_in(region) {
+                            Some(node) => Fail::Held { node },
+                            None => Fail::Error {
+                                node: None,
+                                kind: "internal".into(),
+                                message: format!("region parameter {} is not bound", name.as_str()),
+                                detail: None,
+                            },
+                        }
+                    })
+                }
                 PlanInput::Lazy(inner) => self.input(inner).await,
             }
         }
@@ -409,7 +421,7 @@ impl Instance {
         self.collect().await
     }
 
-    /// The named outputs (every output node has finished); outputs of skipped side effects are left out.
+    /// The named outputs (every output node has finished); outputs of skipped side effects and of held nodes are left out.
     pub async fn collect(self: &Arc<Self>) -> Result<BTreeMap<PortName, Value>, Fail> {
         let mut out = BTreeMap::new();
         for o in &self.body.outputs {
@@ -424,7 +436,7 @@ impl Instance {
                 Ok(v) => {
                     out.insert(name.clone(), v);
                 }
-                Err(Fail::Skipped) => {}
+                Err(Fail::Skipped | Fail::Held { .. }) => {}
                 Err(e) => return Err(e),
             }
         }

@@ -12,8 +12,8 @@ use crate::{
     util::{io_err, lock, other},
 };
 use graft_compile::{JsonSeedState, NodePath, Targets};
-use graft_engine::{CacheMode, JobBatch, JobId};
-use graft_graph::{GraphDoc, Origin};
+use graft_engine::{CacheMode, Holding, JobBatch, JobId};
+use graft_graph::{GraphDoc, Hold, Origin};
 use graft_types::PortName;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -32,6 +32,8 @@ pub(super) struct Request {
     pub title: String,
     pub priority: i32,
     pub cache: CacheMode,
+    /// What its runs must not do.
+    pub holding: Holding,
     /// The open document it runs, and the temporary files it reads (`StorageLimits`).
     pub doc: Option<String>,
     pub files: Vec<PathBuf>,
@@ -55,6 +57,7 @@ impl Request {
             title,
             priority,
             cache,
+            holding: Holding::default(),
             doc: None,
             files: Vec::new(),
             place: RunPlace::default(),
@@ -103,6 +106,8 @@ struct KeptRequest {
     input_dir: PathBuf,
     #[serde(default)]
     cache: CacheMode,
+    #[serde(default, skip_serializing_if = "Hold::is_none")]
+    hold: Hold,
 }
 
 impl KeptRequest {
@@ -124,6 +129,7 @@ impl KeptRequest {
             },
             input_dir: input.input_dir.clone(),
             cache: request.cache,
+            hold: request.holding.hold,
         }
     }
 }
@@ -249,13 +255,15 @@ impl LocalEngine {
             let request = match requests.get(&open.request) {
                 Some(request) => request.clone(),
                 None => {
-                    let mut request = self.kept_request(dir, &open.request, consent.clone())?;
+                    let mut request = self
+                        .kept_request(dir, &open.request, consent.clone())
+                        .await?;
                     request.doc = doc.map(|d| d.0.clone());
                     request.place = open.place.clone();
                     let plan = self
                         .compile_blocking(request.input.clone(), seeds.clone())
                         .await?;
-                    self.approve_plan(&plan, &consent).await?;
+                    self.approve_plan(&plan, &consent, &request.holding).await?;
                     let request = Arc::new(request);
                     requests.insert(open.request.clone(), request.clone());
                     request
@@ -331,15 +339,13 @@ impl LocalEngine {
             let request = match requests.get(&run.request) {
                 Some(request) => request.clone(),
                 None => {
-                    let request = Arc::new(self.kept_request(
-                        &self.kept_dir(),
-                        &run.request,
-                        consent.clone(),
-                    )?);
+                    let dir = self.kept_dir();
+                    let kept = self.kept_request(&dir, &run.request, consent.clone());
+                    let request = Arc::new(kept.await?);
                     let plan = self
                         .compile_blocking(request.input.clone(), seeds.clone())
                         .await?;
-                    self.approve_plan(&plan, &consent).await?;
+                    self.approve_plan(&plan, &consent, &request.holding).await?;
                     requests.insert(run.request.clone(), request.clone());
                     request
                 }
@@ -349,7 +355,7 @@ impl LocalEngine {
         Ok(self.enqueue_batch(queue))
     }
 
-    fn kept_request(&self, dir: &Path, name: &str, consent: RunConsent) -> Result<Request> {
+    async fn kept_request(&self, dir: &Path, name: &str, consent: RunConsent) -> Result<Request> {
         // The name comes from a file: only one this module gave out names a file here.
         if name.is_empty() || !name.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(other("the history names no kept workflow"));
@@ -371,8 +377,10 @@ impl LocalEngine {
             kept.input_dir,
         )?;
         let files = self.files_of(&input);
+        // A run that held something holds it again.
+        let holding = self.holding(&input, kept.hold).await?;
         let mut request = Request::new(Arc::new(input), consent, kept.title, 0, kept.cache);
-        request.files = files;
+        (request.files, request.holding) = (files, holding);
         request.place.graph.clone_from(&request.input.graph.id);
         request.place.title.clone_from(&request.title);
         Ok(request)

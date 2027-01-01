@@ -395,7 +395,9 @@ async fn gate_closed(gate: Option<&mut watch::Receiver<bool>>) -> bool {
 async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<ServerMsg>, minor: u16) {
     while let Ok(event) = events.recv().await {
         use graft_core::ApprovalKindTag::{AssetChange, AssetRead, ImportModel};
-        use graft_core::EngineEvent::{ApprovalRequested, AssetsChanged, OutputsMarked, Storage};
+        use graft_core::EngineEvent::{
+            ApprovalRequested, AssetsChanged, OutputsMarked, Run, Storage,
+        };
         let since = match &event {
             AssetsChanged { .. } => ASSETS_SINCE,
             ApprovalRequested { req } if matches!(req.kind.tag(), AssetChange | AssetRead) => {
@@ -403,6 +405,9 @@ async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<Serve
             }
             ApprovalRequested { req } if req.kind.tag() == ImportModel => PARTS_SINCE,
             Storage { .. } | OutputsMarked { .. } => STORAGE_SINCE,
+            Run {
+                run: graft_engine::RunEvent::NodeHeld { .. },
+            } => PARTS_SINCE,
             _ => 0,
         };
         if minor < since {
@@ -499,6 +504,28 @@ mod tests {
             events
                 .try_send(EngineEvent::ApprovalRequested { req })
                 .unwrap();
+            drop(events);
+            forward_events(from, out, minor).await;
+            let got = usize::from(to.recv().await.is_some());
+            assert_eq!(got, sent, "1.{minor}");
+        }
+    }
+
+    /// So is the event that says why a node is held; the state of the node that follows it says that it did not run.
+    #[tokio::test]
+    async fn an_older_client_is_not_sent_a_held_node() {
+        for (minor, sent) in [(PARTS_SINCE - 1, 0), (PARTS_SINCE, 1)] {
+            let (events, from) = async_channel::unbounded();
+            let (out, mut to) = mpsc::channel(4);
+            let run = graft_engine::RunEvent::NodeHeld {
+                job: graft_core::JobId("j".into()),
+                held: graft_core::graph::HeldNode {
+                    node: "save".into(),
+                    held: graft_core::graph::HeldFor::Files,
+                    why: "It saves files".into(),
+                },
+            };
+            events.try_send(EngineEvent::Run { run }).unwrap();
             drop(events);
             forward_events(from, out, minor).await;
             let got = usize::from(to.recv().await.is_some());

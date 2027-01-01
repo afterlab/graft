@@ -89,10 +89,6 @@ impl EngineApi for LocalEngine {
     }
 
     async fn run(&self, req: RunRequest) -> Result<Vec<JobId>> {
-        // Never run as if nothing had been asked.
-        if !req.hold.is_none() {
-            return Err(not_built("a run that holds requests or files"));
-        }
         self.run_jobs(req).await
     }
 

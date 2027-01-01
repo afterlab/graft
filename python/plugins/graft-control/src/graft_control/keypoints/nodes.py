@@ -50,6 +50,7 @@ def _image_size(file) -> tuple[int, int] | None:
              Out("file", "File<application/json>")],  # the keypoints as a file: the app's pose editor reads it
     device="cpu",
     output_node=True,
+    writes="session",
 )
 def pose_editor(ctx: g.Context, *, pose: str = "", background=None, keypoints: str | None = None) -> dict:
     size = _image_size(background) or value.DEFAULT_SIZE

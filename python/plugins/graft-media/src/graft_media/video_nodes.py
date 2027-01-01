@@ -170,6 +170,7 @@ def remux_video(ctx: g.Context, *, file, filename_prefix, folder="", format, sta
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
 )
 def preview_video(ctx: g.Context, *, frames, fps, audio) -> dict:
     batch = common.frames_of(frames)

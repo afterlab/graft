@@ -184,6 +184,7 @@ impl Stage {
             batch: None,
             doc: doc.map(str::to_owned),
             files: Vec::new(),
+            holding: Default::default(),
         })
     }
 

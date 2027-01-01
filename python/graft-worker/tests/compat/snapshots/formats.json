@@ -615,7 +615,8 @@
         "title": {"type": "string", "required": true},
         "type_params": {"type": "list<TypeParam>", "default": []},
         "version": {"type": "string", "required": true},
-        "view": {"type": "NodeView | null"}
+        "view": {"type": "NodeView | null"},
+        "writes": {"type": "Writes | null"}
       }
     },
     "NodeView": {
@@ -989,6 +990,7 @@
         }
       }
     },
-    "WorkerKind": {"values": ["rust", "python", "native", "wsl2", "comfy_compat", "unknown"]}
+    "WorkerKind": {"values": ["rust", "python", "native", "wsl2", "comfy_compat", "unknown"]},
+    "Writes": {"values": ["session"]}
   }
 }

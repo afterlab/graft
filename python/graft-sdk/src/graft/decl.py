@@ -423,6 +423,7 @@ def node(
     chain: bool = False,
     cache: str = "memory",
     output_node: bool = False,
+    writes: str | None = None,
     effect: dict[str, Any] | None = None,
     deprecated: str | None = None,
     migrations: list[dict[str, Any]] | None = None,
@@ -441,6 +442,8 @@ def node(
     segments (the plugin-wide table in `[tool.graft].category_labels` is merged in by the manifest builder);
     `keywords` are extra search words (synonyms and the names other tools use, e.g. "KSampler"). `was` lists the ids
     this node had before: a rename of a node, port or choice needs `was` (`choices_were`) and a minor version.
+    `writes="session"` says that an output node writes only the session's temporary files (`ctx.temp_path`), or none: a run that
+    holds files, as a test run of an agent does, still performs it. Without it an output node counts as one that saves.
     `require_any` lists groups of optional inputs of which at least one must be set (`[["bank", "bank_file"]]`).
 
     PROVISIONAL, for names of assets in prompts: `references` (`refs`) says how the node takes reference files; `text_through` maps a text
@@ -467,6 +470,8 @@ def node(
             "migrations": migrations or [],
             "comfy": comfy,
         }
+        if writes:
+            spec["writes"] = writes
         if view:
             spec["view"] = view
         if keywords:

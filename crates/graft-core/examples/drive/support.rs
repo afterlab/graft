@@ -156,6 +156,7 @@ fn print_run(run: graft_engine::RunEvent) {
             ..
         } if step == total => say(format!("event progress {node} {activity} {step}/{total}")),
         NodeProgress { .. } => {}
+        NodeHeld { held, .. } => say(format!("event held {}: {}", held.node, held.why)),
         NodePreview {
             node,
             step,

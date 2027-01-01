@@ -211,6 +211,7 @@ context and every input as a keyword argument and returns a dict keyed by output
 | `chain` | `True` for GPU chain members the scheduler keeps in one worker |
 | `cache` | `memory` (default), `disk` (expensive results reused across sessions), `none`, `passthrough` |
 | `output_node`, `effect` | output nodes are default run targets; side-effect nodes declare `{kind, requires_approval}` and read `ctx.effect` |
+| `writes` | `"session"` for an output node that writes only temporary files (`ctx.temp_path`), or none: a preview. A test run that holds files (an agent can ask for one) still performs it; every other output node counts as one that saves and is left out |
 | `view` | `g.views.compare(a, b, media="image")`: show two outputs against each other |
 | `was` | the ids this node had before: a workflow that holds one opens with the current node |
 | `deprecated`, `migrations`, `comfy` | deprecation note; declarative migrations between majors; ComfyUI import alias (`g.comfy(...)`, provisional) |

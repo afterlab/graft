@@ -22,6 +22,8 @@ pub struct NodeEntry {
     /// The node path as the engine names it.
     pub node: String,
     pub state: NodeRunState,
+    /// What the run held it for.
+    pub held: Option<String>,
     /// When the node first reported running (timeline offset), and how long it took once done.
     pub started: Option<Instant>,
     /// When its last step was done: its pace is that of whole steps, and the time left goes down between them.
@@ -176,6 +178,11 @@ impl JobRun {
         (self.nodes.iter()).any(|n| n.started.is_some() && !shows(n))
     }
 
+    /// It left nodes out because it was asked to: how long it took says nothing of a whole run.
+    pub fn holds(&self) -> bool {
+        self.nodes.iter().any(|n| n.held.is_some())
+    }
+
     /// Seconds since the job began running (to its end once finished).
     pub fn elapsed_ms(&self) -> Option<u64> {
         let start = self.started?;
@@ -228,6 +235,7 @@ impl JobRun {
                 self.nodes.push(NodeEntry {
                     node: node.to_owned(),
                     state: NodeRunState::Queued,
+                    held: None,
                     started: None,
                     stepped: None,
                     ms: None,
@@ -333,8 +341,9 @@ impl BatchState {
 
     fn count(&mut self, job: &JobRun) {
         self.tally.add(job.status);
-        self.worked += u32::from(job.worked());
-        self.computed += u32::from(job.computed());
+        // A run that held a node is not one that found everything there.
+        self.worked += u32::from(job.worked() || job.holds());
+        self.computed += u32::from(job.computed() || job.holds());
         if let Some(start) = job.started {
             self.started = Some(self.started.map_or(start, |s| s.min(start)));
             if job.status != JobStatus::Cancelled {
@@ -838,6 +847,9 @@ impl RunBoard {
                     entry.ended = Some(Instant::now());
                 }
                 entry.takes(state.clone());
+            }
+            RunEvent::NodeHeld { job, held } => {
+                self.job_mut(job).entry(&held.node).held = Some(held.why.clone());
             }
             RunEvent::NodeProgress {
                 job,
