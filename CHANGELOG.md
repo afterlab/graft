@@ -159,6 +159,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Clearer tabs and icons:** every workflow tab has the icon of the Workflows panel at its left and its close button at the right, evenly
+  spaced, and nothing moves when a run starts or the pointer comes. While a workflow runs a real spinner turns in the icon's place (it
+  stands still with reduced motion); a run that waits shows a clock. The cube now stands for Assets and a robot for Models; 3D and objects
+  have icons of their own.
 - **Writing in a prompt is instant in any workflow:** a key press looks at the text it changed and no longer at every node. With 1,500 nodes, a prompt of
   2,000 words and 5,000 assets it takes 3 ms instead of 211.
 - **Python setup no longer covers the window at every start.** Later is remembered, and a run that needs Python offers it. It says what is

@@ -133,8 +133,10 @@ as it is.
 
 ## Workflow tabs
 
-Every open workflow is a tab over the canvas. The active tab has the colour of the canvas. A dot means unsaved changes, a
-small broken ring a run that waits or works, and an exclamation mark a run that failed while you were elsewhere; it goes
+Every open workflow is a tab over the canvas, with the icon of the Workflows panel at its left and its close button at the
+right. The active tab has the colour of the canvas. A dot in place of the close button means unsaved changes. While a run
+works a turning spinner stands in place of the icon (with reduced motion it stands still), a clock means the run waits,
+the pause sign that the queue is paused, and an exclamation mark a run that failed while you were elsewhere; it goes
 when you look at the tab. Two workflows with one name show their folders. Rest on a tab for its full name and file.
 
 - **Preview.** A single click on an entry of Workflows or Templates shows it in a preview tab, its name in italics, and the

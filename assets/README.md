@@ -8,6 +8,7 @@ upstream copies; each licence travels with its files.
 | `fonts/Inter-Regular.ttf`, `Inter-Medium.ttf`, `Inter-MediumItalic.ttf`, `Inter-SemiBold.ttf` | https://rsms.me/inter/ (static faces from the v4.1 release archive) | 4.1 | SIL OFL 1.1, `fonts/LICENSE-Inter.txt` |
 | `fonts/GeistMono-Variable.ttf` | https://github.com/vercel/geist-font | 1.x | SIL OFL 1.1, `fonts/LICENSE-GeistMono.txt` |
 | `icons/*.svg` (regular weight, a subset) | https://github.com/phosphor-icons/core | 2.0.8 | MIT, `icons/LICENSE.txt` |
+| `icons/busy.svg` (the spinner of gpui-kit's controls: a faint ring and a bright arc) | the project's own | n/a | project licence |
 
 | `graft.desktop` | desktop entry for the application id `graft` (the AppImage's entry, `packaging/appdir.sh`; its `Icon=graft` is `brand/linux/hicolor`) | n/a | project licence |
 | `graft-mime.xml` | shared-mime-info type `application/x-graft` for `*.graft` workflow files (install under `mime/packages`; the AppImage carries it under `usr/share/mime/packages`, `packaging/appdir.sh`) | n/a | project licence |
