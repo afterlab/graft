@@ -34,7 +34,7 @@ const VALUE: usize = 32;
 pub fn icon(tool: &str) -> Icon {
     match tool {
         "search_nodes" | "describe_node" | "own_search" => Icon::Search,
-        "get_graph" | "own_read" => Icon::Eye,
+        "get_graph" | "view_workflow" | "own_read" => Icon::Eye,
         "edit_graph" | "own_change" => Icon::Edit,
         "validate_graph" => Icon::Check,
         "set_selection" => Icon::Frame,
@@ -172,6 +172,7 @@ fn running(tool: &ToolUse, names: &dyn Titles) -> String {
         "run" => "Running the workflow".into(),
         "open_template" => "Opening a template".into(),
         "tidy_workflow" => "Tidying the workflow".into(),
+        "view_workflow" => "Looking at the workflow".into(),
         "list_assets" => "Looking at your assets".into(),
         "edit_asset" => "Changing your assets".into(),
         other => display::words(other),
@@ -214,6 +215,7 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
             None => "Looked at the templates".into(),
         },
         "tidy_workflow" => tidied(tool),
+        "view_workflow" => "Looked at the workflow".into(),
         "list_assets" => match (arg(tool, "name"), arg(tool, "query")) {
             ("", "") => "Looked at your assets".into(),
             ("", words) => format!("Looked for “{}” in your assets", short(words)),
@@ -256,6 +258,7 @@ fn failed(tool: &ToolUse, names: &dyn Titles) -> String {
         "run" => "The run did not finish".into(),
         "open_template" => "Found no such template".into(),
         "tidy_workflow" => "Could not tidy the workflow".into(),
+        "view_workflow" => "Could not look at the workflow".into(),
         "list_assets" => "Could not look at your assets".into(),
         "edit_asset" => "Could not change the asset".into(),
         other => format!("{} did not work", display::words(other)),

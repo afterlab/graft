@@ -488,7 +488,20 @@ impl AssistantPanel {
         if open {
             whole = whole.content(self.details(tool, &lines::sent(tool, &names), &row.key, cx));
         }
-        whole.into_any_element()
+        if tool.name != "view_workflow" || tool.pictures.is_empty() {
+            return whole.into_any_element();
+        }
+        // What it saw of the workflow.
+        let of = format!("{}-{}", row.key.turn, row.key.part);
+        let pieces = super::attach::pieces_of(&tool.pictures);
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(theme::px_space(tk::Space::Xs))
+            .child(whole)
+            .child(self.shown_pieces(pieces, &of, cx))
+            .into_any_element()
     }
 
     fn status(&self, state: &State) -> AnyElement {
