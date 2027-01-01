@@ -56,7 +56,7 @@ layout: each stage a band, inside it the data flows left to right (a node right 
 frames: one {"do"} each: add (title, nodes, color), rename (id, title), color, fit, move (to or by, with its contents), remove (its nodes stay). id may be the title.
 name: what the tab shows. No file yet: the title, in the same step. Saved: the file is renamed in its folder after the user is asked (not in Undo); shipped examples keep theirs.
 Example: {"layout": {"stages": [{"name": "Models", "nodes": ["ckpt"]}, {"name": "Sampling", "nodes": ["pos", "sampler"]}, {"name": "Output", "nodes": ["decode", "save"]}]}, "name": "Portrait"}
-Returns revision, moved, stages, frames, what stayed (locked, locked_frames), title, renamed or not_renamed (why), and arrangement as in get_graph: mend its issues."#;
+Returns revision, moved, stages, what stayed (locked, locked_frames), what became of each frame (frames), title, renamed or not_renamed (why), and arrangement as in get_graph: mend its issues."#;
 
 fn tidy_schema() -> Value {
     let ids = json!({"type": "array", "items": {"type": "string"}});
