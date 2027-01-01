@@ -96,20 +96,13 @@ jobs:
           fi
           echo "version=$crate" >> "$GITHUB_OUTPUT"
 
-      - name: Linux packages
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config \
-            libasound2-dev libdbus-1-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev libzstd-dev libssl-dev squashfs-tools
-
-      - name: Rust toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/rust
         with:
-          key: release
+          cache: release
+
+      - name: Tools for the AppImage
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends squashfs-tools
 
       - name: Build
         env:

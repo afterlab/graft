@@ -1,15 +1,16 @@
-# What every job that builds Graft for its tests needs: the system's packages, the toolchain, one way to compile and one cache.
+# What every job that builds Graft needs: the system's packages, the toolchain, one way to compile and one cache.
 #
-# One way to compile, because a cache only serves a build with the same flags: no debug information (a failed test names its line without
-# it, and the build and its cache are much smaller), and Graft's own crates without optimisation (the tests take a little longer, the build
-# much less). The dependencies and graft-mesh keep the level Cargo.toml gives them. Releases are not built this way (release.yml, `build`).
+# One way to compile the tests (cache `dev`), because a cache only serves a build with the same flags: no debug information (a failed test
+# names its line without it, and the build and its cache are much smaller), and Graft's own crates without optimisation (the tests take a
+# little longer, the build much less). The dependencies and graft-mesh keep the level Cargo.toml gives them. What users get (cache
+# `release`) is built with the release profile as it is in Cargo and with no flag from here.
 #
-# The cache holds the dependencies. A branch can read its own caches and those of main (caches.yml), and the whole repository has 10 GB:
+# The caches hold the dependencies. A branch can read its own caches and those of main (caches.yml), and the whole repository has 10 GB:
 # a branch that writes its own pushes out the others'. So main and t/* write, and another branch only while main has none.
-name: Rust for tests
+name: Rust
 inputs:
   cache:
-    description: The name of the cache, the same for jobs that build the same dependencies
+    description: dev (the tests) or release, for jobs that build the same dependencies in the same way
     required: true
   write:
     description: Set to "false" for a job that builds only some of the dependencies of its cache
@@ -30,10 +31,14 @@ runs:
           libasound2-dev libdbus-1-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev \
           libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev libzstd-dev libssl-dev
 
-    - name: Toolchain and flags
+    - name: Toolchain
+      shell: bash
+      run: rustup show active-toolchain || rustup toolchain install
+
+    - name: Flags of the tests
+      if: inputs.cache == 'dev'
       shell: bash
       run: |
-        rustup show active-toolchain || rustup toolchain install
         {
           echo "CARGO_PROFILE_DEV_DEBUG=0"
           echo "CARGO_PROFILE_DEV_OPT_LEVEL=0"
@@ -65,5 +70,5 @@ runs:
     - name: Sources keep the age of the cache
       shell: bash
       run: |
-        cargo fetch --locked
+        cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
         find "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/aws-lc-sys-* -type d -exec touch -d 2020-01-01 {} +
