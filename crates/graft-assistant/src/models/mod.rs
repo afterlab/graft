@@ -319,6 +319,7 @@ impl Choice {
             file,
             agent,
             enabled,
+            ..Default::default()
         }
     }
 }

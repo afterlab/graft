@@ -87,6 +87,8 @@ pub struct AssistantSection {
     pub agent: Option<String>,
     /// Off: no button, no panel, no entry points.
     pub enabled: bool,
+    /// Bytes the problems of a workflow take in what the model reads with a message. More of them are told in groups.
+    pub problem_bytes: usize,
 }
 
 impl Default for AssistantSection {
@@ -96,6 +98,7 @@ impl Default for AssistantSection {
             file: None,
             agent: None,
             enabled: true,
+            problem_bytes: 1_500,
         }
     }
 }
@@ -764,6 +767,9 @@ mod tests {
         );
         assert_eq!(off.assistant.file, Some(PathBuf::from("/a.gguf")));
         assert!(!off.assistant.enabled);
+        assert_eq!(off.assistant.problem_bytes, 1_500);
+        let less = load("assistant-less", "[assistant]\nproblem_bytes = 600\n");
+        assert_eq!(less.assistant.problem_bytes, 600);
     }
 
     #[test]
