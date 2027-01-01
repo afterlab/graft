@@ -142,10 +142,11 @@ fn a_second_message_does_not_replace_the_one_that_waits(cx: &mut TestAppContext)
     let mut w = Window::open("queue", scripts, cx);
     w.ask("first");
     w.until("text", |p| last(p).is_some_and(|t| !text(t).is_empty()));
-    w.ask("second");
-    w.ask("third");
-    let next = w.read(|p| p.shown.as_ref().and_then(|s| s.next.clone()));
-    assert_eq!(next.map(|d| d.text).as_deref(), Some("second\n\nthird"));
+    for text in ["second", "third"] {
+        w.write(text);
+        w.keys("ctrl-enter");
+    }
+    assert_eq!(super::steer::waiting(&mut w), ["second", "third"]);
 }
 
 #[gpui_kit::test]

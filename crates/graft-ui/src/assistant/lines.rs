@@ -205,6 +205,11 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
         }
         "list_models" => "Looked at your models".into(),
         "download_models" => match arg(tool, "model") {
+            // The user wrote something meanwhile, and it goes on.
+            model if tool.result.starts_with("The download of") => match model {
+                "" => "Started to download a model".into(),
+                model => format!("Started to download {model}"),
+            },
             "" => "Downloaded a model".into(),
             model => format!("Downloaded {model}"),
         },
@@ -617,6 +622,9 @@ pub fn worked(parts: &[Part]) -> String {
 
 /// "Made 2 pictures in 8 s", from the files a run names.
 fn ran(tool: &ToolUse) -> String {
+    if went_on(tool) {
+        return "Started the workflow".into();
+    }
     // A preview shows what a file next to it holds: it counts only when the run saved nothing.
     let (previews, saved): (Vec<&str>, Vec<&str>) = made(tool).partition(|l| is_preview(l));
     let files = if saved.is_empty() { previews } else { saved };
@@ -643,6 +651,11 @@ fn is_picture(line: &str) -> bool {
     [".png", ".jpg", ".jpeg", ".webp"]
         .iter()
         .any(|e| name.ends_with(e))
+}
+
+/// The user wrote something before this run was done: it went on without its tool.
+pub fn went_on(tool: &ToolUse) -> bool {
+    tool.name == "run" && tool.result.starts_with(graft_assistant::GOES_ON)
 }
 
 /// The run made a picture among other things.

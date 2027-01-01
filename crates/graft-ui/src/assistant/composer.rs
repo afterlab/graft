@@ -10,7 +10,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::State;
-use graft_assistant::chats::{Draft, Entry, TextFile};
+use graft_assistant::chats::{Draft, Entry, SaidState, TextFile};
 use graft_graph::TurnEdits;
 use graft_tokens as tk;
 use std::cell::Cell;
@@ -29,6 +29,10 @@ use crate::popup;
 use crate::snack;
 use crate::theme::{self, StyledExt as _};
 
+/// What the empty box says: what Enter does.
+const ASKS: &str = "Ask for a change or something new";
+const STEERS: &str = "Enter steers, Ctrl+Enter sends it after";
+
 /// A node the message names; pictures are cards over the text.
 const NODE: &str = "node:";
 
@@ -45,6 +49,10 @@ pub(super) struct Composer {
     /// A changed message waits for "Keep the changes?".
     pub asking: Option<(String, Draft)>,
     pub at: Option<Mention>,
+    /// The chat the user stopped: what was not read comes back into the box.
+    pub stopped: Option<String>,
+    /// The box says that Enter steers.
+    steers: bool,
     /// The model was told that a message is coming.
     prepared: bool,
     /// Where the box is drawn: the "@" list opens over it.
@@ -113,14 +121,17 @@ impl AssistantPanel {
             TextareaState::new(window, cx)
                 .auto_grow(1, tk::chat::BOX_ROWS)
                 .submit_on_enter(true)
-                .placeholder("Ask for a change or something new")
+                .placeholder(ASKS)
         });
         let typed =
             cx.subscribe_in(
                 &state,
                 window,
                 |this, _, event: &InputEvent, window, cx| match event {
-                    InputEvent::PressEnter { shift: false, .. } => this.submit(window, cx),
+                    InputEvent::PressEnter {
+                        shift: false,
+                        secondary,
+                    } => this.submit(*secondary, window, cx),
                     InputEvent::Change => this.typed(cx),
                     InputEvent::Blur => {
                         this.composer.at = None;
@@ -206,8 +217,8 @@ impl AssistantPanel {
 
     // ---- sending -------------------------------------------------------------------------------
 
-    /// Enter and the Send button.
-    pub(super) fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Enter and the Send button. While an answer comes it steers; `after` (Ctrl+Enter) keeps it for after the answer.
+    pub(super) fn submit(&mut self, after: bool, window: &mut Window, cx: &mut Context<Self>) {
         let draft = self.draft(cx);
         if draft.is_empty() || self.composer.asking.is_some() || !self.all_there(cx) {
             return;
@@ -216,27 +227,22 @@ impl AssistantPanel {
             Some(turn) => self.ask_again(turn, draft, window, cx),
             None => {
                 self.fill(Draft::default(), window, cx);
-                self.send(draft, cx);
+                self.send(draft, after, cx);
             }
         }
     }
 
-    pub(super) fn send(&mut self, draft: Draft, cx: &mut Context<Self>) {
+    pub(super) fn send(&mut self, draft: Draft, after: bool, cx: &mut Context<Self>) {
         let Some(talk) = self.talk.clone() else {
             return;
         };
-        // A second message written while an answer comes goes under the one that waits, not in its place.
-        let waits = if self.running() {
-            talk.take_next()
-        } else {
-            None
-        };
-        let draft = match waits {
-            Some(first) => together(first, draft),
-            None => draft,
-        };
-        self.before_turn(cx);
-        talk.send(draft);
+        if !self.running() {
+            self.before_turn(cx);
+        }
+        match after {
+            true => talk.send(draft),
+            false => talk.steer(draft),
+        }
         self.refresh(cx);
         self.scroll.update(cx, |s, cx| s.scroll_to_end(cx));
     }
@@ -327,20 +333,75 @@ impl AssistantPanel {
         self.fill(Draft::default(), window, cx);
     }
 
-    /// The × on "Next": the message comes back into the box, unless something else is written there.
-    pub(super) fn take_next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let next = self.talk.as_ref().and_then(|t| t.take_next());
-        if let (Some(next), true) = (next, self.empty_box(cx)) {
-            self.fill(next, window, cx);
+    /// A message that waits comes back into the box, before what is written there. It stays when it was read meanwhile.
+    pub(super) fn take_back(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let back = self.talk.as_ref().and_then(|t| t.take(id));
+        if let Some(back) = back {
+            let all = together(back, self.draft(cx));
+            self.fill(all, window, cx);
         }
         self.refresh(cx);
         self.focus_box(window, cx);
     }
 
-    fn send_next(&mut self, cx: &mut Context<Self>) {
-        if let Some(next) = self.talk.as_ref().and_then(|t| t.take_next()) {
-            self.send(next, cx);
+    pub(super) fn drop_message(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(talk) = &self.talk {
+            talk.take(id);
         }
+        self.refresh(cx);
+        self.focus_box(window, cx);
+    }
+
+    /// One that was to be read on the way is kept for after the answer.
+    pub(super) fn keep_said(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(talk) = &self.talk
+            && let Some(draft) = talk.take(id)
+        {
+            talk.send(draft);
+        }
+        self.refresh(cx);
+    }
+
+    pub(super) fn send_now(&mut self, id: &str, cx: &mut Context<Self>) {
+        if !self.running() {
+            self.before_turn(cx);
+        }
+        if let Some(talk) = &self.talk {
+            talk.send_now(id);
+        }
+        self.refresh(cx);
+        self.scroll.update(cx, |s, cx| s.scroll_to_end(cx));
+    }
+
+    pub(super) fn move_waiting(&mut self, id: &str, up: bool, cx: &mut Context<Self>) {
+        if let Some(talk) = &self.talk {
+            talk.move_waiting(id, up);
+        }
+        self.refresh(cx);
+    }
+
+    /// The newest message that can still be taken back.
+    fn newest_unread(&self) -> Option<String> {
+        let chat = &self.shown.as_ref()?.chat;
+        let turn = chat.turns().next_back()?;
+        let said = turn.said().filter(|s| s.state == SaidState::Waiting);
+        let said = said.last().map(|s| s.id.clone());
+        said.or_else(|| chat.waiting.last().map(|w| w.id.clone()))
+    }
+
+    /// What is in the box answers the question that is open.
+    fn answer_with_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let draft = self.draft(cx);
+        let Some(question) = self.answerable() else {
+            return;
+        };
+        if draft.is_empty() || !self.all_there(cx) {
+            return;
+        }
+        self.fill(Draft::default(), window, cx);
+        self.answer_in_words(&question, draft, cx);
+        self.refresh(cx);
+        self.scroll.update(cx, |s, cx| s.scroll_to_end(cx));
     }
 
     // ---- keys ----------------------------------------------------------------------------------
@@ -375,6 +436,9 @@ impl AssistantPanel {
             return;
         }
         if self.list_key("up", window, cx) {
+        } else if let Some(id) = self.newest_unread().filter(|_| self.empty_box(cx)) {
+            // One that waits comes back before an older one is written again.
+            self.take_back(&id, window, cx);
         } else if self.empty_box(cx) {
             let last = self.shown.as_ref().and_then(|s| s.chat.turns().next_back());
             let Some(draft) = last.map(|t| t.draft.clone()) else {
@@ -727,6 +791,11 @@ impl AssistantPanel {
     pub(super) fn composer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let input = self.input(window, cx);
         let running = self.running();
+        if self.composer.steers != running {
+            self.composer.steers = running;
+            let says = if running { STEERS } else { ASKS };
+            input.update(cx, |input, cx| input.set_placeholder(says, window, cx));
+        }
         let focused = input.focus_handle(cx).is_focused(window);
         let edge = match focused {
             true => tk::ColorRole::BorderActive,
@@ -776,6 +845,8 @@ impl AssistantPanel {
                 div()
                     .w_full()
                     .flex()
+                    // The model's name gives way to Stop; Steer goes under it with Stop when there is no room.
+                    .when(running && !self.empty_box(cx), |b| b.flex_wrap())
                     .items_center()
                     .gap(theme::px_space(tk::Space::Xs))
                     .child(
@@ -803,8 +874,16 @@ impl AssistantPanel {
                             })),
                     )
                     .child(slots::model_button(self, window, cx))
-                    .child(div().flex_1())
-                    .child(self.send_button(running, cx)),
+                    .child(
+                        div()
+                            .flex_none()
+                            .ml_auto()
+                            .flex()
+                            .items_center()
+                            .gap(theme::px_space(tk::Space::S))
+                            .children(self.steer_button(running, cx))
+                            .child(self.send_button(running, cx)),
+                    ),
             );
         div()
             .relative()
@@ -823,11 +902,11 @@ impl AssistantPanel {
                 window.focus_prev(cx);
                 cx.stop_propagation();
             }))
-            // Ctrl+Enter sends too; over here it must not start the workflow.
+            // Ctrl+Enter is the box's; over here it must not start the workflow.
             .on_action(cx.listener(|_, _: &Enter, _, cx| cx.stop_propagation()))
             .children(self.refusal(cx))
             .children(self.keep_or_take_back(cx))
-            .children(self.next_message(running, cx))
+            .children(self.waiting(running, cx))
             .children(self.editing_note(cx))
             .child(boxed)
             .children(self.composer.at.as_ref().map(|at| at.list.clone()))
@@ -877,7 +956,7 @@ impl AssistantPanel {
                 cx.stop_propagation();
                 match running {
                     true => this.stop(cx),
-                    false => this.submit(window, cx),
+                    false => this.submit(false, window, cx),
                 }
                 this.focus_box(window, cx);
             }))
@@ -896,29 +975,189 @@ impl AssistantPanel {
         Some(note(Icon::Info, says, true).children(slots::switch_model(self, cx)))
     }
 
-    /// "Next: …": written while an answer comes, sent when it has ended.
-    fn next_message(&self, running: bool, cx: &mut Context<Self>) -> Option<Div> {
-        let next = self.shown.as_ref()?.next.as_ref()?;
-        let text = match next.text.is_empty() {
-            true => match (next.pictures.len(), next.files.len()) {
-                (0, n) => super::lines::count(n, "file"),
-                (n, 0) => super::lines::count(n, "picture"),
-                (n, m) => super::lines::count(n + m, "file"),
-            },
-            false => next.text.split_whitespace().collect::<Vec<_>>().join(" "),
+    /// "Steer", and what else can become of the message: beside Stop, while an answer comes and something is written.
+    fn steer_button(&self, running: bool, cx: &mut Context<Self>) -> Option<Div> {
+        if !running || self.empty_box(cx) {
+            return None;
+        }
+        let (fill, ink) = (tk::ColorRole::Foreground, tk::ColorRole::Canvas);
+        let lit = theme::hsla(tk::pressed_of(tk::color(fill)));
+        let half = |id: &'static str, label: &'static str| {
+            div()
+                .id(id)
+                .debug_selector(move || id.into())
+                .role(Role::Button)
+                .aria_label(label)
+                .tab_index(0)
+                .h(theme::px_size(tk::Size::ChatSend))
+                .flex()
+                .items_center()
+                .border_1()
+                .border_color(transparent_black())
+                .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)))
+                .bg(theme::color(fill))
+                .text_color(theme::color(ink))
+                .type_role(tk::TypeRole::Ui)
+                .cursor_pointer()
+                .hover(move |s| s.bg(lit))
         };
-        // After a Stop or a failure it waits for a word from the user.
-        let send = (!running).then(|| {
-            transcript::words("assistant-next-send", "Send")
-                .on_click(cx.listener(|this, _, _, cx| this.send_next(cx)))
+        let round = theme::px_radius(tk::Radius::Full);
+        let steer = half("assistant-steer", "Steer")
+            .rounded_l(round)
+            .pl(theme::px_space(tk::Space::M))
+            .pr(theme::px_space(tk::Space::S))
+            .child("Steer")
+            .tooltip(|window, cx| {
+                Tooltip::new("The assistant reads it at its next step (Enter)").build(window, cx)
+            })
+            .on_click(cx.listener(|this, _, window, cx| {
+                cx.stop_propagation();
+                this.submit(false, window, cx);
+                this.focus_box(window, cx);
+            }));
+        let more = half("assistant-steer-more", "Other ways to send")
+            .rounded_r(round)
+            .px(theme::px_space(tk::Space::Xs))
+            .child(icon(Icon::CaretDown, tk::Size::IconSmall, ink))
+            .on_click(cx.listener(|this, e: &ClickEvent, window, cx| {
+                cx.stop_propagation();
+                this.ways_to_send(e.position(), window, cx);
+            }));
+        let parted = div().flex().flex_none().gap(px(1.0));
+        Some(parted.child(steer).child(more))
+    }
+
+    fn ways_to_send(&self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let (now, after, answer) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
+        let mut rows = vec![
+            popup::Item::new("Steer Now", move |window, cx| {
+                now.update(cx, |this, cx| {
+                    this.submit(false, window, cx);
+                    this.focus_box(window, cx);
+                })
+                .ok();
+            })
+            .keys("Enter"),
+            popup::Item::new("Send After This Answer", move |window, cx| {
+                after
+                    .update(cx, |this, cx| {
+                        this.submit(true, window, cx);
+                        this.focus_box(window, cx);
+                    })
+                    .ok();
+            })
+            .keys("Ctrl+Enter"),
+        ];
+        if self.answerable().is_some() {
+            rows.push(popup::Item::new(
+                "Answer the Question With This",
+                move |window, cx| {
+                    answer
+                        .update(cx, |this, cx| this.answer_with_box(window, cx))
+                        .ok();
+                },
+            ));
+        }
+        popup::open(rows, at, window, cx);
+    }
+
+    /// The messages that are sent when the answer has ended; after a failure they wait for a word from the user.
+    fn waiting(&self, running: bool, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let all = &self.shown.as_ref()?.chat.waiting;
+        if all.is_empty() {
+            return None;
+        }
+        let head = match running {
+            true => "After this answer",
+            false => "Not sent yet",
+        };
+        let many = all.len() > 1;
+        let rows = all.iter().enumerate().map(|(ix, w)| {
+            let text = in_a_line(&w.draft);
+            let id = |what: &str| ElementId::Name(format!("waiting-{what}-{}", w.id).into());
+            let (send, edit, up, down, remove) = (
+                w.id.clone(),
+                w.id.clone(),
+                w.id.clone(),
+                w.id.clone(),
+                w.id.clone(),
+            );
+            let now = match running {
+                true => "Steer with this now",
+                false => "Send now",
+            };
+            let buttons = div()
+                .flex_none()
+                .ml_auto()
+                .flex()
+                .child(
+                    transcript::press(id("send"), Icon::Send, now)
+                        .on_click(cx.listener(move |this, _, _, cx| this.send_now(&send, cx))),
+                )
+                .child(
+                    transcript::press(id("edit"), Icon::Edit, "Edit").on_click(cx.listener(
+                        move |this, _, window, cx| {
+                            this.take_back(&edit, window, cx);
+                        },
+                    )),
+                )
+                .when(many, |b| {
+                    b.child(
+                        transcript::press(id("up"), Icon::CaretUp, "Move up")
+                            .when(ix == 0, |b| b.invisible())
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.move_waiting(&up, true, cx)),
+                            ),
+                    )
+                    .child(
+                        transcript::press(id("down"), Icon::CaretDown, "Move down")
+                            .when(ix + 1 == all.len(), |b| b.invisible())
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.move_waiting(&down, false, cx)
+                            })),
+                    )
+                })
+                .child(
+                    transcript::press(id("remove"), Icon::Close, "Remove").on_click(cx.listener(
+                        move |this, _, window, cx| this.drop_message(&remove, window, cx),
+                    )),
+                );
+            div()
+                .id(id("row"))
+                .role(Role::ListItem)
+                .aria_label(format!("{} of {}: {text}", ix + 1, all.len()))
+                .w_full()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x(theme::px_space(tk::Space::S))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(theme::px_size(tk::Size::NodeMinWidth))
+                        .truncate()
+                        .text_color(theme::color(tk::ColorRole::Foreground))
+                        .child(text),
+                )
+                .child(buttons)
         });
         Some(
-            note(Icon::Clock, format!("Next: {text}"), false)
-                .children(send)
-                .child(
-                    transcript::press("assistant-next-remove", Icon::Close, "Take it back")
-                        .on_click(cx.listener(|this, _, window, cx| this.take_next(window, cx))),
-                ),
+            div()
+                .id("assistant-waiting")
+                .debug_selector(|| "assistant-waiting".into())
+                .role(Role::List)
+                .aria_label(head)
+                .w_full()
+                // A long row of them scrolls: the chat stays in sight.
+                .max_h(theme::px_size(tk::Size::ChatWaitingMax))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .pl(theme::px_space(tk::Space::Xs))
+                .type_role(tk::TypeRole::Ui)
+                .text_color(theme::color(tk::ColorRole::Muted))
+                .child(note(Icon::Clock, head, false).pl(px(0.0)))
+                .children(rows),
         )
     }
 
@@ -961,6 +1200,7 @@ impl AssistantPanel {
 
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
         if let Some(talk) = &self.talk {
+            self.composer.stopped = talk.is_running().then(|| talk.chat_id());
             talk.stop();
         }
         self.refresh(cx);
@@ -984,8 +1224,20 @@ fn chip(text: SharedString) -> Div {
         .child(text)
 }
 
+/// A message in one line.
+fn in_a_line(draft: &Draft) -> String {
+    match draft.text.is_empty() {
+        true => match (draft.pictures.len(), draft.files.len()) {
+            (0, n) => super::lines::count(n, "file"),
+            (n, 0) => super::lines::count(n, "picture"),
+            (n, m) => super::lines::count(n + m, "file"),
+        },
+        false => draft.text.split_whitespace().collect::<Vec<_>>().join(" "),
+    }
+}
+
 /// Two messages that wait, as one.
-fn together(first: Draft, then: Draft) -> Draft {
+pub(super) fn together(first: Draft, then: Draft) -> Draft {
     let mut all = first;
     if !all.text.is_empty() && !then.text.is_empty() {
         all.text.push_str("\n\n");

@@ -19,6 +19,7 @@ mod assets;
 mod cards;
 mod chats;
 mod look;
+mod steer;
 
 use super::panel::AssistantPanel;
 use super::rows::Kind;
@@ -323,7 +324,7 @@ fn ctrl_i_follows_the_assistant_to_its_region(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn enter_while_it_answers_holds_the_message(cx: &mut TestAppContext) {
+fn ctrl_enter_while_it_answers_keeps_the_message_for_after(cx: &mut TestAppContext) {
     let scripts = vec![
         script("second", vec![Step::say("And two.")]),
         script("", vec![slow(Step::say(LONG))]),
@@ -331,18 +332,20 @@ fn enter_while_it_answers_holds_the_message(cx: &mut TestAppContext) {
     let mut w = Window::open("next", scripts, cx);
     w.ask("first");
     w.until("text", |p| last(p).is_some_and(|t| !text(t).is_empty()));
-    w.ask("second");
-    let next = w.read(|p| p.shown.as_ref().and_then(|s| s.next.clone()));
-    assert_eq!(next.map(|d| d.text).as_deref(), Some("second"));
-    // × gives it back, and it can be held again.
-    w.act(|p, window, cx| p.take_next(window, cx));
+    w.write("second");
+    w.keys("ctrl-enter");
+    assert_eq!(steer::waiting(&mut w), ["second"]);
+    // Edit gives it back, and it can be kept again.
+    let id = w.read(|p| p.shown.as_ref().map(|s| s.chat.waiting[0].id.clone()));
+    let id = id.expect("it waits");
+    w.act(|p, window, cx| p.take_back(&id, window, cx));
     assert_eq!(w.in_the_box(), "second");
-    w.keys("enter");
+    w.keys("ctrl-enter");
     w.until("the second answer", |p| {
         last(p).is_some_and(|t| text(t) == "And two.")
     });
     w.ended();
-    assert!(w.read(|p| p.shown.as_ref().is_some_and(|s| s.next.is_none())));
+    assert!(steer::waiting(&mut w).is_empty());
 }
 
 #[gpui_kit::test]

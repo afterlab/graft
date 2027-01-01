@@ -4,7 +4,7 @@
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::State;
-use graft_assistant::chats::{Part, ToolState};
+use graft_assistant::chats::{Draft, Part, ToolState};
 use graft_core::{ApprovalRequest, PreparePlan};
 use graft_tokens as tk;
 
@@ -253,6 +253,19 @@ impl AssistantPanel {
         let (skip, instead) = choices.answer(plan);
         if let Some(talk) = &self.talk {
             talk.answer_list(id, skip, instead);
+        }
+    }
+
+    /// The question that what is in the box can answer: one of a tool, not whether a program may be used at all.
+    pub(in crate::assistant) fn answerable(&self) -> Option<String> {
+        self.asker().and_then(|_| self.asking())
+    }
+
+    /// Answers it with a message: a no with these words, and the turn goes on with them.
+    pub(in crate::assistant) fn answer_in_words(&mut self, id: &str, draft: Draft, cx: &mut Cx) {
+        self.leave(id, "You answered with a message", cx);
+        if let Some(talk) = &self.talk {
+            talk.answer_with(id, draft);
         }
     }
 
