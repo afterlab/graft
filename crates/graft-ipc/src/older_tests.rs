@@ -231,7 +231,11 @@ fn of_before(call: &str) -> serde_json::Value {
     match call {
         "list_documents" => serde_json::json!([info("edited", true), info("saved", false)]),
         "open_document" => serde_json::json!("opened"),
-        "close_document" => serde_json::Value::Null,
+        "close_document" | "cancel" => serde_json::Value::Null,
+        "job_status" => serde_json::json!({
+            "job": "j1", "status": "running", "graph_title": "Fox", "nodes": {}, "current": null, "eta_ms": null,
+            "error": null, "outputs": []
+        }),
         _ => serde_json::json!([]),
     }
 }
@@ -292,6 +296,16 @@ async fn tools_use_what_an_older_graft_has() {
     ] {
         assert!(call("open_graph", args).await.0);
     }
+    // A run is told and stopped as before; its log is a new call.
+    let job = || serde_json::json!({"job_id": "j1"});
+    let (error, said) = call("job_status", job()).await;
+    assert!(!error && said.contains("running"), "{said}");
+    let (error, said) = call("job_status", serde_json::json!({"job_id": "j1", "log": 20})).await;
+    assert!(error && said.contains("older than this command"), "{said}");
+    asked.lock().unwrap().clear();
+    let (error, said) = call("cancel_job", job()).await;
+    assert!(!error, "{said}");
+    assert_eq!(*asked.lock().unwrap(), ["cancel"]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
