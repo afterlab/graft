@@ -207,7 +207,8 @@ pub(in crate::assistant) fn live_of(
         Some(now) => {
             let title = titled(&now.job, &now.node).unwrap_or(now.node.clone());
             let step = match now.total {
-                // "step 0 of 1" says nothing.
+                // "step 0 of 1" and "running" say nothing, and take room from the name.
+                0 | 1 if now.activity.is_empty() => String::new(),
                 0 | 1 => crate::runs::running_words(0, 0, &now.activity),
                 total => format!("step {} of {total}", now.step),
             };
