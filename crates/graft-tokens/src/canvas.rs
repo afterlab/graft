@@ -90,6 +90,9 @@ pub const LABEL_NAMES: [&str; 8] = [
     "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink",
 ];
 
+/// The height that is kept free for the node an asset goes through into a list of references.
+pub const LINK_ROOM: f32 = 260.0;
+
 /// The minimap card (screen px): the map over its bar in one card like the Run widget's (`run_pill` has the bar).
 pub mod minimap {
     use std::time::Duration;
@@ -123,6 +126,9 @@ pub mod minimap {
     /// Between the content and the map's edge; the largest scale, so that a small workflow stays small.
     pub const PAD: f32 = 10.0;
     pub const SCALE_MAX: f32 = 0.12;
+    /// The most of an empty stretch between the nodes (graph units) the map shows: of what is further apart, the rest is
+    /// left out, so that two groups of nodes far from each other stay large enough to read.
+    pub const FOLD: f32 = 600.0;
     /// Wires are drawn up to so many nodes; past `SINGLE_NODES` the blocks of one colour are one shape.
     pub const WIRE_NODES: usize = 200;
     pub const SINGLE_NODES: usize = 800;

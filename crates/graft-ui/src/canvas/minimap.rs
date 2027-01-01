@@ -72,30 +72,85 @@ impl Look {
     }
 }
 
+/// One direction of the graph with its long empty stretches folded to `FOLD`.
+#[derive(Clone, Debug, PartialEq)]
+struct Axis {
+    /// Places in the graph and where they are once folded, both from low to high. Past the ends nothing is folded.
+    knots: Vec<(f32, f32)>,
+}
+
+impl Axis {
+    /// `taken`: from where to where each thing reaches.
+    fn new(from: f32, to: f32, mut taken: Vec<(f32, f32)>) -> Self {
+        taken.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut knots, mut end, mut out) = (vec![(from, 0.0)], from, 0.0);
+        for (a, b) in taken.into_iter().chain([(to, to)]) {
+            if a - end > mm::FOLD {
+                knots.extend([(end, end - from - out), (a, end - from - out + mm::FOLD)]);
+                out += a - end - mm::FOLD;
+            }
+            end = end.max(b);
+        }
+        knots.push((end, end - from - out));
+        Self { knots }
+    }
+
+    fn length(&self) -> f32 {
+        self.knots.last().map_or(0.0, |k| k.1)
+    }
+
+    fn fold(&self, v: f32) -> f32 {
+        Self::between(self.knots.iter().copied(), v)
+    }
+
+    fn unfold(&self, v: f32) -> f32 {
+        Self::between(self.knots.iter().map(|(a, b)| (*b, *a)), v)
+    }
+
+    fn between(knots: impl Iterator<Item = (f32, f32)>, v: f32) -> f32 {
+        let mut before: Option<(f32, f32)> = None;
+        for (a, b) in knots {
+            match before {
+                None if v <= a => return b + v - a,
+                Some((a0, b0)) if v <= a => return if a > a0 { b0 + (v - a0) * (b - b0) / (a - a0) } else { b },
+                _ => before = Some((a, b)),
+            }
+        }
+        before.map_or(v, |(a, b)| b + v - a)
+    }
+}
+
 /// Between two places on the map (px from its corner) and the graph.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Map {
     scale: f32,
     origin: Point<f32>,
-    world: Point<f32>,
+    x: Axis,
+    y: Axis,
 }
 
 impl Map {
-    /// The whole of `world` in the middle of a map of `size`, never larger than `SCALE_MAX`.
-    fn new(world: Bounds<f32>, size: gpui_kit::Size<f32>) -> Self {
+    /// The whole of `world` in the middle of a map of `size`, never larger than `SCALE_MAX`. `taken`: what is in it.
+    fn new(world: Bounds<f32>, taken: &[Bounds<f32>], size: gpui_kit::Size<f32>) -> Self {
+        let x = Axis::new(world.left(), world.right(), taken.iter().map(|b| (b.left(), b.right())).collect());
+        let y = Axis::new(world.top(), world.bottom(), taken.iter().map(|b| (b.top(), b.bottom())).collect());
         let pad = 2.0 * mm::PAD * ui_scale();
         let (w, h) = ((size.width - pad).max(1.0), (size.height - pad).max(1.0));
-        let scale = (w / world.size.width.max(1.0)).min(h / world.size.height.max(1.0)).min(mm::SCALE_MAX * ui_scale());
-        let origin = point((size.width - world.size.width * scale) / 2.0, (size.height - world.size.height * scale) / 2.0);
-        Self { scale, origin, world: world.origin }
+        let scale = (w / x.length().max(1.0)).min(h / y.length().max(1.0)).min(mm::SCALE_MAX * ui_scale());
+        let origin = point((size.width - x.length() * scale) / 2.0, (size.height - y.length() * scale) / 2.0);
+        Self { scale, origin, x, y }
     }
 
     fn place(&self, p: Point<f32>) -> Point<f32> {
-        point(self.origin.x + (p.x - self.world.x) * self.scale, self.origin.y + (p.y - self.world.y) * self.scale)
+        point(self.origin.x + self.x.fold(p.x) * self.scale, self.origin.y + self.y.fold(p.y) * self.scale)
+    }
+
+    fn graph_at(&self, p: Point<f32>) -> Point<f32> {
+        point(self.x.unfold((p.x - self.origin.x) / self.scale), self.y.unfold((p.y - self.origin.y) / self.scale))
     }
 
     fn rect(&self, b: Bounds<f32>) -> Bounds<f32> {
-        Bounds::new(self.place(b.origin), size(b.size.width * self.scale, b.size.height * self.scale))
+        Bounds::from_corners(self.place(b.origin), self.place(b.bottom_right()))
     }
 }
 
@@ -138,7 +193,9 @@ fn least(b: Bounds<f32>) -> Bounds<f32> {
 impl Plan {
     /// `content`: everything the scope holds; `notes`: its notes with their colours.
     pub fn new(graph: &CanvasGraph, content: Bounds<f32>, notes: Vec<(Bounds<f32>, u8)>, made: Made) -> Self {
-        let map = Map::new(content, size(f32::from(made.size.width), f32::from(made.size.height)));
+        let frames: Vec<(Bounds<f32>, u8)> = graph.frames.iter().map(|f| (f.bounds, f.label)).chain(notes).collect();
+        let taken: Vec<Bounds<f32>> = graph.nodes.iter().map(geometry::node_bounds).chain(frames.iter().map(|f| f.0)).collect();
+        let map = Map::new(content, &taken, size(f32::from(made.size.width), f32::from(made.size.height)));
         let blocks: Vec<Block> = graph.nodes.iter().zip(made.looks.iter()).map(|(n, look)| Block { at: least(map.rect(geometry::node_bounds(n))), look: *look }).collect();
         let few = graph.nodes.len() <= mm::WIRE_NODES;
         let curve = |w: &super::model::Wire| {
@@ -149,7 +206,7 @@ impl Plan {
         };
         Self {
             content,
-            frames: graph.frames.iter().map(|f| (f.bounds, f.label)).chain(notes).map(|(b, l)| (map.rect(b), l)).collect(),
+            frames: frames.into_iter().map(|(b, l)| (map.rect(b), l)).collect(),
             wires: graph.wires.iter().filter(|_| few).map(curve).collect(),
             top: (0..blocks.len() as u32).filter(|i| blocks[*i as usize].look.stands_out()).collect(),
             blocks,
@@ -159,14 +216,16 @@ impl Plan {
         }
     }
 
-    /// Graph units in one pixel of the map.
-    pub fn units(&self) -> f32 {
-        1.0 / self.map.scale
+    /// The graph point that is `by` map pixels from where the map shows `from`.
+    pub fn moved(&self, from: Point<f32>, by: Point<f32>) -> Point<f32> {
+        let to = self.map.graph_at(self.map.place(from) + by);
+        // A move along one side leaves the other exactly as it is.
+        point(if by.x == 0.0 { from.x } else { to.x }, if by.y == 0.0 { from.y } else { to.y })
     }
 
     /// The graph point under a place on the map.
     pub fn graph_at(&self, p: Point<f32>) -> Point<f32> {
-        point((p.x - self.map.origin.x) / self.map.scale + self.map.world.x, (p.y - self.map.origin.y) / self.map.scale + self.map.world.y)
+        self.map.graph_at(p)
     }
 
     /// The node under a place on the map; a running or failed one with some room around it.
@@ -353,7 +412,7 @@ mod tests {
 
     fn plan(nodes: &[(f32, f32)]) -> Plan {
         let content = Bounds::from_corners(point(0.0, 0.0), point(4000.0, 1400.0));
-        let map = Map::new(content, size(238.0, 140.0));
+        let map = Map::new(content, &[content], size(238.0, 140.0));
         let blocks = nodes.iter().map(|(x, y)| Block { at: least(map.rect(Bounds::new(point(*x, *y), size(275.0, 400.0)))), look: Look::Plain(None) }).collect();
         let made = Made { generation: 0, size: size(px(238.0), px(140.0)), looks: Default::default() };
         Plan { made, map, content, frames: Vec::new(), wires: Vec::new(), blocks, top: Vec::new(), shapes: RefCell::default() }
@@ -379,9 +438,29 @@ mod tests {
 
     #[test]
     fn a_small_workflow_stays_small() {
-        let map = Map::new(Bounds::new(point(0.0, 0.0), size(275.0, 200.0)), size(238.0, 140.0));
+        let all = Bounds::new(point(0.0, 0.0), size(275.0, 200.0));
+        let map = Map::new(all, &[all], size(238.0, 140.0));
         assert_eq!(map.scale, mm::SCALE_MAX);
         assert_eq!(map.place(point(137.5, 100.0)), point(119.0, 70.0), "in the middle");
+    }
+
+    #[test]
+    fn far_apart_nodes_stay_large_enough_to_read() {
+        let node = |x: f32, y: f32| Bounds::new(point(x, y), size(275.0, 400.0));
+        // Two groups, 9,000 units one under the other, and one node far to the right.
+        let all = [node(0.0, 0.0), node(400.0, 0.0), node(0.0, 9400.0), node(400.0, 9400.0), node(8000.0, 9400.0)];
+        let content = Bounds::from_corners(point(0.0, 0.0), point(8275.0, 9800.0));
+        let map = Map::new(content, &all, size(238.0, 140.0));
+        for b in all {
+            let at = map.rect(b);
+            assert!(at.size.width >= 12.0 && at.size.height >= 18.0, "{at:?}");
+            let back = map.graph_at(at.center());
+            assert!((back.x - b.center().x).abs() < 1.0 && (back.y - b.center().y).abs() < 1.0, "{back:?}");
+        }
+        // Order stays, also in the empty stretch, and past the content nothing is folded.
+        let y = |v: f32| map.place(point(0.0, v)).y;
+        assert!(y(400.0) < y(3000.0) && y(3000.0) < y(9000.0) && y(9000.0) < y(9400.0));
+        assert!((map.graph_at(map.place(point(-500.0, 12_000.0))).y - 12_000.0).abs() < 2.0);
     }
 
     #[test]
