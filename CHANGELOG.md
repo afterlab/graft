@@ -32,7 +32,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   workflow. Drop the files of a character and they are one asset, labelled by their file names. Tag, search, edit, duplicate, export and import them, see
   which workflows use one, look at earlier versions, and let a model on your PC suggest a description. **Use** or dragging a card puts it in the
   workflow. A deleted asset comes back with Undo or from Deleted. All of it works with the keyboard ([The window](docs/window.md#assets)).
-- **Assets, the library:** characters, places, objects, styles, pictures, videos, sounds and texts in one place under `<data>/assets`, with versions, labels,
+- **A library of assets on your PC:** characters, places, objects, styles, pictures, videos, sounds and texts in one place under `<data>/assets`, with versions, labels,
   tags, search, Undo, 30 days in Deleted, links to large files, small pictures, and export and import as `.assets.zip` or from a Character card. Prompts,
   the Assistant, agents and the command line use it ([contract](docs/contracts/core-api.md#11-assets-provisional)).
 - **Assets for the Assistant and other agents:** it finds an asset by name, type, tag or description, looks at it, uses it as @name, and makes new ones
@@ -76,7 +76,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   Agents can ask for the state of the queue and pause it (`queue` in MCP), and never end a pause you made. A command or an agent that waits
   for a run is told that the queue is paused.
 - **Undo for added runs:** for a few seconds after a press of Add, Undo takes those runs back.
-- **Known before a run:** the Run widget says that a model, a plugin or a wire is missing, that all runs would be the same (with a button that
+- **Problems are known before a run:** the Run widget says that a model, a plugin or a wire is missing, that all runs would be the same (with a button that
   gives each its own seed), that the disk has room for fewer runs, and about how long they will take, once three runs have shown it.
 - **What happened overnight:** when a queue of several runs has ended, the status bar keeps "288 done, 12 failed" and the time it took
   until you open it, and one notification says how many failed.
@@ -130,11 +130,21 @@ and versions follow [Semantic Versioning](https://semver.org/).
   reduced motion shows the wires in use without any movement.
 - **Nodes by keyboard:** Enter goes into the selected node, Tab and Shift+Tab stay in it and reach its texts, numbers, switches, lists and models,
   and Esc comes back to the canvas. Alt+Left and Alt+Right follow the wires to the next node.
-- **Moving around the canvas:** hold Space and drag to pan (a tap still opens Add Node), Shift and the wheel move sideways and Ctrl+Shift and
-- **Readable far out:** blocks too small for their content carry the node's name, and a node's title is no longer cut to make room for its
+- **Moving around the canvas is easier:** hold Space and drag to pan (a tap still opens Add Node), Shift and the wheel move sideways and Ctrl+Shift and
+  the wheel up and down, the arrows move the view with nothing selected, and a node, wire or selection box held at an edge scrolls the canvas.
+  A wheel notch now zooms about an eighth instead of a third, the same as Ctrl+= and Ctrl+-, and eases in (not with reduced motion). F with
+  nodes selected zooms to them and, pressed again, fits everything; Fit keeps clear of the Run widget; a workflow too large to read opens at
+  its left end instead of as blank blocks.
+- **Nodes can be read far out:** blocks too small for their content carry the node's name, and a node's title is no longer cut to make room for its
+  category. Nodes waiting in the queue keep their normal border; the "queued" tag says it.
 - **Finding nodes:** a wire dropped on empty canvas first suggests the nodes the templates connect to that output, and Add Node without a
-- **Tidy Up and Align** (Graph menu): lays the selection or the whole graph out by its links, or lines the selected nodes up and spaces
-- **A larger prompt editor** (the button on a prompt, Ctrl+E or Graph menu): the positive and negative prompts side by side in a wide
+  history of your own offers the common ones. Search puts a match in the name first ("upscale" finds the upscalers before DyPE), leaves out
+  letters-scattered matches when a word is found, and shows names in full. Find Node shows the prompt, model or frame of look-alikes and the
+  view follows the row you are on.
+- **Tidy Up and Align** (Workflow menu): lays the selection or the whole workflow out by its links, or lines the selected nodes up and spaces
+  them evenly, each as one undo step. New frames and subgraphs ask for their name at once.
+- **A larger prompt editor** (the button on a prompt, Ctrl+E or Workflow menu): the positive and negative prompts side by side in a wide
+  panel, with the same highlighting, completion and token count.
 - **Assistant, attachments:** text and code files beside pictures; paste files copied in a file manager, drop files anywhere on the panel, drag
   results from Outputs or a node with a result from the canvas. Tiles show name and size, a click shows one large, and all of it works with
   the keyboard. What the Assistant cannot read (video, sound, 3D, PDF) is refused with what to attach instead.
@@ -165,7 +175,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Stop and Cancel say what they stop:** Stop in the Run widget and Ctrl+. are for the workflow on screen and ask first when more runs are to
   come: this run, or all that are left. It says "Stopping" until the runs have ended. In the Queue, Stop Run stops one run and Stop Batch
   its batch. Run > Stop All Runs stops everything; before, every one of these did. **Esc no longer stops runs.**
-- **Number of runs:** plus doubles it and minus halves it. A click on the number selects it, so typing replaces it, and opens a list of numbers
+- **The number of runs doubles and halves:** plus doubles it and minus halves it. A click on the number selects it, so typing replaces it, and opens a list of numbers
   with Until stopped. A number over 9999 is refused instead of cut down.
 - What keeps a workflow from running, and how many runs failed, stay in sight in the Run widget with a button that shows them. Changing the
   number of runs no longer hides the reason.
@@ -196,7 +206,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   Create Mask File, and **Apply** under separated stems Add the Mix as Nodes: they make something new.
 - **Preferences is sorted anew:** clear groups in plain words on every page, a search over all settings that says how many each page has,
   Reset on a changed setting, and Reset Page… for all of them. It works in a small window, at 200 % and with the keyboard alone.
-- **Preferences > Storage:** what previews and kept results take, their limits, Clear…, and how much free space Graft leaves. A queue that
+- **Preferences > Storage shows what Graft keeps on the disk:** what previews and kept results take, their limits, Clear…, and how much free space Graft leaves. A queue that
   waits for disk space has a button to it.
 - **One kind of dialog:** unsaved work, plugins, Python setup, approvals, About, help and the editors of fields look and work alike: Escape and
   Enter, Tab stays inside, the keyboard goes back to where it was, and what goes for good is never the answer Enter gives.
@@ -225,7 +235,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Double click on a 3D model, splat, material or SVG drawing no longer resets the view; F and the button do.
 - **Assistant, reading:** there is always room between the last line and the message box, and a new question goes to the top of the chat while
   its answer grows below it.
-- **Assistant, model list:** in groups (in use, ready on this PC, your own programs, download, what this PC cannot run on one line), with size,
+- **The Assistant's model list is in groups:** in use, ready on this PC, your own programs, download, and what this PC cannot run on one line, with size,
   fit, sign-in and where messages go, the download in its row, and more keys (Page Up, Page Down, Home, End, Delete).
 - **Assistant:** a second message written while an answer comes is added to the one that waits instead of replacing it; a fold of steps says how
   many did not work; a question about a node that sends something names the node as the canvas does.
@@ -245,7 +255,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
   missing", and the Models panel no longer offers to download them.
 - A card of Start and the Model library says "and Python" beside its size while Python is not set up, as its button counts it.
 - **Write what you want to see** puts the cursor into the prompt.
-- The Model library has an icon of its own; the Queue had the same one.
 - `graft run` prints memory as the window does: a GB of memory is 2^30 bytes.
 
 ### Fixed
@@ -258,7 +267,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - A selection box held at the edge of the canvas no longer moves the workflow out of view.
 - The Ideogram 4.6 edit, outpaint and upscale templates could not be run: the size latent of "Fit Ideogram 4.6 reference" had no family, so every node
   after it was refused.
-
 - **SeedVR2 at any size:** the upscaler stopped with "Padding size 4 is not supported for 5D input tensor" when a side of the result was not a
   multiple of 16. The same mistake in the Wan video networks, for a latent with an odd side, is gone too.
 - A saved video with an odd width or height no longer has a black line at its right or bottom edge.
@@ -300,10 +308,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **ObsSplat upscale video** saved a white clip: Save video and Preview video now take clips whose frames are kept as bytes.
 - The status bar no longer blinks between two nodes or two runs.
 - One long run shows the time left in the Run widget, the same as the status bar says.
-- **A load is said:** the node, the Run widget and the status bar read "loading" while a model is read from disk or moved to the card, and
+- **Loading a model is said:** the node, the Run widget and the status bar read "loading" while a model is read from disk or moved to the card, and
   "Starting Python" while the worker comes up, instead of only the node's name or "Getting ready".
 - Comparing the settings of two outputs names nodes by their title, with the id only where two have the same one.
-- **Linux, after an update:** the runtime of the old AppImage (a small process holding the replaced file) stayed as long as the new
+- **No process of the old version stays after an update on Linux:** the runtime of the old AppImage (a small process holding the replaced file) stayed as long as the new
   version ran. From an update made by 0.1.5 on it ends with the old version.
 - The state of a node ("Starting Python", "1.4 s", a step count) no longer lies on a long title: it moves up above the card.
 - Tidy Up leaves the whole workflow in view, clear of the Run widget and the minimap, and a wide workflow opens clear of them too.
@@ -329,7 +337,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - When the changed plugin is not one of Graft's own, the status bar says "Update Python parts" too, not "Set up Python".
 - Save As and every other button that opens a file dialog says so when the system has none (Linux without a desktop portal), instead of doing nothing.
 - A wide workflow in a small window no longer opens with a node under the minimap.
-- In Installed, the note about models no run used stands at the left when there are no copies to tell of.
 
 ## [0.1.4] - 2026-12-26
 

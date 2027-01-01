@@ -84,11 +84,13 @@ fn news(changelog: &str, version: &str) -> Option<String> {
     Some(lines.join("\n").trim().to_owned())
 }
 
-/// The headline of an entry when it says enough alone, else its first sentence.
+/// The headline of an entry when it says enough alone, else its first sentence. Bold words the sentence goes on from
+/// ("**Undo** goes back …") are no headline.
 fn in_short(entry: &str) -> String {
     let headline = entry
         .strip_prefix("- **")
-        .and_then(|e| Some(e.split_once("**")?.0));
+        .and_then(|e| Some(e.split_once("**")?.0))
+        .filter(|h| h.ends_with([':', '.']));
     match headline.filter(|h| h.split(' ').count() > 2) {
         Some(headline) => format!("- {}", plain(headline).trim_end_matches([':', '.'])),
         None => first_sentence(&plain(entry)).to_owned(),
@@ -138,11 +140,11 @@ mod tests {
 
     #[test]
     fn an_entry_is_its_headline_or_first_sentence_in_plain_words() {
-        let log = "# Changelog\n\n## [0.2.0] - unreleased\n\n### Added\n\n- **A page.** Long\n  story.\n- **A page for `x`:** long story.\n- `x` lists (a. b) what\n  [Docs](docs/a.md#b) say. More.\n\n### Fixed\n\n- One.\n\n## [0.1.0]\n\n- Old.\n";
+        let log = "# Changelog\n\n## [0.2.0] - unreleased\n\n### Added\n\n- **A page.** Long\n  story.\n- **A page for `x`:** long story.\n- **The list of x** shows\n  more. And more.\n- `x` lists (a. b) what\n  [Docs](docs/a.md#b) say. More.\n\n### Fixed\n\n- One.\n\n## [0.1.0]\n\n- Old.\n";
         let said = news(log, "0.2.0").expect("a section");
         assert_eq!(
             said,
-            "### Added\n- A page.\n- A page for x\n- x lists (a. b) what Docs say.\n\n### Fixed\n- One."
+            "### Added\n- A page.\n- A page for x\n- The list of x shows more.\n- x lists (a. b) what Docs say.\n\n### Fixed\n- One."
         );
         assert_eq!(news(log, "9.9.9"), None);
     }

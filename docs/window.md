@@ -101,9 +101,9 @@ every setting. Enter does it, or opens Preferences at that setting. What cannot 
 - Files dropped on the canvas are copied in the background, so a pile of large pictures does not hold up the window.
 - Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph. A new frame or subgraph asks for its name; Esc
   keeps the one it has.
-- **Tidy Up** and **Align** (Graph menu) lay the selection, or the whole graph, out by its links, or line the selected nodes up and space
+- **Tidy Up** and **Align** (Workflow menu) lay the selection, or the whole workflow, out by its links, or line the selected nodes up and space
   them evenly. Each is one Undo; locked nodes stay. The Assistant and MCP clients tidy with the same code (`tidy_workflow`).
-- **A larger prompt editor:** the button on a prompt's name, Ctrl+E or Graph > Larger Prompt Editor opens the positive and negative prompts
+- **A larger prompt editor:** the button on a prompt's name, Ctrl+E or Workflow > Larger Prompt Editor opens the positive and negative prompts
   side by side. What you type is in the workflow at once; Tab goes to the other prompt and Esc closes.
 - Sound has its own views inside nodes: a waveform that plays while a run is still making it, the stems of a separation node with
   solo, mute and gain on each (Add the Mix as Nodes writes them into the workflow), a lyrics editor and a music caption form, and an ABC score you edit as text
