@@ -38,7 +38,8 @@ def mine(unit: str) -> bool:
 
 
 def setUpModule() -> None:
-    torch.set_num_threads(min(4, os.cpu_count() or 1))  # the audio VAEs need them; more only wait for each other
+    # The audio VAEs need them; more than 4 only wait for each other. Two shares side by side have half each (OMP_NUM_THREADS).
+    torch.set_num_threads(min(4, int(os.environ.get("OMP_NUM_THREADS") or os.cpu_count() or 1)))
     logging.getLogger("graft").setLevel(logging.ERROR)
     compute_in_full()  # only this process: the file has one of its own
     heap.steady()  # blocks of a MB and more go back to the system when freed (graft_core_dev/heap.py)

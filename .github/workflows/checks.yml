@@ -190,18 +190,18 @@ jobs:
           PYTHONFAULTHANDLER: "1"
         run: uv run --frozen --no-sync python -m unittest discover -s tests -v
 
-  # Every family with every block streamed (test_streamed_families.py): a good half hour of work, shared among four jobs (the table of what takes
-  # how long is in graft_core_dev/streamed.py), under ten minutes each on the slowest runner. A job writes the loaders it ran a model with; the
-  # one after them checks that all together left none out. The test computes in fp32 (graft_core_dev/half.py), as a processor without AVX-512
+  # Every family with every block streamed (test_streamed_families.py): a good half hour of work in four shares (the table of what takes how
+  # long is in graft_core_dev/streamed.py), two side by side in each of two jobs. A share writes the loaders it ran a model with; the job
+  # after them checks that all together left none out. The test computes in fp32 (graft_core_dev/half.py), as a processor without AVX-512
   # takes up to 25 times longer for bf16; one small network runs in real bf16.
   streamed:
-    name: Python (Linux, streamed models ${{ matrix.shard }})
+    name: Python (Linux, streamed models ${{ matrix.shares }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/4", "2/4", "3/4", "4/4"]
+        shares: ["1 and 4", "2 and 3"]
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     defaults:
@@ -234,21 +234,31 @@ jobs:
           lscpu | grep -E "Model name|^CPU\(s\)"
           python -c "import os, torch; print(os.cpu_count(), 'processors, PyTorch uses', torch.backends.cpu.get_cpu_capability())"
 
-      # The file is alone in this run, so it need not start a process of its own, and its log (the time of every family) is not captured.
+      # The file is alone in its process, so it need not start one of its own, and its log (the time of every family) is not captured.
       # A run that hangs is stopped before the job's limit with every thread's stack in the log (faulthandler on SIGABRT).
       - name: Streamed models
         env:
           PYTHONFAULTHANDLER: "1"
           GRAFT_TEST_OWN_PROCESS: "1"
-          GRAFT_STREAMED_SHARD: ${{ matrix.shard }}
-          GRAFT_STREAMED_RAN: streamed-ran-${{ strategy.job-index }}.json
+          OMP_NUM_THREADS: "2"
+          SHARES: ${{ matrix.shares }}
         run: |
-          PYTHONPATH="$(python tools/ci_python.py pythonpath)" timeout -s ABRT 20m python -m unittest discover -s python/plugins/graft-core-nodes/tests -p test_streamed_families.py -v
+          export PYTHONPATH="$(python tools/ci_python.py pythonpath)"
+          one() {
+            GRAFT_STREAMED_SHARD=$1/4 GRAFT_STREAMED_RAN=streamed-ran-$1.json /usr/bin/time -f '%M KB at most' timeout -s ABRT 25m \
+              python -m unittest discover -s python/plugins/graft-core-nodes/tests -p test_streamed_families.py -v 2>&1 | sed -u "s/^/$1| /"
+          }
+          one "${SHARES% and *}" & first=$!
+          one "${SHARES#* and }" & second=$!
+          failed=0
+          wait $first || failed=1
+          wait $second || failed=1
+          exit $failed
 
       - uses: actions/upload-artifact@v7
         with:
           name: streamed-ran-${{ strategy.job-index }}
-          path: streamed-ran-${{ strategy.job-index }}.json
+          path: streamed-ran-*.json
 
   coverage:
     name: Python (no test and no model left out)
