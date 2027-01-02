@@ -4,7 +4,7 @@
 use gpui_kit::*;
 use graft_core::OutputMark;
 use graft_tokens as tk;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use super::{After, OutputsPanel, ViewMode};
@@ -116,10 +116,9 @@ impl OutputsPanel {
                 cx.spawn(async move |this, cx| {
                     let back = cx.background_executor().spawn(async move { transfer::take_back(records.as_deref(), &sent) }).await;
                     this.update(cx, |panel, cx| {
-                        for s in &back.sent {
-                            if let Some(old) = panel.forget(&s.to, cx) {
-                                panel.drop_thumb(old, cx);
-                            }
+                        let away: Vec<PathBuf> = back.sent.iter().map(|s| s.to.clone()).collect();
+                        for old in panel.forget_all(&away, cx) {
+                            panel.drop_thumb(old, cx);
                         }
                         let home: HashSet<PathBuf> = back.sent.into_iter().map(|s| s.from).collect();
                         panel.put_back(items.into_iter().filter(|i| home.contains(&i.path)).collect(), cx);
@@ -176,6 +175,7 @@ impl OutputsPanel {
     }
 
     pub(in crate::viewer) fn mark_these(&mut self, ids: &[ItemId], mark: Option<OutputMark>, cx: &mut Context<Self>) {
+        let ids: HashSet<ItemId> = ids.iter().copied().collect();
         let changing = self.items.iter().filter(|i| ids.contains(&i.id) && i.mark != mark);
         let before: Vec<(PathBuf, Option<OutputMark>)> = changing.map(|i| (i.path.clone(), i.mark)).collect();
         if before.is_empty() {
@@ -242,7 +242,7 @@ impl OutputsPanel {
 
     /// What is asked before these outputs go: about those that are still there, none when none is.
     fn delete_question(&self, ids: &[ItemId], me: &WeakEntity<Self>) -> Option<Ask> {
-        let items: Vec<&OutputItem> = ids.iter().filter_map(|id| self.item(*id)).collect();
+        let items = self.items_of(ids);
         let there: Vec<ItemId> = items.iter().map(|i| i.id).collect();
         let delete = |ids: Vec<ItemId>| {
             let me = me.clone();
@@ -406,7 +406,16 @@ impl OutputsPanel {
     }
 
     pub(in crate::viewer) fn paths_of(&self, ids: &[ItemId]) -> Vec<PathBuf> {
-        ids.iter().filter_map(|id| self.item(*id)).map(|i| i.path.clone()).collect()
+        #[cfg(test)]
+        self.counts.lists.set(self.counts.lists.get() + 1);
+        self.items_of(ids).into_iter().map(|i| i.path.clone()).collect()
+    }
+
+    /// The outputs with these ids, in the order given. Their places come from one map: a lookup each would walk the list
+    /// as often as there are ids.
+    fn items_of(&self, ids: &[ItemId]) -> Vec<&OutputItem> {
+        let places: HashMap<ItemId, usize> = self.items.iter().enumerate().map(|(at, i)| (i.id, at)).collect();
+        ids.iter().filter_map(|id| places.get(id).map(|at| &self.items[*at])).collect()
     }
 
     // ---- copies and moves ----------------------------------------------------------------------
@@ -455,9 +464,14 @@ impl OutputsPanel {
         let first = sent.first().map(|s| s.to.clone());
         let mut actions = Vec::new();
         // The mark goes with the file, wherever it lies now.
-        for s in &sent {
-            if let Some(mark) = self.marks.given(&s.from).filter(|_| moves) {
-                self.put_marks(vec![s.to.clone()], Some(mark), cx);
+        if moves {
+            // All of one mark at once: each time the marks are put, the whole list is read.
+            for mark in [OutputMark::Keep, OutputMark::Reject] {
+                let marked = sent.iter().filter(|s| self.marks.given(&s.from) == Some(mark));
+                let to: Vec<PathBuf> = marked.map(|s| s.to.clone()).collect();
+                if !to.is_empty() {
+                    self.put_marks(to, Some(mark), cx);
+                }
             }
         }
         if moves && !sent.is_empty() {

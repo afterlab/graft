@@ -175,6 +175,8 @@ pub struct OutputsPanel {
     pub(super) marks: Arc<OutputMarks>,
     /// More than one output is chosen, not to compare: at least two, A among them.
     pub(super) chosen: HashSet<ItemId>,
+    /// The chosen output the mouse is held on, and the files a drag from it takes.
+    pub(super) grabbed: Option<(ItemId, ExternalPaths)>,
     /// Where a range of a Shift+click begins.
     anchor: Option<ItemId>,
     /// The view over the whole window, while it is open.
@@ -191,6 +193,9 @@ pub struct OutputsPanel {
     change_id: u64,
     /// Files are being copied or moved.
     pub(super) working: Option<String>,
+    /// What tests count: file lists made, and outputs looked up one by one.
+    #[cfg(test)]
+    pub(super) counts: Counts,
     /// The output whose right-click menu is open, and which menu that is.
     pub(super) menu_for: Option<(ItemId, EntityId)>,
     /// The thumbnails: how many are being made, those on screen that wait, how many are held, and the paints so far.
@@ -235,6 +240,14 @@ pub struct OutputsPanel {
 
 impl EventEmitter<PanelEvent> for OutputsPanel {}
 impl EventEmitter<ViewerEvent> for OutputsPanel {}
+
+/// How often the panel did what should not grow with the outputs.
+#[cfg(test)]
+#[derive(Default)]
+pub(super) struct Counts {
+    pub lists: Cell<usize>,
+    pub lookups: Cell<usize>,
+}
 
 mod changes;
 mod choose;
@@ -294,6 +307,7 @@ impl OutputsPanel {
             runs: Runs::default(),
             marks,
             chosen: HashSet::new(),
+            grabbed: None,
             anchor: None,
             full: None,
             brush: None,
@@ -304,6 +318,8 @@ impl OutputsPanel {
             change_id: 0,
             working: None,
             menu_for: None,
+            #[cfg(test)]
+            counts: Counts::default(),
             making: 0,
             wanted: VecDeque::new(),
             held: 0,
@@ -372,6 +388,8 @@ impl OutputsPanel {
     }
 
     pub(super) fn item(&self, id: ItemId) -> Option<&OutputItem> {
+        #[cfg(test)]
+        self.counts.lookups.set(self.counts.lookups.get() + 1);
         self.items.iter().find(|i| i.id == id)
     }
 
@@ -726,6 +744,7 @@ impl OutputsPanel {
 
     /// Chooses one output, and nothing else but the one it is compared with.
     pub(super) fn select_a(&mut self, id: ItemId, cx: &mut Context<Self>) {
+        self.grabbed = None;
         self.chosen.clear();
         self.anchor = Some(id);
         self.show(id, cx);
@@ -773,6 +792,7 @@ impl OutputsPanel {
             return;
         }
         self.b = if self.b == Some(id) { None } else { Some(id) };
+        self.grabbed = None;
         self.chosen.clear();
         // Picking B is asking to compare.
         if self.b.is_some() && self.mode == ViewMode::Single {
@@ -981,7 +1001,10 @@ impl OutputsPanel {
                     }
                     _ => {}
                 }
-                cx.notify();
+                // Drawn again only for what follows the pointer: a drag, the ring of the brush, the readout.
+                if self.drag.is_some() || self.mode == ViewMode::Mask || super::scopes::follows_pointer() {
+                    cx.notify();
+                }
             }
             PointerEvent::Up { at } => {
                 let Some(drag) = self.drag.take() else { return };

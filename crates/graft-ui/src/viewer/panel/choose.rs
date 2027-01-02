@@ -123,13 +123,15 @@ impl OutputsPanel {
         let mut order: Vec<ItemId> = self.shelf().order.iter().map(|(_, id)| *id).collect();
         order.retain(|id| self.chosen.contains(id));
         // Those a filter hides stay chosen: they are counted, and what is done is done to them too.
-        let hidden: Vec<ItemId> = self.items.iter().map(|i| i.id).filter(|id| self.chosen.contains(id) && !order.contains(id)).collect();
+        let listed: HashSet<ItemId> = order.iter().copied().collect();
+        let hidden: Vec<ItemId> = self.items.iter().map(|i| i.id).filter(|id| self.chosen.contains(id) && !listed.contains(id)).collect();
         order.extend(hidden);
         order
     }
 
     /// Several are chosen: no comparison, and no mask over one of them.
     fn choose(&mut self, ids: HashSet<ItemId>, show: ItemId, cx: &mut Context<Self>) {
+        self.grabbed = None;
         self.chosen.clear();
         if self.b.is_some() || self.mode != ViewMode::Single {
             self.b = None;
@@ -190,12 +192,21 @@ impl OutputsPanel {
     }
 
     pub(in crate::viewer) fn choose_none(&mut self, cx: &mut Context<Self>) {
+        self.grabbed = None;
         self.chosen.clear();
         self.anchor = self.a;
         cx.notify();
     }
 
     // ---- keys ----------------------------------------------------------------------------------
+
+    /// One of the chosen was pressed, as a drag may begin there: the files of all of them are listed now, once, in the
+    /// order of the list.
+    pub(in crate::viewer) fn grab(&mut self, id: ItemId, cx: &mut Context<Self>) {
+        let ids = self.targets();
+        self.grabbed = Some((id, ExternalPaths(self.paths_of(&ids).into())));
+        cx.notify();
+    }
 
     /// Where a key goes from the output shown.
     fn step_target(&mut self, step: Step) -> Option<ItemId> {

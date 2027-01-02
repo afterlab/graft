@@ -289,9 +289,14 @@ impl OutputsPanel {
             _ => None,
         };
         let (ghost, tip) = ((name.clone(), item.thumb.image().cloned()), name);
-        // Dragging one of the chosen takes them all along.
-        let files = if chosen { self.paths_of(&self.chosen.iter().copied().collect::<Vec<_>>()) } else { vec![item.path.clone()] };
-        let file = ExternalPaths(files.into());
+        // Dragging one of the chosen takes them all along. Their files are listed when one is pressed ([`Self::grab`]), and a
+        // drag can begin once the tile is drawn again with them: a draw costs no list of all of them.
+        let files = match &self.grabbed {
+            _ if !chosen => Some(ExternalPaths(vec![item.path.clone()].into())),
+            Some((of, files)) if *of == id && !cx.has_active_drag() => Some(files.clone()),
+            _ => None,
+        };
+        let let_go = |this: &mut Self, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>| this.grabbed = None;
         div()
             .id(("output", id as usize))
             .relative()
@@ -331,10 +336,17 @@ impl OutputsPanel {
                     cx.notify();
                 }),
             )
-            .on_drag(file, move |_, _, _, cx| {
-                cx.new(|_| Ghost {
-                    name: ghost.0.clone(),
-                    thumb: ghost.1.clone(),
+            .when(chosen, |d| {
+                d.on_mouse_down(MouseButton::Left, cx.listener(move |this, _: &MouseDownEvent, _, cx| this.grab(id, cx)))
+                    .on_mouse_up(MouseButton::Left, cx.listener(let_go))
+                    .on_mouse_up_out(MouseButton::Left, cx.listener(let_go))
+            })
+            .when_some(files, |d, files| {
+                d.on_drag(files, move |_, _, _, cx| {
+                    cx.new(|_| Ghost {
+                        name: ghost.0.clone(),
+                        thumb: ghost.1.clone(),
+                    })
                 })
             })
             .child(div().size_full().when(dim, |d| d.opacity(REJECTED)).child(face(item)))
