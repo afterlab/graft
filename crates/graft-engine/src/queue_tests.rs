@@ -1,4 +1,4 @@
-//! What a run ends with does not hold up the others, and does not push them out.
+//! What waits is compiled late, takes its seeds late, and what a run ends with does not hold up the others.
 
 use super::*;
 use crate::{
@@ -8,6 +8,7 @@ use crate::{
         tests::{folder, node, plan, runtime},
     },
 };
+use graft_compile::{InputDir, JsonSeedState, NodePath};
 use graft_types::NodeSpec;
 use serde_json::json;
 use std::{
@@ -127,8 +128,29 @@ impl Bench {
             .or_default() += runs;
     }
 
+    fn compiled(&self) -> usize {
+        self.compiled.load(Ordering::SeqCst)
+    }
+
     fn status(&self, job: &JobId) -> JobStatus {
         self.rt.snapshot(job).unwrap().status
+    }
+
+    async fn until(&self, what: impl Fn(&Self) -> bool) {
+        let wait = async {
+            while !what(self) {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(20), wait)
+            .await
+            .expect("it comes to that");
+    }
+
+    /// The run goes, and what may be compiled behind it is.
+    async fn goes(&self, job: &JobId) {
+        self.until(|b| b.status(job) == JobStatus::Running).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
     }
 
     async fn succeeds(&self, jobs: &[JobId]) {
@@ -138,6 +160,169 @@ impl Bench {
             assert_eq!(end.status, JobStatus::Succeeded, "{:?}", end.error);
         }
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_runs_of_a_long_batch_are_compiled_ahead() {
+    let b = Bench::new("ahead");
+    let jobs = b.batch(300, |_| Box::new(wait_plan));
+    b.goes(&jobs[0]).await;
+    assert_eq!(b.compiled(), 3, "the one that goes and two that wait");
+    assert_eq!(b.rt.queued(), jobs[1..], "in their order");
+    // One that is not compiled yet looks like the others.
+    for job in [&jobs[1], &jobs[299]] {
+        let snap = b.rt.snapshot(job).unwrap();
+        assert_eq!(snap.status, JobStatus::Queued);
+        assert_eq!(snap.nodes, [("wait".into(), NodeRunState::Queued)].into());
+    }
+    b.let_go(1);
+    b.goes(&jobs[1]).await;
+    assert_eq!(b.compiled(), 4, "a place is free, and the next takes it");
+    b.let_go(299);
+    b.succeeds(&jobs).await;
+    assert_eq!(b.compiled(), 300);
+}
+
+/// The batch reads a file that is replaced while its runs wait.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_waits_sees_the_input_as_it_is_when_its_turn_comes_near() {
+    let b = Bench::new("input");
+    let input = b.dir.join("input.txt");
+    std::fs::write(&input, "before").unwrap();
+    let files = Arc::new(InputDir::new(&b.dir));
+    let keys: Arc<Mutex<BTreeMap<u32, String>>> = Arc::default();
+    let jobs = b.batch(6, |index| {
+        let (files, keys) = (files.clone(), keys.clone());
+        Box::new(move || {
+            let file = serde_json::from_value(json!({"path": "input.txt"})).unwrap();
+            let hash = files.hash_of(&file).unwrap().to_string();
+            crate::lock(&keys).insert(index, hash);
+            wait_plan()
+        })
+    });
+    b.goes(&jobs[0]).await;
+    std::fs::write(&input, "and after").unwrap();
+    b.let_go(6);
+    b.succeeds(&jobs).await;
+    let keys = crate::lock(&keys).clone();
+    assert_eq!(keys[&1], keys[&3], "compiled before");
+    assert_ne!(keys[&1], keys[&4], "compiled after");
+    assert_eq!(keys[&4], keys[&6]);
+}
+
+/// Single runs of an open workflow, of which the check before them is known.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_without_worker_nodes_passes_runs_that_are_not_compiled() {
+    let b = Bench::new("passes");
+    // The test has the worker.
+    let mut worker = b.rt.inner.turns.join(crate::turns::Ask {
+        job: JobId("worker".into()),
+        priority: 1,
+        seq: 0,
+        lane: Default::default(),
+        worker: true,
+        begun: false,
+    });
+    let worker = worker.try_recv().expect("it is free");
+    let heavy = || {
+        let mut plan = plan(vec![node("sample", spec(), "", None)]);
+        plan.nodes[0].exec = ExecTarget::Worker {
+            env: "none".into(),
+            kind: graft_types::WorkerKind::Python,
+            entry: "t:run".into(),
+        };
+        plan
+    };
+    let (of_heavy, of_light) = (
+        Arc::new(RunOutline::of(&heavy())),
+        Arc::new(RunOutline::of(&wait_plan())),
+    );
+    let queue = |compile: Compile, outline: &Arc<RunOutline>| {
+        let job = b.spec(None, "doc", compile);
+        b.rt.enqueue_as(job, Some(outline.clone()))
+    };
+    let waiting: Vec<JobId> = (0..10).map(|_| queue(Box::new(heavy), &of_heavy)).collect();
+    b.let_go(1);
+    let light = queue(Box::new(wait_plan), &of_light);
+    b.succeeds(&[light]).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(b.compiled(), 3, "two that wait, and the one that passed");
+    for job in &waiting {
+        let nodes = b.rt.snapshot(job).unwrap().nodes;
+        assert_eq!(nodes, [("sample".into(), NodeRunState::Queued)].into());
+    }
+    // The one put first is compiled, although two wait already, and the others keep their order.
+    b.rt.run_first(&waiting[9..]);
+    b.until(|b| b.compiled() == 4).await;
+    assert_eq!(b.rt.queued(), [&waiting[9..], &waiting[..9]].concat());
+    b.rt.cancel_all(&waiting);
+    drop(worker);
+}
+
+/// A batch whose runs count a seed up from 5.
+struct Counting {
+    b: Bench,
+    seeds: Arc<JsonSeedState>,
+    drawn: Arc<Mutex<Vec<u64>>>,
+}
+
+impl Counting {
+    fn new(name: &str) -> Self {
+        let b = Bench::new(name);
+        let seeds = Arc::new(JsonSeedState::in_memory());
+        b.rt.set_seed_state(seeds.clone());
+        Self {
+            b,
+            seeds,
+            drawn: Arc::default(),
+        }
+    }
+
+    fn compile(&self, given: Option<u64>) -> Compile {
+        let (seeds, drawn) = (self.seeds.clone(), self.drawn.clone());
+        Box::new(move || {
+            let path = NodePath("seed".into());
+            let seed = given.unwrap_or_else(|| seeds.next("t", &path, 5));
+            crate::lock(&drawn).push(seed);
+            let mut plan = wait_plan();
+            plan.seeds = [(path, seed)].into();
+            plan.seeds_given = given.is_some();
+            plan
+        })
+    }
+
+    fn drawn(&self) -> Vec<u64> {
+        std::mem::take(&mut *crate::lock(&self.drawn))
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancelled_runs_leave_no_hole_in_a_counted_seed() {
+    let c = Counting::new("seeds");
+    let jobs = c.b.batch(300, |_| c.compile(None));
+    c.b.goes(&jobs[0]).await;
+    c.b.rt.cancel_all(&jobs[1..]);
+    c.b.let_go(300);
+    c.b.succeeds(&jobs[..1]).await;
+    c.drawn();
+    let next = c.b.rt.enqueue(c.b.spec(None, "doc", c.compile(None)));
+    c.b.succeeds(&[next]).await;
+    assert_eq!(c.drawn(), [6]);
+}
+
+/// Some of them had their seeds and come back with these: the others take none of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn runs_that_come_back_share_no_counted_seed() {
+    let c = Counting::new("back");
+    let jobs = c.b.batch(6, |_| c.compile(None));
+    c.b.goes(&jobs[0]).await;
+    let had = c.drawn();
+    assert_eq!(had, [5, 6, 7]);
+    c.b.rt.cancel_all(&jobs[1..]);
+    c.b.let_go(20);
+    let back = c.b.batch(5, |n| c.compile(had.get(n as usize).copied()));
+    c.b.succeeds(&back).await;
+    assert_eq!(c.drawn(), [6, 7, 8, 9, 10]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

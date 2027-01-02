@@ -1,7 +1,9 @@
 //! The job queue: `Queued → Compiling → Running → Succeeded | Failed | Cancelled`. A job is compiled
-//! when it reaches the head (latest seed state and model index) and commits its seeds then. Jobs with
-//! worker nodes run one at a time, in queue order; jobs of only Rust nodes, or whose outputs are all
-//! cached, run at once alongside, also while a worker job waits for its turn. The runs of a batch start one after the
+//! when it comes near the head, with the seed state, model index and input files of that moment: two compiled runs of a
+//! batch or open workflow wait (`turns`), and the next is compiled when one of them starts or ends. It commits its seeds
+//! then, and gives them back when it is cancelled before it starts. Jobs with
+//! worker nodes run one at a time, in queue order; jobs of only Rust nodes (`RunOutline`) run at once alongside, also
+//! while a worker job waits for its turn, and so do compiled jobs whose outputs are all cached. The runs of a batch start one after the
 //! other (`turns`). A paused queue (`Inner::pause`) starts no job; the one that runs goes on.
 
 use crate::{
@@ -11,7 +13,7 @@ use crate::{
     manifest::*,
     outputs,
     runtime::{Inner, Queued},
-    turns::{Ask, Lane, Slot},
+    turns::Slot,
 };
 use graft_compile::{Body, ExecTarget, Plan, PlanNode};
 use graft_types::{ConstValue, ModelRef};
@@ -52,6 +54,7 @@ pub(crate) fn finish_unstarted(
     status: JobStatus,
     error: Option<ErrorSummary>,
 ) {
+    inner.give_back_seeds(state);
     crate::lock(&state.snap).error = error.clone();
     inner.run_ended(state, status, error.as_ref());
     set_status(inner, state, status);
@@ -65,25 +68,75 @@ pub(crate) fn finish_unstarted(
     });
 }
 
-fn first(q: &[Queued]) -> Option<usize> {
-    (0..q.len()).max_by_key(|&i| (q[i].state.priority, std::cmp::Reverse(q[i].seq)))
+/// What a look at a workflow shows of its runs before they are compiled: the nodes they list while they wait, and
+/// whether they need the worker. The runs of a request share one.
+#[derive(Debug)]
+pub struct RunOutline {
+    nodes: Vec<String>,
+    worker: bool,
 }
 
+impl RunOutline {
+    /// `plan`: of the check before the runs are queued.
+    pub fn of(plan: &Plan) -> Self {
+        Self {
+            nodes: plan.nodes.iter().map(|n| n.path.0.clone()).collect(),
+            worker: uses_workers(&plan.nodes, &plan.regions),
+        }
+    }
+
+    pub(crate) fn needs_worker(&self) -> bool {
+        self.worker
+    }
+
+    /// The nodes of a run that waits.
+    pub(crate) fn queued(&self) -> BTreeMap<String, NodeRunState> {
+        let nodes = self.nodes.iter();
+        nodes.map(|n| (n.clone(), NodeRunState::Queued)).collect()
+    }
+}
+
+/// Takes the job that is to be compiled now.
 fn pop(inner: &Inner) -> Option<Queued> {
+    let job = inner.turns.next_to_compile()?;
     let mut q = crate::lock(&inner.queue);
-    let best = first(&q)?;
-    Some(q.remove(best))
+    let at = q.iter().position(|j| j.state.id == job)?;
+    Some(q.remove(at))
 }
 
-/// Where the first waiting job saves its files.
+/// Where the job that is to be compiled now saves its files.
 fn next_outputs(inner: &Inner) -> Option<std::path::PathBuf> {
+    let job = inner.turns.next_to_compile()?;
     let q = crate::lock(&inner.queue);
-    let spec = &q[first(&q)?].spec;
-    Some(
-        spec.outputs_dir
-            .clone()
-            .unwrap_or_else(|| inner.outputs_dir()),
-    )
+    let own = &q.iter().find(|j| j.state.id == job)?.spec.outputs_dir;
+    Some(own.clone().unwrap_or_else(|| inner.outputs_dir()))
+}
+
+/// The runs of a batch that are not compiled yet look like this one of them, when nobody looked at the workflow before.
+fn learn(inner: &Inner, state: &JobState, plan: &Plan) {
+    let Some(batch) = &state.batch else { return };
+    if crate::lock(&state.outline).is_some() {
+        return;
+    }
+    let outline = Arc::new(RunOutline::of(plan));
+    // No run of the batch is queued between these.
+    let q = crate::lock(&inner.queue);
+    for run in q.iter().filter(|j| j.state.batch.as_ref() == Some(batch)) {
+        crate::lock(&run.state.outline).get_or_insert_with(|| outline.clone());
+    }
+    inner.turns.know(batch, outline.worker);
+    inner.batches.know(batch, outline);
+}
+
+impl Inner {
+    /// A job was cancelled before it started: the next one takes its seeds.
+    pub(crate) fn give_back_seeds(&self, state: &JobState) {
+        let taken = crate::lock(&state.seeds).take();
+        let seeds = crate::lock(&self.seeds).clone();
+        if let (Some(taken), Some(seeds)) = (taken, seeds) {
+            seeds.give_back(&taken);
+        }
+    }
 }
 
 /// The disk has room for the next job (see `Inner::make_room`).
@@ -121,11 +174,16 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
             }
             continue;
         }
-        let Some(Queued { spec, state, seq }) = pop(&inner) else {
+        let Some(Queued { spec, state }) = pop(&inner) else {
             continue;
         };
+        // Its place is free once it has ended: a fault pauses the queue before another one starts.
+        let end = |status, error| {
+            finish_unstarted(&inner, &state, status, error);
+            inner.turns.leave(&BTreeSet::from([&state.id]));
+        };
         if state.cancel.is_set() {
-            finish_unstarted(&inner, &state, JobStatus::Cancelled, None);
+            end(JobStatus::Cancelled, None);
             continue;
         }
         set_status(&inner, &state, JobStatus::Compiling);
@@ -150,7 +208,7 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
                     detail: Some(errors.join("\n")),
                     fix: None,
                 };
-                finish_unstarted(&inner, &state, JobStatus::Failed, Some(error));
+                end(JobStatus::Failed, Some(error));
                 continue;
             }
             Err(e) => {
@@ -161,10 +219,15 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
                     detail: None,
                     fix: None,
                 };
-                finish_unstarted(&inner, &state, JobStatus::Failed, Some(error));
+                end(JobStatus::Failed, Some(error));
                 continue;
             }
         };
+        if state.cancel.is_set() {
+            end(JobStatus::Cancelled, None);
+            continue;
+        }
+        learn(&inner, &state, &plan);
         // Every node the job will run is listed from the start, so job snapshots (and progress totals
         // built from them) cover the whole job rather than only the nodes reached so far.
         {
@@ -177,26 +240,24 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
         }
         // Committed now, so the next job compiled (possibly before this one starts) sees them.
         // A run that holds something is a test: the next real run draws the same seeds as without it.
-        if !plan.seeds_given
-            && spec.holding.is_none()
-            && let Some(seeds) = crate::lock(&inner.seeds).clone()
-        {
-            seeds.commit(&plan.graph_id, &plan.seeds);
+        let seeds = crate::lock(&inner.seeds).clone();
+        if let Some(seeds) = seeds.filter(|_| spec.holding.is_none()) {
+            let taken = match plan.seeds_given {
+                false => Some(seeds.commit(&plan.graph_id, &plan.seeds)),
+                // One that was stopped while it waited may come back with its seeds. Runs with values of their own count
+                // theirs without the store.
+                true if spec.values.is_empty() => seeds.take_again(&plan.graph_id, &plan.seeds),
+                true => None,
+            };
+            *crate::lock(&state.seeds) = taken;
         }
-        // The job takes its place here, so the dispatcher goes on to the jobs behind it: a Rust-only job
-        // behind a waiting worker job starts at once.
+        // From here it waits for its turn by itself, and the dispatcher goes on to the jobs behind it.
         set_status(&inner, &state, JobStatus::Queued);
-        let turn = inner.turns.join(Ask {
-            job: state.id.clone(),
-            priority: state.priority,
-            seq,
-            lane: Lane {
-                batch: spec.batch.map(|b| b.first),
-                doc: spec.doc.clone(),
-            },
-            worker: needs_worker(&inner, &plan, spec.cache),
-            begun: false,
-        });
+        let worker = needs_worker(&inner, &plan, spec.cache);
+        let Some((seq, turn)) = inner.turns.ready(&state.id, worker) else {
+            finish_unstarted(&inner, &state, JobStatus::Cancelled, None);
+            continue;
+        };
         let bits = Bits {
             cache: spec.cache,
             input_dir: spec.input_dir,
@@ -225,10 +286,14 @@ pub(crate) async fn start_job(
             None
         }
     };
+    // One that waited is gone: the next can be compiled.
+    inner.queue_wake.notify_one();
     if state.cancel.is_set() {
         finish_unstarted(&inner, &state, JobStatus::Cancelled, None);
         return;
     }
+    // They are its own now, however it ends.
+    crate::lock(&state.seeds).take();
     run_job(inner, state, plan, bits, seq, slot).await;
 }
 

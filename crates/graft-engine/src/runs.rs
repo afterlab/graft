@@ -4,11 +4,12 @@
 use crate::{
     exec::JobState,
     jobs::{ErrorSummary, JobBatch, JobId, JobStatus, NodeRunState},
+    queue::RunOutline,
     runtime::{Inner, Runtime},
 };
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
 /// Batches whose counts are kept.
@@ -81,6 +82,8 @@ struct Tally {
     cancelled: BTreeMap<u32, JobId>,
     /// How long the runs took that ended by themselves.
     ms: Vec<u64>,
+    /// What its first compiled run showed, for those queued after that.
+    outline: Option<Arc<RunOutline>>,
 }
 
 impl Tally {
@@ -111,6 +114,16 @@ impl Tally {
 pub(crate) struct Batches(Mutex<BTreeMap<JobId, Tally>>);
 
 impl Batches {
+    pub fn know(&self, batch: &JobId, outline: Arc<RunOutline>) {
+        if let Some(tally) = crate::lock(&self.0).get_mut(batch) {
+            tally.outline = Some(outline);
+        }
+    }
+
+    pub fn outline(&self, batch: &JobId) -> Option<Arc<RunOutline>> {
+        crate::lock(&self.0).get(batch)?.outline.clone()
+    }
+
     /// A run is queued. One that comes back after it was cancelled no longer counts as that.
     pub fn joined(&self, state: &JobState) {
         let Some(batch) = &state.place else { return };

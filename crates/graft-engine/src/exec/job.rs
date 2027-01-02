@@ -10,7 +10,7 @@ use crate::{
     turns::{Ask, Lane, Slot},
     value::Value,
 };
-use graft_compile::PlanNode;
+use graft_compile::{PlanNode, TakenSeeds};
 use graft_graph::Transaction;
 use graft_protocol::CancelReason;
 use graft_std::BankSource;
@@ -90,6 +90,10 @@ pub(crate) struct JobState {
     pub ran: Mutex<(Option<Instant>, Option<u64>)>,
     pub log: Mutex<crate::runs::JobLog>,
     pub snap: Mutex<JobSnapshot>,
+    /// What is known of its nodes before it is compiled.
+    pub outline: Mutex<Option<Arc<crate::RunOutline>>>,
+    /// The counted seeds it took, until it starts.
+    pub seeds: Mutex<Option<TakenSeeds>>,
     pub cancel: Cancel,
     /// One-click fix for the failure (out of memory: a more conservative memory mode); set before the
     /// failing node reports, copied into `ErrorSummary.fix`.
@@ -129,6 +133,8 @@ impl JobState {
             ran: Mutex::default(),
             log: Mutex::default(),
             snap: Mutex::new(snap),
+            outline: Mutex::default(),
+            seeds: Mutex::default(),
             cancel: Cancel::new(),
             fix: Mutex::default(),
             no_start: Mutex::default(),
@@ -139,10 +145,21 @@ impl JobState {
     }
 
     pub fn snapshot(&self) -> JobSnapshot {
-        JobSnapshot {
+        let mut snap = JobSnapshot {
             elapsed_ms: self.elapsed_ms(),
             ..crate::lock(&self.snap).clone()
+        };
+        let early = matches!(
+            snap.status,
+            JobStatus::Queued | JobStatus::Compiling | JobStatus::Cancelled
+        );
+        if early
+            && snap.nodes.is_empty()
+            && let Some(outline) = &*crate::lock(&self.outline)
+        {
+            snap.nodes = outline.queued();
         }
+        snap
     }
 
     /// How long it has run, or ran; none before it starts.

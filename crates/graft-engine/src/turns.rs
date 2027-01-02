@@ -1,24 +1,24 @@
-//! Whose turn it is. Every job takes a place here once it is compiled. There is one worker slot, for all jobs with worker
+//! Whose turn it is. Every job has a place here from the moment it is queued, and can have its turn once it is compiled,
+//! which happens a little before (`next_to_compile`). There is one worker slot, for all jobs with worker
 //! nodes and for the steps of the assistant (`step`): it goes to the first waiting job in the queue's order, which can
 //! still change while they wait. A step comes behind every job: it gets the slot when no job waits and gives it back as
 //! soon as one does. So that a long queue does not silence the assistant, a step that waited while a job ran has the slot
 //! for a while (`RuntimeConfig.step_share`) before the next job. Jobs without worker nodes start at once beside the
 //! others, but the runs of one batch start one after the other ([`Lane`]).
 
-use crate::{
-    exec::Cancel,
-    jobs::JobId,
-    runtime::{Queued, Runtime},
-};
+use crate::{exec::Cancel, jobs::JobId, runtime::Runtime};
 use graft_protocol::CancelReason;
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 use tokio::sync::oneshot;
 
+/// So many compiled runs of one batch or open workflow wait: the worker never waits for a compile, and the others are
+/// compiled with the files, models and seeds as they are when their turn comes near.
+const AHEAD: usize = 2;
 /// How long after a job ended what its worker says is still about it, while nobody else has the worker.
 const LATE: Duration = Duration::from_secs(2);
 
@@ -35,6 +35,11 @@ impl Lane {
         let same_batch = self.batch.is_some() && self.batch == other.batch;
         let batched = self.batch.is_some() || other.batch.is_some();
         same_batch || (batched && self.doc.is_some() && self.doc == other.doc)
+    }
+
+    /// Both are single runs of one open workflow, or of none.
+    fn single_of_same(&self, other: &Lane) -> bool {
+        self.batch.is_none() && other.batch.is_none() && self.doc == other.doc
     }
 }
 
@@ -80,10 +85,13 @@ pub(crate) struct Ask {
     pub begun: bool,
 }
 
-/// A compiled job that waits for its turn.
+/// A job that waits for its turn.
 struct Waiting {
     ask: Ask,
-    start: oneshot::Sender<Slot>,
+    /// What its turn is told through; none until it is compiled.
+    start: Option<oneshot::Sender<Slot>>,
+    /// `ask.worker` is from a look at its workflow. Else it counts as one with worker nodes until it is compiled.
+    known: bool,
 }
 
 impl Waiting {
@@ -175,8 +183,8 @@ impl StepSlot {
 }
 
 impl State {
-    /// The job that gets the worker slot next. The order holds: while the first one waits for the run before it, no
-    /// other takes its place.
+    /// The job that gets the worker slot next, which may have to be compiled first. The order holds: while the first one
+    /// waits for the run before it, no other takes its place.
     fn next_worker(&self) -> Option<usize> {
         let waits = |w: &Waiting| w.ask.worker && (w.ask.begun || !self.held);
         let first = (0..self.waiting.len())
@@ -198,7 +206,7 @@ impl State {
         self.going.iter().for_each(|(_, lane)| taken.add(lane));
         let mut go = Vec::new();
         for w in order {
-            if !w.ask.worker && !taken.holds(&w.ask.lane) {
+            if !w.ask.worker && w.start.is_some() && !taken.holds(&w.ask.lane) {
                 go.push(w.ask.job.clone());
             }
             taken.add(&w.ask.lane);
@@ -221,7 +229,8 @@ impl State {
             pause,
             shares: false,
         }) = &self.holder
-            && self.next_worker().is_some()
+            && let Some(next) = self.next_worker()
+            && self.waiting[next].start.is_some()
         {
             pause.cancel(CancelReason::User);
         }
@@ -229,24 +238,98 @@ impl State {
 }
 
 impl Turns {
-    /// Takes a place among the waiting jobs; the turn comes through the receiver.
+    /// Takes a place among the waiting jobs for one that is compiled; the turn comes through the receiver.
     pub fn join(self: &Arc<Self>, ask: Ask) -> oneshot::Receiver<Slot> {
         let (start, slot) = oneshot::channel();
         let mut state = crate::lock(&self.0);
-        let new = Waiting { ask, start };
+        state.waiting.push(Waiting {
+            ask,
+            start: Some(start),
+            known: true,
+        });
+        self.joined(state, false);
+        slot
+    }
+
+    /// Takes a place for a job that is not compiled yet. `worker`: whether its workflow has worker nodes, when that is known.
+    pub fn place(&self, ask: Ask, worker: Option<bool>) {
+        crate::lock(&self.0).waiting.push(Waiting {
+            ask: Ask {
+                worker: worker.unwrap_or(true),
+                ..ask
+            },
+            start: None,
+            known: worker.is_some(),
+        });
+    }
+
+    /// The runs of this batch that are not compiled have worker nodes, or have none, as far as one of them shows.
+    pub fn know(&self, batch: &JobId, worker: bool) {
+        for w in &mut crate::lock(&self.0).waiting {
+            if w.start.is_none() && !w.known && w.ask.lane.batch.as_ref() == Some(batch) {
+                (w.ask.worker, w.known) = (worker, true);
+            }
+        }
+    }
+
+    /// The first job in the queue's order that is to be compiled now: one with fewer than [`AHEAD`] compiled runs of its
+    /// lane before it. Single runs do not wait for each other, so of those only the ones with worker nodes
+    /// count for one with worker nodes; and one nothing is known of is compiled to find out.
+    pub fn next_to_compile(&self) -> Option<JobId> {
+        let state = crate::lock(&self.0);
+        let compiled: Vec<&Waiting> = (state.waiting.iter())
+            .filter(|w| w.start.is_some() && !w.ask.begun)
+            .collect();
+        let near = |w: &&Waiting| {
+            let lane = &w.ask.lane;
+            let before = compiled.iter().filter(|c| {
+                c.order() < w.order()
+                    && (c.ask.lane.shared(lane)
+                        || w.known
+                            && c.ask.worker == w.ask.worker
+                            && c.ask.lane.single_of_same(lane))
+            });
+            before.take(AHEAD).count() < AHEAD
+        };
+        let waiting = state.waiting.iter().filter(|w| w.start.is_none());
+        let next = waiting.filter(near).min_by_key(|w| w.order());
+        next.map(|w| w.ask.job.clone())
+    }
+
+    /// The job is compiled: it can have its turn, which comes through the receiver. Gives its place in the order too; none
+    /// when it was cancelled meanwhile.
+    pub fn ready(
+        self: &Arc<Self>,
+        job: &JobId,
+        worker: bool,
+    ) -> Option<(u64, oneshot::Receiver<Slot>)> {
+        let (start, slot) = oneshot::channel();
+        let mut state = crate::lock(&self.0);
+        let at = state.waiting.iter().position(|w| w.ask.job == *job)?;
+        let mut w = state.waiting.swap_remove(at);
+        let freed = w.ask.worker && !worker;
+        (w.ask.worker, w.known, w.start) = (worker, true, Some(start));
+        let seq = w.ask.seq;
+        state.waiting.push(w);
+        self.joined(state, freed);
+        Some((seq, slot))
+    }
+
+    /// The last one that waits can have its turn now. `freed`: it no longer keeps the worker slot from those after it.
+    fn joined(self: &Arc<Self>, state: MutexGuard<'_, State>, freed: bool) {
         // A new job frees nobody: only itself can have its turn now.
-        let waits = !new.ask.worker
-            && (state.held
-                || (state.going.iter()).any(|(_, lane)| lane.shared(&new.ask.lane))
-                || (state.waiting.iter())
-                    .any(|w| w.order() < new.order() && w.ask.lane.shared(&new.ask.lane)));
-        state.waiting.push(new);
+        let waits = state.waiting.split_last().is_some_and(|(new, others)| {
+            !new.ask.worker
+                && (state.held
+                    || (state.going.iter()).any(|(_, lane)| lane.shared(&new.ask.lane))
+                    || (others.iter())
+                        .any(|w| w.order() < new.order() && w.ask.lane.shared(&new.ask.lane)))
+        });
         state.pause_step();
         drop(state);
-        if !waits {
+        if freed || !waits {
             self.call_next();
         }
-        slot
     }
 
     /// Pauses the queue, or lets it go on.
@@ -280,8 +363,9 @@ impl Turns {
         !crate::lock(&self.0).going.is_empty()
     }
 
-    /// These jobs were cancelled while they waited: none of them gets a turn because one before it left first.
-    pub fn leave(self: &Arc<Self>, jobs: &BTreeSet<&JobId>) {
+    /// These jobs were cancelled while they waited: none of them gets a turn because one before it left first. Gives those
+    /// that did wait.
+    pub fn leave(self: &Arc<Self>, jobs: &BTreeSet<&JobId>) -> Vec<JobId> {
         let mut state = crate::lock(&self.0);
         let before = state.waiting.len();
         let (gone, stay) = std::mem::take(&mut state.waiting)
@@ -291,10 +375,11 @@ impl Turns {
         let left = state.waiting.len() < before;
         drop(state);
         let gone: Vec<Waiting> = gone;
-        drop(gone);
+        let gone = gone.into_iter().map(|w| w.ask.job).collect();
         if left {
             self.call_next();
         }
+        gone
     }
 
     /// Takes a place behind the jobs, and behind the steps that came before.
@@ -340,7 +425,7 @@ impl Turns {
                 }));
                 return self.tell(go);
             }
-            if let Some(next) = next {
+            if let Some(next) = next.filter(|&i| state.waiting[i].start.is_some()) {
                 let next = state.start(next);
                 state.after_job = true;
                 state.holder = Some(Holder::Job(next.ask.job.clone()));
@@ -353,7 +438,8 @@ impl Turns {
 
     /// A job cancelled just now does not take its turn: the slot drops and goes to the one after.
     fn tell(self: &Arc<Self>, go: Vec<Waiting>) {
-        for Waiting { ask, start } in go {
+        for Waiting { ask, start, .. } in go {
+            let Some(start) = start else { continue };
             drop(start.send(Slot {
                 turns: self.clone(),
                 worker: ask.worker,
@@ -377,33 +463,18 @@ fn reorder(mut jobs: Vec<(&JobId, &mut u64)>, first: &HashMap<&JobId, usize>) {
 impl Runtime {
     /// The jobs that wait for their turn (compiled already or not), in the order they will be taken.
     pub fn queued(&self) -> Vec<JobId> {
-        let q = crate::lock(&self.inner.queue);
         let turns = crate::lock(&self.inner.turns.0);
-        let mut order: Vec<(i32, u64, &JobId)> = q
-            .iter()
-            .map(|j| (j.state.priority, j.seq, &j.state.id))
-            .chain(
-                turns
-                    .waiting
-                    .iter()
-                    .map(|w| (w.ask.priority, w.ask.seq, &w.ask.job)),
-            )
-            .collect();
-        order.sort_by_key(|(priority, seq, _)| (Reverse(*priority), *seq));
-        order.into_iter().map(|(_, _, id)| id.clone()).collect()
+        let mut order: Vec<&Waiting> = turns.waiting.iter().collect();
+        order.sort_by_key(|w| w.order());
+        order.into_iter().map(|w| w.ask.job.clone()).collect()
     }
 
     /// Puts these waiting jobs at the front of the queue, in the order given; the others follow as they were. A
     /// job of a higher priority still runs before one of a lower priority.
     pub fn run_first(&self, jobs: &[JobId]) {
         let first: HashMap<&JobId, usize> = jobs.iter().zip(0..).collect();
-        let mut q = crate::lock(&self.inner.queue);
         let mut turns = crate::lock(&self.inner.turns.0);
         let mut by_priority: BTreeMap<i32, Vec<(&JobId, &mut u64)>> = BTreeMap::new();
-        for Queued { state, seq, .. } in q.iter_mut() {
-            let group = by_priority.entry(state.priority).or_default();
-            group.push((&state.id, seq));
-        }
         for w in turns.waiting.iter_mut() {
             let group = by_priority.entry(w.ask.priority).or_default();
             group.push((&w.ask.job, &mut w.ask.seq));
@@ -411,6 +482,10 @@ impl Runtime {
         for group in by_priority.into_values() {
             reorder(group, &first);
         }
+        drop(turns);
+        // Another one is the first now, and another one is near its turn.
+        self.inner.turns.call_next();
+        self.inner.queue_wake.notify_one();
     }
 }
 
@@ -561,6 +636,43 @@ mod tests {
         assert!(later.try_recv().is_err(), "it has the worker");
         drop(run);
         assert!(later.try_recv().is_ok());
+    }
+
+    /// What a look at the workflow shows is enough for the order, and a run without worker nodes still passes the others.
+    #[test]
+    fn a_run_that_is_not_compiled_keeps_its_place() {
+        let turns = Arc::new(Turns::default());
+        let of = |name: &str, doc: &str, worker: bool, seq| Ask {
+            worker,
+            ..light(name, seq, None, Some(doc))
+        };
+        for (name, seq) in ["a", "b", "c", "d"].into_iter().zip(0..) {
+            turns.place(of(name, "one", true, seq), Some(true));
+        }
+        turns.place(of("light", "one", false, 4), Some(false));
+        turns.place(of("other", "two", true, 5), Some(true));
+        let compile = |name: &str, worker| {
+            assert_eq!(turns.next_to_compile(), Some(job(name)));
+            turns.ready(&job(name), worker).expect("it waits").1
+        };
+        let mut a = compile("a", true);
+        let running = a.try_recv().expect("the slot was free");
+        let mut b = compile("b", true);
+        let mut c = compile("c", true);
+        // Two of this workflow wait now: "d" has time.
+        let mut light = compile("light", false);
+        assert!(light.try_recv().is_ok(), "it needs no worker");
+        let mut other = compile("other", true);
+        assert_eq!(turns.next_to_compile(), None);
+        drop(running);
+        drop(b.try_recv().expect("the next"));
+        drop(c.try_recv().expect("and the next"));
+        assert!(other.try_recv().is_err(), "\"d\" comes before it");
+        // It turns out to need no worker: the slot goes to the one after.
+        let mut d = compile("d", false);
+        assert!(d.try_recv().is_ok());
+        assert!(other.try_recv().is_ok());
+        assert!(turns.ready(&job("gone"), true).is_none());
     }
 
     #[test]
