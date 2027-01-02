@@ -5,7 +5,7 @@
 use super::parse_bank;
 use crate::NodeError;
 use graft_graph::Bank;
-use graft_types::{FileRef, Sha256};
+use graft_types::{FileRef, Reach, Sha256, reach::OUTSIDE};
 use sha2::Digest;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -33,6 +33,8 @@ pub struct BankSource {
     document: BTreeMap<String, DocBank>,
     dirs: Vec<PathBuf>,
     input_dir: Option<PathBuf>,
+    /// The files a workflow that came from elsewhere may read.
+    reach: Option<Arc<Reach>>,
     cache: Mutex<HashMap<PathBuf, ((u64, Option<SystemTime>), Entries)>>,
     warnings: Mutex<Vec<String>>,
 }
@@ -56,6 +58,7 @@ impl BankSource {
             document: BTreeMap::new(),
             dirs,
             input_dir: None,
+            reach: None,
             cache: Mutex::default(),
             warnings: Mutex::default(),
         }
@@ -90,6 +93,12 @@ impl BankSource {
         self
     }
 
+    /// For a workflow that came from elsewhere: no other input file is read.
+    pub fn reading(mut self, reach: Option<Arc<Reach>>) -> Self {
+        self.reach = reach;
+        self
+    }
+
     /// Entries of the bank `name` (`__name__`; `/` selects a subfolder): the document first, then
     /// `<folder>/<name>.txt`. `None` when no source has it.
     pub fn lookup(&self, name: &str) -> Result<Option<Entries>, NodeError> {
@@ -114,6 +123,10 @@ impl BankSource {
     /// Entries of an input file (`RandomChoice.bank_file`): relative to the input folder, absolute as given.
     pub(crate) fn file_entries(&self, f: &FileRef) -> Result<Entries, NodeError> {
         let path = Path::new(&f.path);
+        let whole = f.resolve_in(self.input_dir.as_deref().unwrap_or(Path::new("")));
+        if self.reach.as_ref().is_some_and(|r| !r.allows(&whole)) {
+            return Err(invalid(format!("bank file {} {OUTSIDE}", f.path)));
+        }
         let found = if path.is_absolute() {
             self.read_path(path, None, &f.path)?
         } else {

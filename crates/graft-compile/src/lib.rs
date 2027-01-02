@@ -313,6 +313,7 @@ pub fn examine(
         diagnostics,
         folded: built.folded,
         assets: st.assets,
+        reads: cx.opts.files.reads(),
     };
     found.plan = Ok(plan);
     found.parts = st.parts;

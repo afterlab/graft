@@ -80,7 +80,10 @@ fn look(cx: &Ctx<'_>, name: &str, binding: &AssetBinding) -> Found {
         .map(|b| {
             let of_library = known(&b.sha256);
             let path = match (of_library.map(|f| (f, cx.assets.state(f))), &b.path) {
-                (Some((_, FileState::Ready { path })), _) => Ok(path),
+                (Some((_, FileState::Ready { path })), _) => {
+                    cx.opts.files.of_library(&path);
+                    Ok(path)
+                }
                 (_, Some(path)) => Ok(cx.opts.files.path_of(&FileRef {
                     path: path.clone(),
                     sha256: None,

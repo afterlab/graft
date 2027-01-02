@@ -397,6 +397,7 @@ fn plan(node: &str, env: &str, device: Device, model_bytes: u64) -> Plan {
         diagnostics: Default::default(),
         folded: Vec::new(),
         assets: Default::default(),
+        reads: None,
     }
 }
 
@@ -742,4 +743,66 @@ async fn a_job_that_started_without_the_slot_takes_it_before_it_uses_a_worker() 
     step.done(100).await;
     assert_eq!(b.world.nodes().len(), 1);
     b.card_was_free();
+}
+
+/// A text that only the run makes is judged when the node gets it, before the node sees it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_workflow_from_elsewhere_reads_its_own_folder_only() {
+    let bench = Bench::new("reads", 1000);
+    let own = bench.dir.join("flows");
+    std::fs::create_dir_all(own.join("pictures")).unwrap();
+    let own = graft_types::fs_util::canonicalize(&own).unwrap();
+    let env = bench.core();
+    let run = |name: &str, text: &str, reads: bool| {
+        let mut plan = plan(name, &env, Device::Cpu, 0);
+        let spec: NodeSpec = serde_json::from_value(json!({
+            "id": "Letters", "version": "1.0", "title": "", "category": "t", "outputs": [], "output_node": true,
+            "inputs": [{"name": "font", "ty": "String"}],
+            "implementations": [{"worker": "python", "entry": "t:run"}]
+        }))
+        .unwrap();
+        plan.nodes[0].spec = Arc::new(spec);
+        let text = graft_types::ConstValue::String(text.into());
+        let input = graft_compile::PlanInput::Const(text);
+        plan.nodes[0].inputs.insert("font".into(), input);
+        plan.reads = reads.then(|| Arc::new(graft_types::Reach::new(Some(&own), [])));
+        bench.rt.enqueue(JobSpec {
+            job: JobId::fresh(),
+            title: name.into(),
+            compile: Box::new(move || Ok(plan)),
+            priority: 0,
+            cache: CacheMode::Off,
+            input_dir: Some(own.clone()),
+            outputs_dir: None,
+            batch: None,
+            doc: None,
+            files: Vec::new(),
+            holding: Default::default(),
+            by: None,
+            values: Default::default(),
+            shown: Default::default(),
+        })
+    };
+    let outside = bench.dir.join("a.ttf").to_string_lossy().into_owned();
+    for text in [
+        outside.as_str(),
+        "../a.ttf",
+        "//server/share/a.ttf",
+        "pictures/../../a.ttf",
+        "~/a.ttf",
+    ] {
+        let job = run("outside", text, true);
+        let end = tokio::time::timeout(Duration::from_secs(20), bench.rt.wait(&job)).await;
+        let end = end.expect("the job ends").unwrap();
+        let error = end.error.expect(text);
+        assert_eq!(
+            (end.status, error.kind.as_str()),
+            (JobStatus::Failed, "file.missing"),
+            "{text}"
+        );
+    }
+    assert!(!bench.world.all().iter().any(is_node), "no node saw it");
+    bench.succeeds(&run("inside", "pictures/a.ttf", true)).await;
+    bench.succeeds(&run("own", &outside, false)).await;
+    assert_eq!(bench.world.nodes().len(), 2);
 }

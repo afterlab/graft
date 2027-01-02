@@ -419,7 +419,8 @@ async fn run_job(
     let manifest = initial_manifest(&inner, &plan, &state);
     let banks = {
         let src = graft_std::BankSource::new(inner.config.wildcard_dirs.clone())
-            .with_document(&plan.resolved.banks);
+            .with_document(&plan.resolved.banks)
+            .reading(plan.reads.clone());
         match &bits.input_dir {
             Some(d) => src.with_input_dir(d.clone()),
             None => src,
@@ -431,6 +432,7 @@ async fn run_job(
         cache: bits.cache,
         banks,
         input_dir: bits.input_dir,
+        reads: plan.reads.clone(),
         outputs_dir: bits.outputs_dir.unwrap_or_else(|| inner.outputs_dir()),
         doc: bits.doc,
         holding: bits.holding,

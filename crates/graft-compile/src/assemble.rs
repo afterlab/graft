@@ -14,7 +14,7 @@ use crate::{
     place, unproven,
 };
 use graft_graph::{FlowKind, Severity, flow::map_over, flow_body};
-use graft_types::*;
+use graft_types::{reach::OUTSIDE, *};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -398,6 +398,15 @@ impl<'b, 'a> Level<'b, 'a> {
         let n = &self.flat.nodes[i];
         if n.flow.is_some() {
             return self.flow(st, i);
+        }
+        for (port, v) in &n.inputs {
+            if let FIn::Const(Value::String(text)) = self.flat.chase(v)
+                && self.cx.opts.files.refuses(&n.spec, port, &text)
+            {
+                let why = format!("{port}: {} {OUTSIDE}", text.trim());
+                let at = Some(port);
+                st.diags.error("file.missing", why, &n.origin, &n.path, at);
+            }
         }
         let (inputs, keys, coercions, models, ok) = self.inputs(i);
         let code = self.impl_hash(st, i) + &self.chosen_code(i);
