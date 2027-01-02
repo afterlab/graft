@@ -9,7 +9,7 @@ use std::{
     sync::Mutex,
 };
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Entry {
     /// The seed value the document asked to start from; a different start begins again there.
     start: u64,
@@ -118,18 +118,24 @@ impl JsonSeedState {
     pub fn commit(&self, graph: &str, seeds: &BTreeMap<NodePath, u64>) -> TakenSeeds {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let (store, starts) = &mut *inner;
-        let entries = store.entry(graph.to_owned()).or_default();
         let mut taken = BTreeMap::new();
+        let mut changed = false;
         for (path, &last) in seeds {
             if let Some(&start) = starts.get(&(graph.to_owned(), path.clone())) {
-                let before = entries.remove(path).filter(|e| e.start == start);
-                let mut free = before.map(|e| e.free).unwrap_or_default();
+                let entries = store.entry(graph.to_owned()).or_default();
+                let before = entries.remove(path);
+                let same = before.as_ref().filter(|e| e.start == start);
+                let mut free = same.map(|e| e.free.clone()).unwrap_or_default();
                 free.remove(&last);
-                entries.insert(path.clone(), Entry { start, last, free });
+                let now = Entry { start, last, free };
+                changed |= before.as_ref() != Some(&now);
+                entries.insert(path.clone(), now);
                 taken.insert(path.clone(), (start, last));
             }
         }
-        self.keep(store);
+        if changed {
+            self.keep(store);
+        }
         TakenSeeds {
             graph: graph.to_owned(),
             seeds: taken,
@@ -259,6 +265,25 @@ mod tests {
         let old = r#"{"g": {"seed": {"start": 5, "last": 9}}}"#;
         std::fs::write(&file, old).unwrap();
         assert_eq!(Count(JsonSeedState::open(&file).unwrap()).next(), 10);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_file_is_written_only_when_something_changed() {
+        let dir = std::env::temp_dir().join(format!("graft-unchanged-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("seed-state.json");
+        let c = Count(JsonSeedState::open(&file).unwrap());
+        c.0.commit("g", &BTreeMap::new());
+        assert!(!file.exists(), "no counted seed, nothing to keep");
+        c.take();
+        std::fs::remove_file(&file).unwrap();
+        c.0.commit("g", &[(Count::path(), START)].into());
+        c.0.commit("h", &BTreeMap::new());
+        assert!(!file.exists(), "the same again");
+        c.take();
+        assert!(file.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

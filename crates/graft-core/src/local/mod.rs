@@ -108,6 +108,8 @@ pub struct LocalEngine {
     pub(crate) consents: Arc<Mutex<HashMap<JobId, RunConsent>>>,
     /// What the jobs that did not succeed were made of, to make them again.
     runs: again::Runs,
+    /// Failed and cancelled runs among them.
+    ended: Mutex<again::Ended>,
     /// The person's runs that have not ended, also for the next session.
     journal: Arc<journal::Journal>,
     pub(crate) recipes: Arc<recipes::RecipeBook>,
@@ -243,6 +245,7 @@ impl LocalEngine {
             recipes: Arc::new(recipes::RecipeBook::new(config.recipes_folder())),
             consents: Arc::default(),
             runs: Arc::default(),
+            ended: Mutex::default(),
             journal: Arc::new(match headless {
                 true => journal::Journal::none(),
                 false => journal::Journal::open(config.ui_folder().join("open-runs")),
@@ -429,8 +432,7 @@ impl LocalEngine {
             self.consents.clone(),
             self.runs.clone(),
             self.journal.clone(),
-        );
-        self.handle.spawn(async move {
+        );        self.handle.spawn(async move {
             // While one of them goes, the content of new models is not read.
             let mut going = BTreeSet::new();
             while let Some(event) = rx.recv().await {
@@ -462,6 +464,8 @@ impl LocalEngine {
                     lock(&consents).remove(job);
                     if *status == JobStatus::Succeeded {
                         lock(&runs).remove(job);
+                    } else if let Some(engine) = me.upgrade() {
+                        engine.ended_badly(job.clone());
                     }
                     let usual = me.upgrade().map(|e| e.outputs_folder());
                     let saved = outputs.iter().filter(|o| o.kind == OutputKind::Saved);

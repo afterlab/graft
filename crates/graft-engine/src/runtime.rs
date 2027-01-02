@@ -776,6 +776,11 @@ impl Runtime {
             .and_then(|s| crate::lock(&s.manifest).clone())
     }
 
+    /// Whether a job of this session can still be named.
+    pub fn knows(&self, job: &JobId) -> bool {
+        crate::lock(&self.inner.jobs).contains_key(job)
+    }
+
     /// What made each output (`crate::records::details`).
     pub fn records(&self) -> &Arc<crate::Records> {
         &self.inner.records

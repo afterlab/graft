@@ -296,3 +296,45 @@ fn outputs_are_found_by_words_and_in_pages() {
     assert_eq!(ask("", 3, 5), (vec![], 3));
     assert_eq!(ask("wolf", 0, 50), (vec![], 0));
 }
+
+/// Graft keeps the details of the newest 200 runs at hand; those of the others are read from disk.
+#[test]
+fn a_result_by_its_path_reads_the_details_of_its_run_only() {
+    let home = Home::new("by-path");
+    let engine = home.engine();
+    let first = run(&engine, "first", Origin::Ui);
+    let graph = json!({"format": "graft.graph", "version": 1, "id": "many", "nodes": {
+        "words": {"type": "graft.std@1.0/String", "inputs": {"value": {"value": "again"}}},
+        "one": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": "words:value"}}},
+    }});
+    let request = RunRequest {
+        source: GraphSource::graph(serde_json::from_value(graph).unwrap()),
+        inputs: Default::default(),
+        set: Vec::new(),
+        targets: Default::default(),
+        count: 230,
+        priority: 0,
+        approvals: Vec::new(),
+        cache: Default::default(),
+        hold: Default::default(),
+        values: Default::default(),
+        origin: Origin::Ui,
+    };
+    engine.handle().block_on(async {
+        for job in engine.run(request).await.unwrap() {
+            engine.wait_job(&job).await.unwrap();
+        }
+    });
+    let path = find(&engine, &[&format!("{}/one:text", first.0)], false).unwrap()[0]
+        .output
+        .path
+        .clone();
+    let reads = |path: &Path| {
+        super::READ.set(0);
+        let found = engine.at_path(path).is_ok();
+        (found, super::READ.get())
+    };
+    let (found, read) = reads(&path);
+    assert!(found && read <= 1, "{read} read");
+    assert_eq!(reads(&home.0.join("nothing.png")), (false, 0));
+}
