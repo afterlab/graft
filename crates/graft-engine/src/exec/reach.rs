@@ -41,7 +41,7 @@ pub(super) fn judge(
             return Err(refused(&file));
         }
         // One that was fetched or made in the run names files too.
-        let all = [job.rt.config.temp_dir.clone(), job.outputs_root().into()];
+        let all = [job.rt.config.temp_dir.clone(), job.outputs_root()];
         let all = reach.clone().with(all);
         if let Some(file) = first_file(v, &|f| !all.named_outside(&whole(f)).is_empty()) {
             return Err(fail(&file, NAMES_OUTSIDE));

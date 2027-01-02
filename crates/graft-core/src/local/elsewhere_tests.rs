@@ -762,7 +762,7 @@ async fn a_path_on_a_server_is_not_looked_at() {
         graph
     };
     let on_server = |all: &Mutex<Vec<PathBuf>>| {
-        let all = all.lock().unwrap();
+        let all = std::mem::take(&mut *all.lock().unwrap());
         all.iter().filter(|p| p.starts_with("//server")).count()
     };
     let work = async |id: &str| {
@@ -843,8 +843,11 @@ async fn a_template_asks_when_what_it_was_made_of_does() {
     engine.shutdown().await;
 }
 
+/// A file that names another one: what it is, its own name, and the files that are written for it.
+type Naming = (&'static str, &'static str, Vec<(&'static str, String)>);
+
 /// Files that name another one: what each is called, and what stands in it and in those beside it.
-fn naming(far: &str) -> Vec<(&'static str, &'static str, Vec<(&'static str, String)>)> {
+fn naming(far: &str) -> Vec<Naming> {
     let scene = |uri: &str| {
         let buffer = json!({"uri": "data:application/octet-stream;base64,AAAA", "byteLength": 3});
         json!({"asset": {"version": "2.0"}, "buffers": [buffer], "images": [{"uri": uri}]})
