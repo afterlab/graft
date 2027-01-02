@@ -9,7 +9,10 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_registry::sidecar;
 use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use super::text_field::{TextField, WeakField};
 use super::rem::{field, rem_input, rem_line, text_like};
@@ -323,6 +326,8 @@ struct PromptPopup {
     /// The Right arrow asked for the files of a name, so the first of them is highlighted.
     files: bool,
     hooked: bool,
+    /// What stands beside each file a list names, read off the window's thread when the list opens; no drawing asks the disk.
+    notes: HashMap<PathBuf, Arc<sidecar::ModelInfo>>,
 }
 
 impl Global for PromptPopup {}
@@ -405,15 +410,37 @@ fn completion_popup(row: &RowCtx, state: &TextField, text: &str, cx: &mut App) -
                 list.set_note(title_of(c.kind));
                 list.set_aside(|i, _, cx| {
                     let path = cx.try_global::<PromptPopup>()?.open.as_ref()?.items.get(i)?.path.clone()?;
-                    Some(card(&path))
+                    Some(card(cx.global::<PromptPopup>().notes.get(&path)?))
                 });
             });
+            read_notes(sources.candidates(c.kind).iter().filter_map(|i| i.path.clone()).collect(), &list, cx);
             list
         }
     };
     let element = list.clone().into_any_element();
     cx.global_mut::<PromptPopup>().open = Some(Open { area: state.downgrade(), area_id, completion: c, items, found: Default::default(), library: 0, list, sources, step: row.actions.step.clone() });
     Some(element)
+}
+
+/// Reads what stands beside these files, as the LoRA picker does, and then draws the list again. What was read before
+/// stays until then.
+fn read_notes(paths: Vec<PathBuf>, list: &Entity<PickList>, cx: &mut App) {
+    if paths.is_empty() {
+        return;
+    }
+    let list = list.downgrade();
+    cx.spawn(async move |cx| {
+        let read = async move {
+            let notes = sidecar::read_all(&paths);
+            paths.into_iter().zip(notes).collect::<HashMap<_, _>>()
+        };
+        let notes = cx.background_executor().spawn(read).await;
+        cx.update(|cx| {
+            cx.default_global::<PromptPopup>().notes.extend(notes);
+            list.update(cx, |_, cx| cx.notify()).ok();
+        });
+    })
+    .detach();
 }
 
 /// The list of an "@": the assets, or the files of one behind "@mira.".
@@ -608,8 +635,7 @@ fn accept(pick: usize, window: &mut Window, cx: &mut App) -> bool {
 }
 
 /// The card of the highlighted LoRA or embedding: its preview image, base model and trigger words.
-fn card(path: &std::path::Path) -> AnyElement {
-    let info = sidecar::read_cached(path);
+fn card(info: &sidecar::ModelInfo) -> AnyElement {
     let words = info.trigger_words();
     let image = info.preview.clone().map(|p| {
         div()
@@ -622,6 +648,7 @@ fn card(path: &std::path::Path) -> AnyElement {
     });
     let line = |text: String, ink: ColorRole| div().type_role(TypeRole::UiSmall).text_color(theme::color(ink)).child(text);
     div()
+        .debug_selector(|| "completion-card".into())
         .w(px_size(Size::MenuMinWidth))
         .p(px_space(Space::S))
         .flex()

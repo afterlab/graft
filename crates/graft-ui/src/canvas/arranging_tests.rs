@@ -167,6 +167,41 @@ fn the_larger_editor_edits_both_prompts(cx: &mut TestAppContext) {
     assert!(canvas.read_with(cx, |v, _| v.large_prompt.is_none()));
 }
 
+/// The card beside the LoRAs a prompt completes says what stands beside the file. That is read once, off the window's
+/// thread, when the list opens; a drawing asks the disk nothing.
+#[gpui_kit::test]
+fn the_card_of_a_completed_lora_asks_no_disk(cx: &mut TestAppContext) {
+    use graft_registry::sidecar::disk_questions;
+    let dir = Dir::new("lora-card");
+    let loras = dir.0.join("loras");
+    std::fs::create_dir_all(&loras).unwrap();
+    let header = br#"{"lora_unet_a.lora_down.weight":{"dtype":"F16","shape":[4],"data_offsets":[0,8]}}"#;
+    let file = [&(header.len() as u64).to_le_bytes()[..], header, &[0; 8]].concat();
+    std::fs::write(loras.join("sunlit.safetensors"), file).unwrap();
+    std::fs::write(loras.join("sunlit.json"), r#"{"activation text": "golden hour"}"#).unwrap();
+    let mut config = Config { data_dir: dir.0.clone(), outputs_dir: dir.0.join("out"), ..Config::defaults() };
+    config.models.roots = vec![serde_json::from_value(json!({"path": loras, "kind": "lora"})).unwrap()];
+    let engine = LocalEngine::start(config, true).expect("an engine");
+    engine.models().scan().expect("scan");
+    cx.executor().allow_parking();
+    let (canvas, cx) = with(Some(engine), cx);
+    select(&canvas, &["n_pos"], cx);
+    cx.simulate_keystrokes("ctrl-e");
+    frames(&canvas, cx);
+    let before = disk_questions();
+    cx.simulate_input(" <lora:sun");
+    for _ in 0..3 {
+        frames(&canvas, cx);
+    }
+    assert!(cx.update(|_, cx| super::controls::rich::completing(cx)), "the list is open");
+    assert_eq!(disk_questions(), before, "a drawing asked the disk");
+    assert!(cx.debug_bounds("completion-card").is_some(), "the card shows");
+    cx.simulate_keystrokes("tab");
+    frames(&canvas, cx);
+    let text = constant(&doc(&canvas, cx), &Scope::Root, "n_pos", "text");
+    assert!(text.as_str().unwrap().contains("golden hour"), "{text}");
+}
+
 /// Once a node has the words, nodes that only have the letters here and there are left out.
 #[gpui_kit::test]
 fn a_search_with_a_match_lists_no_scattered_letters(cx: &mut TestAppContext) {
