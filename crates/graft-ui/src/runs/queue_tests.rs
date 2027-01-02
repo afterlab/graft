@@ -692,3 +692,71 @@ fn the_stages_and_days_fold(cx: &mut TestAppContext) {
     let left = |s: &mut Stage, what: &'static str| s.cx.debug_bounds(what).expect(what).left();
     assert_eq!(left(&mut s, run) - left(&mut s, stage), crate::rows::step());
 }
+
+/// A small picture that is on screen stays when the store is full: the oldest off screen go.
+#[gpui_kit::test]
+fn the_small_pictures_on_screen_stay_when_there_are_too_many(cx: &mut TestAppContext) {
+    let mut s = open(cx, 1200.0);
+    let dir = std::env::temp_dir().join(format!("graft-queue-thumbs-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = |n: usize| dir.join(format!("{n}.png"));
+    for n in 0..5 {
+        image::RgbImage::from_pixel(8, 8, image::Rgb([90, 140, 200])).save(file(n)).unwrap();
+    }
+    let ask = |s: &mut Stage, numbers: std::ops::Range<usize>| {
+        s.panel.update(s.cx, |p, cx| {
+            for n in numbers {
+                p.thumb(&file(n), cx);
+            }
+        });
+        s.cx.run_until_parked();
+    };
+    // Five on screen in every draw, among them the first that were read.
+    for round in 0..3 {
+        s.draw();
+        ask(&mut s, 0..5);
+        ask(&mut s, 5 + round * 95..100 + round * 95);
+    }
+    s.draw();
+    ask(&mut s, 0..5);
+    s.panel.update(s.cx, |p, cx| {
+        // More than the store holds.
+        for n in 400..420 {
+            p.thumb(&file(n), cx);
+        }
+        for n in 0..5 {
+            assert!(p.thumb(&file(n), cx).is_some(), "the picture of {n} is on screen and was dropped");
+        }
+        assert!(p.thumbs.len() <= 300, "{} kept", p.thumbs.len());
+        assert!(p.thumbs.contains_key(&file(250)), "the newer ones off screen stay");
+        assert!(!p.thumbs.contains_key(&file(5)), "the oldest off screen went");
+    });
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The runs that ended get their batch in one pass over the history, however many they are.
+#[gpui_kit::test]
+fn the_history_is_gone_through_once_for_all_runs_of_a_batch(cx: &mut TestAppContext) {
+    const LISTED: usize = 5000;
+    const RUNS: usize = 30;
+    let mut s = open(cx, 1200.0);
+    batch(&mut s, RUNS as u32, &[JobStatus::Succeeded; RUNS]);
+    let tagged = |s: &mut Stage| {
+        s.panel.read_with(s.cx, |p, _| {
+            let of = |n: usize| p.history.find(&format!("b{n}")).expect("listed").batch.clone();
+            (1..=RUNS).map(of).collect::<Vec<_>>()
+        })
+    };
+    let before = tagged(&mut s);
+    assert!(before.iter().all(Option::is_some));
+    s.panel.update(s.cx, |p, cx| {
+        // Older runs, in front of those of the batch.
+        for n in 0..LISTED - RUNS {
+            p.history.record(crate::queue::Past { id: format!("old{n}"), ..Default::default() });
+        }
+        p.history.looked = 0;
+        p.batches_changed(cx);
+        assert!(p.history.looked <= LISTED, "{} runs looked at for {LISTED} listed", p.history.looked);
+    });
+    assert_eq!(tagged(&mut s), before, "the same list");
+}

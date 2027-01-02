@@ -5,7 +5,7 @@
 //! Mounts: `install` runs once at start-up and `menu_items` adds rows to the menu named by the
 //! section (`crate::mounts`).
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -408,6 +408,9 @@ pub(crate) struct History {
     /// Counts the changes; and the one the file has, which also keeps two writings apart.
     changes: u64,
     written: Arc<Mutex<u64>>,
+    /// How many runs were looked at to find those of a batch (tests).
+    #[cfg(test)]
+    pub(crate) looked: usize,
 }
 
 /// The history as it was at one moment, to write on another thread.
@@ -498,12 +501,21 @@ impl History {
     }
 
     /// The runs of a batch get the batch the app gave them: a short run can end before the app's answer
-    /// with the batch arrives.
-    pub(crate) fn tag(&mut self, id: &JobId, batch: PastBatch) {
-        let run = self.items.iter_mut().find(|p| p.id == id.0);
-        if let Some(run) = run.filter(|p| p.batch.as_ref() != Some(&batch)) {
-            Arc::make_mut(run).batch = Some(batch);
-            self.changes += 1;
+    /// with the batch arrives. All of them in one pass over the history.
+    pub(crate) fn tag(&mut self, mut tags: HashMap<&str, PastBatch>) {
+        for run in &mut self.items {
+            if tags.is_empty() {
+                break;
+            }
+            #[cfg(test)]
+            {
+                self.looked += 1;
+            }
+            let batch = tags.remove(run.id.as_str()).filter(|batch| run.batch.as_ref() != Some(batch));
+            if let Some(batch) = batch {
+                Arc::make_mut(run).batch = Some(batch);
+                self.changes += 1;
+            }
         }
     }
 
