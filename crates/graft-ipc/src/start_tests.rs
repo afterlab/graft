@@ -220,3 +220,70 @@ async fn the_endpoint_is_taken_again_once_the_last_client_is_gone() {
     assert_eq!(cfg!(windows), started.elapsed() >= SOON / 2);
     ending.await.unwrap();
 }
+
+/// Two unsaved documents of one workflow, and one whose id reads like a path: each gets a recovery copy of its own, in
+/// the recovery folder.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_handover_keeps_every_unsaved_document_in_its_own_file() {
+    use crate::server::{IpcServer, ServeOptions};
+    use graft_core::{Config, DocSource, EngineApi, LocalEngine, graph::GraphDoc};
+
+    let data = Data::new("names");
+    let config = Config {
+        data_dir: data.dir.clone(),
+        outputs_dir: data.dir.join("outputs"),
+        ..Config::defaults()
+    };
+    let engine = LocalEngine::start(config, true).unwrap();
+    let mut graph = GraphDoc::new("twice");
+    let mut outside = GraphDoc::new("outside");
+    outside.id = "../../escaped".into();
+    for graph in [graph.clone(), std::mem::replace(&mut graph, outside)] {
+        let open = DocSource::Json { graph };
+        engine.open_document(open).await.unwrap();
+    }
+    let mut again = GraphDoc::new("twice");
+    again.id = engine_graph_id(&engine).await;
+    engine
+        .open_document(DocSource::Json { graph: again })
+        .await
+        .unwrap();
+    let options = ServeOptions {
+        headless: true,
+        ..ServeOptions::default()
+    };
+    let server = IpcServer::serve_with(engine.clone(), data.dir.clone(), options)
+        .await
+        .unwrap();
+    let taken = crate::handover::request(&data.dir, "test", WAIT)
+        .await
+        .unwrap();
+    let Takeover::HandedOver(report) = taken else {
+        panic!("{taken:?}")
+    };
+    let folder = crate::endpoint::recovery_dir(&data.dir);
+    let kept: Vec<PathBuf> = report
+        .documents
+        .iter()
+        .map(|d| d.recovery.clone().unwrap())
+        .collect();
+    assert_eq!(kept.len(), 3, "{report:?}");
+    let mut names = std::collections::BTreeSet::new();
+    for path in &kept {
+        assert_eq!(path.parent(), Some(folder.as_path()), "{path:?}");
+        assert!(path.is_file(), "{path:?}");
+        names.insert(path.clone());
+    }
+    assert_eq!(names.len(), 3, "{kept:?}");
+    server.shutdown().await;
+
+    async fn engine_graph_id(engine: &std::sync::Arc<LocalEngine>) -> String {
+        for info in engine.list_documents().await.unwrap() {
+            let (_, graph) = engine.get_graph(info.doc).await.unwrap();
+            if graph.meta.title == "twice" {
+                return graph.id;
+            }
+        }
+        panic!("not open")
+    }
+}

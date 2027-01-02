@@ -32,7 +32,7 @@ pub struct HandoverDoc {
     pub title: String,
     /// Where the document lives on disk, if it was saved before.
     pub path: Option<PathBuf>,
-    /// The recovery copy with the unsaved state (`<data>/recovery/<graph id>.json`).
+    /// The recovery copy with the unsaved state (`<data>/recovery/<document id>.json`).
     pub recovery: Option<PathBuf>,
 }
 
@@ -247,7 +247,9 @@ async fn save_documents(shared: &Shared) -> HandoverReport {
 async fn write_recovery(shared: &Shared, dir: &Path, doc: &DocId) -> Option<PathBuf> {
     let (_, graph) = shared.engine.get_graph(doc.clone()).await.ok()?;
     std::fs::create_dir_all(dir).ok()?;
-    let path = dir.join(format!("{}.json", graph.id));
+    // Named by the session's id of the document: two documents can hold one workflow, and a workflow's own id is text
+    // from its file.
+    let path = dir.join(format!("{}.json", doc.0));
     std::fs::write(&path, graph.to_json_pretty()).ok()?;
     Some(path)
 }

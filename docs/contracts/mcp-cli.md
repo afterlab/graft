@@ -43,7 +43,7 @@ Code: `crates/graft-ipc`, `crates/graft-mcp`, `crates/graft` (binary).
   documents. The MCP session continues against the GUI after a short pause. Mechanics: the GUI calls
   `handover::request`; the headless server (a `ServeOptions { headless: true, .. }` server) refuses new
   `run` calls with an explanation, waits for running jobs (cancelling the rest after
-  `handover_job_wait`), writes every dirty or unsaved document to `<data>/recovery/<graph id>.json` plus a
+  `handover_job_wait`), writes every dirty or unsaved document to `<data>/recovery/<document id>.json` plus a
   `handover.json` list, sends `handover {reconnect_after_ms}` to every client, stops listening, removes the
   token and releases the lock. `IpcServer::handed_over()` resolves with the report so the headless
   process can switch to `IpcEngine`; `IpcEngine` re-reads the token and reconnects for up to 30 s (calls in
