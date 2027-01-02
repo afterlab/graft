@@ -204,7 +204,10 @@ mod tests {
 
     #[test]
     fn a_large_file_being_read_holds_up_nobody_else() {
-        use std::sync::{atomic::{AtomicUsize, Ordering}, mpsc};
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            mpsc,
+        };
         let dir = std::env::temp_dir().join(format!("graft-hashing-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for name in ["small.png", "large.png"] {
@@ -233,10 +236,18 @@ mod tests {
         let first = ask("large.png");
         starts.recv().unwrap();
         let soon = std::time::Duration::from_secs(5);
-        assert_eq!(ask("small.png").recv_timeout(soon), Ok(true), "the known one");
+        assert_eq!(
+            ask("small.png").recv_timeout(soon),
+            Ok(true),
+            "the known one"
+        );
         let second = ask("large.png");
         // It waits for the first, and does not read.
-        assert!(starts.recv_timeout(std::time::Duration::from_millis(200)).is_err());
+        assert!(
+            starts
+                .recv_timeout(std::time::Duration::from_millis(200))
+                .is_err()
+        );
         drop(go);
         assert!(first.recv_timeout(soon).unwrap() && second.recv_timeout(soon).unwrap());
         assert_eq!(reads.load(Ordering::SeqCst), 1);

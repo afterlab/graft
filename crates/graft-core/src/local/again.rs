@@ -226,9 +226,7 @@ impl Ended {
         self.since = 0;
         let mut runs = lock(runs);
         self.jobs.retain(|job| {
-            let named = runtime.knows(job)
-                || journal.is_open(job)
-                || self.may_return.contains(job);
+            let named = runtime.knows(job) || journal.is_open(job) || self.may_return.contains(job);
             if !named {
                 runs.remove(job);
             }

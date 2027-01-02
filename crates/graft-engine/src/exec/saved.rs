@@ -189,7 +189,10 @@ mod tests {
         // Another name for the file as it was: it keeps that content unless it is written over.
         std::fs::hard_link(&list, dir.join("before")).unwrap();
         SavedOutputs::open(list.clone());
-        assert_eq!(std::fs::read_to_string(dir.join("before")).unwrap(), line.repeat(2));
+        assert_eq!(
+            std::fs::read_to_string(dir.join("before")).unwrap(),
+            line.repeat(2)
+        );
         assert_ne!(std::fs::read_to_string(&list).unwrap(), line.repeat(2));
         let _ = std::fs::remove_dir_all(&dir);
     }

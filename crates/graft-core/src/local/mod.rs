@@ -432,7 +432,8 @@ impl LocalEngine {
             self.consents.clone(),
             self.runs.clone(),
             self.journal.clone(),
-        );        self.handle.spawn(async move {
+        );
+        self.handle.spawn(async move {
             // While one of them goes, the content of new models is not read.
             let mut going = BTreeSet::new();
             while let Some(event) = rx.recv().await {

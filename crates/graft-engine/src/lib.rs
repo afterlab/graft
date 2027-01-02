@@ -31,9 +31,9 @@ mod value;
 #[cfg(test)]
 mod keep_tests;
 #[cfg(test)]
-mod shared_tests;
-#[cfg(test)]
 mod region_tests;
+#[cfg(test)]
+mod shared_tests;
 
 pub use holding::Holding;
 pub use jobs::*;

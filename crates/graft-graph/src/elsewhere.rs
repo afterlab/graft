@@ -217,7 +217,7 @@ impl Session {
             .chain(part.subgraphs.values_mut().map(|s| &mut s.nodes));
         let mut names = Names::new(&out, &|_| None);
         for nodes in scopes {
-            names.nodes(nodes, &*specs);
+            names.nodes(nodes, specs);
         }
         names.rest(&mut part.subgraphs, &mut part.assets);
         part
@@ -374,11 +374,10 @@ impl<'a> Names<'a> {
     fn shorten(&mut self, value: &mut Value, text: bool) {
         match value {
             Value::Array(items) => items.iter_mut().for_each(|v| self.shorten(v, text)),
-            Value::String(s)
-                if text && font_path(s) && (s.starts_with('~') || (self.out)(s)) =>
-            {
+            Value::String(s) if text && font_path(s) && (s.starts_with('~') || (self.out)(s)) => {
                 let short = last_part(s);
-                self.named.insert(std::mem::replace(s, short.clone()), short);
+                self.named
+                    .insert(std::mem::replace(s, short.clone()), short);
             }
             Value::Object(map) => {
                 if let Some(Value::String(path)) = map.get("path")
