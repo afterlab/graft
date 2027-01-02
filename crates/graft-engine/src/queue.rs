@@ -227,20 +227,10 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
                 continue;
             }
         };
-        if state.cancel.is_set() {
+        // A run that is stopped to be made again is compiled with seeds that are written down for it, so they count.
+        if state.cancel.is_set() && !state.stopped.load(std::sync::atomic::Ordering::SeqCst) {
             end(JobStatus::Cancelled, None);
             continue;
-        }
-        learn(&inner, &state, &plan);
-        // Every node the job will run is listed from the start, so job snapshots (and progress totals
-        // built from them) cover the whole job rather than only the nodes reached so far.
-        {
-            let mut snap = crate::lock(&state.snap);
-            for n in &plan.nodes {
-                snap.nodes
-                    .entry(n.path.0.clone())
-                    .or_insert(NodeRunState::Queued);
-            }
         }
         // Committed now, so the next job compiled (possibly before this one starts) sees them.
         // A run that holds something is a test: the next real run draws the same seeds as without it.
@@ -256,6 +246,21 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
             // A held run that is made again has its seeds already (`take_over_held`).
             if taken.is_some() {
                 *crate::lock(&state.seeds) = taken;
+            }
+        }
+        if state.cancel.is_set() {
+            end(JobStatus::Cancelled, None);
+            continue;
+        }
+        learn(&inner, &state, &plan);
+        // Every node the job will run is listed from the start, so job snapshots (and progress totals
+        // built from them) cover the whole job rather than only the nodes reached so far.
+        {
+            let mut snap = crate::lock(&state.snap);
+            for n in &plan.nodes {
+                snap.nodes
+                    .entry(n.path.0.clone())
+                    .or_insert(NodeRunState::Queued);
             }
         }
         // From here it waits for its turn by itself, and the dispatcher goes on to the jobs behind it.

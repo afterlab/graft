@@ -310,6 +310,35 @@ async fn cancelled_runs_leave_no_hole_in_a_counted_seed() {
     assert_eq!(c.drawn(), [6]);
 }
 
+/// A run that is stopped while it is compiled counts all the same: it is made again with that seed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_stopped_while_it_is_compiled_keeps_its_seed() {
+    let c = Counting::new("stopped-compiling");
+    let (started, starts) = std::sync::mpsc::channel();
+    let (go, may) = std::sync::mpsc::channel::<()>();
+    let compile = c.compile(None);
+    let held = c.b.spec(
+        None,
+        "doc",
+        Box::new(move || {
+            let plan = compile();
+            started.send(()).unwrap();
+            may.recv().unwrap();
+            plan
+        }),
+    );
+    let job = c.b.rt.enqueue(held);
+    starts.recv().unwrap();
+    c.b.rt.stop_all(std::slice::from_ref(&job));
+    go.send(()).unwrap();
+    c.b.rt.wait(&job).await.unwrap();
+    c.b.let_go(1);
+    c.drawn();
+    let next = c.b.rt.enqueue(c.b.spec(None, "doc", c.compile(None)));
+    c.b.succeeds(&[next]).await;
+    assert_eq!(c.drawn(), [6]);
+}
+
 /// Some of them had their seeds and come back with these: the others take none of them.
 #[tokio::test(flavor = "multi_thread")]
 async fn runs_that_come_back_share_no_counted_seed() {
