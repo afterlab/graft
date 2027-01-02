@@ -40,7 +40,7 @@ pub fn new_workflow(dir: &Path) -> Result<PathBuf, String> {
 }
 
 /// A copy beside the workflow: "Poster copy", "Poster copy 2"...
-pub fn duplicate(file: &Path) -> Result<PathBuf, String> {
+pub fn duplicate(file: &Path, trust: Option<&graft_core::PublishTrust>) -> Result<PathBuf, String> {
     let dir = file.parent().unwrap_or(Path::new("."));
     let taken: HashSet<String> = super::scan::read_dir(dir)
         .into_iter()
@@ -52,8 +52,12 @@ pub fn duplicate(file: &Path) -> Result<PathBuf, String> {
         // A document of its own, not the same one twice; what cannot be read is copied as it is.
         let text = match GraphDoc::load(&text) {
             Ok(mut doc) => {
-                doc.id = GraphDoc::new("").id;
+                let from = std::mem::replace(&mut doc.id, GraphDoc::new("").id);
                 doc.meta.title = name.clone();
+                // The copy came from where the workflow came from.
+                if let Some(trust) = trust {
+                    trust.copied(&from, &doc, None);
+                }
                 doc.to_json_pretty()
             }
             Err(_) => text,
@@ -91,7 +95,7 @@ mod tests {
         );
         let file = dir.join("Untitled.graft");
         assert_eq!(
-            names([duplicate(&file), duplicate(&file)]),
+            names([duplicate(&file, None), duplicate(&file, None)]),
             ["Untitled copy.graft", "Untitled copy 2.graft"]
         );
         let id = |name: &str| {

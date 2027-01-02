@@ -4,21 +4,21 @@
 
 use crate::{
     call::Call,
-    jobs::{mcp_request, report, start},
+    jobs::{keep_back, mcp_request, report, start},
     outputs::outputs_reply,
     reply::{Reply, ToolResult, bad_args},
     tools::schema_object,
     wait::wait_for,
 };
 use graft_core::{
-    EngineApi, EngineEvent, GraphSource, ModelQuery, RunTargets,
-    graph::{Interface, InterfacePort},
+    DocId, EngineApi, EngineEvent, GraphSource, ModelQuery, RunTargets,
+    graph::{GraphDoc, Interface, InterfacePort, Revision},
     types::{Constraints, Type, TypeExpr},
 };
 use rmcp::model::{Tool, ToolAnnotations};
 use serde_json::{Map, Value, json};
 use std::{
-    collections::{BTreeMap, hash_map::DefaultHasher},
+    collections::{BTreeMap, HashMap, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
     sync::Arc,
     time::Duration,
@@ -47,7 +47,7 @@ fn has_interface(i: &Interface) -> bool {
 
 /// Recipes from the folder, then published open documents (a document replaces the recipe of the
 /// same slug: it holds the latest edits).
-pub async fn collect(engine: &Arc<dyn EngineApi>) -> Vec<RecipeTool> {
+pub async fn collect(engine: &Arc<dyn EngineApi>, known: &Known) -> Vec<RecipeTool> {
     let mut by_slug: BTreeMap<String, RecipeTool> = BTreeMap::new();
     match engine.list_recipes().await {
         Ok(list) => {
@@ -69,33 +69,48 @@ pub async fn collect(engine: &Arc<dyn EngineApi>) -> Vec<RecipeTool> {
         }
         Err(e) => tracing::warn!("recipes not listed: {}", crate::reply::code(e)),
     }
-    for d in engine.list_documents().await.unwrap_or_default() {
-        let Ok((_, graph)) = engine.get_graph(d.doc.clone()).await else {
+    let documents = engine.list_documents().await.unwrap_or_default();
+    let mut read = known.0.lock().await;
+    read.retain(|doc, _| documents.iter().any(|d| d.doc == *doc));
+    for d in documents {
+        // A Graft of a release before does not say which are recipes.
+        if d.recipe == Some(false) {
+            read.remove(&d.doc);
             continue;
+        }
+        let had = read.get(&d.doc).filter(|(at, _)| *at == d.revision);
+        let found = match had {
+            Some((_, found)) => found.clone(),
+            None => {
+                let Ok((at, graph)) = engine.get_graph(d.doc.clone()).await else {
+                    continue;
+                };
+                let found = published(&d.doc, &graph);
+                read.insert(d.doc, (at, found.clone()));
+                found
+            }
         };
-        let Some(meta) = graph
-            .meta
-            .recipe
-            .as_ref()
-            .filter(|m| m.publish && slug_ok(&m.slug))
-        else {
-            continue;
-        };
-        if has_interface(&graph.interface) {
-            let slug = meta.slug.clone();
-            by_slug.insert(
-                slug.clone(),
-                RecipeTool {
-                    slug,
-                    title: graph.meta.title.clone(),
-                    description: meta.description.clone(),
-                    source: GraphSource::Doc { doc: d.doc },
-                    interface: graph.interface.clone(),
-                },
-            );
+        if let Some(tool) = found {
+            by_slug.insert(tool.slug.clone(), tool);
         }
     }
     by_slug.into_values().collect()
+}
+
+/// The open workflows that were read for their recipes, as long as they have the same revision.
+#[derive(Debug, Default)]
+pub struct Known(tokio::sync::Mutex<HashMap<DocId, (Revision, Option<RecipeTool>)>>);
+
+fn published(doc: &DocId, graph: &GraphDoc) -> Option<RecipeTool> {
+    let meta = graph.meta.recipe.as_ref();
+    let meta = meta.filter(|m| m.publish && slug_ok(&m.slug))?;
+    has_interface(&graph.interface).then(|| RecipeTool {
+        slug: meta.slug.clone(),
+        title: graph.meta.title.clone(),
+        description: meta.description.clone(),
+        source: GraphSource::Doc { doc: doc.clone() },
+        interface: graph.interface.clone(),
+    })
 }
 
 /// `kind` is the model kind, or `dir:<kind>` for model folders.
@@ -348,7 +363,7 @@ fn constant(t: &Type, v: Value) -> Value {
 
 pub async fn call(c: &Call<'_>, slug: &str, args: Option<Map<String, Value>>) -> ToolResult {
     let tool = format!("{PREFIX}{slug}");
-    let recipes = collect(c.engine).await;
+    let recipes = collect(c.engine, c.assets.recipes()).await;
     let Some(r) = recipes.iter().find(|r| r.slug == slug) else {
         return Err(Reply::error(format!(
             "{tool} is not published any more; call tools/list again"
@@ -390,12 +405,13 @@ pub async fn call(c: &Call<'_>, slug: &str, args: Option<Map<String, Value>>) ->
     };
     let events = c.engine.subscribe();
     let jobs = start(c, mcp_request(c, r.source.clone(), inputs, targets, 1)).await?;
-    let outcome = wait_for(c, events, &jobs, None).await?;
+    let mut outcome = wait_for(c, events, &jobs, None).await?;
     if outcome
         .snapshots
         .iter()
         .any(|s| s.status != graft_core::JobStatus::Succeeded)
     {
+        keep_back(c, &mut outcome.snapshots).await;
         return Ok(report(&jobs, &outcome));
     }
     let mut reply = outputs_reply(c, jobs[0].clone(), true, 512).await?;
@@ -439,6 +455,7 @@ pub async fn watch(
     engine: Arc<dyn EngineApi>,
     peer: rmcp::Peer<rmcp::RoleServer>,
     last: Arc<std::sync::Mutex<u64>>,
+    known: Arc<Known>,
 ) {
     let events = engine.subscribe();
     while let Ok(first) = events.recv().await {
@@ -447,8 +464,15 @@ pub async fn watch(
         }
         // A burst of events (opening a document, a recipe save) is one refresh.
         tokio::time::sleep(Duration::from_millis(150)).await;
-        while events.try_recv().is_ok() {}
-        let tools = definitions(&engine, &collect(&engine).await).await;
+        let mut all = matches!(first, EngineEvent::RecipesChanged);
+        while let Ok(more) = events.try_recv() {
+            all |= matches!(more, EngineEvent::RecipesChanged);
+        }
+        // Another Graft can be at the other end now, whose revisions are its own.
+        if all {
+            known.0.lock().await.clear();
+        }
+        let tools = definitions(&engine, &collect(&engine, &known).await).await;
         let fp = fingerprint(&tools);
         let changed = {
             let mut g = last.lock().expect("fingerprint lock");

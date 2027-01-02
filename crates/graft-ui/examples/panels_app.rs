@@ -172,6 +172,9 @@ fn approval_kind(name: &str) -> ApprovalKind {
         "side_effect" => ApprovalKind::SideEffect {
             node: "n_post".into(),
             effect: "post_to_service".into(),
+            sites: Vec::new(),
+            files: Vec::new(),
+            at_run: false,
         },
         other => usage_error(&format!("--approval {other:?} is not a kind")),
     }

@@ -139,6 +139,7 @@ pub(crate) fn plan(nodes: Vec<PlanNode>) -> Plan {
         diagnostics: Default::default(),
         folded: Vec::new(),
         assets: Default::default(),
+        reads: None,
     }
 }
 

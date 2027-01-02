@@ -1,17 +1,28 @@
-//! Who may send from a workflow made by someone else (`docs/variables.md`). A workflow opened from a file or a
-//! picture that this machine did not make or save, and that holds HTTP Request or Upload to Object Storage
-//! nodes, asks once before its first run which sites it will contact. What was allowed is remembered per
-//! workflow (by its id and the sites) in `<data>/publish-trust.json`; it asks again only when a site is
-//! added. A workflow made, copied or saved here never asks.
+//! Which workflows were made here, and what one that came from elsewhere may do (`docs/variables.md`). A workflow opened
+//! from a file, a bundle or a picture that this machine did not make or save came from elsewhere. When it sends to the
+//! network it asks once before its first run which sites it will contact, and it reads only the files in its own folder and
+//! those its user chose for it. A workflow made, copied or saved here does neither; when a file with its identity names a
+//! site it did not have, that site alone is asked about. All of it is remembered by the workflow's id in
+//! `<data>/publish-trust.json`.
 
-use graft_graph::{GraphDoc, Input};
-use graft_types::PortName;
+use crate::{sends, util::lock};
+use graft_graph::GraphDoc;
+use graft_types::Reach;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::ErrorKind,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
-/// The most ids each list keeps (oldest dropped).
-const KEEP: usize = 2000;
+pub use sends::{assets_sent, files_sent, sites_of};
+
+/// The most workflows each list keeps (oldest dropped).
+const KEEP: usize = 10_000;
+
+type Sites = BTreeMap<String, BTreeSet<String>>;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 struct File {
@@ -23,128 +34,92 @@ struct File {
     foreign: Vec<String>,
     /// The sites the owner allowed, by workflow id.
     #[serde(default)]
-    allowed: BTreeMap<String, BTreeSet<String>>,
+    allowed: Sites,
+    /// The sites a workflow made here had when it was saved or run. None: an entry of 0.1.6. Added in 0.1.7.
+    #[serde(default)]
+    sites: Sites,
+    /// Sites that a file of a workflow made here names and it did not have: they are asked about. Added in 0.1.7.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    asks: Sites,
+    /// What a workflow from elsewhere may read outside its folder, by the input it was chosen for. Added in 0.1.7.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    reads: BTreeMap<String, BTreeMap<String, BTreeSet<PathBuf>>>,
+    /// The recent workflows of an earlier Graft count as made here: that was looked at. Added in 0.1.7.
+    #[serde(default)]
+    recent_taken: bool,
+    /// So do those it ran: its records until this moment (milliseconds) are looked through. Added in 0.1.7.
+    #[serde(default)]
+    runs_until: u64,
+    /// That was done to the end. Added in 0.1.7.
+    #[serde(default)]
+    runs_taken: bool,
+    /// Workflows that count as from elsewhere until those records are read, each with the identity they may know it by.
+    /// Added in 0.1.7.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    undecided: BTreeMap<String, String>,
 }
 
-/// The remembered answers, in the data folder. Reads the file on every call (it is small).
+impl File {
+    fn is_local(&self, id: &str) -> bool {
+        self.local.iter().any(|i| i == id)
+    }
+
+    /// Takes the sites of a workflow made here as known, but those that are still asked about.
+    fn know(&mut self, id: &str, sites: BTreeSet<String>) {
+        let asks = self.asks.get(id);
+        let sites = sites
+            .into_iter()
+            .filter(|s| !asks.is_some_and(|a| a.contains(s)));
+        let sites: Vec<String> = sites.collect();
+        self.sites.entry(id.to_owned()).or_default().extend(sites);
+    }
+
+    fn make_local(&mut self, id: &str) {
+        // One that is used stays when the oldest go.
+        let old = self.local.iter().position(|i| i == id);
+        match old {
+            Some(at) if at + KEEP / 2 >= self.local.len() => {}
+            Some(at) => {
+                let id = self.local.remove(at);
+                self.local.push(id);
+            }
+            None => self.local.push(id.to_owned()),
+        }
+    }
+
+    fn trim(&mut self) {
+        for list in [&mut self.local, &mut self.foreign] {
+            if list.len() > KEEP {
+                list.drain(..list.len() - KEEP);
+            }
+        }
+        let known: BTreeSet<&String> = self.local.iter().chain(&self.foreign).collect();
+        self.allowed.retain(|id, _| known.contains(id));
+        self.sites.retain(|id, _| known.contains(id));
+        self.asks.retain(|id, _| known.contains(id));
+        self.reads.retain(|id, _| known.contains(id));
+        self.undecided.retain(|id, _| known.contains(id));
+    }
+}
+
+/// What is remembered, in the data folder. Reads the file on every call (it is small).
 #[derive(Clone, Debug)]
 pub struct PublishTrust {
     path: PathBuf,
 }
 
-/// A site a workflow will contact: its address's host. For an address that comes from a Variable node, the host
-/// of the variable's value when `plain` knows it (a plain variable that is set), else its name. A secret's value
-/// is never looked at.
-pub fn sites_of(doc: &GraphDoc, plain: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
-    let all = |sub: Option<&graft_graph::Subgraph>| -> Vec<(String, graft_graph::Node)> {
-        match sub {
-            None => doc
-                .nodes
-                .iter()
-                .map(|(k, v)| (k.to_string(), v.clone()))
-                .collect(),
-            Some(s) => s
-                .nodes
-                .iter()
-                .map(|(k, v)| (k.to_string(), v.clone()))
-                .collect(),
-        }
-    };
-    let mut scopes = vec![all(None)];
-    scopes.extend(doc.subgraphs.values().map(|s| all(Some(s))));
-    let mut out = BTreeSet::new();
-    for nodes in scopes {
-        let by_id: BTreeMap<&str, &graft_graph::Node> =
-            nodes.iter().map(|(k, v)| (k.as_str(), v)).collect();
-        for (_, node) in &nodes {
-            let ty = node.ty.to_string();
-            let port = if ty.ends_with("/HttpRequest") {
-                "url"
-            } else if ty.ends_with("/UploadObjectStorage") {
-                "endpoint"
-            } else {
-                continue;
-            };
-            out.insert(match node.inputs.get(&graft_types::PortName::new(port)) {
-                Some(Input::Const { value }) => host_of(value.as_str().unwrap_or("")),
-                Some(Input::Link { from }) => match by_id.get(from.node.to_string().as_str()) {
-                    Some(src) if src.ty.to_string().ends_with("/Variable") => {
-                        match src.inputs.get(&graft_types::PortName::new("name")) {
-                            Some(Input::Const { value }) => {
-                                let name = value.as_str().unwrap_or("?").trim();
-                                match plain(name).filter(|v| !v.trim().is_empty()) {
-                                    Some(v) => format!("{} (from variable {name})", host_of(&v)),
-                                    None => format!("the address in variable {name}"),
-                                }
-                            }
-                            _ => "an address chosen while it runs".to_owned(),
-                        }
-                    }
-                    _ => "an address chosen while it runs".to_owned(),
-                },
-                None => host_of(""),
-            });
-        }
-    }
-    out.into_iter().collect()
-}
+/// One change of a file at a time, whoever makes it.
+static CHANGE: Mutex<()> = Mutex::new(());
+/// The workflows this process saw come from elsewhere, by the file that should say so: they stay that when it is lost.
+static SEEN: Mutex<BTreeSet<(PathBuf, String)>> = Mutex::new(BTreeSet::new());
 
-/// What goes to those sites straight from an Asset node, as "@mira, face" (the file its node names, or the first
-/// one that fits).
-pub fn assets_sent(doc: &GraphDoc) -> Vec<String> {
-    let scopes = std::iter::once(&doc.nodes).chain(doc.subgraphs.values().map(|s| &s.nodes));
-    let mut out = BTreeSet::new();
-    for nodes in scopes {
-        let sending = nodes.values().filter(|n| {
-            let ty = n.ty.to_string();
-            ty.ends_with("/HttpRequest") || ty.ends_with("/UploadObjectStorage")
-        });
-        for input in sending.flat_map(|n| n.inputs.values()) {
-            let Input::Link { from } = input else {
-                continue;
-            };
-            let Some(asset) = nodes
-                .get(&from.node)
-                .filter(|n| n.ty.to_string().ends_with("/Asset"))
-            else {
-                continue;
-            };
-            let text = |port: &str| match asset.inputs.get(&PortName::new(port)) {
-                Some(Input::Const { value }) => value
-                    .as_str()
-                    .unwrap_or_default()
-                    .trim_start_matches('@')
-                    .to_owned(),
-                _ => String::new(),
-            };
-            let (name, port) = (text(graft_graph::assets::NODE_NAME), from.port.as_str());
-            if name.is_empty() {
-                continue;
-            }
-            let bound = doc.assets.get(&name).into_iter().flat_map(|b| &b.files);
-            let mut fits = bound.filter(|f| port == "file" || f.kind.as_str() == port);
-            let label = match text(port) {
-                chosen if !chosen.is_empty() => Some(chosen),
-                _ => fits.next().map(|f| f.label.clone()),
-            };
-            out.insert(match label {
-                Some(label) => format!("@{name}, {label}"),
-                None => format!("@{name}"),
-            });
-        }
-    }
-    out.into_iter().collect()
-}
-
-fn host_of(address: &str) -> String {
-    let a = address.trim();
-    if a.is_empty() {
-        return "no address yet".to_owned();
-    }
-    let rest = a.split_once("://").map_or(a, |(_, r)| r);
-    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-    let host = host.rsplit_once('@').map_or(host, |(_, h)| h);
-    host.to_owned()
+/// What each site is remembered by for a workflow made here: a variable with another value is no new site.
+fn keys(doc: &GraphDoc) -> BTreeSet<String> {
+    let sites = sends::sites(doc, &|_| None).into_iter();
+    sites
+        .map(|(key, _)| key)
+        .filter(|k| k != sends::NOWHERE)
+        .collect()
 }
 
 impl PublishTrust {
@@ -154,106 +129,282 @@ impl PublishTrust {
         }
     }
 
+    /// One that cannot be read is put aside, and then nothing counts as made here.
     fn read(&self) -> File {
-        std::fs::read_to_string(&self.path)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        let why = match std::fs::read_to_string(&self.path) {
+            Ok(text) => match serde_json::from_str(&text) {
+                Ok(file) => return file,
+                Err(e) => e.to_string(),
+            },
+            Err(e) if e.kind() == ErrorKind::NotFound => return File::default(),
+            Err(e) => e.to_string(),
+        };
+        let aside = self.path.with_file_name("publish-trust.unreadable.json");
+        tracing::warn!(
+            "{} cannot be read ({why}): it is {} now, and workflows count as from elsewhere until they are saved here",
+            self.path.display(),
+            aside.display()
+        );
+        let new = File {
+            recent_taken: true,
+            runs_taken: true,
+            ..File::default()
+        };
+        match graft_types::fs_util::rename(&self.path, &aside) {
+            Ok(()) => self.write(&new),
+            Err(e) => tracing::warn!("could not put {} aside: {e}", self.path.display()),
+        }
+        new
     }
 
-    fn write(&self, mut f: File) {
-        for list in [&mut f.local, &mut f.foreign] {
-            if list.len() > KEEP {
-                list.drain(..list.len() - KEEP);
-            }
-        }
-        while f.allowed.len() > KEEP {
-            if let Some(k) = f.allowed.keys().next().cloned() {
-                f.allowed.remove(&k);
-            }
-        }
-        if let Ok(text) = serde_json::to_vec_pretty(&f)
+    fn write(&self, f: &File) {
+        if let Ok(text) = serde_json::to_vec_pretty(f)
             && let Err(e) = graft_types::fs_util::write_atomic(&self.path, &text)
         {
             tracing::warn!("could not save {}: {e}", self.path.display());
         }
     }
 
-    /// A workflow was opened from a file or a picture: if this machine never made or saved it, it is someone
-    /// else's until its sites are allowed.
-    pub fn opened(&self, id: &str) {
-        let mut f = self.read();
-        if f.local.iter().any(|i| i == id) || f.foreign.iter().any(|i| i == id) {
-            return;
-        }
-        f.foreign.push(id.to_owned());
-        self.write(f);
+    fn look(&self) -> File {
+        let _one = lock(&CHANGE);
+        self.read()
     }
 
-    /// A workflow was saved here. One that came from outside stays someone else's until its sites are allowed:
-    /// saving it before its first run changes nothing about the question. Any other workflow is made here.
-    pub fn saved(&self, id: &str) {
-        if self.read().foreign.iter().any(|i| i == id) {
-            return;
+    /// Writes the file when `change` changed something.
+    fn change(&self, change: impl FnOnce(&mut File)) {
+        let _one = lock(&CHANGE);
+        let old = self.read();
+        let mut new = old.clone();
+        change(&mut new);
+        if new != old {
+            new.trim();
+            self.write(&new);
         }
-        self.made_here(id);
     }
 
-    /// A workflow was made, copied or run here: it never asks.
-    pub fn made_here(&self, id: &str) {
-        let mut f = self.read();
-        if f.local.iter().any(|i| i == id) {
-            return;
+    fn is_foreign(&self, f: &File, id: &str) -> bool {
+        let place = (self.path.clone(), id.to_owned());
+        let mut seen = lock(&SEEN);
+        if f.foreign.iter().any(|i| i == id) {
+            seen.insert(place);
+            return true;
         }
-        f.foreign.retain(|i| i != id);
-        f.allowed.remove(id);
-        f.local.push(id.to_owned());
-        self.write(f);
+        seen.contains(&place)
     }
 
-    /// The sites to ask about before running `doc`: none for a workflow made here, one without such nodes,
-    /// or one whose sites were all allowed already.
+    fn make_foreign(&self, f: &mut File, id: &str) {
+        if !f.foreign.iter().any(|i| i == id) {
+            f.foreign.push(id.to_owned());
+        }
+        lock(&SEEN).insert((self.path.clone(), id.to_owned()));
+    }
+
+    /// Whether the workflow came from elsewhere.
+    pub fn from_elsewhere(&self, id: &str) -> bool {
+        self.is_foreign(&self.look(), id)
+    }
+
+    /// A workflow was opened from a file, a bundle or a picture, whoever opened it. One this machine never made or saved
+    /// is from elsewhere. One made here is asked about for the sites it did not have.
+    pub fn arrived(&self, doc: &GraphDoc) {
+        self.change(|f| {
+            let id = &doc.id;
+            if self.is_foreign(f, id) {
+                return;
+            }
+            if !f.is_local(id) {
+                if !f.runs_taken {
+                    f.undecided.insert(id.clone(), id.clone());
+                }
+                return self.make_foreign(f, id);
+            }
+            let sites = keys(doc);
+            match f.sites.get(id) {
+                // Of 0.1.6, which wrote no sites down.
+                None => f.know(id, sites),
+                Some(known) => {
+                    let new: BTreeSet<String> = sites.difference(known).cloned().collect();
+                    if !new.is_empty() {
+                        f.asks.entry(id.clone()).or_default().extend(new);
+                    }
+                }
+            }
+        });
+    }
+
+    /// A workflow was saved or run here: it is made here, with the sites it has now. One that came from elsewhere stays
+    /// that, and a site that is asked about stays asked about.
+    pub fn saved(&self, doc: &GraphDoc) {
+        self.change(|f| {
+            if !self.is_foreign(f, &doc.id) {
+                f.make_local(&doc.id);
+                f.know(&doc.id, keys(doc));
+            }
+        });
+    }
+
+    /// `copy` is the workflow `id` under a new identity: it came from where that one came from. `folder`: where the
+    /// files of that one lie, which the copy names in full.
+    pub fn copied(&self, id: &str, copy: &GraphDoc, folder: Option<&Path>) {
+        self.change(|f| {
+            let new = copy.id.clone();
+            if self.is_foreign(f, id) {
+                self.make_foreign(f, &new);
+                if let Some(was) = f.undecided.get(id).cloned() {
+                    f.undecided.insert(new.clone(), was);
+                }
+                if let Some(allowed) = f.allowed.get(id).cloned() {
+                    f.allowed.insert(new.clone(), allowed);
+                }
+                let mut reads = f.reads.get(id).cloned().unwrap_or_default();
+                if let Some(folder) = folder {
+                    let places = reads
+                        .entry("the folder it was copied from".into())
+                        .or_default();
+                    places.insert(folder.to_owned());
+                }
+                if !reads.is_empty() {
+                    f.reads.insert(new, reads);
+                }
+            } else if f.is_local(id) {
+                f.make_local(&new);
+                if let Some(asks) = f.asks.get(id).cloned() {
+                    f.asks.insert(new.clone(), asks);
+                }
+                let known = f.sites.get(id).cloned().unwrap_or_default();
+                f.know(&new, known);
+                f.know(&new, keys(copy));
+            }
+        });
+    }
+
+    /// The sites to ask about before running `doc`: none for one without such nodes or whose sites were all allowed
+    /// already, and for a workflow made here only those that a file brought along.
     pub fn to_ask(&self, doc: &GraphDoc, plain: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
-        let sites = sites_of(doc, plain);
+        let sites = sends::sites(doc, plain);
         if sites.is_empty() {
             return Vec::new();
         }
-        let f = self.read();
-        if !f.foreign.contains(&doc.id) {
-            return Vec::new();
-        }
-        let allowed = f.allowed.get(&doc.id);
-        sites
-            .into_iter()
-            .filter(|s| !allowed.is_some_and(|a| a.contains(s)))
-            .collect()
-    }
-
-    /// Before a Run from the window: the sites to ask about. A workflow nobody opened from outside is made here, so
-    /// it is remembered as such (a picture it makes and is opened from later never asks).
-    pub fn before_run(
-        &self,
-        doc: &GraphDoc,
-        plain: &dyn Fn(&str) -> Option<String>,
-    ) -> Vec<String> {
-        let ask = self.to_ask(doc, plain);
-        if ask.is_empty() && !sites_of(doc, plain).is_empty() {
-            let f = self.read();
-            if !f.foreign.contains(&doc.id) {
-                self.made_here(&doc.id);
-            }
-        }
-        ask
+        let f = self.look();
+        let of = |list: &Sites, what: &String| list.get(&doc.id).is_some_and(|s| s.contains(what));
+        let foreign = self.is_foreign(&f, &doc.id);
+        let ask = sites.into_iter().filter(|(key, label)| match foreign {
+            true => !of(&f.allowed, label),
+            false => of(&f.asks, key),
+        });
+        let labels: BTreeSet<String> = ask.map(|(_, label)| label).collect();
+        labels.into_iter().collect()
     }
 
     /// The owner said Run: these sites of this workflow are allowed from now on.
     pub fn allow(&self, doc: &GraphDoc, plain: &dyn Fn(&str) -> Option<String>) {
-        let mut f = self.read();
-        f.allowed
-            .entry(doc.id.clone())
-            .or_default()
-            .extend(sites_of(doc, plain));
-        self.write(f);
+        self.change(|f| {
+            let id = &doc.id;
+            if self.is_foreign(f, id) {
+                let sites = sites_of(doc, plain);
+                f.allowed.entry(id.clone()).or_default().extend(sites);
+            } else {
+                f.asks.remove(id);
+                f.make_local(id);
+                f.know(id, keys(doc));
+            }
+        });
+    }
+
+    /// What the workflow `id` may read when its file lies in `folder`; `None`: everything, it was made here.
+    pub fn reach(&self, id: &str, folder: Option<&Path>) -> Option<Reach> {
+        let f = self.look();
+        self.is_foreign(&f, id).then(|| {
+            let chosen = f
+                .reads
+                .get(id)
+                .into_iter()
+                .flat_map(|r| r.values().flatten());
+            Reach::new(folder, chosen.cloned())
+        })
+    }
+
+    /// The user chose what the input `place` of a workflow from elsewhere reads. `now`: every path the input names, if that
+    /// is known; of what was chosen for it before, only these stay.
+    pub fn grant(
+        &self,
+        id: &str,
+        place: &str,
+        chosen: &BTreeSet<PathBuf>,
+        now: Option<&BTreeSet<PathBuf>>,
+    ) {
+        self.change(|f| {
+            if !self.is_foreign(f, id) {
+                return;
+            }
+            let places = f.reads.entry(id.to_owned()).or_default();
+            let of = places.entry(place.to_owned()).or_default();
+            of.extend(chosen.iter().cloned());
+            of.retain(|p| now.is_none_or(|now| now.contains(p)));
+            places.retain(|_, of| !of.is_empty());
+            if places.is_empty() {
+                f.reads.remove(id);
+            }
+        });
+    }
+
+    /// Whether the workflows an earlier Graft knew as recent still have to be looked at.
+    pub(crate) fn wants_recent(&self) -> bool {
+        !self.look().recent_taken
+    }
+
+    /// The first start of 0.1.7: these recent workflows are made here, unless they are known as from elsewhere.
+    pub(crate) fn take_recent(&self, docs: &[GraphDoc]) {
+        for doc in docs {
+            self.saved(doc);
+        }
+        self.change(|f| f.recent_taken = true);
+    }
+
+    /// Until when the runs of an earlier Graft count, while its records still have to be read.
+    pub(crate) fn wants_runs(&self) -> Option<SystemTime> {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        let now = now.map_or(0, |d| d.as_millis() as u64);
+        self.change(|f| {
+            if !f.runs_taken && f.runs_until == 0 {
+                f.runs_until = now;
+            }
+        });
+        let f = self.look();
+        (!f.runs_taken).then(|| UNIX_EPOCH + Duration::from_millis(f.runs_until))
+    }
+
+    /// An earlier Graft ran these workflows here: they are made here, unless it knew them as from elsewhere. `last`: there
+    /// are no more. Gives the workflows that counted as from elsewhere until now.
+    pub(crate) fn take_runs(&self, ids: &BTreeSet<String>, last: bool) -> BTreeSet<String> {
+        let mut turned = BTreeSet::new();
+        self.change(|f| {
+            for (id, was) in &f.undecided {
+                if ids.contains(was) {
+                    turned.insert(id.clone());
+                }
+            }
+            f.foreign.retain(|id| !turned.contains(id));
+            {
+                let mut seen = lock(&SEEN);
+                for id in &turned {
+                    f.undecided.remove(id);
+                    f.reads.remove(id);
+                    seen.remove(&(self.path.clone(), id.clone()));
+                }
+            }
+            let known: BTreeSet<&String> = f.local.iter().chain(&f.foreign).collect();
+            let new = ids.iter().chain(&turned).filter(|id| !known.contains(id));
+            let new: BTreeSet<String> = new.cloned().collect();
+            // As the oldest: they make room before those that are used.
+            let room = KEEP.saturating_sub(f.local.len());
+            f.local.splice(0..0, new.into_iter().take(room));
+            if last {
+                f.runs_taken = true;
+                f.undecided.clear();
+            }
+        });
+        turned
     }
 }
 
@@ -310,7 +461,7 @@ mod tests {
     fn a_foreign_workflow_asks_once_and_again_when_a_site_is_added() {
         let t = trust("foreign");
         let d = doc("wf-1", "https://api.example.com/up");
-        t.opened(&d.id);
+        t.arrived(&d);
         let ask = t.to_ask(&d, &none);
         assert_eq!(
             ask,
@@ -322,7 +473,7 @@ mod tests {
         t.allow(&d, &none);
         assert!(t.to_ask(&d, &none).is_empty(), "asked twice");
         // Opened again (a picture, a batch, a later run): still allowed.
-        t.opened(&d.id);
+        t.arrived(&d);
         assert!(t.to_ask(&d, &none).is_empty());
         // Another address: asks again, for that one only.
         let changed = doc("wf-1", "https://other.example.org/up");
@@ -336,8 +487,8 @@ mod tests {
     fn a_workflow_made_or_saved_here_never_asks() {
         let t = trust("local");
         let d = doc("wf-2", "https://api.example.com/up");
-        t.made_here(&d.id);
-        t.opened(&d.id);
+        t.saved(&d);
+        t.arrived(&d);
         assert!(t.to_ask(&d, &none).is_empty());
         // Unknown to this machine and never opened from outside (made here this session): nothing to ask.
         assert!(
@@ -350,19 +501,19 @@ mod tests {
     fn a_foreign_workflow_saved_before_its_first_run_still_asks() {
         let t = trust("saved");
         let d = doc("wf-4", "https://api.example.com/up");
-        t.opened(&d.id);
+        t.arrived(&d);
         // Saved here (even more than once) before it ever ran: still someone else's.
-        t.saved(&d.id);
-        t.saved(&d.id);
+        t.saved(&d);
+        t.saved(&d);
         assert!(!t.to_ask(&d, &none).is_empty());
-        assert!(!t.before_run(&d, &none).is_empty());
+        assert!(!t.to_ask(&d, &none).is_empty());
         t.allow(&d, &none);
-        t.saved(&d.id);
-        assert!(t.before_run(&d, &none).is_empty(), "asked twice");
+        t.saved(&d);
+        assert!(t.to_ask(&d, &none).is_empty(), "asked twice");
         // A workflow this machine never saw from outside is made here by saving.
         let own = doc("wf-5", "https://api.example.com/up");
-        t.saved(&own.id);
-        t.opened(&own.id);
+        t.saved(&own);
+        t.arrived(&own);
         assert!(t.to_ask(&own, &none).is_empty());
     }
 
@@ -370,7 +521,7 @@ mod tests {
     fn the_question_names_the_host_of_a_set_address_variable() {
         let t = trust("host");
         let d = doc("wf-6", "https://api.example.com/up");
-        t.opened(&d.id);
+        t.arrived(&d);
         let set = |n: &str| {
             (n == "API_URL").then(|| "https://files.example.net:9000/media?x=1".to_owned())
         };
@@ -399,10 +550,46 @@ mod tests {
     }
 
     #[test]
+    fn one_opened_before_the_records_are_read_is_decided_by_them() {
+        let t = trust("runs");
+        let site = "https://api.example.com/up";
+        t.change(|f| f.foreign.push("marked".into()));
+        assert!(t.wants_runs().is_some());
+        for id in ["ran", "marked", "never"] {
+            t.arrived(&doc(id, site));
+        }
+        // A copy made meanwhile goes with what it was made of.
+        t.copied("ran", &doc("copy", site), None);
+        assert!(t.from_elsewhere("ran") && t.from_elsewhere("copy"));
+        let ids = ["ran", "marked", "unseen"].map(String::from).into();
+        let turned = t.take_runs(&ids, false);
+        assert_eq!(turned, ["copy", "ran"].map(String::from).into());
+        // The moment until which runs count stays when the reading is broken off.
+        assert_eq!(t.wants_runs(), t.wants_runs());
+        t.take_runs(&BTreeSet::new(), true);
+        assert!(t.wants_runs().is_none());
+        for (id, elsewhere) in [
+            ("ran", false),
+            ("copy", false),
+            ("unseen", false),
+            ("marked", true),
+            ("never", true),
+        ] {
+            t.arrived(&doc(id, site));
+            assert_eq!(t.from_elsewhere(id), elsewhere, "{id}");
+            assert_eq!(
+                !t.to_ask(&doc(id, site), &none).is_empty(),
+                elsewhere,
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
     fn no_network_nodes_nothing_to_ask() {
         let t = trust("none");
         let d = GraphDoc::new("plain");
-        t.opened(&d.id);
+        t.arrived(&d);
         assert!(t.to_ask(&d, &none).is_empty());
     }
 }

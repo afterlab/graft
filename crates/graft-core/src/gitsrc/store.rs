@@ -1,8 +1,12 @@
 //! The immutable, commit-addressed plugin store: `<data>/plugins/store/<host>/<path>@<commit>/` holds
 //! the repository's files at that commit (no `.git`), written once and never changed (its files are
 //! read-only). Several commits of one repository sit side by side; `plugins.lock` says which is active.
+//! `<entry>.origin` beside it says that Graft fetched it from there; an entry without one is fetched anew
+//! at its next install. Code out of a workflow bundle lies elsewhere, under its content hash:
+//! `<data>/plugins/from-bundles/<hash>/`.
 
-use super::{GitSource, git, versions};
+use super::{GitSource, git, lock, versions};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs, io,
@@ -16,6 +20,57 @@ pub fn store_root(data_dir: &Path) -> PathBuf {
 
 pub fn entry_dir(data_dir: &Path, src: &GitSource, commit: &str) -> PathBuf {
     store_root(data_dir).join(src.store_rel(commit))
+}
+
+/// Code that came out of bundles, a folder per content hash. Nothing finds it by repository and commit.
+pub(crate) fn bundle_root(data_dir: &Path) -> PathBuf {
+    crate::plugin_roots::user_plugin_root(data_dir).join("from-bundles")
+}
+
+/// The folder of such code; none for a hash that is none.
+pub(crate) fn bundle_dir(data_dir: &Path, hash: &str) -> Option<PathBuf> {
+    let hex = hash.strip_prefix("sha256:")?;
+    (hex.len() == 64 && versions::is_hex(hex)).then(|| bundle_root(data_dir).join(hex))
+}
+
+/// Whether `dir` lies where Graft keeps the code of git plugins, which it never writes into.
+pub(crate) fn holds(data_dir: &Path, dir: &Path) -> bool {
+    dir.starts_with(store_root(data_dir)) || dir.starts_with(bundle_root(data_dir))
+}
+
+/// What is known of an entry: `<entry>.origin`, beside the folder, whose hash must stay.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct EntryOrigin {
+    /// Content hash of the files that were put there.
+    pub hash: String,
+    /// The address they were fetched from; of code from a bundle, the one they were not fetched from.
+    pub address: String,
+    pub commit: String,
+    /// The bundle they came out of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundle: Option<String>,
+}
+
+fn origin_file(dir: &Path) -> PathBuf {
+    let mut name = dir.file_name().unwrap_or_default().to_owned();
+    name.push(".origin");
+    dir.with_file_name(name)
+}
+
+pub(crate) fn origin(dir: &Path) -> Option<EntryOrigin> {
+    serde_json::from_slice(&fs::read(origin_file(dir)).ok()?).ok()
+}
+
+fn write_origin(dir: &Path, origin: &EntryOrigin) -> Result<(), String> {
+    let file = origin_file(dir);
+    let text = serde_json::to_vec_pretty(origin).map_err(|e| e.to_string())?;
+    crate::util::write_atomic(&file, &text).map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// Whether the store has `src` at `commit` as Graft fetched it, so that installing it needs no network.
+pub fn has(data_dir: &Path, src: &GitSource, commit: &str) -> bool {
+    let dir = entry_dir(data_dir, src, commit);
+    dir.is_dir() && origin(&dir).is_some()
 }
 
 /// True for a work tree with `.git` or a bare repository.
@@ -103,6 +158,11 @@ fn set_read_only(dir: &Path, read_only: bool) -> io::Result<()> {
 /// Deletes a store entry (its files are read-only). Retried on Windows, where a file a scanner or a
 /// just-stopped worker still has open cannot be deleted for that moment.
 pub fn remove_entry(dir: &Path) -> io::Result<()> {
+    // First: what is left of a folder that could not be deleted whole is not vouched for.
+    match fs::remove_file(origin_file(dir)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
     let _ = set_read_only(dir, false);
     graft_types::fs_util::remove_dir_all(dir)
 }
@@ -175,27 +235,19 @@ pub(crate) fn full_commit(data_dir: &Path, url: &str, abbrev: &str) -> Result<St
 }
 
 /// The store entry of `src` at `commit` (a full commit), fetched first when it is not there yet.
-/// Returns the entry folder and its content hash. `expect_hash` (from a lock or a workflow) must match.
-pub fn ensure(
-    data_dir: &Path,
-    src: &GitSource,
-    commit: &str,
-    expect_hash: Option<&str>,
-) -> Result<(PathBuf, String), String> {
+/// Returns the entry folder and its content hash. An entry that Graft did not fetch (of a Graft before 0.1.7), or whose
+/// files changed since, is fetched anew; files that an active plugin runs are never changed under it.
+pub fn ensure(data_dir: &Path, src: &GitSource, commit: &str) -> Result<(PathBuf, String), String> {
     let dest = entry_dir(data_dir, src, commit);
-    if dest.is_dir() {
-        let hash = content_hash(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
-        match expect_hash {
-            Some(want) if want != hash => {
-                // A damaged entry: fetch it again.
-                tracing::warn!(
-                    "plugin store {}: content hash {hash} is not the recorded {want}; fetching it again",
-                    dest.display()
-                );
-                remove_entry(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
-            }
-            _ => return Ok((dest, hash)),
-        }
+    let io = |e: io::Error| format!("{}: {e}", dest.display());
+    let present = match dest.is_dir() {
+        true => Some(content_hash(&dest).map_err(io)?),
+        false => None,
+    };
+    if let Some(hash) = &present
+        && origin(&dest).is_some_and(|o| o.hash == *hash)
+    {
+        return Ok((dest, hash.clone()));
     }
     let tmp = tmp_dir(data_dir).map_err(|e| e.to_string())?;
     let result = (|| {
@@ -227,13 +279,31 @@ pub fn ensure(
             git::LOCAL_TIMEOUT,
         )?;
         let hash = content_hash(&tree).map_err(|e| e.to_string())?;
-        if let Some(want) = expect_hash
-            && want != hash
-        {
-            return Err(format!(
-                "the files of {} at {full} hash to {hash}, not the recorded {want}",
-                src.repo_id()
-            ));
+        let fetched = EntryOrigin {
+            hash: hash.clone(),
+            address: src.url.clone(),
+            commit: full.clone(),
+            bundle: None,
+        };
+        if let Some(present) = &present {
+            if *present == hash {
+                write_origin(&dest, &fetched)?;
+                return Ok(hash);
+            }
+            let users = lock::users(data_dir, &dest, present);
+            if !users.is_empty() {
+                return Err(format!(
+                    "{} runs other files under this commit than {} has: remove it (`graft plugin remove {}`), then install again",
+                    users.join(", "),
+                    src.install_arg(),
+                    users[0]
+                ));
+            }
+            tracing::warn!(
+                "plugin store {}: not what its repository has; fetched anew",
+                dest.display()
+            );
+            remove_entry(&dest).map_err(io)?;
         }
         set_read_only(&tree, true).map_err(|e| e.to_string())?;
         if let Some(parent) = dest.parent() {
@@ -241,58 +311,56 @@ pub fn ensure(
         }
         // Retried on Windows: a folder cannot be renamed while a scanner reads a file just checked out.
         match graft_types::fs_util::rename(&tree, &dest) {
-            Ok(()) => Ok(hash),
-            // Another install placed the same commit meanwhile: the store is content-addressed, keep that one.
-            Err(_) if dest.is_dir() => Ok(hash),
-            Err(e) => Err(format!("{}: {e}", dest.display())),
+            Ok(()) => {}
+            // Another install placed the same commit meanwhile: keep that one.
+            Err(_) if content_hash(&dest).is_ok_and(|h| h == hash) => {}
+            Err(e) => return Err(io(e)),
         }
+        write_origin(&dest, &fetched)?;
+        Ok(hash)
     })();
     let _ = set_read_only(&tmp, false);
     let _ = fs::remove_dir_all(&tmp);
     result.map(|hash| (dest, hash))
 }
 
-/// Places a vendored copy (from a workflow bundle) into the store when its hash matches.
-pub fn adopt(
+/// Places the copy of a plugin's repository that a bundle brought, when it is what `from.hash` says, and returns its
+/// folder. Nothing but the entry of `plugins.lock` that names the bundle leads there.
+pub(crate) fn keep_bundle_copy(
     data_dir: &Path,
-    src: &GitSource,
-    commit: &str,
-    from: &Path,
-    want_hash: &str,
+    copy: &Path,
+    from: &EntryOrigin,
 ) -> Result<PathBuf, String> {
-    let dest = entry_dir(data_dir, src, commit);
+    let dest = bundle_dir(data_dir, &from.hash).ok_or("the workflow records no content hash")?;
     if dest.is_dir() {
-        return Ok(dest);
-    }
-    let hash = content_hash(from).map_err(|e| format!("{}: {e}", from.display()))?;
-    if hash != want_hash {
-        return Err(format!(
-            "the vendored copy of {} hashes to {hash}, not the recorded {want_hash}",
-            src.repo_id()
-        ));
+        if content_hash(&dest).is_ok_and(|h| h == from.hash) {
+            return Ok(dest);
+        }
+        remove_entry(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
     }
     let tmp = tmp_dir(data_dir).map_err(|e| e.to_string())?;
-    let tree = tmp.join("tree");
-    let copied = copy_tree(from, &tree)
-        .map_err(|e| e.to_string())
-        .and_then(|()| set_read_only(&tree, true).map_err(|e| e.to_string()));
-    let placed = copied.and_then(|()| {
-        if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let result = (|| {
+        let tree = tmp.join("tree");
+        copy_tree(copy, &tree).map_err(|e| e.to_string())?;
+        // Of the files as they were copied: those in the bundle's folder can change meanwhile.
+        let hash = content_hash(&tree).map_err(|e| e.to_string())?;
+        if hash != from.hash {
+            return Err(OTHER_COPY.to_owned());
         }
+        set_read_only(&tree, true).map_err(|e| e.to_string())?;
+        fs::create_dir_all(bundle_root(data_dir)).map_err(|e| e.to_string())?;
         // Retried on Windows (see `ensure`).
-        graft_types::fs_util::rename(&tree, &dest).or_else(|e| {
-            if dest.is_dir() {
-                Ok(())
-            } else {
-                Err(e.to_string())
-            }
-        })
-    });
+        graft_types::fs_util::rename(&tree, &dest)
+            .map_err(|e| format!("{}: {e}", dest.display()))?;
+        write_origin(&dest, from)
+    })();
     let _ = set_read_only(&tmp, false);
     let _ = fs::remove_dir_all(&tmp);
-    placed.map(|()| dest)
+    result.map(|()| dest)
 }
+
+/// Why a copy is not used whatever the user says.
+pub(crate) const OTHER_COPY: &str = "the copy in the bundle is not the code the workflow records";
 
 pub(crate) fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;

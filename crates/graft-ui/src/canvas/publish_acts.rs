@@ -24,11 +24,34 @@ pub fn wired_numbers(text: &str) -> Vec<u32> {
 }
 
 impl CanvasView {
-    /// A workflow arrived from a file or a picture: if this machine never made or saved it, it asks before its
-    /// first run that sends over the network.
-    pub fn flag_outside(&self, doc: &graft_graph::GraphDoc) {
+    /// A workflow was read from this file (a picture, one of another program) and opens as a new one: if this machine
+    /// never made or saved it, it is from elsewhere. A workflow file is told by the engine when it opens.
+    pub fn flag_outside(&self, doc: &graft_graph::GraphDoc, file: &std::path::Path) {
         if let Some(engine) = &self.engine {
-            engine.publish_trust().opened(&doc.id);
+            engine.arrived_from(doc, file);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn readable_for_test(&self, path: std::path::PathBuf) -> Option<std::path::PathBuf> {
+        self.editor.readable(path)
+    }
+
+    /// The workflow on screen; files of assets that it may not read have no path.
+    pub(crate) fn graph_to_show(&self) -> std::sync::Arc<graft_graph::GraphDoc> {
+        self.editor.with(|s| s.to_show())
+    }
+
+    /// A bundle the engine unpacked and opened: its document is the tab.
+    pub(crate) fn show_bundle(&mut self, doc: &graft_core::DocId, cx: &mut Context<Self>) {
+        self.adopt_document(doc, cx);
+        let Some(uid) = self.uid_of_doc(doc) else { return };
+        if let Some(i) = self.tab_of(uid) {
+            self.activate_workflow(i, cx);
+        }
+        if let Some(path) = self.editor_of(uid).and_then(crate::editor::Editor::path) {
+            let title = self.workflow_title();
+            cx.emit(CanvasEvent::PathUsed { path, title });
         }
     }
 

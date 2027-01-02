@@ -183,7 +183,11 @@ impl GitSource {
     pub fn parse_with_url(source: &str, url: Option<&str>) -> Result<Self, String> {
         let mut src = Self::parse(source)?;
         if let Some(url) = url {
-            check(url)?;
+            // A git path is no address: git would read it as a folder on this computer.
+            if !url.contains("://") && !is_scp_like(url) {
+                return Err(format!("{url:?} is not an address git can fetch from"));
+            }
+            Self::parse(url)?;
             src.url = url.to_owned();
         }
         Ok(src)
@@ -192,7 +196,7 @@ impl GitSource {
     /// The repository's identity: `host/path`, or the `file://` URL.
     pub(crate) fn repo_id(&self) -> String {
         if self.host == "file" {
-            self.url.clone()
+            format!("file://{}", self.path)
         } else {
             format!("{}/{}", self.host, self.path)
         }
@@ -209,15 +213,15 @@ impl GitSource {
     /// The URL to record next to the identity, when the identity alone does not give it.
     pub(crate) fn recorded_url(&self) -> Option<String> {
         let implied = if self.host == "file" {
-            self.url.clone()
+            self.repo_id()
         } else {
             default_url(&self.host, &self.path)
         };
         (self.url != implied).then(|| self.url.clone())
     }
 
-    /// What `graft plugin add` takes to install this source again: the identity, or the URL (plus
-    /// `//subdir`) when the identity does not imply it.
+    /// Where it really comes from, which is what a question names and what `graft plugin add` takes to install it again:
+    /// the identity, or the URL (plus `//subdir`) when the identity does not imply it.
     pub fn install_arg(&self) -> String {
         match self.recorded_url() {
             Some(url) => match &self.subdir {
@@ -228,8 +232,14 @@ impl GitSource {
         }
     }
 
-    /// `<host>/<path>@<commit>` under the store, with characters a file name cannot hold replaced.
+    /// `<host>/<path>@<commit>` under the store, of the address it is fetched from.
     pub(crate) fn store_rel(&self, commit: &str) -> PathBuf {
+        let at = self.recorded_url().and_then(|url| Self::parse(&url).ok());
+        at.as_ref().unwrap_or(self).named_rel(commit)
+    }
+
+    /// `<host>/<path>@<commit>` of the identity, with characters a file name cannot hold replaced: the folder in a bundle.
+    pub(crate) fn named_rel(&self, commit: &str) -> PathBuf {
         let mut rel = PathBuf::from(safe(&self.host));
         let path = self.path.trim_start_matches('/');
         let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
@@ -253,6 +263,12 @@ impl GitSource {
             None => tree.to_path_buf(),
         }
     }
+}
+
+/// `user@host:path`, as ssh takes it.
+fn is_scp_like(url: &str) -> bool {
+    let host = url.split_once(':').map(|(user_host, _)| user_host);
+    host.is_some_and(|h| h.contains('@') && !h.contains('/'))
 }
 
 fn looks_like_windows_path(p: &str) -> bool {

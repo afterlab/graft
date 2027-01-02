@@ -524,6 +524,9 @@ impl CanvasView {
         let taken: HashSet<String> = self.workflows().into_iter().map(|w| w.title).collect();
         doc.meta.title = copy_title(&title_of(editor), &taken);
         doc.id = GraphDoc::new("").id;
+        if let (Some(engine), Some(from)) = (&self.engine, editor.doc_id()) {
+            engine.copy_made(from, &doc);
+        }
         if let Some(dir) = path.as_deref().and_then(Path::parent) {
             self.name_inputs_in_full(&mut doc, dir);
         }
@@ -540,8 +543,11 @@ impl CanvasView {
         self.changed(cx);
     }
 
-    /// Input files of `doc` named relative to `dir` get their full path.
+    /// Input files of `doc` named relative to `dir` get their full path, and it goes on reading them.
     pub(super) fn name_inputs_in_full(&self, doc: &mut GraphDoc, dir: &Path) {
+        if let Some(engine) = &self.engine {
+            engine.files_stay(&doc.id, dir);
+        }
         graft_graph::name_inputs_in_full(doc, dir, &**self.editor.catalog(), &DocModels);
     }
 

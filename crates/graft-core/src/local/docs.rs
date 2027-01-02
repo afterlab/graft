@@ -111,6 +111,7 @@ impl DocEntry {
             revision: self.session.revision(),
             dirty: self.session.is_dirty(),
             active,
+            recipe: Some((self.session.snapshot().meta.recipe.as_ref()).is_some_and(|r| r.publish)),
         }
     }
 }
@@ -180,6 +181,7 @@ impl LocalEngine {
             t.insert(id.clone(), entry);
             t.active = Some(id.clone());
         }
+        self.reach_of(&id);
         self.hub.publish(EngineEvent::DocOpened { doc: id });
     }
 
@@ -198,9 +200,18 @@ impl LocalEngine {
                     lock(&self.docs).active = Some(open.clone());
                     return Ok(open);
                 }
-                (read_graph(&path)?, Some(path))
+                let graph = read_graph(&path)?;
+                self.arrived_from(&graph, &path);
+                (graph, Some(path))
             }
-            DocSource::Png { path } => (graph_of_png(&path)?.with_new_id(), None),
+            DocSource::Png { path } => {
+                let was = graph_of_png(&path)?;
+                self.arrived_from(&was, &path);
+                let id = was.id.clone();
+                let graph = was.with_new_id();
+                self.publish_trust().copied(&id, &graph, None);
+                (graph, None)
+            }
         };
         let (mut session, _report) = self.new_session(graph);
         if let Some(path) = path {
@@ -246,8 +257,10 @@ impl LocalEngine {
             &std::path::absolute(&target).map_err(|e| io_err(target.display(), e))?,
         );
         let doc_dir = target.parent().map(PathBuf::from).unwrap_or_default();
-        let (changes, missing) = self.collect_inputs(&graph, &doc_dir, old_dir.as_deref())?;
-        let assets = self.take_assets_along(&graph, &doc_dir, old_dir.as_deref())?;
+        let reach = self.reach_of(doc);
+        let (old, reach) = (old_dir.as_deref(), reach.as_deref());
+        let (changes, missing) = self.collect_inputs(&graph, &doc_dir, old, reach)?;
+        let assets = self.take_assets_along(&graph, &doc_dir, old, reach)?;
         for site in &missing {
             tracing::warn!(
                 "saving {}: input {} ({}) is missing",
@@ -279,6 +292,9 @@ impl LocalEngine {
             .map_err(|e| io_err(target.display(), e))?;
         entry.session.mark_saved(target.clone());
         entry.recovery = None;
+        drop(t);
+        self.publish_trust().saved(&snapshot);
+        self.reach_of(doc);
         self.remove_recovery_file(doc);
         Ok(target)
     }

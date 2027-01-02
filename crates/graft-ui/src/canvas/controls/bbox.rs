@@ -473,7 +473,7 @@ impl CanvasView {
         let path = PathBuf::from(path);
         // A path kept relative (a located or bundled input) is relative to the document's folder.
         let base = self.editor.path().and_then(|p| p.parent().map(Path::to_path_buf));
-        Some(match base {
+        self.editor.readable(match base {
             Some(dir) if path.is_relative() => dir.join(path),
             _ => path,
         })

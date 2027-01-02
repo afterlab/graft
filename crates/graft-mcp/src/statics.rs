@@ -399,6 +399,24 @@ fn frame_modes(graph: &GraphDoc) -> Vec<FrameState> {
     out
 }
 
+/// The ops of an edit as `edit_graph` reads them.
+pub async fn edit_ops_of(c: &Call<'_>, given: &[Value]) -> Result<Vec<EditOp>, Reply> {
+    let mut ops = Vec::with_capacity(given.len());
+    for (i, v) in given.iter().enumerate() {
+        let mut op = normalize_op(v.clone());
+        let name = op["op"].as_str().unwrap_or_default().to_owned();
+        // Without a name the form is wrong; otherwise a refusal is about the asset or the user's answer.
+        let named = op["name"].is_string();
+        (assets::fill_bind(c, &mut op).await)
+            .map_err(|r| if named { r } else { with_form(r, &name) })?;
+        ops.push(
+            serde_json::from_value::<EditOp>(op)
+                .map_err(|e| with_form(bad_args("edit_graph", format!("ops[{i}]: {e}")), &name))?,
+        );
+    }
+    Ok(ops)
+}
+
 pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::EditGraph = parse("edit_graph", a)?;
     let given = match (a.ops, a.undo) {
@@ -426,19 +444,7 @@ pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
         }
     };
     let doc = c.doc(a.doc).await?;
-    let mut ops = Vec::with_capacity(given.len());
-    for (i, v) in given.iter().enumerate() {
-        let mut op = normalize_op(v.clone());
-        let name = op["op"].as_str().unwrap_or_default().to_owned();
-        // Without a name the form is wrong; otherwise a refusal is about the asset or the user's answer.
-        let named = op["name"].is_string();
-        (assets::fill_bind(c, &mut op).await)
-            .map_err(|r| if named { r } else { with_form(r, &name) })?;
-        ops.push(
-            serde_json::from_value::<EditOp>(op)
-                .map_err(|e| with_form(bad_args("edit_graph", format!("ops[{i}]: {e}")), &name))?,
-        );
-    }
+    let ops = edit_ops_of(c, &given).await?;
     let tx = Transaction {
         ops,
         label: a.label,
@@ -643,9 +649,38 @@ pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
     }))
 }
 
+/// An agent's save or export replaces only what this workflow wrote: its own file, or one that holds the same workflow.
+/// A folder that is there is the engine's to refuse: it replaces nothing in one.
+async fn may_replace(c: &Call<'_>, doc: &DocId, target: &std::path::Path) -> Result<(), Reply> {
+    let target = std::path::absolute(target).unwrap_or_else(|_| target.to_path_buf());
+    if target.symlink_metadata().is_err() || target.is_dir() {
+        return Ok(());
+    }
+    let open = c.engine.list_documents().await?;
+    let own = open.into_iter().find(|d| d.doc == *doc);
+    if own.and_then(|d| d.path).is_some_and(|own| own == target) {
+        return Ok(());
+    }
+    let (_, graph) = c.engine.get_graph(doc.clone()).await?;
+    let same = tokio::task::spawn_blocking({
+        let target = target.clone();
+        move || graft_core::workflow_id_in(&target)
+    });
+    if same.await.ok().flatten().as_ref() == Some(&graph.id) {
+        return Ok(());
+    }
+    Err(Reply::error(format!(
+        "{} is there already and is not of this workflow: take another name",
+        target.display()
+    )))
+}
+
 pub(crate) async fn save_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::Save = parse("save_graph", a)?;
     let doc = c.doc(a.doc).await?;
+    if let Some(path) = &a.path {
+        may_replace(c, &doc, &graft_core::types::docfile::save_path(path)).await?;
+    }
     let path = c.engine.save_document(doc, a.path).await?;
     Ok(Reply::json(&Saved { path }))
 }
@@ -668,6 +703,7 @@ pub async fn set_active_document(c: &Call<'_>, a: Args) -> ToolResult {
 pub async fn export_workflow(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::ExportWorkflow = parse("export_workflow", a)?;
     let doc = c.doc(a.doc).await?;
+    may_replace(c, &doc, &a.path).await?;
     // The files of assets go along only when the user exports it.
     let options = graft_core::ExportOptions {
         vendor_plugins: a.vendor_plugins,

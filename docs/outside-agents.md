@@ -51,6 +51,10 @@ what changed since the one before, and what the program changed itself is not to
 The pictures of runs it began, and results you attached or named, go to it as before. Before it looks at any other result, Graft asks once in the chat
 ("wants to see results it did not make"). Only your answer counts. A result that shows an asset keeps the asset's own question.
 
+Before an edit or a run of it brings in a file or folder that the workflow does not use yet, Graft asks too ("wants to use the file ...", with the
+full path), once for each in a chat. What is in the workflow's own folder, what you attached and what its own runs made needs no question.
+After a no nothing is changed, and the program is not told what is in the file or whether it is there.
+
 ## What of your assets goes to it
 
 The program works with your [assets](assets.md) by their names, and Graft sends no more than this:

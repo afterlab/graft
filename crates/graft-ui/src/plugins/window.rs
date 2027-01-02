@@ -306,14 +306,16 @@ impl PluginsWindow {
             cx,
             async move { engine.resolve_plugin(req).await },
             move |this, result, cx| match result {
-                Ok(resolved) if resolved.resolution.commit == current => this.say(
-                    format!(
-                        "{name} is already at the newest version ({}).",
-                        resolved.resolution.label()
+                // Code out of a bundle gives way to the repository's, at the same commit too.
+                Ok(resolved) if resolved.resolution.commit == current && s.bundle.is_none() => this
+                    .say(
+                        format!(
+                            "{name} is already at the newest version ({}).",
+                            resolved.resolution.label()
+                        ),
+                        tk::ColorRole::Ok,
+                        cx,
                     ),
-                    tk::ColorRole::Ok,
-                    cx,
-                ),
                 Ok(resolved) => {
                     this.pending = Some(Pending {
                         resolved,

@@ -47,6 +47,9 @@ pub struct DocInfo {
     pub dirty: bool,
     /// The document the user is looking at (MCP default target).
     pub active: bool,
+    /// Whether it is a published recipe at this revision. None: a Graft before 0.1.7 does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

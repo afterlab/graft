@@ -74,7 +74,7 @@ impl CanvasView {
         let settled = known.is_some_and(|k| k.of == self.name_stamp(cx));
         let library = at_list::all_names(cx);
         let table = self.actions.prompt.names();
-        let doc = self.editor.doc();
+        let doc = self.editor.with(|s| s.to_show());
         let from = Source {
             table: &doc.assets,
             known: &table,
@@ -382,7 +382,7 @@ impl CanvasView {
     fn keep_asset(&mut self, name: String, binding: AssetBinding, cx: &mut Context<Self>) {
         let (Some(engine), Some(folder)) = (self.engine.clone(), self.workflow_folder()) else { return };
         let file = |f: &graft_types::BoundFile| {
-            let path = folder.join(f.path.as_ref()?);
+            let path = self.editor.readable(folder.join(f.path.as_ref()?))?;
             let mut input = FileInput::of(FileSource::Path { path, link: false });
             input.label = Some(f.label.clone());
             input.said = f.extra.get("said").and_then(|s| s.as_str()).map(str::to_owned);

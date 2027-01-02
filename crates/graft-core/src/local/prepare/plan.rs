@@ -653,6 +653,7 @@ impl LocalEngine {
     ) -> Result<Vec<String>> {
         let session = self.new_session(filled.clone()).1.diagnostics;
         let source = Source {
+            reads: self.reach(&filled.id, dir),
             graph: filled,
             dir: dir.map(PathBuf::from),
             migrated: Vec::new(),

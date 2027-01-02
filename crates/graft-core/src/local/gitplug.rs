@@ -13,7 +13,7 @@ use crate::{
     util::{other, rfc3339_now, short_id},
 };
 use graft_graph::Origin;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// One git plugin to install (from `add_plugin`, an update, or a workflow's `requires.plugins`).
 #[derive(Clone, Debug)]
@@ -21,7 +21,9 @@ pub(crate) struct GitInstall {
     pub src: GitSource,
     pub version: Option<String>,
     pub commit: Option<String>,
-    pub expect_hash: Option<String>,
+    /// The content hash a workflow records. Whoever wrote the workflow wrote it, so it says nothing about files from the
+    /// repository (the commit does); a copy in a bundle must have it.
+    pub recorded_hash: Option<String>,
     pub replace: bool,
     pub pin: bool,
 }
@@ -31,13 +33,49 @@ pub(crate) struct GitInstall {
 pub(crate) struct Planned {
     pub install: GitInstall,
     pub resolution: Resolution,
+    /// The copy in a bundle, when the repository cannot be reached.
+    pub copy: Option<BundleCopy>,
+}
+
+/// The files of a plugin's repository that lie beside a workflow, as a bundle brought them.
+#[derive(Clone, Debug)]
+pub(crate) struct BundleCopy {
+    pub dir: PathBuf,
+    /// The name of the bundle: of the folder its workflow is in.
+    pub bundle: String,
+    pub hash: String,
+}
+
+/// Why there is no plan.
+#[derive(Debug)]
+pub(crate) enum NoPlan {
+    /// The repository did not answer: there is no network, or no such repository for this user.
+    Unreachable(String),
+    Other(String),
+}
+
+impl From<String> for NoPlan {
+    fn from(why: String) -> Self {
+        Self::Other(why)
+    }
+}
+
+impl std::fmt::Display for NoPlan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::Unreachable(why) | Self::Other(why)) = self;
+        f.write_str(why)
+    }
+}
+
+fn list(src: &GitSource) -> std::result::Result<RemoteVersions, NoPlan> {
+    versions::list(&src.url).map_err(NoPlan::Unreachable)
 }
 
 impl Planned {
     pub fn summary(&self) -> String {
         format!(
             "{} {} (commit {})",
-            self.install.src.id(),
+            self.install.src.install_arg(),
             self.resolution.label(),
             self.resolution.commit
         )
@@ -88,9 +126,9 @@ fn tag_at(remote: &RemoteVersions, commit: &str) -> Option<String> {
 }
 
 /// Plans one install: what commit, with which tag or branch. A known commit that is in the store
-/// already needs no network (a vendored or earlier install): the remote is asked only for the tag of
+/// already needs no network (an earlier install): the remote is asked only for the tag of
 /// a request that does not name one (`latest`, `v1`), and an unreachable remote is no error then.
-fn plan_blocking(data_dir: &Path, install: GitInstall) -> std::result::Result<Planned, String> {
+fn plan_blocking(data_dir: &Path, install: GitInstall) -> std::result::Result<Planned, NoPlan> {
     let version = install.version.clone();
     if let Some(commit) = install
         .commit
@@ -105,7 +143,7 @@ fn plan_blocking(data_dir: &Path, install: GitInstall) -> std::result::Result<Pl
             branch: None,
             commit: commit.clone(),
         };
-        let in_store = store::entry_dir(data_dir, &install.src, &commit).is_dir();
+        let in_store = store::has(data_dir, &install.src, &commit);
         let names_commit = version
             .as_deref()
             .is_none_or(|v| commit.starts_with(&v.to_ascii_lowercase()));
@@ -113,14 +151,16 @@ fn plan_blocking(data_dir: &Path, install: GitInstall) -> std::result::Result<Pl
             return Ok(Planned {
                 install,
                 resolution: offline,
+                copy: None,
             });
         }
-        let remote = match versions::list(&install.src.url) {
+        let remote = match list(&install.src) {
             Ok(remote) => remote,
             Err(_) if in_store => {
                 return Ok(Planned {
                     install,
                     resolution: offline,
+                    copy: None,
                 });
             }
             Err(e) => return Err(e),
@@ -151,9 +191,10 @@ fn plan_blocking(data_dir: &Path, install: GitInstall) -> std::result::Result<Pl
                 branch,
                 ..offline
             },
+            copy: None,
         });
     }
-    let remote = versions::list(&install.src.url)?;
+    let remote = list(&install.src)?;
     let mut resolution = resolve_blocking(data_dir, &install.src, &remote, version.as_deref())?;
     if let Some(expected) = install.commit.as_deref()
         && !resolution
@@ -162,10 +203,11 @@ fn plan_blocking(data_dir: &Path, install: GitInstall) -> std::result::Result<Pl
     {
         return Err(format!(
             "{} {} now resolves to commit {}, not the {expected} you agreed to: ask again",
-            install.src.id(),
+            install.src.install_arg(),
             resolution.requested,
             resolution.commit
-        ));
+        )
+        .into());
     }
     if resolution.tag.is_none() && resolution.branch.is_none() {
         resolution.tag = tag_at(&remote, &resolution.commit);
@@ -173,7 +215,15 @@ fn plan_blocking(data_dir: &Path, install: GitInstall) -> std::result::Result<Pl
     Ok(Planned {
         install,
         resolution,
+        copy: None,
     })
+}
+
+fn unsafe_lines(caps: &crate::PluginCapabilities) -> Vec<String> {
+    let risky = caps.capabilities.iter().filter(|c| c.risky);
+    risky
+        .map(|c| format!("{}: {}", c.title, c.detail))
+        .collect()
 }
 
 impl LocalEngine {
@@ -196,20 +246,18 @@ impl LocalEngine {
             src,
             version: req.version.or(at),
             commit: None,
-            expect_hash: None,
+            recorded_hash: None,
             replace: false,
             pin: false,
         };
-        let data = self.config.data_dir.clone();
-        let planned = blocking(move || plan_blocking(&data, install)).await?;
+        let planned = self.plan(install).await?;
         let src = &planned.install.src;
         Ok(ResolvedPlugin {
             source: src.id(),
             repo: src.repo_id(),
             subdir: src.subdir.clone(),
             url: src.url.clone(),
-            in_store: store::entry_dir(&self.config.data_dir, src, &planned.resolution.commit)
-                .is_dir(),
+            in_store: store::has(&self.config.data_dir, src, &planned.resolution.commit),
             resolution: planned.resolution,
         })
     }
@@ -223,15 +271,115 @@ impl LocalEngine {
         let data = self.config.data_dir.clone();
         let commit = req.commit.clone();
         blocking(move || {
-            let (dir, _) = store::ensure(&data, &src, &commit, None)?;
+            let (dir, _) = store::ensure(&data, &src, &commit)?;
             crate::plugin_caps::scan_plugin(&src.plugin_root(&dir), Some(&commit))
         })
         .await
     }
 
     pub(crate) async fn plan(&self, install: GitInstall) -> Result<Planned> {
+        let plan = self.plan_or_why(install).await?;
+        plan.map_err(|why| other(why.to_string()))
+    }
+
+    pub(crate) async fn plan_or_why(
+        &self,
+        install: GitInstall,
+    ) -> Result<std::result::Result<Planned, NoPlan>> {
         let data = self.config.data_dir.clone();
-        blocking(move || plan_blocking(&data, install)).await
+        tokio::task::spawn_blocking(move || plan_blocking(&data, install))
+            .await
+            .map_err(|e| other(e.to_string()))
+    }
+
+    /// The plan to use the copy of `install` that a bundle put into `folder`, beside its workflow. None: there is none.
+    /// `Err`: there is one that cannot be used.
+    pub(crate) async fn plan_copy(
+        &self,
+        folder: &Path,
+        install: GitInstall,
+    ) -> Result<Option<Planned>> {
+        let (Some(commit), Some(hash)) = (
+            (install.commit.clone()).filter(|c| versions::is_full_commit(c)),
+            install.recorded_hash.clone(),
+        ) else {
+            return Ok(None);
+        };
+        let dir = folder
+            .join(super::requires::VENDOR_DIR)
+            .join(install.src.named_rel(&commit));
+        if !dir.is_dir() {
+            return Ok(None);
+        }
+        let (copy, want) = (dir.clone(), hash.clone());
+        blocking(move || match store::content_hash(&copy) {
+            Ok(hash) if hash == want => Ok(()),
+            Ok(_) => Err(store::OTHER_COPY.to_owned()),
+            Err(e) => Err(format!("{}: {e}", copy.display())),
+        })
+        .await?;
+        let requested = install.version.clone().unwrap_or_else(|| commit.clone());
+        let bundle = folder.file_name().unwrap_or_default().to_string_lossy();
+        Ok(Some(Planned {
+            resolution: Resolution {
+                tag: Some(requested.clone()).filter(|v| versions::tag_semver(v).is_some()),
+                requested,
+                branch: None,
+                commit,
+            },
+            copy: Some(BundleCopy {
+                dir,
+                bundle: bundle.into_owned(),
+                hash,
+            }),
+            install,
+        }))
+    }
+
+    /// Asks whether the code of a plugin may come out of a bundle, as its repository cannot be reached (`why`). Only the
+    /// user's own answer in the app counts, each time: whoever made the bundle wrote the files and their hash.
+    pub(crate) async fn consent_to_copy(
+        &self,
+        origin: &Origin,
+        planned: &Planned,
+        copy: &BundleCopy,
+        why: &str,
+    ) -> Result<()> {
+        let source = planned.install.src.install_arg();
+        let (root, commit) = (
+            planned.install.src.plugin_root(&copy.dir),
+            planned.resolution.commit.clone(),
+        );
+        let caps = blocking(move || crate::plugin_caps::scan_plugin(&root, Some(&commit))).await?;
+        let summary = format!(
+            "{} {}: This code comes from the bundle {}, not from {source}",
+            caps.name,
+            planned.resolution.label(),
+            copy.bundle
+        );
+        let req = ApprovalRequest {
+            id: short_id('a'),
+            kind: ApprovalKind::InstallFromBundle {
+                name: caps.name.clone(),
+                bundle: copy.bundle.clone(),
+                source: source.clone(),
+            },
+            summary,
+            details: serde_json::json!({
+                "plugins": [{
+                    "source": source, "version": planned.resolution.label(), "commit": planned.resolution.commit,
+                    "unsafe_capabilities": unsafe_lines(&caps),
+                }],
+                "why": why,
+            }),
+            origin: origin.clone(),
+        };
+        match self.request_approval_with(req, None).await? {
+            ApprovalDecision::Approved { .. } => Ok(()),
+            ApprovalDecision::Denied { reason } => Err(CoreError::Denied {
+                reason: reason.unwrap_or_else(|| "not approved".into()),
+            }),
+        }
     }
 
     /// Asks before third-party code is installed. The app and the user's own command line ask the
@@ -267,8 +415,8 @@ impl LocalEngine {
                 .await
                 .ok();
             shown.push(serde_json::json!({
-                "source": p.install.src.id(), "version": p.resolution.label(), "commit": p.resolution.commit,
-                "unsafe_capabilities": caps.as_ref().map(|c| c.capabilities.iter().filter(|c| c.risky).map(|c| format!("{}: {}", c.title, c.detail)).collect::<Vec<_>>()),
+                "source": p.install.src.install_arg(), "version": p.resolution.label(), "commit": p.resolution.commit,
+                "unsafe_capabilities": caps.as_ref().map(unsafe_lines),
             }));
         }
         let details = serde_json::json!({ "plugins": shown });
@@ -310,7 +458,7 @@ impl LocalEngine {
         }
     }
 
-    /// Fetches every planned plugin into the store, checks its manifest and makes it active in
+    /// Fetches every planned plugin into the store (or takes the agreed copy of a bundle), checks its manifest and makes it active in
     /// `plugins.lock`; then reloads once. Returns the names installed.
     pub(crate) async fn place(
         &self,
@@ -322,15 +470,21 @@ impl LocalEngine {
         let mut names = Vec::new();
         for planned in plans {
             let (p, data2) = (planned.clone(), data.clone());
-            let fresh =
-                !store::entry_dir(&data, &planned.install.src, &planned.resolution.commit).is_dir();
+            let fresh = planned.copy.is_none()
+                && !store::entry_dir(&data, &planned.install.src, &planned.resolution.commit)
+                    .is_dir();
             let (dir, hash) = blocking(move || {
-                store::ensure(
-                    &data2,
-                    &p.install.src,
-                    &p.resolution.commit,
-                    p.install.expect_hash.as_deref(),
-                )
+                let Some(copy) = &p.copy else {
+                    return store::ensure(&data2, &p.install.src, &p.resolution.commit);
+                };
+                let from = store::EntryOrigin {
+                    hash: copy.hash.clone(),
+                    address: p.install.src.install_arg(),
+                    commit: p.resolution.commit.clone(),
+                    bundle: Some(copy.bundle.clone()),
+                };
+                let dir = store::keep_bundle_copy(&data2, &copy.dir, &from)?;
+                Ok((dir, from.hash))
             })
             .await?;
             let root = planned.install.src.plugin_root(&dir);
@@ -364,6 +518,7 @@ impl LocalEngine {
                     hash,
                     pinned,
                     installed: rfc3339_now(),
+                    bundle: planned.copy.as_ref().map(|c| c.bundle.clone()),
                 },
             );
             names.push(name);
@@ -429,7 +584,7 @@ impl LocalEngine {
             src,
             version: req.version.clone().or(at),
             commit: req.commit.clone(),
-            expect_hash: None,
+            recorded_hash: None,
             replace: req.replace,
             pin: req.pin,
         };
@@ -478,12 +633,13 @@ impl LocalEngine {
                 src,
                 version: Some(target),
                 commit: None,
-                expect_hash: None,
+                recorded_hash: None,
                 replace: true,
                 pin: false,
             })
             .await?;
-        if planned.resolution.commit == entry.commit {
+        // Code out of a bundle gives way to the repository's, at the same commit too.
+        if planned.resolution.commit == entry.commit && entry.bundle.is_none() {
             let report = self
                 .reload(ReloadOptions {
                     regenerate: false,
@@ -530,7 +686,7 @@ impl LocalEngine {
 
     /// The lock entry of a plugin folder inside the store.
     pub(crate) fn store_entry_of(&self, root: &Path) -> Option<(String, lock::LockEntry)> {
-        if !root.starts_with(store::store_root(&self.config.data_dir)) {
+        if !store::holds(&self.config.data_dir, root) {
             return None;
         }
         lock::entry_for_root(&self.config.data_dir, root)
@@ -555,5 +711,10 @@ pub(crate) fn lock_source(e: &lock::LockEntry) -> InstallSource {
         hash: Some(e.hash.clone()),
         pinned: e.pinned,
         store: true,
+        bundle: e.bundle.clone(),
     }
 }
+
+#[cfg(test)]
+#[path = "plugin_code_tests.rs"]
+mod tests;

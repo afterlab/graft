@@ -6,6 +6,7 @@ use crate::{
     ApprovalDecision, ApprovalKind, Config, EngineApi as _, GraphSource, RunRequest,
     local::LocalEngine,
 };
+use graft_graph::GraphDoc;
 use serde_json::{Value, json};
 use std::{
     io::{Read as _, Write as _},
@@ -476,4 +477,116 @@ async fn the_log_of_a_run_is_short_and_clean() {
     assert_eq!(window(10, Some(10), 60), (0, 10));
     assert_eq!(one_line("\n  \nfirst\nsecond"), "first");
     assert_eq!(one_line(&"ä".repeat(300)).chars().count(), ONE_LINE + 1);
+}
+
+/// A yes that is kept is for what it was given to: the sites and the files that go there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_remembered_yes_is_for_these_sites_and_files() {
+    let home = Home::new("sites", true);
+    let port = home.url.rsplit(':').next().unwrap().to_owned();
+    let (one, two) = (home.url.clone(), format!("http://localhost:{port}"));
+    let files = ["a.txt", "b.txt"].map(|name| {
+        let path = home.dir.join(name);
+        std::fs::write(&path, name).unwrap();
+        path.display().to_string()
+    });
+    let flow = |url: Value, file: Option<&str>| {
+        let mut send = json!({"type": "graft.std@1.0/HttpRequest", "inputs": {"url": url, "method": {"value": "GET"}}});
+        if let Some(path) = file {
+            send["inputs"]["method"] = json!({"value": "POST"});
+            send["inputs"]["file"] = json!({"value": {"path": path}});
+        }
+        let mut graph = serde_json::to_value(GraphDoc::new("send")).unwrap();
+        graph["nodes"] = json!({
+            "a": {"type": "graft.std@1.0/StringConcat", "inputs": {"parts.0": {"value": &one}, "parts.1": {"value": "/x"}}},
+            "send": send,
+            "show": {"type": "graft.std@1.0/PreviewAny", "inputs": {"value": {"from": "send:text"}}},
+        });
+        serde_json::from_value::<GraphDoc>(graph).unwrap()
+    };
+    // Runs it as an agent; the question if one came up, answered with a yes that is to be kept.
+    let run = async |graph: GraphDoc| -> Option<Value> {
+        let req = RunRequest {
+            source: GraphSource::graph(graph),
+            ..request("send", json!({}), json!({}), codex())
+        };
+        let engine = home.engine.clone();
+        let going = tokio::spawn(async move { engine.run_jobs(req).await });
+        let mut asked = None;
+        while !going.is_finished() {
+            for req in home.engine.pending_approvals() {
+                let yes = ApprovalDecision::Approved { remember: true };
+                home.engine.resolve_approval(&req.id, yes);
+                assert!(asked.replace(json!(req.kind)).is_none(), "one question");
+            }
+            tokio::time::sleep(Duration::from_millis(3)).await;
+        }
+        let jobs = going.await.unwrap().unwrap();
+        home.end(&jobs).await;
+        asked
+    };
+    let plain = |url: &str| flow(json!({"value": url}), None);
+
+    let asked = run(plain(&one)).await.expect("a question");
+    assert!(
+        asked["sites"][0].as_str().unwrap().contains("127.0.0.1"),
+        "{asked}"
+    );
+    assert!(
+        run(plain(&one)).await.is_none(),
+        "the same is not asked again"
+    );
+    assert!(
+        run(plain(&format!("{one}/other"))).await.is_none(),
+        "nor another page"
+    );
+    let asked = run(plain(&two)).await.expect("another site");
+    assert!(
+        asked["sites"][0].as_str().unwrap().contains("localhost"),
+        "{asked}"
+    );
+
+    // What goes there is part of it.
+    let [a, b] = files
+        .each_ref()
+        .map(|f| flow(json!({"value": &one}), Some(f)));
+    let asked = run(a.clone()).await.expect("a file goes along");
+    assert_eq!(asked["files"], json!([files[0]]));
+    assert!(run(a).await.is_none());
+    assert!(run(b).await.is_some(), "another file");
+
+    // Where it goes only the run knows: asked each time.
+    for _ in 0..2 {
+        let asked = run(flow(json!({"from": "a:text"}), None)).await;
+        assert_eq!(asked.expect("each time")["at_run"], true);
+    }
+    assert_eq!(home.engine.remembered_approvals().len(), 4);
+}
+
+/// What an earlier Graft remembered is still read, and a side effect it allowed anywhere is asked once more.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_yes_to_a_side_effect_does_not_cover_a_site() {
+    let home = Home::new("older-yes", true);
+    let hash = |subject: &str| blake3::hash(subject.as_bytes()).to_hex().to_string();
+    let entry = |kind: &str, subject: &str| json!({"kind": kind, "subject_hash": hash(subject), "summary": subject, "decided_at": "2026-12-01T00:00:00Z"});
+    let all = json!({"version": 1, "approvals": [
+        entry("side_effect", "graft.std@1.0/HttpRequest:network"), entry("install_plugin", "nice")]});
+    let file = home.dir.join("data/approvals.json");
+    std::fs::write(&file, all.to_string()).unwrap();
+    assert_eq!(
+        home.engine.remembered_approvals().len(),
+        2,
+        "both are listed"
+    );
+    assert!(home.engine.remembers(&ApprovalKind::InstallPlugin {
+        name: "nice".into()
+    }));
+    let kind = json!({"kind": "side_effect", "node": "graft.std@1.0/HttpRequest", "effect": "network", "sites": ["site.example"]});
+    let kind: ApprovalKind = serde_json::from_value(kind).unwrap();
+    assert!(!home.engine.remembers(&kind));
+    // The form of the command line names the node and the effect, as before.
+    let grant: crate::ApprovalGrant = "side_effect=graft.std@1.0/HttpRequest:network"
+        .parse()
+        .unwrap();
+    assert!(grant.covers(&kind));
 }

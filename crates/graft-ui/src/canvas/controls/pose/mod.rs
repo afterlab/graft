@@ -211,6 +211,7 @@ impl CanvasView {
             Some(dir) if p.is_relative() => dir.join(p),
             _ => p,
         });
+        let path = path.and_then(|p| self.editor.readable(p));
         let size = path.as_ref().and_then(|p| image::image_dimensions(p).ok()).map(|(w, h)| (w as f32, h as f32));
         (path, size)
     }

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub(crate) const IPC_PROTOCOL: &str = "graft-ipc";
-pub(crate) const IPC_VERSION: (u16, u16) = (1, 3);
+pub(crate) const IPC_VERSION: (u16, u16) = (1, 4);
 /// The minor since which `asset_call`, `asset_report` and the event `assets_changed` exist: an older side cannot read them.
 pub(crate) const ASSETS_SINCE: u16 = 2;
 /// The minor since which `storage`, `clear_storage`, `queue`, `list_outputs`, `mark_outputs` and the events `storage` and
@@ -17,6 +17,8 @@ pub(crate) const STORAGE_SINCE: u16 = 2;
 /// `list_workflows`, `put_away`, runs with other values or a port as their target, two edits of subgraphs, and the questions
 /// that came with them exist: an older side cannot read them, or would leave out a part without a word.
 pub(crate) const PARTS_SINCE: u16 = 3;
+/// The minor since which the question about plugin code out of a bundle exists (0.1.7): an older side cannot read it.
+pub(crate) const BUNDLE_CODE_SINCE: u16 = 4;
 
 /// Largest frame either side accepts after the handshake.
 pub(crate) const MAX_FRAME: u32 = 64 * 1024 * 1024;

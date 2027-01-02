@@ -19,6 +19,8 @@ use graft_core::{
 mod changes;
 #[path = "outside/conversations.rs"]
 mod conversations;
+#[path = "outside/files.rs"]
+mod files;
 
 use serde_json::{Value, json};
 use std::{

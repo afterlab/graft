@@ -69,6 +69,7 @@ impl LocalEngine {
         };
         match found {
             Some(Ok(found)) => {
+                self.arrived_from(&found.graph, &path);
                 let (mut session, _) = self.new_session(found.graph);
                 // It is in no file of ours.
                 session.mark_unsaved();
@@ -103,8 +104,11 @@ impl LocalEngine {
                 docfile::copy_title(&tab_name(entry), |t| taken.contains(t)),
             )
         };
+        let id = graph.id.clone();
         let mut graph = (*graph).clone().with_new_id();
         graph.meta.title = title;
+        self.reach_of(doc);
+        self.publish_trust().copied(&id, &graph, dir.as_deref());
         if let Some(dir) = dir {
             self.in_full(&mut graph, &dir);
         }

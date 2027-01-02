@@ -74,7 +74,7 @@ impl CanvasView {
             }
             Media::Files(paths) => self.take_images(paths, at, cx),
             Media::Settings(p) => self.open_settings(&p, "the clipboard", cx),
-            Media::Comfy(doc) => self.open_comfy(&doc, "the clipboard", cx),
+            Media::Comfy(doc) => self.open_comfy(&doc, "the clipboard", None, cx),
         }
         cx.notify();
         true

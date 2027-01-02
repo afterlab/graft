@@ -61,6 +61,24 @@ pub struct InstallSource {
     /// Installed into the commit-addressed store (as opposed to a folder of its own).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub store: bool,
+    /// The bundle whose copy of the code is used, since the repository could not be reached (since 0.1.7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundle: Option<String>,
+}
+
+impl InstallSource {
+    /// Where it was installed from, for people: the address of its repository, and the bundle when the code came from there.
+    pub fn place(&self) -> String {
+        let src = crate::gitsrc::GitSource::parse_with_url(&self.location, self.url.as_deref());
+        let at = match src {
+            Ok(src) if self.store => src.install_arg(),
+            _ => self.location.clone(),
+        };
+        match &self.bundle {
+            Some(bundle) => format!("the bundle {bundle}, not {at}"),
+            None => at,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

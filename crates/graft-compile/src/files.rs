@@ -1,11 +1,11 @@
 //! Input files (`File` constants) enter cache keys with their content hash, so an edited input at the
 //! same path never hits a stale entry (`docs/contracts/core-api.md` §6).
 
-use graft_types::{FileRef, Sha256};
+use graft_types::{FileRef, NodeSpec, PortName, Reach, Sha256, reach::OUTSIDE};
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     time::SystemTime,
 };
 
@@ -15,7 +15,15 @@ pub struct InputDir {
     root: PathBuf,
     seen: Seen,
     known: Option<KnownHashes>,
+    /// What the workflow may read; everything for one made here.
+    reach: Option<Arc<Reach>>,
+    /// Files of the library of assets, which the workflow names by what they are.
+    library: Mutex<BTreeSet<PathBuf>>,
+    watch: Arc<OnceLock<Watch>>,
 }
+
+/// Told of each file before the disk is asked about it.
+pub type Watch = Box<dyn Fn(&Path) + Send + Sync>;
 
 /// The hash of a file that somebody has already and that never changes, by its path.
 pub type KnownHashes = Arc<dyn Fn(&Path) -> Option<Sha256> + Send + Sync>;
@@ -30,7 +38,58 @@ impl InputDir {
             root: root.into(),
             seen: Arc::default(),
             known: None,
+            reach: None,
+            library: Mutex::default(),
+            watch: Arc::default(),
         }
+    }
+
+    /// For a workflow that came from elsewhere: nothing else is read, and nothing else is looked at on the disk.
+    pub fn reading(mut self, reach: Option<Arc<Reach>>) -> Self {
+        self.reach = reach;
+        self
+    }
+
+    /// What the plan may read: that, and the files of assets that were looked up.
+    pub(crate) fn reads(&self) -> Option<Arc<Reach>> {
+        let library = self.library.lock().unwrap_or_else(|e| e.into_inner());
+        let reach = self.reach.as_deref()?.clone();
+        Some(Arc::new(reach.with(library.iter().cloned())))
+    }
+
+    /// The library of assets has this file: the workflow may read it wherever it is.
+    pub(crate) fn of_library(&self, path: &Path) {
+        if self.reach.is_some() {
+            let mut library = self.library.lock().unwrap_or_else(|e| e.into_inner());
+            library.insert(path.to_owned());
+        }
+    }
+
+    /// Calls `watch` with each file before the disk is asked about it, here and in every [`Self::at`]. The first one stays.
+    pub fn watched(&self, watch: Watch) {
+        let _ = self.watch.set(watch);
+    }
+
+    /// Whether the file is there.
+    pub fn is_file(&self, path: &Path) -> bool {
+        self.ask(path);
+        path.is_file()
+    }
+
+    fn ask(&self, path: &Path) {
+        if let Some(watch) = self.watch.get() {
+            watch(path);
+        }
+    }
+
+    /// Whether the text at this input names a file or folder the workflow may not read.
+    pub(crate) fn refuses(&self, spec: &NodeSpec, port: &PortName, text: &str) -> bool {
+        (self.reach.as_ref()).is_some_and(|r| r.refuses(spec, port, text, Some(&self.root)))
+    }
+
+    fn outside(&self, path: &Path) -> bool {
+        let library = self.library.lock().unwrap_or_else(|e| e.into_inner());
+        (self.reach.as_ref()).is_some_and(|r| !library.contains(path) && !r.allows(path))
     }
 
     /// Files that `known` knows are not read for their hash.
@@ -45,6 +104,9 @@ impl InputDir {
             root: root.into(),
             seen: self.seen.clone(),
             known: self.known.clone(),
+            reach: None,
+            library: Mutex::default(),
+            watch: self.watch.clone(),
         }
     }
 
@@ -66,6 +128,11 @@ impl InputDir {
     /// The SHA-256 of the file a reference names, or why it cannot be read.
     pub fn hash_of(&self, file: &FileRef) -> Result<Sha256, String> {
         let path = self.path_of(file);
+        if self.outside(&path) {
+            let why = self.reach.as_ref().map_or(OUTSIDE, |r| r.why_not(&path));
+            return Err(format!("it {why}"));
+        }
+        self.ask(&path);
         let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
         if !meta.is_file() {
             return Err("not a file".into());

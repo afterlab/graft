@@ -398,6 +398,7 @@ fn plan(node: &str, env: &str, device: Device, model_bytes: u64) -> Plan {
         diagnostics: Default::default(),
         folded: Vec::new(),
         assets: Default::default(),
+        reads: None,
     }
 }
 
@@ -743,4 +744,88 @@ async fn a_job_that_started_without_the_slot_takes_it_before_it_uses_a_worker() 
     step.done(100).await;
     assert_eq!(b.world.nodes().len(), 1);
     b.card_was_free();
+}
+
+/// A text that only the run makes is judged when the node gets it, before the node sees it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_workflow_from_elsewhere_reads_its_own_folder_only() {
+    let bench = Bench::new("reads", 1000);
+    let own = bench.dir.join("flows");
+    std::fs::create_dir_all(own.join("pictures")).unwrap();
+    let own = graft_types::fs_util::canonicalize(&own).unwrap();
+    let env = bench.core();
+    let give = |name: &str, value: graft_types::ConstValue, reads: bool| {
+        let mut plan = plan(name, &env, Device::Cpu, 0);
+        let (port, ty) = match &value {
+            graft_types::ConstValue::File(_) => ("file", "File<*/*>"),
+            _ => ("font", "String"),
+        };
+        let spec: NodeSpec = serde_json::from_value(json!({
+            "id": "Letters", "version": "1.0", "title": "", "category": "t", "outputs": [], "output_node": true,
+            "inputs": [{"name": port, "ty": ty}],
+            "implementations": [{"worker": "python", "entry": "t:run"}]
+        }))
+        .unwrap();
+        plan.nodes[0].spec = Arc::new(spec);
+        let input = graft_compile::PlanInput::Const(value);
+        plan.nodes[0].inputs.insert(port.into(), input);
+        plan.reads = reads.then(|| Arc::new(graft_types::Reach::new(Some(&own), [])));
+        bench.rt.enqueue(JobSpec {
+            job: JobId::fresh(),
+            title: name.into(),
+            compile: Box::new(move || Ok(plan)),
+            priority: 0,
+            cache: CacheMode::Off,
+            input_dir: Some(own.clone()),
+            outputs_dir: None,
+            batch: None,
+            doc: None,
+            files: Vec::new(),
+            holding: Default::default(),
+            by: None,
+            values: Default::default(),
+            shown: Default::default(),
+        })
+    };
+    let run = |name: &str, text: &str, reads| {
+        give(name, graft_types::ConstValue::String(text.into()), reads)
+    };
+    let outside = bench.dir.join("a.ttf").to_string_lossy().into_owned();
+    for text in [
+        outside.as_str(),
+        "../a.ttf",
+        "//server/share/a.ttf",
+        "pictures/../../a.ttf",
+        "~/a.ttf",
+    ] {
+        let job = run("outside", text, true);
+        let end = tokio::time::timeout(Duration::from_secs(20), bench.rt.wait(&job)).await;
+        let end = end.expect("the job ends").unwrap();
+        let error = end.error.expect(text);
+        assert_eq!(
+            (end.status, error.kind.as_str()),
+            (JobStatus::Failed, "file.missing"),
+            "{text}"
+        );
+    }
+    // A file that the run fetched names files too.
+    let fetched = bench.rt.session_dir().join("fetched.gltf");
+    let scene = |uri: &str| json!({"asset": {"version": "2.0"}, "images": [{"uri": uri}]});
+    std::fs::create_dir_all(bench.rt.session_dir()).unwrap();
+    std::fs::write(&fetched, scene(&outside).to_string()).unwrap();
+    let file = graft_types::FileRef {
+        path: fetched.to_string_lossy().into_owned(),
+        sha256: None,
+    };
+    let file = graft_types::ConstValue::File(file);
+    let job = give("fetched", file.clone(), true);
+    let end = tokio::time::timeout(Duration::from_secs(20), bench.rt.wait(&job)).await;
+    let error = end.expect("the job ends").unwrap().error.expect("an error");
+    assert!(error.message.contains("names a file outside"), "{error:?}");
+    assert!(!bench.world.all().iter().any(is_node), "no node saw it");
+    std::fs::write(&fetched, scene("beside.png").to_string()).unwrap();
+    bench.succeeds(&give("fetched well", file, true)).await;
+    bench.succeeds(&run("inside", "pictures/a.ttf", true)).await;
+    bench.succeeds(&run("own", &outside, false)).await;
+    assert_eq!(bench.world.nodes().len(), 3);
 }

@@ -338,7 +338,7 @@ impl CanvasView {
     }
 
     /// A document another client opened in the engine (an MCP agent's open_document) becomes a tab of its own.
-    pub(super) fn adopt_document(&mut self, doc: &graft_core::DocId, cx: &mut Context<Self>) {
+    pub(crate) fn adopt_document(&mut self, doc: &graft_core::DocId, cx: &mut Context<Self>) {
         if self.uid_of_doc(doc).is_some() {
             return;
         }
@@ -508,7 +508,6 @@ impl CanvasView {
                     self.flows.last_dir = path.parent().map(Path::to_path_buf);
                 }
                 cx.emit(CanvasEvent::PathUsed { path: path.clone(), title: doc.meta.title.clone() });
-                self.flag_outside(&doc);
                 self.open_workflow(doc, Some(path), cx);
                 true
             }
@@ -648,9 +647,9 @@ impl CanvasView {
         }
         editor.with(|s| s.mark_saved(path.clone()));
         editor.forget_recovery();
-        // Saved here: it is this machine's own workflow now.
+        // Saved here: it is this machine's own workflow now, unless it came from elsewhere.
         if let Some(engine) = &self.engine {
-            engine.publish_trust().saved(&editor.doc().id);
+            engine.publish_trust().saved(&editor.doc());
         }
         self.keep_preview(uid, cx);
         if !self.is_template(&path) {

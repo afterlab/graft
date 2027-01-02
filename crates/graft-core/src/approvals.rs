@@ -28,6 +28,15 @@
 //! 9. **Results an agent did not make** (`ResultRead`, since 0.1.6): a program of another vendor in the assistant's chat
 //!    asks once per chat; only the user's own answer counts and it is never kept. An MCP client is not asked.
 //!
+//! 10. **Plugin code out of a workflow bundle** (`InstallFromBundle`, since 0.1.7), when its repository cannot be reached:
+//!     only the user's own answer in the app counts, every time, whoever asks.
+//!
+//! 11. **Files a program brings in** (`FileUse`, since 0.1.7): a program of another vendor in the assistant's chat asks once
+//!     per file or folder and chat before an edit or a run of it names one that is new to the workflow; only the user's own
+//!     answer counts and it is never kept. Neither the model on this PC nor an MCP client is asked.
+//! 12. **Side effects** (`SideEffect`): a remembered yes is for the node, its effect, the sites and the files that go there.
+//!     One for an address that only the run knows is not remembered.
+//!
 //! Origins are what the client says it is; they are policy for well-behaved clients, not a security
 //! boundary (any process of the user can run `graft` itself).
 
@@ -70,6 +79,15 @@ pub enum ApprovalKind {
     SideEffect {
         node: String,
         effect: String,
+        /// The sites it goes to, as far as the workflow names them. Added in 0.1.7, like the next two.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sites: Vec<String>,
+        /// The user's files and assets that go there, or that something is made of.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
+        /// An address that only the run knows is among them: a yes is for this run alone.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        at_run: bool,
     },
     /// The program that answers in the assistant's chat (`Claude Agent`, `Codex`) asks for one of its own tools: a
     /// command, a file, a web page. Always a question, once each: no setting and no remembered answer allows it.
@@ -138,6 +156,15 @@ pub enum ApprovalKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         files: Vec<String>,
     },
+    /// A plugin's repository cannot be reached and the workflow's bundle has a copy of its code. Always a question, and
+    /// only the user's own answer counts. Added in 0.1.7.
+    InstallFromBundle {
+        /// The plugin.
+        name: String,
+        bundle: String,
+        /// Where the code would come from otherwise, and did not.
+        source: String,
+    },
     /// An agent starts many runs, or does something to runs of the user. Added in 0.1.6.
     Runs {
         action: RunsQuestion,
@@ -154,6 +181,17 @@ pub enum ApprovalKind {
         /// Where it goes (`Anthropic`); none when Graft does not know.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         goes_to: Option<String>,
+    },
+    /// A program of another vendor in the assistant's chat brings a file or folder into the workflow that is not in it, nor
+    /// beside it, attached, or a result of its own. A yes holds for the chat. Added in 0.1.7.
+    FileUse {
+        /// `Claude Agent`.
+        agent: String,
+        /// Where what comes of it goes (`Anthropic`); none when Graft does not know.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        goes_to: Option<String>,
+        /// The full path; for a path that only the run puts together, what it is made of.
+        file: String,
     },
 }
 
@@ -233,10 +271,12 @@ pub enum ApprovalKindTag {
     /// Something an agent does to runs of the user.
     UserRuns,
     ResultRead,
+    InstallFromBundle,
+    FileUse,
 }
 
 impl ApprovalKindTag {
-    /// A question about a program of another vendor in the assistant's chat, a file that leaves its place or the user's runs: only
+    /// A question about a program of another vendor in the assistant's chat, a file that leaves its place, the user's runs or code out of a bundle: only
     /// the user's own answer counts, never a setting, a grant of the command line or (but for the account) an earlier
     /// answer.
     pub fn only_the_user(self) -> bool {
@@ -247,6 +287,8 @@ impl ApprovalKindTag {
                 | Self::ImportModel
                 | Self::UserRuns
                 | Self::ResultRead
+                | Self::InstallFromBundle
+                | Self::FileUse
         )
     }
 
@@ -266,6 +308,8 @@ impl ApprovalKindTag {
             Self::Runs => "runs",
             Self::UserRuns => "user_runs",
             Self::ResultRead => "result_read",
+            Self::InstallFromBundle => "install_from_bundle",
+            Self::FileUse => "file_use",
         }
     }
 }
@@ -311,6 +355,8 @@ impl ApprovalKind {
             } => ApprovalKindTag::Runs,
             Self::Runs { .. } => ApprovalKindTag::UserRuns,
             Self::ResultRead { .. } => ApprovalKindTag::ResultRead,
+            Self::InstallFromBundle { .. } => ApprovalKindTag::InstallFromBundle,
+            Self::FileUse { .. } => ApprovalKindTag::FileUse,
         }
     }
 
@@ -323,20 +369,39 @@ impl ApprovalKind {
             | ApprovalKindTag::AssetRead
             | ApprovalKindTag::Runs
             | ApprovalKindTag::UserRuns
-            | ApprovalKindTag::ResultRead => false,
+            | ApprovalKindTag::ResultRead
+            | ApprovalKindTag::InstallFromBundle
+            | ApprovalKindTag::FileUse => false,
+            ApprovalKindTag::SideEffect => {
+                asked && !matches!(self, Self::SideEffect { at_run: true, .. })
+            }
             ApprovalKindTag::AgentAccount => true,
             _ => asked,
         }
     }
 
-    /// What the approval is about: the URL or repo, plugin name, environment or `node:effect`. A CLI
-    /// grant's subject is compared with this; the remembered key stores its hash.
+    /// What a CLI grant names: for a side effect the node and its effect, for everything else the subject.
+    pub fn granted(&self) -> String {
+        match self {
+            Self::SideEffect { node, effect, .. } => format!("{node}:{effect}"),
+            other => other.subject(),
+        }
+    }
+
+    /// What the approval is about: the URL or repo, plugin name or environment; for a side effect the node, its effect, the
+    /// sites and the files. The remembered key stores its hash.
     pub fn subject(&self) -> String {
         match self {
             Self::Download { url_or_repo, .. } => url_or_repo.clone(),
             Self::InstallPlugin { name } => name.clone(),
             Self::SyncEnvironment { env } => env.clone(),
-            Self::SideEffect { node, effect } => format!("{node}:{effect}"),
+            Self::SideEffect {
+                node,
+                effect,
+                sites,
+                files,
+                ..
+            } => serde_json::json!([node, effect, sites, files]).to_string(),
             Self::AgentTool { agent, detail, .. } => format!("{agent}:{detail}"),
             Self::AgentAccount { agent, .. } => agent.clone(),
             Self::RenameFile { from, to } => format!("{from}:{to}"),
@@ -355,6 +420,8 @@ impl ApprovalKind {
                 action, workflow, ..
             } => format!("{}:{workflow}", action.as_str()),
             Self::ResultRead { agent, .. } => agent.clone(),
+            Self::InstallFromBundle { name, bundle, .. } => format!("{name}:{bundle}"),
+            Self::FileUse { agent, file, .. } => format!("{agent}:{file}"),
         }
     }
 }
@@ -370,7 +437,7 @@ pub struct ApprovalGrant {
 
 impl ApprovalGrant {
     pub fn covers(&self, kind: &ApprovalKind) -> bool {
-        self.kind == kind.tag() && self.subject.as_deref().is_none_or(|s| s == kind.subject())
+        self.kind == kind.tag() && self.subject.as_deref().is_none_or(|s| s == kind.granted())
     }
 }
 

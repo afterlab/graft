@@ -338,7 +338,9 @@ variables Graft keeps (`graft vars list`, `set` and `remove`; [Variables and sec
 
 `graft validate` prints every problem with its node and port (`error[model.missing] n_ckpt.ckpt: ...`) and
 exits 2 when there is an error; `--json` prints the same as a list. It makes the checks `graft run` makes
-before it starts, so a workflow that validates is not refused; `graft run` prints the same warnings (a
+before it starts, so a workflow that validates is not refused, and it says what the app says of a workflow
+[from elsewhere](variables.md#a-workflow-from-someone-else): its files outside its folder are missing until
+they are located, while `graft run` reads them and lists them on stderr. `graft run` prints the same warnings (a
 changed bank file, `bank.hash_changed`) before it runs. What a node warns about during the run, such as a
 setting that had no effect, is printed as `<node>: warning: ...`.
 
@@ -397,8 +399,8 @@ graft graph import ~/sdxl-basic.zip
 
 `import` unpacks next to the zip (or `--into DIR`) and prints the path of the workflow inside. In the app
 these are File > Export Workflow and File > Open. File > Export Workflow with Plugin Sources (and
-`graft graph export --vendor-plugins`) also packs the source of every git plugin the workflow uses, so the
-bundle opens offline. A workflow that uses assets asks what becomes of them: `--assets include` packs their files and descriptions,
+`graft graph export --vendor-plugins`) also packs the source of every git plugin the workflow uses, for when a
+repository cannot be reached: the app then asks whether to use the copy ([Plugins](plugins.md)). A workflow that uses assets asks what becomes of them: `--assets include` packs their files and descriptions,
 `--assets leave-out` only their names and fingerprints ([Assets](assets.md#another-pc-and-sharing)). Model files are never put in a bundle; the workflow names them by name and hash.
 
 ## The examples

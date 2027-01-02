@@ -13,7 +13,7 @@ use graft_graph::{
     Applied, Diagnostic, EditOp, FileSite, GraphDoc, Origin, Scope, Severity, Transaction,
     file_sites, rewrite_ops,
 };
-use graft_types::{FileRef, InPortRef, Sha256};
+use graft_types::{FileRef, InPortRef, Reach, Sha256, reach::OUTSIDE};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -85,8 +85,14 @@ fn copy_whole(src: &Path, dest: &Path) -> Result<()> {
 
 impl LocalEngine {
     /// Where an input file is on this machine: an absolute path as given; a relative one under the
-    /// document's folder, else under the engine's shared inputs folder (documents without a folder).
-    pub(crate) fn find_input(&self, file: &FileRef, doc_dir: Option<&Path>) -> Option<PathBuf> {
+    /// document's folder, else under the engine's shared inputs folder (documents without a folder). One that `reach` does
+    /// not hold is not looked for.
+    pub(crate) fn find_input(
+        &self,
+        file: &FileRef,
+        doc_dir: Option<&Path>,
+        reach: Option<&Reach>,
+    ) -> Option<PathBuf> {
         let fallback = self.config.data_dir.join(INPUTS_DIR);
         let candidates: Vec<PathBuf> = if Path::new(&file.path).is_absolute() {
             vec![PathBuf::from(&file.path)]
@@ -97,7 +103,10 @@ impl LocalEngine {
                 .map(|d| file.resolve_in(d))
                 .collect()
         };
-        candidates.into_iter().find(|p| p.is_file())
+        candidates
+            .into_iter()
+            .filter(|p| reach.is_none_or(|r| r.allows(p)))
+            .find(|p| self.file_hashes.is_file(p))
     }
 
     pub(crate) fn sha_of(&self, path: &Path) -> Result<Sha256> {
@@ -143,14 +152,26 @@ impl LocalEngine {
         doc: &GraphDoc,
         doc_dir: &Path,
         old_dir: Option<&Path>,
+        reach: Option<&Reach>,
     ) -> Result<(Vec<(FileSite, FileRef)>, Vec<FileSite>)> {
         let (mut changes, mut missing) = (Vec::new(), Vec::new());
+        // The folder it is saved into is its own now.
+        let new = reach.map(|r| r.clone().with([doc_dir.to_owned()]));
         for site in file_sites(doc, &*self.specs(), &*self.model_types()) {
             let new = match self
-                .find_input(&site.file, old_dir)
-                .or_else(|| self.find_input(&site.file, Some(doc_dir)))
+                .find_input(&site.file, old_dir, reach)
+                .or_else(|| self.find_input(&site.file, Some(doc_dir), new.as_ref()))
             {
-                Some(src) => self.store_input(&src, doc_dir)?,
+                Some(src) => {
+                    let stored = self.store_input(&src, doc_dir)?;
+                    // What its user chose stays chosen where the copy lies.
+                    if reach.is_some_and(|r| r.chose(&src)) {
+                        let copy = [stored.resolve_in(doc_dir)].into();
+                        let place = super::elsewhere::place(&site.scope, &site.to);
+                        self.publish_trust().grant(&doc.id, &place, &copy, None);
+                    }
+                    stored
+                }
                 None => {
                     missing.push(site.clone());
                     let path = FileRef::portable_path(&site.file.path);
@@ -180,13 +201,15 @@ impl LocalEngine {
         doc: &GraphDoc,
         doc_dir: &Path,
         old_dir: Option<&Path>,
+        reach: Option<&Reach>,
     ) -> Result<Vec<EditOp>> {
+        let allowed = |path: &Path| reach.is_none_or(|r| r.allows(path));
         let mut named = Vec::new();
         for (name, binding) in &doc.assets {
             let mut new = binding.clone();
             for path in new.files.iter_mut().filter_map(|f| f.path.as_mut()) {
                 let src = PathBuf::from(&*path);
-                if src.is_absolute() && src.is_file() {
+                if src.is_absolute() && allowed(&src) && self.file_hashes.is_file(&src) {
                     *path = self.store_input(&src, doc_dir)?.path;
                 }
             }
@@ -212,7 +235,7 @@ impl LocalEngine {
                 sha256: None,
             };
             let (src, dest) = (file.resolve_in(old_dir), file.resolve_in(doc_dir));
-            if src.is_file() && !dest.is_file() {
+            if allowed(&src) && self.file_hashes.is_file(&src) && !dest.is_file() {
                 copy_whole(&src, &dest)?;
             }
         }
@@ -221,17 +244,17 @@ impl LocalEngine {
 
     /// A copy of the file a missing input names, in the document's input store: by hash (its store
     /// folder), else by file name.
-    fn candidate(&self, file: &FileRef, doc_dir: &Path) -> Option<FileRef> {
+    fn candidate(&self, file: &FileRef, doc_dir: &Path, reach: Option<&Reach>) -> Option<FileRef> {
+        let allowed = |path: &Path| reach.is_none_or(|r| r.allows(path));
         let name = file_name(&file.path);
         if let Some(sha) = &file.sha256 {
             let rel = store_path(sha, &name);
-            if (FileRef {
+            let stored = FileRef {
                 path: rel.clone(),
                 sha256: None,
-            })
-            .resolve_in(doc_dir)
-            .is_file()
-            {
+            };
+            let stored = stored.resolve_in(doc_dir);
+            if allowed(&stored) && self.file_hashes.is_file(&stored) {
                 return Some(FileRef {
                     path: rel,
                     sha256: Some(sha.clone()),
@@ -245,12 +268,12 @@ impl LocalEngine {
                 .ok()?
                 .flatten()
                 .map(|e| e.path())
-                .filter(|p| p.is_dir()),
+                .filter(|p| allowed(p) && p.is_dir()),
         );
         let hit = dirs
             .into_iter()
             .map(|d| d.join(&name))
-            .find(|p| p.is_file())?;
+            .find(|p| allowed(p) && self.file_hashes.is_file(p))?;
         let rel = relative_inside(doc_dir, &hit)?;
         Some(FileRef {
             path: rel,
@@ -264,10 +287,11 @@ impl LocalEngine {
         &self,
         doc: &GraphDoc,
         doc_dir: Option<&Path>,
+        reach: Option<&Reach>,
     ) -> Vec<Diagnostic> {
         let mut out = Vec::new();
-        for site in file_sites(doc, &*self.specs(), &*self.model_types()) {
-            let diag = |severity, code: &str, message: String, hint: &str| Diagnostic {
+        let found_at =
+            |site: &FileSite, severity, code: &str, message: String, hint: &str| Diagnostic {
                 severity,
                 code: code.to_owned(),
                 message,
@@ -280,15 +304,52 @@ impl LocalEngine {
                 download: None,
                 id: None,
             };
-            match self.find_input(&site.file, doc_dir) {
+        // Folders and fonts a workflow from elsewhere names outside its own.
+        for site in reach.map(|_| self.path_sites(doc)).unwrap_or_default() {
+            let spec = doc.node(&site.scope, &site.to.node);
+            let spec = spec.and_then(|n| self.specs().spec(&n.ty));
+            let refused = reach
+                .zip(spec)
+                .is_some_and(|(r, spec)| r.refuses(&spec, &site.to.port, &site.file.path, doc_dir));
+            if refused {
+                let why = format!("{}: {} {OUTSIDE}", site.label(), site.file.path.trim());
+                let hint = "Choose the folder";
+                out.push(found_at(
+                    &site,
+                    Severity::Warning,
+                    "file.missing",
+                    why,
+                    hint,
+                ));
+            }
+        }
+        for site in file_sites(doc, &*self.specs(), &*self.model_types()) {
+            let diag = |severity, code: &str, message: String, hint: &str| {
+                found_at(&site, severity, code, message, hint)
+            };
+            match self.find_input(&site.file, doc_dir, reach) {
                 None => {
+                    let whole = site.file.resolve_in(doc_dir.unwrap_or(Path::new("")));
+                    let inside =
+                        match FileRef::is_portable(&FileRef::portable_path(&site.file.path)) {
+                            true => doc_dir.is_none() || reach.is_none_or(|r| r.allows(&whole)),
+                            false => reach.is_none_or(|r| r.allows(&whole)),
+                        };
+                    let why = match inside {
+                        true => format!("input file {} is missing", site.file.path),
+                        false => {
+                            let why = reach.map_or(OUTSIDE, |r| r.why_not(&whole));
+                            format!("{} {why}", site.file.path)
+                        }
+                    };
                     let mut d = diag(
                         Severity::Warning,
                         "file.missing",
-                        format!("{}: input file {} is missing", site.label(), site.file.path),
+                        format!("{}: {why}", site.label()),
                         "Locate the file",
                     );
-                    if let Some(found) = doc_dir.and_then(|dir| self.candidate(&site.file, dir)) {
+                    let near = doc_dir.and_then(|dir| self.candidate(&site.file, dir, reach));
+                    if let Some(found) = near {
                         let label = format!("Use {}", found.path);
                         d.fix = Some(Transaction {
                             ops: rewrite_ops(doc, &[(site.clone(), found)]),
@@ -329,7 +390,8 @@ impl LocalEngine {
     }
 
     /// "Locate": points a `File` input at a file the user picked. A saved document stores it next to
-    /// itself at once; an unsaved one keeps the absolute path until it is saved.
+    /// itself at once; an unsaved one keeps the absolute path until it is saved. An input that names a folder takes the
+    /// picked folder where it is. A workflow from elsewhere may read what was picked from now on.
     pub(crate) fn locate_input(
         &self,
         doc: &DocId,
@@ -338,20 +400,42 @@ impl LocalEngine {
         origin: Origin,
     ) -> Result<Applied> {
         let (revision, graph) = self.graph_of(doc)?;
+        let abs = std::path::absolute(picked).map_err(|e| io_err(picked.display(), e))?;
+        // `copy`: where the workflow has it from now on.
+        let chosen = |copy: Option<PathBuf>| {
+            let place = super::elsewhere::place(&target.scope, &target.to);
+            let chosen = copy.into_iter().chain([abs.clone()]).collect();
+            self.publish_trust().grant(&graph.id, &place, &chosen, None);
+        };
+        let of = |s: &FileSite| s.scope == target.scope && s.to == target.to;
+        if let Some(site) = self.path_sites(&graph).into_iter().find(of) {
+            let dir = self.doc_dir(doc);
+            let inside = dir.as_deref().and_then(|dir| relative_inside(dir, &abs));
+            let text = inside.unwrap_or_else(|| abs.to_string_lossy().into_owned());
+            let tx = Transaction {
+                ops: vec![EditOp::SetInput {
+                    scope: site.scope,
+                    to: site.to,
+                    value: text.into(),
+                }],
+                label: Some(format!("Locate {}", file_name(&abs.to_string_lossy()))),
+                coalesce: None,
+            };
+            chosen(None);
+            return self.edit(doc, tx, Some(revision), origin);
+        }
         let site = file_sites(&graph, &*self.specs(), &*self.model_types())
             .into_iter()
             .find(|s| s.scope == target.scope && s.to == target.to && s.index == target.index)
             .ok_or_else(|| other(format!("{} is not a file input", target.to)))?;
         let new = match self.doc_dir(doc) {
             Some(dir) => self.store_input(picked, &dir)?,
-            None => {
-                let abs = std::path::absolute(picked).map_err(|e| io_err(picked.display(), e))?;
-                FileRef {
-                    path: abs.to_string_lossy().into_owned(),
-                    sha256: Some(self.sha_of(&abs)?),
-                }
-            }
+            None => FileRef {
+                path: abs.to_string_lossy().into_owned(),
+                sha256: Some(self.sha_of(&abs)?),
+            },
         };
+        chosen(self.doc_dir(doc).map(|dir| new.resolve_in(&dir)));
         let label = format!("Locate {}", file_name(&new.path));
         let tx = Transaction {
             ops: rewrite_ops(&graph, &[(site, new)]),

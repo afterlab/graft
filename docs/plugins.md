@@ -1055,9 +1055,14 @@ without `apply` only lists; with `apply` it deletes them (unused copies: a workf
 again).
 
 Installs live in an immutable store, one folder per repository and commit
-(`<data>/plugins/store/<host>/<path>@<commit>/`, read-only, several versions side by side);
+(`<data>/plugins/store/<host>/<path>@<commit>/`, read-only, several versions side by side), named by the address it was
+fetched from, with a note beside it (`<path>@<commit>.origin`) that says so; an entry without that note, from a Graft before
+0.1.7, is fetched anew when it is installed next;
 `<data>/plugins/plugins.lock` names the active one per plugin (source, requested version, tag, commit, content
 hash). Switching between versions already in the store needs no network.
+
+The question always names the address the code is fetched from. A workflow can record an address that is not the one its
+source implies (a mirror, another server): then that address stands in the question, the approval and the store.
 
 Workflows remember their plugins. Saving a workflow records each plugin its nodes use in `requires.plugins`
 (source, version, commit; built-in packs as `builtin`). Opening it where a plugin is missing or installed at
@@ -1066,8 +1071,16 @@ workflow stops with the exact `graft plugin add <source>@<commit>` lines, and `g
 installs everything it records; MCP has `check_plugins` and `sync_plugins` (always asked in the app). A
 requirement Graft cannot install (no recorded source, a local folder) is listed with what to do. An exported
 bundle keeps the commits the workflow records, whatever is installed; "Export Workflow with Plugin Sources"
-(`graft graph export --vendor-plugins`) also carries those commits' files from the store, so it opens and installs
-offline (a recorded commit missing from the store refuses the export: `graft plugin sync` fetches it).
+(`graft graph export --vendor-plugins`) also carries those commits' files from the store (a recorded commit missing from the
+store refuses the export: `graft plugin sync` fetches it).
+
+Opening a bundle installs nothing and puts nothing into the store. Install fetches the recorded commit from the plugin's
+repository, and that is what is installed. Only when the repository cannot be reached (no network, or it is closed) does
+Graft offer the copy in the bundle, in a question of its own: "This code comes from the bundle nice, not from
+github.com/acme/graft-hello". Whoever made the bundle could have changed that copy. The question comes every time, no setting
+and no remembered answer gives the yes, and without the app it is refused. Such code lies apart from the store
+(`<data>/plugins/from-bundles/<content hash>/`), the list of plugins names the bundle, and an ordinary install of the same
+plugin never takes it.
 
 ### Separate plugins
 

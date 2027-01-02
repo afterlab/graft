@@ -643,6 +643,48 @@ async fn a_result_that_is_an_asset_is_asked_about() {
     }
 }
 
+/// A recipe that fails answers as `run` does: what its previews show of an asset is asked about too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_recipe_that_fails_keeps_back_the_texts_of_assets() {
+    for yes in [false, true] {
+        let mut c = Client::connect(&format!("failing-{yes}"), true).await;
+        c.mira().await;
+        let broken = c.dir.join("half.svg");
+        std::fs::write(&broken, "<svg").unwrap();
+        let mut graph: Value = serde_json::to_value(GraphDoc::new("film")).unwrap();
+        graph["meta"]["recipe"] = json!({"slug": "film", "description": "", "publish": true});
+        graph["interface"] = json!({"inputs": [{"name": "words", "type": "String", "default": "hello", "bind": ["mine:text"]}], "outputs": []});
+        graph["nodes"] = json!({
+            "hers": {"type": "graft.std@1.0/Asset", "inputs": {"asset": {"value": "mira"}}},
+            "show": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": "hers:text"}}},
+            "mine": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"value": "hello"}}},
+            "load": {"type": "graft.std@1.0/SvgToPng", "inputs": {"file": {"value": {"path": broken}}}},
+            "see": {"type": "graft.std@1.0/PreviewAny", "inputs": {"value": {"from": "load:image"}}},
+        });
+        let graph = GraphDoc::load(&graph.to_string()).unwrap();
+        c.engine
+            .open_document(DocSource::Json { graph })
+            .await
+            .unwrap();
+        c.yes(true);
+        c.ok(
+            "edit_graph",
+            json!({"ops": [{"op": "bind_asset", "name": "mira"}]}),
+        )
+        .await;
+        c.questions();
+        c.yes(yes);
+        let (failed, said, _) = c.call("recipe_film", json!({})).await;
+        assert!(failed && said.contains("hello"), "{said}");
+        assert_eq!(said.contains("She only drives at night."), yes, "{said}");
+        let kept = "it shows @mira (story), and the user did not allow that";
+        assert_eq!(said.contains(kept), !yes, "{said}");
+        if !yes {
+            c.never(&["drives at night"]);
+        }
+    }
+}
+
 /// An agent's export has names and fingerprints of the assets, never their files.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_exports_without_the_files_of_assets() {

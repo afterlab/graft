@@ -113,7 +113,7 @@ impl PluginPrompt {
 /// Where Graft gets it; none when the workflow does not say.
 fn from(need: &PluginNeed) -> Option<String> {
     let place = !matches!(need.source.as_str(), "" | "local");
-    place.then(|| need.source.clone())
+    place.then(|| need.address())
 }
 
 /// The version, with the start of its commit: a tag can be moved, a commit cannot.
@@ -258,5 +258,32 @@ impl Render for PluginPrompt {
             }
         })
         .map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PluginNeed, from};
+
+    fn need(source: &str, url: Option<&str>) -> PluginNeed {
+        let need = serde_json::json!({
+            "name": "known.plugin", "state": "missing", "source": source, "version": "v1.0.0", "url": url, "in_store": false
+        });
+        serde_json::from_value(need).expect("a need")
+    }
+
+    #[test]
+    fn the_prompt_names_the_address_a_plugin_is_fetched_from() {
+        let named = |source, url| from(&need(source, url)).unwrap_or_default();
+        let known = "github.com/known/plugin";
+        assert_eq!(named(known, None), known);
+        assert_eq!(named(known, Some("https://github.com/known/plugin")), known);
+        let other = "https://other.example/x";
+        assert_eq!(named(known, Some(other)), other);
+        assert_eq!(
+            named("github.com/known/plugin//sub", Some(other)),
+            format!("{other}//sub")
+        );
+        assert_eq!(from(&need("local", None)), None);
     }
 }

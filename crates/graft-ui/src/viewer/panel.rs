@@ -84,7 +84,7 @@ impl ViewMode {
 #[derive(Clone, Debug)]
 pub enum ViewerEvent {
     /// A dropped or chosen PNG carries a graph: open it as a new document.
-    RestoreGraph { graph: Arc<GraphDoc> },
+    RestoreGraph { graph: Arc<GraphDoc>, file: PathBuf },
     /// The mask painter saved a mask file.
     MaskSaved { path: PathBuf },
 }

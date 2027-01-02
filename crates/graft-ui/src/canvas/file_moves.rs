@@ -3,6 +3,7 @@
 //! folder is named in full when the new place would miss it.
 
 use gpui_kit::*;
+use graft_core::LocalEngine;
 use graft_graph::{FileSite, GraphDoc, Transaction, file_sites, rewrite_in_place, rewrite_ops};
 use graft_types::{FileRef, docfile, fs_util};
 use std::io::ErrorKind;
@@ -52,6 +53,10 @@ fn lost_inputs(doc: &GraphDoc, specs: &Catalog, old: &Path, new: &Path, moved: &
         .into_iter()
         .filter_map(|site| {
             let before = plain(&site.file.resolve_in(old_dir));
+            // A full path that did not move is the same as before: the disk is not asked about it.
+            if Path::new(&site.file.path).is_absolute() && moved.of(&before).is_none() {
+                return None;
+            }
             let now = docfile::canonical(moved.of(&before).unwrap_or(before));
             if !now.is_file() || docfile::canonical(site.file.resolve_in(new_dir)) == now {
                 return None;
@@ -63,7 +68,7 @@ fn lost_inputs(doc: &GraphDoc, specs: &Catalog, old: &Path, new: &Path, moved: &
 }
 
 /// The same for the workflow file `new` on disk, written again only when an input needs it.
-fn mend_file(new: &Path, specs: &Catalog, moved: &Move) -> Result<(), String> {
+fn mend_file(new: &Path, specs: &Catalog, moved: &Move, engine: Option<&LocalEngine>) -> Result<(), String> {
     let back = Move { from: moved.to.clone(), to: moved.from.clone() };
     let Some(old) = back.of(new) else { return Ok(()) };
     let mut doc = read_bounded(new, MAX_GRAPH_BYTES, "a workflow").and_then(|t| GraphDoc::load(&t).map_err(|e| e.to_string()))?;
@@ -72,6 +77,10 @@ fn mend_file(new: &Path, specs: &Catalog, moved: &Move) -> Result<(), String> {
         return Ok(());
     }
     rewrite_in_place(&mut doc, &changes);
+    if let (Some(engine), Some(dir)) = (engine, old.parent()) {
+        engine.arrived_from(&doc, new);
+        engine.files_stay(&doc.id, dir);
+    }
     fs_util::write_atomic(new, doc.to_json_pretty().as_bytes()).map_err(|e| e.to_string())
 }
 
@@ -126,6 +135,9 @@ impl CanvasView {
             let (doc, clean) = (editor.doc(), !editor.is_dirty());
             let ops = rewrite_ops(&doc, &lost_inputs(&doc, &specs, &old, &new, &moved));
             if !ops.is_empty() {
+                if let (Some(engine), Some(dir)) = (&self.engine, old.parent()) {
+                    engine.files_stay(&doc.id, dir);
+                }
                 let tx = Transaction { ops, label: Some("Keep the input files".into()), coalesce: None };
                 self.apply_to(uid, tx, cx)?;
             }
@@ -147,11 +159,11 @@ impl CanvasView {
 
     /// Mends the workflows on disk: one file at once, the ones of a folder in the background.
     fn mend_disk(&self, moved: &Move, specs: Arc<Catalog>, cx: &mut Context<Self>) {
-        let (moved, folder) = (moved.clone(), moved.to.is_dir());
+        let (moved, folder, engine) = (moved.clone(), moved.to.is_dir(), self.engine.clone());
         let mend = move || {
             let files = if folder { crate::workflows::walk(&moved.to) } else { vec![moved.to.clone()] };
             for file in files {
-                if let Err(e) = mend_file(&file, &specs, &moved) {
+                if let Err(e) = mend_file(&file, &specs, &moved, engine.as_deref()) {
                     tracing::warn!("the input files of {} were not looked at: {e}", file.display());
                 }
             }

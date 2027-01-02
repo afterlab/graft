@@ -215,6 +215,7 @@ async fn execute(
             inputs.insert(port.clone(), inst.coerced(n, port, pi).await?);
         }
     }
+    super::reach::judge(job, n, path, &mut inputs)?;
     // In a later `Map` element an output node writes only after the previous element ended.
     if n.spec.output_node && !memory::is_memory(n) {
         inst.wait_turn().await;

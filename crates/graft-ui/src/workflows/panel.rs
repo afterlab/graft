@@ -588,7 +588,8 @@ impl WorkflowsPanel {
     }
 
     pub(super) fn duplicate(&mut self, file: &Path, cx: &mut Context<Self>) {
-        match (files::duplicate(file), file.parent()) {
+        let trust = self.bridge.read(cx).engine().map(|e| e.publish_trust());
+        match (files::duplicate(file, trust.as_ref()), file.parent()) {
             (Ok(path), Some(dir)) => self.show(dir, path, cx),
             (Err(e), _) => self.say(e, cx),
             _ => {}

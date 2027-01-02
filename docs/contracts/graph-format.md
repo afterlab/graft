@@ -164,14 +164,19 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   node, such as Load images from folder) follows the same rule: a relative one is inside the document's
   folder (without one: `<data>/inputs`), and the engine gives the node the full path; `graft run`
   reads it next to the graph file, and one given with `--set` from where the command runs.
+  A workflow that came from elsewhere (core-api.md, "Workflows from elsewhere") reads only inside the
+  document's folder, links followed: any other file or folder is `file.missing`, is not looked at on
+  the disk, and is neither copied by Save nor packed by Export until Locate or an edit names it. So is a
+  file inside the folder that names one outside: the maps of a material, the buffers and pictures of a
+  glTF or GLB, the material files of an OBJ and their pictures.
 - **Workflow bundles** ("Export workflow", `EngineApi::export_workflow`, CLI `graft graph export`):
   the document plus every input file, as a `.zip` (conventionally `<name>.graft.zip`) or a new folder,
   laid out exactly like a saved document folder: `workflow.graft` and `inputs/<hash>/<name>`. The
   document records its plugins (`requires.plugins`, with commits). With "vendor plugin sources"
   (`ExportOptions.vendor_plugins`, `graft graph export --vendor-plugins`, File > Export Workflow with
   Plugin Sources) the bundle also carries `plugins/<host>/<path>@<commit>/…`, the repository files of
-  every pinned git plugin; opening it puts each tree whose content hash matches the pin into the plugin
-  store, so installing it needs no network.
+  every pinned git plugin. Opening it leaves them where they are; an install uses one whose content hash matches the pin
+  only when the repository cannot be reached and the user says yes (core-api.md §7a, Bundles).
   **Assets** (`ExportOptions.assets`): `true` puts the files of the named versions into `inputs/<hash>/<asset>-<label>.<ending>` and their `path`,
   `called`, `description` and LoRAs (name, hash and source, never the file) into the table, and the workflow runs from those copies on a computer that has
   none of them. `false` leaves name, id, version, type, labels and hashes. Without either a workflow with assets is not exported, and the

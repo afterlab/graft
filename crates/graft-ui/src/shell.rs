@@ -35,6 +35,8 @@ mod copy_tests;
 #[cfg(test)]
 mod dock_tests;
 #[cfg(test)]
+mod elsewhere_tests;
+#[cfg(test)]
 mod fault_tests;
 mod find_action;
 #[cfg(test)]
@@ -58,6 +60,8 @@ mod name_tests;
 #[cfg(test)]
 mod page_tests;
 mod picker;
+#[cfg(test)]
+mod plugin_tests;
 pub(crate) mod publish;
 #[cfg(test)]
 mod recovery_tests;

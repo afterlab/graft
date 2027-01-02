@@ -186,6 +186,8 @@ pub(crate) struct JobCtx {
     pub cache: crate::CacheMode,
     pub banks: BankSource,
     pub input_dir: Option<PathBuf>,
+    /// The files and folders it may read, when the workflow came from elsewhere (`Plan.reads`).
+    pub reads: Option<Arc<graft_types::Reach>>,
     /// Where this job's saved files go: the outputs folder of the project the workflow lives in, else the
     /// outputs folder as it was when the job started. A save node's own folder input comes before it.
     pub outputs_dir: PathBuf,

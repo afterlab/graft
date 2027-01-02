@@ -40,7 +40,7 @@ pub use memory::{
     ClearReport, FreeReport, MemUse, MemoryState, ResidentModel, ResultsUse, UnloadReport,
 };
 pub use queue::RunOutline;
-pub use records::{Details, DetailsFrom, Records};
+pub use records::{Details, DetailsFrom, Records, workflow_of};
 pub use runs::{BatchState, LoggedRun, RunState};
 pub use runtime::*;
 pub use sched::RunOrder;

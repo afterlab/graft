@@ -366,7 +366,7 @@ async fn a_fault_is_found_with_the_log_and_mended() {
     })
     .await;
     for mut p in all {
-        p.done(false).await;
+        p.done(true).await;
         let said = p.next(false).await;
         assert!(
             !said[0].0 && said[0].1.contains("failed at pic: "),
@@ -405,7 +405,7 @@ async fn a_subgraph_is_made_and_changed() {
     })
     .await;
     for mut p in all {
-        p.done(false).await;
+        p.done(true).await;
         let said = p.next(false).await;
         // The refusal says the whole way.
         assert!(
@@ -456,7 +456,7 @@ async fn a_copy_is_changed_and_compared_and_the_original_stays() {
     })
     .await;
     for mut p in all {
-        p.done(false).await;
+        p.done(true).await;
         let said = p.done(false).await;
         assert!(
             said[0].starts_with("A copy in a tab beside it"),

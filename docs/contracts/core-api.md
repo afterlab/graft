@@ -287,7 +287,7 @@ hit equals a miss.
 |---|---|
 | `search_nodes(NodeQuery)` | fuzzy over title/id/category, plugin subgraph nodes included; `accepts` / `produces` filter by type (palette, MCP, `graft nodes list`) |
 | `describe_node(NodeTypeRef)` | full `NodeSpec` |
-| `list_documents`, `open_document(DocSource)`, `save_document` | `DocSource`: `path` / `new` / `json` / `png`; a `path` ending in `.zip` opens a workflow bundle, a `path` to a PNG restores the graph it carries; saving makes input files portable (graph-format.md §2) |
+| `list_documents`, `open_document(DocSource)`, `save_document` | `DocSource`: `path` / `new` / `json` / `png`; a `path` ending in `.zip` opens a workflow bundle, a `path` to a PNG restores the graph it carries; saving makes input files portable (graph-format.md §2). `DocInfo.recipe` (since 0.1.7): whether the document is a published recipe at its `revision` |
 | `close_document(doc)`, `set_active_document(doc)` | several documents (tabs) are open at once, each with its own history; closing the active one activates the newest remaining |
 | `locate_file(doc, FileTarget, file, origin) -> Applied` | Locate for `file.missing`: points a `File` input (`scope`, `to`, list `index`) at a picked file |
 | `export_workflow(doc, target) -> BundleReport`, `import_workflow(bundle, dest?) -> DocId` | portable bundles (`.zip` or folder) with every input file |
@@ -341,12 +341,12 @@ hit equals a miss.
 
 - **Identity** is the git path: `github.com/owner/repo` (the shorthand `owner/repo` means GitHub; a longer GitHub path is `owner/repo` plus a folder), any `host[:port]/path`, an optional `//subdir` naming the plugin's folder inside the repository, or a `file://` URL for a local repository. Full URLs (`https`, `http`, `ssh`, `git`, scp-like `user@host:path`) are accepted and reduced to `host/path`; the fetch URL is recorded beside the identity only when the identity does not imply it (`https://<host>/<path>`, plain `http` for a loopback host). A local repository path becomes its `file://` URL. Sources starting with `-`, other transports (`ext::`) and `..` are refused.
 - **Versions**: `latest` (newest release tag `vX.Y.Z`, else the default branch), `v1` / `v1.2` (newest tag of that major or minor; release tags before pre-releases), an exact tag, a branch, or a commit (an abbreviated one is found by fetching the history). Every install is recorded as an exact commit (and the tag or branch it was chosen through).
-- **Store**: `<data>/plugins/store/<host>/<path>@<commit>/` holds the repository's files at that commit, without `.git`, files read-only, never changed after it is written; several commits of one repository sit side by side and two plugins of one repository share the entry. Content hash: `sha256:` over every file (sorted `/` path, length, bytes; `__pycache__` and `.pyc` left out). A damaged entry (hash differs from the lock or the workflow) is fetched again. A fetched tree that holds no plugin at the named folder is removed again.
-- **`<data>/plugins/plugins.lock`** (JSON, `format: graft.plugins-lock`, `version: 1`): `plugins.<plugin name> = {source, url?, version (requested), tag?, branch?, commit, hash, pinned?, installed}`. It is the active set: the registry loads each entry's store folder (`Config::plugin_roots`); nothing else in the store is loaded. One version per plugin name is active at a time; switching to a version already in the store needs no network.
+- **Store**: `<data>/plugins/store/<host>/<path>@<commit>/` holds the repository's files at that commit, without `.git`, files read-only, never changed after it is written; several commits of one repository sit side by side and two plugins of one repository share the entry. `<host>/<path>` is that of the address it is fetched from. Content hash: `sha256:` over every file (sorted `/` path, length, bytes; `__pycache__` and `.pyc` left out). Since 0.1.7 `<path>@<commit>.origin` beside the folder (JSON: `hash`, `address`, `commit`) says that Graft fetched it; an entry without one, or whose files have another hash, is not "in the store" and is fetched anew at its next install. Files that an active plugin runs are not replaced: the install is refused and names that plugin. The hash a workflow records does not decide about files from the repository; the commit does. A fetched tree that holds no plugin at the named folder is removed again.
+- **`<data>/plugins/plugins.lock`** (JSON, `format: graft.plugins-lock`, `version: 1`): `plugins.<plugin name> = {source, url?, version (requested), tag?, branch?, commit, hash, pinned?, installed, bundle?}`. `bundle` (since 0.1.7): the code came out of the bundle of that name and lies in `<data>/plugins/from-bundles/<hash>/`, not in the store. It is the active set: the registry loads each entry's folder (`Config::plugin_roots`); nothing else in the store is loaded. One version per plugin name is active at a time; switching to a version already in the store needs no network.
 - **Fetching**: `git ls-remote --symref` to resolve; then `git init --bare` (empty template, so no hooks), `git fetch --depth 1 <url> <commit>` (falling back to fetching all branches and tags when the server refuses a commit or for abbreviated commits), `read-tree` + `checkout-index`. Git runs with `GIT_TERMINAL_PROMPT=0`, no askpass, `ssh -o BatchMode=yes`, `GIT_ALLOW_PROTOCOL=https:http:ssh:git:file`, `protocol.ext.allow=never`, no submodules, LFS smudging off, and a timeout (60 s list, 600 s fetch, `GRAFT_GIT_TIMEOUT` overrides); nothing from a fetched repository is executed during resolution or fetching. The store's manifests are never regenerated (a stale committed manifest is a warning naming the author's fix).
-- **Consent**: installing third-party code always asks. The app's Plugins window and prompt and the CLI resolve first, show repository, version and commit, ask, and send `AddPlugin.commit` with origin `ui` / `cli`; the engine then installs exactly that commit (it fails when the version no longer resolves to it). Any other request (MCP, `update_plugin`) goes through the approval queue (`install_plugin`, summary `<source> <version> (commit <c>)`): the app asks, a headless engine denies with the `graft plugin add <source>@<commit>` command.
+- **Consent**: installing third-party code always asks. The app's Plugins window and prompt and the CLI resolve first, show repository, version and commit, ask, and send `AddPlugin.commit` with origin `ui` / `cli`; the engine then installs exactly that commit (it fails when the version no longer resolves to it). Any other request (MCP, `update_plugin`) goes through the approval queue (`install_plugin`, summary `<source> <version> (commit <c>)`, where the recorded `url` stands for the source when the source does not imply it): the app asks, a headless engine denies with the `graft plugin add <source>@<commit>` command.
 - **Workflows**: saving (`save_document`, the app's Save, export) records each plugin the document's nodes use in `requires.plugins` (graph-format.md §2): store plugins with source, version, commit, url and hash; built-in packs as source `builtin`; plain folders as `local`. A plugin that is not installed keeps the entry the document had. `check_plugins` compares by name: a pinned git entry is satisfied only by that commit of that source; `builtin`, `local` and semver-range entries by any installed plugin of the name.
-- **Bundles**: `vendor_plugins` adds `plugins/<host>/<path>@<commit>/…` for every pinned git plugin in the store; importing a bundle moves vendored trees whose content hash matches the document's `hash` into the store (installing still asks; it then needs no network).
+- **Bundles**: `vendor_plugins` adds `plugins/<host>/<path>@<commit>/…` for every pinned git plugin in the store; importing a bundle leaves them beside the document. `sync_plugins` fetches from the repository; only when that cannot be reached and the tree beside the document has the document's `hash` does it ask `install_from_bundle {name, bundle, source}` (`details`: `plugins` as in `install_plugin`, `why`), one question per plugin. `PluginSync.approved`, settings, grants and remembered answers do not count, a headless engine refuses, and then the plugin is in `failed`. `GraphSource::Graph.dir` names the folder; without it an open document with the same id and requirements is looked for.
 
 Every method is required (no default bodies), so an implementation that misses one does not compile. `LocalEngine` implements it in-process and adds synchronous accessors for the UI render path
 (`with_session`, `registry()`, `models()`) so drawing never awaits. `IpcEngine` (`graft-ipc`) implements
@@ -709,6 +709,11 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   `asset_read {agent, goes_to?, name?, files?}` (a program whose answers leave Graft wants to read of the assets) is never remembered; in the assistant's chat the user
   alone answers it, for an MCP client the `agent_actions` row counts too. `asset_change {action, name, asset, files?}` is asked before an agent deletes
   an asset or removes or replaces its files ([mcp-cli.md](mcp-cli.md), Assets).
+  `file_use {agent, goes_to?, file}` (since 0.1.7) is asked before a program of another vendor in the assistant's chat brings a file or folder into the
+  workflow (`LocalEngine::brought_in`): by the user alone, never remembered; a yes holds for the chat. `side_effect {node, effect, sites?, files?, at_run?}`:
+  the last three since 0.1.7; a remembered yes covers the same sites and files only, and `at_run` (only the run knows an address) is never remembered.
+  `install_from_bundle {name, bundle, source}` (since 0.1.7) is asked when a plugin's repository cannot be reached and the workflow's bundle has a copy of
+  its code (§7a): by the user alone, every time, never remembered.
   `rename_file {from, to}` is asked before an agent's `tidy_workflow` renames a saved workflow's file.
   `trash_models {title, bytes}` is asked before an agent moves models to the trash, every time: a yes is never remembered. All others in this
   order: remembered (`<data>/approvals.json`, read on every check, written only by
@@ -731,6 +736,26 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
 - **Credentials.** `CredentialStore` (`LocalEngine::credentials()`) stores, reads and deletes secrets in the OS
   keychain (Secret Service on Linux); a missing service is `CredentialError::Unavailable` naming what to start.
   Documents, config, logs and events never hold a secret.
+
+### Workflows from elsewhere (since 0.1.7)
+
+`PublishTrust` keeps by document id what was made here and what came from elsewhere, in `<data>/publish-trust.json`; every field
+is optional, and a file of 0.1.x is read. The engine sets the mark wherever it opens a file: `open_document` with `path` or
+`png`, `import_workflow`, a `GraphSource::Graph` with `dir`, and `LocalEngine::is_file_of` and `arrived_from` for the window.
+A document handed over as JSON gets no mark. Copies take the mark of what they are made of; `save_document` and a run make a
+document without a mark one's own and never change a mark. The first start after 0.1.6 takes the recent workflows, and beside the start
+the workflows of Graft's earlier runs (`output-records`, details files beside outputs, `runs-again`, counted seeds), as made here, but
+for those that were marked. What is opened before that is read counts as from elsewhere until then.
+
+| | |
+|---|---|
+| `to_ask(doc, plain)`, `allow(doc, plain)` | the sites the question before a run names (none: no question), and the yes to them. For one made here: the sites that were not in it at its last save or run |
+| `LocalEngine::files_sent(graph)` | the files and folders that go to those sites or that something is made of |
+| `graft_types::Reach` | what one from elsewhere may read: its folder and what was chosen for it, links followed. A path that is outside by its text is never looked at on the disk. `InputDir::reading`, `BankSource::reading` and `Plan::reads` carry it to the compile and the run, where each node's inputs are judged again. `allows` also judges the files named in a material, glTF, GLB, OBJ or MTL file (`named_outside`) |
+| `Session::reads`, `to_show` | the same for what a card shows |
+
+A file is chosen by `locate_file` (also for an input that takes a folder) or by an edit of the origins `ui`, `mcp` and `cli` that sets a
+value the document did not hold; a paste chooses nothing. A material or 3D file that was chosen is read with all it names. A run of origin `cli` with a graph reads everything.
 
 ## 11. Assets (provisional)
 

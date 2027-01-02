@@ -46,6 +46,8 @@ pub struct Plan {
     pub folded: Vec<NodePath>,
     /// The assets the run uses, and what each became.
     pub assets: graft_graph::AssetReport,
+    /// The files and folders the run may read, for a workflow that came from elsewhere.
+    pub reads: Option<std::sync::Arc<graft_types::Reach>>,
 }
 
 /// The nodes of one region body (or of a whole plan): topologically ordered, with the regions their

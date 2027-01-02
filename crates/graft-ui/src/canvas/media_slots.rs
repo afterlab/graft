@@ -239,7 +239,8 @@ impl CanvasView {
                 })
                 .collect()
         };
-        changed |= feed_all(&mut self.media_slots, &self.runs, &mut graph.borrow_mut(), &prefixes, base.as_deref(), &placed, cx);
+        let editor = &self.editor;
+        changed |= feed_all(&mut self.media_slots, &self.runs, &mut graph.borrow_mut(), &prefixes, base.as_deref(), &|p| editor.with(|s| s.reads(p)), &placed, cx);
         // Grown nodes push the nodes under them clear; not mid-drag, where positions follow the pointer.
         if changed || self.media_slots.unsettled {
             let dragging = matches!(self.gesture, super::gesture::Gesture::Move(_) | super::gesture::Gesture::Resize(_));
@@ -458,6 +459,7 @@ fn feed_all(
     graph: &mut CanvasGraph,
     prefixes: &[String],
     base: Option<&std::path::Path>,
+    reads: &dyn Fn(&std::path::Path) -> bool,
     placed: &HashMap<SharedString, Vec<PlacedClip>>,
     cx: &mut Context<CanvasView>,
 ) -> bool {
@@ -503,7 +505,7 @@ fn feed_all(
                 slot.shown.is_some()
             }
             MediaSpec::Loader { input, kind, extensions, range } => {
-                feed_loader(slot, node, *input, *kind, extensions, base, cx);
+                feed_loader(slot, node, *input, *kind, extensions, base, reads, cx);
                 if let Some(rows) = range {
                     let region = region_of(node, *rows);
                     slot.host.update(cx, |h, cx| h.set_audio_region(region, bpm_of(node), cx));
@@ -686,7 +688,7 @@ fn feed_compare(slot: &mut Slot, files: Option<&super::runinfo::NodeFiles>, a: &
     }
 }
 
-fn feed_loader(slot: &mut Slot, node: &CanvasNode, input: usize, kind: FileKind, extensions: &[String], base: Option<&std::path::Path>, cx: &mut Context<CanvasView>) {
+fn feed_loader(slot: &mut Slot, node: &CanvasNode, input: usize, kind: FileKind, extensions: &[String], base: Option<&std::path::Path>, reads: &dyn Fn(&std::path::Path) -> bool, cx: &mut Context<CanvasView>) {
     let path = match node.inputs.get(input).map(|r| &r.value) {
         Some(Value::Text(t)) if !t.is_empty() => Some(PathBuf::from(t.as_ref())),
         _ => None,
@@ -696,6 +698,7 @@ fn feed_loader(slot: &mut Slot, node: &CanvasNode, input: usize, kind: FileKind,
         Some(dir) if p.is_relative() => dir.join(p),
         _ => p,
     });
+    let path = path.filter(|p| reads(p));
     if slot.file.as_ref() != Some(&path) {
         let extensions = extensions.to_vec();
         let p = path.clone();

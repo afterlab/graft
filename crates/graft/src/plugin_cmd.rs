@@ -139,7 +139,7 @@ pub(crate) fn print_action(verb: &str, action: &PluginAction) {
                     format!(
                         " from {:?} {}{}",
                         s.kind,
-                        s.location,
+                        s.place(),
                         s.commit
                             .as_deref()
                             .map(|c| format!(" @ {}", &c[..c.len().min(10)]))
@@ -321,7 +321,7 @@ pub(crate) fn source_text(p: &PluginInfo) -> String {
             let pinned = if s.pinned { " (pinned)" } else { "" };
             format!(
                 "{kind} {}{version}{}{pinned}",
-                s.location,
+                s.place(),
                 s.commit
                     .as_deref()
                     .map(|c| format!(" @{}", &c[..c.len().min(12)]))

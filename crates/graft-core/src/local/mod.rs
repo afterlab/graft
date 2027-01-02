@@ -8,11 +8,15 @@ mod again;
 mod api;
 mod approve;
 mod assets;
+mod brought;
 mod bundle;
 mod check;
 mod details;
 mod docs;
 mod downloads;
+mod elsewhere;
+#[cfg(test)]
+mod elsewhere_tests;
 mod fetch;
 mod folders;
 mod gitgc;
@@ -31,6 +35,7 @@ mod portable;
 mod prefs;
 mod prepare;
 mod previews;
+mod ran_before;
 mod reading;
 mod recipes;
 mod recovery;
@@ -48,6 +53,7 @@ mod take_over;
 
 pub use again::KeptRun;
 pub use assets::ffmpeg;
+pub use brought::{Brought, Change};
 pub use check::RunCheck;
 pub use details::{OldDetails, TidiedDetails};
 pub use docs::Renamer;
@@ -269,6 +275,8 @@ impl LocalEngine {
             config,
         });
         engine.log_registry_problems();
+        engine.take_recent();
+        engine.take_runs();
         engine.spawn_event_forwarder();
         engine.spawn_memory_forwarder();
         engine.spawn_storage_forwarder();
@@ -335,7 +343,7 @@ impl LocalEngine {
         crate::Variables::for_config(&self.config)
     }
 
-    /// Which workflows from someone else may contact their sites (asked once before the first run).
+    /// Which workflows were made here, and what one from elsewhere may do (its question comes before the first run).
     pub fn publish_trust(&self) -> crate::PublishTrust {
         crate::PublishTrust::new(&self.config.data_dir)
     }

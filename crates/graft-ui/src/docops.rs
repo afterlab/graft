@@ -2,7 +2,7 @@
 //! workflow bundles), import from PNG, export a bundle and Validate (Run and Stop are `batch`).
 
 use gpui_kit::*;
-use graft_core::{CoreError, DocSource, EngineApi};
+use graft_core::{CoreError, EngineApi};
 use graft_graph::GraphDoc;
 use std::path::{Path, PathBuf};
 
@@ -133,13 +133,10 @@ impl Shell {
             cx,
             async move {
                 let dest = Self::bundle_dest(&path);
-                engine.import_workflow(path, Some(dest.clone())).await?;
-                Ok::<_, graft_core::CoreError>(dest.join(graft_core::bundle::BUNDLE_DOC))
+                engine.import_workflow(path, Some(dest)).await
             },
             |this, result, cx| match result {
-                Ok(doc_path) => this.graph_do(cx, |c, cx| {
-                    c.open_workflow_path(doc_path, cx);
-                }),
+                Ok(doc) => this.graph_do(cx, |c, cx| c.show_bundle(&doc, cx)),
                 Err(e) => this.failed("Could not open the bundle", &e, cx),
             },
         );
@@ -172,7 +169,7 @@ impl Shell {
             .and_then(|t| GraphDoc::load(&t).map_err(|e| e.to_string()));
         match graph {
             Ok(doc) => self.graph_do(cx, |c, cx| {
-                c.flag_outside(&doc);
+                c.flag_outside(&doc, path);
                 c.open_workflow(doc, None, cx)
             }),
             Err(e) => {
@@ -227,8 +224,8 @@ impl Shell {
         self.export_workflow_with(false, window, cx);
     }
 
-    /// File > Export Workflow (with plugin sources when `vendor`: the bundle then opens and installs
-    /// its git plugins without a network).
+    /// File > Export Workflow (with plugin sources when `vendor`: for when a repository cannot be
+    /// reached; the app asks before it uses one).
     /// One that uses assets asks first which of them go along.
     pub(crate) fn export_workflow_with(
         &mut self,
@@ -237,7 +234,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let canvas = self.panels.graph().read(cx);
-        let mut graph = (*canvas.active_graph()).clone();
+        let mut graph = (*canvas.graph_to_show()).clone();
         graph.drop_unused_assets();
         let folder = canvas.workflow_folder();
         if graph.assets.is_empty() || self.bridge.read(cx).engine().is_none() {
@@ -262,13 +259,7 @@ impl Shell {
         };
         let mut graph = (*self.panels.graph().read(cx).active_graph()).clone();
         crate::models::downloads::stamp_models(&engine, &mut graph);
-        // The document that is written has no folder: files the workflow brought along are named in full.
-        if let Some(folder) = self.panels.graph().read(cx).workflow_folder() {
-            let files = graph.assets.values_mut().flat_map(|b| &mut b.files);
-            for path in files.filter_map(|f| f.path.as_mut()) {
-                *path = folder.join(&*path).to_string_lossy().into_owned();
-            }
-        }
+        let folder = self.panels.graph().read(cx).workflow_folder();
         let name = format!("{}.zip", self.panels.graph().read(cx).workflow_title());
         let dir = self.panels.graph().read(cx).workflow_dir();
         let chosen = preset
@@ -284,19 +275,12 @@ impl Shell {
                 (None, None) => return,
             };
             let done = rt::spawn(async move {
-                let doc = engine.open_document(DocSource::Json { graph }).await?;
-                let report = engine
-                    .export_workflow_with(
-                        doc.clone(),
-                        target.clone(),
-                        graft_core::ExportOptions {
-                            vendor_plugins: vendor,
-                            assets: Some(true),
-                            leave_assets: leave,
-                        },
-                    )
-                    .await;
-                engine.close_document(&doc).ok();
+                let options = graft_core::ExportOptions {
+                    vendor_plugins: vendor,
+                    assets: Some(true),
+                    leave_assets: leave,
+                };
+                let report = engine.export_graph(graph, folder.as_deref(), &target, &options);
                 report.map(|_| target)
             });
             if let Ok(result) = done.recv().await {

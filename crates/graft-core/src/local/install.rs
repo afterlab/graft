@@ -183,6 +183,7 @@ fn fetch(req: &AddPlugin, stage_root: &Path) -> Result<Fetched> {
         hash: None,
         pinned: false,
         store: false,
+        bundle: None,
     };
     Ok(Fetched {
         dir: stage,

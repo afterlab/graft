@@ -595,7 +595,9 @@ pub async fn bundle() {
     say(format!(
         "  no partial zip left: {}",
         !t.join("out/broken.graft.zip").exists()
-            && !t.join("out/broken.graft.zip.partial").exists()
+            && !std::fs::read_dir(t.join("out")).is_ok_and(|mut all| {
+                all.any(|e| e.is_ok_and(|e| e.file_name().to_string_lossy().ends_with(".partial")))
+            })
     ));
     engine.shutdown().await;
     other.shutdown().await;

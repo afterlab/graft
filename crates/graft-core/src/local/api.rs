@@ -67,6 +67,7 @@ impl EngineApi for LocalEngine {
     ) -> Result<Applied> {
         let agent = matches!(origin, Origin::Mcp { .. } | Origin::Cli);
         let (applied, seen) = self.edit_seen(&doc, tx, base, origin)?;
+        self.reach_of(&doc);
         // What an agent's edit did to all problems of the workflow; the app looks at them by itself.
         match agent && applied.edit.is_some() {
             true => Ok(self.tell(applied, seen).await),
