@@ -37,8 +37,13 @@ block at a time, with partial residency:
 `to_device` / `to_host` are the whole-module moves of `TorchBackend`. `to_device` reads file-backed tensors the same
 way (thread pool, a small pinned chunk ring, copies overlapped with the reads) and remembers those CPU tensors and a
 device-side digest of each copy. `to_host` frees the device copy and binds the file tensor again when the digest is
-unchanged and the file pages are still clean (no D2H copy, no anonymous RAM); a weight changed on the device (a
-LoRA merged in place, any other patch) or a tensor that is not file-backed is copied back as before.
+unchanged and the file tensor is still what the copy was made from (no D2H copy, no anonymous RAM); a weight changed on the
+device (a LoRA merged in place, any other patch) or a tensor that is not file-backed is copied back as before.
+
+Which tensors are a file's, Linux says in `/proc/self/maps`. Elsewhere (Windows, macOS) it is known from the moment a file is
+opened: `remember_files` notes the address, size and path of every file torch maps, which is how safetensors opens its files
+too. Whether the file tensor still holds the same is told by its pages on Linux, elsewhere by its own digest against that of
+the copy (it is read through, not copied). A file that was written since it was opened is trusted nowhere.
 
 On a CPU-only machine (`onload` = cpu; the `SimulatedBackend` checks) the same code runs without streams or pinning:
 data still goes file / CPU tensor -> host slot -> device slot -> views, synchronously.
@@ -229,9 +234,64 @@ def _pool() -> ThreadPoolExecutor:
         return _POOL
 
 
+class _Mapping:
+    """A file torch mapped: its addresses, for as long as a tensor of it lives, and the file as it was then."""
+
+    __slots__ = ("path", "start", "end", "file", "storage")
+
+    def __init__(self, path: str, storage: Any) -> None:
+        from torch.multiprocessing.reductions import StorageWeakRef
+
+        self.path, self.file = os.path.abspath(path), _stamp(path)
+        self.start = storage.data_ptr()
+        self.end = self.start + storage.nbytes()
+        self.storage = StorageWeakRef(storage)  # the storages of its tensors hold it, so its addresses stay its own until they are gone
+
+    def rewritten(self) -> bool:
+        """Whether the file itself was written since (one that was put in its place leaves the mapping as it is)."""
+        now = _stamp(self.path)
+        return now is not None and self.file is not None and now[0] == self.file[0] and now != self.file
+
+
+def _stamp(path: str) -> tuple[tuple[int, int], int, int] | None:
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino), st.st_size, st.st_mtime_ns
+
+
+_MAPPINGS: list[_Mapping] = []
+_MAPPINGS_LOCK = threading.Lock()
+
+
+def remember_files(torch: Any) -> None:
+    """Note every file that torch maps privately from now on (`safe_open`, `load_file` and `torch.load(mmap=True)` all do it with
+    `UntypedStorage.from_file`)."""
+    opened = torch.UntypedStorage.from_file
+    if getattr(opened, "_graft_remembers", False):
+        return
+
+    def from_file(*args: Any, **kwargs: Any) -> Any:
+        storage = opened(*args, **kwargs)
+        path = args[0] if args else kwargs.get("filename")
+        if path is not None and not (args[1] if len(args) > 1 else kwargs.get("shared", False)):
+            with _MAPPINGS_LOCK:
+                _MAPPINGS[:] = [m for m in _MAPPINGS if not m.storage.expired()] + [_Mapping(os.fspath(path), storage)]
+        return storage
+
+    from_file._graft_remembers = True
+    torch.UntypedStorage.from_file = staticmethod(from_file)
+
+
+def _mapping_of(ptr: int, n: int) -> _Mapping | None:
+    with _MAPPINGS_LOCK:
+        return next((m for m in _MAPPINGS if m.start <= ptr and ptr + n <= m.end and not m.storage.expired()), None)
+
+
 class FileMap:
     """Which CPU tensors are memory-mapped views of a weight file, and whether their pages are still the file's (Linux:
-    /proc/self/maps and /proc/self/pagemap; elsewhere nothing is file-backed and every tensor is copied)."""
+    /proc/self/maps and /proc/self/pagemap; elsewhere what `remember_files` noted, and no page is known to be clean)."""
 
     def __init__(self) -> None:
         self._starts: list[int] = []
@@ -262,9 +322,12 @@ class FileMap:
 
     def locate(self, t: Any) -> tuple[str, int] | None:
         """(path, file offset) of a contiguous CPU tensor that is a view of a mapped file, else None."""
-        if not self.enabled or t.device.type != "cpu" or not t.is_contiguous():
+        if t.device.type != "cpu" or not t.is_contiguous():
             return None
         ptr, n = t.data_ptr(), t.numel() * t.element_size()
+        if not self.enabled:
+            m = _mapping_of(ptr, n) if n else None
+            return None if m is None else (m.path, ptr - m.start)
         i = bisect.bisect_right(self._starts, ptr) - 1
         if i < 0 or n == 0:
             return None
@@ -272,7 +335,9 @@ class FileMap:
         return (path, ptr - lo + off) if ptr + n <= hi else None
 
     def clean(self, ptr: int, n: int) -> bool:
-        """No page of [ptr, ptr+n) was written since it was mapped (a written private page is anonymous)."""
+        """No page of [ptr, ptr+n) was written since it was mapped (a written private page is anonymous). False where it is not known."""
+        if not self.enabled:
+            return False
         first, last = ptr // self._page, (ptr + n - 1) // self._page
         try:
             with open("/proc/self/pagemap", "rb") as f:
@@ -286,6 +351,17 @@ class FileMap:
         present = (v >> np.uint64(63)) & np.uint64(1)
         filepage = (v >> np.uint64(61)) & np.uint64(1)
         return not bool((present & (filepage ^ np.uint64(1))).any())
+
+    def rewritten(self, t: Any) -> bool:
+        """Whether `t` is a view of a file that was written since it was opened: what it holds now is not what was read."""
+        m = _mapping_of(t.data_ptr(), _nbytes(t))
+        return m is not None and m.rewritten()
+
+    def unchanged(self, torch: Any, t: Any, digest: Any) -> bool:
+        """Whether the file tensor `t` still holds what a copy with `digest` was made from."""
+        if self.rewritten(t):
+            return False
+        return self.clean(t.data_ptr(), _nbytes(t)) if self.enabled else int(_digest(torch, t)) == int(digest)
 
     def fd(self, path: str) -> int:
         with self._lock:
@@ -569,8 +645,8 @@ def changed(torch: Any, held: list[Held]) -> list[bool]:
 
 
 def release(torch: Any, held: list[Held], files: FileMap, take_back: Callable[[Any, str], Any] = lambda _owner, _name: None) -> dict[str, int]:
-    """Undo `place`: an unchanged copy gets its CPU tensor back when that is still clean file data or any CPU tensor
-    (no D2H copy), and so does one whose patch has a record (`TAKE_BACK`); any other changed one is copied back, so the change is kept."""
+    """Undo `place`: an unchanged copy gets its CPU tensor back (no D2H copy) unless that is of a file written meanwhile,
+    and so does one whose patch has a record (`TAKE_BACK`); any other changed one is copied back, so the change is kept."""
     stats = {"rebound": 0, "copied": 0}
     left = []
     for h in held:
@@ -585,7 +661,7 @@ def release(torch: Any, held: list[Held], files: FileMap, take_back: Callable[[A
     for h, dirty in zip(left, changed(torch, left)):
         if h.ref.get().data_ptr() != h.dev.data_ptr():
             continue  # someone bound another tensor meanwhile: leave it
-        if dirty:
+        if dirty or files.rewritten(h.cpu):
             h.cpu = h.dev.detach().to("cpu")
             stats["copied"] += _nbytes(h.cpu)
         else:
@@ -616,14 +692,14 @@ def to_device(torch: Any, module: Any, device: Any, *, files: FileMap | None = N
 
 def to_host(torch: Any, module: Any, *, files: FileMap | None = None) -> dict[str, int]:
     """Move every device tensor of `module` to the CPU. A tensor `to_device` read from a file gets that file tensor back
-    when the device copy is unchanged and the file pages are clean (the GPU copy is just freed); everything else, a
+    when the device copy and the file tensor are unchanged (the GPU copy is just freed); everything else, a
     patched weight included, is copied. Returns byte counts (`rebound`, `copied`)."""
     files = files or FileMap()
     stats = {"rebound": 0, "copied": 0}
     kept = [h for h in _HOST.pop(module, []) if h.ref.get().data_ptr() == h.dev.data_ptr()]
     back: dict[tuple, Any] = {}
     for h, dirty in zip(kept, changed(torch, kept)):
-        if dirty or not files.clean(h.cpu.data_ptr(), _nbytes(h.cpu)):
+        if dirty or not files.unchanged(torch, h.cpu, h.digest):
             cpu = h.dev.detach().to("cpu")
             stats["copied"] += _nbytes(cpu)
         else:
@@ -960,7 +1036,7 @@ class BlockStreamer:
                 others.append((k, src, off, digest))
         same = _same(self._t, others, lambda: ([_digest(self._t, b.dev[off : off + src.nbytes]) for _k, src, off, _d in others], [o[3] for o in others]))
         for (k, src, off, _d), same in zip(others, same):
-            if not same:
+            if not same or self.files.rewritten(src.tensor):
                 self._source(b, src, _view(self._t, b.dev, off, b.refs[k][1]).to("cpu"))
         self._unbind(b)
         b.dev, b.digests, b.resident = None, None, False

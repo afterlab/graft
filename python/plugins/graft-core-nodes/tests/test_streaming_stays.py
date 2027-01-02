@@ -155,9 +155,7 @@ class Case(unittest.TestCase):
         cls.dir.cleanup()
 
     def in_ram(self, b: Bench, want: int) -> None:
-        files = offload.FileMap()
-        if files.enabled:  # else no tensor can be told to be the file's
-            self.assertEqual(b.in_ram(files), want)
+        self.assertEqual(b.in_ram(offload.FileMap()), want)
 
     def fresh(self, *patches: apply.Patch, like: Bench | None = None) -> torch.Tensor:
         """The result of a model that was just loaded, with the same resident blocks where `like` streams."""
@@ -382,6 +380,21 @@ class KeepsPatches(Case):
             if b.entry.hooks is not None:
                 self.in_ram(b, 0)
         self.assertTrue(torch.equal(b.run(activation=6 * GB), self.fresh()))
+
+    def test_where_no_page_is_known_to_be_the_files(self):
+        """Windows and macOS: what belongs to a file is known from when it was opened."""
+        with mock.patch.object(offload.sys, "platform", "win32"):
+            self.assertFalse(offload.FileMap().enabled)
+            b = Bench(self.path, size=10 * GB)
+            for activation in (1 * GB, 6 * GB, 1 * GB):
+                out = b.run(lora(), activation=activation)
+                self.assertTrue(torch.equal(out, self.fresh(lora(), like=b)))
+                if b.entry.hooks is not None:
+                    self.in_ram(b, 0)
+            self.assertTrue(torch.equal(b.run(activation=6 * GB), self.fresh()))
+            b.decode(15.99 * GB)
+            self.assertIsNone(b.entry.hooks)
+            self.in_ram(b, 0)
 
     def test_a_weight_that_changed_without_a_record_is_kept(self):
         b = Bench(self.path)

@@ -206,7 +206,10 @@ This is `graft.ModelManager`, what a plugin may use; `graft_worker.models.ModelM
   copy-on-write), so a model in the `cpu` tier costs page cache, not anonymous RAM. Moving a module to the accelerator
   reads those tensors' byte ranges from the file with a thread pool into the pinned chunks (copies overlapped with the
   reads); moving it back frees the device copy and binds the file tensors again when the device copy is unchanged (a
-  device-side digest) and its pages are still the file's. A weight changed on the device (a LoRA merged in place, any
+  device-side digest) and the file tensors are too: on Linux their pages are still the file's, elsewhere their digest is that
+  of the copy. Without `/proc` (Windows, macOS) a file is known by how it was opened: what torch maps privately, as
+  `safe_open`, `load_file` and `torch.load(…, mmap=True)` do, counts; a GGUF's own mapping does not and is copied back.
+  A file that was written since it was opened is not trusted. A weight changed on the device (a LoRA merged in place, any
   other patch) or a tensor that is not file-backed is copied back, so patches survive offloading.
 - **Memory modes** (`ctx.memory_mode`, `auto | gpu | model_offload | sequential_offload`): `gpu` keeps models on the
   accelerator after the call (offloaded only to make room), `model_offload` moves the whole module there for the call

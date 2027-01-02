@@ -65,6 +65,8 @@ class ModelManager:
                  ram_budget_bytes: int | None = None, ram_keep_free_bytes: int | None = None, backend: Backend | None = None) -> None:
         self._entries: dict[str, Entry] = {}
         self._torch = torch
+        if torch is not None:
+            offload.remember_files(torch)
         self.backend: Backend = backend or TorchBackend(torch, device_index, vram_budget_bytes)
         self.ram_budget = ram_budget_bytes
         self.ram_keep_free = ram_keep_free_bytes
