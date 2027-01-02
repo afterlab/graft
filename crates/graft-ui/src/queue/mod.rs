@@ -511,7 +511,9 @@ impl History {
             {
                 self.looked += 1;
             }
-            let batch = tags.remove(run.id.as_str()).filter(|batch| run.batch.as_ref() != Some(batch));
+            let batch = tags
+                .remove(run.id.as_str())
+                .filter(|batch| run.batch.as_ref() != Some(batch));
             if let Some(batch) = batch {
                 Arc::make_mut(run).batch = Some(batch);
                 self.changes += 1;

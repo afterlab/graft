@@ -543,8 +543,13 @@ impl QueuePanel {
 
     /// Makes room for more small pictures: the ones off screen that were asked for longest ago go.
     fn drop_old_thumbs(&mut self, cx: &mut Context<Self>) {
-        let off = self.thumbs.iter().filter(|(_, (asked, _))| *asked <= self.drawn.0);
-        let mut off: Vec<(u64, PathBuf)> = off.map(|(path, (asked, _))| (*asked, path.clone())).collect();
+        let off = self
+            .thumbs
+            .iter()
+            .filter(|(_, (asked, _))| *asked <= self.drawn.0);
+        let mut off: Vec<(u64, PathBuf)> = off
+            .map(|(path, (asked, _))| (*asked, path.clone()))
+            .collect();
         off.sort_unstable();
         let going = self.thumbs.len().saturating_sub(KEEP_THUMBS * 3 / 4);
         for (_, path) in off.into_iter().take(going) {

@@ -144,8 +144,16 @@ impl Editor {
             let row = |label: &str, origin: &Origin| (label.to_owned(), origin.clone());
             HistoryRows {
                 total: done.len(),
-                done: done[first..].iter().map(|(label, origin)| row(label, origin)).collect(),
-                undone: h.redo.iter().rev().map(|e| row(&e.label, &e.origin)).collect(),
+                done: done[first..]
+                    .iter()
+                    .map(|(label, origin)| row(label, origin))
+                    .collect(),
+                undone: h
+                    .redo
+                    .iter()
+                    .rev()
+                    .map(|e| row(&e.label, &e.origin))
+                    .collect(),
             }
         })
     }

@@ -701,7 +701,9 @@ fn the_small_pictures_on_screen_stay_when_there_are_too_many(cx: &mut TestAppCon
     std::fs::create_dir_all(&dir).unwrap();
     let file = |n: usize| dir.join(format!("{n}.png"));
     for n in 0..5 {
-        image::RgbImage::from_pixel(8, 8, image::Rgb([90, 140, 200])).save(file(n)).unwrap();
+        image::RgbImage::from_pixel(8, 8, image::Rgb([90, 140, 200]))
+            .save(file(n))
+            .unwrap();
     }
     let ask = |s: &mut Stage, numbers: std::ops::Range<usize>| {
         s.panel.update(s.cx, |p, cx| {
@@ -725,11 +727,20 @@ fn the_small_pictures_on_screen_stay_when_there_are_too_many(cx: &mut TestAppCon
             p.thumb(&file(n), cx);
         }
         for n in 0..5 {
-            assert!(p.thumb(&file(n), cx).is_some(), "the picture of {n} is on screen and was dropped");
+            assert!(
+                p.thumb(&file(n), cx).is_some(),
+                "the picture of {n} is on screen and was dropped"
+            );
         }
         assert!(p.thumbs.len() <= 300, "{} kept", p.thumbs.len());
-        assert!(p.thumbs.contains_key(&file(250)), "the newer ones off screen stay");
-        assert!(!p.thumbs.contains_key(&file(5)), "the oldest off screen went");
+        assert!(
+            p.thumbs.contains_key(&file(250)),
+            "the newer ones off screen stay"
+        );
+        assert!(
+            !p.thumbs.contains_key(&file(5)),
+            "the oldest off screen went"
+        );
     });
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -743,7 +754,13 @@ fn the_history_is_gone_through_once_for_all_runs_of_a_batch(cx: &mut TestAppCont
     batch(&mut s, RUNS as u32, &[JobStatus::Succeeded; RUNS]);
     let tagged = |s: &mut Stage| {
         s.panel.read_with(s.cx, |p, _| {
-            let of = |n: usize| p.history.find(&format!("b{n}")).expect("listed").batch.clone();
+            let of = |n: usize| {
+                p.history
+                    .find(&format!("b{n}"))
+                    .expect("listed")
+                    .batch
+                    .clone()
+            };
             (1..=RUNS).map(of).collect::<Vec<_>>()
         })
     };
@@ -752,11 +769,18 @@ fn the_history_is_gone_through_once_for_all_runs_of_a_batch(cx: &mut TestAppCont
     s.panel.update(s.cx, |p, cx| {
         // Older runs, in front of those of the batch.
         for n in 0..LISTED - RUNS {
-            p.history.record(crate::queue::Past { id: format!("old{n}"), ..Default::default() });
+            p.history.record(crate::queue::Past {
+                id: format!("old{n}"),
+                ..Default::default()
+            });
         }
         p.history.looked = 0;
         p.batches_changed(cx);
-        assert!(p.history.looked <= LISTED, "{} runs looked at for {LISTED} listed", p.history.looked);
+        assert!(
+            p.history.looked <= LISTED,
+            "{} runs looked at for {LISTED} listed",
+            p.history.looked
+        );
     });
     assert_eq!(tagged(&mut s), before, "the same list");
 }
