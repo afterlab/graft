@@ -188,8 +188,11 @@ fn the_card_of_a_completed_lora_asks_no_disk(cx: &mut TestAppContext) {
     select(&canvas, &["n_pos"], cx);
     cx.simulate_keystrokes("ctrl-e");
     frames(&canvas, cx);
+    // The list opens and its notes are read; a test does that on the same thread, so it is counted from here.
+    cx.simulate_input(" <lora:s");
+    frames(&canvas, cx);
     let before = disk_questions();
-    cx.simulate_input(" <lora:sun");
+    cx.simulate_input("un");
     for _ in 0..3 {
         frames(&canvas, cx);
     }
