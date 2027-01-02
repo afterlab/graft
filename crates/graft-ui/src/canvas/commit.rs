@@ -255,8 +255,8 @@ impl CanvasView {
     }
 
     pub(super) fn log_edit(&self, label: &str) {
-        let h = self.editor.history();
-        self.log(format_args!("edit \"{label}\" rev={} history={} redo={}", self.editor.revision(), h.undo.len(), h.redo.len()));
+        let (undo, redo) = self.editor.history_len();
+        self.log(format_args!("edit \"{label}\" rev={} history={undo} redo={redo}", self.editor.revision()));
     }
 
     pub(super) fn undo(&mut self, cx: &mut Context<Self>) {

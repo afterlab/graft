@@ -123,6 +123,8 @@ mod outside_tests;
 #[cfg(test)]
 mod clear_tests;
 #[cfg(test)]
+mod history_tests;
+#[cfg(test)]
 mod map_tests;
 #[cfg(test)]
 mod number_tests;
