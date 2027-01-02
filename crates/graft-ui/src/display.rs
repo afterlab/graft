@@ -331,13 +331,28 @@ pub fn missing_model(text: &str) -> String {
     text.to_owned()
 }
 
+/// Whether `text` begins with a whole path: `/srv`, `~/`, `C:\`.
+fn starts_path(text: &str) -> bool {
+    let b = text.as_bytes();
+    let drive = b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':';
+    text.starts_with(['/', '\\'])
+        || text.starts_with("~/")
+        || drive && matches!(b[2], b'/' | b'\\')
+}
+
 /// `text` with every whole word (a run of letters, digits, `_` and `-`) that `shown` names replaced by
-/// what it returns: one lookup per word, however many ports and nodes there are.
+/// what it returns: one lookup per word, however many ports and nodes there are. A whole path stays as it is.
 fn replace_words(text: &str, shown: impl Fn(&str) -> Option<String>) -> String {
     let word = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
+        if (out.is_empty() || out.ends_with(char::is_whitespace)) && starts_path(rest) {
+            let (path, tail) = rest.split_at(rest.find(char::is_whitespace).unwrap_or(rest.len()));
+            out.push_str(path);
+            rest = tail;
+            continue;
+        }
         let len = if word(c) {
             rest.find(|c: char| !word(c)).unwrap_or(rest.len())
         } else {
@@ -355,7 +370,7 @@ fn replace_words(text: &str, shown: impl Fn(&str) -> Option<String>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{concrete_type, missing_model, port, prose, tags, title, words};
+    use super::{concrete_type, message, missing_model, port, prose, tags, title, words};
 
     #[test]
     fn a_missing_model_is_named_in_words_and_its_file_as_it_is() {
@@ -382,6 +397,21 @@ mod tests {
             ),
         ] {
             assert_eq!(missing_model(text), shown);
+        }
+    }
+
+    #[test]
+    fn a_path_in_a_message_stays_as_it_is_written() {
+        let ports = ["file", "user"].map(|id| (id.to_owned(), None));
+        for (text, shown) in [
+            (
+                "file: input file /srv/user/file.png is missing",
+                "File: input File /srv/user/file.png is missing",
+            ),
+            (r"file: C:\user\file.png", r"File: C:\user\file.png"),
+            ("user/file", "User/File"),
+        ] {
+            assert_eq!(message(text, &ports, &|_| None), shown);
         }
     }
 

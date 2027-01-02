@@ -59,6 +59,7 @@ Fixes, and more care with files that come from somebody else. Workflows, plugins
 - **Graft says when unsaved work cannot be kept.** When it cannot write its recovery copy it tells you, and when the workflow closes it puts the copy beside the file.
 - **An update that does not go through brings back the version you had,** which says so. Graft also goes on looking for a newer one while an update waits.
 - A model that was loaded to the card or moved off it by hand no longer fails at its next run.
+- A message about a file shows its path as it is; a folder named like an input was written with a capital.
 - Unloading or moving a model that fails gives its error; it no longer ends the worker with the models in it.
 - Counting seeds have no holes after cancelled runs, and no two runs share one when stopped runs come back.
 - Two runs that come to the same request at the same time send it once.
