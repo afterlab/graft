@@ -335,9 +335,7 @@ pub fn missing_model(text: &str) -> String {
 fn starts_path(text: &str) -> bool {
     let b = text.as_bytes();
     let drive = b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':';
-    text.starts_with(['/', '\\'])
-        || text.starts_with("~/")
-        || drive && matches!(b[2], b'/' | b'\\')
+    text.starts_with(['/', '\\']) || text.starts_with("~/") || drive && matches!(b[2], b'/' | b'\\')
 }
 
 /// `text` with every whole word (a run of letters, digits, `_` and `-`) that `shown` names replaced by
