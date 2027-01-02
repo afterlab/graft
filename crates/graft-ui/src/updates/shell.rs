@@ -9,13 +9,47 @@ use crate::shell::Shell;
 use crate::theme;
 
 impl Shell {
-    /// Help > Check for Updates…: with an update ready, Restart to Update; else a check whose outcome is said.
-    pub(crate) fn check_for_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.updates.read(cx).phase(), Phase::Ready { .. }) {
-            self.restart_to_update(window, cx);
-        } else {
-            self.updates.update(cx, |u, cx| u.check(true, cx));
-        }
+    /// Help > Check for Updates…: a check whose outcome is said. With an update ready and none newer, it asks
+    /// whether to restart into it ([`Self::offer_restart`]).
+    pub(crate) fn check_for_updates(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.updates.update(cx, |u, cx| u.check(true, cx));
+    }
+
+    /// The downloaded update, asked for by name.
+    pub(crate) fn offer_restart(
+        &mut self,
+        version: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ask = crate::dialog::Ask::new(format!("Graft {version} is ready"), "Restart to Update")
+            .text("Graft waits for running jobs and asks about unsaved work first.")
+            .no("Later");
+        let me = cx.weak_entity();
+        crate::dialog::confirm(ask, window, cx, move |window, cx| {
+            me.update(cx, |shell, cx| shell.restart_to_update(window, cx))
+                .ok();
+        });
+    }
+
+    /// The start after an update that did not go through says so.
+    pub(crate) fn say_update_failed(
+        &mut self,
+        version: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = format!(
+            "Graft {version} was not installed: this is still Graft {}. The log says why.",
+            env!("CARGO_PKG_VERSION")
+        );
+        let trouble = crate::plain::Trouble {
+            text,
+            help: Some(crate::plain::Help::Log),
+        };
+        cx.defer_in(window, move |shell, window, cx| {
+            shell.ask_help("The update did not go through", trouble, window, cx)
+        });
     }
 
     /// Something the user asked for did not work: why, with the one thing that helps as the button.

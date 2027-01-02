@@ -142,9 +142,10 @@ set a prompt or a model for one run.
 ## Updates
 
 An installed copy looks for a newer version after it starts and every 12 hours, and downloads it in the background. The status
-bar then shows **Update … · Restart**. Click it, or use Help > Check for Updates. Graft waits for running jobs and asks about
+bar then shows **Update … · Restart**. Click it, or use Help > Check for Updates, which looks for a still newer version and then asks
+whether to restart. Graft waits for running jobs and asks about
 unsaved work first, and it never deletes your models, outputs, plugins, settings or workflows. Updates can be turned off in Preferences >
-General. A copy built from source does not update itself. The new version says once that it is there; **What's New** (also in the Help menu)
+General. If an update does not go through, the version you had starts again and says so. A copy built from source does not update itself. The new version says once that it is there; **What's New** (also in the Help menu)
 shows what it brings.
 
 The Python packages are checked after an update. When up to 50 MB of new ones are needed, Graft fetches them by itself and the
