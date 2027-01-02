@@ -119,7 +119,8 @@ fn a_large_entry_takes_no_memory_beside_itself() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The bytes of an entry as 0.1.6 wrote them: it is read, and a new one is written the same.
+/// An entry as 0.1.6 wrote it: it is read, and a new one holds the same. The order of the header's keys is no part of it:
+/// it follows how `serde_json` is built (a build of the whole workspace keeps the order of insertion).
 #[test]
 fn an_entry_of_0_1_6_is_read_and_written_the_same() {
     let dir = folder("old-entry");
@@ -135,12 +136,21 @@ fn an_entry_of_0_1_6_is_read_and_written_the_same() {
     old.extend([1, 2, 3, 4, 5]);
     cache.store(&key(1), frames(tensors()), Vec::new()).unwrap();
     let file = cache.entry_dir(&key(1)).join("t1.safetensors");
-    assert_eq!(std::fs::read(&file).unwrap(), old);
+    let parts = |bytes: &[u8]| {
+        let len = u64::from_le_bytes(bytes[..8].try_into().unwrap()) as usize;
+        let header: serde_json::Value = serde_json::from_slice(&bytes[8..8 + len]).unwrap();
+        (len, header, bytes[8 + len..].to_vec())
+    };
+    assert_eq!(parts(&std::fs::read(&file).unwrap()), parts(&old));
     std::fs::write(&file, &old).unwrap();
     let read = cache.load(&key(1)).expect("an entry");
     let names: Vec<&str> = bundle(&read).tensors.iter().map(|t| &*t.name).collect();
     assert_eq!(names, ["z", "a"]);
     assert_eq!(bundle(&read).tensors[0].data, [1, 2, 3]);
+    assert_eq!(bundle(&read).tensors[1].data, [4, 5]);
+    for (tensor, shape) in bundle(&read).tensors.iter().zip([3, 2]) {
+        assert_eq!((&*tensor.dtype, &tensor.shape[..]), ("U8", &[shape][..]));
+    }
     assert_eq!(bundle(&read).meta, serde_json::json!({"fps": 24}));
     // One byte of it is another: the entry is dropped.
     *old.last_mut().unwrap() = 9;
