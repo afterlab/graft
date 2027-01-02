@@ -688,6 +688,7 @@ fn feed_compare(slot: &mut Slot, files: Option<&super::runinfo::NodeFiles>, a: &
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn feed_loader(slot: &mut Slot, node: &CanvasNode, input: usize, kind: FileKind, extensions: &[String], base: Option<&std::path::Path>, reads: &dyn Fn(&std::path::Path) -> bool, cx: &mut Context<CanvasView>) {
     let path = match node.inputs.get(input).map(|r| &r.value) {
         Some(Value::Text(t)) if !t.is_empty() => Some(PathBuf::from(t.as_ref())),

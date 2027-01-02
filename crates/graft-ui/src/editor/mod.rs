@@ -16,14 +16,6 @@ use graft_graph::*;
 use graft_types::*;
 use std::sync::Arc;
 
-/// How many times the whole edit history was copied on this thread (tests).
-#[cfg(test)]
-pub(crate) mod copies {
-    thread_local! {
-        pub(crate) static HISTORY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    }
-}
-
 /// What the history list is made of.
 pub struct HistoryRows {
     /// All the steps that can be undone.
@@ -288,5 +280,13 @@ impl Editor {
                 Arc::new(graft_graph::sockets::call_spec(doc, id, sg, &spec_of))
             }),
         }
+    }
+}
+
+/// How many times the whole edit history was copied on this thread (tests).
+#[cfg(test)]
+pub(crate) mod copies {
+    thread_local! {
+        pub(crate) static HISTORY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
 }

@@ -651,7 +651,7 @@ mod tests {
         for n in 3..12u32 {
             let at: Vec<V3> = (0..n)
                 .map(|i| {
-                    let a = i as f32 / n as f32 * 6.283;
+                    let a = i as f32 / n as f32 * std::f32::consts::TAU;
                     V3(a.cos(), a.sin(), 0.0)
                 })
                 .collect();

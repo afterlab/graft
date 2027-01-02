@@ -153,7 +153,7 @@ fn checker_squares(rect: Bounds<Pixels>, visible: Bounds<Pixels>, tile: Pixels) 
     let mut row = skip(rect.origin.y, visible.origin.y, tile) as u32;
     let mut y = rect.origin.y + tile * row as f32;
     while y < visible.bottom() {
-        let first = rect.origin.x + if row % 2 == 0 { tile } else { px(0.0) };
+        let first = rect.origin.x + if row.is_multiple_of(2) { tile } else { px(0.0) };
         let mut x = first + tile * 2.0 * skip(first, visible.origin.x, tile * 2.0);
         while x < visible.right() {
             squares.push(Bounds { origin: point(x, y), size: size(tile, tile) });

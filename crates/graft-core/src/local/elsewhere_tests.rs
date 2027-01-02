@@ -994,13 +994,12 @@ async fn a_file_that_names_one_outside_is_judged_with_it() {
         );
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    let all = all.lock().unwrap();
+    let all = std::mem::take(&mut *all.lock().unwrap());
     let asked: Vec<_> = all
         .iter()
         .filter(|p| p.starts_with(home.at("private")))
         .collect();
     assert!(asked.is_empty(), "{asked:?}");
-    drop(all);
     engine.shutdown().await;
 }
 
