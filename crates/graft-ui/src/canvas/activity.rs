@@ -139,8 +139,10 @@ impl CanvasView {
     /// Random seed fields show the seed their node's last run used; the document keeps its own value.
     pub(super) fn show_run_seeds(&self, graph: &mut super::model::CanvasGraph) {
         use super::model::{SEED_MAX, SeedMode, Value, WidgetKind};
+        let prefixes = self.run_prefixes();
         for node in &mut graph.nodes {
-            let Some(seed) = self.node_run(&node.id).and_then(|r| r.seed) else { continue };
+            let paths: Vec<String> = prefixes.iter().map(|p| join(p, &node.id)).collect();
+            let Some(seed) = self.runs.get_any(&paths).and_then(|r| r.seed) else { continue };
             for row in node.inputs.iter_mut().filter(|r| matches!(r.widget, Some(WidgetKind::Seed)) && r.seed_mode == SeedMode::Random && !r.linked) {
                 row.value = Value::Int(seed.min(SEED_MAX as u64) as i64);
             }

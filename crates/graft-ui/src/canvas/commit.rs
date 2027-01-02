@@ -399,6 +399,10 @@ impl CanvasView {
     }
 
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        {
+            self.projections += 1;
+        }
         self.editor.prune_tabs();
         self.actions.prompt.note_doc(&self.editor.doc());
         let same_scope = self.seen.1 == *self.editor.scope();

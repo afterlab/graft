@@ -5,7 +5,7 @@ use super::controls::{Key, WidgetSet};
 use super::geometry;
 use super::gesture::Gesture;
 use super::hit::Hit;
-use super::model::{CanvasGraph, Side};
+use super::model::{CanvasGraph, Side, Value};
 use super::stage::Stage;
 use super::untouched_tests::{self as cards, Case, Dir, case};
 use super::view::CanvasView;
@@ -358,7 +358,31 @@ fn a_curve_keeps_the_channel_that_was_chosen(cx: &mut TestAppContext) {
     assert_eq!(canvas.read_with(cx, |v, _| v.actions.curve_channel.borrow().clone()), [(key, 2)].into());
 }
 
-// ----- the pointer -----
+// ----- what a run brings -----
+
+fn seed() -> Case {
+    case("seed", "Seed", json!({"seed": {}}), json!({}), json!({"mode": "random", "value": 3}))
+}
+
+#[gpui_kit::test]
+fn the_seed_of_a_run_shows_without_looking_at_the_workflow_anew(cx: &mut TestAppContext) {
+    let dir = Dir::new("seeds");
+    let (canvas, cx) = open_cards(&dir, &[seed(), slider()], cx);
+    let key = cards::key(&canvas, "n0", "v", cx);
+    let before = canvas.read_with(cx, |v, _| v.projections);
+    let uid = canvas.read_with(cx, |v, _| v.active_uid());
+    canvas.update(cx, |v, cx| v.take_run_info(uid, [("n1".to_owned(), json!({"freed": 1}))], [("n0".to_owned(), 4711)], cx));
+    cards::frames(&canvas, cx);
+    canvas.read_with(cx, |v, _| {
+        assert_eq!(v.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].value, Value::Int(4711));
+        assert!(v.node_run("n1").is_some_and(|r| r.info.is_some()), "and the hover card has what it tells");
+        assert_eq!(v.projections, before, "the workflow was not projected again");
+    });
+    // It stays when something else does project it.
+    canvas.update(cx, |v, cx| v.refresh(cx));
+    assert_eq!(canvas.read_with(cx, |v, _| v.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].value.clone()), Value::Int(4711));
+    assert_eq!(value(&canvas, "n0", cx), Some(json!({"mode": "random", "value": 3})), "the document keeps its own");
+}
 
 #[gpui_kit::test]
 fn what_the_pointer_rests_on_stays_lit(cx: &mut TestAppContext) {

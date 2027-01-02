@@ -377,22 +377,29 @@ impl CanvasView {
         };
         crate::rt::call(cx, fetch, move |this, found, cx| {
             let Some((info, seeds)) = found else { return };
-            if info.is_empty() && seeds.is_empty() {
-                return;
+            if !info.is_empty() || !seeds.is_empty() {
+                this.take_run_info(uid, info, seeds, cx);
             }
-            if let Some((log, _)) = this.state_of(uid) {
-                for (path, info) in info {
-                    log.set_info(&path, info);
-                }
-                for (path, seed) in seeds {
-                    log.set_seed(&path, seed);
-                }
-            }
-            if uid == this.editor.uid() {
-                this.refresh(cx);
-            }
-            cx.notify();
         });
+    }
+
+    /// What a run of workflow `uid` told and the seeds it used, by node path.
+    pub(super) fn take_run_info(&mut self, uid: u64, info: impl IntoIterator<Item = (String, serde_json::Value)>, seeds: impl IntoIterator<Item = (String, u64)>, cx: &mut Context<Self>) {
+        if let Some((log, _)) = self.state_of(uid) {
+            for (path, info) in info {
+                log.set_info(&path, info);
+            }
+            for (path, seed) in seeds {
+                log.set_seed(&path, seed);
+            }
+        }
+        if uid == self.editor.uid() {
+            let shared = self.shared.graph.clone();
+            self.show_run_seeds(&mut shared.borrow_mut());
+            // The kit's field takes the seed from its row.
+            self.pending_rebind.get_or_insert_with(|| Box::new(Some));
+        }
+        cx.notify();
     }
 
     /// Engine events about documents: an agent's edit of a workflow's document highlights the nodes
