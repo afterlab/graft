@@ -1441,3 +1441,39 @@ async fn a_chat_of_v013_is_listed_opens_goes_on_renames_and_deletes() {
     assert!(!path.exists());
     assert_eq!(app.assistant.chats(&graph), []);
 }
+
+/// Another program's question is answered in the dialog while the chat asks its own: the chat goes on asking.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_card_stays_when_another_question_is_answered() {
+    let (_server, url) = silent().await;
+    let steps = vec![request(&url), Step::call("run", json!({}))];
+    let app = app("other-question", steps).await;
+    let talk = app.talk();
+    talk.send("Send it".into());
+    let s = until(&talk, "question", |s| matches!(s.state, State::Question(_))).await;
+    let State::Question(q) = s.state else {
+        unreachable!()
+    };
+    let other = graft_core::ApprovalRequest {
+        id: "another".into(),
+        kind: graft_core::ApprovalKind::SyncEnvironment { env: "core".into() },
+        summary: "another question".into(),
+        details: Value::Null,
+        origin: graft_core::graph::Origin::Cli,
+    };
+    let engine = app.engine.clone();
+    let asking = tokio::spawn(async move { engine.request_approval_with(other, None).await });
+    let no = || graft_core::ApprovalDecision::Denied { reason: None };
+    while !asking.is_finished() {
+        app.engine.resolve_approval("another", no());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let now = talk.snapshot().state;
+    assert!(
+        matches!(&now, State::Question(a) if a.id == q.id),
+        "{now:?}"
+    );
+    talk.stop();
+    ended(&talk).await;
+}

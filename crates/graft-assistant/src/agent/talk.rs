@@ -768,6 +768,14 @@ impl Talk {
         Ok(())
     }
 
+    /// The question `id` was answered: the chat goes on when it was the one it shows.
+    pub(super) fn answered(&self, id: &str) {
+        let mut inner = lock(&self.inner);
+        if matches!(&inner.state, State::Question(q) if q.id == id) {
+            inner.set_state(State::Tool);
+        }
+    }
+
     pub(super) fn set_state(&self, state: State) {
         lock(&self.inner).set_state(state);
     }

@@ -838,10 +838,11 @@ impl Run<'_> {
                 Ok(event) = events.recv() => {
                     match &event {
                         EngineEvent::ApprovalRequested { req } if is_ours(&req.origin) => {
-                            asked.get_or_insert_with(Instant::now);
+                            asked.get_or_insert_with(|| (req.id.clone(), Instant::now()));
                         }
-                        EngineEvent::ApprovalResolved { .. } => {
-                            waited += asked.take().map_or(Duration::ZERO, |a: Instant| a.elapsed());
+                        EngineEvent::ApprovalResolved { id, .. } => {
+                            let own = asked.take_if(|(asked, _)| asked == id);
+                            waited += own.map_or(Duration::ZERO, |(_, a): (String, Instant)| a.elapsed());
                         }
                         _ => {}
                     }
@@ -851,7 +852,7 @@ impl Run<'_> {
             }
         };
         // A "no" ends the tool before its event is read here.
-        waited += asked.map_or(Duration::ZERO, |a: Instant| a.elapsed());
+        waited += asked.map_or(Duration::ZERO, |(_, a)| a.elapsed());
         let took = began.elapsed().saturating_sub(waited);
         let Some(answer) = answer else {
             return (ToolState::Stopped, not_done("the user stopped it"), took);
@@ -928,7 +929,8 @@ impl Run<'_> {
             EngineEvent::ApprovalRequested { req } if is_ours(&req.origin) => {
                 self.talk.set_state(State::Question(Box::new(req)));
             }
-            EngineEvent::ApprovalResolved { .. } => self.talk.set_state(State::Tool),
+            // Another program's question can be answered while this one waits.
+            EngineEvent::ApprovalResolved { id, .. } => self.talk.answered(&id),
             _ => {}
         }
     }
