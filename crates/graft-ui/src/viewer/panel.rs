@@ -478,6 +478,8 @@ impl OutputsPanel {
     fn insert_item(&mut self, mut new: OutputItem, seq: i64, after: After, cx: &mut Context<Self>) {
         new.seq = seq;
         new.mark = self.marks.get(&new.path, new.modified);
+        #[cfg(test)]
+        self.counts.lookups.set(self.counts.lookups.get() + 1);
         let id = match self.items.iter().position(|i| i.path == new.path) {
             Some(at) => {
                 (new.id, new.seq) = (self.items[at].id, self.items[at].seq);
@@ -517,6 +519,50 @@ impl OutputsPanel {
         }
         self.finish_startup_if_idle(cx);
         cx.notify();
+    }
+
+    /// Lists many at once: those already listed are replaced where they are, the others join where their numbers
+    /// put them, in one walk of the list. Returns their ids, in the order given.
+    fn insert_all(&mut self, new: Vec<OutputItem>, cx: &mut Context<Self>) -> Vec<ItemId> {
+        if new.is_empty() {
+            return Vec::new();
+        }
+        let order: Vec<PathBuf> = new.iter().map(|i| i.path.clone()).collect();
+        let mut coming: HashMap<PathBuf, OutputItem> = new.into_iter().map(|i| (i.path.clone(), i)).collect();
+        let mut ids: HashMap<PathBuf, ItemId> = HashMap::new();
+        let mut replaced = Vec::new();
+        for item in &mut self.items {
+            let Some(mut new) = coming.remove(&item.path) else { continue };
+            (new.id, new.seq) = (item.id, item.seq);
+            new.mark = self.marks.get(&new.path, new.modified);
+            ids.insert(new.path.clone(), new.id);
+            replaced.push(std::mem::replace(item, new));
+        }
+        for old in replaced {
+            self.drop_pixels(old.id, cx);
+            self.drop_thumb(old, cx);
+        }
+        for path in &order {
+            let Some(mut new) = coming.remove(path) else { continue };
+            new.mark = self.marks.get(&new.path, new.modified);
+            ids.insert(path.clone(), new.id);
+            self.items.push(new);
+        }
+        // The list is in the order of the numbers already, and equal numbers keep theirs.
+        self.items.sort_by_key(|i| i.seq);
+        let ids: Vec<ItemId> = order.iter().filter_map(|p| ids.get(p).copied()).collect();
+        if ids.iter().any(|id| self.a == Some(*id) || self.b == Some(*id)) {
+            self.sharpen(cx);
+        }
+        if let Some(newest) = self.newest.take() {
+            match order.iter().find(|p| **p == newest).and_then(|_| self.items.iter().find(|i| i.path == newest)) {
+                Some(item) => self.offer(item.id, cx),
+                None => self.newest = Some(newest),
+            }
+        }
+        self.finish_startup_if_idle(cx);
+        cx.notify();
+        ids
     }
 
     /// A finished run's newest output: shown when the view shows the newest one and nothing is going on in it, else

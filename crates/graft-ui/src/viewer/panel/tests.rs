@@ -1031,3 +1031,36 @@ fn a_move_of_the_mouse_draws_only_what_follows_it(cx: &mut TestAppContext) {
     scopes::set(scopes::Scopes::default());
     overlay::show(false);
 }
+
+/// Undo of a delete or a move of many puts them back in one walk of the list, not one for each.
+#[gpui_kit::test]
+fn many_outputs_come_back_in_one_pass(cx: &mut TestAppContext) {
+    let dir = Dir::new("back").pictures(&["a.png", "z.png"]);
+    let (panel, _feed, cx) = open(&dir.0, cx);
+    let back: Vec<_> = panel.read_with(cx, |p, _| {
+        let pattern = p.items[1].clone();
+        (0..600)
+            .map(|n| {
+                let mut item = pattern.clone();
+                item.name = format!("{n:03}.png");
+                item.path = dir.0.join(&item.name);
+                item.thumb = Thumb::Absent;
+                (item.id, item.seq) = (1000 + n, pattern.seq + 1 + n as i64);
+                std::fs::write(&item.path, b"x").unwrap();
+                item
+            })
+            .collect()
+    });
+    let before = panel.read_with(cx, |p, _| p.counts.lookups.get());
+    panel.update(cx, |p, cx| p.put_back(back.clone(), cx));
+    let after = panel.read_with(cx, |p, _| p.counts.lookups.get());
+    assert!(after - before < 20, "{} look-ups for {} outputs", after - before, back.len());
+    // A second time they are there already: still one walk, and none twice.
+    panel.update(cx, |p, cx| p.put_back(back.clone(), cx));
+    let again = panel.read_with(cx, |p, _| p.counts.lookups.get());
+    assert!(again - after < 20, "{} look-ups", again - after);
+    let listed = names(&panel, cx);
+    assert_eq!(listed.len(), 602);
+    assert_eq!((listed[0].as_str(), listed[1].as_str(), listed[2].as_str(), listed[601].as_str()), ("a.png", "z.png", "000.png", "599.png"));
+    assert_eq!(selected(&panel, cx).as_deref(), Some("000.png"), "the first of them shows");
+}

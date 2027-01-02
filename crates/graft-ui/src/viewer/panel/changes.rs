@@ -7,7 +7,7 @@ use graft_tokens as tk;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use super::{After, OutputsPanel, ViewMode};
+use super::{OutputsPanel, ViewMode};
 use crate::bridge::Severity;
 use crate::dialog::{self, Ask};
 use crate::snack::{self, Action};
@@ -135,14 +135,9 @@ impl OutputsPanel {
     }
 
     /// Outputs whose files are in their place again join the list where they were; the first of them shows.
-    fn put_back(&mut self, items: Vec<OutputItem>, cx: &mut Context<Self>) {
+    pub(super) fn put_back(&mut self, items: Vec<OutputItem>, cx: &mut Context<Self>) {
         let there: Vec<OutputItem> = items.into_iter().filter(|i| i.path.exists()).collect();
-        let first = there.first().map(|i| i.id);
-        for item in there {
-            let seq = item.seq;
-            self.insert_item(item, seq, After::Nothing, cx);
-        }
-        if let Some(first) = first {
+        if let Some(&first) = self.insert_all(there, cx).first() {
             self.select_a(first, cx);
         }
     }
