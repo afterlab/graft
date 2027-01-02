@@ -614,7 +614,7 @@ impl StartScreen {
         }
         for page in PageKind::ALL {
             let action = page.action();
-            let open = link_text("start-page", page.title(), tk::ColorRole::AccentHover);
+            let open = link_text(format!("start-page {}", page.title()), page.title(), tk::ColorRole::AccentHover);
             let open = crate::widgets::with_icon(open, page.icon(), tk::ColorRole::AccentHover);
             row = row.child(open.on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx)));
         }

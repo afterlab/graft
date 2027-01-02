@@ -69,6 +69,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - A download cancelled in the moment before it began no longer runs on.
 - With the keyboard, Tab from a question in the chat reaches its buttons.
 - Enter that is still held down when a question opens no longer answers it.
+- Assets on a narrow Start page opens the assets; the link did nothing.
 - A tooltip no longer stays over a question, a menu or a list that opens, and none opens for what lies behind it.
 - A message with Undo no longer lies over a question, and Quit no longer asks behind one.
 - A question closes when what it is about is gone.

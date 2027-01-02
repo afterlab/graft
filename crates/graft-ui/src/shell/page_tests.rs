@@ -229,6 +229,29 @@ fn the_start_page_is_seen_and_opens_the_library(cx: &mut TestAppContext) {
     assert_eq!(row(&shell, cx), "Untitled [Model library]");
 }
 
+/// On a narrow start page both pages are links among the chips, and each opens its own.
+#[gpui_kit::test]
+fn the_links_of_a_narrow_start_page_open_their_pages(cx: &mut TestAppContext) {
+    let dir = Dir::new("page-start-narrow");
+    let (shell, cx) = start(&dir, cx);
+    cx.simulate_resize(size(px(640.0), px(1000.0)));
+    for (title, tabs) in [
+        ("Assets", "Untitled [Assets]"),
+        ("Model library", "Untitled Assets [Model library]"),
+    ] {
+        cx.dispatch_action(actions::ShowStart);
+        cx.run_until_parked();
+        let selector = ["start-page Assets", "start-page Model library"]
+            .into_iter()
+            .find(|s| s.ends_with(title))
+            .unwrap();
+        let link = cx.debug_bounds(selector).expect("it is drawn");
+        cx.simulate_click(link.center(), Default::default());
+        cx.run_until_parked();
+        assert_eq!(row(&shell, cx), tabs);
+    }
+}
+
 /// Installed: Space chooses a line, Escape and the trail lead back from the page of a file.
 #[gpui_kit::test]
 fn installed_works_with_the_keyboard(cx: &mut TestAppContext) {

@@ -45,10 +45,10 @@ pub(super) fn grid(name: &'static str, cols: usize) -> Stateful<Div> {
 }
 
 /// Words that do something, without a frame.
-pub(super) fn link_text(id: &'static str, text: impl Into<SharedString>, ink: tk::ColorRole) -> Stateful<Div> {
-    let text: SharedString = text.into();
+pub(super) fn link_text(id: impl Into<SharedString>, text: impl Into<SharedString>, ink: tk::ColorRole) -> Stateful<Div> {
+    let (id, text): (SharedString, SharedString) = (id.into(), text.into());
     div()
-        .id(id)
+        .id(id.clone())
         .debug_selector(move || id.to_string())
         .role(Role::Button)
         .aria_label(text.clone())
