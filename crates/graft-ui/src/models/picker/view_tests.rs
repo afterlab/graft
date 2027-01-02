@@ -349,3 +349,89 @@ fn the_last_file_of_a_long_list_is_reached(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// A LoRA with what its notes say, in a folder of its own.
+fn noted(name: &str, words: &str) -> (std::path::PathBuf, Arc<ModelRegistry>) {
+    let dir = std::env::temp_dir().join(format!("graft-notes-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let header =
+        br#"{"lora_unet_a.lora_down.weight":{"dtype":"F16","shape":[4],"data_offsets":[0,8]}}"#;
+    let mut file = (header.len() as u64).to_le_bytes().to_vec();
+    file.extend_from_slice(header);
+    file.extend_from_slice(&[0; 8]);
+    std::fs::write(dir.join("style.safetensors"), file).expect("a file");
+    std::fs::write(
+        dir.join("style.json"),
+        format!(r#"{{"activation text": "{words}"}}"#),
+    )
+    .expect("notes");
+    let root = serde_json::from_value(json!({"path": dir, "kind": "lora"})).expect("a root");
+    let models = ModelRegistry::open(vec![root], dir.join(".index.json")).expect("open");
+    models.scan().expect("scan");
+    (dir, Arc::new(models))
+}
+
+/// The notes of the files are read when the list opens and when the model folders changed, never for a line drawn.
+#[gpui_kit::test]
+fn the_notes_of_a_lora_are_not_asked_of_the_disk_for_a_drawing(cx: &mut TestAppContext) {
+    use graft_registry::sidecar::disk_questions;
+    let (dir, models) = noted("draw", "sunlit");
+    let (feed, events) = async_channel::unbounded();
+    let bridge = cx.update(|cx| {
+        gpui_kit::init(cx);
+        theme::apply(cx);
+        crate::mounts::install(cx);
+        cx.new(|cx| EngineBridge::new(None, Some(events), cx))
+    });
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let picker = cx.new(|cx| ModelPicker::new(bridge, want("lora", &[], None), cx));
+        picker.update(cx, |p, cx| {
+            p.registry = Some(models.clone());
+            let before = disk_questions();
+            p.apply(snapshot(&models, None), cx);
+            assert_eq!(disk_questions(), before, "the window waits for no notes");
+        });
+        made = Some(picker.clone());
+        gpui_kit::component::Root::new(picker, window, cx)
+    });
+    let picker = made.expect("a picker");
+    cx.simulate_resize(size(px(900.0), px(900.0)));
+    cx.run_until_parked();
+    let found = |word: &str, cx: &mut VisualTestContext| {
+        picker.update(cx, |p, cx| p.searched(word.to_owned(), cx));
+        picker.read_with(cx, |p, _| names(p).len())
+    };
+    assert_eq!(found("sunlit", cx), 1, "found by its trigger word");
+    for grid in [false, true] {
+        cx.update(|_, cx| lora::set_grid(grid, cx));
+        let before = disk_questions();
+        for _ in 0..3 {
+            picker.update(cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+        assert_eq!(
+            disk_questions(),
+            before,
+            "grid {grid}: a drawing asked the disk"
+        );
+    }
+
+    std::fs::write(
+        dir.join("style.json"),
+        r#"{"activation text": "moonlit night"}"#,
+    )
+    .expect("notes");
+    feed.send_blocking(EngineEvent::ModelsChanged)
+        .expect("sent");
+    cx.run_until_parked();
+    assert_eq!(
+        found("moonlit", cx),
+        1,
+        "a changed note shows after the event"
+    );
+    assert_eq!(found("sunlit", cx), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
