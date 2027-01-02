@@ -192,4 +192,4 @@ def decode(vae, samples: torch.Tensor, *, tile: int | None = None, overlap: int 
     return ((torch.cat(out) + 1.0) / 2.0).clamp(0.0, 1.0)
 
 
-register_vae(VAE_ID, detect=detect, load=LOADER, encode=encode, decode=decode)
+register_vae(VAE_ID, detect=detect, load=LOADER, encode=encode, decode=decode, one_at_a_time=True)

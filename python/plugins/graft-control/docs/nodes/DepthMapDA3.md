@@ -1,6 +1,6 @@
 # Depth map (Depth Anything 3)
 
-Depth Anything 3 depth map for ControlNets and depth-aware nodes: true depth turned into a map normalised to 0..1 per image (near = white by default), plus a confidence map. Takes the model.safetensors of DA3-SMALL, DA3-LARGE or DA3MONO-LARGE; sky in the mono variants is drawn as the farthest depth.
+Depth Anything 3 depth map for ControlNets and depth-aware nodes: true depth turned into a map normalised to 0..1 per image (near = white by default), plus a confidence map. Takes the model.safetensors of DA3-SMALL, DA3-LARGE or DA3MONO-LARGE; sky in the mono variants is drawn as the farthest depth. For DA3-LARGE-1.1 the model card names Apache-2.0 and the authors' GitHub table CC BY-NC 4.0: commercial use is not settled.
 
 ## Inputs
 

@@ -11,8 +11,9 @@ rings, camera guides, reference views) and is **fine-tuned** on frames redrawn f
 Solve cameras reads a multi-view Depth Anything 3 checkpoint, the `model.safetensors` of DA3-LARGE-1.1 (1.64 GB, recommended),
 DA3-BASE or DA3-SMALL (depth-anything on Hugging Face), placed in `annotators`. Graft offers DA3-LARGE-1.1 on the node when it is
 missing (saved as `da3_large_1.1.safetensors`). The mono and metric checkpoints see one picture at a time and are refused with a
-sentence that says so. The weights of these three are Apache-2.0, as is the code Graft follows (ByteDance-Seed/Depth-Anything-3);
-the giant and nested checkpoints are not Apache. Training needs no model file.
+sentence that says so. The weights of DA3-BASE and DA3-SMALL are Apache-2.0, as is the code Graft follows
+(ByteDance-Seed/Depth-Anything-3). For DA3-LARGE-1.1 the model card names Apache-2.0 and the authors' GitHub table CC BY-NC 4.0, so
+commercial use is not settled. The giant and nested checkpoints are not Apache. Training needs no model file.
 
 ## Nodes
 

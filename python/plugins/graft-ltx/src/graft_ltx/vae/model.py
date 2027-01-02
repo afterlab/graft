@@ -165,7 +165,7 @@ def encode(module: LtxVideoVAE, pixels: torch.Tensor, *, tile: int | None = None
 @torch.no_grad()
 def decode(module: LtxVideoVAE, samples: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable | None = None,
            **_: Any) -> torch.Tensor:
-    """Normalised latents `[B, 128, F', h, w]` -> pixels `[B, 3, (F'-1)*8+1, 32h, 32w]` in 0..1."""
+    """Normalised latents `[B, 128, F', h, w]` -> pixels `[B, 3, (F'-1)*8+1, 32h, 32w]` in 0..1, float32 on CPU."""
     p = next(module.decoder.parameters())
     z = samples.to(g.module_device(module), torch.float32)
     if z.ndim == 4:
@@ -185,7 +185,7 @@ def decode(module: LtxVideoVAE, samples: torch.Tensor, *, tile: int | None = Non
     else:
         fn = lambda t: conv.decode_chunked(module.decoder, t, _frames_at_once(t.shape[3] * 32, t.shape[4] * 32) // 8, check)  # noqa: E731
         out = tiling.spatial(fn, z, tile=tile, overlap=ov, encode=False, check=check) if tile else fn(z)
-    return out.float().add_(1.0).mul_(0.5).clamp_(0.0, 1.0)
+    return out.cpu().float().add_(1.0).mul_(0.5).clamp_(0.0, 1.0)  # moved first: the card holds no second copy of the clip
 
 
 register_vae(VAE_ID, detect=detect, load=LOADER, encode=encode, decode=decode, layout=lambda arch: VIDEO, workspace=workspace)

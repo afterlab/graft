@@ -252,22 +252,27 @@ class Worker:
         m, cmd = self._models, msg.cmd
         if m is None:
             return self._req_error(msg.req, "protocol", "model command before init")
-        if isinstance(cmd, p.ModelCmdUnload):
-            m.unload(cmd.key)
-        elif isinstance(cmd, p.ModelCmdUnloadAll):
-            m.unload_all()
-        elif isinstance(cmd, p.ModelCmdOffload):
-            m.offload(cmd.key, cmd.tier)
-        elif isinstance(cmd, p.ModelCmdTrimVram):
-            m.trim(cmd.target_free)
-        elif isinstance(cmd, p.ModelCmdFreeVram):
-            m.free_vram(cmd.mode, cmd.target_free)
-        elif isinstance(cmd, p.ModelCmdYieldCard):
-            m.yield_card(cmd.keep_ram)
-        else:  # prefetch loads weights: do it beside the running task, not in the executor's queue
+        if isinstance(cmd, p.ModelCmdPrefetch):  # loads weights: do it beside the running task, not in the executor's queue
             threading.Thread(target=self._prefetch, args=(msg,), name="graft-prefetch", daemon=True).start()
             return
-        gc.collect()
+        try:
+            if isinstance(cmd, p.ModelCmdUnload):
+                m.unload(cmd.key)
+            elif isinstance(cmd, p.ModelCmdUnloadAll):
+                m.unload_all()
+            elif isinstance(cmd, p.ModelCmdOffload):
+                m.offload(cmd.key, cmd.tier)
+            elif isinstance(cmd, p.ModelCmdTrimVram):
+                m.trim(cmd.target_free)
+            elif isinstance(cmd, p.ModelCmdFreeVram):
+                m.free_vram(cmd.mode, cmd.target_free)
+            else:
+                m.yield_card(cmd.keep_ram)
+            gc.collect()
+        except Exception as e:  # noqa: BLE001 - a command that fails answers its request; the worker and its models stay
+            self.send(p.WorkerReqError(req=msg.req, error=errors.error_info(e)))
+            self._report_models()  # what it did move before it failed
+            return
         self._report_models(reply_to=msg.req)
 
     def _prefetch(self, msg: p.HostModelCmd) -> None:

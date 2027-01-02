@@ -37,4 +37,4 @@ def decode(vae, samples: torch.Tensor, *, tile: int | None = None, overlap: int 
     return flux2.decode(vae, samples, tile=tile, overlap=overlap, check=check, stats=_stats)
 
 
-register_vae(VAE_ID, detect=lambda shapes: None, load=flux2.LOADER, encode=encode, decode=decode, reads=flux2.VAE_ID)
+register_vae(VAE_ID, detect=lambda shapes: None, load=flux2.LOADER, encode=encode, decode=decode, reads=flux2.VAE_ID, one_at_a_time=True)

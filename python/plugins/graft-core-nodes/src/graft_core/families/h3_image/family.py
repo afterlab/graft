@@ -73,7 +73,7 @@ def _activation(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
 
 
 register_vae(vae.VAE_ID, detect=vae.detect, load=vae.LOADER, encode=vae.encode, decode=vae.decode, layout=lambda arch: LAYOUT,
-             tile=vae.P.TILE)
+             tile=vae.P.TILE, one_at_a_time=True)
 
 SPEC = FamilySpec(
     arch=ARCH,

@@ -21,7 +21,7 @@ from torch import nn
 
 from graft_core.toolkit.attention import attention
 
-from graft_ltx.vae.tiling import blend, tile_intervals
+from graft_ltx.vae.tiling import blend, mosaic, tile_intervals
 
 DENSE_MAX_TOKENS = 4096
 BLOCK = (4, 8, 8)  # positions attended together, per axis
@@ -311,7 +311,7 @@ class DiffusionDecoder(nn.Module):
     def tiled(self, z: torch.Tensor, *, tile: tuple[int, int, int], stride: tuple[int, int, int], seed: int = 0,
               check: Callable | None = None) -> torch.Tensor:
         """Stages 1-3 on the whole latent, stage 4 and the diffusion step per overlapping tile (tile/stride in pixel
-        frames, pixels, pixels), seams blended linearly."""
+        frames, pixels, pixels), seams blended linearly on the CPU, where the clip comes out: the accelerator holds one tile at a time."""
         b = z.shape[0]
         p = self.patch
         up_t, up_h, up_w = self.upsamples[3].stride
@@ -326,40 +326,25 @@ class DiffusionDecoder(nn.Module):
         h_tiles = tile_intervals(height, tl[1], st[1], minimum[1])
         w_tiles = tile_intervals(width, tl[2], st[2], minimum[2])
         blend_f, blend_h, blend_w = (tl[0] - st[0]) * scale[0], (tl[1] - st[1]) * scale[1], (tl[2] - st[2]) * scale[2]
-        groups = []
-        for t0, t1 in t_tiles:
+        before, result = None, []
+        for k, (t0, t1) in enumerate(t_tiles):
             origin, trailing = t0 == 0, t1 == frames
-            rows = []
-            for h0, h1 in h_tiles:
-                row = []
-                for w0, w1 in w_tiles:
-                    ctx = self.stage_4(feats[:, t0: feats.shape[1] if trailing else t1, h0:h1, w0:w1], drop_leading_frame=origin,
-                                       crop_trailing_ghost=trailing)
-                    shape = (b, 3, ctx.shape[1], ctx.shape[2] * p, ctx.shape[3] * p)
-                    row.append(self.diffusion_step(ctx, self.noise(shape, z, seed + t0 * 1009 + h0 * 917 + w0 * 131)))
-                    if check is not None:
-                        check()
-                rows.append(row)
-            out_rows = []
-            for i, row in enumerate(rows):
-                out_row = []
-                for j, tl_ in enumerate(row):
-                    if i > 0:
-                        tl_ = blend(rows[i - 1][j], tl_, blend_h, 3)
-                    if j > 0:
-                        tl_ = blend(row[j - 1], tl_, blend_w, 4)
-                    keep_h = st[1] * scale[1] if i < len(rows) - 1 else tl_.shape[3]
-                    keep_w = st[2] * scale[2] if j < len(row) - 1 else tl_.shape[4]
-                    out_row.append(tl_[:, :, :, :keep_h, :keep_w])
-                out_rows.append(torch.cat(out_row, dim=4))
-            groups.append(torch.cat(out_rows, dim=3))
-        result = []
-        for k, grp in enumerate(groups):
-            if k > 0:
-                grp = blend(groups[k - 1], grp, blend_f, 2)
-            if k < len(groups) - 1:
-                grp = grp[:, :, : st[0] * scale[0] - (1 if k == 0 and scale[0] == 2 else 0)]
-            result.append(grp)
+
+            def tile_at(i: int, j: int) -> torch.Tensor:
+                (h0, h1), (w0, w1) = h_tiles[i], w_tiles[j]
+                ctx = self.stage_4(feats[:, t0: feats.shape[1] if trailing else t1, h0:h1, w0:w1], drop_leading_frame=origin,
+                                   crop_trailing_ghost=trailing)
+                shape = (b, 3, ctx.shape[1], ctx.shape[2] * p, ctx.shape[3] * p)
+                out = self.diffusion_step(ctx, self.noise(shape, z, seed + t0 * 1009 + h0 * 917 + w0 * 131))
+                if check is not None:
+                    check()
+                return out
+
+            group = mosaic(tile_at, len(h_tiles), len(w_tiles), keep=(st[1] * scale[1], st[2] * scale[2]), overlap=(blend_h, blend_w))
+            if before is not None:
+                group = blend(before, group, blend_f, 2)
+            before = group
+            result.append(group if k == len(t_tiles) - 1 else group[:, :, : st[0] * scale[0] - (1 if k == 0 and scale[0] == 2 else 0)])
         return torch.cat(result, dim=2)
 
 

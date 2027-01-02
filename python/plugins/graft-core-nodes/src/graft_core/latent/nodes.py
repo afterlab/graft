@@ -236,6 +236,8 @@ def vae_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, til
     down = _spatial(vae.arch)
     vae_impl = vae_for(vae.descriptor)
     own = vae_impl.workspace  # a VAE that says what it needs also keeps to it (it works in chunks or tiles of its own)
+    if vae_impl.one_at_a_time and len(planned) == 4:
+        planned = (1, *planned[1:])
     workspace = own(shape, entry.module) if own is not None else decode_workspace(planned, down, entry.module)
     fits = getattr(ctx.models, "fits", None)
     if not tiled and vae_impl.tile is None and fits is not None and not fits(workspace, entry):

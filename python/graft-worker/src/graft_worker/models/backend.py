@@ -5,6 +5,7 @@ selected by the worker itself."""
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 from collections.abc import Callable
@@ -65,7 +66,15 @@ class Backend:
 
 
 def _move(module: Any, device: Any) -> None:
-    if hasattr(module, "to"):
+    """In inference mode when the module was loaded in it: its parameters cannot hold tensors made outside (`offload.Ref`)."""
+    if not hasattr(module, "to"):
+        return
+    inference = contextlib.nullcontext()
+    if hasattr(module, "parameters") and any(q.is_inference() for q in module.parameters()):
+        import torch
+
+        inference = torch.inference_mode()
+    with inference:
         module.to(device)
 
 

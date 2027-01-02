@@ -11,7 +11,12 @@ block at a time, with partial residency:
   running plus the next `depth` being copied in) plus the largest dequant/cast output of one layer (the scratch a
   `CastLinear`, `QuantLinear` or GGUF linear allocates while the block runs). Resident blocks are chosen spread over
   the model in bit-reversed order, so every streamed block has resident compute around it to hide its copy behind.
-  `replan` re-sizes the plan on every use (another program may hold more or less of the card now).
+  `replan` re-sizes the plan on every use (another program may hold more or less of the card now): blocks that stay are
+  not touched, and it grows only by `grow_by` blocks or more (the manager's: two, so that it does not swing between two sizes). `shrink` gives a
+  part of the card back between two uses, in whole blocks.
+- **Patches.** A patch that writes weights in place and can write them again says so with a function in the module's
+  `__dict__` (`TAKE_BACK`): a tensor it wrote goes back to its file when it leaves the card. Without one, what was
+  written is copied to RAM. Tensors a patch brings for the block that arrives come from page-locked memory (`pack`).
 - **Streaming.** A block's tensors are packed into one byte layout. A copy job fills a pinned host slot with it: byte
   ranges of the weight file read by a thread pool (`os.preadv`) when the tensor is a clean memory-mapped view of a file
   (no page of it was written since it was mapped, checked in `/proc/self/pagemap`; Linux), else a copy of the CPU
@@ -32,8 +37,13 @@ block at a time, with partial residency:
 `to_device` / `to_host` are the whole-module moves of `TorchBackend`. `to_device` reads file-backed tensors the same
 way (thread pool, a small pinned chunk ring, copies overlapped with the reads) and remembers those CPU tensors and a
 device-side digest of each copy. `to_host` frees the device copy and binds the file tensor again when the digest is
-unchanged and the file pages are still clean (no D2H copy, no anonymous RAM); a weight changed on the device (a
-LoRA merged in place, any other patch) or a tensor that is not file-backed is copied back as before.
+unchanged and the file tensor is still what the copy was made from (no D2H copy, no anonymous RAM); a weight changed on the
+device (a LoRA merged in place, any other patch) or a tensor that is not file-backed is copied back as before.
+
+Which tensors are a file's, Linux says in `/proc/self/maps`. Elsewhere (Windows, macOS) it is known from the moment a file is
+opened: `remember_files` notes the address, size and path of every file torch maps, which is how safetensors opens its files
+too. Whether the file tensor still holds the same is told by its pages on Linux, elsewhere by its own digest against that of
+the copy (it is read through, not copied). A file that was written since it was opened is trusted nowhere.
 
 On a CPU-only machine (`onload` = cpu; the `SimulatedBackend` checks) the same code runs without streams or pinning:
 data still goes file / CPU tensor -> host slot -> device slot -> views, synchronously.
@@ -62,6 +72,10 @@ _PIECE = 16 << 20  # read granularity of the thread pool
 _CHUNK = 32 << 20  # pinned chunk of the whole-module loader
 _CHUNKS = 4
 _GIB = 1 << 30
+_LOCKED_PAGE = 4096
+# In the `__dict__` of a module, `fn(submodule, tensor name)`: the CPU tensor from before a patch wrote this one in place, and the patch counts
+# as taken off there; None for a tensor no patch has a record of.
+TAKE_BACK = "_graft_take_back"
 
 # -- pinned memory -------------------------------------------------------------------------------------------------
 
@@ -156,8 +170,8 @@ def _clear_cuda_error(torch: Any) -> None:
 class HostBuffer:
     """A host byte buffer, page-locked with cudaHostRegister when `pin` and the cap allows (else pageable)."""
 
-    def __init__(self, torch: Any, nbytes: int, *, pin: bool) -> None:
-        self.t = torch.empty(max(1, nbytes), dtype=torch.uint8)
+    def __init__(self, torch: Any, nbytes: int, *, pin: bool, t: Any = None) -> None:
+        self.t = torch.empty(max(1, nbytes), dtype=torch.uint8) if t is None else t
         self.nbytes = nbytes
         self.pinned = False
         self._torch = torch
@@ -178,6 +192,34 @@ class HostBuffer:
             self.pinned = False
 
 
+class Packed:
+    """Copies of CPU tensors in one page-locked buffer: they go to the card without holding up the thread. Its pages are its own (a page
+    cannot be locked twice). Past the cap the tensors stay as they are. Without CUDA the buffer is pageable, as the ring is."""
+
+    def __init__(self, torch: Any, tensors: list[Any], *, cuda: bool) -> None:
+        offsets, n = [], 0
+        for t in tensors:
+            offsets.append(n)
+            n = _aligned(n + _nbytes(t))
+        size = max(1, (n + _LOCKED_PAGE - 1) // _LOCKED_PAGE) * _LOCKED_PAGE
+        raw = torch.empty(size + _LOCKED_PAGE, dtype=torch.uint8)
+        start = -raw.data_ptr() % _LOCKED_PAGE
+        self._torch = torch
+        self.buffer = HostBuffer(torch, size, pin=cuda, t=raw[start : start + size])
+        self.pinned = self.buffer.pinned
+        self.tensors = list(tensors)
+        if self.pinned or not cuda:
+            self.tensors = [_view(torch, self.buffer.t, off, t) for off, t in zip(offsets, tensors)]
+            for mine, t in zip(self.tensors, tensors):
+                mine.copy_(t)
+
+    def close(self) -> None:
+        if self.pinned:
+            self._torch.cuda.synchronize()  # a copy from it may still be under way
+            self.buffer.close()
+            self.pinned = False
+
+
 # -- file ranges ---------------------------------------------------------------------------------------------------
 
 _POOL: ThreadPoolExecutor | None = None
@@ -192,9 +234,64 @@ def _pool() -> ThreadPoolExecutor:
         return _POOL
 
 
+class _Mapping:
+    """A file torch mapped: its addresses, for as long as a tensor of it lives, and the file as it was then."""
+
+    __slots__ = ("path", "start", "end", "file", "storage")
+
+    def __init__(self, path: str, storage: Any) -> None:
+        from torch.multiprocessing.reductions import StorageWeakRef
+
+        self.path, self.file = os.path.abspath(path), _stamp(path)
+        self.start = storage.data_ptr()
+        self.end = self.start + storage.nbytes()
+        self.storage = StorageWeakRef(storage)  # the storages of its tensors hold it, so its addresses stay its own until they are gone
+
+    def rewritten(self) -> bool:
+        """Whether the file itself was written since (one that was put in its place leaves the mapping as it is)."""
+        now = _stamp(self.path)
+        return now is not None and self.file is not None and now[0] == self.file[0] and now != self.file
+
+
+def _stamp(path: str) -> tuple[tuple[int, int], int, int] | None:
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino), st.st_size, st.st_mtime_ns
+
+
+_MAPPINGS: list[_Mapping] = []
+_MAPPINGS_LOCK = threading.Lock()
+
+
+def remember_files(torch: Any) -> None:
+    """Note every file that torch maps privately from now on (`safe_open`, `load_file` and `torch.load(mmap=True)` all do it with
+    `UntypedStorage.from_file`)."""
+    opened = torch.UntypedStorage.from_file
+    if getattr(opened, "_graft_remembers", False):
+        return
+
+    def from_file(*args: Any, **kwargs: Any) -> Any:
+        storage = opened(*args, **kwargs)
+        path = args[0] if args else kwargs.get("filename")
+        if path is not None and not (args[1] if len(args) > 1 else kwargs.get("shared", False)):
+            with _MAPPINGS_LOCK:
+                _MAPPINGS[:] = [m for m in _MAPPINGS if not m.storage.expired()] + [_Mapping(os.fspath(path), storage)]
+        return storage
+
+    from_file._graft_remembers = True
+    torch.UntypedStorage.from_file = staticmethod(from_file)
+
+
+def _mapping_of(ptr: int, n: int) -> _Mapping | None:
+    with _MAPPINGS_LOCK:
+        return next((m for m in _MAPPINGS if m.start <= ptr and ptr + n <= m.end and not m.storage.expired()), None)
+
+
 class FileMap:
     """Which CPU tensors are memory-mapped views of a weight file, and whether their pages are still the file's (Linux:
-    /proc/self/maps and /proc/self/pagemap; elsewhere nothing is file-backed and every tensor is copied)."""
+    /proc/self/maps and /proc/self/pagemap; elsewhere what `remember_files` noted, and no page is known to be clean)."""
 
     def __init__(self) -> None:
         self._starts: list[int] = []
@@ -225,9 +322,12 @@ class FileMap:
 
     def locate(self, t: Any) -> tuple[str, int] | None:
         """(path, file offset) of a contiguous CPU tensor that is a view of a mapped file, else None."""
-        if not self.enabled or t.device.type != "cpu" or not t.is_contiguous():
+        if t.device.type != "cpu" or not t.is_contiguous():
             return None
         ptr, n = t.data_ptr(), t.numel() * t.element_size()
+        if not self.enabled:
+            m = _mapping_of(ptr, n) if n else None
+            return None if m is None else (m.path, ptr - m.start)
         i = bisect.bisect_right(self._starts, ptr) - 1
         if i < 0 or n == 0:
             return None
@@ -235,7 +335,9 @@ class FileMap:
         return (path, ptr - lo + off) if ptr + n <= hi else None
 
     def clean(self, ptr: int, n: int) -> bool:
-        """No page of [ptr, ptr+n) was written since it was mapped (a written private page is anonymous)."""
+        """No page of [ptr, ptr+n) was written since it was mapped (a written private page is anonymous). False where it is not known."""
+        if not self.enabled:
+            return False
         first, last = ptr // self._page, (ptr + n - 1) // self._page
         try:
             with open("/proc/self/pagemap", "rb") as f:
@@ -249,6 +351,17 @@ class FileMap:
         present = (v >> np.uint64(63)) & np.uint64(1)
         filepage = (v >> np.uint64(61)) & np.uint64(1)
         return not bool((present & (filepage ^ np.uint64(1))).any())
+
+    def rewritten(self, t: Any) -> bool:
+        """Whether `t` is a view of a file that was written since it was opened: what it holds now is not what was read."""
+        m = _mapping_of(t.data_ptr(), _nbytes(t))
+        return m is not None and m.rewritten()
+
+    def unchanged(self, torch: Any, t: Any, digest: Any) -> bool:
+        """Whether the file tensor `t` still holds what a copy with `digest` was made from."""
+        if self.rewritten(t):
+            return False
+        return self.clean(t.data_ptr(), _nbytes(t)) if self.enabled else int(_digest(torch, t)) == int(digest)
 
     def fd(self, path: str) -> int:
         with self._lock:
@@ -342,9 +455,20 @@ class Ref:
     def get(self) -> Any:
         return (self.owner._parameters if self.param else self.owner._buffers)[self.name]
 
+    def _fit(self, t: Any) -> Any:
+        """`t` as this parameter can hold it. A parameter made in inference mode (every node loads in it) has no version counter, and torch stops
+        the next use of it once it holds a tensor made outside, as commands, prefetches and retries make them: it gets an inference tensor
+        on the same memory. A parameter made outside takes both kinds."""
+        if t.is_inference() or not self.get().is_inference():
+            return t
+        import torch
+
+        with torch.inference_mode():
+            return torch.empty(0, dtype=t.dtype, device=t.device).set_(t.untyped_storage(), t.storage_offset(), t.shape, t.stride())
+
     def bind(self, t: Any) -> None:
         if self.param:
-            self.owner._parameters[self.name].data = t
+            self.owner._parameters[self.name].data = self._fit(t)
         else:
             self.owner._buffers[self.name] = t
 
@@ -463,12 +587,19 @@ def staged_copy(torch: Any, files: FileMap, items: list[tuple["_Source", Any]], 
 
 class Held:
     """A tensor placed on the device by this module: its slot, the CPU tensor it came from, the device copy and the
-    copy's digest when it arrived."""
+    copy's digest when it arrived; `ties`: the other slots that hold the same tensor."""
 
-    __slots__ = ("ref", "cpu", "dev", "digest")
+    __slots__ = ("ref", "cpu", "dev", "digest", "ties")
 
     def __init__(self, ref: Ref, cpu: Any, dev: Any, digest: Any) -> None:
         self.ref, self.cpu, self.dev, self.digest = ref, cpu, dev, digest
+        self.ties: list[Ref] = []
+
+    def bind(self, t: Any) -> None:
+        """`t` in every slot that still holds the device copy."""
+        for ref in (self.ref, *self.ties):
+            if ref.get().data_ptr() == self.dev.data_ptr():
+                ref.bind(t)
 
 
 def place(torch: Any, refs: list[tuple[Ref, int, Any]], device: Any, files: FileMap, *, digests: bool = True,
@@ -477,6 +608,7 @@ def place(torch: Any, refs: list[tuple[Ref, int, Any]], device: Any, files: File
     held (with digests unless `digests` is False), plus byte counts (`file`, `copied`, `small`). All or nothing: when the
     device runs out of memory or `check` raises, the module still has its CPU tensors, not device buffers nothing was copied into."""
     seen: dict[int, Any] = {}
+    first: dict[int, Held] = {}
     held: list[Held] = []
     bound: list[tuple[Ref, int]] = []
     big: list[tuple[_Source, Any]] = []
@@ -493,6 +625,9 @@ def place(torch: Any, refs: list[tuple[Ref, int, Any]], device: Any, files: File
                 seen[ident] = torch.empty(t.shape, dtype=t.dtype, device=device)
                 big.append((_Source(t, files), _flat(torch, seen[ident])))
             held.append(Held(ref, t, seen[ident], None))
+            first[ident] = held[-1]
+        else:
+            first[ident].ties.append(ref)
         bound.append((ref, ident))
     stats["file"], stats["copied"] = staged_copy(torch, files, big, check)
     for h in held if digests else ():
@@ -520,19 +655,29 @@ def changed(torch: Any, held: list[Held]) -> list[bool]:
     return [not ok or h.ref.get().data_ptr() != h.dev.data_ptr() for h, ok in zip(held, same)]
 
 
-def release(torch: Any, held: list[Held], files: FileMap) -> dict[str, int]:
-    """Undo `place`: an unchanged copy gets its CPU tensor back when that is still clean file data or any CPU tensor
-    (no D2H copy); a changed one (a patch merged on the device) is copied back, so the patch is kept."""
+def release(torch: Any, held: list[Held], files: FileMap, take_back: Callable[[Any, str], Any] = lambda _owner, _name: None) -> dict[str, int]:
+    """Undo `place`: an unchanged copy gets its CPU tensor back (no D2H copy) unless that is of a file written meanwhile,
+    and so does one whose patch has a record (`TAKE_BACK`); any other changed one is copied back, so the change is kept."""
     stats = {"rebound": 0, "copied": 0}
-    for h, dirty in zip(held, changed(torch, held)):
+    left = []
+    for h in held:
+        before = take_back(h.ref.owner, h.ref.name)
+        if before is None:
+            left.append(h)
+            continue
+        h.bind(before)
+        h.ref.bind(before)  # also where the patch had bound a tensor of its own
+        h.cpu = before
+        stats["rebound"] += _nbytes(before)
+    for h, dirty in zip(left, changed(torch, left)):
         if h.ref.get().data_ptr() != h.dev.data_ptr():
             continue  # someone bound another tensor meanwhile: leave it
-        if dirty:
+        if dirty or files.rewritten(h.cpu):
             h.cpu = h.dev.detach().to("cpu")
             stats["copied"] += _nbytes(h.cpu)
         else:
             stats["rebound"] += _nbytes(h.cpu)
-        h.ref.bind(h.cpu)
+        h.bind(h.cpu)
     return stats
 
 
@@ -558,14 +703,14 @@ def to_device(torch: Any, module: Any, device: Any, *, files: FileMap | None = N
 
 def to_host(torch: Any, module: Any, *, files: FileMap | None = None) -> dict[str, int]:
     """Move every device tensor of `module` to the CPU. A tensor `to_device` read from a file gets that file tensor back
-    when the device copy is unchanged and the file pages are clean (the GPU copy is just freed); everything else, a
+    when the device copy and the file tensor are unchanged (the GPU copy is just freed); everything else, a
     patched weight included, is copied. Returns byte counts (`rebound`, `copied`)."""
     files = files or FileMap()
     stats = {"rebound": 0, "copied": 0}
     kept = [h for h in _HOST.pop(module, []) if h.ref.get().data_ptr() == h.dev.data_ptr()]
     back: dict[tuple, Any] = {}
     for h, dirty in zip(kept, changed(torch, kept)):
-        if dirty or not files.clean(h.cpu.data_ptr(), _nbytes(h.cpu)):
+        if dirty or not files.unchanged(torch, h.cpu, h.digest):
             cpu = h.dev.detach().to("cpu")
             stats["copied"] += _nbytes(cpu)
         else:
@@ -593,11 +738,11 @@ def spread(n: int) -> list[int]:
     return sorted(range(n), key=lambda i: int(format(i, f"0{bits}b")[::-1], 2))
 
 
-def plan(sizes: list[int], scratch: int, rest: int, available: int, depth: int = 2) -> tuple[list[int], int]:
+def plan(sizes: list[int], scratch: int, rest: int, available: int, depth: int = 2, keep: frozenset[int] = frozenset()) -> tuple[list[int], int]:
     """(resident block indexes, device slots) for blocks of `sizes` bytes when the entry may hold `available` bytes.
     Held: the rest, the in-flight buffer (`slots` device slots of the largest block: the block running plus the next
     ones copied in, at most `depth` + 1, fewer when memory is short or few blocks stream, plus `scratch`) and as many
-    whole blocks as fit, taken in `spread` order."""
+    whole blocks as fit, taken in `spread` order, those that are resident now (`keep`) first."""
     n = len(sizes)
     if n == 0 or rest + sum(sizes) <= available:
         return list(range(n)), 0
@@ -607,7 +752,7 @@ def plan(sizes: list[int], scratch: int, rest: int, available: int, depth: int =
         slots -= 1
     resident: list[int] = []
     used = rest + scratch
-    for i in spread(n):
+    for i in sorted(spread(n), key=lambda i: i not in keep):
         streamed_after = n - len(resident) - 1
         if streamed_after >= 1 and used + sizes[i] + min(slots, streamed_after) * largest <= available:
             resident.append(i)
@@ -699,6 +844,9 @@ class BlockStreamer:
         self.files = FileMap()
         self.on_upload: list[Callable[[int, Any], None]] = []
         self.spare: int | None = None  # bytes free beside the plan and the call's need: what patches may keep there (None: not known)
+        self.beside: Callable[[], int] = lambda: 0  # the bytes patches keep there now
+        self.grow_by = 1  # the fewest blocks a new plan grows by: with room for less it stays as it is
+        self._packs: list[Packed] = []
         self.stats = {"uploads": 0, "waited": 0, "prefetched": 0, "file_bytes": 0, "copied_bytes": 0, "ring_max_fill": 0}
         self._lock = threading.RLock()
         threaded = self.cuda if threaded is None else threaded
@@ -804,9 +952,15 @@ class BlockStreamer:
     # -- plan --
 
     def device_bytes(self) -> int:
-        """Planning bytes held on the accelerator: the rest, the resident blocks and the device slots."""
+        """Planning bytes held on the accelerator: the rest, the resident blocks, the device slots and what patches keep beside them."""
+        return self._planned_bytes(self._resident(), len(self.dev_slots)) + self.beside()
+
+    def _planned_bytes(self, resident: Any, slots: int) -> int:
         largest = max((b.size for b in self.blocks), default=0)
-        return self.rest_size + sum(b.size for b in self.blocks if b.resident) + len(self.dev_slots) * largest
+        return self.rest_size + sum(self.blocks[i].size for i in resident) + slots * largest
+
+    def _resident(self) -> frozenset[int]:
+        return frozenset(b.index for b in self.blocks if b.resident)
 
     @property
     def least(self) -> bool:
@@ -817,17 +971,40 @@ class BlockStreamer:
         return sum(h.nbytes for h in self.host if h.pinned)
 
     def replan(self, available: int | None) -> None:
-        """Re-size residency for `available` bytes (None: every block resident). Blocks that stop being resident keep
-        what a patch wrote into their device copy (it is copied back to their CPU tensors)."""
+        """Re-size residency for `available` bytes (None: every block resident). What fits stays as it is until there is room for
+        `grow_by` blocks more. What a patch wrote into blocks that stop being resident: `_demote`."""
         with self._lock:
+            now, held = self._resident(), len(self.dev_slots)
             if available is None:
                 resident, slots = list(range(len(self.blocks))), 0
             else:
-                resident, slots = plan([b.size for b in self.blocks], self.scratch, self.rest_size, int(available), self.depth)
+                resident, slots = plan([b.size for b in self.blocks], self.scratch, self.rest_size, int(available), self.depth, now)
+                more = max(len(resident) - len(now), len(resident) + slots - len(now) - held)
+                fits = self._planned_bytes(now, held) + (self.scratch if held else 0) <= available
+                if self._planned is not None and fits and more < self.grow_by:
+                    resident, slots = sorted(now), held
             self.available = available
+            self._set_plan(resident, slots)
+
+    def shrink(self, missing: int) -> bool:
+        """Give `missing` bytes of the accelerator back, in whole blocks; False (and nothing happens) when the smallest plan holds too much
+        for that. Between two uses, so nothing is planned for what a running layer needs."""
+        with self._lock:
+            now = self._resident()
+            target = self._planned_bytes(now, len(self.dev_slots)) - missing
+            resident, slots = plan([b.size for b in self.blocks], 0, self.rest_size, target, self.depth, now)
+            if self._planned_bytes(resident, slots) > target:
+                return False
+            self.available = target
+            self._set_plan(resident, slots)
+            return True
+
+    def _set_plan(self, resident: list[int], slots: int) -> None:
+        with self._lock:
             if self._planned == (frozenset(resident), slots):
                 return
             self._drain()
+            self._planned = None  # until all of it is done
             want = set(resident)
             for b in self.blocks:
                 if b.resident and b.index not in want:
@@ -855,20 +1032,71 @@ class BlockStreamer:
         return [_digest(self._t, b.dev[off : off + src.nbytes]) for _k, src, off in self._unique(b)]
 
     def _demote(self, b: _Block) -> None:
-        """A resident block goes back to streaming: tensors a patch changed on the device are copied to the CPU first."""
-        uniq = self._unique(b)
-        same = _same(self._t, uniq, lambda: (self._digests(b), b.digests))
-        for (k, src, off), same in zip(uniq, same):
-            if not same:
-                r, t = b.refs[k]
-                cpu = _view(self._t, b.dev, off, t).to("cpu")
-                for j, s2 in enumerate(b.sources):
-                    if s2 is src:
-                        b.refs[j] = (b.refs[j][0], cpu)
-                new = _Source(cpu, self.files)
-                b.sources = [new if s2 is src else s2 for s2 in b.sources]
+        """A resident block goes back to streaming. Tensors a patch with a record wrote (`TAKE_BACK`) go back to what they came from;
+        others that changed on the device are copied to the CPU first."""
+        before = {}
+        for (r, _t), src in zip(b.refs, b.sources):
+            t = self._take_back(r.owner, r.name)
+            if t is not None:
+                before[id(src)] = t
+        others = []
+        for (k, src, off), digest in zip(self._unique(b), b.digests):
+            if id(src) in before:
+                self._source(b, src, before[id(src)])
+            else:
+                others.append((k, src, off, digest))
+        same = _same(self._t, others, lambda: ([_digest(self._t, b.dev[off : off + src.nbytes]) for _k, src, off, _d in others], [o[3] for o in others]))
+        for (k, src, off, _d), same in zip(others, same):
+            if not same or self.files.rewritten(src.tensor):
+                self._source(b, src, _view(self._t, b.dev, off, b.refs[k][1]).to("cpu"))
         self._unbind(b)
         b.dev, b.digests, b.resident = None, None, False
+
+    def _take_back(self, owner: Any, name: str) -> Any:
+        fn = self.module.__dict__.get(TAKE_BACK)
+        return None if fn is None else fn(owner, name)
+
+    def _source(self, b: _Block, src: _Source, cpu: Any) -> None:
+        """What came from `src` comes from the tensor `cpu` from now on."""
+        if src.tensor.data_ptr() == cpu.data_ptr():
+            return
+        new = _Source(cpu, self.files)
+        b.refs = [(r, cpu if s is src else t) for (r, t), s in zip(b.refs, b.sources)]
+        b.sources = [new if s is src else s for s in b.sources]
+
+    def rebase(self, owner: Any, name: str, cpu: Any) -> None:
+        """The tensor `name` of `owner` comes from `cpu` from now on. Its copy on the device, if it has one, holds these values already."""
+        with self._lock:
+            for h in self._rest:
+                if h.ref.name == name and h.ref.owner is owner:
+                    if h.dev.data_ptr() == h.cpu.data_ptr():  # a CPU that stands in for the card: one tensor for both
+                        h.bind(cpu)
+                        h.dev = cpu
+                    h.cpu, h.digest = cpu, _digest(self._t, h.dev)
+                    return
+            for b in self.blocks:
+                for (r, _t), src in zip(b.refs, b.sources):
+                    if r.name != name or r.owner is not owner:
+                        continue
+                    self._source(b, src, cpu)
+                    if b.resident:
+                        b.digests = self._digests(b)
+                        return
+                    if b.index in self._ready:  # copied in ahead of its turn, from what it came from before
+                        s, fut = self._ready.pop(b.index)
+                        fut.result()
+                        self._dev_owner[s] = None
+                    self._unbind(b)
+                    return
+
+    def pack(self, tensors: list[Any]) -> Packed:
+        """The tensors a patch brings with a block each time it arrives, in page-locked memory until `unpack` or `remove`."""
+        self._packs.append(Packed(self._t, tensors, cuda=self.cuda))
+        return self._packs[-1]
+
+    def unpack(self, packed: Packed) -> None:
+        packed.close()
+        self._packs = [p for p in self._packs if p is not packed]
 
     def _slots(self, n: int) -> None:
         if n == len(self.dev_slots) and (n == 0 or self.host):
@@ -1009,8 +1237,8 @@ class BlockStreamer:
     # -- handle --
 
     def remove(self) -> bool:
-        """Take the hooks off and put every tensor back on the CPU; patches written on the device are kept (copied). What was
-        added to the module while it streamed (a vision tower) leaves the device too."""
+        """Take the hooks off and put every tensor back on the CPU; what was written on the device is kept (copied) unless a patch has a
+        record of it. What was added to the module while it streamed (a vision tower) leaves the device too."""
         with self._lock:
             self._drain()
             for b in self.blocks:
@@ -1020,8 +1248,10 @@ class BlockStreamer:
                 if b.resident:
                     self._demote(b)
             self._free_slots()
-            release(self._t, self._rest, self.files)
+            release(self._t, self._rest, self.files, self._take_back)
             self._rest = []
+            while self._packs:
+                self._packs.pop().close()
             mark_streamed(self.module, None)
             to_host(self._t, self.module, files=self.files)
             if self._worker is not None:

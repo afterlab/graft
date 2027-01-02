@@ -58,16 +58,25 @@ def keyframe_run(adapter, prompts: int = 1) -> torch.Tensor:
 
 class KeyframeNoise(unittest.TestCase):
     def test_another_process_gives_the_same_picture(self):
-        code = ("import hashlib, tempfile, test_values as t\n"
+        # The noise is the same bytes in every process. The network's last bits follow the number of threads its kernels get, and a busy
+        # computer may give a process fewer, so each process runs it with one.
+        code = ("import hashlib, tempfile, torch, test_values as t\n"
+                "torch.set_num_threads(1)\n"
+                "of = lambda values: hashlib.sha256(b''.join(v.numpy().tobytes() for v in values)).hexdigest()\n"
                 "with tempfile.TemporaryDirectory() as tmp:\n"
-                "    print('=' + hashlib.sha256(t.keyframe_run(t.network(tmp)).numpy().tobytes()).hexdigest())\n")
+                "    net = t.network(tmp)\n"
+                "    out = t.keyframe_run(net)\n"
+                "    print('=noise', of(net._noise.values()))\n"
+                "    print('=picture', of([out]))\n")
         path = os.pathsep.join([str(Path(__file__).parent), os.environ.get("PYTHONPATH", "")])
-        seen = set()
-        for seed in ("1", "2"):
-            done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env={**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": path})
+        seen = []
+        for seed, threads in (("1", "2"), ("2", "3")):
+            env = {**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": path, "OMP_NUM_THREADS": threads}
+            done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env)
             self.assertEqual(done.returncode, 0, done.stderr[-2000:])
-            seen.add(next(line for line in done.stdout.splitlines() if line.startswith("=")))
-        self.assertEqual(len(seen), 1)
+            seen.append(dict(line.split() for line in done.stdout.splitlines() if line.startswith("=")))
+        self.assertEqual(seen[0]["=noise"], seen[1]["=noise"], seen)
+        self.assertEqual(seen[0]["=picture"], seen[1]["=picture"], seen)
 
     def test_the_prompts_of_a_call_share_the_noise(self):
         with tempfile.TemporaryDirectory() as tmp:
