@@ -134,7 +134,11 @@ impl Inner {
         let taken = crate::lock(&state.seeds).take();
         let seeds = crate::lock(&self.seeds).clone();
         if let (Some(taken), Some(seeds)) = (taken, seeds) {
-            seeds.give_back(&taken);
+            match state.stopped.load(std::sync::atomic::Ordering::SeqCst) {
+                // The runs after it count past them until it is made again or given up.
+                true => drop(crate::lock(&self.held_seeds).insert(state.id.clone(), taken)),
+                false => seeds.give_back(&taken),
+            }
         }
     }
 }
@@ -249,7 +253,10 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
                 true if spec.values.is_empty() => seeds.take_again(&plan.graph_id, &plan.seeds),
                 true => None,
             };
-            *crate::lock(&state.seeds) = taken;
+            // A held run that is made again has its seeds already (`take_over_held`).
+            if taken.is_some() {
+                *crate::lock(&state.seeds) = taken;
+            }
         }
         // From here it waits for its turn by itself, and the dispatcher goes on to the jobs behind it.
         set_status(&inner, &state, JobStatus::Queued);

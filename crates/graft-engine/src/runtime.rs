@@ -194,6 +194,8 @@ pub(crate) struct Inner {
     pub queue: Mutex<Vec<Queued>>,
     pub queue_wake: Notify,
     pub seeds: Mutex<Option<Arc<JsonSeedState>>>,
+    /// The seeds of stopped runs that wait to be made again.
+    pub held_seeds: Mutex<HashMap<JobId, graft_compile::TakenSeeds>>,
     scheds: Mutex<HashMap<EnvId, Arc<Scheduler>>>,
     live: Mutex<HashMap<EnvId, WorkerHandle>>,
     rust_nodes: Mutex<Option<RustNodes>>,
@@ -490,6 +492,7 @@ impl Runtime {
             queue: Mutex::default(),
             queue_wake: Notify::new(),
             seeds: Mutex::default(),
+            held_seeds: Mutex::default(),
             scheds: Mutex::default(),
             live: Mutex::default(),
             rust_nodes: Mutex::default(),
@@ -689,6 +692,40 @@ impl Runtime {
     /// between items. Produced values stay cached.
     pub fn cancel(&self, job: &JobId) {
         self.cancel_all(std::slice::from_ref(job));
+    }
+
+    /// As [`Self::cancel_all`], for runs that are made again later: the seeds of those that had not started stay
+    /// theirs, and the runs after them count past them.
+    pub fn stop_all(&self, jobs: &[JobId]) {
+        {
+            let known = crate::lock(&self.inner.jobs);
+            for state in jobs.iter().filter_map(|j| known.get(j)) {
+                state.stopped.store(true, Ordering::SeqCst);
+            }
+        }
+        self.cancel_all(jobs);
+    }
+
+    /// The run `new` is the stopped run `old` made again: its seeds are its own again, and it gives them back when it is
+    /// cancelled before it starts.
+    pub fn take_over_seeds(&self, old: &JobId, new: &JobId) {
+        let Some(taken) = crate::lock(&self.inner.held_seeds).remove(old) else {
+            return;
+        };
+        if let Some(state) = crate::lock(&self.inner.jobs).get(new) {
+            *crate::lock(&state.seeds) = Some(taken);
+        }
+    }
+
+    /// These stopped runs are not made again: their seeds are free, unless a later run counted on already.
+    pub fn give_up_seeds(&self, jobs: &[JobId]) {
+        let Some(seeds) = crate::lock(&self.inner.seeds).clone() else {
+            return;
+        };
+        let mut held = crate::lock(&self.inner.held_seeds);
+        for taken in jobs.iter().filter_map(|j| held.remove(j)) {
+            seeds.give_back(&taken);
+        }
     }
 
     /// Cancels these jobs at once: none of them starts because one before it was cancelled first.

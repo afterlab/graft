@@ -94,6 +94,8 @@ pub(crate) struct JobState {
     pub outline: Mutex<Option<Arc<crate::RunOutline>>>,
     /// The counted seeds it took, until it starts.
     pub seeds: Mutex<Option<TakenSeeds>>,
+    /// Stopped to be made again later: its seeds are kept for that, not given back.
+    pub stopped: std::sync::atomic::AtomicBool,
     pub cancel: Cancel,
     /// One-click fix for the failure (out of memory: a more conservative memory mode); set before the
     /// failing node reports, copied into `ErrorSummary.fix`.
@@ -135,6 +137,7 @@ impl JobState {
             snap: Mutex::new(snap),
             outline: Mutex::default(),
             seeds: Mutex::default(),
+            stopped: Default::default(),
             cancel: Cancel::new(),
             fix: Mutex::default(),
             no_start: Mutex::default(),

@@ -257,7 +257,7 @@ impl LocalEngine {
     /// or crashes meanwhile.
     pub fn hold_runs(&self, jobs: &[JobId]) {
         self.journal.hold(jobs);
-        self.runtime.cancel_all(jobs);
+        self.runtime.stop_all(jobs);
         self.sync_open();
     }
 
@@ -280,6 +280,7 @@ impl LocalEngine {
     /// Gives held runs up.
     pub fn let_go(&self, jobs: &[JobId]) {
         self.journal.let_go(jobs);
+        self.runtime.give_up_seeds(jobs);
         let mut runs = lock(&self.runs);
         jobs.iter().for_each(|j| drop(runs.remove(j)));
     }
@@ -347,8 +348,9 @@ impl LocalEngine {
             .collect();
         self.journal.back(&back);
         self.keep_open(&new);
-        for (_, new, run) in taken {
-            self.enqueue_run(new, run);
+        for (old, new, run) in taken {
+            self.enqueue_run(new.clone(), run);
+            self.runtime.take_over_seeds(&old, &new);
         }
         back
     }

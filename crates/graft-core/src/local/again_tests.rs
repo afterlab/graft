@@ -440,3 +440,105 @@ fn killed_at_any_moment() {
     assert!(kills > 2, "{kills}");
     assert!(held(&home.app()).is_empty());
 }
+
+/// As [`Server::request`], with a seed that counts up from 5.
+fn counting(server: &Server, count: u32) -> RunRequest {
+    let mut request = server.request(count);
+    let GraphSource::Graph { graph, .. } = &mut request.source else {
+        unreachable!("a graph was given")
+    };
+    let mut file = serde_json::to_value(&*graph).unwrap();
+    file["nodes"]["n_path"]["inputs"]["seed"] = json!({"value": {"mode": "increment", "value": 5}});
+    *graph = serde_json::from_value(file).unwrap();
+    // A run that is made again asks again.
+    request.cache = graft_engine::CacheMode::Off;
+    request
+}
+
+/// The seed each of these runs was compiled with, once it is there.
+fn seeds_of(engine: &LocalEngine, jobs: &[JobId]) -> Vec<u64> {
+    let since = std::time::Instant::now();
+    loop {
+        let found: Option<Vec<u64>> = (jobs.iter())
+            .map(|j| {
+                let runs = lock(&engine.runs);
+                let seeds = runs.get(j)?.seeds.as_deref().map(plain_seeds)?;
+                seeds.into_values().next()
+            })
+            .collect();
+        if let Some(found) = found {
+            return found;
+        }
+        assert!(since.elapsed().as_secs() < 60, "no seeds");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// Stops and holds these; the request that is out is answered, and the server stays silent again.
+fn hold_all(engine: &Arc<LocalEngine>, server: &Server, jobs: &[JobId]) {
+    engine.hold_runs(jobs);
+    server.status.store(200, Ordering::SeqCst);
+    assert_eq!(wait(engine, jobs), vec![JobStatus::Cancelled; jobs.len()]);
+    server.status.store(0, Ordering::SeqCst);
+}
+
+/// Stop holds a run with its seed: the runs started before it is resumed count past it.
+#[test]
+fn a_stopped_run_keeps_its_seed_from_the_runs_after_it() {
+    let (home, server) = (Home::new("held-seed"), Server::start(0));
+    let engine = home.app();
+    let jobs = (engine.handle()).block_on(engine.run(counting(&server, 3)));
+    let jobs = jobs.unwrap();
+    until_asked(&server, 1);
+    let held_seeds = seeds_of(&engine, &jobs);
+    hold_all(&engine, &server, &jobs);
+
+    let more = (engine.handle()).block_on(engine.run(counting(&server, 1)));
+    let more = more.unwrap();
+    let mut all = seeds_of(&engine, &more);
+    server.status.store(200, Ordering::SeqCst);
+    assert_eq!(wait(&engine, &more), [JobStatus::Succeeded]);
+
+    server.status.store(0, Ordering::SeqCst);
+    let back = resume(&engine);
+    let resumed = seeds_of(&engine, &back);
+    server.status.store(200, Ordering::SeqCst);
+    assert_eq!(wait(&engine, &back), [JobStatus::Succeeded; 3]);
+    assert_eq!(resumed, held_seeds);
+    all.extend(resumed);
+    all.sort();
+    assert_eq!(all, [5, 6, 7, 8]);
+}
+
+/// Held runs that are given up, or resumed and then cancelled before they start, leave no hole in the count.
+#[test]
+fn held_runs_that_never_start_give_their_seeds_back() {
+    for resumed in [false, true] {
+        let tag = format!("held-gone-{resumed}");
+        let (home, server) = (Home::new(&tag), Server::start(0));
+        let engine = home.app();
+        let jobs = (engine.handle()).block_on(engine.run(counting(&server, 3)));
+        let jobs = jobs.unwrap();
+        until_asked(&server, 1);
+        assert_eq!(seeds_of(&engine, &jobs), [5, 6, 7]);
+        // The first one goes on; the two compiled behind it are held.
+        engine.hold_runs(&jobs[1..]);
+        wait(&engine, &jobs[1..]);
+        if resumed {
+            // Cancelled again before they were made ready.
+            engine.pause_queue(false);
+            let back = resume(&engine);
+            engine.cancel_runs(&back);
+            assert_eq!(wait(&engine, &back), [JobStatus::Cancelled; 2]);
+            assert!(engine.handle().block_on(engine.resume_queue()).is_none());
+        } else {
+            engine.let_go(&jobs[1..]);
+        }
+        let more = (engine.handle()).block_on(engine.run(counting(&server, 1)));
+        let more = more.unwrap();
+        assert_eq!(seeds_of(&engine, &more), [6], "resumed: {resumed}");
+        server.status.store(200, Ordering::SeqCst);
+        wait(&engine, &jobs[..1]);
+        wait(&engine, &more);
+    }
+}
