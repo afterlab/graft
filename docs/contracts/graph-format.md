@@ -166,7 +166,9 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   reads it next to the graph file, and one given with `--set` from where the command runs.
   A workflow that came from elsewhere (core-api.md, "Workflows from elsewhere") reads only inside the
   document's folder, links followed: any other file or folder is `file.missing`, is not looked at on
-  the disk, and is neither copied by Save nor packed by Export until Locate or an edit names it.
+  the disk, and is neither copied by Save nor packed by Export until Locate or an edit names it. So is a
+  file inside the folder that names one outside: the maps of a material, the buffers and pictures of a
+  glTF or GLB, the material files of an OBJ and their pictures.
 - **Workflow bundles** ("Export workflow", `EngineApi::export_workflow`, CLI `graft graph export`):
   the document plus every input file, as a `.zip` (conventionally `<name>.graft.zip`) or a new folder,
   laid out exactly like a saved document folder: `workflow.graft` and `inputs/<hash>/<name>`. The

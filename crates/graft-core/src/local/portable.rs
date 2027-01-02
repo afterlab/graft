@@ -162,7 +162,16 @@ impl LocalEngine {
                 .find_input(&site.file, old_dir, reach)
                 .or_else(|| self.find_input(&site.file, Some(doc_dir), new.as_ref()))
             {
-                Some(src) => self.store_input(&src, doc_dir)?,
+                Some(src) => {
+                    let stored = self.store_input(&src, doc_dir)?;
+                    // What its user chose stays chosen where the copy lies.
+                    if reach.is_some_and(|r| r.chose(&src)) {
+                        let copy = [stored.resolve_in(doc_dir)].into();
+                        let place = super::elsewhere::place(&site.scope, &site.to);
+                        self.publish_trust().grant(&doc.id, &place, &copy, None);
+                    }
+                    stored
+                }
                 None => {
                     missing.push(site.clone());
                     let path = FileRef::portable_path(&site.file.path);
@@ -328,7 +337,10 @@ impl LocalEngine {
                         };
                     let why = match inside {
                         true => format!("input file {} is missing", site.file.path),
-                        false => format!("{} {OUTSIDE}", site.file.path),
+                        false => {
+                            let why = reach.map_or(OUTSIDE, |r| r.why_not(&whole));
+                            format!("{} {why}", site.file.path)
+                        }
                     };
                     let mut d = diag(
                         Severity::Warning,
@@ -389,9 +401,10 @@ impl LocalEngine {
     ) -> Result<Applied> {
         let (revision, graph) = self.graph_of(doc)?;
         let abs = std::path::absolute(picked).map_err(|e| io_err(picked.display(), e))?;
-        let chosen = || {
+        // `copy`: where the workflow has it from now on.
+        let chosen = |copy: Option<PathBuf>| {
             let place = super::elsewhere::place(&target.scope, &target.to);
-            let chosen = [abs.clone()].into();
+            let chosen = copy.into_iter().chain([abs.clone()]).collect();
             self.publish_trust().grant(&graph.id, &place, &chosen, None);
         };
         let of = |s: &FileSite| s.scope == target.scope && s.to == target.to;
@@ -408,7 +421,7 @@ impl LocalEngine {
                 label: Some(format!("Locate {}", file_name(&abs.to_string_lossy()))),
                 coalesce: None,
             };
-            chosen();
+            chosen(None);
             return self.edit(doc, tx, Some(revision), origin);
         }
         let site = file_sites(&graph, &*self.specs(), &*self.model_types())
@@ -422,7 +435,7 @@ impl LocalEngine {
                 sha256: Some(self.sha_of(&abs)?),
             },
         };
-        chosen();
+        chosen(self.doc_dir(doc).map(|dir| new.resolve_in(&dir)));
         let label = format!("Locate {}", file_name(&new.path));
         let tx = Transaction {
             ops: rewrite_ops(&graph, &[(site, new)]),

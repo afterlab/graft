@@ -271,7 +271,11 @@ pub async fn outside_files(
         .resolve_in(&dir)
     });
     let outside: std::collections::BTreeSet<String> = whole
-        .filter(|p| !inside.allows(p))
+        .flat_map(|p| {
+            let mut all = inside.named_outside(&p);
+            all.extend((!inside.holds(&p)).then_some(p));
+            all
+        })
         .map(|p| p.to_string_lossy().into_owned())
         .collect();
     outside.into_iter().collect()

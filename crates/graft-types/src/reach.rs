@@ -2,7 +2,7 @@
 //! its user chose for it. Whether a path is inside is told from its text first: one that is not is never looked at on the
 //! disk, so a path on a server is not contacted either. Links on the way are followed one by one under the same rule.
 
-use crate::fs_util;
+use crate::{fs_util, named_files};
 use std::{
     collections::BTreeSet,
     ffi::OsString,
@@ -16,6 +16,8 @@ const ENTRIES: usize = 200_000;
 
 /// What is said of a file that a workflow may not read, after its name.
 pub const OUTSIDE: &str = "lies outside the folder of this workflow, which came from elsewhere. Locate it to let the workflow read it";
+/// The same of a file inside that names one outside (a material its maps, a scene its pictures).
+pub const NAMES_OUTSIDE: &str = "names a file outside the folder of this workflow, which came from elsewhere. Locate it to let the workflow read both";
 
 /// What a workflow that came from elsewhere may read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -76,9 +78,49 @@ impl Reach {
         }
     }
 
-    /// Whether the workflow may read this file, its links followed. One that is not there is inside when its path is.
+    /// Whether the workflow may read this file, its links followed, and the files it names itself. One that is not there is
+    /// inside when its path is.
     pub fn allows(&self, path: &Path) -> bool {
+        self.followed(path).is_some() && self.named_outside(path).is_empty()
+    }
+
+    /// Whether the file lies inside, its links followed, whatever it names itself.
+    pub fn holds(&self, path: &Path) -> bool {
         self.followed(path).is_some()
+    }
+
+    /// Why [`Self::allows`] says no, after the name of the file.
+    pub fn why_not(&self, path: &Path) -> &'static str {
+        match self.followed(path) {
+            Some(_) => NAMES_OUTSIDE,
+            None => OUTSIDE,
+        }
+    }
+
+    /// Whether its user chose this very file: it is read with all it names.
+    pub fn chose(&self, path: &Path) -> bool {
+        self.places.contains(&plain(path))
+    }
+
+    /// The files named in the file at `path` (a material, a glTF, GLB, OBJ or MTL file) that the workflow may not read, and
+    /// those named in them. None of them is looked at.
+    pub fn named_outside(&self, path: &Path) -> Vec<PathBuf> {
+        let (mut open, mut seen) = (vec![path.to_path_buf()], BTreeSet::new());
+        let mut out = Vec::new();
+        while let Some(file) = open.pop() {
+            if self.chose(&file) || !seen.insert(file.clone()) {
+                continue;
+            }
+            for named in named_files::named_in(&file).iter() {
+                match self.followed(named) {
+                    Some(_) => open.push(named.clone()),
+                    None => out.push(named.clone()),
+                }
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
     }
 
     /// [`Self::allows`] for a folder a node reads: nothing in it is a link that leads out.

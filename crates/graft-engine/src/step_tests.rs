@@ -753,18 +753,21 @@ async fn a_workflow_from_elsewhere_reads_its_own_folder_only() {
     std::fs::create_dir_all(own.join("pictures")).unwrap();
     let own = graft_types::fs_util::canonicalize(&own).unwrap();
     let env = bench.core();
-    let run = |name: &str, text: &str, reads: bool| {
+    let give = |name: &str, value: graft_types::ConstValue, reads: bool| {
         let mut plan = plan(name, &env, Device::Cpu, 0);
+        let (port, ty) = match &value {
+            graft_types::ConstValue::File(_) => ("file", "File<*/*>"),
+            _ => ("font", "String"),
+        };
         let spec: NodeSpec = serde_json::from_value(json!({
             "id": "Letters", "version": "1.0", "title": "", "category": "t", "outputs": [], "output_node": true,
-            "inputs": [{"name": "font", "ty": "String"}],
+            "inputs": [{"name": port, "ty": ty}],
             "implementations": [{"worker": "python", "entry": "t:run"}]
         }))
         .unwrap();
         plan.nodes[0].spec = Arc::new(spec);
-        let text = graft_types::ConstValue::String(text.into());
-        let input = graft_compile::PlanInput::Const(text);
-        plan.nodes[0].inputs.insert("font".into(), input);
+        let input = graft_compile::PlanInput::Const(value);
+        plan.nodes[0].inputs.insert(port.into(), input);
         plan.reads = reads.then(|| Arc::new(graft_types::Reach::new(Some(&own), [])));
         bench.rt.enqueue(JobSpec {
             job: JobId::fresh(),
@@ -782,6 +785,9 @@ async fn a_workflow_from_elsewhere_reads_its_own_folder_only() {
             values: Default::default(),
             shown: Default::default(),
         })
+    };
+    let run = |name: &str, text: &str, reads| {
+        give(name, graft_types::ConstValue::String(text.into()), reads)
     };
     let outside = bench.dir.join("a.ttf").to_string_lossy().into_owned();
     for text in [
@@ -801,8 +807,24 @@ async fn a_workflow_from_elsewhere_reads_its_own_folder_only() {
             "{text}"
         );
     }
+    // A file that the run fetched names files too.
+    let fetched = bench.rt.session_dir().join("fetched.gltf");
+    let scene = |uri: &str| json!({"asset": {"version": "2.0"}, "images": [{"uri": uri}]});
+    std::fs::create_dir_all(bench.rt.session_dir()).unwrap();
+    std::fs::write(&fetched, scene(&outside).to_string()).unwrap();
+    let file = graft_types::FileRef {
+        path: fetched.to_string_lossy().into_owned(),
+        sha256: None,
+    };
+    let file = graft_types::ConstValue::File(file);
+    let job = give("fetched", file.clone(), true);
+    let end = tokio::time::timeout(Duration::from_secs(20), bench.rt.wait(&job)).await;
+    let error = end.expect("the job ends").unwrap().error.expect("an error");
+    assert!(error.message.contains("names a file outside"), "{error:?}");
     assert!(!bench.world.all().iter().any(is_node), "no node saw it");
+    std::fs::write(&fetched, scene("beside.png").to_string()).unwrap();
+    bench.succeeds(&give("fetched well", file, true)).await;
     bench.succeeds(&run("inside", "pictures/a.ttf", true)).await;
     bench.succeeds(&run("own", &outside, false)).await;
-    assert_eq!(bench.world.nodes().len(), 2);
+    assert_eq!(bench.world.nodes().len(), 3);
 }

@@ -5,7 +5,7 @@
 use super::parse_bank;
 use crate::NodeError;
 use graft_graph::Bank;
-use graft_types::{FileRef, Reach, Sha256, reach::OUTSIDE};
+use graft_types::{FileRef, Reach, Sha256};
 use sha2::Digest;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -124,8 +124,9 @@ impl BankSource {
     pub(crate) fn file_entries(&self, f: &FileRef) -> Result<Entries, NodeError> {
         let path = Path::new(&f.path);
         let whole = f.resolve_in(self.input_dir.as_deref().unwrap_or(Path::new("")));
-        if self.reach.as_ref().is_some_and(|r| !r.allows(&whole)) {
-            return Err(invalid(format!("bank file {} {OUTSIDE}", f.path)));
+        if let Some(reach) = self.reach.as_ref().filter(|r| !r.allows(&whole)) {
+            let why = reach.why_not(&whole);
+            return Err(invalid(format!("bank file {} {why}", f.path)));
         }
         let found = if path.is_absolute() {
             self.read_path(path, None, &f.path)?

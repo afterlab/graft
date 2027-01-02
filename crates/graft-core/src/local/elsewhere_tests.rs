@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 const SITE: &str = "site.example";
@@ -839,5 +840,163 @@ async fn a_template_asks_when_what_it_was_made_of_does() {
     assert!(open_new("Own").await.is_empty());
     assert_eq!(open_new("Theirs").await, [SITE]);
     assert_eq!(open_new("Handed").await, [SITE]);
+    engine.shutdown().await;
+}
+
+/// Files that name another one: what each is called, and what stands in it and in those beside it.
+fn naming(far: &str) -> Vec<(&'static str, &'static str, Vec<(&'static str, String)>)> {
+    let scene = |uri: &str| {
+        let buffer = json!({"uri": "data:application/octet-stream;base64,AAAA", "byteLength": 3});
+        json!({"asset": {"version": "2.0"}, "buffers": [buffer], "images": [{"uri": uri}]})
+            .to_string()
+    };
+    let up = "../private/pictures/a.png";
+    let maps = json!({"basecolor": "base.png", "normal": up});
+    let material =
+        json!({"format": "graft.material", "version": 1, "name": "m", "maps": maps}).to_string();
+    let object = "mtllib cup.mtl\nv 0 0 0\n".to_owned();
+    vec![
+        (
+            "a material",
+            "material.json",
+            vec![("material.json", material)],
+        ),
+        ("a scene, in full", "a.gltf", vec![("a.gltf", scene(far))]),
+        (
+            "a scene, as a file address",
+            "b.gltf",
+            vec![("b.gltf", scene(&format!("file://{far}")))],
+        ),
+        (
+            "a scene, written in code",
+            "c.gltf",
+            vec![("c.gltf", scene("%2e%2e/private/pictures/a.png"))],
+        ),
+        (
+            "a scene by another name",
+            "scene.bin",
+            vec![("scene.bin", scene(up))],
+        ),
+        (
+            "an object, its materials",
+            "far.obj",
+            vec![("far.obj", "v 0 0 0\nmtllib ../private/cup.mtl\n".into())],
+        ),
+        (
+            "an object, their pictures",
+            "cup.obj",
+            vec![
+                ("cup.obj", object),
+                ("cup.mtl", format!("newmtl skin\nmap_Kd -s 1 1 1 {up}\n")),
+            ],
+        ),
+        (
+            "materials alone",
+            "one.mtl",
+            vec![(
+                "one.mtl",
+                "newmtl a\n  map_Kd ..\\private\\pictures\\a.png\n".into(),
+            )],
+        ),
+    ]
+}
+
+/// A workflow that sends the file.
+fn sending_file(id: &str, name: &str) -> Value {
+    let inputs =
+        json!({"url": {"value": "https://site.example"}, "file": {"value": {"path": name}}});
+    graph(
+        id,
+        json!({"n": {"type": "graft.std@1.0/HttpRequest", "inputs": inputs}}),
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_that_names_one_outside_is_judged_with_it() {
+    let home = Home::new("named");
+    let engine = home.engine();
+    let all = watched(&engine);
+    let mut wrong = Vec::new();
+    for (i, (way, name, files)) in naming(&home.text("private/pictures/a.png"))
+        .into_iter()
+        .enumerate()
+    {
+        for (file, text) in files {
+            fs::write(home.at("theirs").join(file), text).unwrap();
+        }
+        let mut check = |what: &str, good: bool| {
+            if !good {
+                wrong.push(format!("{way}: {what}"));
+            }
+        };
+        let path = home.write(
+            &format!("theirs/{i}.graft"),
+            &sending_file(&format!("named-{i}"), name),
+        );
+        let doc = open(&engine, &path);
+        check(
+            "Validate takes it",
+            missing(&engine.validate(of(&doc)).await.unwrap(), "n", "file"),
+        );
+        check(
+            "Run reads it",
+            !files_missing(&refused(&engine, &doc).await).is_empty(),
+        );
+        let zip = home.at(&format!("out-{i}.zip"));
+        let packed = engine.export_workflow(doc.clone(), zip.clone()).await;
+        check("Export packs it", packed.is_err() && !zip.exists());
+        let to = format!("saved-{i}");
+        let save = Some(home.at(&format!("{to}/x.graft")));
+        engine.save_document(doc.clone(), save).await.unwrap();
+        check("Save copies it", home.files(&to) == ["x.graft"]);
+        engine.close_document(&doc).unwrap();
+        // Chosen by its user it is read, here and where it is saved to.
+        let doc = open(&engine, &path);
+        let target = FileTarget {
+            scope: Scope::Root,
+            to: "n:file".parse().unwrap(),
+            index: None,
+        };
+        let picked = home.at("theirs").join(name);
+        engine
+            .locate_file(doc.clone(), target, picked, Origin::Ui)
+            .await
+            .unwrap();
+        check(
+            "Locate is no leave",
+            files_missing(&refused(&engine, &doc).await).is_empty(),
+        );
+        let to = home.at(&format!("kept-{i}/x.graft"));
+        engine
+            .save_document(doc.clone(), Some(to.clone()))
+            .await
+            .unwrap();
+        engine.close_document(&doc).unwrap();
+        let found = files_missing(&refused(&engine, &open(&engine, &to)).await);
+        check("the leave is not kept", found.is_empty());
+        // One's own goes on as it did.
+        let own = sending_file(&format!("own-{i}"), name);
+        mine(&engine, &own);
+        let doc = open(&engine, &home.write(&format!("theirs/own-{i}.graft"), &own));
+        let found = files_missing(&engine.validate(of(&doc)).await.unwrap());
+        check("one's own is refused", found.is_empty());
+        check(
+            "one's own does not run",
+            files_missing(&refused(&engine, &doc).await).is_empty(),
+        );
+        let zip = home.at(&format!("own-{i}.zip"));
+        check(
+            "one's own is not packed",
+            engine.export_workflow(doc, zip).await.is_ok(),
+        );
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let all = all.lock().unwrap();
+    let asked: Vec<_> = all
+        .iter()
+        .filter(|p| p.starts_with(home.at("private")))
+        .collect();
+    assert!(asked.is_empty(), "{asked:?}");
+    drop(all);
     engine.shutdown().await;
 }

@@ -129,7 +129,8 @@ impl InputDir {
     pub fn hash_of(&self, file: &FileRef) -> Result<Sha256, String> {
         let path = self.path_of(file);
         if self.outside(&path) {
-            return Err(format!("it {OUTSIDE}"));
+            let why = self.reach.as_ref().map_or(OUTSIDE, |r| r.why_not(&path));
+            return Err(format!("it {why}"));
         }
         self.ask(&path);
         let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;

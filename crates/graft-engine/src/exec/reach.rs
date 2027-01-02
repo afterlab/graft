@@ -7,7 +7,7 @@ use graft_compile::PlanNode;
 use graft_protocol::ValueRepr;
 use graft_types::{
     ConstValue, FileRef, PortName, Reach, folder,
-    reach::{OUTSIDE, font_path, names_font, reads_path},
+    reach::{NAMES_OUTSIDE, OUTSIDE, font_path, names_font, reads_path},
 };
 use std::{collections::BTreeMap, path::Path};
 
@@ -23,8 +23,10 @@ pub(super) fn judge(
         return Ok(());
     };
     for (port, v) in inputs {
-        let refused =
-            |what: &str| Fail::error(path, "file.missing", format!("{port}: {what} {OUTSIDE}"));
+        let fail = |what: &str, why: &str| {
+            Fail::error(path, "file.missing", format!("{port}: {what} {why}"))
+        };
+        let refused = |what: &str| fail(what, OUTSIDE);
         // What Graft writes for the run itself: previews, downloads, what a node before it saved.
         let made = |p: &Path| {
             let parts = p.components();
@@ -33,11 +35,16 @@ pub(super) fn judge(
                 .any(|c| c == std::path::Component::ParentDir);
             plain && (p.starts_with(&job.rt.config.temp_dir) || p.starts_with(job.outputs_root()))
         };
-        if let Some(file) = first_file(v, &|f| {
-            let whole = f.resolve_in(job.input_dir.as_deref().unwrap_or(Path::new("")));
-            !made(&whole) && !reach.allows(&whole)
-        }) {
+        let whole = |f: &FileRef| f.resolve_in(job.input_dir.as_deref().unwrap_or(Path::new("")));
+        let outside = first_file(v, &|f| !made(&whole(f)) && !reach.holds(&whole(f)));
+        if let Some(file) = outside {
             return Err(refused(&file));
+        }
+        // One that was fetched or made in the run names files too.
+        let all = [job.rt.config.temp_dir.clone(), job.outputs_root().into()];
+        let all = reach.clone().with(all);
+        if let Some(file) = first_file(v, &|f| !all.named_outside(&whole(f)).is_empty()) {
+            return Err(fail(&file, NAMES_OUTSIDE));
         }
         if reads_path(&n.spec, port) || names_font(&n.spec, port) {
             named(reach, job, n, port, v).map_err(|text| refused(&text))?;

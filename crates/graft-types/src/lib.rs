@@ -18,6 +18,7 @@ pub mod log_file;
 mod macros;
 mod manifest_hash;
 pub mod models;
+mod named_files;
 pub mod process;
 pub mod reach;
 pub mod spec;
