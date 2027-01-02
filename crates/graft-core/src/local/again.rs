@@ -14,7 +14,7 @@ use crate::{
     util::{io_err, lock, other},
 };
 use graft_compile::{JsonSeedState, NodePath, Targets};
-use graft_engine::{CacheMode, Holding, JobBatch, JobId};
+use graft_engine::{CacheMode, Holding, JobBatch, JobId, RunOutline};
 use graft_graph::{GraphDoc, Hold, Origin};
 use graft_types::PortName;
 use serde::{Deserialize, Serialize};
@@ -45,6 +45,8 @@ pub(super) struct Request {
     pub values: ValueSet,
     /// What was added to `input` to show ports that are targets.
     pub previews: Vec<Preview>,
+    /// What the check before it was queued showed of its runs.
+    pub outline: Option<Arc<RunOutline>>,
     /// The name of its file, once a run of it was kept.
     kept: OnceLock<String>,
 }
@@ -69,6 +71,7 @@ impl Request {
             place: RunPlace::default(),
             values: ValueSet::new(),
             previews: Vec::new(),
+            outline: None,
             kept: OnceLock::new(),
         }
     }
@@ -83,6 +86,7 @@ impl Request {
             place: self.place.clone(),
             values: self.values.clone(),
             previews: self.previews.clone(),
+            outline: self.outline.clone(),
             ..Self::new(input, consent, title, 0, self.cache)
         }
     }
@@ -308,6 +312,7 @@ impl LocalEngine {
                         .compile_blocking(request.input.clone(), seeds.clone())
                         .await?;
                     self.approve_plan(&plan, &consent, &request.holding).await?;
+                    request.outline = Some(Arc::new(RunOutline::of(&plan)));
                     let request = Arc::new(request);
                     requests.insert(open.request.clone(), request.clone());
                     request
@@ -385,11 +390,13 @@ impl LocalEngine {
                 None => {
                     let dir = self.kept_dir();
                     let kept = self.kept_request(&dir, &run.request, consent.clone());
-                    let request = Arc::new(kept.await?);
+                    let mut request = kept.await?;
                     let plan = self
                         .compile_blocking(request.input.clone(), seeds.clone())
                         .await?;
                     self.approve_plan(&plan, &consent, &request.holding).await?;
+                    request.outline = Some(Arc::new(RunOutline::of(&plan)));
+                    let request = Arc::new(request);
                     requests.insert(run.request.clone(), request.clone());
                     request
                 }

@@ -17,7 +17,7 @@ use crate::{
 use graft_compile::{
     CompileOptions, Examined, JsonSeedState, Plan, PlanNode, Region, RegionKind, Targets, examine,
 };
-use graft_engine::{Holding, JobId, JobSpec};
+use graft_engine::{Holding, JobId, JobSpec, RunOutline};
 use graft_graph::{
     AssetReport, Diagnostic, Diagnostics, GraphDoc, Input, Migrated, Scope, Severity,
     assets::{NODE_NAME, is_asset_node},
@@ -378,6 +378,8 @@ impl LocalEngine {
         let total = sets.len() * req.count as usize;
         self.ask_to_start(&consent, total, &title).await?;
         self.approve_plans(&plans, &consent, &holding).await?;
+        let outlines = plans.iter().map(|plan| Arc::new(RunOutline::of(plan)));
+        let outlines: Vec<Arc<RunOutline>> = outlines.collect();
         drop(plans);
         let doc = match &req.source {
             GraphSource::Doc { doc } => Some(doc.0.clone()),
@@ -389,13 +391,15 @@ impl LocalEngine {
             graph: inputs[0].graph.id.clone(),
         };
         let previews = previews.map(|p| p.list()).unwrap_or_default();
-        let requests = inputs.into_iter().zip(sets).map(|(input, values)| {
+        let each = inputs.into_iter().zip(sets).zip(outlines);
+        let requests = each.map(|((input, values), outline)| {
             let files = self.files_of(&input);
             let title = title.clone();
             let mut request = Request::new(input, consent.clone(), title, req.priority, req.cache);
             (request.doc, request.files) = (doc.clone(), files);
             (request.place, request.holding) = (place.clone(), holding.clone());
             (request.values, request.previews) = (values, previews.clone());
+            request.outline = Some(outline);
             Arc::new(request)
         });
         let requests: Vec<Arc<Request>> = requests.collect();
@@ -598,7 +602,7 @@ impl LocalEngine {
                 "the engine shut down before the job started".into(),
             )])),
         });
-        self.runtime.enqueue(JobSpec {
+        let spec = JobSpec {
             job,
             title: request.title.clone(),
             compile: compile_for_job,
@@ -615,7 +619,8 @@ impl LocalEngine {
             shown: (request.previews.iter())
                 .map(|p| (p.path.clone(), (p.node.clone(), p.port.clone())))
                 .collect(),
-        });
+        };
+        self.runtime.enqueue_as(spec, request.outline.clone());
     }
 
     /// The temporary files the runs of this input read: they stay while one of them waits.
