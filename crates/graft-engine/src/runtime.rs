@@ -34,7 +34,7 @@ use tokio::sync::{Notify, Semaphore, broadcast, mpsc};
 /// Ended jobs whose run manifest (with its whole graph) stays in memory. Jobs that never ran have none and do
 /// not count: cancelling a long queue does not push out the runs that did.
 const KEEP_MANIFESTS: usize = 200;
-/// Ended jobs whose snapshot can still be asked for.
+/// Ended jobs whose snapshot can still be asked for. Of those that never started as many are kept besides.
 const KEEP_JOBS: usize = 1000;
 /// How often the memory left to the system is looked at while results are cached.
 const WATCH_EVERY: Duration = Duration::from_secs(2);
@@ -179,8 +179,10 @@ pub(crate) struct Inner {
     /// Where the assistant's model may be.
     pub assistant: tokio::sync::Mutex<crate::step::Assistant>,
     pub jobs: Mutex<BTreeMap<JobId, Arc<JobState>>>,
-    /// Jobs that ended, oldest first (see `retire`).
+    /// Jobs that ran and ended, oldest first (see `retire`).
     ended: Mutex<VecDeque<JobId>>,
+    /// Jobs that ended before they started, oldest first.
+    unstarted: Mutex<VecDeque<JobId>>,
     /// Those of them that have a manifest, oldest first.
     with_manifest: Mutex<VecDeque<JobId>>,
     /// Those of them whose log is kept, oldest first.
@@ -277,11 +279,14 @@ impl Inner {
     }
 
     /// A job ended. Its snapshot stays for `jobs` and `snapshot` until a thousand more have ended, its
-    /// manifest until two hundred have.
+    /// manifest until two hundred have. Jobs that never started push out only each other.
     pub(crate) fn retire(&self, state: &JobState) {
         crate::lock(&state.started).clear();
         self.keep_log(state);
-        let mut ended = crate::lock(&self.ended);
+        let mut ended = crate::lock(match state.elapsed_ms() {
+            Some(_) => &self.ended,
+            None => &self.unstarted,
+        });
         ended.push_back(state.id.clone());
         let mut jobs = crate::lock(&self.jobs);
         if crate::lock(&state.manifest).is_some() {
@@ -476,6 +481,7 @@ impl Runtime {
             assistant: Default::default(),
             jobs: Mutex::default(),
             ended: Mutex::default(),
+            unstarted: Mutex::default(),
             with_manifest: Mutex::default(),
             with_log: Mutex::default(),
             batches: Default::default(),

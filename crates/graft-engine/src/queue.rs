@@ -444,7 +444,13 @@ async fn run_job(
     inner.run_ended(&state, status, error.as_ref());
     room(&inner, Some(job.outputs_dir.clone())).await;
     drop(job.slot.lock().await.take());
-    let records = outputs::finish(&job);
+    // Hashes of what it made, records and pictures written again: that can take long.
+    let made = job.clone();
+    let records = crate::storage::off_thread(&inner, move |_| outputs::finish(&made)).await;
+    let records = records.unwrap_or_else(|| {
+        let made = crate::lock(&job.outputs);
+        made.iter().map(|(record, _)| record.clone()).collect()
+    });
     *crate::lock(&state.manifest) = Some(crate::lock(&job.manifest).clone());
     // No node of a finished job stays queued or running. A node still waiting when the run succeeded was
     // not needed (what it feeds came from the cache); otherwise it never ran.
@@ -485,3 +491,7 @@ async fn run_job(
         error,
     });
 }
+
+#[cfg(test)]
+#[path = "queue_tests.rs"]
+mod tests;
