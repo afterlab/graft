@@ -34,8 +34,29 @@ def tile_intervals(length: int, tile: int, stride: int, minimum: int) -> list[tu
     return [(s, min(s + tile, length)) for s in starts[:-1]] + [(starts[-1], length)]
 
 
+def mosaic(tile: Callable[[int, int], torch.Tensor], rows: int, cols: int, *, keep: tuple[int, int], overlap: tuple[int, int]) -> torch.Tensor:
+    """`[B, C, F, H, W]` of `rows` x `cols` tiles, on the CPU: `tile(i, j)` makes one, which leaves the accelerator before the next is made,
+    and the `overlap` (height, width) with the tiles above and left of it is blended. Each but the last gives its first `keep` pixels."""
+    above: list[torch.Tensor] = []
+    result = []
+    for i in range(rows):
+        row, kept = [], []
+        for j in range(cols):
+            t = tile(i, j).cpu()
+            if i > 0:
+                t = blend(above[j], t, overlap[0], 3)
+            if j > 0:
+                t = blend(row[j - 1], t, overlap[1], 4)
+            row.append(t)
+            kept.append(t[:, :, :, : keep[0] if i < rows - 1 else None, : keep[1] if j < cols - 1 else None])
+        result.append(torch.cat(kept, dim=4))
+        above = row
+    return torch.cat(result, dim=3)
+
+
 def _grid(fn: Callable, x: torch.Tensor, *, tile: int, stride: int, ratio: int, encode: bool, check: Callable | None) -> torch.Tensor:
-    """Run `fn` over overlapping spatial tiles of `x` (pixels when encoding, latents when decoding) and blend the seams."""
+    """Run `fn` over overlapping spatial tiles of `x` (pixels when encoding, latents when decoding) and blend the seams
+    (on the CPU, where decoded pixels stay; latents go back to the device of `x`)."""
     h, w = x.shape[3], x.shape[4]
     if encode:
         in_tile, in_stride, out_tile, out_stride = tile, stride, tile // ratio, stride // ratio
@@ -43,26 +64,16 @@ def _grid(fn: Callable, x: torch.Tensor, *, tile: int, stride: int, ratio: int, 
     else:
         in_tile, in_stride, out_tile, out_stride = tile // ratio, stride // ratio, tile, stride
         out_h, out_w = h * ratio, w * ratio
-    blend_extent = out_tile - out_stride
-    rows = []
-    for i in range(0, h, in_stride):
-        row = []
-        for j in range(0, w, in_stride):
-            row.append(fn(x[:, :, :, i: i + in_tile, j: j + in_tile]))
-            if check is not None:
-                check()
-        rows.append(row)
-    result = []
-    for i, row in enumerate(rows):
-        cols = []
-        for j, t in enumerate(row):
-            if i > 0:
-                t = blend(rows[i - 1][j], t, blend_extent, 3)
-            if j > 0:
-                t = blend(row[j - 1], t, blend_extent, 4)
-            cols.append(t[:, :, :, :out_stride, :out_stride])
-        result.append(torch.cat(cols, dim=4))
-    return torch.cat(result, dim=3)[:, :, :, :out_h, :out_w]
+
+    def tile_at(i: int, j: int) -> torch.Tensor:
+        out = fn(x[:, :, :, i * in_stride: i * in_stride + in_tile, j * in_stride: j * in_stride + in_tile])
+        if check is not None:
+            check()
+        return out
+
+    out = mosaic(tile_at, len(range(0, h, in_stride)), len(range(0, w, in_stride)), keep=(out_stride, out_stride),
+                 overlap=(out_tile - out_stride, out_tile - out_stride))[:, :, :, :out_h, :out_w]
+    return out.to(x.device) if encode else out  # latents are small, and what follows expects them where the pixels were
 
 
 def spatial(fn: Callable, x: torch.Tensor, *, tile: int, overlap: int, encode: bool, check: Callable | None = None) -> torch.Tensor:
