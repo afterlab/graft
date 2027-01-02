@@ -397,8 +397,8 @@ graft graph import ~/sdxl-basic.zip
 
 `import` unpacks next to the zip (or `--into DIR`) and prints the path of the workflow inside. In the app
 these are File > Export Workflow and File > Open. File > Export Workflow with Plugin Sources (and
-`graft graph export --vendor-plugins`) also packs the source of every git plugin the workflow uses, so the
-bundle opens offline. A workflow that uses assets asks what becomes of them: `--assets include` packs their files and descriptions,
+`graft graph export --vendor-plugins`) also packs the source of every git plugin the workflow uses, for when a
+repository cannot be reached: the app then asks whether to use the copy ([Plugins](plugins.md)). A workflow that uses assets asks what becomes of them: `--assets include` packs their files and descriptions,
 `--assets leave-out` only their names and fingerprints ([Assets](assets.md#another-pc-and-sharing)). Model files are never put in a bundle; the workflow names them by name and hash.
 
 ## The examples

@@ -170,8 +170,8 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   document records its plugins (`requires.plugins`, with commits). With "vendor plugin sources"
   (`ExportOptions.vendor_plugins`, `graft graph export --vendor-plugins`, File > Export Workflow with
   Plugin Sources) the bundle also carries `plugins/<host>/<path>@<commit>/…`, the repository files of
-  every pinned git plugin; opening it puts each tree whose content hash matches the pin into the plugin
-  store, so installing it needs no network.
+  every pinned git plugin. Opening it leaves them where they are; an install uses one whose content hash matches the pin
+  only when the repository cannot be reached and the user says yes (core-api.md §7a, Bundles).
   **Assets** (`ExportOptions.assets`): `true` puts the files of the named versions into `inputs/<hash>/<asset>-<label>.<ending>` and their `path`,
   `called`, `description` and LoRAs (name, hash and source, never the file) into the table, and the workflow runs from those copies on a computer that has
   none of them. `false` leaves name, id, version, type, labels and hashes. Without either a workflow with assets is not exported, and the

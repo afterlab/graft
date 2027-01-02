@@ -15,10 +15,10 @@ Code: `crates/graft-ipc`, `crates/graft-mcp`, `crates/graft` (binary).
 - **Token.** The server writes a random 32-byte token to `<data>/run/engine.token` (user-only
   permissions); clients send it in `hello`. Wrong token → connection closed.
 - **Framing** = the worker protocol framing (u32 LE length + named msgpack). Protocol `"graft-ipc"`
-  version `(1, 3)`. A minor adds calls and events: 1.1 `cancel`; 1.2 `storage`, `clear_storage`, `queue`, `asset_call`, `asset_report`
+  version `(1, 4)`. A minor adds calls and events: 1.1 `cancel`; 1.2 `storage`, `clear_storage`, `queue`, `asset_call`, `asset_report`
   and the events `storage` and `assets_changed`; 1.3 (0.1.6) the calls for large workflows, checks and held runs, results, runs, memory,
   model import, copies of workflows and details files, runs with `values` or `node:port` targets, the ops `copy_subgraph` and
-  `change_sockets`, `list_outputs` with `query` or `offset`, and the questions about runs and results. Neither side sends the other what its minor cannot read; a client says instead that
+  `change_sockets`, `list_outputs` with `query` or `offset`, and the questions about runs and results; 1.4 (0.1.7) the question `install_from_bundle`. Neither side sends the other what its minor cannot read; a client says instead that
   the running Graft is older.
 - **Messages.** Client: `hello {protocol, version, token, client}`, `request {id, call: ApiCall}` (one
   variant per `EngineApi` method), `subscribe`, `handover`. Server: `welcome {version, headless}`,
@@ -157,6 +157,8 @@ not protocol errors.
   Assistant that would cancel the user's runs, put its own before them or free memory while they wait asks (`runs` `cancel`, `first`, `free_memory`);
   a program in the chat asks once per chat before it sees results it did not make (`result_read`); `import_model` asks with `start`. Only the
   user's own answer grants the last three groups, none of them is remembered, and headless they are refused.
+  Since 0.1.7: `sync_plugins` and `graft plugin sync` install from the repository; when it cannot be reached and the workflow's bundle has a copy of
+  the code, the app asks `install_from_bundle`, which only the user's own answer grants, each time. Without the app it is refused.
 
   A Ui-origin `download_models` with `asked: true` (the app's Download click, after showing size, source and
   licence) needs no second approval.
