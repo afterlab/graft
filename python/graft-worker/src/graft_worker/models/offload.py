@@ -455,9 +455,20 @@ class Ref:
     def get(self) -> Any:
         return (self.owner._parameters if self.param else self.owner._buffers)[self.name]
 
+    def _fit(self, t: Any) -> Any:
+        """`t` as this parameter can hold it. A parameter made in inference mode (every node loads in it) has no version counter, and torch stops
+        the next use of it once it holds a tensor made outside, as commands, prefetches and retries make them: it gets an inference tensor
+        on the same memory. A parameter made outside takes both kinds."""
+        if t.is_inference() or not self.get().is_inference():
+            return t
+        import torch
+
+        with torch.inference_mode():
+            return torch.empty(0, dtype=t.dtype, device=t.device).set_(t.untyped_storage(), t.storage_offset(), t.shape, t.stride())
+
     def bind(self, t: Any) -> None:
         if self.param:
-            self.owner._parameters[self.name].data = t
+            self.owner._parameters[self.name].data = self._fit(t)
         else:
             self.owner._buffers[self.name] = t
 

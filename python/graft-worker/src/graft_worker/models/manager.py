@@ -676,8 +676,8 @@ class ModelManager:
             self._reload(e)
         action = self._action(e, level)
         if self._on_cpu(device):
-            if e.tier == "gpu":
-                self._move(e, "cpu", "the call runs on the CPU")
+            if e.tier == "gpu" or self._streamed(e):
+                self._evict(e, "the call runs on the CPU")
             return
         if action == "none" or not self.backend.accelerated:
             return
