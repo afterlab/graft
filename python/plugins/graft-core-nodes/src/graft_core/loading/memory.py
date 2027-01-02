@@ -54,20 +54,12 @@ def memory_override(ctx: Any, mode: str | None) -> Iterator[None]:
             release_pinned_memory()
 
 
-def make_room(ctx: Any, entry: Any, mode: str | None, device: Any = None, *, joined: Any = ()) -> None:
-    """Before a model is placed whole on the accelerator, offload idle models until it fits with headroom for
-    activations (a tenth of the card, at least 512 MiB). Skipped on the CPU, for models that run in sequential
-    offload, and for models that cannot fit the card whole anyway. `joined`: entries placed in the same use (counted
-    when they are not on the accelerator yet)."""
-    mode = mode if mode in OVERRIDES else getattr(ctx, "memory_mode", "auto")
-    backend = getattr(ctx.models, "backend", None)
-    capacity = backend.capacity() if backend is not None else None
-    placing = [e for e in (entry, *joined) if e.tier != "gpu"]
-    if capacity is None or not placing or mode == "sequential_offload" or getattr(device, "type", device) == "cpu":
-        return
-    need = sum(int(e.bytes) for e in placing) + max(512 << 20, capacity // 10)
-    if need <= capacity:
-        ctx.models.trim(need)
+def make_room(ctx: Any, *entries: Any, device: Any = None, workspace: int = 0) -> None:
+    """Before `use` with the same arguments (and under the same memory mode): idle models leave the accelerator for those of `entries` that
+    will be placed whole, so that they fit with headroom for activations beside them (`ModelManager.make_way`)."""
+    way = getattr(ctx.models, "make_way", None)
+    if way is not None:
+        way(*entries, device=device, workspace=workspace)
 
 
 def call_workspace(ctx: Any, entries: Any, activation: int) -> int:
