@@ -73,3 +73,49 @@ fn other_files_are_not_pictures() {
     p.truncate(60);
     assert!(strip::strip(&p).unwrap().is_err());
 }
+
+/// A progressive JPEG has several scans, with tables and segments between them; a phone puts a film or a second
+/// picture with its own EXIF behind the end mark.
+#[test]
+fn jpeg_ends_at_its_end_mark() {
+    let seg = |marker: u8, body: &[u8]| {
+        let len = (body.len() as u16 + 2).to_be_bytes();
+        [&[0xFF, marker, len[0], len[1]][..], body].concat()
+    };
+    // Stuffed 0xFF bytes and restart marks belong to the image data.
+    let data: &[u8] = &[0x12, 0xFF, 0x00, 0x34, 0xFF, 0xD0, 0x56, 0xFF, 0x00];
+    let head = [
+        vec![0xFF, 0xD8],
+        seg(0xE0, b"JFIF\0"),
+        seg(0xC2, &[8, 0, 1, 0, 1, 1, 1, 0x11, 0]),
+    ]
+    .concat();
+    let scan = [seg(0xDA, &[1, 1, 0, 0, 0, 0]), data.to_vec()].concat();
+    let tables = seg(0xC4, &[0; 5]);
+    let picture = [&head[..], &scan, &tables, &scan, &[0xFF, 0xD9]].concat();
+    let with_notes = [
+        &head[..],
+        &scan,
+        &seg(0xFE, b"PROMPT-MARK"),
+        &tables,
+        &scan,
+        &[0xFF, 0xD9],
+    ]
+    .concat();
+    let behind = [jpeg(), b"FILM-MARK".to_vec()].concat();
+    let sent = strip::strip(&[with_notes, behind.clone()].concat())
+        .unwrap()
+        .unwrap();
+    assert_eq!(sent, picture);
+
+    // A baseline picture too: the same pixels, nothing of what stood behind it.
+    let one = jpeg();
+    let two = strip::strip(&[one.clone(), behind].concat())
+        .unwrap()
+        .unwrap();
+    assert_eq!(two, strip::strip(&one).unwrap().unwrap());
+    assert_eq!(rgba(&two), rgba(&one));
+    // Cut off before its end mark: nothing stands behind it.
+    let cut = &picture[..picture.len() - 2];
+    assert_eq!(strip::strip(cut).unwrap().unwrap(), cut);
+}

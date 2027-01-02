@@ -68,8 +68,9 @@ fn png(b: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// JPEG: every segment up to the image data, without APP1 (EXIF, XMP), APP3 to APP13, APP15 and comments,
-/// and without APP2 unless it is the ICC profile. JFIF (APP0) and Adobe (APP14) stay. From the first scan on
-/// the file is copied as it is.
+/// and without APP2 unless it is the ICC profile, also between the scans of a progressive picture. JFIF (APP0) and
+/// Adobe (APP14) stay. The image data is copied as it is, and the copy ends at the end mark: what a phone puts behind
+/// it (the film of a motion photo, a second picture with EXIF of its own) is left out.
 fn jpeg(b: &[u8]) -> Result<Vec<u8>, String> {
     let mut out = vec![0xFF, 0xD8];
     let mut at = 2;
@@ -104,16 +105,27 @@ fn jpeg(b: &[u8]) -> Result<Vec<u8>, String> {
             0xE2 => body.starts_with(b"ICC_PROFILE\0"),
             _ => true,
         };
-        if marker == 0xDA {
-            // Start of scan: the rest is image data (and the markers between scans).
-            out.extend_from_slice(&b[at..]);
-            return Ok(out);
-        }
         if keep {
             out.extend_from_slice(seg);
         }
         at = end;
+        if marker == 0xDA {
+            // Start of scan: image data up to the next marker.
+            at = scan_end(b, end);
+            out.extend_from_slice(&b[end..at]);
+            // Cut off before its end mark: nothing stands behind it.
+            if at == b.len() {
+                return Ok(out);
+            }
+        }
     }
+}
+
+/// Where the image data that starts at `at` ends: at the next marker. A 0xFF byte of the data is followed by 0x00, and
+/// restart marks belong to it.
+fn scan_end(b: &[u8], at: usize) -> usize {
+    let marker = |w: &[u8]| w[0] == 0xFF && !matches!(w[1], 0x00 | 0xD0..=0xD7 | 0xFF);
+    (b[at..].windows(2).position(marker)).map_or(b.len(), |n| at + n)
 }
 
 /// WebP: the image chunks (VP8, VP8L, ALPH, ANIM, ANMF) and the ICC profile, without EXIF, XMP and unknown
