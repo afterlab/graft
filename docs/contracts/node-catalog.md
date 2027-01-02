@@ -403,8 +403,8 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
     block arrives (`BlockStreamer.on_upload`), resident blocks once, for as long as they stay; after a changed streaming plan
     only the blocks that moved are patched again. The factors of streamed blocks stay on the accelerator while they fit beside the
     call, else they come with their block from page-locked memory. `apply:
-    bake` requantises fp8 (per-tensor scale) and int8 (per-row, ConvRot kept) weights with the change in, seeded
-    stochastic rounding, one weight at a time and in place on the device (originals kept by reference as for a merge),
+    bake` requantises fp8 (per-tensor scale) and int8 (per-row, ConvRot kept) weights with the sum of all changes in, seeded
+    stochastic rounding once per weight whatever the number of LoRAs, one weight at a time and in place on the device (originals kept by reference as for a merge),
     resident blocks of a streamed model included (streaming blocks take the side path); originals restored on unmerge,
     and a set that fails part-way is restored before the next apply. For fp8/GGUF/NF4 base weights, adapters run as a **side path** in a
     forward hook (`y = Wx + s·B(Ax)`, conv analog), so quantised weights are never dequantised for

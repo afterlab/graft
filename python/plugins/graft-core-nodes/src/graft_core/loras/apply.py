@@ -22,7 +22,9 @@
 - **Bake** (on request, for a static LoRA set on fp8 / int8 weights): the dequantised weight plus the change is
   quantised again with a recalculated scale (per tensor for fp8 with Q1's scaled-fp8 writer, per row for int8, ConvRot
   rotation kept) and seeded stochastic rounding (one seed per module name), so the patched model runs at the base
-  model's speed. One weight at a time, written in place on the device (a CPU weight gets a new tensor bound), with the
+  model's speed. All changes of one weight are added up in float32 and the sum is rounded once (`_round`), so neither the
+  number of LoRAs nor their order adds noise; a LoRA that joins the set later starts from the original weight again.
+  One weight at a time, written in place on the device (a CPU weight gets a new tensor bound), with the
   originals kept by reference as for a merge (the file tensor or the streamer's source), so a bake needs no second copy
   of the model on the device. Resident blocks of a streamed model bake too; blocks that stream, and other formats, take
   the side path.
@@ -93,6 +95,8 @@ class PatchState:
     written: dict[tuple[int, str], Key] = field(default_factory=dict)  # (id of the owner, name) of each tensor that holds a patch
     taken: set[Key] = field(default_factory=set)  # modules of which a written tensor went back to its original since the last sync
     hooks: dict[Key, SideHook] = field(default_factory=dict)
+    bakes: dict[Key, list[tuple[Planned, Placement, float]]] = field(default_factory=dict)  # every change of a baked weight, in order
+    due: set[Key] = field(default_factory=set)  # those of them whose weight does not hold all its changes yet
     beside: set[Key] = field(default_factory=set)  # bakes on the side path only because their block streams
     terms: dict[Key, list[Callable[[], None]]] = field(default_factory=dict)  # in-place terms of streamed modules
     uploads: dict[int, list[Key]] = field(default_factory=dict)  # streamed block -> its modules with such terms
@@ -494,8 +498,32 @@ def _store(ctx: _Apply, owner: nn.Module, name: str, new: torch.Tensor) -> None:
 
 @torch.no_grad()
 def _bake(state: PatchState, ctx: _Apply, key, module: nn.Module, planned: Planned, p: Placement, strength: float) -> None:
-    """Requantise an fp8 / int8 weight with the change baked in (module docstring). One tensor at a time: the float32
-    work copies are those of this weight only, and the originals are references to the file (or streamer source)
+    """Note one more change of an fp8 / int8 weight; `_round` writes them all. The bias is not quantised and takes its change at once."""
+    owner, names = _bake_slots(module)
+    if key not in state.backups:
+        state.backups[key] = Original(None, ctx._ref(module, "bias"), {n: ctx._ref(owner, n) for n in names})
+    state.bakes.setdefault(key, []).append((planned, p, strength))
+    state.due.add(key)
+    if getattr(module, "bias", None) is not None and "diff_b" in planned.adapter.tensors and not ctx.streamed(module, "bias"):
+        state.written[(id(module), "bias")] = key
+        _write_bias(module, planned, p, strength, ctx.work, rebind=ctx.rebind(module, "bias"))
+
+
+def _unbaked(state: PatchState, key: Key, module: nn.Module, work: torch.device) -> torch.Tensor:
+    """The weight without its bakes, in float32 on the work device."""
+    owner, names = _bake_slots(module)
+    if not any((id(owner), n) in state.written for n in names):
+        return plain_weight(module).to(work)
+    first = {n: t.to(work) for n, t in state.backups[key].buffers.items()}
+    if owner is module:
+        return first["weight"].float()
+    return type(owner)(owner.spec, owner.shape, {**dict(owner.named_buffers()), **first}).dense(F32)
+
+
+@torch.no_grad()
+def _round(state: PatchState, ctx: _Apply, key, module: nn.Module) -> None:
+    """Requantise an fp8 / int8 weight with the sum of its changes baked in (module docstring). One tensor at a time: the
+    float32 work copies are those of this weight only, and the originals are references to the file (or streamer source)
     tensors, never device copies."""
     from graft_core.components.quant.formats.float import key_seed, stochastic_downcast
     from graft_core.components.quant.formats.fp8_scaled import quantize_fp8_scaled
@@ -503,12 +531,16 @@ def _bake(state: PatchState, ctx: _Apply, key, module: nn.Module, planned: Plann
 
     name = f"{key[0]}.{key[1]}"
     owner, names = _bake_slots(module)
-    if key not in state.backups:
-        state.backups[key] = Original(None, ctx._ref(module, "bias"), {n: ctx._ref(owner, n) for n in names})
+    new, total = _unbaked(state, key, module, ctx.work), None
+    for planned, p, strength in state.bakes[key]:
+        reads = planned.adapter.weight_dependent or planned.adapter.dora is not None  # it changes what the ones before it made
+        change = _change(planned, p, new if total is None or not reads else new + total, strength)
+        total = change if total is None else total.add_(change)
+        del change
+    new.add_(total)
+    del total
     state.written.update({(id(owner), n): key for n in names})
     qw = getattr(module, "qweight", None)
-    new = plain_weight(module).to(ctx.work)
-    new.add_(_change(planned, p, new, strength))
     if qw is None:  # plain fp8 cast weight: stochastic rounding, no scale to recalculate
         q = stochastic_downcast(new, module.weight.dtype, key=name)
         del new
@@ -528,9 +560,7 @@ def _bake(state: PatchState, ctx: _Apply, key, module: nn.Module, planned: Plann
         del w
         _store(ctx, qw, "weight", q.to(torch.int8))
         _store(ctx, qw, "weight_scale", scale.reshape(qw.weight_scale.shape).to(qw.weight_scale.dtype))
-    if getattr(module, "bias", None) is not None and "diff_b" in planned.adapter.tensors and not ctx.streamed(module, "bias"):
-        state.written[(id(module), "bias")] = key
-        _write_bias(module, planned, p, strength, ctx.work, rebind=ctx.rebind(module, "bias"))
+    state.due.discard(key)
 
 
 @torch.no_grad()
@@ -614,6 +644,8 @@ def _undo(state: PatchState, components: Mapping[str, nn.Module], key: Key, stre
                 streaming.rebase(owner, name, t)
             del state.written[slot]  # only now: running out of memory above leaves the record for the next try
         del state.backups[key]
+    state.bakes.pop(key, None)
+    state.due.discard(key)
     hook = state.hooks.pop(key, None)
     if hook is not None:
         hook.handle.remove()
@@ -684,7 +716,8 @@ def _streams(ctx: _Apply, module: nn.Module) -> bool:
 
 def apply_patch(state: PatchState, components: Mapping[str, nn.Module], patch: Patch, *, streaming: Streaming | None = None,
                 files: Mapping[tuple[int, str], torch.Tensor] | None = None, only: set[Key] | None = None) -> tuple[int, int]:
-    """Apply one patch on top of the state; returns (merged or baked, side-path) placement counts. `only`: a patch of the set that is
+    """Apply one patch on top of the state; returns (merged or baked, side-path) placement counts. Weights that are baked are written
+    by `finish`, once all patches of the set are on. `only`: a patch of the set that is
     applied already, again on these modules."""
     ctx = _Apply(streaming, files or {})
     merged, side = 0, 0
@@ -703,11 +736,21 @@ def apply_patch(state: PatchState, components: Mapping[str, nn.Module], patch: P
             else:
                 if patch.bake and key not in state.hooks and bakeable(module):
                     state.beside.add(key)
+                if key in state.due:  # this term may read the weight
+                    _round(state, ctx, key, module)
                 _side(state, ctx, key, module, planned, p, patch.strength)
                 side += 1
     if only is None:
         state.signature = (*state.signature, patch.signature)
     return merged, side
+
+
+def finish(state: PatchState, components: Mapping[str, nn.Module], *, streaming: Streaming | None = None,
+           files: Mapping[tuple[int, str], torch.Tensor] | None = None) -> None:
+    """Write the baked weights that do not hold all their changes yet."""
+    ctx = _Apply(streaming, files or {})
+    for key in [k for k in state.bakes if k in state.due]:
+        _round(state, ctx, key, components[key[0]].get_submodule(key[1]))
 
 
 def sync(root: nn.Module, components: Mapping[str, nn.Module], patches: Sequence[Patch], label: str, hooks: Any = None, *,
@@ -740,6 +783,7 @@ def sync(root: nn.Module, components: Mapping[str, nn.Module], patches: Sequence
             merged, side = apply_patch(state, components, patch, streaming=streaming, files=files)
             done.append(f"{patch.signature[0][:12]} at {patch.strength:g}: {merged} {'baked' if patch.bake else 'merged'}, {side} side path"
                         + (f", {sum(len(v) for v in state.terms.values())} patched per upload" if state.terms else ""))
+        finish(state, components, streaming=streaming, files=files)
         _group(state, components, streaming)
     except BaseException:
         # Some modules may be patched (a bake that ran out of memory half-way): a signature no set matches makes
