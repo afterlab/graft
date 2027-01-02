@@ -25,19 +25,16 @@ It is one native app: no browser tab, no server to start, no Python to install, 
 **0.1.0 is the first release that promises to stay compatible:** your workflows, plugins and scripts keep working in every 0.1.x
 ([the promise](#what-you-can-build-on)).
 
-**New in 0.1.6**
+**New in 0.1.7**
 
-- **Setup for older NVIDIA drivers and cards.** With a driver from before 580, or a GTX 900 or GTX 10 card, the setup ended with an error. Now Graft picks
-  the PyTorch made for your driver and card, and says which one and why ([the list](docs/getting-started.md#which-drivers-and-cards-work)).
-- **Steer the Assistant while it works.** Press Enter and your message goes into the running answer. Ctrl+Enter keeps it for afterwards.
-- **A clean outputs folder.** Only what you made is in it. Graft remembers the workflow and settings of each file elsewhere, and can tidy up the small files
-  that older versions left there.
-- **Questions you cannot miss.** Before something is deleted or stopped, Graft asks in the middle of the window and shows what it is about.
-- **An Assistant that looks and keeps going.** It looks at the pictures, clips and sounds it made, starts long work and answers while it runs, and tries other
-  values side by side without changing your workflow.
-- **More for AI agents.** They can test a workflow without sending or saving anything, see what an edit would do before it is made, take back a single
-  edit, read only the part of a large workflow they need, and bring a model file you have into Graft after you say yes. Before they cancel a run of yours, they ask.
-- **Templates of your own.** Right-click a workflow's tab to save it as one.
+- **Care with what comes from somebody else.** A workflow you got from elsewhere reads only its own folder until you choose another file for it, and before it
+  sends anything Graft names the sites and your files ([how](docs/variables.md#a-workflow-from-someone-else)).
+- **Plugins come from their repository.** A bundle installs nothing by being opened. Its own copy of the code is used only when the repository cannot be reached
+  and you say yes.
+- **Agents ask more and overwrite less.** Claude Agent and Codex ask before they bring in a file of yours, and an agent's save replaces only what its workflow wrote.
+- **Several LoRAs add up more exactly** on fp8 and int8 models, so these pictures differ a little from those of 0.1.6.
+- **A steady hand on the canvas.** A drag, a slider or an open list goes on with its own node while a run ends or an agent works.
+- **Downloads that keep going,** model drives that are found again, and an update that brings back the version you had when it fails.
 
 Everything else, and the versions before it, is in the [changelog](CHANGELOG.md).
 
@@ -219,7 +216,7 @@ an AI Agent shows the configuration to paste.
   without one error.
 - **You see what it does.** With the app open, its edits appear live on your canvas and can be undone like your own. Its runs
   go through your queue, and it gets the pictures back to look at.
-- **You decide.** Downloads, plugin installs and runs that act outside Graft wait for your approval.
+- **You decide.** Downloads, plugin installs and runs that act outside Graft wait for your approval, which names the sites and your files that go there.
 - **Your workflows as tools.** Publish one, and an agent sees a tool with your inputs, such as prompt, seed and size.
 
 ## Plugins

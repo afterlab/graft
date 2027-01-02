@@ -3,6 +3,78 @@
 All notable changes to Graft are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.7] - 2027-01-03
+
+Fixes, and more care with files that come from somebody else. Workflows, plugins and scripts of 0.1.x keep working.
+
+### Changed
+
+- **A workflow from elsewhere reads only its own folder.** When this computer did not make or save a workflow, a file or folder that it names anywhere else is shown as
+  missing until you choose it with **Locate** or **Choose Folder**; Graft remembers that. Workflows you made, saved or ran here read files anywhere, as before. One you
+  sync from a second computer counts as from elsewhere the first time ([A workflow from someone else](docs/variables.md#a-workflow-from-someone-else)).
+- **The question before a workflow sends something names your files too,** and it is the same whether you or an agent opened the workflow. When a site was added to a
+  workflow of yours outside this Graft, Graft asks about that site alone.
+- **Plugins in a bundle come from their repository.** Opening a bundle installs nothing. Only when the repository cannot be reached does Graft offer the copy in the
+  bundle, each time with a question of its own. Without the app that copy is refused, so `graft plugin sync` needs the network for it
+  ([Plugins](docs/plugins.md)).
+- **Answers you told Graft to remember are asked for once more** where something is sent. The new question says to which sites and with which of your files, and
+  "remember" now holds for exactly those.
+- **Claude Agent and Codex ask before they bring in a file** or folder that the workflow does not use yet, once for each in a chat.
+- **Agents replace only their own files.** `save_graph` and `export_workflow` overwrite what the same workflow wrote before; for any other file the agent is told to take
+  another name.
+- **Several LoRAs on fp8 or int8 models give slightly other pictures** for the same seed. Where LoRAs are baked into such weights, their changes are added up and
+  rounded once, which is more exact, and the order of plain LoRAs no longer matters. One plain LoRA gives the same picture as before.
+- **A batch of pictures is decoded whole** where one of them fits. Graft planned for the whole batch at once and cut the pictures into tiles without need.
+- **The first run after the update can save one more copy** of a result you have already. Graft now also looks at the code and the model files that made it.
+- **Motion in the window slows to half the pace beside a run** on the graphics card: the glow, the wires, the spinner and the light in the chat. So it does where the
+  window's pictures come late.
+- **Saved pictures no longer carry folder names.** The workflow in a picture names its files by name and content. Opened on this computer it finds them again; pictures
+  saved before stay as they are.
+- **Check for Updates asks before it restarts.** With an update waiting it first looks for a newer one. The notice in the status bar restarts as before.
+- Runs that wait read their input files, LoRAs and seeds shortly before they start, two ahead, so a change you make meanwhile counts for the rest. A run whose results are
+  all there already goes ahead of others only once it is one of these two.
+- A streamed model stays on the card between two pictures, with its LoRAs, and gives up only as much as something else needs.
+- Depth Anything 3 Large 1.1 is no longer shown as free for commercial use: its model card names Apache-2.0, its authors' GitHub page CC BY-NC 4.0.
+- The Python setup asks for less free disk space where packages are linked and not copied.
+- `graft run` lists the files outside the workflow's folder that it reads. `graft validate` judges a workflow from elsewhere as the app does.
+
+### Security
+
+- What a workflow may read is decided before the disk is asked, with links followed, and it holds for validating, running, saving and exporting. Files that a material or a 3D
+  file names count too.
+- A question about a plugin always shows the address its code comes from. Plugins installed before stay as they are.
+- Messages about a request show host and port, never a user name, a password or a key from the address.
+- Removing the metadata of a JPEG removes everything that is not the picture.
+- Files that only you can read stay so when Graft saves them again.
+
+### Fixed
+
+- **Nothing slips from your hand on the canvas.** A drag, a slider, an open list or a menu goes on with its own node when a run ends or an agent edits the workflow, and
+  ends when that node is gone.
+- **Changed code or a replaced model file gives a new result.** Output nodes went on showing the file they had saved before.
+- **Recomputing with `--cache refresh`** replaces the kept result. The old one came back after a restart.
+- **Downloads that get on go on.** Six lost connections in all ended a download; now it takes six without progress. It asks for free space for the rest only, and says
+  "Checking what is here", which you can cancel.
+- **A model drive that was away is found again** within half a minute, and its files are not read anew when they are as they were.
+- **Unsaved work that cannot be kept is said.** When Graft cannot write its recovery copy it tells you, and when the workflow closes it puts the copy beside the file.
+- **An update that does not go through brings back the version you had,** which says so. Graft also goes on looking for a newer one while an update waits.
+- A model that was loaded to the card or moved off it by hand no longer fails at its next run.
+- Unloading or moving a model that fails gives its error; it no longer ends the worker with the models in it.
+- Counting seeds have no holes after cancelled runs, and no two runs share one when stopped runs come back.
+- Two runs that come to the same request at the same time send it once.
+- A file that is being copied into a model folder is read once, when it is whole. A running download no longer holds back what else changes there.
+- On Windows too, weights that leave the card are read from their file again and are not kept as a copy in RAM.
+- The size of int8 and other uncommon weights is estimated right.
+- Many cancelled runs no longer push the good ones out of the run list.
+- Large results are written to the disk cache and read from it in pieces, without a second copy in memory.
+- Outputs keeps the old picture until the next one is read. Thousands of chosen outputs, a long queue and a long chat are drawn without going through all of them each time.
+- The LoRA picker and the card of a completed LoRA read their notes in the background and show a changed note.
+- Saving over a link keeps the link, and the file keeps its permissions.
+- When a Python setup works but its note cannot be written, it is used and not built again in the same session.
+- When a plugin's repository cannot be reached, the message gives git's reason.
+- Two unsaved workflows made from one file both come back after an update or a restart.
+- An answer to another question no longer closes the one in the chat.
+
 ## [0.1.6] - 2027-01-02
 
 ### Added
@@ -1559,6 +1631,7 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
+[0.1.7]: https://github.com/afterlab/graft/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/afterlab/graft/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/afterlab/graft/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/afterlab/graft/compare/v0.1.3...v0.1.4
