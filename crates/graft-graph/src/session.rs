@@ -50,6 +50,8 @@ pub struct Session {
     clean: Option<Arc<GraphDoc>>,
     /// The way back to earlier revisions.
     pub(crate) past: crate::past::Past,
+    /// What it may read, when it came from elsewhere.
+    pub(crate) elsewhere: crate::elsewhere::Elsewhere,
 }
 
 /// The result of running a transaction on a copy of the document.
@@ -100,6 +102,7 @@ impl Session {
             path: None,
             dirty,
             past: Default::default(),
+            elsewhere: Default::default(),
         };
         let mut diagnostics = session.validate();
         let notes = migrated.iter().map(Migrated::diagnostic);
@@ -257,6 +260,7 @@ impl Session {
         }
         let selection_before = self.selection.clone();
         let before = self.doc.clone();
+        self.note_chosen(&out.resolved.ops, &origin, &before);
         let mut recorded = out.resolved;
         recorded
             .ops
@@ -537,7 +541,7 @@ impl Session {
 
     /// Copies nodes of a scope into a clipboard payload.
     pub fn copy(&self, scope: &Scope, ids: &[NodeId]) -> Fragment {
-        self.doc.copy_fragment(scope, ids)
+        self.names_only(self.doc.copy_fragment(scope, ids))
     }
 }
 
