@@ -80,8 +80,17 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
             refused: "You did not allow the setup".into(),
             remember: false,
         },
-        ApprovalKind::SideEffect { node, effect } => {
-            let to = sends_to(doc, node);
+        ApprovalKind::SideEffect {
+            node,
+            effect,
+            sites,
+            files,
+            at_run,
+        } => {
+            let to = match sites.is_empty() {
+                true => sends_to(doc, node),
+                false => sites.clone(),
+            };
             let title = match to.as_slice() {
                 [] => "This run sends something out. Allow?".to_owned(),
                 [one] => format!("This run sends something to {one}. Allow?"),
@@ -93,6 +102,8 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
                 "network" => facts.push(("What", "Sends over the network".to_owned())),
                 other => facts.push(("What", crate::display::words(other))),
             }
+            facts.extend(files.iter().map(|f| ("File", f.clone())));
+            facts.extend(at_run.then(|| ("Remembered", text::ONLY_THE_RUN.to_owned())));
             Asked {
                 glyph: Icon::Warning,
                 title,
@@ -369,6 +380,27 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
                 remember: false,
             }
         }
+        ApprovalKind::FileUse {
+            agent,
+            goes_to,
+            file,
+        } => {
+            let to = goes_to.clone().unwrap_or_else(|| "that program".into());
+            Asked {
+                glyph: Icon::Eye,
+                title: format!("{agent} wants to use the file {file}"),
+                facts: Vec::new(),
+                note: Some(format!(
+                    "What the workflow makes of it can go to {to}. A yes lasts for this chat."
+                )),
+                page: None,
+                yes: "Allow",
+                no: "Not now",
+                allowed: format!("You let {agent} use {file}"),
+                refused: format!("{agent} did not get {file}"),
+                remember: false,
+            }
+        }
     }
 }
 
@@ -511,6 +543,58 @@ mod tests {
         assert_eq!(asked.yes, "Agree");
         assert!(asked.note.is_some_and(|n| n.contains("Anthropic")));
         assert!(!asked.remember);
+    }
+
+    #[test]
+    fn a_file_for_a_program_is_named_in_full() {
+        let kind = ApprovalKind::FileUse {
+            agent: "Codex".into(),
+            goes_to: Some("OpenAI".into()),
+            file: "/work/private/a.png".into(),
+        };
+        let req = request(kind, "");
+        let card = asked(&req, None);
+        assert_eq!(
+            card.title,
+            "Codex wants to use the file /work/private/a.png"
+        );
+        assert!(card.note.is_some_and(|n| n.contains("OpenAI")));
+        let dialog = crate::approvals::text::describe(&req);
+        for line in [("File", "/work/private/a.png"), ("Goes to", "OpenAI")] {
+            assert!(dialog.lines.contains(&(line.0, line.1.to_owned())));
+        }
+        assert!(!card.remember && !dialog.remember, "a yes is for the chat");
+    }
+
+    #[test]
+    fn what_goes_out_says_where_to_and_with_which_files() {
+        let ask = |at_run| {
+            let kind = ApprovalKind::SideEffect {
+                node: "graft.std@1.0/HttpRequest".into(),
+                effect: "network".into(),
+                sites: vec!["one.example".into(), "two.example".into()],
+                files: vec!["/work/a.png".into()],
+                at_run,
+            };
+            let req = request(kind, "");
+            (asked(&req, None), crate::approvals::text::describe(&req))
+        };
+        let (card, dialog) = ask(false);
+        assert_eq!(
+            card.title,
+            "This run sends something to one.example, two.example. Allow?"
+        );
+        let file = ("File", "/work/a.png".to_owned());
+        assert!(card.facts.contains(&file) && dialog.lines.contains(&file));
+        for site in ["one.example", "two.example"] {
+            assert!(dialog.lines.contains(&("Goes to", site.to_owned())));
+        }
+        assert!(dialog.remember);
+        // An address that only the run knows: said, and not to be remembered.
+        let (card, dialog) = ask(true);
+        let why = ("Remembered", text::ONLY_THE_RUN.to_owned());
+        assert!(card.facts.contains(&why) && dialog.lines.contains(&why));
+        assert!(!dialog.remember);
     }
 
     #[test]
@@ -753,6 +837,9 @@ mod tests {
         let kind = ApprovalKind::SideEffect {
             node: "graft.core@0.1/HttpPost".into(),
             effect: "network".into(),
+            sites: Vec::new(),
+            files: Vec::new(),
+            at_run: false,
         };
         let asked = asked(&request(kind.clone(), ""), Some(&doc));
         assert_eq!(

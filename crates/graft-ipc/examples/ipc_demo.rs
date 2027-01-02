@@ -219,6 +219,9 @@ async fn attach(data_dir: &std::path::Path) -> std::io::Result<()> {
         kind: ApprovalKind::SideEffect {
             node: "n_post".into(),
             effect: "post".into(),
+            sites: Vec::new(),
+            files: Vec::new(),
+            at_run: false,
         },
         summary: "n_post has a side effect (post)".into(),
         details: serde_json::Value::Null,

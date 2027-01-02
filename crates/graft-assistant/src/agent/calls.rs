@@ -15,8 +15,8 @@ use crate::context::{
     problems::{First, line, place, problem, told},
 };
 use graft_core::{
-    ASSISTANT, ASSISTANT_FOLDERS, ApprovalDecision, DocId, EngineApi, EngineEvent, ImportFolder,
-    ImportFound, JobId, JobSnapshot, LocalEngine, Preparation, PreparePlan,
+    ASSISTANT, ASSISTANT_FOLDERS, ApprovalDecision, Change, DocId, EngineApi, EngineEvent,
+    ImportFolder, ImportFound, JobId, JobSnapshot, LocalEngine, Preparation, PreparePlan,
     graph::{
         ChangesSince, CoalesceKey, Diagnostic, GraphDoc, HeldNode, NotRun, Revision, RunPath,
         Scope, Severity, SubgraphAbout, SubgraphSocket, Unproven,
@@ -232,11 +232,7 @@ impl Tools<'_> {
     }
 
     async fn edit_asset(&self, args: &Value) -> Result<Answer, String> {
-        let things = Things {
-            results: self.results(),
-            attachments: self.attached.to_vec(),
-            paths: false,
-        };
+        let things = self.things();
         let given = args.as_object().cloned();
         let done = assets::edit(&self.context(), given, &things, MADE_BY).await?;
         Ok(Answer {
@@ -247,6 +243,34 @@ impl Tools<'_> {
             undo: done.undo,
             ..Answer::ok(done.text)
         })
+    }
+
+    /// The question before an edit brings a file into the workflow. False: the edit could not be read.
+    async fn may_edit(&self, ops: &[Value]) -> Result<bool, String> {
+        if !self.access.leaves() {
+            return Ok(true);
+        }
+        match graft_mcp::statics::edit_ops_of(&self.context(), ops).await {
+            Ok(ops) => self.may_bring(Change::Edit(ops)).await.map(|()| true),
+            Err(_) => Ok(false),
+        }
+    }
+
+    /// The question before a program of another vendor lets the workflow read what it does not read now.
+    pub(super) async fn may_bring(&self, change: Change<'_>) -> Result<(), String> {
+        if !self.access.leaves() {
+            return Ok(());
+        }
+        let brought = self.engine.brought_in(&self.doc, change);
+        assets::may_use(&self.context(), &brought, &self.things()).await
+    }
+
+    fn things(&self) -> Things {
+        Things {
+            results: self.results(),
+            attachments: self.attached.to_vec(),
+            paths: false,
+        }
     }
 
     pub(super) fn results(&self) -> Vec<assets::Thing> {
@@ -567,7 +591,15 @@ impl Tools<'_> {
         if undo.is_empty() {
             tx["ops"] = json!(ops);
         }
-        let preview = args["preview"] == true;
+        let mut preview = args["preview"] == true;
+        match undo.is_empty() {
+            // What could not be looked at is not done either: the tool says what is wrong with it.
+            true => preview |= !self.may_edit(&ops).await?,
+            false => {
+                let change = Change::Undo(undo, self.context().origin());
+                self.may_bring(change).await?;
+            }
+        }
         if preview {
             tx["preview"] = json!(true);
         }

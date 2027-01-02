@@ -20,7 +20,7 @@ const RECENT: Duration = Duration::from_secs(3);
 /// A text is followed through this many nodes to the input it goes to.
 const DEEP: usize = 8;
 
-fn files(v: &Value, out: &mut Vec<FileRef>) {
+pub(super) fn files(v: &Value, out: &mut Vec<FileRef>) {
     match v {
         Value::Array(items) => items.iter().for_each(|v| files(v, out)),
         Value::Object(_) => out.extend(serde_json::from_value::<FileRef>(v.clone())),

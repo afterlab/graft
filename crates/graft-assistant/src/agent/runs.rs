@@ -7,7 +7,8 @@ use super::views;
 use crate::GOES_ON;
 use crate::context::{fit, fit_lines};
 use graft_core::{
-    ASSISTANT, JobId, JobStatus, OutputRecord, QueueAction, RunLog, RunRef, RunsChanged, RunsPage,
+    ASSISTANT, Change, JobId, JobStatus, OutputRecord, QueueAction, RunLog, RunRef, RunsChanged,
+    RunsPage, ValueSet,
     graph::{HeldNode, NotRun},
 };
 use graft_mcp::{assets, lines::short_value};
@@ -104,6 +105,9 @@ impl Tools<'_> {
         }
         if !targets.is_empty() {
             asked["targets"] = json!(targets);
+        }
+        if let Ok(sets) = serde_json::from_value::<Vec<ValueSet>>(args["sets"].clone()) {
+            self.may_bring(Change::Values(&sets)).await?;
         }
         let queued = self.json("run", asked).await?;
         let jobs = strings(&queued["job_ids"]);

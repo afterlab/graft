@@ -86,6 +86,9 @@ fn the_question_of_another_agent_still_opens_the_dialog(cx: &mut TestAppContext)
         kind: ApprovalKind::SideEffect {
             node: "Post to a web hook".into(),
             effect: "network".into(),
+            sites: Vec::new(),
+            files: Vec::new(),
+            at_run: false,
         },
         origin: Origin::Mcp {
             client: "codex".into(),

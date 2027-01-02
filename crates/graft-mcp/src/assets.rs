@@ -14,8 +14,8 @@ use crate::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use graft_core::{
-    ApprovalDecision, ApprovalKind, ApprovalRequest, AssetAction, AssetsExt, CoreError, DocId,
-    EngineApi, JobId, OutputKind, OutputRecord,
+    ApprovalDecision, ApprovalKind, ApprovalRequest, AssetAction, AssetsExt, Brought, CoreError,
+    DocId, EngineApi, JobId, OutputKind, OutputRecord,
     graph::{GraphDoc, Input},
     types::{
         Asset, AssetBinding, AssetChange, AssetEdit, AssetError, AssetFile, AssetId, AssetKind,
@@ -70,6 +70,8 @@ struct State {
     may_list: bool,
     /// The user let it see results it did not make.
     results: bool,
+    /// The files and folders the user let it bring into the workflow, as the questions named them.
+    files: HashSet<String>,
     /// What the user said no to, until their next message.
     refused: HashSet<String>,
     /// Assets the user named in a message to this reader.
@@ -826,6 +828,50 @@ pub(crate) async fn may_see_results(c: &Call<'_>, all: &[OutputRecord]) -> Said<
         )
     };
     may_read(c, "results", |s| s.results, question, |s| s.results = true).await
+}
+
+/// Before an edit or a run of a program of another vendor in the chat lets the workflow read a file or folder that is new
+/// to it: asked once for each, and a yes holds for the chat. What it was given is not asked about: `things`, of which the
+/// results only when it made them or saw them. An MCP client says itself what it may read, and is not asked.
+pub async fn may_use(c: &Call<'_>, brought: &[Brought], things: &Things) -> Said<()> {
+    if !matches!(c.assets.reader(), Reader::Program { .. }) {
+        return Ok(());
+    }
+    for one in brought {
+        let file = match one {
+            Brought::Path(path) => {
+                let same = one_spelling(path);
+                let begun = |t: &&Thing| t.job.as_ref().is_some_and(|j| c.assets.has_begun(j));
+                let results = things.results.iter().filter(begun).map(|t| &t.path);
+                let mut own = things.attachments.iter().chain(results);
+                if c.assets.state().given.contains(&same) || own.any(|p| one_spelling(p) == same) {
+                    continue;
+                }
+                path.display().to_string()
+            }
+            Brought::Made(what) => what.clone(),
+        };
+        let question = |agent: String, goes_to: Option<String>| {
+            let what = match one {
+                Brought::Path(_) => format!("the file {file}"),
+                Brought::Made(_) => file.clone(),
+            };
+            let summary = format!("{agent} wants to use {what}. {}", goes(goes_to.as_deref()));
+            let file = file.clone();
+            let kind = ApprovalKind::FileUse {
+                agent,
+                goes_to,
+                file,
+            };
+            (kind, summary, json!({}))
+        };
+        let (agreed, what) = (|s: &State| s.files.contains(&file), format!("file {file}"));
+        let yes = |s: &mut State| {
+            s.files.insert(file.clone());
+        };
+        may_read(c, &what, agreed, question, yes).await?;
+    }
+    Ok(())
 }
 
 /// "Claude Agent wants to read your asset list. It goes to Anthropic."

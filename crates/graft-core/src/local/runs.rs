@@ -391,7 +391,8 @@ impl LocalEngine {
         for n in first {
             let run = &queue[n];
             let plan = self.compile_blocking(run.request.input.clone(), run.seeds.clone());
-            plans.push((plan.await?, run.request.holding.clone()));
+            let dir = run.request.input.input_dir.clone();
+            plans.push((plan.await?, dir, run.request.holding.clone()));
         }
         self.ask_to_start(consent, queue.len(), &title).await?;
         self.approve_each(plans, consent).await?;

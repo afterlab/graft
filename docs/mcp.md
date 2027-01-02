@@ -157,6 +157,11 @@ other runs before yours, freeing memory while your runs wait, and bringing a mod
 - Headless, a request is denied unless "Agent actions" is set to Allow or you approved the same thing earlier
   in the app with "remember" (Edit > Preferences… > Agents and Approvals lists them, each with Forget). The denial says how
   to approve it.
+- A run that sends something out says which sites it goes to and which of your files go along. "Remember" holds for those: another site
+  or another file is asked about again. When only the run knows the address, the answer is for that run.
+
+An agent's `save_graph` and `export_workflow` replace only what the same workflow wrote before. Any other file that has the name already stays as it
+is, and the agent is told to take another name.
 
 ## Your assets
 

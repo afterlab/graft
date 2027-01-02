@@ -24,11 +24,11 @@ use graft_graph::{
     current_input, migrate_document, raise_given,
 };
 use graft_std::{BankSource, StdFolder};
-use graft_types::{InPortRef, PluginName, PortName, Reach};
+use graft_types::{FileRef, InPortRef, PluginName, PortName, Reach};
 use graft_workers::{EnvId, EnvState};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -60,17 +60,20 @@ pub(super) struct Source {
 
 /// What a plan needs approval for.
 #[derive(Default)]
-struct Facts {
+struct Facts<'a> {
     /// Node type → (effect kind, requires approval).
     effects: BTreeMap<String, (String, bool)>,
     envs: BTreeSet<String>,
+    /// The workflows with the values of their runs, and the folder each one's files are in.
+    graphs: Vec<(&'a GraphDoc, &'a Path)>,
 }
 
-impl Facts {
+impl<'a> Facts<'a> {
     /// Of the nodes the runs perform.
-    fn of<'a>(plans: impl IntoIterator<Item = (&'a Plan, &'a Holding)>) -> Self {
+    fn of(plans: impl IntoIterator<Item = (&'a Plan, &'a Path, &'a Holding)>) -> Self {
         let mut facts = Self::default();
-        for (plan, holding) in plans {
+        for (plan, dir, holding) in plans {
+            facts.graphs.push((&plan.resolved, dir));
             facts.nodes(&plan.nodes, &plan.regions, holding);
         }
         facts
@@ -414,7 +417,8 @@ impl LocalEngine {
         let holding = self.holding(&inputs[0], req.hold).await?;
         let total = sets.len() * req.count as usize;
         self.ask_to_start(&consent, total, &title).await?;
-        self.approve_plans(&plans, &consent, &holding).await?;
+        let dir = inputs[0].input_dir.clone();
+        self.approve_plans(&plans, &dir, &consent, &holding).await?;
         let outlines = plans.iter().map(|plan| Arc::new(RunOutline::of(plan)));
         let outlines: Vec<Arc<RunOutline>> = outlines.collect();
         drop(plans);
@@ -686,10 +690,11 @@ impl LocalEngine {
     pub(super) async fn approve_plan(
         &self,
         plan: &Plan,
+        dir: &Path,
         consent: &RunConsent,
         holding: &Holding,
     ) -> Result<()> {
-        self.approve_plans(std::slice::from_ref(plan), consent, holding)
+        self.approve_plans(std::slice::from_ref(plan), dir, consent, holding)
             .await
     }
 
@@ -697,10 +702,11 @@ impl LocalEngine {
     pub(super) async fn approve_plans(
         &self,
         plans: &[Plan],
+        dir: &Path,
         consent: &RunConsent,
         holding: &Holding,
     ) -> Result<()> {
-        let of = plans.iter().map(|plan| (plan, holding));
+        let of = plans.iter().map(|plan| (plan, dir, holding));
         self.approve_facts(Facts::of(of), consent, holding.is_none())
             .await
     }
@@ -708,37 +714,82 @@ impl LocalEngine {
     /// The same for runs that do not all hold the same.
     pub(super) async fn approve_each(
         &self,
-        plans: Vec<(Plan, Holding)>,
+        plans: Vec<(Plan, PathBuf, Holding)>,
         consent: &RunConsent,
     ) -> Result<()> {
         let (held, free): (Vec<_>, Vec<_>) =
-            (plans.into_iter()).partition(|(_, holding)| !holding.is_none());
+            (plans.into_iter()).partition(|(_, _, holding)| !holding.is_none());
         for (plans, free) in [(held, false), (free, true)] {
-            let of = plans.iter().map(|(plan, holding)| (plan, holding));
+            let of = (plans.iter()).map(|(plan, dir, holding)| (plan, dir.as_path(), holding));
             self.approve_facts(Facts::of(of), consent, free).await?;
         }
         Ok(())
     }
 
+    /// Where the nodes of this type send to in these workflows, the files and assets that go along with their full paths,
+    /// and whether only the run knows one of the addresses.
+    /// (as it does for a node that sends over the network and names no site).
+    fn goes_out(
+        &self,
+        ty: &str,
+        effect: &str,
+        graphs: &[(&GraphDoc, &Path)],
+    ) -> (Vec<String>, Vec<String>, bool) {
+        let vars = self.variables();
+        let plain = |name: &str| vars.get(name).ok().flatten().and_then(|v| v.value);
+        let specs = self.specs();
+        let reads = |node: &graft_graph::Node, port: &PortName| {
+            let spec = specs.spec(&node.ty);
+            spec.is_some_and(|spec| graft_types::reach::reads_path(&spec, port))
+        };
+        let (mut sites, mut files, mut at_run) = (BTreeSet::new(), BTreeSet::new(), false);
+        for (graph, dir) in graphs {
+            let (found, named) = crate::sends::of_type(graph, ty, &plain, &reads);
+            for (key, label) in found {
+                at_run |= key.starts_with(crate::sends::COMPUTED)
+                    || label.starts_with(crate::sends::IN_VARIABLE);
+                sites.insert(label);
+            }
+            files.extend(named.into_iter().map(|path| match path.starts_with('@') {
+                true => path,
+                false => {
+                    let file = FileRef { path, sha256: None };
+                    file.resolve_in(dir).to_string_lossy().into_owned()
+                }
+            }));
+        }
+        at_run |= sites.is_empty() && effect == "network";
+        let list = |all: BTreeSet<String>| all.into_iter().collect();
+        (list(sites), list(files), at_run)
+    }
+
     /// `free`: the runs hold nothing.
-    async fn approve_facts(&self, facts: Facts, consent: &RunConsent, free: bool) -> Result<()> {
+    async fn approve_facts(
+        &self,
+        facts: Facts<'_>,
+        consent: &RunConsent,
+        free: bool,
+    ) -> Result<()> {
         if !matches!(
             consent.origin,
             graft_graph::Origin::Ui | graft_graph::Origin::Cli
         ) {
             for (ty, (kind, requires)) in &facts.effects {
                 if *requires {
-                    let summary =
+                    let (sites, files, at_run) = self.goes_out(ty, kind, &facts.graphs);
+                    let mut summary =
                         format!("{ty} has a side effect ({kind}) and this run performs it");
-                    self.ask(
-                        consent,
-                        ApprovalKind::SideEffect {
-                            node: ty.clone(),
-                            effect: kind.clone(),
-                        },
-                        summary,
-                    )
-                    .await?;
+                    if !sites.is_empty() {
+                        summary += &format!(". It goes to {}", sites.join(", "));
+                    }
+                    let asked = ApprovalKind::SideEffect {
+                        node: ty.clone(),
+                        effect: kind.clone(),
+                        sites,
+                        files,
+                        at_run,
+                    };
+                    self.ask(consent, asked, summary).await?;
                 }
             }
         }

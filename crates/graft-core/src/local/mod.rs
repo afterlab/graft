@@ -8,6 +8,7 @@ mod again;
 mod api;
 mod approve;
 mod assets;
+mod brought;
 mod bundle;
 mod check;
 mod details;
@@ -52,6 +53,7 @@ mod take_over;
 
 pub use again::KeptRun;
 pub use assets::ffmpeg;
+pub use brought::{Brought, Change};
 pub use check::RunCheck;
 pub use details::{OldDetails, TidiedDetails};
 pub use docs::Renamer;

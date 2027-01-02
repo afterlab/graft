@@ -647,6 +647,9 @@ fn demo_approval(engine: std::sync::Arc<graft_core::LocalEngine>, secs: u64) {
             kind: ApprovalKind::SideEffect {
                 node: "Post to a web hook".into(),
                 effect: "network".into(),
+                sites: Vec::new(),
+                files: Vec::new(),
+                at_run: false,
             },
             origin: graft_graph::Origin::Mcp {
                 client: "demo-agent".into(),

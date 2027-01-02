@@ -1,7 +1,7 @@
 //! What a workflow sends over the network, read from its document: the sites its HTTP Request and Upload to Object Storage
 //! nodes contact, and the files and assets that go there (`docs/variables.md`).
 
-use graft_graph::{GraphDoc, Input, Node, NodeMap};
+use graft_graph::{GraphDoc, Input, Node, NodeMap, named};
 use graft_types::{NodeId, NodeTypeRef, PortName, SubgraphId};
 use serde_json::Value;
 use sha2::Digest;
@@ -11,10 +11,16 @@ use std::collections::{BTreeMap, BTreeSet};
 pub type Plain<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 /// A node and the subgraph it is in.
-type Place<'a> = (Option<&'a SubgraphId>, &'a NodeId);
+pub(crate) type Place<'a> = (Option<&'a SubgraphId>, &'a NodeId);
 
 /// What stands for a site while the address is empty.
 pub(crate) const NOWHERE: &str = "no address yet";
+
+/// How what tells a site apart begins when only the run knows the address.
+pub(crate) const COMPUTED: &str = "computed ";
+
+/// How the label of a site begins whose variable is a secret or not set.
+pub(crate) const IN_VARIABLE: &str = "the address in variable ";
 
 /// Calls of a subgraph in subgraphs are followed this deep.
 const DEEP: usize = 16;
@@ -28,7 +34,7 @@ enum Address {
     Computed(String),
 }
 
-struct Reading<'a>(&'a GraphDoc);
+pub(crate) struct Reading<'a>(pub &'a GraphDoc);
 
 fn is_type(node: &Node, name: &str) -> bool {
     matches!(&node.ty, NodeTypeRef::Plugin { name: n, .. } if n == name)
@@ -72,7 +78,7 @@ impl<'a> Reading<'a> {
         std::iter::once((None, &doc.nodes)).chain(inner)
     }
 
-    fn all(&self) -> impl Iterator<Item = (Place<'a>, &'a Node)> + use<'a> {
+    pub(crate) fn all(&self) -> impl Iterator<Item = (Place<'a>, &'a Node)> + use<'a> {
         (self.scopes()).flat_map(|(scope, nodes)| nodes.iter().map(move |(id, n)| ((scope, id), n)))
     }
 
@@ -163,6 +169,59 @@ impl<'a> Reading<'a> {
         }
     }
 
+    /// What an input is given as a text: written there, in a String node before it, or by the calls of the subgraph it is an
+    /// input of. Err: what the node before it makes, as the node it comes from.
+    pub(crate) fn given(
+        &self,
+        at: Place<'a>,
+        port: &PortName,
+        deep: usize,
+        out: &mut Vec<Result<&'a str, Place<'a>>>,
+    ) {
+        let Some(input) = self.node(at).and_then(|n| n.inputs.get(port)) else {
+            return;
+        };
+        let from = match input {
+            Input::Const { value } => return out.extend(value.as_str().map(Ok)),
+            Input::Link { from } => from,
+        };
+        if deep > DEEP {
+            return out.push(Err(at));
+        }
+        if let (Some(sub), NodeId::SUBGRAPH_INPUTS) = (at.0, from.node.as_str()) {
+            let own = (self.0.subgraphs.get(sub))
+                .and_then(|s| s.inputs.iter().find(|i| i.name == from.port))
+                .and_then(|i| i.default.as_ref()?.as_str());
+            out.extend(own.map(Ok));
+            for (caller, node) in self.callers(sub) {
+                match &node.ty {
+                    NodeTypeRef::Subgraph(_) => self.given(caller, &from.port, deep + 1, out),
+                    // A loop or a branch gives what it makes.
+                    _ => out.push(Err(caller)),
+                }
+            }
+            return;
+        }
+        let source = (at.0, &from.node);
+        match self.node(source) {
+            Some(node) if is_type(node, "String") => {
+                self.given(source, &PortName::new("value"), deep + 1, out);
+            }
+            _ => out.push(Err(source)),
+        }
+    }
+
+    /// The texts that something made by this node can be made of, and what tells it from another one.
+    pub(crate) fn made_from(&self, at: Place<'a>) -> (Vec<&'a str>, String) {
+        let nodes = self.before(at);
+        let constants = self.constants(&nodes);
+        let mut all = Vec::new();
+        constants.iter().for_each(|(_, v)| texts(v, &mut all));
+        all.retain(|t| !t.trim().is_empty());
+        let kinds: Vec<String> = nodes.values().map(|n| n.ty.to_string()).collect();
+        (all, format!("{}:{}", kinds.join(","), self.made_of(at)))
+    }
+
     /// The nodes whose results can reach this one, itself included.
     fn before(&self, at: Place<'a>) -> BTreeMap<Place<'a>, &'a Node> {
         let (mut found, mut open) = (BTreeMap::new(), vec![at]);
@@ -171,6 +230,17 @@ impl<'a> Reading<'a> {
                 continue;
             };
             found.insert(at, node);
+            // A Get reads what the Sets of its name are given.
+            if named::kind(&node.ty) == Some(named::NamedKind::Get)
+                && let Some((_, nodes)) = self.scopes().find(|(scope, _)| *scope == at.0)
+            {
+                let name = named::name_of(node).filter(|n| !n.is_empty());
+                let sets = nodes.iter().filter(|(_, n)| {
+                    let set = named::kind(&n.ty) == Some(named::NamedKind::Set);
+                    set && name.is_some() && named::name_of(n) == name
+                });
+                open.extend(sets.map(|(id, _)| (at.0, id)));
+            }
             for input in node.inputs.values() {
                 let Input::Link { from } = input else {
                     continue;
@@ -230,13 +300,67 @@ impl<'a> Reading<'a> {
     }
 }
 
+/// The sites that the nodes of one type contact, as [`sites`] gives them, and the files and assets that go there or that
+/// something is made of. A node of another kind says of its sites nothing.
+pub(crate) fn of_type(
+    doc: &GraphDoc,
+    ty: &str,
+    plain: Plain<'_>,
+    reads: &dyn Fn(&Node, &PortName) -> bool,
+) -> (BTreeSet<(String, String)>, BTreeSet<String>) {
+    let of = |n: &Node| n.ty.to_string() == ty;
+    let mut named = files_of(doc, reads, &of);
+    let reading = Reading(doc);
+    if reading.sending().iter().any(|(_, n, _)| of(n)) {
+        named.extend(assets_sent(doc));
+        return (sites_from(doc, plain, &of), named);
+    }
+    // A node of a plugin: the addresses among the texts it is given.
+    let mut sites = BTreeSet::new();
+    for (at, node) in reading.all().filter(|(_, n)| of(n)) {
+        for port in node.inputs.keys() {
+            let mut given = Vec::new();
+            reading.given(at, port, 0, &mut given);
+            sites.extend(given.into_iter().filter_map(|one| match one {
+                Ok(text) if text.contains("://") => {
+                    let host = host_of(text.trim());
+                    Some((host.to_lowercase(), host))
+                }
+                Ok(_) => None,
+                Err(source) => {
+                    let name = port.as_str().to_lowercase();
+                    let address = ["url", "uri", "endpoint", "address", "host"];
+                    (address.iter().any(|a| name.contains(a)))
+                        .then(|| computed(&reading.made_of(source)))
+                }
+            }));
+        }
+    }
+    (sites, named)
+}
+
+fn computed(from: &str) -> (String, String) {
+    (
+        format!("{COMPUTED}{from}"),
+        "an address chosen while it runs".to_owned(),
+    )
+}
+
 /// The sites a workflow contacts: what each is remembered by for a workflow made here, and how the question names it. A
 /// site is the address's host. For an address that comes from a Variable node, the host of the variable's value when
 /// `plain` knows it (a plain variable that is set), else its name. A secret's value is never looked at.
 pub(crate) fn sites(doc: &GraphDoc, plain: Plain<'_>) -> BTreeSet<(String, String)> {
+    sites_from(doc, plain, &|_| true)
+}
+
+fn sites_from(
+    doc: &GraphDoc,
+    plain: Plain<'_>,
+    of: &dyn Fn(&Node) -> bool,
+) -> BTreeSet<(String, String)> {
     let doc = Reading(doc);
     let mut found = BTreeSet::new();
-    for (at, _, port) in doc.sending() {
+    for (at, _, port) in doc.sending().into_iter().filter(|(_, n, _)| of(n)) {
         doc.addresses(at, &PortName::new(port), 0, &mut found);
     }
     let named = |address| match address {
@@ -247,14 +371,11 @@ pub(crate) fn sites(doc: &GraphDoc, plain: Plain<'_>) -> BTreeSet<(String, Strin
         Address::Variable(name) => {
             let label = match plain(&name).filter(|v| !v.trim().is_empty()) {
                 Some(v) => format!("{} (from variable {name})", host_of(&v)),
-                None => format!("the address in variable {name}"),
+                None => format!("{IN_VARIABLE}{name}"),
             };
             (format!("variable {name}"), label)
         }
-        Address::Computed(from) => (
-            format!("computed {from}"),
-            "an address chosen while it runs".to_owned(),
-        ),
+        Address::Computed(from) => computed(&from),
     };
     found.into_iter().map(named).collect()
 }
@@ -271,9 +392,19 @@ pub fn sites_of(doc: &GraphDoc, plain: Plain<'_>) -> Vec<String> {
 /// The files that go to those sites, or what the workflow makes of them, as the workflow names them. `reads`: whether an
 /// input takes the path of a file or folder as a text.
 pub fn files_sent(doc: &GraphDoc, reads: &dyn Fn(&Node, &PortName) -> bool) -> Vec<String> {
+    let sending = |n: &Node| address_port(n).is_some();
+    files_of(doc, reads, &sending).into_iter().collect()
+}
+
+/// The files that reach the nodes `of` is true of.
+fn files_of(
+    doc: &GraphDoc,
+    reads: &dyn Fn(&Node, &PortName) -> bool,
+    of: &dyn Fn(&Node) -> bool,
+) -> BTreeSet<String> {
     let doc = Reading(doc);
     let mut nodes = BTreeMap::new();
-    for (at, ..) in doc.sending() {
+    for (at, _) in doc.all().filter(|(_, n)| of(n)) {
         nodes.extend(doc.before(at));
     }
     let mut out = BTreeSet::new();
@@ -286,7 +417,7 @@ pub fn files_sent(doc: &GraphDoc, reads: &dyn Fn(&Node, &PortName) -> bool) -> V
             out.insert(text.trim().to_owned());
         }
     }
-    out.into_iter().collect()
+    out
 }
 
 /// What goes to those sites straight from an Asset node, as "@mira, face" (the file its node names, or the first

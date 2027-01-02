@@ -94,6 +94,9 @@ impl StubEngine {
         let kind = ApprovalKind::SideEffect {
             node: "n_post".into(),
             effect: "post".into(),
+            sites: Vec::new(),
+            files: Vec::new(),
+            at_run: false,
         };
         let req = ApprovalRequest {
             id: format!("approval-{}", job.0),

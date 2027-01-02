@@ -402,7 +402,8 @@ async fn gate_closed(gate: Option<&mut watch::Receiver<bool>>) -> bool {
 async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<ServerMsg>, minor: u16) {
     while let Ok(event) = events.recv().await {
         use graft_core::ApprovalKindTag::{
-            AssetChange, AssetRead, ImportModel, InstallFromBundle, ResultRead, Runs, UserRuns,
+            AssetChange, AssetRead, FileUse, ImportModel, InstallFromBundle, ResultRead, Runs,
+            UserRuns,
         };
         use graft_core::EngineEvent::{
             ApprovalRequested, AssetsChanged, OutputsMarked, Run, Storage,
@@ -417,7 +418,9 @@ async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<Serve
             {
                 PARTS_SINCE
             }
-            ApprovalRequested { req } if req.kind.tag() == InstallFromBundle => BUNDLE_CODE_SINCE,
+            ApprovalRequested { req } if matches!(req.kind.tag(), InstallFromBundle | FileUse) => {
+                BUNDLE_CODE_SINCE
+            }
             Storage { .. } | OutputsMarked { .. } => STORAGE_SINCE,
             Run {
                 run: graft_engine::RunEvent::NodeHeld { .. },
@@ -621,6 +624,34 @@ mod tests {
                     .try_send(EngineEvent::ApprovalRequested { req })
                     .unwrap();
             }
+            drop(events);
+            forward_events(from, out, minor).await;
+            let mut got = 0;
+            while to.recv().await.is_some() {
+                got += 1;
+            }
+            assert_eq!(got, sent, "1.{minor}");
+        }
+    }
+
+    /// So is the one about a file a program brings in.
+    #[tokio::test]
+    async fn an_older_client_is_not_sent_the_question_about_a_file() {
+        for (minor, sent) in [(BUNDLE_CODE_SINCE - 1, 0), (BUNDLE_CODE_SINCE, 1)] {
+            let (events, from) = async_channel::unbounded();
+            let (out, mut to) = mpsc::channel(4);
+            let req = graft_core::ApprovalRequest {
+                id: "a".into(),
+                kind: graft_core::ApprovalKind::FileUse {
+                    agent: "Codex".into(),
+                    goes_to: None,
+                    file: "/a/b.png".into(),
+                },
+                summary: String::new(),
+                details: serde_json::Value::Null,
+                origin: graft_core::graph::Origin::Cli,
+            };
+            let _ = events.try_send(EngineEvent::ApprovalRequested { req });
             drop(events);
             forward_events(from, out, minor).await;
             let mut got = 0;

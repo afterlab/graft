@@ -105,9 +105,18 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
                 "Set up",
             )
         }
-        ApprovalKind::SideEffect { node, effect } => {
+        ApprovalKind::SideEffect {
+            node,
+            effect,
+            sites,
+            files,
+            at_run,
+        } => {
             lines.push(("Node", node.clone()));
             lines.push(("Effect", effect.clone()));
+            lines.extend(sites.iter().map(|s| ("Goes to", s.clone())));
+            lines.extend(files.iter().map(|f| ("File", f.clone())));
+            lines.extend(at_run.then(|| ("Remembered", ONLY_THE_RUN.to_owned())));
             (
                 "Run a node with a side effect",
                 "The node acts outside Graft (it can post, upload or send).",
@@ -251,6 +260,21 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
                 "Allow",
             )
         }
+        ApprovalKind::FileUse {
+            agent,
+            goes_to,
+            file,
+        } => {
+            let to = goes_to.clone().unwrap_or_else(|| "that program".into());
+            lines.push(("Program", agent.clone()));
+            lines.push(("File", file.clone()));
+            lines.push(("Goes to", to));
+            (
+                "Let a program use a file",
+                "What the workflow makes of it can leave this computer. A yes lasts until the chat is closed.",
+                "Allow",
+            )
+        }
     };
     // Of these the lines above say all of it.
     let said = matches!(
@@ -259,6 +283,7 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
             | ApprovalKind::ImportModel { .. }
             | ApprovalKind::Runs { .. }
             | ApprovalKind::ResultRead { .. }
+            | ApprovalKind::FileUse { .. }
             | ApprovalKind::InstallFromBundle { .. }
     );
     if !said {
@@ -300,6 +325,9 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
         remember: req.kind.keeps(true),
     }
 }
+
+/// Why a yes to something that goes out is not kept.
+pub const ONLY_THE_RUN: &str = "No: where it goes is known only while it runs";
 
 /// What the plugins of a question can do that deserves a look, a line each.
 fn unsafe_capabilities(details: &serde_json::Value) -> Vec<(&'static str, String)> {

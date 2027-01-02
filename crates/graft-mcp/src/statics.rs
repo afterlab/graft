@@ -399,6 +399,24 @@ fn frame_modes(graph: &GraphDoc) -> Vec<FrameState> {
     out
 }
 
+/// The ops of an edit as `edit_graph` reads them.
+pub async fn edit_ops_of(c: &Call<'_>, given: &[Value]) -> Result<Vec<EditOp>, Reply> {
+    let mut ops = Vec::with_capacity(given.len());
+    for (i, v) in given.iter().enumerate() {
+        let mut op = normalize_op(v.clone());
+        let name = op["op"].as_str().unwrap_or_default().to_owned();
+        // Without a name the form is wrong; otherwise a refusal is about the asset or the user's answer.
+        let named = op["name"].is_string();
+        (assets::fill_bind(c, &mut op).await)
+            .map_err(|r| if named { r } else { with_form(r, &name) })?;
+        ops.push(
+            serde_json::from_value::<EditOp>(op)
+                .map_err(|e| with_form(bad_args("edit_graph", format!("ops[{i}]: {e}")), &name))?,
+        );
+    }
+    Ok(ops)
+}
+
 pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::EditGraph = parse("edit_graph", a)?;
     let given = match (a.ops, a.undo) {
@@ -426,19 +444,7 @@ pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
         }
     };
     let doc = c.doc(a.doc).await?;
-    let mut ops = Vec::with_capacity(given.len());
-    for (i, v) in given.iter().enumerate() {
-        let mut op = normalize_op(v.clone());
-        let name = op["op"].as_str().unwrap_or_default().to_owned();
-        // Without a name the form is wrong; otherwise a refusal is about the asset or the user's answer.
-        let named = op["name"].is_string();
-        (assets::fill_bind(c, &mut op).await)
-            .map_err(|r| if named { r } else { with_form(r, &name) })?;
-        ops.push(
-            serde_json::from_value::<EditOp>(op)
-                .map_err(|e| with_form(bad_args("edit_graph", format!("ops[{i}]: {e}")), &name))?,
-        );
-    }
+    let ops = edit_ops_of(c, &given).await?;
     let tx = Transaction {
         ops,
         label: a.label,

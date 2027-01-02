@@ -562,6 +562,9 @@ mod tests {
             kind: graft_core::ApprovalKind::SideEffect {
                 node: "n".into(),
                 effect: "post".into(),
+                sites: Vec::new(),
+                files: Vec::new(),
+                at_run: false,
             },
             summary: String::new(),
             details: serde_json::Value::Null,

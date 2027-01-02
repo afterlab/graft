@@ -287,7 +287,7 @@ hit equals a miss.
 |---|---|
 | `search_nodes(NodeQuery)` | fuzzy over title/id/category, plugin subgraph nodes included; `accepts` / `produces` filter by type (palette, MCP, `graft nodes list`) |
 | `describe_node(NodeTypeRef)` | full `NodeSpec` |
-| `list_documents`, `open_document(DocSource)`, `save_document` | `DocSource`: `path` / `new` / `json` / `png`; a `path` ending in `.zip` opens a workflow bundle, a `path` to a PNG restores the graph it carries; saving makes input files portable (graph-format.md §2) |
+| `list_documents`, `open_document(DocSource)`, `save_document` | `DocSource`: `path` / `new` / `json` / `png`; a `path` ending in `.zip` opens a workflow bundle, a `path` to a PNG restores the graph it carries; saving makes input files portable (graph-format.md §2). `DocInfo.recipe` (since 0.1.7): whether the document is a published recipe at its `revision` |
 | `close_document(doc)`, `set_active_document(doc)` | several documents (tabs) are open at once, each with its own history; closing the active one activates the newest remaining |
 | `locate_file(doc, FileTarget, file, origin) -> Applied` | Locate for `file.missing`: points a `File` input (`scope`, `to`, list `index`) at a picked file |
 | `export_workflow(doc, target) -> BundleReport`, `import_workflow(bundle, dest?) -> DocId` | portable bundles (`.zip` or folder) with every input file |
@@ -702,6 +702,9 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   `asset_read {agent, goes_to?, name?, files?}` (a program whose answers leave Graft wants to read of the assets) is never remembered; in the assistant's chat the user
   alone answers it, for an MCP client the `agent_actions` row counts too. `asset_change {action, name, asset, files?}` is asked before an agent deletes
   an asset or removes or replaces its files ([mcp-cli.md](mcp-cli.md), Assets).
+  `file_use {agent, goes_to?, file}` (since 0.1.7) is asked before a program of another vendor in the assistant's chat brings a file or folder into the
+  workflow (`LocalEngine::brought_in`): by the user alone, never remembered; a yes holds for the chat. `side_effect {node, effect, sites?, files?, at_run?}`:
+  the last three since 0.1.7; a remembered yes covers the same sites and files only, and `at_run` (only the run knows an address) is never remembered.
   `install_from_bundle {name, bundle, source}` (since 0.1.7) is asked when a plugin's repository cannot be reached and the workflow's bundle has a copy of
   its code (§7a): by the user alone, every time, never remembered.
   `rename_file {from, to}` is asked before an agent's `tidy_workflow` renames a saved workflow's file.

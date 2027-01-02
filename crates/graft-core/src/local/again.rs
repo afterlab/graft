@@ -311,7 +311,8 @@ impl LocalEngine {
                     let plan = self
                         .compile_blocking(request.input.clone(), seeds.clone())
                         .await?;
-                    self.approve_plan(&plan, &consent, &request.holding).await?;
+                    self.approve_plan(&plan, &request.input.input_dir, &consent, &request.holding)
+                        .await?;
                     request.outline = Some(Arc::new(RunOutline::of(&plan)));
                     let request = Arc::new(request);
                     requests.insert(open.request.clone(), request.clone());
@@ -394,7 +395,8 @@ impl LocalEngine {
                     let plan = self
                         .compile_blocking(request.input.clone(), seeds.clone())
                         .await?;
-                    self.approve_plan(&plan, &consent, &request.holding).await?;
+                    self.approve_plan(&plan, &request.input.input_dir, &consent, &request.holding)
+                        .await?;
                     request.outline = Some(Arc::new(RunOutline::of(&plan)));
                     let request = Arc::new(request);
                     requests.insert(run.request.clone(), request.clone());

@@ -7,6 +7,9 @@ fn effect_request(key: &str) -> ApprovalRequest {
         kind: ApprovalKind::SideEffect {
             node: format!("drive.{key}"),
             effect: "post".into(),
+            sites: Vec::new(),
+            files: Vec::new(),
+            at_run: false,
         },
         summary: format!("drive.{key} has a side effect (post) and this run asks to perform it"),
         details: json!({}),

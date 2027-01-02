@@ -330,6 +330,7 @@ async fn on_event(
                 ApprovalKindTag::AssetChange
                     | ApprovalKindTag::AssetRead
                     | ApprovalKindTag::ResultRead
+                    | ApprovalKindTag::FileUse
             );
             if asset || req.origin != call.origin() {
                 return false;
