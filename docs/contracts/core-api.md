@@ -605,6 +605,8 @@ and at the end `ready` or `problems`. A `PrepareProblem` is a sentence with a `h
   unless `only`) or `Link(ResolvedModel)`; requests with the same `line` go one after the other.
   Files are fetched by place on the disk: whoever asks for a file that is on its way joins that transfer, and it stops only when nobody wants it
   any more. A file moves to its name after its size and, where the source has one, its SHA-256 were checked.
+  A lost connection is tried six times, counted anew after each new megabyte. What is here already is read once (the row says
+  "Checking what is here"; Pause and Cancel end that too) and needs no free space again.
   `download_room() -> DownloadRoom` has the free space, the reserve and what running downloads still need.
   New fields: `card`, `ended_ms`, `stopping` (the file is being let go of) and `removed_bytes` (what Cancel deleted).
 
@@ -664,7 +666,7 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
 
 - **Start.** `LocalEngine::start(config, headless)` builds the node registry (`graft.std`, `graft.flow`
   and the plugin roots: `Config::plugin_roots()` = the configured `plugin_dirs` / `GRAFT_PLUGIN_DIRS`, else `python/plugins` of the Python root (`graft_workers::find_python_root`: `GRAFT_PYTHON_ROOT`, else `python` beside the executable, `../share/graft/python`, `python` in a folder above the executable, then the checkout it was built from while it exists; `Config::missing_packs()` names the folders searched when nothing is found, as an error diagnostic in the registry), then the user's folder `<data>/plugins` when it exists), the model registry (index in
-  `<data>/model-index.json`; a headless start scans before it returns, the app scans in the background; both watch the folders; `scan_models()` awaits a scan), the worker
+  `<data>/model-index.json`; a headless start scans before it returns, the app scans in the background; both watch the folders, also one that appears later (within 30 s); `scan_models()` awaits a scan), the worker
   pool (idle timeout, memory mode, device index and the RAM / VRAM budgets from `[workers]`) and the runtime,
   and loads the JSON seed store `<data>/seed-state.json`. It owns a multi-thread tokio runtime, so it can be
   started inside or outside another runtime; `shutdown()` writes a last recovery pass and stops the workers.
