@@ -147,9 +147,11 @@ fn a_chat_is_drawn_again_when_the_card_of_its_run_changes(cx: &mut TestAppContex
     changes(&mut w, end, "the end");
 }
 
+type Part = fn(&mut App) -> AnyElement;
+
 /// A part of the chat alone in a window, which counts how often it is drawn.
 struct Alone {
-    part: fn(&mut App) -> AnyElement,
+    part: Part,
     drawn: usize,
 }
 
@@ -178,7 +180,7 @@ fn what_moves_in_the_chat_keeps_to_the_pace(cx: &mut TestAppContext) {
         gpui_kit::init(cx);
         crate::theme::apply(cx);
     });
-    let parts: [(&str, fn(&mut App) -> AnyElement); 3] = [
+    let parts: [(&str, Part); 3] = [
         ("the mark of a chat at work", |_| {
             let mark = crate::icons::icon(
                 crate::icons::Icon::Chat,
