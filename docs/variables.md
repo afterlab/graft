@@ -89,7 +89,7 @@ files anywhere, and so do those an earlier Graft ran on this computer, unless it
 this computer has never seen, such as one synced from your second computer, counts as from elsewhere the first time.
 
 <p align="center">
-  <img src="images/publish-question.jpg" alt="The question before a workflow from outside runs: it will contact api.example.com, the host of the address in variable API_URL, with Cancel and Run">
+  <img src="images/publish-question.jpg" alt="The question before a workflow from outside runs: it will contact api.example.com, the host of the address in variable API_URL, and sends the file they-have-seen-us.png, with Cancel and Run">
 </p>
 
 The question belongs to the window. `graft run <file>` sends without asking, as it does for every side-effect node, and reads the files
