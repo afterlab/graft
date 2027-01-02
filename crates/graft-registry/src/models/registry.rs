@@ -25,9 +25,13 @@ use std::{
     sync::{
         Arc, Mutex, RwLock,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        mpsc::{self, RecvTimeoutError},
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
+
+/// How often a model folder that is not there is looked for.
+const LOOK_EVERY: Duration = Duration::from_secs(30);
 
 /// Cheap to clone: every clone shares the same index.
 #[derive(Clone)]
@@ -54,6 +58,8 @@ pub(super) struct Inner {
 #[derive(Default)]
 pub(super) struct State {
     pub(super) entries: BTreeMap<PathBuf, ModelEntry>,
+    /// The hashes of files that are not there at the moment.
+    gone: index::Gone,
     /// The index was written under older detection rules: detect every file again on the next scan.
     redetect: bool,
     /// Detection rules of the loaded plugins ([`ModelRegistry::set_plugin_rules`]).
@@ -89,13 +95,16 @@ impl ModelRegistry {
             );
         }
         // Entries of a folder that is no longer a root are gone at once, before any scan.
+        let (ours, others): (Vec<_>, Vec<_>) = loaded
+            .entries
+            .into_iter()
+            .partition(|e| roots.iter().any(|r| e.path.starts_with(&r.path)));
+        let mut gone = loaded.gone;
+        let now = SystemTime::now();
+        others.iter().for_each(|e| gone.keep(e, now));
         let state = State {
-            entries: loaded
-                .entries
-                .into_iter()
-                .filter(|e| roots.iter().any(|r| e.path.starts_with(&r.path)))
-                .map(|e| (e.path.clone(), e))
-                .collect(),
+            entries: ours.into_iter().map(|e| (e.path.clone(), e)).collect(),
+            gone,
             redetect: !loaded.detection_current,
             rules: Arc::default(),
             detected_rules: loaded.plugin_rules,
@@ -239,6 +248,18 @@ impl ModelRegistry {
                     entry.sha256 = cur.sha256.clone();
                 }
             }
+            let now = SystemTime::now();
+            let s = &mut *s;
+            for e in s.entries.values() {
+                if !next.contains_key(&e.path) {
+                    s.gone.keep(e, now);
+                }
+            }
+            // A file that is back as it was is not read again.
+            for (path, entry) in next.iter_mut().filter(|(_, e)| e.sha256.is_none()) {
+                entry.sha256 = s.gone.take(path, entry.size, entry.mtime_ns);
+            }
+            s.gone.trim(now);
             report.pending_hash = next.values().filter(|e| e.sha256.is_none()).count();
             s.entries = next;
             s.redetect = false;
@@ -599,45 +620,140 @@ impl ModelRegistry {
         if self.inner.closed.load(Ordering::Acquire) {
             return Ok(());
         }
-        let (entries, rules) = {
+        let (entries, gone, rules) = {
             let s = self.inner.state.read().expect("registry state");
             (
                 s.entries.values().cloned().collect(),
+                s.gone.clone(),
                 s.detected_rules.clone(),
             )
         };
-        index::save(&self.inner.index_path, entries, DETECT_VERSION, rules)
+        index::save(&self.inner.index_path, entries, gone, DETECT_VERSION, rules)
     }
 
     /// Watches the roots: after changes settle for `debounce`, rescans, starts hashing new files and
-    /// reports the scan. Dropping the watcher stops it.
+    /// reports the scan. A root that is not there, or goes away, is looked for every 30 s, and scanned and watched once it
+    /// is there. Dropping the watcher stops it.
     pub fn watch(
         &self,
         debounce: Duration,
         on_update: impl Fn(ScanReport) + Send + 'static,
     ) -> Result<ModelWatcher, RegistryError> {
-        let paths: Vec<PathBuf> = self
-            .roots()
-            .iter()
-            .map(|r| r.path.clone())
-            .filter(|p| p.is_dir())
-            .collect();
+        self.watch_looking(debounce, LOOK_EVERY, on_update)
+    }
+
+    fn watch_looking(
+        &self,
+        debounce: Duration,
+        look_every: Duration,
+        on_update: impl Fn(ScanReport) + Send + 'static,
+    ) -> Result<ModelWatcher, RegistryError> {
+        let roots: Vec<PathBuf> = self.roots().into_iter().map(|r| r.path).collect();
+        let mut places: Vec<Place> = roots.iter().cloned().map(Place::new).collect();
         let reg = self.clone();
-        let roots = paths.clone();
         let ours = move |path: &Path| is_model_path(&roots, path);
-        let inner = FolderWatcher::start(&paths, debounce, ours, move |_changed| {
+        let mut watcher = FolderWatcher::start(&[], debounce, ours, move |_changed| {
             if let Ok(report) = reg.scan() {
                 drop(reg.start_hashing(2, |_| {}));
                 on_update(report);
             }
         })?;
-        Ok(ModelWatcher { _watcher: inner })
+        // What is there now is the scan of whoever starts this.
+        for place in &mut places {
+            place.look(&mut watcher);
+        }
+        let watcher = Arc::new(Mutex::new(watcher));
+        let (stop, stopped) = mpsc::channel::<()>();
+        let weak = Arc::downgrade(&watcher);
+        std::thread::Builder::new()
+            .name("graft-model-folders".into())
+            .spawn(move || {
+                while stopped.recv_timeout(look_every) == Err(RecvTimeoutError::Timeout) {
+                    let Some(watcher) = weak.upgrade() else {
+                        return;
+                    };
+                    for place in &mut places {
+                        let mut watcher = watcher.lock().expect("model watcher");
+                        if place.look(&mut watcher) {
+                            watcher.changed(&place.path);
+                        }
+                    }
+                }
+            })
+            .map_err(RegistryError::Io)?;
+        Ok(ModelWatcher {
+            _watcher: watcher,
+            _stop: stop,
+        })
     }
 }
 
 /// Keeps the watcher alive.
 pub struct ModelWatcher {
-    _watcher: FolderWatcher,
+    _watcher: Arc<Mutex<FolderWatcher>>,
+    /// Ends the thread that looks for missing folders. Nobody waits for it: a network drive may not answer for long.
+    _stop: mpsc::Sender<()>,
+}
+
+/// A model folder that is watched while it is there.
+struct Place {
+    path: PathBuf,
+    /// Which folder was there at the last look: another drive under the same path is another one.
+    seen: Option<(u64, u64)>,
+    warned: bool,
+}
+
+impl Place {
+    fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            seen: None,
+            warned: false,
+        }
+    }
+
+    /// Watches the folder if it is there and nobody does. True when it is another one than at the last look, or changes
+    /// may have been missed.
+    fn look(&mut self, watcher: &mut FolderWatcher) -> bool {
+        let now = folder_id(&self.path);
+        let heard = watcher.hears(&self.path);
+        if now == self.seen && (heard || now.is_none()) {
+            return false;
+        }
+        watcher.leave(&self.path);
+        let new = now.is_some() && (now != self.seen || !self.warned);
+        self.seen = now;
+        if now.is_none() {
+            return false;
+        }
+        match watcher.add(&self.path) {
+            Ok(()) => std::mem::take(&mut self.warned) || new,
+            Err(e) => {
+                // What the watcher took of it before it failed.
+                watcher.leave(&self.path);
+                if !std::mem::replace(&mut self.warned, true) {
+                    tracing::warn!("a model folder is not watched: {e}");
+                }
+                new
+            }
+        }
+    }
+}
+
+/// Which folder is at `path`: its drive and its number there, or where the system does not tell those when it was made.
+fn folder_id(path: &Path) -> Option<(u64, u64)> {
+    let meta = std::fs::metadata(path).ok().filter(|m| m.is_dir())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Some((meta.dev(), meta.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        let made = meta.created().ok();
+        let since = made.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok());
+        Some((since.map_or(0, |d| d.as_nanos() as u64), 0))
+    }
 }
 
 /// Model files, and anything else that is not hidden: a model folder changes through its `config.json`,
@@ -718,6 +834,10 @@ impl ModelTypes for ModelRegistry {
         ModelRegistry::declared_at(self, node, port, model).map(|d| d.as_ref())
     }
 }
+
+#[cfg(test)]
+#[path = "away_tests.rs"]
+mod away_tests;
 
 #[cfg(test)]
 mod tests {
