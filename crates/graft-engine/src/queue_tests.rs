@@ -354,6 +354,21 @@ async fn runs_that_come_back_share_no_counted_seed() {
     assert_eq!(c.drawn(), [6, 7, 8, 9, 10]);
 }
 
+/// Cancelled together, they leave together: the run behind them is compiled once the seeds of all are back.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_run_behind_those_cancelled_together_takes_the_first_of_their_seeds() {
+    let c = Counting::new("behind");
+    let jobs = c.b.batch(4, |_| c.compile(None));
+    c.b.goes(&jobs[0]).await;
+    assert_eq!(c.drawn(), [5, 6, 7]);
+    // A long list, so that there is time between its first and its last.
+    let mut gone = vec![jobs[1].clone(); 300_000];
+    gone.push(jobs[2].clone());
+    c.b.rt.cancel_all(&gone);
+    c.b.goes(&jobs[0]).await;
+    assert_eq!(c.drawn(), [6], "no cancelled run is compiled meanwhile");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cancelled_queue_does_not_push_out_the_runs_that_ended() {
     let b = Bench::new("kept");

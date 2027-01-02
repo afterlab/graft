@@ -737,13 +737,14 @@ impl Runtime {
             let known = crate::lock(&self.inner.jobs);
             jobs.iter().filter_map(|j| known.get(j).cloned()).collect()
         };
-        for state in &states {
-            state.cancel.cancel(CancelReason::User);
-        }
         let gone: BTreeSet<&JobId> = states.iter().map(|s| &s.id).collect();
         let mut waited = Vec::new();
         {
+            // No other job is compiled before all of them are gone and their seeds are back.
             let mut queue = crate::lock(&self.inner.queue);
+            for state in &states {
+                state.cancel.cancel(CancelReason::User);
+            }
             queue.retain(|j| {
                 let stays = !gone.contains(&j.state.id);
                 if !stays {
@@ -751,7 +752,6 @@ impl Runtime {
                 }
                 stays
             });
-            // No other job is compiled before their seeds are back.
             let left: BTreeSet<JobId> = self.inner.turns.leave(&gone).into_iter().collect();
             for state in states.iter().filter(|s| left.contains(&s.id)) {
                 self.inner.give_back_seeds(state);

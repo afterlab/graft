@@ -295,6 +295,9 @@ pub(crate) async fn start_job(
     let slot = tokio::select! {
         slot = turn => slot.ok(),
         () = state.cancel.wait() => {
+            // Not between two jobs that are cancelled together (`Runtime::cancel_all`).
+            let _queue = crate::lock(&inner.queue);
+            inner.give_back_seeds(&state);
             inner.turns.leave(&BTreeSet::from([&state.id]));
             None
         }
