@@ -52,6 +52,14 @@ def places() -> tuple[list[Path], list[Path]]:
     return whole, names
 
 
+def in_the_bin(path: str) -> bool:
+    """Whether a path in a recycle bin of Windows is something thrown away: $R... is the file or folder itself. Windows makes the folders
+    of the bin and their desktop.ini when it is looked at, and can leave the note $I... of a file that was taken out again, as the one test
+    of the real bin does (viewer/trash.rs in graft-ui)."""
+    parts = path.replace("\\", "/").split("/")
+    return "$Recycle.Bin" not in parts or any(part.startswith("$R") and part != "$Recycle.Bin" for part in parts)
+
+
 def look() -> dict[str, list[int]]:
     """Every file with its size and when it was written; a folder has neither."""
     whole, names = places()
@@ -66,6 +74,7 @@ def look() -> dict[str, list[int]]:
                 except OSError:
                     continue
                 found[path] = [stat.st_size, stat.st_mtime_ns]
+    found = {path: what for path, what in found.items() if in_the_bin(path)}
     for folder in names:
         try:
             found |= {str(path): [] for path in folder.iterdir() if str(path) not in found}
