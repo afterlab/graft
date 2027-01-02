@@ -478,8 +478,11 @@ Runtime details (`crates/graft-engine`):
   and those of an instance that failed are released when the job ends. A value a cache holds (stored or
   hit in this job) is never released by the job, also when a keyless node passes it through. Each
   release is logged (`release`, debug). Disk: only `cache: disk` nodes, under `<cache>/<2 hex>/<key>/` (`entry.json` + one safetensors
-  file per tensor bundle, checked against its SHA-256 on read). Room is made before an entry is written: the least recently
-  used ones go until it fits under `disk_cache_bytes`; one larger than that is not written. What a failed write or an
+  file per tensor bundle, written and read in pieces and checked against its SHA-256 on the way), read and written off the engine's
+  threads. `CacheMode::Refresh` replaces an entry; else one that is there stays and is not read for that. Room is made before an entry is written: the least recently
+  used ones go until it fits under `disk_cache_bytes`; one larger than that is not written. The
+  folder is looked through at the start and when its known size passes the limit: `<cache>/stored.log` has the size of every
+  entry an engine wrote, a line each, so that engines on one cache know of each other's. What a failed write or an
   engine that was killed left in `<cache>/tmp/` is removed (not that of an engine that still runs). A hit is imported into
   the worker that reads it. A result, in memory or on the disk, that names a file that is gone is no hit: the node runs again.
 - **Storage** (`graft_engine::storage`). `StorageLimits {temp, cache, keep_free}`: bytes of the session folder (default
@@ -510,7 +513,8 @@ Runtime details (`crates/graft-engine`):
   node type and its inputs' identities, without the fresh nonce a `cache: none` node's run identity
   carries, so the same effect on the same inputs keeps its key in every run. The ledger
   (`RuntimeConfig.ledger_path`, JSON lines) replays a recorded effect's constant outputs instead of
-  running it again.
+  running it again. Of runs that come to the same key at once one sends; the others wait until it is recorded and take its
+  outputs, or send when it failed or was cancelled.
 - **Out of memory.** A task's memory mode is its own `memory_mode` input, else the constant
   `memory_mode` of the node feeding it (a loader), else the worker setting; only `auto` is retried. The
   retry sends `hints.oom_retry`; a failure that stands (after the retry, or at once outside `auto`)
@@ -629,9 +633,10 @@ cannot be written to fails the node (`invalid_input`) with its path. Those folde
 
 Every `File` value of an output node (also inside lists) is an output record. Output nodes whose id
 starts with `Preview` get the job's session folder as their sink. A keyless output node (a Save) whose
-inputs have the same identities as an earlier run, writing into the same folder, reuses that run's
+inputs have the same identities as an earlier run and were made by the same code with the same model files (`PlanNode.hash`, in a
+region also `Region.sources`), writing into the same folder, reuses that run's
 files while they exist: it reports `Cached` and writes no copy (`<cache>/saved-outputs.jsonl`; `cache:
-refresh` or `off` writes again). When the job ends, every fresh PNG output
+refresh` or `off` writes again, and the files of a `refresh` are those later runs reuse). When the job ends, every fresh PNG output
 gets the finished manifest (outputs, timings, cache counts) and the graph as its `graft.manifest` /
 `graft.graph` chunks (pixels unchanged), replacing the provisional manifest `SaveImage` wrote while the
 job ran; a file cannot carry its own hash, so that embedded copy lists fresh PNG outputs with an empty

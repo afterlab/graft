@@ -322,7 +322,7 @@ graft run examples/sdxl-vpred-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoin
 | `--each-input name` | the input that gets the file of `--each` or `--watch`, when the workflow has more than one file input |
 | `--skip-existing` | with `--each` or `--watch`: skip a file whose outputs are there already. With `--watch` it also runs the files that are in the folder at the start |
 | `--out DIR` | write the outputs to this folder (a save node with a folder of its own writes there; a relative one is inside DIR). Change a node's folder with `--set 'n_save:folder="shots"'` |
-| `--cache use\|refresh\|off` | use the cache (default), recompute everything, or neither read nor write it |
+| `--cache use\|refresh\|off` | use the cache (default), recompute everything and keep that instead, or neither read nor write it |
 | `--json` | print one JSON event per line on stdout instead of progress lines |
 | `--logs` | also print worker logs and the memory picture |
 | `--attach` / `--headless` | send the job to the running app, or always run in this process |
