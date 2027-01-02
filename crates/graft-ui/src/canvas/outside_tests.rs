@@ -37,7 +37,7 @@ fn twice() -> GraphDoc {
 }
 
 /// What another client of the engine does.
-fn outside(v: &mut CanvasView, ops: Json) {
+pub(super) fn outside(v: &mut CanvasView, ops: Json) {
     let ops = ops.as_array().unwrap().iter().map(|op| serde_json::from_value::<EditOp>(op.clone()).expect("an edit")).collect();
     let tx = Transaction { ops, label: None, coalesce: None };
     v.editor.with(|s| s.apply(tx, Origin::Mcp { client: "test".into() }, None)).expect("the edit applies");

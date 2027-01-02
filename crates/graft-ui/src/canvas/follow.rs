@@ -1,6 +1,6 @@
 //! Cards, rows, wires, reroutes and frames are numbered anew whenever the workflow is projected. [`Follow`] finds each one
 //! of the projection before in the one after, by its id, and what the hand is on goes along: the running gesture, the open
-//! option list, the context menu and what the pointer rests on. What is gone is let go of.
+//! option list, the context menu, the keyboard's place on a number and what the pointer rests on. What is gone is let go of.
 
 use gpui_kit::*;
 use std::collections::HashMap;
@@ -161,6 +161,7 @@ impl CanvasView {
         self.actions.tracks.replace(tracks.iter().filter_map(|(k, track)| Some((row(k)?, *track))).collect());
         let channels = self.actions.curve_channel.take();
         self.actions.curve_channel.replace(channels.iter().filter_map(|(k, channel)| Some((row(k)?, *channel))).collect());
+        self.actions.numbers.follow(|key| follow.key(key));
     }
 
     /// The running gesture goes on with what it has hold of: what it has done so far is shown on the new projection, and
@@ -259,12 +260,13 @@ impl CanvasView {
         }
     }
 
-    /// The keyboard leaves the menus that [`Self::follow_menus`] closed.
-    pub(super) fn leave_gone_menus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// The keyboard leaves the menus that [`Self::follow_menus`] closed and the rows that are gone.
+    pub(super) fn leave_gone(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(menu) = self.gone_menu.take() {
             self.leave_menu(menu, None, window, cx);
         }
-        if self.gone_context.take().is_some_and(|m| m.focus.contains_focused(window, cx)) {
+        let menu = self.gone_context.take().is_some_and(|m| m.focus.contains_focused(window, cx));
+        if self.actions.numbers.left(window) || menu {
             window.focus(&self.focus, cx);
         }
     }
