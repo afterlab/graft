@@ -127,6 +127,8 @@ mod map_tests;
 #[cfg(test)]
 mod number_tests;
 #[cfg(test)]
+mod pace_tests;
+#[cfg(test)]
 mod parts_tests;
 #[cfg(test)]
 mod size_tests;

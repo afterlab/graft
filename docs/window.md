@@ -88,7 +88,8 @@ every setting. Enter does it, or opens Preferences at that setting. What cannot 
 - Zoomed far out, where a node has no room for its content, its block still carries its name.
 - While a workflow runs, the running node glows and dashes run along the wires that feed it, from the outputs its data comes from. When a
   node finishes, a pulse travels along its wires to the nodes that read the result; a node served from the cache sends none. Preferences >
-  Canvas > Living wires turns this off. With `GRAFT_REDUCED_MOTION=1` set, nothing moves: the wires in use only show dashes that stand still.
+  Canvas > Living wires turns this off. Beside a run that uses the graphics card, and where the window's pictures come late, all this moves at
+  about 30 pictures a second instead of 60, so that it takes less from the run. With `GRAFT_REDUCED_MOTION=1` set, nothing moves: the wires in use only show dashes that stand still.
 - **Values on a node:** a click into a prompt puts the cursor where you clicked, and the wheel scrolls the text you edit (Ctrl+wheel still
   zooms). While you write, the length in tokens stands beside the input's name. A long prompt makes its node taller and the nodes under it make
   room on screen; dots at its end say that there is more text than the field shows. Numbers and seeds open with a click: Enter keeps what

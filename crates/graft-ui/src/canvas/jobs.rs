@@ -7,6 +7,7 @@ use gpui_kit::*;
 use graft_core::{EngineEvent, GraphSource};
 use graft_engine::{JobId, JobStatus, NodeRunState, RunEvent};
 use graft_graph::Origin;
+use graft_types::{Device, WorkerKind};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Instant;
@@ -35,6 +36,8 @@ pub(super) struct JobOwners {
     ended: VecDeque<(JobId, Option<u64>)>,
     /// The workflow of every job of this session that ended, for runs that are made again.
     was: HashMap<JobId, Option<u64>>,
+    /// The nodes that run now and use this PC's graphics card.
+    on_card: HashSet<(JobId, String)>,
 }
 
 /// Ended jobs whose node titles are still looked up (the Queue lists fewer).
@@ -285,6 +288,7 @@ impl CanvasView {
     pub fn on_run_event(&mut self, event: &RunEvent, image: Option<Arc<RenderImage>>, cx: &mut Context<Self>) {
         let Some(job) = job_of(event) else { return };
         let uid = self.run_owner(job, event);
+        self.note_card(job, uid, event, cx);
         let pending = matches!(event, RunEvent::JobStarted { .. }).then(|| {
             self.doc_of(uid).map(|d| match self.owners.targets.get(job) {
                 Some(targets) => runpaths::paths_to(&d, self.editor.catalog(), targets),
@@ -364,6 +368,35 @@ impl CanvasView {
             return;
         }
         cx.notify();
+    }
+
+    /// What moves steps back while a node that runs uses the graphics card, whichever workflow it is in.
+    fn note_card(&mut self, job: &JobId, uid: u64, event: &RunEvent, cx: &mut Context<Self>) {
+        match event {
+            RunEvent::NodeState { node, state: NodeRunState::Running { .. }, .. } | RunEvent::NodeProgress { node, .. } => {
+                let key = (job.clone(), node.clone());
+                if !self.owners.on_card.contains(&key) && self.uses_card(uid, node) {
+                    self.owners.on_card.insert(key);
+                }
+            }
+            RunEvent::NodeState { node, .. } => {
+                self.owners.on_card.remove(&(job.clone(), node.clone()));
+            }
+            RunEvent::JobFinished { .. } => self.owners.on_card.retain(|(j, _)| j != job),
+            _ => return,
+        }
+        crate::pace::set_run(!self.owners.on_card.is_empty(), cx);
+    }
+
+    /// Whether the node `path` of workflow `uid` computes on the graphics card. One nobody knows any more may.
+    fn uses_card(&self, uid: u64, path: &str) -> bool {
+        let Some(doc) = self.doc_of(uid) else { return true };
+        let spec = runpaths::resolve(&doc, path).and_then(|(_, _, node)| self.editor.catalog().resolve(&node.ty));
+        spec.is_none_or(|spec| match spec.resources.device {
+            Device::Gpu => true,
+            Device::Cpu => false,
+            Device::Any => spec.implementations.iter().any(|i| i.worker != WorkerKind::Rust),
+        })
     }
 
     /// A job ended: the engine's run info for its nodes (what Free VRAM freed) goes to the node hover cards, and

@@ -58,6 +58,8 @@ pub const GLOW_ALPHA_HIGH: f32 = 0.7;
 /// What moves is redrawn this often: with each refresh of the display at 60 Hz, and with every second or fourth one of a
 /// display so fast that they fit in this time.
 pub const MOTION_PACE: Duration = Duration::from_micros(17_500);
+/// The same while a run uses the graphics card or frames come late: about 30 redraws a second, the spinner's too.
+pub const MOTION_PACE_SLOW: Duration = Duration::from_micros(33_333);
 /// The share of the pulse a glow rests at with reduced motion.
 pub const GLOW_STILL: f32 = 0.6;
 /// A running node without a step count: the share of the progress bar that sweeps with the pulse, and the opacity

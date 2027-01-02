@@ -245,6 +245,9 @@ pub struct CanvasView {
     /// How often the workflow was projected.
     #[cfg(test)]
     pub(super) projections: usize,
+    /// How often what moves was drawn.
+    #[cfg(test)]
+    pub(super) moves: usize,
     /// Up and Down in number fields.
     _number_keys: Subscription,
 }
@@ -460,6 +463,8 @@ impl CanvasView {
             drawn: [0; 4],
             #[cfg(test)]
             projections: 0,
+            #[cfg(test)]
+            moves: 0,
             _number_keys: number_keys,
         };
         let uid = view.editor.uid();
