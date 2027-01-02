@@ -145,6 +145,22 @@ const PACE: std::time::Duration = if cfg!(test) {
 
 const MEMORY_POLL: std::time::Duration = graft_tokens::timing::MEMORY_POLL;
 
+/// Unsaved work that is not being kept is said in the window (`LocalEngine::recovery_trouble`).
+fn say_unkept(
+    mut said: tokio::sync::watch::Receiver<Option<String>>,
+    cx: &mut Context<EngineBridge>,
+) {
+    said.mark_changed();
+    cx.spawn(async move |_, cx| {
+        while said.changed().await.is_ok() {
+            if let Some(text) = said.borrow_and_update().clone() {
+                cx.update(|cx| crate::snack::show(Severity::Error, text, Vec::new(), cx));
+            }
+        }
+    })
+    .detach();
+}
+
 impl EventEmitter<BridgeEvent> for EngineBridge {}
 
 /// Whether an event changes what is said of the jobs. Pictures and sound of a running node do not, and neither does a
@@ -181,6 +197,9 @@ impl EngineBridge {
         cx: &mut Context<Self>,
     ) -> Self {
         let connected = events.is_some();
+        if let Some(engine) = &engine {
+            say_unkept(engine.recovery_trouble(), cx);
+        }
         let task = match events {
             Some(rx) => cx.spawn(async move |this, cx| {
                 let batches = crate::feed::batches(rx, cx.background_executor());

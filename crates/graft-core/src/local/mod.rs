@@ -101,6 +101,10 @@ pub struct LocalEngine {
     pub(crate) seeds: Arc<JsonSeedState>,
     pub(crate) hub: Arc<EventHub>,
     pub(crate) docs: Mutex<DocTable>,
+    /// Why unsaved work is not being kept ([`Self::recovery_trouble`]).
+    unkept: tokio::sync::watch::Sender<Option<String>>,
+    /// Recovery copies that lie beside their workflows, by document id.
+    beside: Mutex<std::collections::BTreeMap<String, std::path::PathBuf>>,
     pub(crate) remembered: RememberedStore,
     /// Keep and Reject marks on outputs.
     pub(crate) marks: Arc<crate::OutputMarks>,
@@ -265,6 +269,8 @@ impl LocalEngine {
             renamer: Mutex::default(),
             importer: Mutex::default(),
             drawn: Mutex::default(),
+            unkept: Default::default(),
+            beside: Mutex::default(),
             headless,
             handle: handle.clone(),
             runtime,
@@ -275,6 +281,7 @@ impl LocalEngine {
             config,
         });
         engine.log_registry_problems();
+        engine.make_recovery_key();
         engine.take_recent();
         engine.take_runs();
         engine.spawn_event_forwarder();

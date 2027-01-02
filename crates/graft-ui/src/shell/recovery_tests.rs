@@ -298,3 +298,25 @@ fn a_file_saved_later_keeps_its_tab_and_the_line_says_which_is_which(cx: &mut Te
     let says = "poster.graft was saved later and stays as it is; the unsaved work is in “poster (recovered)”.";
     assert!(line.contains(says), "{line}");
 }
+
+#[cfg(unix)]
+#[gpui_kit::test]
+fn work_that_cannot_be_kept_is_said_in_the_window(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Dir::new("unkept");
+    let mut s = Session::start(&dir, cx);
+    s.new_workflow("sketch");
+    let recovery = dir.0.join("recovery");
+    std::fs::create_dir_all(&recovery).expect("a folder");
+    let mode = |m: u32| std::fs::set_permissions(&recovery, PermissionsExt::from_mode(m));
+    mode(0o555).expect("rights");
+    s.engine.write_recovery();
+    s.cx.run_until_parked();
+    let shown = s.cx.update(|_, cx| crate::snack::shown(cx));
+    mode(0o755).expect("rights");
+    if std::fs::read_dir(&recovery).is_ok_and(|mut r| r.next().is_some()) {
+        return; // root writes anywhere
+    }
+    let (text, _) = shown.expect("a message");
+    assert!(text.contains("sketch") && text.contains("unsaved"), "{text}");
+}

@@ -195,7 +195,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   `graph`) every `[recovery] interval_secs` and at shutdown, and removes it on save, close or Discard. What is there when the app
   starts is unsaved work: it opens again, migrated like any document. Files without `graft` are from an alpha, which left them behind
   for other reasons too: the ones of a session that crashed open, the others become `<doc id>.recovery.old.json`. Those, and
-  files that cannot be read, are removed after 30 days.
+  files that cannot be read, are removed after 30 days. When the folder cannot be written as the window closes a document, the copy lies beside the workflow as `.<file name>.graft-recovery` until the next start takes it in.
 
 ## 3. Subgraphs (functions)
 

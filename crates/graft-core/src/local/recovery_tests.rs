@@ -113,13 +113,13 @@ fn a_document_given_up_while_its_copy_is_written_gets_none() {
     };
     let copy = taken(&engine);
     engine.forget_recovery(&doc);
-    assert!(!engine.keep(&copy));
+    assert!(!engine.keep(&copy).unwrap());
     assert_eq!(home.files(), Vec::<String>::new());
     // An edit meanwhile keeps the copy, and the next pass writes the newer state.
     add(&engine, &doc, "n_b");
     let copy = taken(&engine);
     add(&engine, &doc, "n_c");
-    assert!(engine.keep(&copy));
+    assert!(engine.keep(&copy).unwrap());
     assert_eq!(engine.write_recovery(), 1);
 }
 
@@ -396,4 +396,159 @@ fn a_failed_write_keeps_the_copy_from_before() {
     assert_eq!(home.files().len(), 1, "no half file");
     assert_eq!(engine.write_recovery(), 1);
     assert_eq!(read_file(&home.copy_of(&doc)).unwrap().graph.nodes.len(), 2);
+}
+
+/// Takes the right to write a folder away until dropped; none where that right cannot be taken (root).
+#[cfg(unix)]
+struct Locked(PathBuf);
+
+#[cfg(unix)]
+impl Locked {
+    fn new(dir: &Path) -> Option<Self> {
+        use std::os::unix::fs::PermissionsExt;
+        fs::create_dir_all(dir).unwrap();
+        fs::set_permissions(dir, PermissionsExt::from_mode(0o555)).unwrap();
+        let locked = Locked(dir.to_path_buf());
+        fs::write(dir.join("probe"), "").is_err().then_some(locked)
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Locked {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&self.0, PermissionsExt::from_mode(0o755));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn work_that_cannot_be_kept_is_said_once_until_it_is_kept_again() {
+    let home = Home::new("said");
+    let engine = home.engine();
+    let mut said = engine.recovery_trouble();
+    let doc = new(&engine, "Untitled");
+    add(&engine, &doc, "n_a");
+    let Some(locked) = Locked::new(&engine.recovery_dir()) else {
+        return;
+    };
+    engine.write_recovery();
+    assert!(said.has_changed().unwrap());
+    let message = said.borrow_and_update().clone().unwrap();
+    assert!(message.contains("Untitled"), "{message}");
+    add(&engine, &doc, "n_b");
+    engine.write_recovery();
+    assert!(!said.has_changed().unwrap(), "once");
+    drop(locked);
+    engine.write_recovery();
+    assert_eq!(*said.borrow_and_update(), None);
+    let _locked = Locked::new(&engine.recovery_dir()).unwrap();
+    add(&engine, &doc, "n_c");
+    engine.write_recovery();
+    assert!(said.borrow_and_update().is_some(), "said anew");
+}
+
+/// The tabs file names the workflows that were open, as the app wrote it while it could.
+fn tabs(home: &Home, path: &Path) {
+    fs::create_dir_all(home.0.join("data/ui")).unwrap();
+    let tabs = serde_json::json!({"tabs": [{"path": path}]});
+    fs::write(home.0.join("data/ui/tabs.json"), tabs.to_string()).unwrap();
+}
+
+/// The hidden files beside the workflows.
+fn beside(home: &Home) -> Vec<PathBuf> {
+    let read = fs::read_dir(home.0.join("work")).unwrap().flatten();
+    let hidden = read.filter(|e| e.file_name().to_string_lossy().starts_with('.'));
+    hidden.map(|e| e.path()).collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_release_keeps_the_work_beside_the_workflow_when_the_recovery_folder_cannot_be_written() {
+    let home = Home::new("beside");
+    fs::create_dir_all(home.0.join("work")).unwrap();
+    let poster = home.workflow("work/poster");
+    tabs(&home, &poster);
+    let locked;
+    let doc = {
+        let engine = home.engine();
+        let doc = open(&engine, &poster);
+        add(&engine, &doc, "n_a");
+        engine.write_recovery();
+        let Some(l) = Locked::new(&engine.recovery_dir()) else {
+            return;
+        };
+        locked = l;
+        add(&engine, &doc, "n_b");
+        engine.release_document(&doc).unwrap();
+        assert!(engine.document_ids().is_empty());
+        doc
+    };
+    assert_eq!(beside(&home).len(), 1);
+    // Offered at the next start, with the newer state, also while the recovery folder stays as it is.
+    {
+        let engine = home.engine();
+        let found = engine.list_recovery();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].id, doc.0);
+        let back = engine.restore_recovery(&doc.0).unwrap();
+        assert_eq!(nodes(&engine, &back), 2);
+        assert_eq!(beside(&home).len(), 1, "not kept anywhere else yet");
+    }
+    drop(locked);
+    let engine = home.engine();
+    assert_eq!(engine.list_recovery().len(), 1);
+    assert_eq!(
+        beside(&home),
+        Vec::<PathBuf>::new(),
+        "in the recovery folder now"
+    );
+    let back = engine.restore_recovery(&doc.0).unwrap();
+    assert_eq!(nodes(&engine, &back), 2);
+    engine.forget_recovery(&back);
+    assert!(engine.list_recovery().is_empty() && beside(&home).is_empty());
+}
+
+/// A file beside a workflow that this PC did not write, or that was changed since, is not opened.
+#[cfg(unix)]
+#[test]
+fn a_file_beside_a_workflow_is_taken_only_as_this_pc_wrote_it() {
+    let home = Home::new("planted");
+    fs::create_dir_all(home.0.join("work")).unwrap();
+    let poster = home.workflow("work/poster");
+    tabs(&home, &poster);
+    {
+        let engine = home.engine();
+        let doc = open(&engine, &poster);
+        add(&engine, &doc, "n_a");
+        let Some(_locked) = Locked::new(&engine.recovery_dir()) else {
+            return;
+        };
+        engine.release_document(&doc).unwrap();
+    }
+    let file = beside(&home).remove(0);
+    let text = fs::read_to_string(&file).unwrap();
+    fs::write(&file, text.replace("n_a", "n_z")).unwrap();
+    assert!(home.engine().list_recovery().is_empty());
+    assert!(file.is_file(), "left alone");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_document_that_can_be_kept_nowhere_stays_open() {
+    let home = Home::new("nowhere");
+    let engine = home.engine();
+    let unnamed = new(&engine, "Untitled");
+    add(&engine, &unnamed, "n_a");
+    fs::create_dir_all(home.0.join("work")).unwrap();
+    let filed = open(&engine, &home.workflow("work/poster"));
+    add(&engine, &filed, "n_b");
+    let Some(_data) = Locked::new(&engine.recovery_dir()) else {
+        return;
+    };
+    let _work = Locked::new(&home.0.join("work")).unwrap();
+    for doc in [&unnamed, &filed] {
+        assert!(engine.release_document(doc).is_err());
+        assert_eq!(nodes(&engine, doc), 1);
+    }
 }

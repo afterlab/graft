@@ -219,6 +219,11 @@ impl LocalEngine {
         })
     }
 
+    /// The recent workflows and those open in the last session.
+    pub(super) fn listed_workflows(&self) -> Vec<PathBuf> {
+        listed_in(&self.config.ui_folder())
+    }
+
     /// The first start of 0.1.7: the recent workflows, the tabs of the last session and the user's templates are made
     /// here, also those that an agent or 0.1.0 saved without a word about it.
     pub(super) fn take_recent(&self) {
@@ -230,14 +235,7 @@ impl LocalEngine {
         let templates = crate::templates::own::folder(&self.config.data_dir);
         let (done, wait) = mpsc::channel();
         std::thread::spawn(move || {
-            let json = |name: &str| -> Value {
-                let text = std::fs::read(ui.join(name)).unwrap_or_default();
-                serde_json::from_slice(&text).unwrap_or_default()
-            };
-            let (recent, tabs) = (json("recent.json"), json("tabs.json"));
-            let listed = recent.as_array().into_iter().flatten();
-            let listed = listed.chain(tabs["tabs"].as_array().into_iter().flatten());
-            let listed = listed.filter_map(|e| e["path"].as_str()).map(PathBuf::from);
+            let listed = listed_in(&ui).into_iter();
             let own = std::fs::read_dir(templates).into_iter().flatten().flatten();
             let files: BTreeSet<PathBuf> = (listed.chain(own.map(|e| e.path())))
                 .filter(|p| graft_types::docfile::is_workflow_file(p))
@@ -250,6 +248,19 @@ impl LocalEngine {
             tracing::warn!("the recent workflows take long to read: that goes on beside the start");
         }
     }
+}
+
+/// The files the app's lists name: the recent workflows and the tabs of the last session.
+fn listed_in(ui: &std::path::Path) -> Vec<PathBuf> {
+    let json = |name: &str| -> Value {
+        let text = std::fs::read(ui.join(name)).unwrap_or_default();
+        serde_json::from_slice(&text).unwrap_or_default()
+    };
+    let (recent, tabs) = (json("recent.json"), json("tabs.json"));
+    let listed = recent.as_array().into_iter().flatten();
+    let listed = listed.chain(tabs["tabs"].as_array().into_iter().flatten());
+    let listed = listed.filter_map(|e| e["path"].as_str()).map(PathBuf::from);
+    listed.collect()
 }
 
 /// The constant at an input; for `$in:<name>` the value the subgraph's input has by itself.

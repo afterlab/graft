@@ -10,6 +10,7 @@ use crate::{
 use graft_graph::{GraphDoc, Revision};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -62,6 +63,11 @@ struct Copy {
 
 impl Copy {
     fn write(&self, to: &Path) -> io::Result<()> {
+        write_atomic(to, &self.bytes()?)
+    }
+
+    /// The recovery file of this copy.
+    fn bytes(&self) -> io::Result<Vec<u8>> {
         let file = RecoveryFile {
             format: FORMAT.into(),
             graft: Some(env!("CARGO_PKG_VERSION").into()),
@@ -71,7 +77,7 @@ impl Copy {
             saved_at: rfc3339_now(),
             graph: (*self.graph).clone(),
         };
-        write_atomic(to, &serde_json::to_vec(&file).map_err(io::Error::other)?)
+        serde_json::to_vec(&file).map_err(io::Error::other)
     }
 }
 
@@ -86,8 +92,15 @@ impl LocalEngine {
         self.recovery_dir().join(format!("{}{SUFFIX}", doc.0))
     }
 
+    /// Why unsaved work is not being kept, when it is not: set when a pass cannot write a recovery copy, none again
+    /// after one that wrote all.
+    pub fn recovery_trouble(&self) -> tokio::sync::watch::Receiver<Option<String>> {
+        self.unkept.subscribe()
+    }
+
     pub(crate) fn remove_recovery_file(&self, doc: &DocId) {
         let _ = fs::remove_file(self.recovery_path(doc));
+        self.remove_beside(&doc.0);
     }
 
     /// Writes every document that has unsaved changes and changed since its last recovery write, and removes
@@ -101,7 +114,33 @@ impl LocalEngine {
         for (id, entry) in &mut lock(&self.docs).docs {
             copies.extend(self.copy_of(id, entry));
         }
-        copies.into_iter().filter(|c| self.keep(c)).count()
+        let (mut written, mut failed) = (0, None);
+        for copy in copies {
+            match self.keep(&copy) {
+                Ok(new) => written += usize::from(new),
+                Err(e) => {
+                    tracing::warn!("recovery: {}: {e}", copy.id.0);
+                    failed.get_or_insert((copy.title, e));
+                }
+            }
+        }
+        self.say_unkept(failed);
+        written
+    }
+
+    /// Says once that work is not being kept, and again only after it was kept in between.
+    fn say_unkept(&self, failed: Option<(String, io::Error)>) {
+        self.unkept.send_if_modified(|said| match failed {
+            Some((title, e)) if said.is_none() => {
+                *said = Some(format!(
+                    "The unsaved changes of {title} are not being kept, as its recovery copy cannot be written: \
+                     {e}. Save it, or make room on the disk."
+                ));
+                true
+            }
+            Some(_) => false,
+            None => said.take().is_some(),
+        });
     }
 
     /// What the recovery file of a document has to hold; none when it is up to date.
@@ -133,7 +172,10 @@ impl LocalEngine {
         };
         let written = copy.write(&self.recovery_path(id));
         match &written {
-            Ok(()) => entry.recovery = Some(copy.state),
+            Ok(()) => {
+                entry.recovery = Some(copy.state);
+                self.remove_beside(&id.0);
+            }
             Err(e) => tracing::warn!("recovery: {}: {e}", id.0),
         }
         written
@@ -141,7 +183,7 @@ impl LocalEngine {
 
     /// Writes a copy beside the recovery file, which it becomes unless the document was saved, given up or closed
     /// meanwhile.
-    fn keep(&self, copy: &Copy) -> bool {
+    fn keep(&self, copy: &Copy) -> io::Result<bool> {
         let path = self.recovery_path(&copy.id);
         let new = path.with_extension("new");
         let written = copy.write(&new).and_then(|()| {
@@ -151,16 +193,14 @@ impl LocalEngine {
                 Some(entry) => {
                     fs::rename(&new, &path)?;
                     entry.recovery = Some(copy.state.clone());
+                    self.remove_beside(&copy.id.0);
                     Ok(true)
                 }
                 None => fs::remove_file(&new).map(|()| false),
             }
         });
         // After an error the copy written before stays; the next pass tries again.
-        written.unwrap_or_else(|e| {
-            tracing::warn!("recovery: {}: {e}", path.display());
-            false
-        })
+        written
     }
 
     /// The document as it is now needs no recovery file: it was saved, or the user gave its changes up. A later
@@ -174,14 +214,23 @@ impl LocalEngine {
     }
 
     /// The window lets go of a document. Unsaved changes nobody gave up ([`Self::forget_recovery`]) stay in its
-    /// recovery file: a window also ends when the desktop session does.
+    /// recovery file: a window also ends when the desktop session does. When that file cannot be written they go into a
+    /// hidden file beside the workflow ([`Self::list_recovery`] finds it), and when that cannot be done either the
+    /// document stays open and this fails.
     pub fn release_document(&self, doc: &DocId) -> Result<()> {
         {
             let mut table = lock(&self.docs);
             let unknown = || CoreError::UnknownDocument { doc: doc.clone() };
             let entry = table.docs.get_mut(doc).ok_or_else(unknown)?;
             // The last chance: nothing may come between this copy and the end of the document.
-            let _ = self.keep_now(doc, entry);
+            if let Err(e) = self.keep_now(doc, entry) {
+                self.keep_beside(doc, entry).map_err(|beside| {
+                    other(format!(
+                        "{} has unsaved changes that could not be kept, so it stays open: {e}; {beside}",
+                        entry.title()
+                    ))
+                })?;
+            }
             table.remove(doc);
         }
         self.hub
@@ -215,9 +264,10 @@ impl LocalEngine {
     /// Recovery files of earlier sessions, the newest first (files of documents open now are left out). One that
     /// cannot be read is left out too and named in the log.
     pub fn list_recovery(&self) -> Vec<RecoveryInfo> {
+        self.take_beside();
         let mut out: Vec<(SystemTime, RecoveryInfo)> = Vec::new();
         for (id, path) in self.recovery_files() {
-            let file = match read_file(&path) {
+            let file = match self.read_copy(&id, &path) {
                 Ok(file) => file,
                 Err(e) => {
                     tracing::warn!("recovery: not opened: {e}");
@@ -244,12 +294,17 @@ impl LocalEngine {
     fn recovery_files(&self) -> Vec<(String, PathBuf)> {
         let open = self.document_ids();
         let read = fs::read_dir(self.recovery_dir()).into_iter().flatten();
-        read.flatten()
+        let mut files: BTreeMap<String, PathBuf> = read
+            .flatten()
             .filter_map(|e| {
                 let id = e.file_name().to_str()?.strip_suffix(SUFFIX)?.to_owned();
-                (!open.iter().any(|d| d.0 == id)).then(|| (id, e.path()))
+                Some((id, e.path()))
             })
-            .collect()
+            .collect();
+        // One that lies beside its workflow is newer than what the folder kept before it could not be written.
+        files.extend(lock(&self.beside).clone());
+        files.retain(|id, _| !open.iter().any(|d| d.0 == *id));
+        files.into_iter().collect()
     }
 
     /// Opens a recovery file as the document it was: the same id (the file stays its recovery file), unsaved, with
@@ -260,7 +315,7 @@ impl LocalEngine {
         if lock(&self.docs).docs.contains_key(&doc) {
             return Ok(doc);
         }
-        let mut file = read_file(&path)?;
+        let mut file = self.read_copy(id, &path)?;
         let newer = on_disk(&file, &path) == OnDisk::Newer;
         let taken = |p: &PathBuf| newer || self.find_open(p).is_some();
         let beside = file.path.take_if(|p| taken(p));
@@ -325,7 +380,8 @@ impl LocalEngine {
         if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
             return Err(other(format!("{id:?} is not a recovery id")));
         }
-        let path = self.recovery_path(&DocId(id.to_owned()));
+        let beside = lock(&self.beside).get(id).cloned();
+        let path = beside.unwrap_or_else(|| self.recovery_path(&DocId(id.to_owned())));
         path.is_file()
             .then_some(path)
             .ok_or_else(|| CoreError::Other {
@@ -344,6 +400,9 @@ enum OnDisk {
     /// Something else, saved after the copy was written.
     Newer,
 }
+
+#[path = "recovery_beside.rs"]
+mod beside;
 
 fn on_disk(file: &RecoveryFile, copy: &Path) -> OnDisk {
     let Some(path) = file.path.as_deref().filter(|p| p.is_file()) else {
