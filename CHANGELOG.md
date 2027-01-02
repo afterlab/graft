@@ -52,11 +52,11 @@ Fixes, and more care with files that come from somebody else. Workflows, plugins
 - **Nothing slips from your hand on the canvas.** A drag, a slider, an open list or a menu goes on with its own node when a run ends or an agent edits the workflow, and
   ends when that node is gone.
 - **Changed code or a replaced model file gives a new result.** Output nodes went on showing the file they had saved before.
-- **Recomputing with `--cache refresh`** replaces the kept result. The old one came back after a restart.
-- **Downloads that get on go on.** Six lost connections in all ended a download; now it takes six without progress. It asks for free space for the rest only, and says
+- Recomputing with `--cache refresh` replaces the kept result. The old one came back after a restart.
+- **A download goes on as long as it gets further.** Six lost connections in all ended it; now it takes six without progress. It asks for free space for the rest only, and says
   "Checking what is here", which you can cancel.
 - **A model drive that was away is found again** within half a minute, and its files are not read anew when they are as they were.
-- **Unsaved work that cannot be kept is said.** When Graft cannot write its recovery copy it tells you, and when the workflow closes it puts the copy beside the file.
+- **Graft says when unsaved work cannot be kept.** When it cannot write its recovery copy it tells you, and when the workflow closes it puts the copy beside the file.
 - **An update that does not go through brings back the version you had,** which says so. Graft also goes on looking for a newer one while an update waits.
 - A model that was loaded to the card or moved off it by hand no longer fails at its next run.
 - Unloading or moving a model that fails gives its error; it no longer ends the worker with the models in it.
