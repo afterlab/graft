@@ -89,7 +89,7 @@ fn work(host: &FakeWorker, e: &Execute, port: u16, usual: &Path) {
 }
 
 /// A node that the worker runs: `more` is what it declares besides.
-fn spec(id: &str, more: Value) -> Value {
+pub(crate) fn spec(id: &str, more: Value) -> Value {
     let mut spec = json!({
         "id": id, "version": "1.0", "title": id, "category": "t", "outputs": [{"name": "out", "ty": "Int"}],
         "inputs": [{"name": "after", "ty": "Int", "optional": true}, {"name": "seed", "ty": "Seed", "optional": true}],

@@ -163,9 +163,14 @@ impl Shell {
             self.graph_do(cx, |c, cx| c.import_image_settings(path, cx));
             return;
         }
+        let records = self.bridge.read(cx).engine().map(|e| e.records().clone());
         let graph = read_png_meta(path)
             .map_err(|e| e.to_string())
             .and_then(|m| m.graph.ok_or_else(|| "it carries no workflow".to_owned()))
+            .map(|t| match &records {
+                Some(records) => records.with_paths(path, t),
+                None => t,
+            })
             .and_then(|t| GraphDoc::load(&t).map_err(|e| e.to_string()));
         match graph {
             Ok(doc) => self.graph_do(cx, |c, cx| {

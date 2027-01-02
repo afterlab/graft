@@ -199,7 +199,8 @@ pub(crate) struct JobCtx {
     pub shown: BTreeMap<String, (String, String)>,
     /// Write the manifest beside each output too (`[outputs] details_file` when it started).
     pub beside: bool,
-    pub graph_json: String,
+    /// The workflow as it goes into what the run saves.
+    pub shared: crate::shared::Shared,
     /// The names of assets the workflow uses, and where one that was written during the run is told already.
     pub names: graft_types::asset_names::KnownNames,
     pub said: Mutex<std::collections::BTreeSet<(String, String)>>,

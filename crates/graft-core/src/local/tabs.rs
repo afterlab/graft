@@ -189,7 +189,7 @@ impl LocalEngine {
             )));
         }
         let graph = match super::docs::is_png(path) {
-            true => super::docs::graph_of_png(path)?,
+            true => super::docs::graph_of_png(self.runtime.records(), path)?,
             false => read_graph(path).map_err(|e| match is_comfy(path) {
                 true => other(format!(
                     "{} is a workflow of ComfyUI: open it first, then compare the two documents",

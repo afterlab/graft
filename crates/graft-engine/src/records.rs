@@ -700,6 +700,33 @@ impl Records {
         }
     }
 
+    /// The workflow the PNG at `path` carries. A picture this computer made gets the paths back that its record has, also
+    /// when it was moved; another computer has the names only.
+    pub fn graph_of_picture(&self, path: &Path) -> io::Result<Option<String>> {
+        let Some(text) = crate::png_meta::graph_from_png(path)? else {
+            return Ok(None);
+        };
+        Ok(Some(self.with_paths(path, text)))
+    }
+
+    /// The same for the graph `text` that was read from the picture already.
+    pub fn with_paths(&self, path: &Path, text: String) -> String {
+        let full = self.text_of(path, SEARCH_MOST).and_then(|record| {
+            let mut record: serde_json::Value = serde_json::from_str(&record).ok()?;
+            Some(record.get_mut("graph")?.take())
+        });
+        let (Some(full), Ok(mut graph)) = (full, serde_json::from_str::<serde_json::Value>(&text))
+        else {
+            return text;
+        };
+        let was = graph.clone();
+        crate::shared::full_again(&mut graph, &full);
+        if graph == was {
+            return text;
+        }
+        graph.to_string()
+    }
+
     /// The plain manifest of the run that made `path`, when that is known without reading the file.
     pub fn plain_of(&self, path: &Path) -> Option<PathBuf> {
         let about = fs::metadata(path).ok()?;

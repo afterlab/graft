@@ -154,7 +154,11 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   relative path, any other file is copied into the content-addressed store next to the document,
   `inputs/<first 16 hex digits of its sha256>/<file name>` (one copy however often it is used; two
   files of one name never collide). Paths keep their case and are compared as strings, never by OS
-  case rules; a `\` written by an older Windows build is read as `/`. On open, paths resolve against
+  case rules; a `\` written by an older Windows build is read as `/`. The workflow and manifest that
+  go into a file a run saves name a file that is not relative by its name and `sha256` only, and a
+  folder or a text inside the home folder by its last part. Graft's own records keep the paths:
+  opening the picture on the computer that made it, also after moving it, has them again; anywhere
+  else the input is `file.missing`. On open, paths resolve against
   the document's folder (documents without a folder: the engine's `<data>/inputs`). A file that cannot
   be found is `file.missing` (warning, hint "Locate the file"; its `fix` points the input at a copy
   found in the input store by hash or by name); a file whose content no longer matches its `sha256` is

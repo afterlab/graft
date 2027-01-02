@@ -9,9 +9,11 @@ pub fn is_png(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("png"))
 }
 
-/// The graph embedded in a Graft PNG, as text.
+/// The graph embedded in a Graft PNG, as text: with its files' paths when this computer made the picture.
 pub fn png_graph_text(path: &Path) -> CliResult<String> {
-    graft_engine::png_meta::graph_from_png(path)
+    let data = crate::engine::load_config()?.data_dir;
+    graft_engine::Records::open(data.join("output-records"), false)
+        .graph_of_picture(path)
         .map_err(|e| CliError::failed(format!("{}: {e}", path.display())))?
         .ok_or_else(|| CliError::failed(format!("{} carries no Graft graph", path.display())))
 }
