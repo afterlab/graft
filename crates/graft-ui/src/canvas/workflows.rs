@@ -314,6 +314,7 @@ impl CanvasView {
         // A copy has the same ids: nothing on screen goes along to it.
         *self.shared.graph.borrow_mut() = Default::default();
         self.hover = Default::default();
+        self.living = Default::default();
         self.issue_cache.0 = (u64::MAX, Scope::Root);
         self.refresh(cx);
         self.pending_rebind = None;

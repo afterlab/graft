@@ -544,3 +544,23 @@ fn an_open_list_follows_its_row_or_closes(cx: &mut TestAppContext) {
     assert_eq!(picked("list-own", without(&["n1"], &[], &[]), cx), (false, None, [a.clone(), None, a.clone()]));
     assert_eq!(picked("list-all", without(&["n0", "n1"], &[], &[]), cx), (false, None, [None, None, a]));
 }
+
+// ----- data on the wires -----
+
+#[gpui_kit::test]
+fn a_copy_shows_no_dashes_of_the_other_workflow(cx: &mut TestAppContext) {
+    let mut stage = open(cx);
+    let job = JobId("j".into());
+    stage.act(|v, _, cx| {
+        v.on_run_event(&RunEvent::JobStarted { job: job.clone() }, None, cx);
+        v.on_run_event(&RunEvent::NodeState { job: job.clone(), node: "a1".into(), state: NodeRunState::Done { ms: 1 } }, None, cx);
+        v.on_run_event(&RunEvent::NodeState { job: job.clone(), node: "b1".into(), state: NodeRunState::Running { step: 0, total: 0, activity: String::new() } }, None, cx);
+    });
+    let flowing = |stage: &Stage| stage.view.read_with(stage.cx, |v, _| v.living.flowing().len());
+    assert_eq!(flowing(&stage), 1);
+    let first = stage.view.read_with(stage.cx, |v, _| v.flows.active);
+    stage.act(|v, _, cx| v.open_workflow(twice(), None, cx));
+    assert_eq!(flowing(&stage), 0, "the copy is at rest");
+    stage.act(|v, _, cx| v.activate_workflow(first, cx));
+    assert_eq!(flowing(&stage), 1, "and the other one still runs");
+}
