@@ -135,6 +135,25 @@ fn keyed_url(f: &ResolvedFile, host: Host, auth: &Auth) -> String {
     }
 }
 
+/// Whether what is left of `model` fits into `free` bytes: what an interrupted download left has its room already.
+fn room_for(model: &ResolvedModel, models_dir: &Path, free: u64) -> Result<(), DownloadError> {
+    let missing = model.files.iter().filter(|f| !in_place(f, models_dir));
+    let left = |f: &ResolvedFile| f.size.saturating_sub(partial_bytes(f, models_dir));
+    let need = missing.map(left).sum::<u64>() + DISK_MARGIN;
+    if free >= need {
+        return Ok(());
+    }
+    Err(DownloadError::new(
+        ErrorKind::DiskFull,
+        format!(
+            "{} needs {} free on the model folder's drive, {} is free; free some space and retry",
+            model.title,
+            size_label(need),
+            size_label(free)
+        ),
+    ))
+}
+
 #[cfg(test)]
 mod tests;
 
@@ -183,28 +202,12 @@ pub fn install(
         return Err(fail(offline_error()));
     }
     report(DownloadState::Checking, None, 0, 0, 0, None);
-    let need: u64 = model
-        .files
-        .iter()
-        .filter(|f| !in_place(f, models_dir))
-        .map(|f| f.size)
-        .sum();
     let probe = models_dir
         .ancestors()
         .find(|p| p.exists())
         .unwrap_or(models_dir);
-    if let Some(free) = free_bytes(probe)
-        && free < need + DISK_MARGIN
-    {
-        return Err(fail(DownloadError::new(
-            ErrorKind::DiskFull,
-            format!(
-                "{} needs {} free on the model folder's drive, {} is free; free some space and retry",
-                model.title,
-                size_label(need + DISK_MARGIN),
-                size_label(free)
-            ),
-        )));
+    if let Some(free) = free_bytes(probe) {
+        room_for(model, models_dir, free).map_err(fail)?;
     }
     let mut out = Vec::new();
     let mut before = 0u64;

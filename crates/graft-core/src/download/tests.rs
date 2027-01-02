@@ -276,3 +276,115 @@ fn a_web_page_and_a_cut_weights_file_are_not_installed() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A link without a hash, fetched where waiting takes no time. What is said on the way comes too.
+fn plainly(
+    url: &str,
+    dest: &Path,
+    cancel: &AtomicBool,
+    hear: &dyn Fn(&str),
+) -> Result<String, DownloadError> {
+    let tries = download::Tries::new(std::time::Duration::from_millis(1));
+    let on_bytes = |_, _, note: Option<String>| {
+        if let Some(note) = note {
+            hear(&note);
+        }
+    };
+    plain::fetch_with(url, dest, 0, None, cancel, &on_bytes, tries)
+}
+
+/// The answers of a server that cuts the connection after each `piece` bytes; `from` are here already.
+fn cut(body: &[u8], from: usize, piece: usize) -> Vec<(String, Vec<u8>)> {
+    let whole = body.len();
+    let starts = (from..whole).step_by(piece);
+    let one = |at: usize| {
+        let (status, rest) = match at {
+            0 => ("200 OK".to_owned(), whole),
+            _ => (
+                format!(
+                    "206 Partial Content\r\nContent-Range: bytes {at}-{}/{whole}",
+                    whole - 1
+                ),
+                whole - at,
+            ),
+        };
+        let sent = &body[at..whole.min(at + piece)];
+        (format!("{status}\r\nContent-Length: {rest}"), sent.to_vec())
+    };
+    starts.map(one).collect()
+}
+
+fn staged(dir: &Path, name: &str) -> PathBuf {
+    let staging = dir.join(format!(".{name}.download"));
+    std::fs::create_dir_all(&staging).unwrap();
+    staging.join("file.part")
+}
+
+#[test]
+fn a_link_whose_connection_drops_after_each_megabyte_comes_whole() {
+    let dir = temp("each");
+    let body: Vec<u8> = (0..12_000_000u32).map(|i| (i * 31 % 251) as u8).collect();
+    let (asked, url) = scripted(cut(&body, 0, 1_000_000));
+    let (dest, never) = (dir.join("words.bin"), AtomicBool::new(false));
+    let sha = plainly(&url, &dest, &never, &|_| {}).expect("it gets on");
+    assert_eq!(sha, format!("{:x}", Sha::digest(&body)));
+    assert_eq!(std::fs::read(&dest).unwrap(), body);
+    assert_eq!(asked.lock().unwrap().len(), 12);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_link_that_gives_nothing_is_asked_six_times() {
+    let dir = temp("nothing");
+    let none = ("200 OK\r\nContent-Length: 100".to_owned(), Vec::new());
+    let (asked, url) = scripted(vec![none; 9]);
+    let (dest, never) = (dir.join("words.bin"), AtomicBool::new(false));
+    let e = plainly(&url, &dest, &never, &|_| {}).expect_err("nothing came");
+    assert_eq!(e.kind, ErrorKind::Network);
+    assert_eq!(asked.lock().unwrap().len(), 6);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn what_is_here_of_a_link_is_read_once_and_that_can_be_stopped() {
+    let dir = temp("read-once");
+    let body = body();
+    let (_, url) = scripted(cut(&body, 500_000, 1_000_000));
+    std::fs::write(staged(&dir, "words.bin"), &body[..500_000]).unwrap();
+    let dest = dir.join("words.bin");
+    let said = Mutex::new(Vec::new());
+    let hear = |m: &str| said.lock().unwrap().push(m.to_owned());
+    plainly(&url, &dest, &AtomicBool::new(false), &hear).expect("downloaded");
+    assert_eq!(std::fs::read(&dest).unwrap(), body);
+    let said = said.into_inner().unwrap();
+    let of = |what: &str| said.iter().filter(|m| m.starts_with(what)).count();
+    assert_eq!(of("connection lost"), 2, "{said:?}");
+    assert_eq!(of("checking what is here"), 1, "{said:?}");
+
+    // Stopped while it reads, it asks the server for nothing.
+    let (asked, url) = scripted(cut(&body, 500_000, 1_000_000));
+    let part = staged(&dir, "other.bin");
+    std::fs::write(&part, &body[..500_000]).unwrap();
+    let stop = AtomicBool::new(false);
+    let hear = |_: &str| stop.store(true, Ordering::Relaxed);
+    let e = plainly(&url, &dir.join("other.bin"), &stop, &hear).expect_err("stopped");
+    assert_eq!(e.kind, ErrorKind::Cancelled);
+    assert!(asked.lock().unwrap().is_empty() && part.is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 900 of 1,000 MB are here: the rest needs 100 MB and what Graft leaves free.
+#[test]
+fn a_download_that_goes_on_needs_room_for_the_rest_only() {
+    let dir = temp("room");
+    let mut model = model(b"", "http://127.0.0.1:9/model.gguf");
+    model.files[0].size = 1_000_000_000;
+    let (mb, here) = (1_000_000, dir.join("llm/test"));
+    let whole = room_for(&model, &dir, 400 * mb).expect_err("nothing is here yet");
+    assert_eq!(whole.kind, ErrorKind::DiskFull);
+    let part = std::fs::File::create(staged(&here, "model.gguf")).unwrap();
+    part.set_len(900 * mb).unwrap();
+    room_for(&model, &dir, 400 * mb).expect("there is room for the rest");
+    assert!(room_for(&model, &dir, 300 * mb).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}

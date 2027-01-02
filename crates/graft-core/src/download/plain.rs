@@ -5,18 +5,16 @@
 //! mark of the file (`ETag`, else its date) is kept beside the part, so that two versions of it are never joined, and a
 //! weights file that ends before its last tensor is refused.
 
-use graft_registry::download::{DownloadError, ErrorKind, agent};
+use graft_registry::download::{ATTEMPTS, CHECKING, DownloadError, ErrorKind, Here, Tries, agent};
 use graft_types::fs_util::{self, size_label};
-use sha2::{Digest, Sha256};
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, OpenOptions},
     io::{Read, Seek, SeekFrom, Write},
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
 
-const ATTEMPTS: u32 = 6;
 const BUF: usize = 256 * 1024;
 
 type OnBytes<'a> = dyn Fn(u64, u64, Option<String>) + 'a;
@@ -55,6 +53,20 @@ pub(super) fn fetch(
     cancel: &AtomicBool,
     on_bytes: &OnBytes<'_>,
 ) -> Result<String, DownloadError> {
+    let tries = Tries::new(Duration::from_secs(1));
+    fetch_with(url, dest, size, expected, cancel, on_bytes, tries)
+}
+
+/// The same with attempts of the caller's.
+pub(super) fn fetch_with(
+    url: &str,
+    dest: &Path,
+    size: u64,
+    expected: Option<&str>,
+    cancel: &AtomicBool,
+    on_bytes: &OnBytes<'_>,
+    mut tries: Tries,
+) -> Result<String, DownloadError> {
     let name = dest
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -68,38 +80,29 @@ pub(super) fn fetch(
     let started = Instant::now();
     let mut last: Option<DownloadError> = None;
     let mut total = size;
-    let mut finished = None;
-    for attempt in 1..=ATTEMPTS {
+    let mut here = Here::default();
+    loop {
         if cancel.load(Ordering::Relaxed) {
             return Err(cancelled());
         }
-        if attempt > 1 {
-            let wait = Duration::from_secs(1u64 << attempt.min(5));
-            let have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-            on_bytes(
-                have,
-                0,
-                Some(format!(
-                    "connection lost, retrying in {} s (attempt {attempt} of {ATTEMPTS})",
-                    wait.as_secs()
-                )),
-            );
-            let mut waited = Duration::ZERO;
-            while waited < wait && !cancel.load(Ordering::Relaxed) {
-                std::thread::sleep(Duration::from_millis(200));
-                waited += Duration::from_millis(200);
-            }
-        }
         let have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-        let mut hasher = Sha256::new();
-        if have > 0 {
-            let mut f =
-                File::open(&part).map_err(|e| io_error("reading the partial download", e))?;
-            std::io::copy(&mut (&mut f).take(have), &mut hasher)
-                .map_err(|e| io_error("reading the partial download", e))?;
+        if !tries.another(have) {
+            return Err(last.unwrap_or_else(|| {
+                DownloadError::new(ErrorKind::Network, "the download did not complete")
+            }));
         }
+        if let Some(wait) = tries.wait() {
+            let lost = format!(
+                "connection lost, retrying in {wait} s (attempt {} of {ATTEMPTS})",
+                tries.number()
+            );
+            on_bytes(have, 0, Some(lost));
+            tries.pause(cancel)?;
+        }
+        // The bytes already on disk enter the hash first.
+        let checking = || on_bytes(have, 0, Some(CHECKING.into()));
+        let have = here.catch_up(&part, have, cancel, &checking)?;
         if total > 0 && have == total {
-            finished = Some(hasher);
             break;
         }
         let mut req = agent.get(url);
@@ -166,7 +169,7 @@ pub(super) fn fetch(
                 if let Some(l) = length {
                     total = l;
                 }
-                hasher = Sha256::new();
+                here.restart();
                 let _ = fs::write(&mark, now.as_deref().unwrap_or_default());
                 0
             }
@@ -179,7 +182,6 @@ pub(super) fn fetch(
                     continue;
                 }
                 total = have;
-                finished = Some(hasher);
                 break;
             }
             401 | 403 => {
@@ -244,7 +246,7 @@ pub(super) fn fetch(
             }
             file.write_all(&buf[..n])
                 .map_err(|e| io_error("writing the download", e))?;
-            hasher.update(&buf[..n]);
+            here.add(&buf[..n]);
             done += n as u64;
             if reported.elapsed() >= Duration::from_millis(250) {
                 reported = Instant::now();
@@ -259,7 +261,6 @@ pub(super) fn fetch(
         match dropped {
             None if total == 0 || done == total => {
                 total = done;
-                finished = Some(hasher);
                 break;
             }
             None => {
@@ -280,12 +281,7 @@ pub(super) fn fetch(
             }
         }
     }
-    let Some(hasher) = finished else {
-        return Err(last.unwrap_or_else(|| {
-            DownloadError::new(ErrorKind::Network, "the download did not complete")
-        }));
-    };
-    let digest = fs_util::hex(&hasher.finalize());
+    let digest = here.digest();
     if size > 0 && total != size {
         let _ = fs_util::remove_file(&part);
         return Err(DownloadError::new(

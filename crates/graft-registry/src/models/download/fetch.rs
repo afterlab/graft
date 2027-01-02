@@ -4,7 +4,10 @@
 //! Hugging Face token, when given, is sent only to huggingface.co and never appears in an error or a
 //! log line.
 
-use super::{DownloadError, ErrorKind};
+use super::{
+    DownloadError, ErrorKind,
+    going::{ATTEMPTS, CHECKING, Here, Tries},
+};
 use graft_types::fs_util::{self, size_label};
 use sha2::{Digest, Sha256};
 use std::{
@@ -15,8 +18,6 @@ use std::{
     time::Duration,
 };
 
-/// Attempts per file; each resumes from the bytes already on disk.
-const ATTEMPTS: u32 = 6;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 /// No byte for this long counts as a dropped connection (the attempt then resumes).
 const STALL_TIMEOUT: Duration = Duration::from_secs(45);
@@ -52,8 +53,24 @@ pub fn fetch(
     sha256: &str,
     sink: &Sink<'_>,
 ) -> Result<(), DownloadError> {
+    let second = Duration::from_secs(1);
+    fetch_within(agent, url, token, part, size, sha256, sink, second)
+}
+
+/// [`fetch`] with another length of a second between its attempts.
+#[allow(clippy::too_many_arguments)]
+fn fetch_within(
+    agent: &ureq::Agent,
+    url: &str,
+    token: Option<&str>,
+    part: &Path,
+    size: u64,
+    sha256: &str,
+    sink: &Sink<'_>,
+    second: Duration,
+) -> Result<(), DownloadError> {
     for round in 0..2 {
-        let digest = fetch_once(agent, url, token, part, size, sink)?;
+        let digest = fetch_once(agent, url, token, part, size, sink, Tries::new(second))?;
         if digest == sha256 {
             return Ok(());
         }
@@ -78,7 +95,7 @@ fn file_label(part: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Downloads until the part is complete and returns its sha256.
+/// Downloads until the part is complete and returns its sha256. Each attempt goes on from the bytes on disk.
 fn fetch_once(
     agent: &ureq::Agent,
     url: &str,
@@ -86,27 +103,41 @@ fn fetch_once(
     part: &Path,
     size: u64,
     sink: &Sink<'_>,
+    mut tries: Tries,
 ) -> Result<String, DownloadError> {
     let mut last: Option<DownloadError> = None;
-    for attempt in 1..=ATTEMPTS {
+    let mut here = Here::default();
+    loop {
         if sink.cancel.load(Ordering::Relaxed) {
             return Err(cancelled());
         }
-        let have = fs::metadata(part).map(|m| m.len()).unwrap_or(0);
+        let mut have = fs::metadata(part).map(|m| m.len()).unwrap_or(0);
         if have > size {
-            let _ = fs_util::remove_file(part);
-            continue;
+            fs_util::remove_file(part).map_err(|e| io_error("restarting the download file", e))?;
+            have = 0;
         }
-        if attempt > 1 {
-            let wait = Duration::from_secs(1u64 << attempt.min(5));
+        if !tries.another(have) {
+            return Err(last.unwrap_or_else(|| {
+                DownloadError::new(ErrorKind::Network, "the download did not complete")
+            }));
+        }
+        if let Some(wait) = tries.wait() {
             (sink.note)(format!(
-                "connection lost, retrying in {} s (attempt {attempt} of {ATTEMPTS}); {} of {} kept",
-                wait.as_secs(),
+                "connection lost, retrying in {wait} s (attempt {} of {ATTEMPTS}); {} of {} kept",
+                tries.number(),
                 size_label(have),
                 size_label(size)
             ));
-            sleep_unless_cancelled(wait, sink.cancel);
-        } else if have > 0 && have < size {
+            tries.pause(sink.cancel)?;
+        }
+        // The bytes already on disk enter the hash first.
+        let checking = || (sink.note)(CHECKING.into());
+        let have = here.catch_up(part, have, sink.cancel, &checking)?;
+        if have == size {
+            (sink.progress)(size);
+            return Ok(here.digest());
+        }
+        if have > 0 && tries.number() == 1 {
             (sink.note)(format!(
                 "resuming {} at {} of {}",
                 file_label(part),
@@ -114,20 +145,8 @@ fn fetch_once(
                 size_label(size)
             ));
         }
-        // The bytes already on disk enter the hash first.
-        let mut hasher = Sha256::new();
-        if have > 0 {
-            let mut f =
-                File::open(part).map_err(|e| io_error("reading the partial download", e))?;
-            std::io::copy(&mut (&mut f).take(have), &mut hasher)
-                .map_err(|e| io_error("reading the partial download", e))?;
-        }
-        if have == size {
-            (sink.progress)(size);
-            return Ok(hex(hasher));
-        }
-        match get(agent, url, token, part, have, size, &mut hasher, sink) {
-            Ok(done) if done == size => return Ok(hex(hasher)),
+        match get(agent, url, token, part, have, size, &mut here, sink) {
+            Ok(done) if done == size => return Ok(here.digest()),
             Ok(done) => {
                 last = Some(DownloadError::new(
                     ErrorKind::Network,
@@ -142,8 +161,6 @@ fn fetch_once(
             Err(e) => return Err(e),
         }
     }
-    Err(last
-        .unwrap_or_else(|| DownloadError::new(ErrorKind::Network, "the download did not complete")))
 }
 
 pub(super) fn cancelled() -> DownloadError {
@@ -165,15 +182,6 @@ pub(super) fn hash_of(path: &Path, cancel: &AtomicBool) -> std::io::Result<Optio
             0 => return Ok(Some(hex(hasher))),
             n => hasher.update(&buf[..n]),
         }
-    }
-}
-
-fn sleep_unless_cancelled(d: Duration, cancel: &AtomicBool) {
-    let step = Duration::from_millis(200);
-    let mut waited = Duration::ZERO;
-    while waited < d && !cancel.load(Ordering::Relaxed) {
-        std::thread::sleep(step);
-        waited += step;
     }
 }
 
@@ -212,7 +220,7 @@ fn get(
     part: &Path,
     have: u64,
     size: u64,
-    hasher: &mut Sha256,
+    here: &mut Here,
     sink: &Sink<'_>,
 ) -> Result<u64, DownloadError> {
     let mut req = agent.get(url);
@@ -283,7 +291,7 @@ fn get(
     file.set_len(done).map_err(restart)?;
     file.seek(SeekFrom::Start(done)).map_err(restart)?;
     if done == 0 {
-        *hasher = Sha256::new();
+        here.restart();
     }
     let mut body = resp.into_body().into_reader();
     let mut buf = vec![0u8; BUF];
@@ -315,7 +323,7 @@ fn get(
         }
         file.write_all(&buf[..n])
             .map_err(|e| io_error("writing the download", e))?;
-        hasher.update(&buf[..n]);
+        here.add(&buf[..n]);
         done += n as u64;
         if done - reported >= 1 << 20 || done == size {
             (sink.progress)(done);

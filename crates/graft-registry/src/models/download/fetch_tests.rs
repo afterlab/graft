@@ -5,7 +5,7 @@
 use super::*;
 use crate::models::{
     DeclaredEntry,
-    download::{download, plan},
+    download::{download, going::READ, plan},
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -24,6 +24,8 @@ enum Mode {
     IgnoreRange,
     /// Like `Ranges`, but the first answer stops after this many bytes.
     DropFirstAfter(usize),
+    /// Like `Ranges`, but every answer stops after this many bytes.
+    DropEachAfter(usize),
 }
 
 /// A one-file server on 127.0.0.1; `ranges` records each request's `Range` start (`None`: no range).
@@ -76,6 +78,7 @@ fn serve(body: Vec<u8>, mode: Mode) -> Server {
             };
             let send = match mode {
                 Mode::DropFirstAfter(k) if n == 0 => &rest[..k],
+                Mode::DropEachAfter(k) => &rest[..k.min(rest.len())],
                 _ => rest,
             };
             let _ = stream.write_all(head.as_bytes());
@@ -266,4 +269,92 @@ fn a_declared_file_in_a_repo_folder_is_installed_by_its_name() {
         .collect();
     assert_eq!(left, ["te.safetensors"], "the staging folder is gone");
     let _ = fs::remove_dir_all(&dir);
+}
+
+/// As [`run`], where waiting takes no time; the notes come too.
+fn run_fast(
+    server: &Server,
+    part: &Path,
+    data: &[u8],
+    cancel: &AtomicBool,
+    hear: &dyn Fn(&str),
+) -> Result<(), DownloadError> {
+    let sink = Sink {
+        progress: &|_| {},
+        note: &|m| hear(&m),
+        cancel,
+    };
+    let (size, ms) = (data.len() as u64, Duration::from_millis(1));
+    let sha256 = sha(data);
+    fetch_within(&agent(), &server.url, None, part, size, &sha256, &sink, ms)
+}
+
+#[test]
+fn a_connection_that_drops_after_each_megabyte_brings_the_whole_file() {
+    let data = body(12_000_000);
+    let server = serve(data.clone(), Mode::DropEachAfter(1_000_000));
+    let dir = scratch("each");
+    let part = dir.join("file.part");
+    let notes = Mutex::new(Vec::new());
+    let hear = |m: &str| notes.lock().unwrap().push(m.to_owned());
+    run_fast(&server, &part, &data, &AtomicBool::new(false), &hear).expect("it gets on");
+    assert_eq!(fs::read(&part).unwrap(), data);
+    assert_eq!(server.ranges.lock().unwrap().len(), 12);
+    // The wait begins anew too.
+    let notes = notes.into_inner().unwrap();
+    assert!(notes.len() == 11 && notes.iter().all(|n| n.contains("in 4 s (attempt 2 of 6)")));
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_server_that_gives_nothing_is_asked_six_times() {
+    let data = body(3_000_000);
+    let dir = scratch("nothing");
+    let part = dir.join("file.part");
+    fs::write(&part, &data[..1_500_000]).unwrap();
+    let server = serve(data.clone(), Mode::DropEachAfter(0));
+    let never = AtomicBool::new(false);
+    let err = run_fast(&server, &part, &data, &never, &|_| {}).expect_err("nothing came");
+    assert_eq!(err.kind, ErrorKind::Network);
+    assert_eq!(server.ranges.lock().unwrap().len(), 6);
+    assert_eq!(fs::metadata(&part).unwrap().len(), 1_500_000, "it is kept");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn what_is_here_is_read_once_however_often_the_connection_drops() {
+    let data = body(3_000_000);
+    let server = serve(data.clone(), Mode::DropEachAfter(1_000_000));
+    let dir = scratch("once");
+    let part = dir.join("file.part");
+    fs::write(&part, &data[..500_000]).unwrap();
+    let (never, notes) = (AtomicBool::new(false), Mutex::new(Vec::new()));
+    let hear = |m: &str| notes.lock().unwrap().push(m.to_owned());
+    let before = READ.get();
+    run_fast(&server, &part, &data, &never, &hear).expect("downloaded");
+    assert_eq!(fs::read(&part).unwrap(), data);
+    assert_eq!(server.ranges.lock().unwrap().len(), 3, "two drops");
+    assert_eq!(READ.get() - before, 500_000);
+    let notes = notes.into_inner().unwrap();
+    let said = notes.iter().filter(|n| *n == "checking what is here");
+    assert_eq!(said.count(), 1, "{notes:?}");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn reading_what_is_here_can_be_stopped() {
+    let data = body(40_000_000);
+    let server = serve(data.clone(), Mode::Ranges);
+    let dir = scratch("stopped");
+    let part = dir.join("file.part");
+    fs::write(&part, &data[..39_000_000]).unwrap();
+    let cancel = AtomicBool::new(false);
+    let hear = |_: &str| cancel.store(true, Ordering::Relaxed);
+    let before = READ.get();
+    let err = run_fast(&server, &part, &data, &cancel, &hear).expect_err("stopped");
+    assert_eq!(err.kind, ErrorKind::Cancelled);
+    assert!(READ.get() - before <= 1_000_000, "{}", READ.get() - before);
+    assert!(server.ranges.lock().unwrap().is_empty());
+    assert_eq!(fs::metadata(&part).unwrap().len(), 39_000_000);
+    let _ = fs::remove_dir_all(dir);
 }
