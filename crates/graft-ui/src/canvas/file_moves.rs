@@ -78,6 +78,7 @@ fn mend_file(new: &Path, specs: &Catalog, moved: &Move, engine: Option<&LocalEng
     }
     rewrite_in_place(&mut doc, &changes);
     if let (Some(engine), Some(dir)) = (engine, old.parent()) {
+        engine.arrived_from(&doc, new);
         engine.files_stay(&doc.id, dir);
     }
     fs_util::write_atomic(new, doc.to_json_pretty().as_bytes()).map_err(|e| e.to_string())

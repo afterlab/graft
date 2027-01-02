@@ -305,3 +305,63 @@ fn what_lies_outside_is_neither_shown_nor_packed(cx: &mut TestAppContext) {
     assert_eq!(packed.len(), 1);
     assert_eq!(std::fs::read_to_string(&packed[0]).unwrap(), "near");
 }
+
+#[gpui_kit::test]
+fn a_folder_is_chosen_for_it_and_read_from_then_on(cx: &mut TestAppContext) {
+    let dir = Dir::new("elsewhere-folder");
+    let mut w = Window::start(&dir, cx);
+    let pictures = dir.0.join("pictures");
+    std::fs::create_dir_all(&pictures).unwrap();
+    std::fs::write(pictures.join("a.png"), "a picture").unwrap();
+    let text = pictures.to_str().unwrap();
+    let nodes = json!({"n1": {"type": "graft.core@1.0/LoadImagesFromFolder", "inputs": {"folder": {"value": text}}}});
+    let file = write(dir.0.join("theirs/file.graft"), &graph("folder", nodes));
+    w.open_any(&file, |tabs| {
+        tabs.iter().any(|t| t.1.as_deref() == Some(&file))
+    });
+    let inside = pictures.join("a.png");
+    let read = inside.clone();
+    w.canvas(|c, _| assert_eq!(c.readable_for_test(read), None));
+    w.canvas(|c, cx| c.locate_for_test("n1", "folder", cx));
+    w.cx.simulate_path_prompt_response(|asked| {
+        assert!(asked.directories && !asked.files, "a folder is asked for");
+        Some(vec![pictures.clone()])
+    });
+    for _ in 0..400 {
+        w.cx.run_until_parked();
+        if w.canvas(|c, _| c.readable_for_test(inside.clone()))
+            .is_some()
+        {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("it is not read after it was chosen");
+}
+
+#[gpui_kit::test]
+fn a_workflow_moved_in_graft_reads_what_lay_beside_it(cx: &mut TestAppContext) {
+    let dir = Dir::new("elsewhere-moved");
+    let mut w = Window::start(&dir, cx);
+    let file = write(
+        dir.0.join("theirs/file.graft"),
+        &graph(
+            "moved",
+            json!({"n1": {"type": "graft.std@1.0/HttpRequest", "inputs": {"file": {"value": {"path": "near.txt"}}}}}),
+        ),
+    );
+    let near = file.with_file_name("near.txt");
+    std::fs::write(&near, "near").unwrap();
+    std::fs::create_dir_all(dir.0.join("flows")).unwrap();
+    let to = graft_types::docfile::canonical(dir.0.join("flows")).join("file.graft");
+    w.canvas(|c, cx| c.move_files(&file, &to, cx)).unwrap();
+    for _ in 0..400 {
+        w.cx.run_until_parked();
+        if std::fs::read_to_string(&to).is_ok_and(|t| t.contains("theirs")) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    w.open_any(&to, |tabs| tabs.iter().any(|t| t.1.as_deref() == Some(&to)));
+    w.canvas(|c, _| assert_eq!(c.readable_for_test(near.clone()), Some(near)));
+}

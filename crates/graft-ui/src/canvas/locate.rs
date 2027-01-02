@@ -111,6 +111,13 @@ impl CanvasView {
         Some(point(r.left(), r.bottom()))
     }
 
+    #[cfg(test)]
+    pub(crate) fn locate_for_test(&mut self, node: &str, port: &str, cx: &mut Context<Self>) {
+        let target = super::events::InputTarget { node: node.to_owned().into(), port: port.to_owned().into() };
+        let key = self.key_of(&target).expect("an input");
+        self.locate_file(node.to_owned(), port.to_owned(), key, cx);
+    }
+
     fn locate_file(&mut self, node: String, port: String, key: super::controls::Key, cx: &mut Context<Self>) {
         let at = (NodeId::new(node.as_str()), PortName::new(port.as_str()));
         let spec = self.editor.doc().node(self.editor.scope(), &at.0).and_then(|n| self.editor.catalog().spec(&n.ty));
