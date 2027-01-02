@@ -17,9 +17,12 @@
 use crate::manifest::{MANIFEST_FORMAT, RunManifest, sidecar_path};
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use graft_types::fs_util;
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{DeserializeSeed, Error as _, IgnoredAny, MapAccess, Visitor},
+};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     fs::{self, File, Metadata},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -345,6 +348,54 @@ struct OutputName {
     sha256: String,
 }
 
+/// The id of the workflow in a manifest, or in another record that holds one as `graph`. It is read only as far as that.
+pub fn workflow_of(text: impl Read) -> Option<String> {
+    struct Look<'a> {
+        found: &'a mut Option<String>,
+        in_graph: bool,
+    }
+
+    impl<'de> DeserializeSeed<'de> for Look<'_> {
+        type Value = ();
+        fn deserialize<D: Deserializer<'de>>(self, from: D) -> Result<(), D::Error> {
+            from.deserialize_map(self)
+        }
+    }
+
+    impl<'de> Visitor<'de> for Look<'_> {
+        type Value = ();
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a record with a graph")
+        }
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+            while let Some(key) = map.next_key::<String>()? {
+                match (self.in_graph, key.as_str()) {
+                    (true, "id") => {
+                        *self.found = Some(map.next_value()?);
+                        return Err(A::Error::custom("the rest is not needed"));
+                    }
+                    (false, "graph") => {
+                        let (found, in_graph) = (self.found, true);
+                        return map.next_value_seed(Look { found, in_graph });
+                    }
+                    _ => drop(map.next_value::<IgnoredAny>()?),
+                }
+            }
+            Ok(())
+        }
+    }
+
+    let mut found = None;
+    let (look, in_graph) = (&mut found, false);
+    let mut json = serde_json::Deserializer::from_reader(io::BufReader::new(text));
+    let _ = Look {
+        found: look,
+        in_graph,
+    }
+    .deserialize(&mut json);
+    found.filter(|id| !id.is_empty())
+}
+
 const RUNS: &str = "runs";
 const OPEN: &str = "open";
 
@@ -597,6 +648,19 @@ impl Records {
         plain_name(job)
             .then(|| unpack(&self.packed(job)).ok())
             .flatten()
+    }
+
+    /// The workflows of the runs that were written down until `until`.
+    pub fn workflows(&self, until: SystemTime) -> BTreeSet<String> {
+        let runs = fs::read_dir(self.dir.join(RUNS)).into_iter().flatten();
+        let old = |e: &fs::DirEntry| {
+            let written = e.metadata().and_then(|m| m.modified());
+            written.is_ok_and(|at| at <= until)
+        };
+        runs.flatten()
+            .filter(old)
+            .filter_map(|e| workflow_of(GzDecoder::new(File::open(e.path()).ok()?)))
+            .collect()
     }
 
     /// The files of a run that are still where it saved them.

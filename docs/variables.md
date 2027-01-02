@@ -83,7 +83,9 @@ ran it here. Then the question is about that site alone.
 **It reads only in its own folder.** A file or folder it names anywhere else (by a full path, `..`, a link, or a text a node
 makes) is shown as missing, and Graft neither looks at it nor copies or packs it. **Locate** (or Choose Folder) on the node,
 or setting the input to another file yourself, lets this workflow read what you chose, and it is remembered. Nodes you
-copy out of such a workflow take files outside its folder along as names only. Your own workflows read files anywhere. A workflow that
+copy out of such a workflow take files outside its folder along as names only. A material (`material.json`) or a 3D file (glTF, GLB,
+OBJ, MTL) in the folder that itself names a file outside is missing in the same way, until you locate it. Your own workflows read
+files anywhere, and so do those an earlier Graft ran on this computer, unless it knew them as someone else's. A workflow that
 this computer has never seen, such as one synced from your second computer, counts as from elsewhere the first time.
 
 <p align="center">

@@ -14,6 +14,7 @@ use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
     sync::Mutex,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 pub use sends::{assets_sent, files_sent, sites_of};
@@ -46,6 +47,16 @@ struct File {
     /// The recent workflows of an earlier Graft count as made here: that was looked at. Added in 0.1.7.
     #[serde(default)]
     recent_taken: bool,
+    /// So do those it ran: its records until this moment (milliseconds) are looked through. Added in 0.1.7.
+    #[serde(default)]
+    runs_until: u64,
+    /// That was done to the end. Added in 0.1.7.
+    #[serde(default)]
+    runs_taken: bool,
+    /// Workflows that count as from elsewhere until those records are read, each with the identity they may know it by.
+    /// Added in 0.1.7.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    undecided: BTreeMap<String, String>,
 }
 
 impl File {
@@ -87,6 +98,7 @@ impl File {
         self.sites.retain(|id, _| known.contains(id));
         self.asks.retain(|id, _| known.contains(id));
         self.reads.retain(|id, _| known.contains(id));
+        self.undecided.retain(|id, _| known.contains(id));
     }
 }
 
@@ -135,6 +147,7 @@ impl PublishTrust {
         );
         let new = File {
             recent_taken: true,
+            runs_taken: true,
             ..File::default()
         };
         match graft_types::fs_util::rename(&self.path, &aside) {
@@ -200,6 +213,9 @@ impl PublishTrust {
                 return;
             }
             if !f.is_local(id) {
+                if !f.runs_taken {
+                    f.undecided.insert(id.clone(), id.clone());
+                }
                 return self.make_foreign(f, id);
             }
             let sites = keys(doc);
@@ -234,6 +250,9 @@ impl PublishTrust {
             let new = copy.id.clone();
             if self.is_foreign(f, id) {
                 self.make_foreign(f, &new);
+                if let Some(was) = f.undecided.get(id).cloned() {
+                    f.undecided.insert(new.clone(), was);
+                }
                 if let Some(allowed) = f.allowed.get(id).cloned() {
                     f.allowed.insert(new.clone(), allowed);
                 }
@@ -340,6 +359,52 @@ impl PublishTrust {
             self.saved(doc);
         }
         self.change(|f| f.recent_taken = true);
+    }
+
+    /// Until when the runs of an earlier Graft count, while its records still have to be read.
+    pub(crate) fn wants_runs(&self) -> Option<SystemTime> {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        let now = now.map_or(0, |d| d.as_millis() as u64);
+        self.change(|f| {
+            if !f.runs_taken && f.runs_until == 0 {
+                f.runs_until = now;
+            }
+        });
+        let f = self.look();
+        (!f.runs_taken).then(|| UNIX_EPOCH + Duration::from_millis(f.runs_until))
+    }
+
+    /// An earlier Graft ran these workflows here: they are made here, unless it knew them as from elsewhere. `last`: there
+    /// are no more. Gives the workflows that counted as from elsewhere until now.
+    pub(crate) fn take_runs(&self, ids: &BTreeSet<String>, last: bool) -> BTreeSet<String> {
+        let mut turned = BTreeSet::new();
+        self.change(|f| {
+            for (id, was) in &f.undecided {
+                if ids.contains(was) {
+                    turned.insert(id.clone());
+                }
+            }
+            f.foreign.retain(|id| !turned.contains(id));
+            {
+                let mut seen = lock(&SEEN);
+                for id in &turned {
+                    f.undecided.remove(id);
+                    f.reads.remove(id);
+                    seen.remove(&(self.path.clone(), id.clone()));
+                }
+            }
+            let known: BTreeSet<&String> = f.local.iter().chain(&f.foreign).collect();
+            let new = ids.iter().chain(&turned).filter(|id| !known.contains(id));
+            let new: BTreeSet<String> = new.cloned().collect();
+            // As the oldest: they make room before those that are used.
+            let room = KEEP.saturating_sub(f.local.len());
+            f.local.splice(0..0, new.into_iter().take(room));
+            if last {
+                f.runs_taken = true;
+                f.undecided.clear();
+            }
+        });
+        turned
     }
 }
 
@@ -482,6 +547,42 @@ mod tests {
             t.to_ask(&d, &moved),
             vec!["evil.example.org (from variable API_URL)".to_owned()]
         );
+    }
+
+    #[test]
+    fn one_opened_before_the_records_are_read_is_decided_by_them() {
+        let t = trust("runs");
+        let site = "https://api.example.com/up";
+        t.change(|f| f.foreign.push("marked".into()));
+        assert!(t.wants_runs().is_some());
+        for id in ["ran", "marked", "never"] {
+            t.arrived(&doc(id, site));
+        }
+        // A copy made meanwhile goes with what it was made of.
+        t.copied("ran", &doc("copy", site), None);
+        assert!(t.from_elsewhere("ran") && t.from_elsewhere("copy"));
+        let ids = ["ran", "marked", "unseen"].map(String::from).into();
+        let turned = t.take_runs(&ids, false);
+        assert_eq!(turned, ["copy", "ran"].map(String::from).into());
+        // The moment until which runs count stays when the reading is broken off.
+        assert_eq!(t.wants_runs(), t.wants_runs());
+        t.take_runs(&BTreeSet::new(), true);
+        assert!(t.wants_runs().is_none());
+        for (id, elsewhere) in [
+            ("ran", false),
+            ("copy", false),
+            ("unseen", false),
+            ("marked", true),
+            ("never", true),
+        ] {
+            t.arrived(&doc(id, site));
+            assert_eq!(t.from_elsewhere(id), elsewhere, "{id}");
+            assert_eq!(
+                !t.to_ask(&doc(id, site), &none).is_empty(),
+                elsewhere,
+                "{id}"
+            );
+        }
     }
 
     #[test]

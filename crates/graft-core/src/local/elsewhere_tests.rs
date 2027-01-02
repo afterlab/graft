@@ -1000,3 +1000,82 @@ async fn a_file_that_names_one_outside_is_judged_with_it() {
     drop(all);
     engine.shutdown().await;
 }
+
+/// What an earlier Graft wrote down of a run of this workflow.
+fn ran(graph: &Value) -> String {
+    json!({"format": "graft.manifest", "version": 1, "job": "j", "created": "2026-12-01T00:00:00Z",
+        "app": {"version": "0.1.6", "os": "linux"}, "graph": graph, "outputs": []})
+    .to_string()
+}
+
+/// Waits until the workflow is known as made here; the records are read beside the start.
+async fn made_here(engine: &LocalEngine, id: &str) -> bool {
+    for _ in 0..100 {
+        if !engine.publish_trust().from_elsewhere(id) {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    false
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_an_earlier_graft_ran_here_is_ones_own() {
+    let home = Home::new("ran");
+    let key = home.text("private/key.txt");
+    let flow = |id: &str| sending_file(id, &key);
+    let old = json!({"local": [], "foreign": ["theirs"]});
+    home.write("data/publish-trust.json", &old);
+    // Its runs: in Graft's records, beside an output as up to 0.1.5, to be made again, and by the counted seeds.
+    let records = graft_engine::Records::open(home.at("data/output-records"), false);
+    for id in ["run", "theirs"] {
+        let picture = home.at(&format!("{id}.png"));
+        fs::write(&picture, id).unwrap();
+        let kept = graft_engine::records::Kept {
+            path: &picture,
+            sha256: &"0".repeat(64),
+        };
+        records.keep(id, &ran(&flow(id)), &[kept]).unwrap();
+    }
+    fs::create_dir_all(home.at("outputs/old")).unwrap();
+    fs::write(
+        home.at("outputs/old/a.png.graft-manifest.json"),
+        ran(&flow("beside")),
+    )
+    .unwrap();
+    home.write(
+        "data/ui/runs-again/aa",
+        &json!({"title": "", "graph": flow("again"), "input_dir": "/"}),
+    );
+    home.write(
+        "data/seed-state.json",
+        &json!({"counted": {"n": {"start": 1, "last": 4}}}),
+    );
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let engine = home.engine();
+    for id in ["run", "beside", "again", "counted"] {
+        let doc = open(&engine, &home.write(&format!("old/{id}.graft"), &flow(id)));
+        assert!(made_here(&engine, id).await, "{id}");
+        assert!(asked(&engine, &doc).is_empty(), "{id}");
+        let found = files_missing(&engine.validate(of(&doc)).await.unwrap());
+        assert!(found.is_empty(), "{id}: {found:?}");
+    }
+    // What the earlier Graft knew as from elsewhere stays that, and so does one nobody ever ran.
+    for id in ["theirs", "never"] {
+        let doc = open(&engine, &home.write(&format!("old/{id}.graft"), &flow(id)));
+        assert_eq!(asked(&engine, &doc), ["site.example"], "{id}");
+        assert!(
+            missing(&engine.validate(of(&doc)).await.unwrap(), "n", "file"),
+            "{id}"
+        );
+    }
+    engine.shutdown().await;
+    // Once: what is written down from now on says nothing about who made it.
+    let late = home.at("outputs/late.png.graft-manifest.json");
+    fs::write(late, ran(&flow("late"))).unwrap();
+    let engine = home.engine();
+    let doc = open(&engine, &home.write("old/late.graft", &flow("late")));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(asked(&engine, &doc), ["site.example"]);
+    engine.shutdown().await;
+}

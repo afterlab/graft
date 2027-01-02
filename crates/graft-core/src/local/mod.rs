@@ -34,6 +34,7 @@ mod portable;
 mod prefs;
 mod prepare;
 mod previews;
+mod ran_before;
 mod reading;
 mod recipes;
 mod recovery;
@@ -273,6 +274,7 @@ impl LocalEngine {
         });
         engine.log_registry_problems();
         engine.take_recent();
+        engine.take_runs();
         engine.spawn_event_forwarder();
         engine.spawn_memory_forwarder();
         engine.spawn_storage_forwarder();
