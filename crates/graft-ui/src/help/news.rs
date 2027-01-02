@@ -167,7 +167,10 @@ mod tests {
     fn this_version_has_news() {
         let said = news(CHANGELOG, VERSION).expect("a section of this version");
         assert!(
-            said.contains("### Added") && !said.contains("**") && !said.contains("]("),
+            said.starts_with("### ")
+                && said.contains("\n- ")
+                && !said.contains("**")
+                && !said.contains("]("),
             "{said}"
         );
     }
