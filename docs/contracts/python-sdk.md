@@ -236,10 +236,14 @@ This is `graft.ModelManager`, what a plugin may use; `graft_worker.models.ModelM
   `on_upload(index, block)` callbacks (per-block patches) before the forward; its forward hook binds the CPU tensors
   back and records the event that frees the slot. Host slots are refilled only after their last copy's event, device
   slots overwritten only after the compute stream's event, and nothing is allocated on the copy stream. The streamed
-  entry stays in the `cpu` tier; what it holds on the accelerator counts as accelerator memory and is taken off first
-  (the hooks come off) when another model needs room. A descriptor's `budget_gb` (decimal GB) caps what its entry may
+  entry stays in the `cpu` tier; what it holds on the accelerator counts as accelerator memory. It stays there between
+  calls: the next one uploads only what its plan changed, and the plan grows only by two blocks or more. When another
+  model or call needs room, idle whole models leave first; then a streamed one gives back what is missing, in whole
+  blocks, and the hooks come off only if that is not enough. A model of the call itself never leaves for its own call. A descriptor's `budget_gb` (decimal GB) caps what its entry may
   hold on the accelerator, and an entry larger than its budget always streams (`ModelManager.set_budget` sets it in
-  code). Removing the hooks keeps patches written into resident blocks (copied back to the CPU). With nothing free the plan
+  code). What was written into resident blocks is kept when they
+  leave the accelerator (copied to the CPU), unless the patch has a record of it: Graft's own LoRAs give such a tensor its
+  original back, so it is the file's again, and are applied once more to the blocks that come back. With nothing free the plan
   is for 0 bytes: no block is resident, and the rest and one slot still go on the accelerator. If they do not fit, the
   module gets its CPU tensors back and `use` raises `ModelOutOfMemory` with the model's name.
 - **Text encoders.** A descriptor with a `device` (`auto | gpu | stream | cpu`) is a text encoder: `cpu` runs it on the
