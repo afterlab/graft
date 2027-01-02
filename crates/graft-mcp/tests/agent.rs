@@ -980,3 +980,74 @@ async fn an_allowed_rename_moves_the_file_in_its_folder() {
         "the layout too, from the links"
     );
 }
+
+/// A save or an export of an agent replaces what this workflow wrote and nothing else.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_and_an_export_leave_the_files_of_others_alone() {
+    let mut agent = Agent::connect("replace").await;
+    let dir = agent.dir.clone();
+    let node = json!({"op": "add_node", "id": "show", "type": "graft.std@1.0/PreviewText", "inputs": {"text": {"value": "a"}}});
+    // Another workflow, saved and exported.
+    agent.ok("open_graph", json!({"new_title": "other"})).await;
+    agent.ok("edit_graph", json!({"ops": [node]})).await;
+    agent
+        .ok("save_graph", json!({"path": dir.join("other.graft")}))
+        .await;
+    agent
+        .ok("export_workflow", json!({"path": dir.join("other.zip")}))
+        .await;
+    std::fs::write(dir.join("notes.txt"), "my own notes").unwrap();
+    std::fs::write(dir.join("photos.zip"), "no bundle of ours").unwrap();
+    std::fs::write(dir.join("broken.graft"), "{").unwrap();
+
+    agent.ok("open_graph", json!({"new_title": "mine"})).await;
+    agent.ok("edit_graph", json!({"ops": [node]})).await;
+    for (tool, name) in [
+        ("save_graph", "notes.txt"),
+        ("save_graph", "other.graft"),
+        ("save_graph", "other.graft.json"),
+        ("save_graph", "broken.graft"),
+        ("save_graph", "other.zip"),
+        ("export_workflow", "other.zip"),
+        ("export_workflow", "photos.zip"),
+        ("export_workflow", "notes.txt"),
+    ] {
+        // The old ending is saved under the new one.
+        let there = dir.join(name.trim_end_matches(".json"));
+        let before = std::fs::read(&there).unwrap();
+        let (error, said) = agent.call(tool, json!({"path": dir.join(name)})).await;
+        assert!(error, "{tool} {name}: {said:?}");
+        assert!(
+            json!(said).to_string().contains("take another name"),
+            "{tool} {name}: {said:?}"
+        );
+        assert_eq!(std::fs::read(&there).unwrap(), before, "{tool} {name}");
+    }
+
+    // Its own, again and again, also by another name of its own and after it was opened anew.
+    let (file, copy, zip) = (
+        dir.join("mine.graft"),
+        dir.join("copy.graft"),
+        dir.join("mine.zip"),
+    );
+    for n in 0..2 {
+        for path in [&file, &copy] {
+            agent.ok("save_graph", json!({"path": path})).await;
+        }
+        let op = json!({"op": "set_input", "to": "show:text", "value": format!("text {n}")});
+        agent.ok("edit_graph", json!({"ops": [op]})).await;
+        agent.ok("save_graph", json!({})).await;
+        agent.ok("export_workflow", json!({"path": zip})).await;
+    }
+    agent.ok("close_document", json!({})).await;
+    agent.ok("open_graph", json!({"path": file})).await;
+    agent.ok("save_graph", json!({"path": copy})).await;
+    agent.ok("export_workflow", json!({"path": zip})).await;
+    let partial = |e: std::io::Result<std::fs::DirEntry>| {
+        e.unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with("partial")
+    };
+    assert!(!std::fs::read_dir(&dir).unwrap().any(partial));
+}

@@ -649,9 +649,38 @@ pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
     }))
 }
 
+/// An agent's save or export replaces only what this workflow wrote: its own file, or one that holds the same workflow.
+/// A folder that is there is the engine's to refuse: it replaces nothing in one.
+async fn may_replace(c: &Call<'_>, doc: &DocId, target: &std::path::Path) -> Result<(), Reply> {
+    let target = std::path::absolute(target).unwrap_or_else(|_| target.to_path_buf());
+    if target.symlink_metadata().is_err() || target.is_dir() {
+        return Ok(());
+    }
+    let open = c.engine.list_documents().await?;
+    let own = open.into_iter().find(|d| d.doc == *doc);
+    if own.and_then(|d| d.path).is_some_and(|own| own == target) {
+        return Ok(());
+    }
+    let (_, graph) = c.engine.get_graph(doc.clone()).await?;
+    let same = tokio::task::spawn_blocking({
+        let target = target.clone();
+        move || graft_core::workflow_id_in(&target)
+    });
+    if same.await.ok().flatten().as_ref() == Some(&graph.id) {
+        return Ok(());
+    }
+    Err(Reply::error(format!(
+        "{} is there already and is not of this workflow: take another name",
+        target.display()
+    )))
+}
+
 pub(crate) async fn save_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::Save = parse("save_graph", a)?;
     let doc = c.doc(a.doc).await?;
+    if let Some(path) = &a.path {
+        may_replace(c, &doc, &graft_core::types::docfile::save_path(path)).await?;
+    }
     let path = c.engine.save_document(doc, a.path).await?;
     Ok(Reply::json(&Saved { path }))
 }
@@ -674,6 +703,7 @@ pub async fn set_active_document(c: &Call<'_>, a: Args) -> ToolResult {
 pub async fn export_workflow(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::ExportWorkflow = parse("export_workflow", a)?;
     let doc = c.doc(a.doc).await?;
+    may_replace(c, &doc, &a.path).await?;
     // The files of assets go along only when the user exports it.
     let options = graft_core::ExportOptions {
         vendor_plugins: a.vendor_plugins,

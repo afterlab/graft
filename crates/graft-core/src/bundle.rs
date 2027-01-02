@@ -16,6 +16,8 @@ pub const BUNDLE_DOC: &str = graft_types::docfile::BUNDLE_DOC;
 /// Refuse archives that would unpack to more than this (a corrupt or hostile file).
 const MAX_UNPACKED: u64 = 64 << 30;
 const MAX_ENTRIES: usize = 100_000;
+/// No workflow is larger than this.
+const MOST_DOC: u64 = 1 << 30;
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct BundleReport {
@@ -54,7 +56,7 @@ pub(crate) fn write(target: &Path, doc_json: &str, files: &[(String, PathBuf)]) 
         if let Some(dir) = target.parent() {
             fs::create_dir_all(dir)?;
         }
-        let tmp = target.with_extension("zip.partial");
+        let tmp = target.with_extension(format!("zip.{}.partial", crate::util::short_id('x')));
         // Retried on Windows: replacing a .zip Explorer's preview or a scanner holds fails for a moment.
         let result = write_zip(&tmp, doc_json, files)
             .and_then(|_| graft_types::fs_util::rename(&tmp, target));
@@ -97,6 +99,25 @@ fn write_zip(path: &Path, doc_json: &str, files: &[(String, PathBuf)]) -> io::Re
     }
     zip.finish().map_err(io::Error::other)?;
     Ok(())
+}
+
+/// The id of the workflow a `.graft` file or a bundle (`.zip` or folder) holds; none for anything else.
+pub fn workflow_id_in(path: &Path) -> Option<String> {
+    use io::Read;
+    let kind = fs::metadata(path).ok()?;
+    let mut text = String::new();
+    if kind.is_dir() {
+        let doc = graft_types::docfile::bundle_doc_in(path);
+        text = fs::read_to_string(doc).ok()?;
+    } else if kind.is_file() && is_zip(path) {
+        let mut zip = zip::ZipArchive::new(fs::File::open(path).ok()?).ok()?;
+        let doc = zip.by_name(BUNDLE_DOC).ok()?;
+        doc.take(MOST_DOC).read_to_string(&mut text).ok()?;
+    } else if kind.is_file() {
+        let doc = fs::File::open(path).ok()?;
+        doc.take(MOST_DOC).read_to_string(&mut text).ok()?;
+    }
+    Some(graft_graph::GraphDoc::load(&text).ok()?.id)
 }
 
 /// Unpacks a zip bundle into `dest` (created; must be new or empty) and returns the document's path.

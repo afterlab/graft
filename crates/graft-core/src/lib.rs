@@ -52,7 +52,7 @@ pub use api::*;
 pub use approval_policy::{ApprovalMode, ApprovalRow, ApprovalsSection};
 pub use approvals::*;
 pub use assets::{Assets, AssetsExt};
-pub use bundle::{BUNDLE_DOC, BundleReport};
+pub use bundle::{BUNDLE_DOC, BundleReport, workflow_id_in};
 pub use cards::*;
 pub use config::*;
 pub use credentials::CredentialStore;
