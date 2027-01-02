@@ -125,7 +125,9 @@ pub(crate) fn own() -> PluginManifest {
 
 impl Bench {
     pub fn new(name: &str, mut plugins: Vec<PluginManifest>) -> Self {
-        let dir = std::env::temp_dir().join(format!("graft-held-{name}-{}", std::process::id()));
+        static BENCHES: AtomicUsize = AtomicUsize::new(0);
+        let (process, n) = (std::process::id(), BENCHES.fetch_add(1, Ordering::SeqCst));
+        let dir = std::env::temp_dir().join(format!("graft-held-{name}-{process}-{n}"));
         let _ = std::fs::remove_dir_all(&dir);
         let text = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let workers = WorkersConfig::new(graft_protocol::WorkerDirs {
@@ -480,6 +482,15 @@ async fn no_acting_node_of_graft_runs_wherever_it_is() {
         }
     }
     assert!(bench.sent() > 0 && bench.saved() > 0);
+}
+
+/// The tests of a process run beside each other, and another one may take the same name.
+#[test]
+fn a_folder_is_of_one_bench_only() {
+    let threads = tokio::runtime::Runtime::new().unwrap();
+    let _inside = threads.enter();
+    let [one, other] = [0; 2].map(|_| Bench::new("name", vec![own()]));
+    assert_ne!(one.dir, other.dir);
 }
 
 /// What needs a held node does not run and says which; what is beside it does.
