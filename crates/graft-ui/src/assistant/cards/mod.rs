@@ -43,6 +43,8 @@ pub(super) struct Cards {
     pub(super) focused: Option<String>,
     /// An answer was given: the keyboard goes back to the box at the next draw.
     pub(super) refocus: bool,
+    /// What the cards of the runs under way show.
+    runs: Vec<run::Now>,
     /// Looks at which chat works, for the tab's mark and the status bar's button, while one does.
     pub(super) work: Option<Task<()>>,
 }
@@ -57,6 +59,7 @@ impl Cards {
             focus: cx.focus_handle().tab_index(1).tab_stop(false),
             focused: None,
             refocus: false,
+            runs: Vec::new(),
             work: None,
         }
     }

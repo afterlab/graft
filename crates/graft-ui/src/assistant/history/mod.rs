@@ -9,7 +9,6 @@ mod days;
 
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::State;
@@ -24,6 +23,7 @@ use super::panel::AssistantPanel;
 use super::transcript;
 use crate::dialog::{self, Ask};
 use crate::icons::{Icon, icon};
+use crate::moving::Skeleton;
 use crate::theme::{self, StyledExt as _};
 
 type Cx<'a> = Context<'a, AssistantPanel>;

@@ -61,18 +61,6 @@ pub fn working(cx: &App) -> Option<graft_core::DocId> {
     cx.try_global::<Working>().and_then(|w| w.0.clone())
 }
 
-/// A mark that breathes while something goes on (still when the system asks for reduced motion).
-pub fn pulse(mark: Svg, id: impl Into<ElementId>) -> impl IntoElement {
-    let slow = graft_tokens::activity::PULSE_PERIOD;
-    mark.with_animation(
-        id,
-        Animation::new(slow)
-            .repeat()
-            .with_easing(pulsating_between(0.35, 1.0)),
-        |mark, level| mark.opacity(level),
-    )
-}
-
 /// The app's assistant, made at the first call.
 pub fn shared(engine: &Arc<LocalEngine>, cx: &mut App) -> Assistant {
     if let Some(there) = cx.try_global::<Shared>() {

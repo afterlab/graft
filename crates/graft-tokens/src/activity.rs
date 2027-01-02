@@ -38,6 +38,13 @@ pub fn phase_role(phase: ActivityPhase) -> ColorRole {
 /// One full pulse of the running node's glow.
 pub const PULSE_PERIOD: Duration = Duration::from_millis(1400);
 
+/// The light that goes over the words of a line that goes on, and the swell of a grey shape: how long one takes, half the
+/// width of the light as a share of the words, its strength in the middle, and how far a shape steps back.
+pub const SHEEN_PERIOD: Duration = Duration::from_secs(2);
+pub const SHEEN_SPREAD: f32 = 0.3;
+pub const SHEEN_PEAK: f32 = 0.6;
+pub const SHAPE_FADE: f32 = 0.5;
+
 /// The spinner: one turn, the time from one picture of it to the next (about 60 a second, at most about 70 on a
 /// faster display), and its shape as shares of its box and of a turn.
 pub const SPIN_PERIOD: Duration = Duration::from_millis(1000);

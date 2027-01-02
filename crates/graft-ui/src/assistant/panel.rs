@@ -55,7 +55,8 @@ pub struct AssistantPanel {
     /// The chat on screen: one of the workflow on screen.
     pub(super) talk: Option<Talk>,
     listen: Option<Task<()>>,
-    pub(super) shown: Option<Snapshot>,
+    /// The chat as it is shown: one for the panel and all its rows.
+    pub(super) shown: Option<Rc<Snapshot>>,
     pub(super) rows: Vec<Row>,
     /// The items of the list: the rows, turn by turn.
     pub(super) blocks: Vec<Block>,
@@ -109,6 +110,9 @@ pub struct AssistantPanel {
     /// Every announcement in order, also those a newer one replaced before anybody looked.
     #[cfg(test)]
     pub(super) heard: Vec<String>,
+    /// How often it took the chat from its talk.
+    #[cfg(test)]
+    pub(super) copies: Cell<usize>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -129,12 +133,27 @@ impl AssistantPanel {
                 }
             }),
             cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| {
-                // The card of a run follows it, and the card of a preparation goes on after the turn is over.
-                let prepares = matches!(&*event.0, graft_core::EngineEvent::Preparation { .. });
-                if prepares
-                    || this.shown.as_ref().is_some_and(|s| s.state == State::Tool)
-                    || this.follows_a_run(cx)
-                {
+                use graft_core::EngineEvent as E;
+                let draws = match &*event.0 {
+                    // The card of a preparation goes on after the turn is over.
+                    E::Preparation { .. } => true,
+                    // Many a second while something runs: only the cards of runs show any of it.
+                    E::Run { .. }
+                    | E::Memory { .. }
+                    | E::Storage { .. }
+                    | E::ModelDownload { .. } => this.run_cards_changed(cx),
+                    _ => {
+                        this.shown.as_ref().is_some_and(|s| s.state == State::Tool)
+                            || this.follows_a_run(cx)
+                    }
+                };
+                if draws {
+                    cx.notify();
+                }
+            }),
+            // What a run made is in Outputs a moment after the run has told of it.
+            cx.observe(&outputs, |this, _, cx| {
+                if this.run_cards_changed(cx) {
                     cx.notify();
                 }
             }),
@@ -198,6 +217,8 @@ impl AssistantPanel {
             said: Default::default(),
             #[cfg(test)]
             heard: Vec::new(),
+            #[cfg(test)]
+            copies: Cell::default(),
             _subscriptions: subscriptions,
         }
     }
@@ -258,11 +279,8 @@ impl AssistantPanel {
 
     /// The assistant is opening a template: its tab is there a moment before the talk belongs to it.
     fn opens_a_template(&self) -> bool {
-        let now = self.talk.as_ref().map(|t| t.snapshot());
-        let last = now.as_ref().and_then(|s| s.chat.turns().next_back());
-        last.and_then(|t| t.work().last()).is_some_and(|p| {
-            matches!(p, Part::Tool(t) if t.name == "open_template" && t.state == ToolState::Running)
-        })
+        let tool = self.talk.as_ref().and_then(Talk::running_tool);
+        tool.is_some_and(|name| name == "open_template")
     }
 
     fn show(&mut self, talk: Talk, cx: &mut Context<Self>) {
@@ -281,6 +299,9 @@ impl AssistantPanel {
         self.scroll.update(cx, |s, cx| s.reset(0, cx));
         self.listen = Some(cx.spawn(async move |this, cx| {
             while let Ok(event) = events.recv().await {
+                if let Some(wait) = cx.update(crate::pace::until_beat) {
+                    cx.background_executor().timer(wait).await;
+                }
                 let mut moved = matches!(event, Event::Moved(_));
                 while let Ok(event) = events.try_recv() {
                     moved |= matches!(event, Event::Moved(_));
@@ -321,12 +342,18 @@ impl AssistantPanel {
 
     // ---- what came of it -----------------------------------------------------------------------
 
+    fn snapshot(&self, talk: &Talk) -> Snapshot {
+        #[cfg(test)]
+        self.copies.set(self.copies.get() + 1);
+        talk.snapshot()
+    }
+
     /// Takes the talk as it is now.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         let Some(talk) = self.talk.clone() else {
             return;
         };
-        let mut now = talk.snapshot();
+        let mut now = self.snapshot(&talk);
         let was = self.shown.take();
         let kind = std::mem::discriminant::<State>;
         if was.as_ref().map(|s| kind(&s.state)) != Some(kind(&now.state)) {
@@ -343,7 +370,7 @@ impl AssistantPanel {
             }
         }
         self.clock_thoughts(&now);
-        self.sum_up(was.as_ref(), &now, cx);
+        self.sum_up(was.as_deref(), &now, cx);
         if let Some(was) = &was {
             self.announce(was, &now, cx);
             let last = |s: &Snapshot| s.chat.turns().next_back().map(|t| t.id.clone());
@@ -357,14 +384,14 @@ impl AssistantPanel {
                 // The user's own Stop: what was not read goes back into the box, before what is written there.
                 let back = talk.take_waiting();
                 if !back.is_empty() {
-                    now = talk.snapshot();
+                    now = self.snapshot(&talk);
                     let here = self.restore.take().unwrap_or_else(|| self.draft(cx));
                     let all = back.into_iter().chain([here]);
                     self.restore = Some(all.fold(Draft::default(), together));
                 }
             }
         }
-        self.shown = Some(now);
+        self.shown = Some(Rc::new(now));
         self.watch_work(cx);
         self.keep_list(cx);
         self.lay_out(cx);
@@ -603,22 +630,21 @@ impl AssistantPanel {
         if was.state == State::Idle && now.state != State::Idle {
             said.push("The assistant is answering".to_owned());
         }
-        let tools = |s: &Snapshot| -> Vec<ToolUse> {
+        fn tools(s: &Snapshot) -> impl Iterator<Item = &ToolUse> {
             let turn = s.chat.turns().next_back();
             let parts = turn.into_iter().flat_map(|t| t.parts.iter());
-            let tools = parts.filter_map(|p| match p {
+            parts.filter_map(|p| match p {
                 Part::Tool(t) if !matches!(t.state, ToolState::Writing | ToolState::Running) => {
-                    Some(t.clone())
+                    Some(t)
                 }
                 _ => None,
-            });
-            tools.collect()
-        };
+            })
+        }
         let same = was.chat.turns().next_back().map(|t| &t.id)
             == now.chat.turns().next_back().map(|t| &t.id);
-        let heard = if same { tools(was).len() } else { 0 };
+        let heard = if same { tools(was).count() } else { 0 };
         let names = self.names(cx);
-        for tool in tools(now).iter().skip(heard) {
+        for tool in tools(now).skip(heard) {
             said.push(lines::line(tool, &names, false));
         }
         said.extend(messages(was, now));
@@ -688,7 +714,7 @@ impl AssistantPanel {
         let Some(talk) = self.talk.clone() else {
             return;
         };
-        let s = talk.snapshot();
+        let s = self.snapshot(&talk);
         let stopped_for_it = s.chat.turns().next_back().is_some_and(|t| {
             matches!(&t.end, Some(End::Failed(f)) if f.help == graft_assistant::chats::Help::SetUp)
         });

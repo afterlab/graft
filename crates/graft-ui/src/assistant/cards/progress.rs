@@ -1,8 +1,7 @@
 //! The progress of getting what a workflow needs: one card with all the files, the one that comes now with its speed
 //! and time left, and the buttons of its state. It goes on when the chat is closed, and after a restart.
 
-use gpui_kit::component::marker::{Marker, MarkerContent, MarkerIcon, MarkerLoadingStyle};
-use gpui_kit::component::skeleton::Skeleton;
+use gpui_kit::component::marker::{Marker, MarkerContent, MarkerIcon};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_core::{
@@ -14,6 +13,7 @@ use graft_tokens as tk;
 use super::{button, buttons, frame, head, note, size, time_left};
 use crate::assistant::panel::AssistantPanel;
 use crate::icons::{Icon, icon};
+use crate::moving::{Skeleton, sheen};
 use crate::prefs::Page;
 use crate::theme::{self, StyledExt as _};
 use crate::widgets::progress_bar;
@@ -308,8 +308,6 @@ fn waiting() -> Div {
     frame()
         .child(
             Marker::new()
-                .loading(true)
-                .with_loading_style(MarkerLoadingStyle::Shimmer)
                 .type_role(tk::TypeRole::Ui)
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .icon(MarkerIcon::new().child(icon(
@@ -317,7 +315,7 @@ fn waiting() -> Div {
                     tk::Size::ChatIcon,
                     tk::ColorRole::Muted,
                 )))
-                .content(MarkerContent::new().text("Getting ready")),
+                .content(MarkerContent::new().child(sheen("Getting ready"))),
         )
         .child(bone(0.9))
         .child(bone(0.6))

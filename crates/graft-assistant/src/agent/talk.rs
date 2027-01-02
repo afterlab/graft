@@ -74,7 +74,7 @@ pub enum Event {
 }
 
 /// The talk as it is now. It shares the turns that are over with the talk; whoever shows it in many places shares it.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Snapshot {
     pub doc: DocId,
     pub chat: Chat,

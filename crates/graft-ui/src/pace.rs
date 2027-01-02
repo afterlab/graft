@@ -138,6 +138,12 @@ pub fn rest(cx: &mut App) {
     cx.default_global::<Pace>().frames = None;
 }
 
+/// At the slow pace, how long until the next beat: what changes anyway waits for it, and is drawn with the rest.
+pub fn until_beat(cx: &mut App) -> Option<Duration> {
+    let now = cx.background_executor().now();
+    slow(cx).then(|| cx.default_global::<Pace>().wait(now))
+}
+
 /// Draws `view` again at the next beat, together with all others that wait for it; how long that is from now.
 pub fn next_beat(view: EntityId, cx: &mut App) -> Duration {
     let now = cx.background_executor().now();

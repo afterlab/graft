@@ -2,7 +2,6 @@
 //! the recommended model for this card and, where Python is not set up yet, Graft's Python parts in the same breath, then
 //! one bar for both. A PC without an NVIDIA card is told so, and offered Claude Agent or Codex.
 
-use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::models::{Choice, Model, NO_CARD, Pc};
@@ -14,6 +13,7 @@ use super::words;
 use crate::assistant::panel::AssistantPanel;
 use crate::assistant::transcript;
 use crate::icons::{Icon, icon};
+use crate::moving::Skeleton;
 use crate::theme::{self, StyledExt as _};
 use crate::widgets::{chip, progress_bar};
 

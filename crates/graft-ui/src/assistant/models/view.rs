@@ -8,7 +8,6 @@ use gpui_kit::component::input::{
     Delete, Enter, Escape, Input, MoveDown, MoveEnd, MoveHome, MoveLeft, MovePageDown, MovePageUp,
     MoveRight, MoveUp,
 };
-use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::models::Fit;
@@ -20,6 +19,7 @@ use super::words;
 use crate::assistant::panel::AssistantPanel;
 use crate::assistant::transcript;
 use crate::icons::{Icon, icon};
+use crate::moving::Skeleton;
 use crate::theme::{self, StyledExt as _};
 use crate::widgets::{chip, progress_bar};
 

@@ -161,7 +161,7 @@ impl Shell {
                 .absolute()
                 .top(theme::px_space(tk::Space::Xs))
                 .right(theme::px_space(tk::Space::Xs))
-                .child(crate::assistant::pulse(dot, "assistant-working"))
+                .child(crate::moving::pulse(dot))
         });
         button.relative().children(dot)
     }

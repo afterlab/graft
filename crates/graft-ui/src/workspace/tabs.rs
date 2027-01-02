@@ -243,11 +243,10 @@ impl Workspace {
             TabActivity::Queued => still(Icon::Clock),
             TabActivity::Paused => still(Icon::Pause),
             TabActivity::Failed => still(Icon::ErrorCircle),
-            TabActivity::Idle if works => crate::assistant::pulse(
-                icon(Icon::Chat, tk::Size::IconSmall, tk::ColorRole::Accent),
-                ("wf-assistant", uid),
-            )
-            .into_any_element(),
+            TabActivity::Idle if works => {
+                let mark = icon(Icon::Chat, tk::Size::IconSmall, tk::ColorRole::Accent);
+                crate::moving::pulse(mark).into_any_element()
+            }
             TabActivity::Idle if t.template => still(Icon::Star),
             TabActivity::Idle => still(page.map_or(Icon::Workflow, PageKind::icon)),
         };

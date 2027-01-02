@@ -6,11 +6,8 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::bubble::{Bubble, BubbleContent, BubbleVariant};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::collapsible::Collapsible;
-use gpui_kit::component::marker::{
-    Marker, MarkerContent, MarkerIcon, MarkerLoadingStyle, MarkerVariant,
-};
+use gpui_kit::component::marker::{Marker, MarkerContent, MarkerIcon, MarkerVariant};
 use gpui_kit::component::message::MessageAlignment;
-use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::text::{TextView, TextViewState, TextViewStyle};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -24,6 +21,7 @@ use super::rows::{Gap, Key, Kind, Row};
 use super::{lines, links, slots};
 use crate::bridge::Severity;
 use crate::icons::{Icon, icon};
+use crate::moving::{Skeleton, sheen};
 use crate::snack;
 use crate::theme::{self, StyledExt as _};
 
@@ -73,11 +71,14 @@ pub(super) fn words(id: impl Into<ElementId>, label: impl Into<SharedString>) ->
         .child(label)
 }
 
-/// One muted line of work: an icon and words, with a shimmer while it goes on.
+/// One muted line of work: an icon and words, with a light over them while it goes on.
 pub(super) fn line(glyph: Icon, text: impl Into<SharedString>, live: bool) -> Marker {
+    let words = MarkerContent::new().py(theme::scaled(tk::chat::LINE_PAD));
+    let words = match live {
+        true => words.child(sheen(text)),
+        false => words.text(text),
+    };
     Marker::new()
-        .loading(live)
-        .with_loading_style(MarkerLoadingStyle::Shimmer)
         .min_h(theme::px_size(tk::Size::ChatLine))
         .items_start()
         .gap(theme::px_space(tk::Space::S))
@@ -90,11 +91,7 @@ pub(super) fn line(glyph: Icon, text: impl Into<SharedString>, live: bool) -> Ma
                 .h(theme::px_size(tk::Size::ChatLine))
                 .child(icon(glyph, tk::Size::ChatIcon, tk::ColorRole::Muted)),
         )
-        .content(
-            MarkerContent::new()
-                .text(text)
-                .py(theme::scaled(tk::chat::LINE_PAD)),
-        )
+        .content(words)
 }
 
 /// What stands in the middle of an empty chat; in a low panel it scrolls and nothing is cut off.
@@ -141,6 +138,11 @@ pub(super) fn card_text(text: impl Into<SharedString>) -> Div {
         .min_w(theme::px_size(tk::Size::NodeMinWidth))
         .text_color(theme::color(tk::ColorRole::Foreground))
         .child(text.into())
+}
+
+/// Whether new words fade in. At the slow pace they are there at once: a fade draws the window with every refresh.
+fn fades(row: &Row, cx: &App) -> bool {
+    row.live && !crate::pace::slow(cx)
 }
 
 /// Markdown in the panel's type.
@@ -279,6 +281,7 @@ impl AssistantPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // The snapshot itself is shared, whatever is drawn of it.
         let Some(now) = self.shown.clone() else {
             return div().into_any_element();
         };
@@ -301,7 +304,7 @@ impl AssistantPanel {
                     .w_full()
                     .type_role(tk::TypeRole::Read)
                     .text_color(theme::color(tk::ColorRole::Foreground))
-                    .child(reading(&state, row.live, cx.entity().downgrade()))
+                    .child(reading(&state, fades(row, cx), cx.entity().downgrade()))
                     .into_any_element()
             }
             (Kind::Thinking, Some(Part::Thinking { text })) => self.thinking(row, text, cx),
@@ -545,7 +548,7 @@ impl AssistantPanel {
             .w_full()
             .child(head)
             .content(behind(div().w_full().children(text.map(|t| {
-                reading(&t, row.live, cx.entity().downgrade())
+                reading(&t, fades(row, cx), cx.entity().downgrade())
                     .type_role(tk::TypeRole::Ui)
                     .text_color(theme::color(tk::ColorRole::Muted))
             }))))

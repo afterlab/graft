@@ -61,6 +61,7 @@ mod menus;
 mod message;
 mod models;
 mod mounts;
+mod moving;
 #[allow(dead_code)]
 mod notify;
 mod numeric;

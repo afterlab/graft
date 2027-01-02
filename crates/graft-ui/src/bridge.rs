@@ -662,6 +662,13 @@ impl EngineBridge {
         self.log.push_back(line);
     }
 
+    /// An event as if the engine had told of it.
+    #[cfg(test)]
+    pub(crate) fn told(&mut self, event: EngineEvent, cx: &mut Context<Self>) {
+        let event = crate::feed::Arrived { event, image: None };
+        self.ingest_batch(vec![event], cx);
+    }
+
     /// Everything the engine said since the last frame, in one update of the window.
     fn ingest_batch(&mut self, batch: Vec<crate::feed::Arrived>, cx: &mut Context<Self>) {
         self.unwritten = Some(String::new());

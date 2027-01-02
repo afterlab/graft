@@ -2,10 +2,10 @@
 //! Stop. Then the pictures (a grey shape in their size until they come) and a tile for a sound, a clip or a 3D model;
 //! a click opens it in Outputs.
 
-use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use graft_assistant::chats::{ToolState, ToolUse};
+use graft_assistant::State;
+use graft_assistant::chats::{Part, ToolState, ToolUse};
 use graft_engine::{JobId, JobStatus};
 use graft_tokens as tk;
 use std::path::PathBuf;
@@ -15,6 +15,7 @@ use crate::assistant::panel::AssistantPanel;
 use crate::assistant::rows::Row;
 use crate::assistant::{attach, lines, transcript};
 use crate::icons::{Icon, icon};
+use crate::moving::Skeleton;
 use crate::runs::{JobRun, Tally};
 use crate::theme::{self, StyledExt as _};
 use crate::widgets::progress_bar;
@@ -190,6 +191,17 @@ pub(in crate::assistant) fn unmade(ends: Tally) -> Option<String> {
     (!said.is_empty()).then(|| said.join(", "))
 }
 
+/// What a card shows that changes without the chat. The card is drawn again when this is another.
+#[derive(PartialEq)]
+pub(super) struct Now {
+    live: Option<Live>,
+    /// It goes on after its tool has answered.
+    alone: bool,
+    ends: Tally,
+    /// Files its runs saved, files of it that Outputs lists, and runs that made a text.
+    made: (usize, usize, usize),
+}
+
 /// What the card says of a run while it goes.
 #[derive(Debug, PartialEq)]
 pub(in crate::assistant) struct Live {
@@ -241,20 +253,8 @@ pub(in crate::assistant) fn live_of(
 
 /// The run while it goes: node and step, a bar, the time, Stop. Of several runs how many are done, too.
 fn live(panel: &AssistantPanel, run: &ToolUse, cx: &mut Cx) -> Option<Div> {
-    let job = panel.job_of(run, cx)?;
+    let now = panel.live_now(run, cx)?;
     let several = run.jobs.len() > 1;
-    let together = several.then(|| panel.together(run, &job, cx));
-    let graph = panel.graph.clone();
-    let mut now = live_of(&job, |id, node| {
-        graph
-            .read(cx)
-            .job_node_title(id, node)
-            .map(|t| t.to_string())
-    });
-    if let Some((words, fraction)) = together {
-        now.times = words;
-        now.fraction = Some(fraction);
-    }
     let me = cx.entity();
     let alone = panel.goes_on_alone(run, cx).then(|| run.jobs.clone());
     Some(
@@ -381,6 +381,52 @@ impl AssistantPanel {
             .cloned()
     }
 
+    fn live_now(&self, run: &ToolUse, cx: &App) -> Option<Live> {
+        let job = self.job_of(run, cx)?;
+        let graph = self.graph.read(cx);
+        let titled = |id: &JobId, node: &str| graph.job_node_title(id, node).map(|t| t.to_string());
+        let mut now = live_of(&job, titled);
+        if run.jobs.len() > 1 {
+            let (words, fraction) = self.together(run, &job, cx);
+            (now.times, now.fraction) = (words, Some(fraction));
+        }
+        Some(now)
+    }
+
+    /// Whether a card of a run under way, or of one that ended a moment ago, shows something else than when this was asked
+    /// last.
+    pub(in crate::assistant) fn run_cards_changed(&mut self, cx: &App) -> bool {
+        let waits = self.shown.iter().filter(|s| s.state == State::Tool);
+        let works = waits.filter_map(|s| {
+            let last = s.chat.turns().next_back()?.work().last()?;
+            match last {
+                Part::Tool(t) if t.state == ToolState::Running && lines::is_run(t) => Some(t),
+                _ => None,
+            }
+        });
+        let alone = self.runs_alone().filter(|t| self.just_ran(t, cx));
+        let now = works.chain(alone).map(|run| {
+            let jobs = || self.jobs_of(run, cx);
+            Now {
+                live: jobs()
+                    .any(JobRun::live)
+                    .then(|| self.live_now(run, cx))
+                    .flatten(),
+                alone: self.goes_on_alone(run, cx),
+                ends: self.ends_of(run, cx),
+                made: (
+                    jobs().map(|j| j.saved).sum(),
+                    self.outputs.read(cx).results_of(&run.jobs).len(),
+                    jobs().filter(|j| j.text.is_some()).count(),
+                ),
+            }
+        });
+        let now: Vec<Now> = now.collect();
+        let changed = self.cards.runs != now;
+        self.cards.runs = now;
+        changed
+    }
+
     /// How far several runs are: "3 of 24 done", what failed, the time so far and the time left.
     fn together(&self, run: &ToolUse, job: &JobRun, cx: &App) -> (Vec<String>, f32) {
         let board = self.bridge.read(cx).board();
@@ -439,11 +485,14 @@ impl AssistantPanel {
 
     /// Runs of this chat go on without their tool: their cards follow them, for a moment longer than they go.
     pub(in crate::assistant) fn follows_a_run(&self, cx: &App) -> bool {
-        let just = |j: &JobRun| {
+        self.runs_alone().any(|t| self.just_ran(t, cx))
+    }
+
+    fn just_ran(&self, run: &ToolUse, cx: &App) -> bool {
+        self.jobs_of(run, cx).any(|j| {
             j.finished
                 .is_none_or(|at| at.elapsed() < tk::chat::RESULTS_WITHIN)
-        };
-        self.runs_alone().any(|t| self.jobs_of(t, cx).any(just))
+        })
     }
 
     /// Whether Stop leaves runs of this chat that go on by themselves.
@@ -454,7 +503,7 @@ impl AssistantPanel {
     fn runs_alone(&self) -> impl Iterator<Item = &ToolUse> {
         let turns = self.shown.iter().flat_map(|s| s.chat.turns());
         turns.flat_map(|t| &t.parts).filter_map(|p| match p {
-            graft_assistant::chats::Part::Tool(t) if lines::went_on(t) => Some(t),
+            Part::Tool(t) if lines::went_on(t) => Some(t),
             _ => None,
         })
     }

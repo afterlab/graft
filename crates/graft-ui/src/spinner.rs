@@ -36,9 +36,7 @@ pub fn spinner(side: Pixels, ink: Hsla) -> impl IntoElement {
         {
             cx.default_global::<Turning>().painted += 1;
         }
-        if !still && bounds.intersects(&window.content_mask().bounds) {
-            go_on(window, cx);
-        }
+        go_on(bounds, window, cx);
     };
     canvas(|_, _, _| (), paint).size(side).flex_none()
 }
@@ -77,8 +75,11 @@ fn draw(window: &mut Window, bounds: Bounds<Pixels>, turn: f32, ink: Hsla) {
     ring(turn, act::SPIN_ARC, ink);
 }
 
-/// Asks for the next picture of the view that is being drawn.
-fn go_on(window: &mut Window, cx: &mut App) {
+/// Asks for the next picture of the view that is being drawn, for what moves at `bounds`.
+pub(crate) fn go_on(bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+    if cx.reduce_motion() || !bounds.intersects(&window.content_mask().bounds) {
+        return;
+    }
     let view = window.current_view();
     if !window.is_visible() {
         let seen = window.observe_window_visibility(move |visibility, _, cx| {
