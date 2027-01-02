@@ -47,6 +47,9 @@ pub fn hex(bytes: &[u8]) -> String {
 
 /// Writes `bytes` to a sibling temporary file, flushes it and renames it over `path`, so a reader
 /// (another process, a crash) never sees half a file. Parent folders are created.
+///
+/// A link is followed: it stays, and the file it leads to is replaced (a link that leads nowhere is an error). A file
+/// that is there keeps its mode.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_with(path, bytes, false)
 }
@@ -57,6 +60,14 @@ pub fn write_atomic_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 fn write_with(path: &Path, bytes: &[u8], private: bool) -> io::Result<()> {
+    let linked;
+    let path = match fs::symlink_metadata(path) {
+        Ok(m) if m.is_symlink() => {
+            linked = canonicalize(path)?;
+            &linked
+        }
+        _ => path,
+    };
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         fs::create_dir_all(dir)?;
     }
@@ -73,12 +84,27 @@ fn write_with(path: &Path, bytes: &[u8], private: bool) -> io::Result<()> {
         let mut opts = fs::OpenOptions::new();
         opts.write(true).create(true).truncate(true);
         #[cfg(unix)]
-        if private {
-            std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
-        }
+        let mode = {
+            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            let there = || {
+                fs::metadata(path)
+                    .map(|m| m.permissions().mode() & 0o7777)
+                    .ok()
+            };
+            let mode = if private { Some(0o600) } else { there() };
+            // Nobody else reads it before it has its mode.
+            if mode.is_some() {
+                opts.mode(0o600);
+            }
+            mode.map(fs::Permissions::from_mode)
+        };
         #[cfg(not(unix))]
         let _ = private;
         let mut f = opts.open(&tmp)?;
+        #[cfg(unix)]
+        if let Some(mode) = mode {
+            f.set_permissions(mode)?;
+        }
         f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
@@ -334,6 +360,50 @@ mod tests {
         write_atomic(&file, b"two").unwrap();
         assert_eq!(fs::read(&file).unwrap(), b"two");
         remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    fn mode(path: &Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[cfg(unix)]
+    fn set_mode(path: &Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    /// A settings file or workflow that is a link into a synced folder stays one.
+    #[cfg(unix)]
+    #[test]
+    fn writing_follows_a_link_and_keeps_the_mode() {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir().join(format!("graft-fs-link-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("synced")).unwrap();
+        let (real, link) = (dir.join("synced/config.toml"), dir.join("config.toml"));
+        fs::write(&real, b"old").unwrap();
+        set_mode(&real, 0o600);
+        symlink("synced/config.toml", &link).unwrap();
+        for write in [write_atomic, write_atomic_private] {
+            write(&link, b"new").unwrap();
+            assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+            assert_eq!(fs::read(&real).unwrap(), b"new");
+            assert_eq!(mode(&real), 0o600);
+        }
+        // A mode that others gave a file stays, but for a private file.
+        set_mode(&real, 0o664);
+        write_atomic(&real, b"more").unwrap();
+        assert_eq!(mode(&real), 0o664);
+        write_atomic_private(&real, b"secret").unwrap();
+        assert_eq!(mode(&real), 0o600);
+        // A link that leads nowhere is an error, and nothing is made in its place.
+        fs::remove_file(&real).unwrap();
+        assert!(write_atomic(&link, b"lost").is_err());
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert!(!real.exists());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// The Windows case [`retry_busy`] exists for: the target is held open without delete sharing
