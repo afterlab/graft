@@ -553,6 +553,7 @@ async fn a_small_volume_never_fills_up() {
             &cache_key("v", n),
             vec![(PortName::new("image"), item, [0; 32])],
             vec![],
+            false,
         )
     };
     let many = (3 * size / 10_000_000) as u32;

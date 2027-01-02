@@ -38,7 +38,7 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
     if let Some(k) = &key
         && job.cache == CacheMode::Use
         && !shows(&inst.body, n)
-        && let Some(hit) = store::lookup(&job, k, n.spec.cache == CachePolicy::Disk, &path)
+        && let Some(hit) = store::lookup(&job, k, n.spec.cache == CachePolicy::Disk, &path).await
     {
         job.count(Some(&path));
         job.set_node(&path, NodeRunState::Cached);
