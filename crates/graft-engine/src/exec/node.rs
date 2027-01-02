@@ -249,6 +249,26 @@ async fn execute(
             Some(key)
         }
     };
+    // Until the request is in the ledger, has failed or was cancelled, no other run sends the same one.
+    let mut _alone = None;
+    if let Some(key) = &idem {
+        // The worker slot comes first: a run that waited for it with the request in hand could wait for one that waits for
+        // the request.
+        if matches!(n.exec, ExecTarget::Worker { .. }) {
+            job.take_turn().await;
+        }
+        let turn = job.rt.ledger.turn(key);
+        _alone = tokio::select! {
+            alone = turn.lock_owned() => Some(alone),
+            () = job.state.cancel.wait() => None,
+        };
+        if job.state.cancel.is_set() {
+            return Err(Fail::Cancelled);
+        }
+        if let Some(outs) = sent_before(job, path, key) {
+            return Ok((outs, false));
+        }
+    }
     let outs = match &n.exec {
         ExecTarget::Rust { entry } if entry == graft_std::FREE_VRAM => {
             memory::free_vram(inst, inputs, path).await?

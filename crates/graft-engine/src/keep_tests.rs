@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
     sync::{
-        LazyLock,
+        LazyLock, Mutex,
         atomic::{AtomicUsize, Ordering::SeqCst},
         mpsc,
     },
@@ -481,6 +481,93 @@ async fn a_result_from_the_disk_holds_up_no_engine_thread() {
     assert!(others_go_on);
     rt.shutdown().await;
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn send() -> Plan {
+    let effect = json!({"kind": "network", "requires_approval": true});
+    let spec = NodeSpec {
+        output_node: true,
+        effect: Some(serde_json::from_value(effect).unwrap()),
+        ..files_spec()
+    };
+    plan(vec![node("send", spec, "t.send", None)])
+}
+
+/// The same request of two runs at once goes out once, and both have its answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_runs_at_once_send_a_request_once() {
+    static SENT: AtomicUsize = AtomicUsize::new(0);
+    static SEND: LazyLock<RustNode> = LazyLock::new(|| {
+        rust_node(|_, _| {
+            let n = SENT.fetch_add(1, SeqCst) + 1;
+            std::thread::sleep(Duration::from_millis(300));
+            number(n)
+        })
+    });
+    let s = stage("once", |e| (e == "t.send").then(|| &*SEND));
+    let jobs = [(); 3].map(|()| s.rt.enqueue(job(send(), CacheMode::Use)));
+    for id in &jobs {
+        let end = end(&s.rt, id).await;
+        assert_eq!(end.status, JobStatus::Succeeded, "{:?}", end.error);
+    }
+    assert_eq!(SENT.load(SeqCst), 1);
+}
+
+/// Who waits for a request that fails or is cancelled sends its own, and can be cancelled while it waits.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_that_did_not_go_through_lets_the_next_one_go() {
+    static LOG: Mutex<Vec<&str>> = Mutex::new(Vec::new());
+    static SEND: LazyLock<RustNode> = LazyLock::new(|| {
+        rust_node(|ctx, _| {
+            let n = {
+                let mut log = crate::lock(&LOG);
+                log.push("sent");
+                log.len()
+            };
+            match n {
+                1 => {
+                    let began = Instant::now();
+                    while !(ctx.cancelled)() && began.elapsed() < Duration::from_secs(30) {
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                    Err(NodeError::Cancelled)
+                }
+                2 => {
+                    std::thread::sleep(Duration::from_millis(200));
+                    Err(NodeError::Invalid("refused".into()))
+                }
+                _ => number(n),
+            }
+        })
+    });
+    let s = stage("again", |e| (e == "t.send").then(|| &*SEND));
+    let sent = || crate::lock(&LOG).len();
+    let go = || s.rt.enqueue(job(send(), CacheMode::Use));
+    let first = go();
+    until("the first request goes out", || sent() == 1).await;
+    let waits = go();
+    until("the second run is under way", || {
+        let snap = s.rt.snapshot(&waits).unwrap();
+        snap.status == JobStatus::Running
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(sent(), 1, "one request at a time");
+    s.rt.cancel(&waits);
+    assert_eq!(end(&s.rt, &waits).await.status, JobStatus::Cancelled);
+    assert_eq!(sent(), 1, "the one that waited never sent");
+
+    let second = go();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    s.rt.cancel(&first);
+    assert_eq!(end(&s.rt, &first).await.status, JobStatus::Cancelled);
+    until("the second request goes out", || sent() == 2).await;
+    let third = go();
+    assert_eq!(end(&s.rt, &second).await.status, JobStatus::Failed);
+    assert_eq!(end(&s.rt, &third).await.status, JobStatus::Succeeded);
+    assert_eq!(sent(), 3);
+    assert_eq!(end(&s.rt, &go()).await.status, JobStatus::Succeeded);
+    assert_eq!(sent(), 3, "the third went through: it is not repeated");
 }
 
 /// The list of saved files of 0.1.6 is read: its lines stay while their files do, and new ones come behind them.
