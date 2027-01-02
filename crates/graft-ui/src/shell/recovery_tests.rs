@@ -318,5 +318,8 @@ fn work_that_cannot_be_kept_is_said_in_the_window(cx: &mut TestAppContext) {
         return; // root writes anywhere
     }
     let (text, _) = shown.expect("a message");
-    assert!(text.contains("sketch") && text.contains("unsaved"), "{text}");
+    assert!(
+        text.contains("sketch") && text.contains("unsaved"),
+        "{text}"
+    );
 }

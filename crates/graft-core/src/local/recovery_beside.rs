@@ -14,10 +14,14 @@ use std::{
     collections::BTreeSet,
     fs, io,
     path::{Path, PathBuf},
+    sync::mpsc,
+    time::{Duration, Instant},
 };
 
 const FORMAT: &str = "graft.recovery.beside";
 const ENDING: &str = ".graft-recovery";
+/// How long a start looks beside the workflows.
+const LOOK: Duration = Duration::from_secs(2);
 
 #[derive(Serialize, Deserialize)]
 struct Beside {
@@ -118,10 +122,18 @@ impl LocalEngine {
     /// cannot be moved is read where it lies.
     pub(super) fn take_beside(&self) {
         let workflows: BTreeSet<PathBuf> = self.listed_workflows().into_iter().collect();
-        for path in workflows.iter().filter_map(|w| beside_path(w)) {
-            if !path.is_file() {
-                continue;
+        // One can lie on a server that does not answer: the start does not wait for it.
+        let (found, looked) = mpsc::channel();
+        std::thread::spawn(move || {
+            let paths = workflows.iter().filter_map(|w| beside_path(w));
+            for path in paths.filter(|p| p.is_file()) {
+                if found.send(path).is_err() {
+                    return;
+                }
             }
+        });
+        let until = Instant::now() + LOOK;
+        while let Ok(path) = looked.recv_timeout(until.saturating_duration_since(Instant::now())) {
             let file = match self.read_beside(&path) {
                 Ok(file) => file,
                 Err(e) => {
