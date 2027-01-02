@@ -5,8 +5,8 @@
 
 use gpui_kit::*;
 
+use std::cell::Cell;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use image::RgbaImage;
 
@@ -24,19 +24,22 @@ pub struct OverlayCtx {
     pub hover: Option<Point<Pixels>>,
 }
 
-static SHOWN: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    /// Of the thread that draws. So each test has its own: the row of switches moves what another one is about to press.
+    static SHOWN: Cell<bool> = const { Cell::new(false) };
+}
 
-/// Held by a test that switches them on, and by one that reads how a picture is shown without them: tests share a process.
+/// Held by the tests that choose which scopes there are.
 #[cfg(test)]
 pub static ONE_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Whether guides and scopes are switched on, in every viewer pane.
 pub fn shown() -> bool {
-    SHOWN.load(Ordering::Relaxed)
+    SHOWN.get()
 }
 
 pub fn show(on: bool) {
-    SHOWN.store(on, Ordering::Relaxed);
+    SHOWN.set(on);
 }
 
 pub type Overlay = fn(&OverlayCtx, &mut App) -> Option<AnyElement>;
