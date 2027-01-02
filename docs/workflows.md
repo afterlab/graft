@@ -338,7 +338,9 @@ variables Graft keeps (`graft vars list`, `set` and `remove`; [Variables and sec
 
 `graft validate` prints every problem with its node and port (`error[model.missing] n_ckpt.ckpt: ...`) and
 exits 2 when there is an error; `--json` prints the same as a list. It makes the checks `graft run` makes
-before it starts, so a workflow that validates is not refused; `graft run` prints the same warnings (a
+before it starts, so a workflow that validates is not refused, and it says what the app says of a workflow
+[from elsewhere](variables.md#a-workflow-from-someone-else): its files outside its folder are missing until
+they are located, while `graft run` reads them and lists them on stderr. `graft run` prints the same warnings (a
 changed bank file, `bank.hash_changed`) before it runs. What a node warns about during the run, such as a
 setting that had no effect, is printed as `<node>: warning: ...`.
 

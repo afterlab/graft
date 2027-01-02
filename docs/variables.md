@@ -67,19 +67,31 @@ variables with your own values and sites, and run.
 
 ## A workflow from someone else
 
-A workflow you open from a file, a bundle or a picture's embedded workflow that this computer did not make or save, and that
-holds an HTTP request or an Upload to object storage node, asks once before its first run which sites it will contact: the
+A workflow opened from a file, a bundle or a picture's embedded workflow that this computer did not make or save came from
+elsewhere, whoever opened it: you in the window or an agent. Two things follow.
+
+**It asks before it sends.** One that holds an HTTP request or an Upload to object storage node asks once before its first
+run which sites it will contact, and names the files and assets that go there or that it makes something of. A site is the
 host of each address; for an address that comes from a Variable node, the host of that variable's value when it is a plain variable that is set (`files.example.net (from variable API_URL)`), else the variable's name. Run goes on and remembers the
 answer for that workflow (its id and those sites) in the data folder, so no later run, batch or picture asks again; Cancel
 sends nothing. It asks again only when the workflow later names a new site (or a variable's address now points to another host).
 Saving a workflow from outside on this computer before its first run does not make it yours: it still asks until you
-have said Run. A workflow you made or copied here never asks.
+have said Run. A workflow you made or copied here never asks, nor does a bundle or a picture made from it, wherever you move or sync
+them. One thing is asked about there too: a site that the file names and that was not in the workflow when you last saved or
+ran it here. Then the question is about that site alone.
+
+**It reads only in its own folder.** A file or folder it names anywhere else (by a full path, `..`, a link, or a text a node
+makes) is shown as missing, and Graft neither looks at it nor copies or packs it. **Locate** (or Choose Folder) on the node,
+or setting the input to another file yourself, lets this workflow read what you chose, and it is remembered. Nodes you
+copy out of such a workflow take files outside its folder along as names only. Your own workflows read files anywhere. A workflow that
+this computer has never seen, such as one synced from your second computer, counts as from elsewhere the first time.
 
 <p align="center">
   <img src="images/publish-question.jpg" alt="The question before a workflow from outside runs: it will contact api.example.com, the host of the address in variable API_URL, with Cancel and Run">
 </p>
 
-The question belongs to the window. `graft run` sends without asking, as it does for every side-effect node, and a run an agent starts over
+The question belongs to the window. `graft run <file>` sends without asking, as it does for every side-effect node, and reads the files
+the workflow names; those outside the workflow's folder are listed on stderr before the run. A run an agent starts over
 MCP asks first under "Agent actions" ([approvals](mcp.md#approvals)); both still send a secret only to its sites.
 
 This is separate from "Only send to": that decides where a secret may go whatever the workflow says; the question tells you

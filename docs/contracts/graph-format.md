@@ -164,6 +164,9 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   node, such as Load images from folder) follows the same rule: a relative one is inside the document's
   folder (without one: `<data>/inputs`), and the engine gives the node the full path; `graft run`
   reads it next to the graph file, and one given with `--set` from where the command runs.
+  A workflow that came from elsewhere (core-api.md, "Workflows from elsewhere") reads only inside the
+  document's folder, links followed: any other file or folder is `file.missing`, is not looked at on
+  the disk, and is neither copied by Save nor packed by Export until Locate or an edit names it.
 - **Workflow bundles** ("Export workflow", `EngineApi::export_workflow`, CLI `graft graph export`):
   the document plus every input file, as a `.zip` (conventionally `<name>.graft.zip`) or a new folder,
   laid out exactly like a saved document folder: `workflow.graft` and `inputs/<hash>/<name>`. The

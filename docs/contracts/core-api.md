@@ -727,6 +727,24 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   keychain (Secret Service on Linux); a missing service is `CredentialError::Unavailable` naming what to start.
   Documents, config, logs and events never hold a secret.
 
+### Workflows from elsewhere (since 0.1.7)
+
+`PublishTrust` keeps by document id what was made here and what came from elsewhere, in `<data>/publish-trust.json`; every field
+is optional, and a file of 0.1.x is read. The engine sets the mark wherever it opens a file: `open_document` with `path` or
+`png`, `import_workflow`, a `GraphSource::Graph` with `dir`, and `LocalEngine::is_file_of` and `arrived_from` for the window.
+A document handed over as JSON gets no mark. Copies take the mark of what they are made of; `save_document` and a run make a
+document without a mark one's own and never change a mark.
+
+| | |
+|---|---|
+| `to_ask(doc, plain)`, `allow(doc, plain)` | the sites the question before a run names (none: no question), and the yes to them. For one made here: the sites that were not in it at its last save or run |
+| `LocalEngine::files_sent(graph)` | the files and folders that go to those sites or that something is made of |
+| `graft_types::Reach` | what one from elsewhere may read: its folder and what was chosen for it, links followed. A path that is outside by its text is never looked at on the disk. `InputDir::reading`, `BankSource::reading` and `Plan::reads` carry it to the compile and the run, where each node's inputs are judged again |
+| `Session::reads`, `to_show` | the same for what a card shows |
+
+A file is chosen by `locate_file` (also for an input that takes a folder) or by an edit of the origins `ui`, `mcp` and `cli` that sets a
+value the document did not hold; a paste chooses nothing. A run of origin `cli` with a graph reads everything.
+
 ## 11. Assets (provisional)
 
 Code: `crates/graft-types/src/asset.rs` (shapes), `asset_names.rs` (names), `crates/graft-assets` (the library),
