@@ -102,7 +102,8 @@ def depth_frames(model: torch.nn.Module, frames: np.ndarray, resolution: int, de
     keywords=["Depth Anything 3", "DA3", "depth anything", "depth", "ray depth", "metric depth", "DepthAnythingV3"],
     description="Depth Anything 3 depth map for ControlNets and depth-aware nodes: true depth turned into a map normalised "
                 "to 0..1 per image (near = white by default), plus a confidence map. Takes the model.safetensors of "
-                "DA3-SMALL, DA3-LARGE or DA3MONO-LARGE; sky in the mono variants is drawn as the farthest depth.",
+                "DA3-SMALL, DA3-LARGE or DA3MONO-LARGE; sky in the mono variants is drawn as the farthest depth. For DA3-LARGE-1.1 the "
+                "model card names Apache-2.0 and the authors' GitHub table CC BY-NC 4.0: commercial use is not settled.",
     inputs=[
         c.image_input(),
         c.model_input("model", "Depth Anything 3 annotator (model.safetensors).", "depth_anything_3"),

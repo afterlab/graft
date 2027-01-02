@@ -1,6 +1,6 @@
 # Solve cameras (Depth Anything 3)
 
-The cameras and depth of every frame of one or more videos of one scene (an orbit around an object, takes at other heights), in one frame of reference, with the multi-view Depth Anything 3 checkpoints (DA3-LARGE-1.1 recommended). Gives the cameras Train splat needs, the frames and mattes joined in order, a seed point cloud from the depth inside the mattes, and a depth picture per frame. Frames that are not solved get cameras between the solved ones.
+The cameras and depth of every frame of one or more videos of one scene (an orbit around an object, takes at other heights), in one frame of reference, with the multi-view Depth Anything 3 checkpoints (DA3-LARGE-1.1 recommended). Gives the cameras Train splat needs, the frames and mattes joined in order, a seed point cloud from the depth inside the mattes, and a depth picture per frame. Frames that are not solved get cameras between the solved ones. For DA3-LARGE-1.1 the model card names Apache-2.0 and the authors' GitHub table CC BY-NC 4.0: commercial use is not settled.
 
 ## Inputs
 
