@@ -737,12 +737,13 @@ fn without_assets(chat: &Chat) -> Chat {
     let mut chat = chat.clone();
     for entry in &mut chat.entries {
         let Entry::Turn(turn) = entry else { continue };
-        for part in &mut turn.parts {
-            if let Part::Tool(u) = part
-                && matches!(
-                    u.name.as_str(),
-                    "list_assets" | "edit_asset" | "view_result"
-                )
+        let private = |p: &Part| matches!(p, Part::Tool(u) if matches!(u.name.as_str(), "list_assets" | "edit_asset" | "view_result"));
+        if !turn.parts.iter().any(private) {
+            continue;
+        }
+        for part in &mut Arc::make_mut(turn).parts {
+            if private(part)
+                && let Part::Tool(u) = part
             {
                 (u.arguments, u.pictures) = (json!({}), Vec::new());
                 "(not passed on; call it again if you need it)".clone_into(&mut u.result);

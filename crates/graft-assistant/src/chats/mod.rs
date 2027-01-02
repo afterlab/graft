@@ -11,6 +11,7 @@ use graft_core::types::AssetId;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// One conversation about one workflow.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -45,8 +46,9 @@ impl Waiting {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "entry", rename_all = "snake_case")]
 pub enum Entry {
-    /// What the user wrote, and everything the assistant did about it.
-    Turn(Turn),
+    /// What the user wrote, and everything the assistant did about it. Shared by the copies of a chat: only a turn that
+    /// changes is copied, when somebody still has it as it was ([`Chat::turn_mut`]).
+    Turn(Arc<Turn>),
     /// The line "Now using …".
     Switched { model: String },
 }
@@ -67,6 +69,12 @@ pub struct Turn {
     /// What the model wrote for it, and in how many seconds.
     pub tokens: u64,
     pub writing_seconds: f64,
+}
+
+impl From<Turn> for Entry {
+    fn from(turn: Turn) -> Self {
+        Self::Turn(Arc::new(turn))
+    }
 }
 
 /// What the user sends.
@@ -395,7 +403,7 @@ impl Turn {
 impl Chat {
     pub fn turns(&self) -> impl DoubleEndedIterator<Item = &Turn> {
         self.entries.iter().filter_map(|e| match e {
-            Entry::Turn(t) => Some(t),
+            Entry::Turn(t) => Some(&**t),
             Entry::Switched { .. } => None,
         })
     }
@@ -430,7 +438,7 @@ impl Chat {
 
     pub fn turn_mut(&mut self, id: &str) -> Option<&mut Turn> {
         self.entries.iter_mut().find_map(|e| match e {
-            Entry::Turn(t) if t.id == id => Some(t),
+            Entry::Turn(t) if t.id == id => Some(Arc::make_mut(t)),
             _ => None,
         })
     }

@@ -353,7 +353,7 @@ mod tests {
             doc: graft_core::DocId("doc".into()),
             chat: Chat {
                 head,
-                entries: turns.into_iter().map(Entry::Turn).collect(),
+                entries: turns.into_iter().map(Entry::from).collect(),
                 waiting: Vec::new(),
             },
             state,

@@ -435,6 +435,7 @@ async fn a_closed_app_brings_them_back_and_an_older_one_reads_the_chat() {
     let mut chat = chats.load(&id).unwrap();
     for entry in &mut chat.entries {
         if let crate::chats::Entry::Turn(t) = entry {
+            let t = Arc::make_mut(t);
             t.end = None;
             t.parts
                 .push(Part::Said(crate::chats::Said::new("wide".into())));

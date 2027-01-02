@@ -1383,6 +1383,73 @@ struct V013Head {
     updated: String,
 }
 
+/// A chat of 0.1.6 with `turns` finished turns of ten calls each, as its file has it.
+fn long_chat(id: &str, graph: &str, turns: usize) -> String {
+    let result = "a result of some length, ".repeat(160);
+    let head = json!({"version": 1, "id": id, "graph": graph, "workflow": "w", "title": "long", "created": "2026-12-21T10:00:00Z", "updated": "2026-12-21T10:00:00Z"});
+    let mut out = format!("{head}\n");
+    for turn in 0..turns {
+        let calls: String = (0..10)
+            .map(|step| {
+                format!(
+                    r#"{{"part":"tool","name":"get_graph","step":{step},"arguments":{{"at":{step}}},"state":"done","result":"{result}","pictures":[],"jobs":[],"seconds":0.5}},"#
+                )
+            })
+            .collect();
+        out.push_str(&format!(
+            r#"{{"entry":"turn","id":"turn-{turn}","draft":{{"text":"Question {turn}","pictures":[],"nodes":[]}},"model":"M","parts":[{calls}{{"part":"text","text":"Answer {turn}"}}],"end":{{"end":"answered"}},"changes":0,"tokens":12,"writing_seconds":0.25}}"#
+        ));
+        out.push('\n');
+    }
+    out
+}
+
+/// What the window is given while an answer goes on shares the turns that are over.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_snapshot_of_a_long_chat_copies_only_the_turn_that_goes_on() {
+    let words = Step {
+        word_ms: 20,
+        ..Step::say("one two three four five six seven eight nine ten eleven twelve")
+    };
+    let app = app("long-chat", vec![words]).await;
+    let graph = app.engine.get_graph(app.doc.clone()).await.unwrap().1.id;
+    let id = uuid::Uuid::now_v7().to_string();
+    let folder = app.engine.config.data_dir.join("assistant/chats");
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join(format!("{id}.jsonl"));
+    let old = long_chat(&id, &graph, 100);
+    std::fs::write(&path, &old).unwrap();
+    let talk = app.assistant.open_chat(&app.doc, &id).unwrap();
+    talk.send("And now?".into());
+    let writes = |s: &Snapshot| !text(s).is_empty();
+    let first = until(&talk, "the first word", writes).await;
+    let said = text(&first);
+    let later = until(&talk, "more", |s| text(s).len() > said.len()).await;
+    let end = ended(&talk).await;
+    let turns = |s: &Snapshot| s.chat.turns().map(std::ptr::from_ref).collect::<Vec<_>>();
+    let (a, b, c) = (turns(&first), turns(&later), turns(&end));
+    assert_eq!((a.len(), b.len(), c.len()), (101, 101, 101));
+    assert!(a[..100] == b[..100], "the finished turns are not copied");
+    assert!(
+        a[..100] == c[..100],
+        "nor when the answer is over and written"
+    );
+    // Each stays what it was when it was taken.
+    assert_eq!(text(&first), said);
+    assert_ne!(a[100], b[100]);
+    // What was there is in the file as it was, byte for byte.
+    let new = std::fs::read_to_string(&path).unwrap();
+    let lines = |t: &str| {
+        t.lines()
+            .skip(1)
+            .take(100)
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(new.lines().count(), 102);
+    assert!(lines(&new) == lines(&old));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_of_v013_is_listed_opens_goes_on_renames_and_deletes() {
     let app = app("migrate", vec![Step::say("Wider still.")]).await;

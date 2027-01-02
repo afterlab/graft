@@ -173,7 +173,7 @@ fn chat(turns: Vec<Turn>) -> Chat {
     Chat {
         waiting: Vec::new(),
         head: serde_json::from_value::<Head>(head).unwrap(),
-        entries: turns.into_iter().map(Entry::Turn).collect(),
+        entries: turns.into_iter().map(Entry::from).collect(),
     }
 }
 

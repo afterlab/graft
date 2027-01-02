@@ -73,7 +73,7 @@ pub enum Event {
     Moved(DocId),
 }
 
-/// The talk as it is now.
+/// The talk as it is now. It shares the turns that are over with the talk; whoever shows it in many places shares it.
 #[derive(Clone, Debug)]
 pub struct Snapshot {
     pub doc: DocId,
@@ -187,6 +187,15 @@ impl Talk {
         }
     }
 
+    /// The tool that works now.
+    pub fn running_tool(&self) -> Option<String> {
+        let t = lock(&self.inner);
+        match t.chat.turns().next_back()?.work().last()? {
+            Part::Tool(u) if u.state == ToolState::Running => Some(u.name.clone()),
+            _ => None,
+        }
+    }
+
     /// Everything from now on. Take the snapshot after this.
     pub fn events(&self) -> async_channel::Receiver<Event> {
         let (tx, rx) = async_channel::unbounded();
@@ -245,12 +254,13 @@ impl Talk {
     fn begin(&self, mut t: MutexGuard<'_, Inner>, draft: Draft, more: Vec<Draft>) {
         let id = uuid::Uuid::now_v7().to_string();
         let more = more.into_iter().map(|d| Part::Said(Said::new(d)));
-        t.chat.entries.push(Entry::Turn(Turn {
+        let turn = Turn {
             id: id.clone(),
             draft,
             parts: more.collect(),
             ..Turn::default()
-        }));
+        };
+        t.chat.entries.push(turn.into());
         self.start(t, id);
     }
 
@@ -872,7 +882,7 @@ fn is_newest(engine: &LocalEngine, chain: &[AssetUndo]) -> bool {
 impl Inner {
     /// Whether the turn that goes on has a message to take.
     pub fn flag(&mut self) {
-        let goes_on = self.last_turn().filter(|t| t.end.is_none());
+        let goes_on = self.chat.turns().next_back().filter(|t| t.end.is_none());
         let waits = goes_on.is_some_and(|t| t.said().any(|s| s.state == SaidState::Waiting));
         self.said.say(waits);
     }
@@ -916,7 +926,7 @@ impl Inner {
 
     fn last_turn(&mut self) -> Option<&mut Turn> {
         self.chat.entries.iter_mut().rev().find_map(|e| match e {
-            Entry::Turn(t) => Some(t),
+            Entry::Turn(t) => Some(Arc::make_mut(t)),
             Entry::Switched { .. } => None,
         })
     }

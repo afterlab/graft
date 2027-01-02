@@ -17,12 +17,13 @@ fn store(name: &str) -> (Dir, Chats) {
 }
 
 fn said(text: &str, end: Option<End>) -> Entry {
-    Entry::Turn(Turn {
+    let turn = Turn {
         id: uuid::Uuid::now_v7().to_string(),
         draft: Draft::from(text),
         end,
         ..Turn::default()
-    })
+    };
+    turn.into()
 }
 
 #[test]
@@ -75,7 +76,7 @@ fn a_turn_the_app_was_closed_in_is_stopped() {
     let Entry::Turn(mut turn) = said("go", None) else {
         unreachable!()
     };
-    turn.parts.push(Part::Tool(ToolUse {
+    Arc::make_mut(&mut turn).parts.push(Part::Tool(ToolUse {
         state: ToolState::Running,
         ..ToolUse::default()
     }));

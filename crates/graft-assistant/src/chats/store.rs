@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     io::{self, BufRead},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 /// Raised when an older Graft could not read the file.
@@ -207,6 +208,7 @@ fn close(entry: &mut Entry) -> Vec<Draft> {
     if turn.end.is_some() {
         return Vec::new();
     }
+    let turn = Arc::make_mut(turn);
     turn.end = Some(End::Stopped);
     for part in &mut turn.parts {
         if let Part::Tool(t) = part
