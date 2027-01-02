@@ -92,6 +92,7 @@ impl CanvasView {
         }
         #[cfg(feature = "dev")]
         self.harness_frame(bounds);
+        self.leave_gone_menus(window, cx);
         // The option list follows no pan or zoom: any view change closes it.
         if self.menu.as_ref().is_some_and(|m| m.viewport != self.viewport) {
             self.close_menu(window, cx);

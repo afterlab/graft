@@ -31,6 +31,7 @@
 //! | `rem_zoom` | the rem-zoom wrapper around a card's layout, prepaint and paint |
 //! | `card`, `controls` | full-detail node cards and their controls (gpui-kit or rem-only) |
 //! | `select_menu` | the option list a rem select trigger opens |
+//! | `follow` | a new projection numbers the cards anew: the running gesture, the open menus and the hover go along or end |
 //! | `element`, `view` | the element and the panel view (input, cards, actions) |
 //! | `harness`, `overlay`, `probe`, `fixture`, `fixture_doc` | development examples only (`--features dev`): frame-time overlay, history list, evidence probes, the 1,200-node fixture (as a document) |
 
@@ -66,6 +67,7 @@ mod element;
 mod events;
 mod file_moves;
 mod find;
+mod follow;
 mod finish;
 mod header;
 pub(crate) use activity_paint::clock;
@@ -116,6 +118,8 @@ mod borders;
 mod borders_tests;
 #[cfg(test)]
 mod living_tests;
+#[cfg(test)]
+mod outside_tests;
 #[cfg(test)]
 mod clear_tests;
 #[cfg(test)]

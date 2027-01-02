@@ -111,10 +111,17 @@ impl CanvasView {
     pub(super) fn plugins_changed(&mut self, cx: &mut Context<Self>) {
         let Some(engine) = &self.engine else { return };
         let catalog = Arc::new(self.editor.catalog().with_registry(engine.registry()));
+        self.take_catalog(catalog, cx);
+    }
+
+    /// The node types are others now.
+    pub(super) fn take_catalog(&mut self, catalog: Arc<crate::editor::Catalog>, cx: &mut Context<Self>) {
         self.editor.set_catalog(catalog.clone());
         for parked in self.flows.parked.iter_mut().flatten() {
             parked.editor.set_catalog(catalog.clone());
         }
+        // Add Node lists the node types by their place in the catalog.
+        self.drop_context();
         // The issues were worked out against the old specs.
         self.issue_cache.0.0 = u64::MAX;
         self.refresh(cx);
@@ -304,6 +311,9 @@ impl CanvasView {
     pub(super) fn after_swap(&mut self, cx: &mut Context<Self>) {
         self.widgets = WidgetCache::default();
         self.activity_cache = None;
+        // A copy has the same ids: nothing on screen goes along to it.
+        *self.shared.graph.borrow_mut() = Default::default();
+        self.hover = Default::default();
         self.issue_cache.0 = (u64::MAX, Scope::Root);
         self.refresh(cx);
         self.pending_rebind = None;
@@ -312,6 +322,7 @@ impl CanvasView {
 
     fn close_popups(&mut self) {
         self.menu = None;
+        self.actions.menu_open.set(None);
         self.palette = None;
         self.context = None;
         self.rename = None;
@@ -403,6 +414,7 @@ impl CanvasView {
     /// `editor` takes the place of the workflow on screen, whose state is dropped.
     pub(super) fn replace_active(&mut self, editor: Editor, cx: &mut Context<Self>) {
         let fresh = Self::parked(editor);
+        self.gesture = super::gesture::Gesture::Idle;
         let old = std::mem::take(&mut self.runs);
         self.forget_runs(old);
         self.agent = AgentMarks::default();

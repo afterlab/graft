@@ -112,6 +112,9 @@ pub struct CanvasView {
     probed_focus: Option<Option<Key>>,
     /// The open option list of a select trigger, if any.
     pub(super) menu: Option<Menu>,
+    /// Menus that closed with no window at hand: the keyboard leaves them at the next frame.
+    pub(super) gone_menu: Option<Menu>,
+    pub(super) gone_context: Option<ContextMenu>,
     pub(super) editor: Editor,
     pub(super) sel: SelView,
     /// Revision and scope the view-model was projected from.
@@ -381,6 +384,8 @@ impl CanvasView {
             raised: Vec::new(),
             probed_focus: None,
             menu: None,
+            gone_menu: None,
+            gone_context: None,
             editor,
             sel: SelView::default(),
             seen,
