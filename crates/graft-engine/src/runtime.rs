@@ -11,6 +11,7 @@ use crate::{
     limits::ResultLimits,
     sched::{LogFn, RunOrder, Scheduler},
     storage::{Storage, StorageLimits},
+    turns::{Ask, Lane},
 };
 use graft_compile::{CacheKey, JsonSeedState, Plan};
 use graft_graph::Transaction;
@@ -34,7 +35,7 @@ use tokio::sync::{Notify, Semaphore, broadcast, mpsc};
 /// Ended jobs whose run manifest (with its whole graph) stays in memory. Jobs that never ran have none and do
 /// not count: cancelling a long queue does not push out the runs that did.
 const KEEP_MANIFESTS: usize = 200;
-/// Ended jobs whose snapshot can still be asked for.
+/// Ended jobs whose snapshot can still be asked for. Of those that never started as many are kept besides.
 const KEEP_JOBS: usize = 1000;
 /// How often the memory left to the system is looked at while results are cached.
 const WATCH_EVERY: Duration = Duration::from_secs(2);
@@ -90,8 +91,8 @@ impl RuntimeConfig {
     }
 }
 
-/// A queued unit of work. The core compiles it when it reaches the head of the queue so it sees
-/// the latest seed state and model index.
+/// A queued unit of work. It is compiled when it comes near the head of the queue (`queue`), so it sees the seed state,
+/// the model index and the input files of then.
 pub struct JobSpec {
     pub job: JobId,
     pub title: String,
@@ -144,7 +145,6 @@ type Mender = Arc<dyn Fn() -> futures::future::BoxFuture<'static, bool> + Send +
 pub(crate) struct Queued {
     pub spec: JobSpec,
     pub state: Arc<JobState>,
-    pub seq: u64,
 }
 
 /// Everything the queue and the executor share.
@@ -179,8 +179,10 @@ pub(crate) struct Inner {
     /// Where the assistant's model may be.
     pub assistant: tokio::sync::Mutex<crate::step::Assistant>,
     pub jobs: Mutex<BTreeMap<JobId, Arc<JobState>>>,
-    /// Jobs that ended, oldest first (see `retire`).
+    /// Jobs that ran and ended, oldest first (see `retire`).
     ended: Mutex<VecDeque<JobId>>,
+    /// Jobs that ended before they started, oldest first.
+    unstarted: Mutex<VecDeque<JobId>>,
     /// Those of them that have a manifest, oldest first.
     with_manifest: Mutex<VecDeque<JobId>>,
     /// Those of them whose log is kept, oldest first.
@@ -188,6 +190,7 @@ pub(crate) struct Inner {
     pub batches: crate::runs::Batches,
     /// What nodes warned about when they made a result this session: said again when it comes from the cache.
     pub warned: Mutex<HashMap<graft_compile::CacheKey, Vec<String>>>,
+    /// The jobs that are not compiled. Each has its place in `turns` too: this lock is held while that changes.
     pub queue: Mutex<Vec<Queued>>,
     pub queue_wake: Notify,
     pub seeds: Mutex<Option<Arc<JsonSeedState>>>,
@@ -277,11 +280,14 @@ impl Inner {
     }
 
     /// A job ended. Its snapshot stays for `jobs` and `snapshot` until a thousand more have ended, its
-    /// manifest until two hundred have.
+    /// manifest until two hundred have. Jobs that never started push out only each other.
     pub(crate) fn retire(&self, state: &JobState) {
         crate::lock(&state.started).clear();
         self.keep_log(state);
-        let mut ended = crate::lock(&self.ended);
+        let mut ended = crate::lock(match state.elapsed_ms() {
+            Some(_) => &self.ended,
+            None => &self.unstarted,
+        });
         ended.push_back(state.id.clone());
         let mut jobs = crate::lock(&self.jobs);
         if crate::lock(&state.manifest).is_some() {
@@ -476,6 +482,7 @@ impl Runtime {
             assistant: Default::default(),
             jobs: Mutex::default(),
             ended: Mutex::default(),
+            unstarted: Mutex::default(),
             with_manifest: Mutex::default(),
             with_log: Mutex::default(),
             batches: Default::default(),
@@ -600,7 +607,7 @@ impl Runtime {
         });
     }
 
-    /// Increment seeds are committed to this store when a job starts.
+    /// Increment seeds are committed to this store when a job is compiled, and given back when it never starts.
     pub fn set_seed_state(&self, seeds: Arc<JsonSeedState>) {
         *crate::lock(&self.inner.seeds) = Some(seeds);
     }
@@ -625,7 +632,13 @@ impl Runtime {
         self.inner.events.subscribe()
     }
 
+    /// Queues a job whose workflow nobody looked at: what its runs need is known once the first is compiled.
     pub fn enqueue(&self, job: JobSpec) -> JobId {
+        self.enqueue_as(job, None)
+    }
+
+    /// Queues a job. `outline`: what the check before it showed; the runs of a request share it.
+    pub fn enqueue_as(&self, job: JobSpec, outline: Option<Arc<crate::RunOutline>>) -> JobId {
         let id = job.job.clone();
         let job_batch = job.batch.clone();
         let mut state = JobState::new(id.clone(), job.title.clone(), job.priority);
@@ -638,12 +651,25 @@ impl Runtime {
         crate::lock(&self.inner.jobs).insert(id.clone(), state.clone());
         let files = job.files.iter().map(PathBuf::as_path);
         self.inner.storage.reads(&id, files);
-        let seq = self.inner.job_seq.fetch_add(1, Ordering::Relaxed);
-        crate::lock(&self.inner.queue).push(Queued {
-            spec: job,
-            state,
-            seq,
-        });
+        let ask = Ask {
+            job: id.clone(),
+            priority: state.priority,
+            seq: self.inner.job_seq.fetch_add(1, Ordering::Relaxed),
+            lane: Lane {
+                batch: state.batch.clone(),
+                doc: job.doc.clone(),
+            },
+            worker: true,
+            begun: false,
+        };
+        {
+            let mut queue = crate::lock(&self.inner.queue);
+            let outline = outline.or_else(|| self.inner.batches.outline(state.batch.as_ref()?));
+            let worker = outline.as_ref().map(|o| o.needs_worker());
+            *crate::lock(&state.outline) = outline;
+            queue.push(Queued { spec: job, state });
+            self.inner.turns.place(ask, worker);
+        }
         self.inner.events.send(RunEvent::JobQueued {
             job: id.clone(),
             batch: job_batch,
@@ -675,19 +701,26 @@ impl Runtime {
             state.cancel.cancel(CancelReason::User);
         }
         let gone: BTreeSet<&JobId> = states.iter().map(|s| &s.id).collect();
-        self.inner.turns.leave(&gone);
         let mut waited = Vec::new();
-        crate::lock(&self.inner.queue).retain(|j| {
-            let stays = !gone.contains(&j.state.id);
-            if !stays {
-                waited.push(j.state.clone());
+        {
+            let mut queue = crate::lock(&self.inner.queue);
+            queue.retain(|j| {
+                let stays = !gone.contains(&j.state.id);
+                if !stays {
+                    waited.push(j.state.clone());
+                }
+                stays
+            });
+            // No other job is compiled before their seeds are back.
+            let left: BTreeSet<JobId> = self.inner.turns.leave(&gone).into_iter().collect();
+            for state in states.iter().filter(|s| left.contains(&s.id)) {
+                self.inner.give_back_seeds(state);
             }
-            stays
-        });
+        }
         for state in waited {
             crate::queue::finish_unstarted(&self.inner, &state, JobStatus::Cancelled, None);
-            self.inner.queue_wake.notify_one();
         }
+        self.inner.queue_wake.notify_one();
         self.inner.forget_fault();
     }
 

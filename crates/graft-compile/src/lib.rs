@@ -37,7 +37,7 @@ pub use hash::element_key;
 pub use key::*;
 pub use plan::*;
 pub use print::short_key;
-pub use seed_state::JsonSeedState;
+pub use seed_state::{JsonSeedState, TakenSeeds};
 
 use graft_graph::{Diagnostics, GraphDoc, Loader, NotRun, Scope, SpecSource, Unproven};
 use graft_types::*;

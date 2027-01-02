@@ -166,7 +166,7 @@ out-of-memory failure: set the FLUX loader's `memory_mode` to `model_offload`).
    mapped nodes over the same list fuse so a chain runs per element.
 6. **Seeds**: `fixed` → value; `increment` → `JsonSeedState::next(graph, path, start)` (+ `run_index`);
    `random` → OS RNG in [0, 2^53). Results go into `plan.seeds` and are written into `plan.resolved` as
-   fixed. Persisted in `<data>/seed-state.json`; the CLI shares the store. The same step
+   fixed. Persisted in `<data>/seed-state.json` (`start`, `last`, and since 0.1.7 `free`: seeds given back by runs that never started); the CLI shares the store. The same step
    resolves `"auto"` constants of ports with `arch_defaults` from the arch the node's outputs reach
    (`TextEncodeFlux.max_length`), recorded in `plan.resolved` as well.
    (Asset nodes became loaders before step 4; names of assets in prompts become references after step 7: §11.)
@@ -296,7 +296,7 @@ hit equals a miss.
 | `set_selection(doc, SelectOp, origin) -> Selection` | outside undo; emits `selection_changed` |
 | `undo`, `redo` | |
 | `validate(GraphSource) -> Diagnostics` | `GraphSource`: open doc / inline graph / recipe slug |
-| `run(RunRequest) -> Vec<JobId>` | `count` (1 to `MAX_RUN_COUNT` = 9999, else refused) queues N jobs; each job compiles when it starts, so a random seed is drawn per run and an increment seed advances by one per run; fixed seeds stay |
+| `run(RunRequest) -> Vec<JobId>` | `count` (1 to `MAX_RUN_COUNT` = 9999, else refused) queues N jobs; each job compiles shortly before it starts (§8), so a random seed is drawn per run and an increment seed advances by one per run; fixed seeds stay |
 | `cancel`, `job_status`, `outputs` | the previews of a finished job asked for stay for five minutes (§8 Storage) |
 | `list_outputs(OutputQuery) -> OutputsPage`, `mark_outputs(paths, OutputMark?)` | the saved outputs of the folders the Outputs panel lists, newest first (`mark?: keep, reject, unmarked`, `limit` 1 to 500), with `total`, `kept`, `rejected` and `unmarked`; a mark is `keep`, `reject` or none. Marks are in `output-marks.json` of the UI data folder and hold for the file as it was when marked (its time of writing), so a new file of the same name has none. No file changes. Over IPC since 1.2 |
 | `storage() -> StorageState` | measured now: `temp` and `cache` `{bytes, limit}`, `keep_free`, `free` and `paused? {reason: disk_space\|user\|agent\|fault, message, folder, free, needed, fault?: {job, worker?, why, error}}` (§8 Storage; `folder` is empty and the numbers are 0 for a pause somebody made and for a fault) |
@@ -375,8 +375,14 @@ queued and nothing about them travels in `ExecHints`. The nodes read them weight
 ## 8. Execution
 
 - **Queue.** `Queued → Compiling → Running → Succeeded | Failed | Cancelled`. A job is compiled when it
-  reaches the head (latest seed state and model index). GPU jobs run one at a time; jobs of only Rust
-  nodes (or fully cached) run immediately alongside.
+  comes near the head, with the seed state, model index and input files of that moment: of a batch or open workflow two
+  compiled runs wait, and the next is compiled when one of them starts or ends. GPU jobs run one at a time; jobs of only
+  Rust nodes run alongside at once: that is known before they are compiled when the check of the run says so
+  (`Runtime::enqueue_as` with a `RunOutline`), as are the nodes a waiting run lists as `queued`. Without it the first
+  compiled run of a batch tells, and a single run is compiled at once. A fully cached run passes
+  the others once it is compiled. A run that is cancelled before it starts gives its increment seeds back: the next one takes
+  them, unless a later run that stays has taken the seed after them; when it is queued again with its seeds, no run compiled after
+  it gets these. Ended runs: the newest 1000 that ran can be asked for, and as many that never started.
 - **Placement and co-location.** All built-in GPU node families (core pack, detect plugin) share the
   `torch` environment group, so a loader → encode → sample → decode → detail chain lands in one worker
   and tensors never leave the GPU (CUDA IPC is never used, on any OS). An edge that would cross
@@ -683,7 +689,7 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   `import_bundle` are the facade's names for the Locate and bundle methods.
 - **Runs.** `run` resolves the source (open document, inline graph or recipe), compiles once to refuse a bad
   graph before queueing (`CoreError::Invalid` with the compile diagnostics), asks for the approvals the plan
-  needs, then queues `count` jobs; each job compiles again at the head of the queue (every run uses
+  needs, then queues `count` jobs; each job compiles again near the head of the queue (every run uses
   `run_index` 0: the engine commits a job's increment seeds when it has compiled it, so the next job already
   starts one past them). Approvals asked before queueing: `side_effect` per effect node that requires approval
   when the run's origin is neither `ui` nor `cli` (an agent's run: the "Agent actions" row of Preferences >

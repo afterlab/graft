@@ -225,6 +225,19 @@ fn quit(engine: Arc<LocalEngine>) {
     std::thread::sleep(Duration::from_millis(50));
 }
 
+/// What the check before it showed is known of a run from the start.
+#[test]
+fn a_run_that_waits_says_what_it_will_run() {
+    let (home, server) = (Home::new("outline"), Server::start(200));
+    let engine = home.engine();
+    engine.pause_queue(false);
+    let jobs = (engine.handle()).block_on(engine.run(server.request(2)));
+    for job in jobs.unwrap() {
+        let nodes = engine.runtime.snapshot(&job).unwrap().nodes;
+        assert!(nodes.contains_key("n_send"), "{nodes:?}");
+    }
+}
+
 /// Stop holds a batch; it comes back whole after the app was closed: the same seeds, the same places.
 #[test]
 fn held_runs_come_back_after_a_restart() {
@@ -233,8 +246,9 @@ fn held_runs_come_back_after_a_restart() {
     let jobs = (engine.handle()).block_on(engine.run(server.request(5)));
     let jobs = jobs.unwrap();
     until_asked(&server, 1);
+    // The one that goes and the two that are compiled behind it have their seeds; the others draw theirs later.
     let ready = |j: &JobId| lock(&engine.runs)[j].seeds.is_some();
-    while !jobs.iter().all(ready) {
+    while !jobs[..3].iter().all(ready) {
         std::thread::sleep(Duration::from_millis(2));
     }
     engine.hold_runs(&jobs);
@@ -262,10 +276,18 @@ fn held_runs_come_back_after_a_restart() {
     engine.pause_queue(false);
     let new = resume(&engine);
     let now: Vec<Seeds> = (new.iter())
-        .map(|j| plain_seeds(lock(&engine.runs)[j].seeds.as_deref().unwrap()))
+        .map(|j| {
+            let runs = lock(&engine.runs);
+            runs[j]
+                .seeds
+                .as_deref()
+                .map(plain_seeds)
+                .unwrap_or_default()
+        })
         .collect();
     assert!(engine.handle().block_on(engine.resume_queue()).is_none());
-    assert!(seeds.iter().all(|s| !s.is_empty()) && now == seeds);
+    assert!(seeds[..3].iter().all(|s| !s.is_empty()) && now == seeds);
+    assert!(seeds[3..].iter().all(|s| s.is_empty()));
     assert_eq!(wait(&engine, &new), [JobStatus::Succeeded; 5]);
     let paths: BTreeSet<String> = first.into_iter().chain(server.asked()).collect();
     assert_eq!(paths.len(), 5, "{paths:?}");
