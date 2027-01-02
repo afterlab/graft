@@ -47,6 +47,9 @@ pub struct StillViewer {
     pub(super) omitted: usize,
     pub(super) selected: usize,
     generation: u64,
+    /// How many reads of a file were asked for (tests).
+    #[cfg(test)]
+    reads: usize,
     /// The side posters are decoded at: the larger the node, the larger the poster (see `image::poster_side`).
     poster_side: u32,
     pub(super) retired: Vec<Arc<RenderImage>>,
@@ -73,6 +76,8 @@ impl StillViewer {
             omitted: 0,
             selected: 0,
             generation: 0,
+            #[cfg(test)]
+            reads: 0,
             poster_side: POSTER_SIDE,
             retired: Vec::new(),
             events,
@@ -88,11 +93,19 @@ impl StillViewer {
 
     /// Show these files (one: its viewer; several: a strip with the selected item large).
     pub fn set_sources(&mut self, sources: Vec<MediaSource>, cx: &mut Context<Self>) {
+        // The picture on screen stays until the new one is read.
+        let mut before = self.items.get_mut(self.selected).and_then(Item::take_shown);
         self.retire_all();
         self.generation += 1;
         self.omitted = sources.len().saturating_sub(MAX_LIST);
         self.items = sources.into_iter().take(MAX_LIST).map(Item::new).collect();
         self.selected = 0;
+        if let Some(first) = self.items.first_mut().filter(|i| i.kind.is_picture()) {
+            first.stale = before.take();
+        }
+        if let Some(t) = before {
+            self.retire(t);
+        }
         self.ensure_loaded();
         cx.notify();
     }
@@ -113,7 +126,11 @@ impl StillViewer {
         self.poster_side = side;
         for item in &mut self.items {
             if let Poster::Ready(t) = std::mem::replace(&mut item.poster, Poster::Idle) {
-                self.retired.push(t.image);
+                // Drawn until the larger one is read, where nothing else is.
+                match item.full {
+                    Full::Pic(_) => self.retired.push(t.image),
+                    _ => self.retired.extend(item.stale.replace(t).map(|old| old.image)),
+                }
             }
         }
         self.ensure_loaded();
@@ -135,7 +152,14 @@ impl StillViewer {
 
     pub fn select(&mut self, index: usize, cx: &mut Context<Self>) {
         if index < self.items.len() && index != self.selected {
+            let carried = self.items[self.selected].stale.take();
             self.selected = index;
+            let item = &mut self.items[index];
+            match carried {
+                Some(t) if item.kind.is_picture() && item.texture(false).is_none() => item.stale = Some(t),
+                Some(t) => self.retire(t),
+                None => {}
+            }
             self.ensure_loaded();
             cx.notify();
         }
@@ -248,6 +272,9 @@ impl StillViewer {
             if let Poster::Ready(t) = std::mem::replace(&mut item.poster, Poster::Idle) {
                 self.retire(t);
             }
+            if let Some(t) = item.stale.take() {
+                self.retire(t);
+            }
         }
     }
 
@@ -255,14 +282,19 @@ impl StillViewer {
     fn ensure_loaded(&mut self) {
         let (lod, visible, selected) = (self.lod, self.visible, self.selected);
         let mut retired = Vec::new();
+        #[cfg(test)]
+        let mut reads = 0;
         for (index, item) in self.items.iter_mut().enumerate() {
             let is_selected = index == selected;
             let picture = item.kind.is_picture();
             let want_full =
                 is_selected && visible && lod != Lod::Silhouette && (!picture || lod == Lod::Full);
+            let shown = visible && lod != Lod::Silhouette;
             if picture && !want_full && matches!(item.full, Full::Pic(_))
                 && let Full::Pic(t) = std::mem::replace(&mut item.full, Full::Idle) {
-                    retired.push(t.image);
+                    // Drawn until the small one is read.
+                    let gone = if shown && !matches!(item.poster, Poster::Ready(_)) { item.stale.replace(t) } else { Some(t) };
+                    retired.extend(gone.map(|t| t.image));
                 }
             if want_full
                 && matches!(item.full, Full::Idle)
@@ -272,6 +304,10 @@ impl StillViewer {
                 )
             {
                 item.full = Full::Loading;
+                #[cfg(test)]
+                {
+                    reads += 1;
+                }
                 request_full(
                     self.events.clone(),
                     self.generation,
@@ -280,9 +316,14 @@ impl StillViewer {
                     item.source.path.clone(),
                 );
             }
-            let want_poster = picture && visible && lod != Lod::Silhouette;
+            // The full view does for the small one too: a file is read once.
+            let want_poster = picture && shown && !want_full;
             if want_poster && matches!(item.poster, Poster::Idle) {
                 item.poster = Poster::Loading;
+                #[cfg(test)]
+                {
+                    reads += 1;
+                }
                 request_poster(
                     self.events.clone(),
                     self.generation,
@@ -292,8 +333,18 @@ impl StillViewer {
                     self.poster_side,
                 );
             }
+            let read = matches!(item.full, Full::Pic(_) | Full::Failed) || matches!(item.poster, Poster::Ready(_) | Poster::Missing);
+            if (!shown || read)
+                && let Some(t) = item.stale.take()
+            {
+                retired.push(t.image);
+            }
         }
         self.retired.extend(retired);
+        #[cfg(test)]
+        {
+            self.reads += reads;
+        }
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
@@ -387,4 +438,96 @@ fn request_full(
             result,
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Event, FULL_SIDE, Loaded, Lod, StillViewer};
+    use crate::media::still::image;
+    use crate::media::kind::MediaSource;
+    use crate::media::still::item::{Full, Poster, StillLayout};
+    use gpui_kit::{AppContext as _, Entity, TestAppContext};
+    use std::sync::Arc;
+    use std::path::{Path, PathBuf};
+
+    fn picture(dir: &Path, name: &str) -> MediaSource {
+        let path: PathBuf = dir.join(name);
+        ::image::RgbImage::from_pixel(640, 480, ::image::Rgb([90, 140, 200])).save(&path).unwrap();
+        MediaSource::new(path, "image/png", serde_json::json!({}))
+    }
+
+    /// The width of the file whose picture is drawn large.
+    fn drawn(v: &StillViewer) -> Option<u32> {
+        v.items.get(v.selected).and_then(|i| i.texture(false)).map(|t| t.original.0)
+    }
+
+    /// No media worker runs in a test: what was asked for is read here and handed back, until nothing waits.
+    fn read(viewer: &Entity<StillViewer>, cx: &mut TestAppContext) {
+        loop {
+            let read = viewer.update(cx, |v, cx| {
+                let generation = v.generation;
+                let waiting = v.items.iter().enumerate().find_map(|(index, i)| {
+                    let full = matches!(i.full, Full::Loading);
+                    (full || matches!(i.poster, Poster::Loading)).then(|| (index, full, i.kind, i.source.path.clone()))
+                });
+                let Some((index, full, kind, path)) = waiting else { return false };
+                let result = image::decode(&path, kind, if full { FULL_SIDE } else { v.poster_side });
+                let event = match full {
+                    true => Event::Full { generation, index, result: result.map(Loaded::Pic) },
+                    false => Event::Poster { generation, index, result },
+                };
+                v.on_event(event, cx);
+                true
+            });
+            if !read {
+                break;
+            }
+        }
+    }
+
+    /// A new result takes the place of the old picture only once it is read, and is read once.
+    #[gpui_kit::test]
+    fn the_old_picture_stays_until_the_new_one_is_there(cx: &mut TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("graft-still-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (first, second, third) = (picture(&dir, "a.png"), picture(&dir, "b.png"), picture(&dir, "c.png"));
+        let viewer = cx.new(|cx| StillViewer::new(StillLayout::node_body(), cx));
+        viewer.update(cx, |v, cx| v.set_sources(vec![first], cx));
+        read(&viewer, cx);
+        viewer.read_with(cx, |v, _| {
+            assert_eq!(drawn(v), Some(640));
+            assert_eq!(v.reads, 1, "one file, one read");
+        });
+        let old = viewer.read_with(cx, |v, _| v.items[0].texture(false).unwrap().image.clone());
+
+        viewer.update(cx, |v, cx| v.set_sources(vec![second], cx));
+        viewer.read_with(cx, |v, _| {
+            let shown = v.items[0].texture(false).expect("something is drawn between the two results");
+            assert!(Arc::ptr_eq(&shown.image, &old), "the old picture");
+            assert!(!v.retired.iter().any(|i| Arc::ptr_eq(i, &old)), "not given back while it is drawn");
+        });
+        // A third result before the second was read: the first still stands in.
+        viewer.update(cx, |v, cx| v.set_sources(vec![third], cx));
+        viewer.read_with(cx, |v, _| assert!(v.items[0].texture(false).is_some_and(|t| Arc::ptr_eq(&t.image, &old))));
+        read(&viewer, cx);
+        viewer.read_with(cx, |v, _| {
+            let shown = v.items[0].texture(false).unwrap();
+            assert!(!Arc::ptr_eq(&shown.image, &old), "the new picture");
+            assert!(v.retired.iter().any(|i| Arc::ptr_eq(i, &old)), "the old one is given back");
+            assert_eq!(v.reads, 3, "each file once");
+        });
+
+        // Zoomed out, the large picture stays until the small one is there.
+        viewer.update(cx, |v, cx| v.set_lod(Lod::Compact, cx));
+        viewer.read_with(cx, |v, _| assert!(drawn(v).is_some(), "no empty draw on zooming out"));
+        read(&viewer, cx);
+        viewer.read_with(cx, |v, _| assert!(matches!(v.items[0].poster, Poster::Ready(_)) && matches!(v.items[0].full, Full::Idle)));
+
+        // Hidden, everything is given back.
+        viewer.update(cx, |v, cx| v.set_visible(false, cx));
+        viewer.read_with(cx, |v, _| {
+            assert!(matches!(v.items[0].full, Full::Idle) && v.items[0].stale.is_none(), "no large picture is held");
+        });
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
