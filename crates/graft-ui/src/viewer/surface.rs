@@ -136,20 +136,33 @@ fn paint_checker(window: &mut Window, rect: Bounds<Pixels>, visible: Bounds<Pixe
     let tile = theme::px_size(tk::Size::NodeGrid);
     quad_fill(window, visible, theme::color(tk::ColorRole::ViewerCheckerDark));
     let light = theme::color(tk::ColorRole::ViewerCheckerLight);
-    let mut row = 0i32;
-    let mut y = rect.origin.y;
+    for square in checker_squares(rect, visible, tile) {
+        let cell = square.intersect(&visible);
+        if cell.size.width > px(0.0) && cell.size.height > px(0.0) {
+            quad_fill(window, cell, light);
+        }
+    }
+}
+
+/// The light squares that reach into `visible`, on the board that begins at the corner of the picture at `rect`. Those
+/// before it are passed over, not walked: far zoomed in, the picture begins far outside the window.
+fn checker_squares(rect: Bounds<Pixels>, visible: Bounds<Pixels>, tile: Pixels) -> Vec<Bounds<Pixels>> {
+    let mut squares = Vec::new();
+    // How many whole steps of `step` lie between `from` and `to`.
+    let skip = |from: Pixels, to: Pixels, step: Pixels| (f32::from(to - from) / f32::from(step)).floor().max(0.0);
+    let mut row = skip(rect.origin.y, visible.origin.y, tile) as u32;
+    let mut y = rect.origin.y + tile * row as f32;
     while y < visible.bottom() {
-        let mut x = rect.origin.x + if row % 2 == 0 { tile } else { px(0.0) };
+        let first = rect.origin.x + if row % 2 == 0 { tile } else { px(0.0) };
+        let mut x = first + tile * 2.0 * skip(first, visible.origin.x, tile * 2.0);
         while x < visible.right() {
-            let cell = Bounds { origin: point(x, y), size: size(tile, tile) }.intersect(&visible);
-            if cell.size.width > px(0.0) && cell.size.height > px(0.0) {
-                quad_fill(window, cell, light);
-            }
+            squares.push(Bounds { origin: point(x, y), size: size(tile, tile) });
             x += tile * 2.0;
         }
         y += tile;
         row += 1;
     }
+    squares
 }
 
 fn clip_bounds(clip: Clip, surface: Bounds<Pixels>) -> Bounds<Pixels> {
@@ -256,4 +269,51 @@ pub fn surface(spec: SurfacePaint, handler: PointerHandler) -> Canvas<Hitbox> {
             });
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::checker_squares;
+    use gpui_kit::{Bounds, Pixels, point, px, size};
+
+    fn area(x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
+        Bounds { origin: point(px(x), px(y)), size: size(px(w), px(h)) }
+    }
+
+    /// What of the walked squares shows.
+    fn shows(squares: &[Bounds<Pixels>], visible: Bounds<Pixels>) -> Vec<Bounds<Pixels>> {
+        squares.iter().map(|s| s.intersect(&visible)).filter(|c| c.size.width > px(0.0) && c.size.height > px(0.0)).collect()
+    }
+
+    /// The squares as counted from the picture's corner, every one of them: what is to show.
+    fn all(rect: Bounds<Pixels>, visible: Bounds<Pixels>, tile: f32) -> Vec<Bounds<Pixels>> {
+        let (x0, y0) = (f32::from(rect.origin.x), f32::from(rect.origin.y));
+        let (right, bottom) = (f32::from(visible.right()), f32::from(visible.bottom()));
+        let mut out = Vec::new();
+        let (mut row, mut y) = (0, y0);
+        while y < bottom {
+            let mut x = x0 + if row % 2 == 0 { tile } else { 0.0 };
+            while x < right {
+                out.push(area(x, y, tile, tile));
+                x += tile * 2.0;
+            }
+            y += tile;
+            row += 1;
+        }
+        shows(&out, visible)
+    }
+
+    /// Far in, only the squares in the window are walked, and they are the same ones.
+    #[test]
+    fn only_the_squares_in_sight_are_walked() {
+        let visible = area(100.0, 50.0, 1000.0, 700.0);
+        // The whole picture in sight, and 64 times that far in.
+        for rect in [area(100.0, 50.0, 1000.0, 700.0), area(-31_000.0, -22_000.0, 64_000.0, 44_800.0), area(-31_008.0, -22_024.0, 64_000.0, 44_800.0), area(400.0, 200.0, 100.0, 60.0)] {
+            let seen = rect.intersect(&visible);
+            let walked = checker_squares(rect, seen, px(16.0));
+            assert_eq!(shows(&walked, seen), all(rect, seen, 16.0), "{rect:?}");
+            let most = (f32::from(seen.size.width) / 16.0 + 3.0) * (f32::from(seen.size.height) / 16.0 + 3.0) / 2.0;
+            assert!((walked.len() as f32) <= most, "{} squares walked for {rect:?}, {most} are enough", walked.len());
+        }
+    }
 }
