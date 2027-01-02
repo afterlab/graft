@@ -136,6 +136,10 @@ so the original stays as it is.
 To start new work from one of your workflows, make it a template: right-click its tab, or the workflow in the Workflows tab, and
 choose **Save as Template…**. It is in the File menu and under Ctrl+K too.
 
+<p align="center">
+  <img src="images/save-as-template.jpg" alt="Save as Template over the window: fields for the name and the description, the newest picture of the workflow with Choose File… and No Picture, and the templates already saved under Yours at the left">
+</p>
+
 - Give it a name, a description if you like, and a picture: the newest one the workflow made, another file, or none.
 - It takes what is on the canvas, unsaved changes too, with values, notes, frames, subgraphs and assets. The workflow you have
   open stays as it is: its file, its name and its unsaved changes. Results of runs and the undo history are not part of a template.

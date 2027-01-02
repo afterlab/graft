@@ -51,6 +51,10 @@ Graft opens on the Start page. Help > Start Page (Ctrl+Shift+N) shows it again.
 - **Take the tour** shows on a workflow where to write, how to run, and where results, models and the Assistant are. It also starts by
   itself with the first workflow you open from this page.
 
+<p align="center">
+  <img src="images/own-templates.jpg" alt="The Start page with templates of your own: the newest three under Yours, each with its picture, description and date, above the good first choices, and Yours with their number in the list on the left">
+</p>
+
 ## Find an action
 
 Ctrl+K (or Help > Find an Action…) finds everything by typing a part of its name: every menu item with its shortcut, your recent workflows, and
