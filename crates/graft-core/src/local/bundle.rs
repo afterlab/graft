@@ -9,8 +9,8 @@ use crate::{
     bundle::{self, BundleFile, BundleReport},
     util::{io_err, other},
 };
-use graft_graph::{Diagnostics, Severity, file_sites, rewrite_in_place};
-use graft_types::{FileRef, FileState, Sha256};
+use graft_graph::{Diagnostics, GraphDoc, Severity, file_sites, rewrite_in_place};
+use graft_types::{FileRef, FileState, Reach, Sha256};
 use std::path::{Path, PathBuf};
 
 impl LocalEngine {
@@ -31,12 +31,31 @@ impl LocalEngine {
         target: &Path,
         opts: &crate::ExportOptions,
     ) -> Result<BundleReport> {
-        let (_, mut graph) = self.graph_of(doc)?;
+        let (_, graph) = self.graph_of(doc)?;
+        let dir = self.doc_dir(doc);
+        self.export_graph(graph, dir.as_deref(), target, opts)
+    }
+
+    /// [`Self::export_bundle_with`] of a workflow as the window has it, whose file lies in `dir`.
+    pub fn export_graph(
+        &self,
+        mut graph: GraphDoc,
+        dir: Option<&Path>,
+        target: &Path,
+        opts: &crate::ExportOptions,
+    ) -> Result<BundleReport> {
         graph.drop_unused_assets();
         graph.requires = self.requires_kept(&graph);
-        let dir = self.doc_dir(doc);
+        // What was chosen in an open document of it a moment ago counts.
+        for doc in self.document_ids() {
+            if self.with_session(&doc, |s| s.snapshot().id == graph.id) == Some(true) {
+                self.reach_of(&doc);
+            }
+        }
+        let reach = self.reach(&graph.id, dir);
+        let reach = reach.as_deref();
         let missing: Vec<_> = self
-            .file_diagnostics(&graph, dir.as_deref())
+            .file_diagnostics(&graph, dir, reach)
             .into_iter()
             .filter(|d| d.code == "file.missing")
             .collect();
@@ -49,7 +68,7 @@ impl LocalEngine {
             (Vec::new(), Vec::<(String, PathBuf)>::new(), Vec::new());
         for site in file_sites(&graph, &*self.specs(), &*self.model_types()) {
             let src = self
-                .find_input(&site.file, dir.as_deref())
+                .find_input(&site.file, dir, reach)
                 .ok_or_else(|| other(format!("{} vanished", site.file.path)))?;
             let sha = self.sha_of(&src)?;
             let rel = store_path(&sha, &file_name(&src.to_string_lossy()));
@@ -71,7 +90,8 @@ impl LocalEngine {
             ));
         }
         rewrite_in_place(&mut graph, &changes);
-        for (rel, src, sha256) in self.pack_assets(&mut graph.assets, opts, dir.as_deref())? {
+        let assets = self.pack_assets(&mut graph.assets, opts, dir, reach)?;
+        for (rel, src, sha256) in assets {
             if !files.iter().any(|(r, _)| *r == rel) {
                 let bytes = std::fs::metadata(&src).map_or(0, |m| m.len());
                 report.push(BundleFile {
@@ -127,6 +147,7 @@ impl LocalEngine {
         table: &mut graft_graph::assets::AssetTable,
         opts: &crate::ExportOptions,
         dir: Option<&Path>,
+        reach: Option<&Reach>,
     ) -> Result<Vec<(String, PathBuf, Sha256)>> {
         let mut files = Vec::new();
         if table.is_empty() {
@@ -161,7 +182,7 @@ impl LocalEngine {
                         path: path.clone(),
                         sha256: None,
                     };
-                    self.find_input(&file, dir)
+                    self.find_input(&file, dir, reach)
                 });
                 let src = match known.map(|f| self.asset_library().file_state(f)) {
                     Some(FileState::Ready { path }) => path,
@@ -214,7 +235,7 @@ impl LocalEngine {
         })?;
         let (_, graph) = self.graph_of(&id)?;
         for d in self
-            .file_diagnostics(&graph, doc_path.parent())
+            .file_diagnostics(&graph, doc_path.parent(), self.reach_of(&id).as_deref())
             .iter()
             .filter(|d| d.severity >= Severity::Warning)
         {

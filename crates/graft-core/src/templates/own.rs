@@ -3,6 +3,7 @@
 //! cannot be read is named with the reason.
 
 use super::{TemplateModel, anchor_inputs, matches, models_of};
+use crate::PublishTrust;
 use crate::trash_bin::{self, Bin};
 use graft_graph::GraphDoc;
 use graft_types::{docfile, fs_util};
@@ -185,8 +186,15 @@ impl Own {
 
     /// A new document from what the file holds now, with the files it names beside it in full.
     pub fn new_document(&self) -> Result<GraphDoc, String> {
-        let mut graph = read_doc(&self.path)?.with_new_id();
+        let was = read_doc(&self.path)?;
+        let id = was.id.clone();
+        let trust = trust(self.path.parent());
+        trust.iter().for_each(|t| t.arrived(&was));
+        let mut graph = was.with_new_id();
         graph.meta.title = self.title.clone();
+        trust
+            .iter()
+            .for_each(|t| t.copied(&id, &graph, self.path.parent()));
         if let Some(dir) = self.path.parent() {
             anchor_inputs(&mut graph, dir);
             bound_in_full(&mut graph, dir);
@@ -276,6 +284,11 @@ fn pictures_of(path: &Path) -> Vec<PathBuf> {
     places(path).filter(|p| p.is_file()).collect()
 }
 
+/// What is remembered of where workflows came from, beside the folder of templates.
+fn trust(dir: Option<&Path>) -> Option<PublishTrust> {
+    dir.and_then(Path::parent).map(PublishTrust::new)
+}
+
 fn failed(e: std::io::Error) -> NotSaved {
     NotSaved::Failed(e.to_string())
 }
@@ -298,6 +311,7 @@ pub fn save(
         return Err(NotSaved::Taken(docfile::stem(old).unwrap_or_default()));
     }
     let path = dir.join(format!("{name}{}", docfile::SUFFIX));
+    let from = graph.id.clone();
     let mut graph = graph.clone().with_new_id();
     graph.meta.title = name.to_owned();
     for scope in graph.layout.0.values_mut() {
@@ -342,6 +356,11 @@ pub fn save(
         }
         clear(failed(e))
     })?;
+    // A template made of a workflow from elsewhere is from there too, any other one is the user's own.
+    if let Some(trust) = trust(Some(dir)) {
+        trust.copied(&from, &graph, None);
+        trust.saved(&graph);
+    }
     Ok(path)
 }
 

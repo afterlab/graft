@@ -267,7 +267,10 @@ impl LocalEngine {
         // A file of an alpha and a copy with another name are written again now: the next start reads them.
         let current = file.graft.is_some() && beside.is_none();
         if let Some(beside) = beside {
+            let id = file.graph.id.clone();
             file.graph = file.graph.with_new_id();
+            self.publish_trust()
+                .copied(&id, &file.graph, beside.parent());
             file.graph.meta.title = format!("{} (recovered)", file.title);
             if let Some(dir) = beside.parent() {
                 let (specs, models) = (self.specs(), self.model_types());

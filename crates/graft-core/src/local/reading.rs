@@ -48,6 +48,7 @@ impl LocalEngine {
         let document = graft_graph::document_problems(graph, &*self.specs(), &*self.model_types());
         let source = Source {
             graph: graph.clone(),
+            reads: self.reach(&graph.id, dir.as_deref()),
             dir,
             migrated: Vec::new(),
         };
@@ -110,6 +111,7 @@ impl LocalEngine {
     ) -> Result<BTreeSet<(Scope, NodeId)>> {
         let source = Source {
             graph: graph.clone(),
+            reads: self.reach(&graph.id, dir.as_deref()),
             dir,
             migrated: Vec::new(),
         };

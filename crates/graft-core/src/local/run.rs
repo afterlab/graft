@@ -19,12 +19,12 @@ use graft_compile::{
 };
 use graft_engine::{Holding, JobId, JobSpec, RunOutline};
 use graft_graph::{
-    AssetReport, Diagnostic, Diagnostics, GraphDoc, Input, Migrated, Scope, Severity,
+    AssetReport, Diagnostic, Diagnostics, GraphDoc, Input, Migrated, Origin, Scope, Severity,
     assets::{NODE_NAME, is_asset_node},
     current_input, migrate_document, raise_given,
 };
 use graft_std::{BankSource, StdFolder};
-use graft_types::{InPortRef, PluginName, PortName};
+use graft_types::{InPortRef, PluginName, PortName, Reach};
 use graft_workers::{EnvId, EnvState};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -42,6 +42,8 @@ pub(super) struct CompileInput {
     pub set: Vec<(InPortRef, serde_json::Value)>,
     pub targets: Targets,
     pub input_dir: PathBuf,
+    /// What it may read, for a workflow that came from elsewhere.
+    pub reads: Option<Arc<Reach>>,
 }
 
 /// A graph to run or check, its nodes brought up to date.
@@ -52,6 +54,8 @@ pub(super) struct Source {
     pub dir: Option<PathBuf>,
     /// What bringing it up to date changed (an open document was brought up to date when it was opened).
     pub migrated: Vec<Migrated>,
+    /// What it may read, when it came from elsewhere.
+    pub reads: Option<Arc<Reach>>,
 }
 
 /// What a plan needs approval for.
@@ -115,29 +119,49 @@ pub(super) fn engine_gone() -> CoreError {
 
 impl LocalEngine {
     pub(super) fn source_graph(&self, src: &GraphSource) -> Result<Source> {
-        let saved = |mut graph: GraphDoc, dir| {
+        let saved = |mut graph: GraphDoc, dir: Option<PathBuf>| {
             let migrated = migrate_document(&mut graph, &*self.nodes);
             self.fill_open_slots(&mut graph);
+            let reads = self.reach(&graph.id, dir.as_deref());
             Source {
                 graph,
                 dir,
                 migrated,
+                reads,
             }
         };
         match src {
-            GraphSource::Doc { doc } => self
-                .with_session(doc, |s| Source {
+            GraphSource::Doc { doc } => {
+                let reads = self.reach_of(doc);
+                self.with_session(doc, |s| Source {
                     graph: (*s.snapshot()).clone(),
                     dir: s.path().and_then(|p| p.parent()).map(PathBuf::from),
                     migrated: Vec::new(),
+                    reads,
                 })
-                .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() }),
-            GraphSource::Graph { graph, dir } => Ok(saved(graph.clone(), dir.clone())),
+                .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })
+            }
+            GraphSource::Graph { graph, dir } => {
+                // Read from a file in that folder by who asks: that is opening it.
+                if let Some(dir) = dir {
+                    self.arrived_from(graph, &dir.join(crate::BUNDLE_DOC));
+                }
+                Ok(saved(graph.clone(), dir.clone()))
+            }
             GraphSource::Recipe { slug } => {
                 let (graph, path) = self.recipe_graph(slug)?;
                 Ok(saved(graph, path.parent().map(PathBuf::from)))
             }
         }
+    }
+
+    /// The graph of a request. A file the user names on the command line reads what it names: that is the leave.
+    fn source_of(&self, req: &RunRequest) -> Result<Source> {
+        let mut source = self.source_graph(&req.source)?;
+        if req.origin == Origin::Cli && matches!(req.source, GraphSource::Graph { .. }) {
+            source.reads = None;
+        }
+        Ok(source)
     }
 
     /// `ahead`: how many runs of a batch come before it that have not been compiled.
@@ -158,10 +182,11 @@ impl LocalEngine {
         seeds: &JsonSeedState,
         ahead: u32,
     ) -> Examined {
-        let files = self.file_hashes.at(input.input_dir.clone());
+        let files = (self.file_hashes.at(input.input_dir.clone())).reading(input.reads.clone());
         let banks = BankSource::new(self.config.wildcard_folders())
             .with_document(&input.graph.banks)
-            .with_input_dir(input.input_dir.clone());
+            .with_input_dir(input.input_dir.clone())
+            .reading(input.reads.clone());
         let folder = StdFolder::new(banks);
         let (hashes, envs) = (self.runtime.impl_hashes(), self.runtime.environments());
         let opts = CompileOptions {
@@ -198,7 +223,7 @@ impl LocalEngine {
     /// What the names of assets in this graph become in a run: for each prompt the text and the numbered files the model
     /// gets, what is left out and why. Nothing is queued, and the report is there too when the run would be refused.
     pub(super) async fn report_assets(&self, req: &RunRequest) -> Result<AssetReport> {
-        let source = self.source_graph(&req.source)?;
+        let source = self.source_of(req)?;
         let input = Arc::new(self.compile_input(source, &RunRequestParts::of(req))?);
         Ok(self.compile_waiting(input, None, 0).await?.1)
     }
@@ -215,7 +240,7 @@ impl LocalEngine {
 
     /// Checks a graph the way a run would (compile with the current seed state) without queueing it.
     pub async fn dry_compile(&self, req: &RunRequest) -> Result<Plan> {
-        let source = self.source_graph(&req.source)?;
+        let source = self.source_of(req)?;
         let input = Arc::new(self.compile_input(source, &RunRequestParts::of(req))?);
         self.compile_blocking(input, None).await
     }
@@ -264,6 +289,7 @@ impl LocalEngine {
         input_dir: PathBuf,
     ) -> Result<CompileInput> {
         let mut source = self.source_graph(&GraphSource::graph(graph))?;
+        source.reads = self.reach(&source.graph.id, Some(&input_dir));
         source.dir = Some(input_dir);
         let parts = RunRequestParts {
             inputs,
@@ -283,6 +309,7 @@ impl LocalEngine {
             mut graph,
             dir,
             migrated,
+            reads,
         } = source;
         let mut set = parts
             .set
@@ -325,20 +352,30 @@ impl LocalEngine {
         if !parts.inner.is_empty() {
             self.fill_open_slots(&mut graph);
         }
+        let input_dir = dir.unwrap_or_else(|| self.config.data_dir.join("inputs"));
+        // A file given for this run was chosen by who asks for it.
+        let given = (parts.inputs.values())
+            .chain(parts.set.iter().map(|(_, value)| value))
+            .chain(parts.inner.iter().map(|g| &g.value));
+        let reads = reads.map(|reach| {
+            let paths = given.flat_map(|value| super::elsewhere::named(value, &input_dir));
+            Arc::new(Reach::clone(&reach).with(paths))
+        });
         Ok(CompileInput {
             graph,
             migrated,
             inputs,
             set,
             targets: parts.targets.clone(),
-            input_dir: dir.unwrap_or_else(|| self.config.data_dir.join("inputs")),
+            input_dir,
+            reads,
         })
     }
 
     pub(crate) async fn run_jobs(&self, req: RunRequest) -> Result<Vec<JobId>> {
         let sets = sets_of(&req)?;
         let ports = previews::ports(&req.targets)?;
-        let source = self.source_graph(&req.source)?;
+        let source = self.source_of(&req)?;
         // The queue names a job the same way wherever it starts: the graph's title, else its document's file name.
         let doc_path = match &req.source {
             GraphSource::Doc { doc } => crate::util::lock(&self.docs)
@@ -412,6 +449,9 @@ impl LocalEngine {
             for (run, draw) in runs.iter_mut().zip(draws) {
                 run.draw = Some(draw);
             }
+        }
+        if req.origin != Origin::Cli {
+            self.publish_trust().saved(&requests[0].input.graph);
         }
         Ok(self.enqueue_batch(runs))
     }
@@ -513,7 +553,7 @@ impl LocalEngine {
 
     /// What a run of this plan would do and what it would hold: the path part of a check.
     pub async fn run_path(&self, req: &RunRequest, plan: &Plan) -> Result<graft_graph::RunPath> {
-        let source = self.source_graph(&req.source)?;
+        let source = self.source_of(req)?;
         let input = self.compile_input(source, &RunRequestParts::of(req))?;
         let holding = self.holding(&input, req.hold).await?;
         Ok(graft_engine::holding::path(plan, &holding))

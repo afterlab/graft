@@ -181,7 +181,7 @@ impl LocalEngine {
     ) -> Result<Found> {
         let graph = source.graph.clone();
         let mut own = document.0;
-        own.extend(self.file_diagnostics(&graph, source.dir.as_deref()));
+        own.extend(self.file_diagnostics(&graph, source.dir.as_deref(), source.reads.as_deref()));
         let mut run = self.preflight(source, targets).await?;
         let compiled = match &mut run.plan {
             Ok(plan) => std::mem::take(&mut plan.diagnostics).0,
