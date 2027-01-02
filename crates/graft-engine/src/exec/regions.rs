@@ -5,9 +5,9 @@
 
 use super::{
     Fail, Instance, Outs,
-    body::{RKind, RegionData, link_of},
+    body::{RKind, RegionData, RegionKeys, link_of},
 };
-use crate::value::{Value, run_ident, sub_ident};
+use crate::value::{Ident, Value, digest, run_ident, sub_ident};
 use futures::FutureExt;
 use graft_compile::{Exhausted, PlanNode};
 use graft_types::*;
@@ -32,6 +32,24 @@ fn boolean(v: &Value) -> Option<bool> {
     }
 }
 
+/// What made the values this region is given ([`RegionKeys::behind`]). A value that tells its content needs none of it,
+/// so that a change which leads to the same values changes nothing here.
+fn behind(
+    inst: &Instance,
+    n: &PlanNode,
+    r: &RegionData,
+    params: &BTreeMap<PortName, Value>,
+) -> Ident {
+    // From the second round on a Loop's values come out of its own body.
+    if matches!(r.kind, RKind::Loop) {
+        return digest(&[&inst.behind, &n.hash.0]);
+    }
+    let made = params.iter().filter(|(_, v)| !v.tells_its_content());
+    let hashes = made.filter_map(|(p, _)| Some(&r.sources.get(p)?.0[..]));
+    let parts: Vec<&[u8]> = std::iter::once(&inst.behind[..]).chain(hashes).collect();
+    digest(&parts)
+}
+
 pub(crate) async fn run(
     inst: &Arc<Instance>,
     n: &PlanNode,
@@ -53,7 +71,10 @@ pub(crate) async fn run(
         n,
         r,
         path,
-        key: inst.key_of(n),
+        keys: RegionKeys {
+            key: inst.key_of(n),
+            behind: behind(inst, n, r, &params),
+        },
         ident,
     };
     match &r.kind {
@@ -97,8 +118,8 @@ struct Cx<'a> {
     n: &'a PlanNode,
     r: &'a Arc<RegionData>,
     path: &'a str,
-    key: Option<graft_compile::CacheKey>,
-    ident: crate::value::Ident,
+    keys: RegionKeys,
+    ident: Ident,
 }
 
 impl Cx<'_> {
@@ -112,7 +133,7 @@ impl Cx<'_> {
         self.inst.child(
             body.clone(),
             params,
-            self.key,
+            self.keys,
             index,
             &self.n.path.0,
             self.path,

@@ -28,6 +28,8 @@ mod turns;
 mod value;
 
 #[cfg(test)]
+mod keep_tests;
+#[cfg(test)]
 mod region_tests;
 
 pub use holding::Holding;

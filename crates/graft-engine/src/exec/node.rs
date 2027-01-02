@@ -135,21 +135,23 @@ async fn hold(
 }
 
 /// The key under which a Save's files are remembered (`saved::SavedOutputs`): its path, the folder it
-/// writes into and its inputs' identities. Only keyless output nodes that write outside the session
-/// folder, on runs that use the cache.
+/// writes into, its inputs' identities, and the hash of everything that made them, with the code and the
+/// model files, which an identity does not know. Only keyless output nodes that write outside the session
+/// folder, on runs that keep what they make.
 fn saved_key(
-    job: &crate::exec::JobCtx,
+    inst: &Instance,
     n: &PlanNode,
     path: &str,
     keyless: bool,
     inputs: &BTreeMap<PortName, Value>,
 ) -> Option<String> {
+    let job = &inst.job;
     let save = n.spec.output_node
         && keyless
         && n.spec.effect.is_none()
         && !n.spec.id.starts_with("Preview")
         && !memory::is_memory(n);
-    if !save || job.cache != CacheMode::Use || !job.holding.is_none() {
+    if !save || job.cache == CacheMode::Off || !job.holding.is_none() {
         return None;
     }
     let dir = job.save_folder(n, inputs).ok()?;
@@ -159,7 +161,27 @@ fn saved_key(
         path.as_bytes(),
         dir.as_bytes(),
         &run_ident(&n.ty.to_string(), inputs, false),
+        &n.hash.0,
+        &inst.behind,
     ])))
+}
+
+/// What a request that already went through gave; `None` when it has not.
+fn sent_before(job: &crate::exec::JobCtx, path: &str, key: &str) -> Option<Outs> {
+    let done = job.rt.ledger.get(key)?;
+    job.log(
+        "info",
+        path,
+        format!(
+            "effects ledger: {} already ran (job {}, {}); not repeated",
+            key, done.job, done.at
+        ),
+    );
+    let outs = done.outputs.iter().map(|(p, v)| {
+        let value = Value::constant(crate::value::typed_const(None, v));
+        (PortName::new(p), value)
+    });
+    Some(outs.collect())
 }
 
 /// Runs the node; `true` when an identical earlier run's saved files were reused instead.
@@ -202,8 +224,9 @@ async fn execute(
         &inputs,
         n.spec.cache == CachePolicy::None,
     );
-    let saved = saved_key(job, n, path, keyless, &inputs);
-    if let Some(outs) = saved.as_ref().and_then(|k| job.rt.saved.get(k)) {
+    let saved = saved_key(inst, n, path, keyless, &inputs);
+    let known = saved.as_ref().filter(|_| job.cache == CacheMode::Use);
+    if let Some(outs) = known.and_then(|k| job.rt.saved.get(k)) {
         job.log(
             "info",
             path,
@@ -220,27 +243,8 @@ async fn execute(
             let base = plan.as_ref().map_or("", |k| k.0.as_str());
             let inputs_ident = run_ident(&n.ty.to_string(), &inputs, false);
             let key = hex(&digest(&[base.as_bytes(), path.as_bytes(), &inputs_ident]));
-            if let Some(done) = job.rt.ledger.get(&key) {
-                job.log(
-                    "info",
-                    path,
-                    format!(
-                        "effects ledger: {} already ran (job {}, {}); not repeated",
-                        key, done.job, done.at
-                    ),
-                );
-                return Ok((
-                    done.outputs
-                        .iter()
-                        .map(|(p, v)| {
-                            (
-                                PortName::new(p),
-                                Value::constant(crate::value::typed_const(None, v)),
-                            )
-                        })
-                        .collect(),
-                    false,
-                ));
+            if let Some(outs) = sent_before(job, path, &key) {
+                return Ok((outs, false));
             }
             Some(key)
         }

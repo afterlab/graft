@@ -180,6 +180,20 @@ impl Bench {
     }
 
     pub fn plan(&self, doc: &Value) -> Plan {
+        self.plan_with(doc, &NoModels, &[])
+    }
+
+    /// The plan with these models installed, and with other code for some of the plugins.
+    pub fn plan_with(
+        &self,
+        doc: &Value,
+        models: &dyn ModelResolver,
+        code: &[(&str, &str)],
+    ) -> Plan {
+        let mut impl_hashes = self.rt.impl_hashes();
+        for (plugin, hash) in code {
+            impl_hashes.insert(graft_types::PluginName::new(*plugin), (*hash).to_owned());
+        }
         let doc: GraphDoc = serde_json::from_value(doc.clone()).unwrap();
         let registry = self.rt.inner.nodes.get();
         let envs = registry.plugins();
@@ -192,17 +206,20 @@ impl Bench {
             set: Vec::new(),
             seeds: &self.seeds,
             run_index: 0,
-            models: &NoModels,
+            models,
             files: &InputDir::new(self.dir.clone()),
             folder: &graft_std::StdFolder::new(graft_std::BankSource::empty()),
-            impl_hashes: &self.rt.impl_hashes(),
+            impl_hashes: &impl_hashes,
             environments: &envs,
         };
         graft_compile::compile(&doc, &*registry, &opts).unwrap()
     }
 
     pub async fn run(&self, doc: &Value, holding: Holding) -> JobSnapshot {
-        let plan = self.plan(doc);
+        self.run_plan(self.plan(doc), holding).await
+    }
+
+    pub async fn run_plan(&self, plan: Plan, holding: Holding) -> JobSnapshot {
         let job = self.rt.enqueue(JobSpec {
             job: JobId::fresh(),
             title: String::new(),
@@ -234,7 +251,7 @@ impl Bench {
     }
 
     /// The nodes the worker ran since this was asked last.
-    fn ran(&self) -> Vec<String> {
+    pub fn ran(&self) -> Vec<String> {
         let mut ran: Vec<String> = std::mem::take(&mut *crate::lock(&self.ran))
             .into_iter()
             .map(|e| e.node_path)
