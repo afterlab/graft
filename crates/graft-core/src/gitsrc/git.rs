@@ -108,10 +108,29 @@ pub fn run(args: &[&str], cwd: Option<&Path>, timeout: Duration) -> Result<Strin
         return Ok(String::from_utf8_lossy(&stdout).trim().to_owned());
     }
     let text = String::from_utf8_lossy(&stderr);
-    let last = text
-        .lines()
-        .map(str::trim)
-        .rfind(|l| !l.is_empty())
+    // The first `fatal:` is the reason; lines of advice can follow it.
+    let lines = || text.lines().map(str::trim).filter(|l| !l.is_empty());
+    let why = lines()
+        .find(|l| l.starts_with("fatal:"))
+        .or_else(|| lines().last())
         .unwrap_or("failed");
-    Err(format!("git {what}: {last}"))
+    Err(format!("git {what}: {why}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_repository_that_is_gone_is_named_in_the_reason() {
+        let gone = std::env::temp_dir().join(format!("graft-gone-{}", std::process::id()));
+        let said = run(
+            &["ls-remote", "--symref", &gone.display().to_string()],
+            None,
+            LOCAL_TIMEOUT,
+        )
+        .unwrap_err();
+        assert!(said.starts_with("git ls-remote: fatal:"), "{said}");
+        assert!(said.contains("graft-gone-"), "{said}");
+    }
 }
