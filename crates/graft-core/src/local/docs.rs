@@ -205,7 +205,7 @@ impl LocalEngine {
                 (graph, Some(path))
             }
             DocSource::Png { path } => {
-                let was = graph_of_png(&path)?;
+                let was = graph_of_png(self.runtime.records(), &path)?;
                 self.arrived_from(&was, &path);
                 let id = was.id.clone();
                 let graph = was.with_new_id();
@@ -604,9 +604,10 @@ pub(crate) fn read_graph(path: &Path) -> Result<GraphDoc> {
 }
 
 /// The workflow a picture of ours carries.
-pub(crate) fn graph_of_png(path: &Path) -> Result<GraphDoc> {
-    let text =
-        graft_engine::png_meta::graph_from_png(path).map_err(|e| io_err(path.display(), e))?;
+pub(crate) fn graph_of_png(records: &graft_engine::Records, path: &Path) -> Result<GraphDoc> {
+    let text = records
+        .graph_of_picture(path)
+        .map_err(|e| io_err(path.display(), e))?;
     let text = text.ok_or_else(|| other(format!("{} carries no Graft graph", path.display())))?;
     GraphDoc::load(&text).map_err(|e| other(format!("{}: {e}", path.display())))
 }

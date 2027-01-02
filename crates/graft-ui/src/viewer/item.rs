@@ -374,7 +374,8 @@ pub fn read_details(records: Option<&Records>, path: &Path, mime: &str) -> Detai
         (facts.width, facts.height) = (Some(size.0), Some(size.1));
     }
     let manifest = read_manifest(records, path, meta.manifest.take());
-    let graph = meta.graph.map(Arc::from).or_else(|| match &manifest {
+    let graph = meta.graph.map(|text| records.map_or_else(|| text.clone(), |r| r.with_paths(path, text.clone())));
+    let graph = graph.map(Arc::from).or_else(|| match &manifest {
         ManifestState::Loaded(m) => serde_json::to_string(&m.graph).ok().map(Arc::from),
         _ => None,
     });

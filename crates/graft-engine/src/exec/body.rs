@@ -7,7 +7,7 @@
 use super::{Fail, JobCtx, Outs, node};
 use crate::{
     cache::Pins,
-    value::{Value, coerce},
+    value::{Ident, Value, coerce},
 };
 use futures::future::{BoxFuture, FutureExt, Shared};
 use graft_compile::{
@@ -38,6 +38,8 @@ pub(crate) struct RegionData {
     /// The `else` body of an `If`.
     pub otherwise: Option<Arc<BodyData>>,
     pub bindings: BTreeMap<PortName, PlanInput>,
+    /// For each binding the hash of what gives its value.
+    pub sources: BTreeMap<PortName, CacheKey>,
 }
 
 pub(crate) struct BodyData {
@@ -118,6 +120,7 @@ impl RegionData {
             kind,
             body,
             bindings,
+            sources,
         } = r;
         let (kind, otherwise) = match kind {
             RegionKind::Map { over } => (RKind::Map { over }, None),
@@ -132,8 +135,18 @@ impl RegionData {
             body: BodyData::new(body),
             otherwise,
             bindings,
+            sources,
         })
     }
+}
+
+/// What the nodes of a region instance are told apart by, besides their own hashes.
+#[derive(Clone, Copy)]
+pub(crate) struct RegionKeys {
+    /// The region node's run-time key.
+    pub key: Option<CacheKey>,
+    /// What made the values given to the region: code, settings and model files, down from the root.
+    pub behind: Ident,
 }
 
 /// What an instance holds while it runs.
@@ -155,6 +168,8 @@ pub(crate) struct Instance {
     /// Region instances: the region node's run-time key and the element index (body node keys are
     /// `element_key(region key, index, node key)`).
     region: Option<(Option<CacheKey>, u64)>,
+    /// [`RegionKeys::behind`]; the same for every root.
+    pub behind: Ident,
     /// Body node paths start with `from`; shown with `to` (`n_map/` → `n_map[2]/`).
     from: String,
     to: String,
@@ -182,6 +197,7 @@ impl Instance {
             body,
             params: BTreeMap::new(),
             region: None,
+            behind: Ident::default(),
             from: String::new(),
             to: String::new(),
             slots: Mutex::default(),
@@ -210,7 +226,7 @@ impl Instance {
         &self,
         body: Arc<BodyData>,
         params: BTreeMap<PortName, Value>,
-        key: Option<CacheKey>,
+        keys: RegionKeys,
         index: u64,
         raw: &str,
         shown: &str,
@@ -220,7 +236,8 @@ impl Instance {
             job: self.job.clone(),
             body,
             params,
-            region: Some((key, index)),
+            region: Some((keys.key, index)),
+            behind: keys.behind,
             from: format!("{raw}/"),
             to: format!("{shown}{tag}/"),
             slots: Mutex::default(),

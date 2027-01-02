@@ -86,6 +86,19 @@ impl Value {
         }
     }
 
+    /// Its identity is its content: no code and no file behind it can have made another value of the same identity.
+    pub(crate) fn tells_its_content(&self) -> bool {
+        fn names_a_model(c: &ConstValue) -> bool {
+            match c {
+                ConstValue::ModelFile(_) => true,
+                ConstValue::List(items) => items.iter().any(names_a_model),
+                _ => false,
+            }
+        }
+        (self.as_const())
+            .is_some_and(|c| !names_a_model(c) && Self::constant(c.clone()).id == self.id)
+    }
+
     pub(crate) fn from_items(items: Vec<Value>, id: Ident) -> Self {
         Self {
             v: Val::List(items),

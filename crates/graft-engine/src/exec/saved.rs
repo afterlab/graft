@@ -130,7 +130,8 @@ impl SavedOutputs {
             })
             .map(|l| l + "\n")
             .collect();
-        let _ = std::fs::write(&self.path, body);
+        // Whole or not at all.
+        let _ = graft_types::fs_util::write_atomic(&self.path, body.as_bytes());
     }
 
     /// The outputs saved under `key`, when every file still exists.
@@ -167,5 +168,32 @@ impl SavedOutputs {
         writeln!(f, "{line}")?;
         g.insert(key, outputs);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_list_is_rewritten_whole_and_never_in_place() {
+        let dir = std::env::temp_dir().join(format!("graft-saved-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let list = dir.join("saved-outputs.jsonl");
+        let gone = dir.join("gone.png");
+        let gone = serde_json::json!({"path": gone});
+        let line = serde_json::json!({"key": "k", "outputs": {"o": {"id": "00", "const": {"value": gone}}}});
+        let line = format!("{line}\n");
+        std::fs::write(&list, line.repeat(2)).unwrap();
+        // Another name for the file as it was: it keeps that content unless it is written over.
+        std::fs::hard_link(&list, dir.join("before")).unwrap();
+        SavedOutputs::open(list.clone());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("before")).unwrap(),
+            line.repeat(2)
+        );
+        assert_ne!(std::fs::read_to_string(&list).unwrap(), line.repeat(2));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

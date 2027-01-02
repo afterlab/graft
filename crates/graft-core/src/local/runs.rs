@@ -268,7 +268,7 @@ impl LocalEngine {
             }
         }
         left.extend(late.iter().map(|job| self::left(job, "it ended meanwhile")));
-        self.cancel_runs(&jobs);
+        self.cancel_for_good(&jobs);
         Ok(RunsChanged {
             jobs,
             new: Vec::new(),

@@ -337,4 +337,6 @@ folders, the `config.json` `model_type · architectures[0]` or pipeline `_class_
 
 Hashing: SHA-256 (interoperable with community hashes) on a background thread, cached by
 `(path, size, mtime)` in the persisted index, so large files are hashed once. A run that needs an
-unhashed file hashes it first (node activity `hash`).
+unhashed file hashes it first (node activity `hash`). The hashes of files that vanished stay in the index, unlisted
+(`gone`: 90 days, at most 20,000 files), and are taken again when path, size and time are the same: a drive that was
+away is not read anew. A model folder that is not there is looked for every 30 s, then scanned and watched.

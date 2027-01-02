@@ -312,8 +312,12 @@ fn normalise_safetensors_dtype(raw: &str) -> String {
 /// Read only the header of a GGUF file (versions 2 and 3).
 pub(crate) fn read_gguf_header(path: &Path) -> Result<Header, HeaderError> {
     let file_len = std::fs::metadata(path)?.len();
+    gguf_header(File::open(path)?, file_len)
+}
+
+fn gguf_header<F: Read + Seek>(file: F, file_len: u64) -> Result<Header, HeaderError> {
     let mut r = Gguf {
-        r: BufReader::with_capacity(1 << 16, File::open(path)?),
+        r: BufReader::with_capacity(1 << 16, file),
         file_len,
     };
     let mut magic = [0u8; 4];
@@ -380,12 +384,12 @@ pub(crate) fn read_gguf_header(path: &Path) -> Result<Header, HeaderError> {
     })
 }
 
-struct Gguf {
-    r: BufReader<File>,
+struct Gguf<F> {
+    r: BufReader<F>,
     file_len: u64,
 }
 
-impl Gguf {
+impl<F: Read + Seek> Gguf<F> {
     fn u32(&mut self) -> Result<u32, HeaderError> {
         let mut b = [0u8; 4];
         self.read(&mut b)?;
@@ -417,7 +421,8 @@ impl Gguf {
                 "value is longer than the file".into(),
             ));
         }
-        self.r.seek(SeekFrom::Current(n as i64))?;
+        // Keeps what is buffered: a plain seek throws it away, and a word list is thousands of small skips.
+        self.r.seek_relative(n as i64)?;
         Ok(())
     }
     /// Skips a metadata value of GGUF type `ty`. Arrays (tokenizer vocabularies) are skipped without
@@ -545,4 +550,54 @@ fn gguf_file_type_name(ft: u32) -> Option<&'static str> {
         39 => "NVFP4",
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{cell::Cell, io::Cursor, rc::Rc};
+
+    struct Counted(Cursor<Vec<u8>>, Rc<Cell<usize>>);
+
+    impl Read for Counted {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.0.read(buf)?;
+            self.1.set(self.1.get() + n);
+            Ok(n)
+        }
+    }
+
+    impl Seek for Counted {
+        fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+            self.0.seek(to)
+        }
+    }
+
+    /// A language model's file has a list of some 300,000 words in its header: skipping it reads it once.
+    #[test]
+    fn a_word_list_is_read_once() {
+        const WORDS: u64 = 100_000;
+        let mut gguf = b"GGUF".to_vec();
+        gguf.extend(3u32.to_le_bytes());
+        gguf.extend(0u64.to_le_bytes());
+        gguf.extend(1u64.to_le_bytes());
+        let text = |out: &mut Vec<u8>, s: &str| {
+            out.extend((s.len() as u64).to_le_bytes());
+            out.extend(s.as_bytes());
+        };
+        text(&mut gguf, "tokenizer.ggml.tokens");
+        gguf.extend(9u32.to_le_bytes());
+        gguf.extend(8u32.to_le_bytes());
+        gguf.extend(WORDS.to_le_bytes());
+        for n in 0..WORDS {
+            text(&mut gguf, &format!("word{n}"));
+        }
+        let (len, read) = (gguf.len(), Rc::new(Cell::new(0)));
+        gguf_header(Counted(Cursor::new(gguf), read.clone()), len as u64).unwrap();
+        assert!(
+            read.get() < len + (2 << 16),
+            "{} bytes for a header of {len}",
+            read.get()
+        );
+    }
 }

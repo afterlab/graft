@@ -146,7 +146,7 @@ pub enum EnvError {
 }
 
 /// What `graft-env.json` records next to a built environment.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 struct BuiltState {
     inputs_hash: String,
     lock_hash: String,
@@ -162,6 +162,10 @@ pub struct EnvManager {
     pub python_root: PathBuf,
     /// uv's cache (`<data>/uvc`; `GRAFT_UV_CACHE_DIR` overrides it).
     pub cache_dir: PathBuf,
+    /// How a setup plan tries whether two folders can share a file; tests put another in.
+    link: fn(&Path, &Path) -> std::io::Result<()>,
+    /// Environments built in this process whose note could not be written, by folder: they are ready all the same.
+    unnoted: Mutex<BTreeMap<PathBuf, BuiltState>>,
     /// Environments whose next build the user approved, so it may download (`allow_downloads`).
     /// `ensure` uses the approval up, whether it built or found the environment ready.
     approved: Mutex<BTreeSet<EnvId>>,
@@ -208,6 +212,8 @@ impl EnvManager {
             uv,
             python_root: default_python_root(),
             cache_dir,
+            link: |from, to| std::fs::hard_link(from, to),
+            unnoted: Mutex::default(),
             fits: Mutex::new(refit::read_fits(&data_dir)),
             data_dir,
             approved: Mutex::default(),
@@ -272,10 +278,16 @@ impl EnvManager {
     /// hash and wheel set) when the project generated now, for the wheel set it was built with,
     /// hashes to what `graft-env.json` records; `Outdated` when it differs; `Missing` when
     /// nothing was built. The driver check for the wheel set is left to `ensure` (it is async).
+    /// What the environment in `dir` was built from.
+    fn built(&self, dir: &Path) -> Option<BuiltState> {
+        let kept = crate::lock(&self.unnoted).get(dir).cloned();
+        kept.or_else(|| read_state(dir))
+    }
+
     fn check_built(&self, info: &mut EnvInfo) {
         info.lock_hash.clear();
         info.torch_index = None;
-        let Some(built) = read_state(&info.dir).filter(|_| info.python.is_file()) else {
+        let Some(built) = self.built(&info.dir).filter(|_| info.python.is_file()) else {
             info.state = EnvState::Missing;
             return;
         };
@@ -340,6 +352,7 @@ impl EnvManager {
         let Some(info) = self.info(env) else {
             return Ok(());
         };
+        crate::lock(&self.unnoted).remove(&info.dir);
         match std::fs::remove_file(info.dir.join(STATE_FILE)) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
             _ => {}
@@ -439,7 +452,8 @@ impl EnvManager {
             project::Locks::Required => required,
             locks => generate(locks)?,
         };
-        if let Some(built) = read_state(&info.dir)
+        if let Some(built) = self
+            .built(&info.dir)
             .filter(|b| info.python.is_file() && self.is_current(&info, torch_index.as_deref(), b))
         {
             return Ok(self.update(&info, |i| {
@@ -449,7 +463,8 @@ impl EnvManager {
             }));
         }
         // Whether it was ever built, before the build takes the record away.
-        let never_built = read_state(&info.dir).is_none();
+        let never_built = self.built(&info.dir).is_none();
+        crate::lock(&self.unnoted).remove(&info.dir);
         self.update(&info, |i| i.state = EnvState::Syncing);
         let mut unfinished = Unfinished {
             envs: self,
@@ -469,10 +484,21 @@ impl EnvManager {
                     lock_hash: lock_hash.clone(),
                     torch_index: torch_index.clone(),
                 };
-                graft_types::fs_util::write_atomic(
-                    &info.dir.join(STATE_FILE),
-                    &serde_json::to_vec_pretty(&built).unwrap_or_default(),
-                )?;
+                let note = info.dir.join(STATE_FILE);
+                let text = serde_json::to_vec_pretty(&built).unwrap_or_default();
+                if let Err(e) = graft_types::fs_util::write_atomic(&note, &text) {
+                    let line = format!(
+                        "The environment is ready, but Graft could not write {}: {e}. The next start sets it up again from what is already there.",
+                        note.display()
+                    );
+                    tracing::warn!(target: "graft_workers::setup", "Python setup of environment {env}: {line}");
+                    self.events.send(EnvEvent {
+                        env: env.clone(),
+                        phase: "ready".into(),
+                        line: Some(line),
+                    });
+                    crate::lock(&self.unnoted).insert(info.dir.clone(), built);
+                }
                 self.phase(env, "ready");
                 Ok(self.update(&info, |i| {
                     i.lock_hash = lock_hash;
@@ -874,6 +900,39 @@ exit 2"#;
             .unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         (result, count, lines.into_inner().unwrap())
+    }
+
+    /// What was built is there and works, whether or not Graft can note it down.
+    #[tokio::test]
+    async fn an_environment_whose_note_cannot_be_written_is_ready() {
+        let dir = std::env::temp_dir().join(format!("graft-note-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let env_dir = dir.join("env");
+        // A folder where the note goes: it cannot be written.
+        std::fs::create_dir_all(env_dir.join(STATE_FILE).join("taken")).unwrap();
+        let exe = fake_uv(
+            &dir,
+            r#"case "$1" in lock) : > uv.lock;; sync) : > python; echo >> "$0.syncs";; esac"#,
+        );
+        let mut manager = EnvManager::new(UvLocator::default(), dir.clone());
+        manager.uv.explicit = Some(exe);
+        let mut events = manager.subscribe();
+        let info = info(&env_dir);
+        crate::lock(&manager.envs).insert(info.id.clone(), info.clone());
+        manager.allow_downloads(&info.id);
+        let built = manager.ensure(&info.id).await.expect("it is built");
+        assert_eq!(built.state, EnvState::Ready);
+        assert_eq!(manager.info(&info.id).unwrap().state, EnvState::Ready);
+        let mut said = Vec::new();
+        while let Ok(e) = events.try_recv() {
+            said.extend(e.line);
+        }
+        assert!(said.iter().any(|l| l.contains(STATE_FILE)), "{said:?}");
+        // It is not built again for the next run.
+        manager.ensure(&info.id).await.expect("it is there");
+        let syncs = std::fs::read_to_string(dir.join("uv.syncs")).unwrap();
+        assert_eq!(syncs.lines().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

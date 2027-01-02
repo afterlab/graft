@@ -4,6 +4,7 @@
 
 use super::{JobCtx, Outs};
 use crate::{
+    CacheMode,
     cache::Item,
     value::{Val, Value},
 };
@@ -12,43 +13,64 @@ use graft_protocol::ValueRepr;
 use graft_types::CachePolicy;
 use std::sync::Arc;
 
-pub(crate) fn lookup(job: &JobCtx, key: &CacheKey, disk: bool, path: &str) -> Option<Arc<Outs>> {
+/// Looks for the result of `key`. That of a `cache: disk` node (`disk`) is looked for off the engine's threads: it can be
+/// gigabytes to read.
+pub(crate) async fn lookup(
+    job: &Arc<JobCtx>,
+    key: &CacheKey,
+    disk: bool,
+    path: &str,
+) -> Option<Arc<Outs>> {
+    if !disk {
+        return in_memory(job, key, path);
+    }
+    let (job, key, path) = (job.clone(), *key, path.to_owned());
+    let look = move || in_memory(&job, &key, &path).or_else(|| on_disk(&job, &key, &path));
+    tokio::task::spawn_blocking(look).await.ok().flatten()
+}
+
+fn in_memory(job: &JobCtx, key: &CacheKey, path: &str) -> Option<Arc<Outs>> {
     let rt = &job.rt;
     // No file goes between the look and the job's use of it: from here on its key is one a running job needs.
     let _files = rt.storage.gate.read().unwrap_or_else(|e| e.into_inner());
-    if let Some(hit) = rt.memory.get(key) {
-        if rt.readable(&hit) {
-            return Some(hit);
-        }
-        rt.memory.remove(key);
-        job.log(
-            "debug",
-            path,
-            "memory cache entry dropped: its worker values or files are gone",
-        );
+    let hit = rt.memory.get(key)?;
+    if rt.readable(&hit) {
+        return Some(hit);
     }
-    if disk
-        && let Some(outs) = rt
-            .disk
-            .load(key)
-            .filter(|o| o.values().all(|v| v.files_present()))
-    {
-        job.log(
-            "info",
-            path,
-            format!("disk cache hit {}", crate::short(key)),
-        );
-        let outs = Arc::new(outs);
-        rt.restore_warnings(key);
-        rt.remember(key, outs.clone());
-        return Some(outs);
-    }
+    rt.memory.remove(key);
+    job.log(
+        "debug",
+        path,
+        "memory cache entry dropped: its worker values or files are gone",
+    );
     None
 }
 
+fn on_disk(job: &JobCtx, key: &CacheKey, path: &str) -> Option<Arc<Outs>> {
+    let rt = &job.rt;
+    let outs = Arc::new(rt.disk.load(key)?);
+    // As in memory; not while the entry is read, which nobody should wait for.
+    let _files = rt.storage.gate.read().unwrap_or_else(|e| e.into_inner());
+    if !outs.values().all(Value::files_present) {
+        // Made again now, and then kept in its place.
+        rt.disk.remove(key);
+        return None;
+    }
+    job.log(
+        "info",
+        path,
+        format!("disk cache hit {}", crate::short(key)),
+    );
+    rt.restore_warnings(key);
+    rt.remember(key, outs.clone());
+    Some(outs)
+}
+
+/// Keeps what a node made. What a refresh made takes the place of the disk cache's entry.
 pub(crate) fn save(job: &Arc<JobCtx>, key: CacheKey, n: &PlanNode, outs: Arc<Outs>, path: &str) {
     job.rt.remember(&key, outs.clone());
-    if n.spec.cache != CachePolicy::Disk || job.rt.disk.load(&key).is_some() {
+    let again = job.cache == CacheMode::Refresh;
+    if n.spec.cache != CachePolicy::Disk || (!again && job.rt.disk.has(&key)) {
         return;
     }
     let (j, path) = (job.clone(), path.to_owned());
@@ -69,7 +91,8 @@ pub(crate) fn save(job: &Arc<JobCtx>, key: CacheKey, n: &PlanNode, outs: Arc<Out
             .get(&key)
             .cloned()
             .unwrap_or_default();
-        let stored = tokio::task::spawn_blocking(move || disk.store(&key, ports, said)).await;
+        let stored =
+            tokio::task::spawn_blocking(move || disk.store(&key, ports, said, again)).await;
         match stored {
             Ok(Ok(0)) => job.log(
                 "debug",

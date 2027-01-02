@@ -9,9 +9,11 @@
 
 mod disk;
 mod fetch;
+mod going;
 
 pub use disk::{free_bytes, same_drive};
 pub use fetch::{Sink, agent, fetch};
+pub use going::{ATTEMPTS, CHECKING, Here, Tries};
 // graft-ui still names it here; D2b moves those to graft_types.
 use graft_types::fs_util::{self, size_label};
 

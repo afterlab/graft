@@ -486,7 +486,8 @@ graft models list --kind lora --json
 A model is named by its path inside its folder, as `graft models list` prints it
 (`checkpoints/my-sdxl-model.safetensors`). `--json` adds the detected prediction type, storage type,
 capabilities and the rule that matched. Files are hashed (SHA-256) when a run first needs them; workflows
-record the hash, so a renamed or moved file is still found.
+record the hash, so a renamed or moved file is still found. A file that is still being written is listed at once and read
+for its hash once it has stopped changing.
 
 ## The Models panel
 

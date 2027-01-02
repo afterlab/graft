@@ -1082,3 +1082,78 @@ async fn what_an_earlier_graft_ran_here_is_ones_own() {
     assert_eq!(asked(&engine, &doc), ["site.example"]);
     engine.shutdown().await;
 }
+
+/// A picture names its input without the folder. Where it was made, Graft's record has the path again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_finds_its_files_again_where_it_was_made() {
+    let home = Home::new("picture-names");
+    let engine = home.engine();
+    let full = home.text("private/pictures/a.png");
+    let sha = graft_types::fs_util::sha256_file(Path::new(&full), None).unwrap();
+    let load = |path: &str| {
+        let value = json!({"path": path, "sha256": sha});
+        json!({"load": {"type": "graft.core@1.0/LoadImage", "inputs": {"file": {"value": value}}}})
+    };
+    let picture = home.picture("theirs/made.png", &graph("pic", load("a.png")));
+    let record = json!({"format": "graft.manifest", "version": 1, "job": "j", "created": "2027-01-01T00:00:00Z",
+        "app": {"version": "0.1.7", "os": "linux"}, "graph": graph("pic", load(&full)), "seeds": {}, "models": [],
+        "plugins": [], "workers": [], "outputs": [], "timings": {"total_ms": 1, "nodes": {}},
+        "cache": {"hits": 0, "misses": 0}});
+    let hash = graft_types::fs_util::sha256_file(&picture, None).unwrap();
+    let kept = [graft_engine::records::Kept {
+        path: &picture,
+        sha256: &hash,
+    }];
+    (engine.records())
+        .keep("j", &record.to_string(), &kept)
+        .unwrap();
+    let path_in = |engine: &LocalEngine, doc: &DocId| {
+        let graph = serde_json::to_value(&engine.graph_of(doc).unwrap().1).unwrap();
+        graph["nodes"]["load"]["inputs"]["file"]["value"]["path"].clone()
+    };
+    let moved = home.at("theirs/moved.png");
+    fs::rename(&picture, &moved).unwrap();
+    let doc = engine
+        .open(DocSource::Png {
+            path: moved.clone(),
+        })
+        .unwrap();
+    assert_eq!(path_in(&engine, &doc), full.as_str());
+    assert!(files_missing(&refused(&engine, &doc).await).is_empty());
+    engine.shutdown().await;
+
+    let other = Home::new("picture-names-elsewhere");
+    let there = other.at("theirs/moved.png");
+    fs::copy(&moved, &there).unwrap();
+    let engine = other.engine();
+    let doc = engine.open(DocSource::Png { path: there }).unwrap();
+    assert_eq!(path_in(&engine, &doc), "a.png");
+    let found = engine.validate(of(&doc)).await.unwrap();
+    assert!(missing(&found, "load", "file"), "{found:?}");
+    // A picture of an earlier Graft, with the full path, opens as it did.
+    let old = other.picture("theirs/old.png", &graph("old", load(&full)));
+    let doc = engine.open(DocSource::Png { path: old }).unwrap();
+    assert_eq!(path_in(&engine, &doc), full.as_str());
+    engine.shutdown().await;
+}
+
+/// A folder a node reads, named on the node or by a text that feeds it, is only its last part in a picture.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_names_no_folder_a_node_reads() {
+    let home = Home::new("picture-folders");
+    let engine = home.engine();
+    let mut doc: GraphDoc = serde_json::from_value(graph(
+        "folders",
+        json!({
+            "on": {"type": "graft.core@1.0/LoadImagesFromFolder", "inputs": {"folder": {"value": "/srv/client/shots"}}},
+            "t": {"type": "graft.std@1.0/String", "inputs": {"value": {"value": "/srv/client/more"}}},
+            "fed": {"type": "graft.core@1.0/LoadImagesFromFolder", "inputs": {"folder": {"from": "t:value"}}},
+        }),
+    ))
+    .unwrap();
+    graft_graph::names_for_sharing(&mut doc, &*engine.specs(), None, &|_| None);
+    let text = serde_json::to_string(&doc).unwrap();
+    assert!(!text.contains("client"), "{text}");
+    assert!(text.contains("shots") && text.contains("more"), "{text}");
+    engine.shutdown().await;
+}

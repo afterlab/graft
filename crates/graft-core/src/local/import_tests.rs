@@ -112,8 +112,41 @@ impl Home {
         out
     }
 
-    /// The answer, and the question when one came. `say` runs while it is open.
+    /// The answer once the work is over, and the question when one came. `say` runs while it is open.
     async fn asked(
+        &self,
+        req: ImportModel,
+        yes: bool,
+        say: impl FnOnce(),
+    ) -> (Result<ImportReport>, Option<ApprovalRequest>) {
+        let (report, question) = self.answered(req, yes, say).await;
+        let report = match report {
+            Ok(report) => self.over(report).await,
+            no => no,
+        };
+        (report, question)
+    }
+
+    /// A slow disk makes a small copy go on in the background too: waits for its end, and answers as the engine does
+    /// when it waited itself.
+    async fn over(&self, mut report: ImportReport) -> Result<ImportReport> {
+        let Some(id) = report.preparation.take() else {
+            return Ok(report);
+        };
+        let (engine, events) = (&self.engine, self.engine.stream());
+        let end = engine.import_ended(&id, &events, Duration::from_secs(60));
+        let end = end.await?.expect("the copy ends");
+        let place = end.done.expect("where the model is");
+        engine.say_what_it_is(&mut report, &place);
+        if place != end.to {
+            report.same = report.model.iter().cloned().collect();
+        }
+        report.note = end.note.or(report.note);
+        Ok(report)
+    }
+
+    /// The answer as it comes, the work may go on.
+    async fn answered(
         &self,
         req: ImportModel,
         yes: bool,
@@ -145,6 +178,13 @@ impl Home {
         report
     }
 
+    /// As it comes, with the work still going on.
+    async fn begun(&self, req: ImportModel) -> Result<ImportReport> {
+        let (report, question) = self.answered(req, true, || {}).await;
+        assert!(question.is_some() || report.is_err(), "nobody was asked");
+        report
+    }
+
     /// Refused before anybody was asked.
     async fn no(&self, req: ImportModel) -> String {
         let (report, question) = self.asked(req, true, || {}).await;
@@ -155,6 +195,16 @@ impl Home {
     fn hold(&self, hold: bool) {
         let held = &self.engine.preparing.hold_imports;
         held.store(hold, Ordering::Relaxed);
+    }
+
+    /// Waits until a copy has begun to write.
+    async fn until_part(&self) {
+        let start = Instant::now();
+        while !self.here().iter().any(|f| f.ends_with(".part")) {
+            let here = self.here();
+            assert!(start.elapsed() < Duration::from_secs(60), "{here:?}");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
     }
 
     async fn until(&self, id: &str, is: impl Fn(&Preparation) -> bool) -> Preparation {
@@ -564,7 +614,7 @@ async fn a_long_copy_goes_on_in_the_background() {
     let h = Home::new("long").await;
     let file = h.lora("a.safetensors", 1);
     h.hold(true);
-    let begun = h.yes(go(&file, ImportHow::Copy)).await.unwrap();
+    let begun = h.begun(go(&file, ImportHow::Copy)).await.unwrap();
     let id = begun.preparation.expect("it goes on");
     assert!(begun.model.is_none());
     let listed = h.engine.list_preparations().await.unwrap();
@@ -576,6 +626,7 @@ async fn a_long_copy_goes_on_in_the_background() {
         (p.title.as_str(), p.state),
         ("a.safetensors", PrepareState::Downloading)
     );
+    h.until_part().await;
     assert_eq!(h.here().len(), 1, "the part");
     assert!(h.engine.models().list(&ModelQuery::default()).is_empty());
     // Its room is taken, on its own drive.
@@ -602,25 +653,39 @@ async fn a_long_copy_goes_on_in_the_background() {
     assert!(h.here().is_empty(), "the part goes");
     assert!(file.is_file());
 
-    // Who waits for a copy hears that it was cancelled.
-    let engine = h.engine.clone();
-    let cancel = tokio::spawn(async move {
-        loop {
-            let all = engine.preparations();
-            if let Some(p) = all.iter().find(|p| p.state == PrepareState::Downloading) {
-                return engine
-                    .control_preparation(&p.id, PrepareAction::Cancel)
-                    .unwrap();
+    // Who waits for a copy hears that it was cancelled. Where that took so long that nobody waited any more, once more.
+    let began = Instant::now();
+    loop {
+        let engine = h.engine.clone();
+        let cancel = tokio::spawn(async move {
+            loop {
+                let all = engine.preparations();
+                if let Some(p) = all.iter().find(|p| p.state == PrepareState::Downloading) {
+                    return engine
+                        .control_preparation(&p.id, PrepareAction::Cancel)
+                        .unwrap();
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
             }
-            tokio::time::sleep(Duration::from_millis(5)).await;
+        });
+        let no = h.begun(go(&file, ImportHow::Copy)).await;
+        cancel.await.unwrap();
+        if let Ok(ImportReport {
+            preparation: Some(id),
+            ..
+        }) = &no
+            && began.elapsed() < Duration::from_secs(60)
+        {
+            h.until(id, |p| p.state == PrepareState::Cancelled && !p.stopping)
+                .await;
+            continue;
         }
-    });
-    let no = h.yes(go(&file, ImportHow::Copy)).await;
-    assert!(matches!(no, Err(CoreError::Denied { .. })), "{no:?}");
-    cancel.await.unwrap();
+        assert!(matches!(no, Err(CoreError::Denied { .. })), "{no:?}");
+        break;
+    }
 
     // Graft closes in the middle: the copy goes on at the next start, with the yes it had.
-    let begun = h.yes(go(&file, ImportHow::Copy)).await.unwrap();
+    let begun = h.begun(go(&file, ImportHow::Copy)).await.unwrap();
     let id = begun.preparation.unwrap();
     h.engine.shutdown().await;
     assert_eq!(h.here(), Vec::<String>::new());
@@ -680,6 +745,8 @@ async fn a_disk_without_room_is_said_before_the_question() {
             .start_import(plan(&h, &file, name, false), name.into(), Origin::Ui)
             .unwrap()
     };
+    // The room is looked at every two seconds from the moment the part is made.
+    h.until_part().await;
     tokio::time::sleep(Duration::from_millis(2100)).await;
     h.hold(false);
     let p = h.until(&p.id, |p| p.state == PrepareState::Failed).await;

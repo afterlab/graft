@@ -6,6 +6,7 @@
 //! while a worker job waits for its turn, and so do compiled jobs whose outputs are all cached. The runs of a batch start one after the
 //! other (`turns`). A paused queue (`Inner::pause`) starts no job; the one that runs goes on.
 
+use crate::shared::Shared;
 use crate::{
     CacheMode,
     exec::{BodyData, Instance, JobCtx, JobState},
@@ -429,6 +430,9 @@ async fn run_job(
 ) {
     set_status(&inner, &state, JobStatus::Running);
     let manifest = initial_manifest(&inner, &plan, &state);
+    // What goes into pictures; a file without a hash is read for it.
+    let (resolved, reads) = (plan.resolved.clone(), plan.reads.clone());
+    let shared = crate::storage::off_thread(&inner, move |i| Shared::of(i, resolved, reads)).await;
     let banks = {
         let src = graft_std::BankSource::new(inner.config.wildcard_dirs.clone())
             .with_document(&plan.resolved.banks)
@@ -450,7 +454,7 @@ async fn run_job(
         holding: bits.holding,
         shown: bits.shown,
         beside: inner.records.beside(),
-        graph_json: serde_json::to_string(&plan.resolved).unwrap_or_default(),
+        shared: shared.unwrap_or_default(),
         names: graft_graph::assets::known(&plan.resolved.assets),
         said: Mutex::default(),
         manifest: Mutex::new(manifest),

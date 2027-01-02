@@ -269,7 +269,7 @@ fn embed(job: &JobCtx, rec: &OutputRecord, manifest: &str) {
         &rec.path,
         &[
             (PNG_KEY_MANIFEST, manifest),
-            (PNG_KEY_GRAPH, &job.graph_json),
+            (PNG_KEY_GRAPH, &job.shared.graph_json),
         ],
     ) {
         job.log(
@@ -342,7 +342,7 @@ pub(crate) fn finish(job: &JobCtx) -> Vec<OutputRecord> {
         });
     }
     if outs.iter().any(|(rec, fresh)| embeds(rec, *fresh)) {
-        let manifest = serde_json::to_string(&m).unwrap_or_default();
+        let manifest = job.shared.manifest(&m);
         for (i, (rec, fresh)) in outs.iter_mut().enumerate() {
             if embeds(rec, *fresh) {
                 embed(job, rec, &manifest);

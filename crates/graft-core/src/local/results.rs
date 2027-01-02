@@ -154,6 +154,12 @@ impl LocalEngine {
         )
     }
 
+    /// One output of a run of this session with what made it.
+    fn known(&self, job: &JobId, o: OutputRecord) -> Known {
+        let manifest = self.runtime.manifest(job).or_else(|| read(&o.manifest));
+        (o, manifest)
+    }
+
     /// What a run of this session made: what it saved before its previews.
     fn of_session(&self, snap: JobSnapshot) -> Vec<Known> {
         let manifest = self.runtime.manifest(&snap.job);
@@ -214,14 +220,16 @@ impl LocalEngine {
         for job in self.runs_with_results() {
             if job.outputs.iter().any(same) {
                 let job = self.runtime.snapshot(&job.job).unwrap_or(job);
-                let found = self.of_session(job).into_iter().find(|(o, _)| same(o));
-                return found.ok_or_else(|| other("that result is gone"));
+                let output = job.outputs.into_iter().find(|o| same(o));
+                let output = output.ok_or_else(|| other("that result is gone"))?;
+                return Ok(self.known(&job.job, output));
             }
         }
-        // The file a previewed value is.
+        // The file a previewed value is. What was made is read only for the one.
         for job in self.runs_with_results() {
-            for (output, manifest) in self.of_session(job) {
-                if let Some(file) = self.files_shown(&output).into_iter().find(same) {
+            for output in &job.outputs {
+                if let Some(file) = self.files_shown(output).into_iter().find(same) {
+                    let (_, manifest) = self.known(&job.job, output.clone());
                     return Ok((file, manifest));
                 }
             }
@@ -493,7 +501,15 @@ fn target(example: Option<&str>) -> String {
     format!("run with the target node:port{example}")
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Manifests asked for by `read` on this thread.
+    static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn read(manifest: &Path) -> Option<RunManifest> {
+    #[cfg(test)]
+    READ.set(READ.get() + 1);
     serde_json::from_str(&records::named_by_record(manifest)?).ok()
 }
 

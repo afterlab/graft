@@ -662,11 +662,13 @@ impl Inner {
     }
 
     /// Writes a result to the disk cache when it fits under the limit and beside the reserve; its size, or 0.
+    /// `again`: in the place of the entry that is there.
     pub(crate) fn store(
         &self,
         key: &CacheKey,
         ports: Vec<(PortName, Item, Ident)>,
         warnings: Vec<String>,
+        again: bool,
     ) -> std::io::Result<u64> {
         let need = ports.iter().map(|(_, item, _)| item.bytes()).sum();
         if !self.disk.takes(need) {
@@ -675,7 +677,10 @@ impl Inner {
         if !self.room_for(need) {
             return Err(std::io::ErrorKind::StorageFull.into());
         }
-        self.disk.store(key, ports, warnings)
+        match again {
+            true => self.disk.replace(key, ports, warnings),
+            false => self.disk.store(key, ports, warnings),
+        }
     }
 
     /// Makes `need` bytes of room above the reserve on the disk of the cache; false when there is none.

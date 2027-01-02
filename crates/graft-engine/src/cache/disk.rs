@@ -3,6 +3,10 @@
 //! Entries are written to a temporary folder and renamed into place; room is made before one is written, by
 //! evicting the least recently used entries (modification time, refreshed on every hit), so the folder stays
 //! under its byte bound. Links in the folder are not followed.
+//!
+//! The size of all entries is counted once and then kept: every engine on the folder adds the size of each entry it wrote
+//! to `stored.log`, one line each, and reads there what the others added. What an engine deletes is not told, so a total
+//! can be too high but never too low, and the folder is looked through again only when the total passes the limit.
 
 use super::safetensors;
 use crate::value::{Ident, Val, Value, const_type, hex, typed_const};
@@ -13,17 +17,21 @@ use graft_workers::{EnvId, HostData, HostValue};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    io,
+    io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::SystemTime,
 };
 
 const ENTRY: &str = "entry.json";
 const FORMAT: u32 = 1;
+/// The sizes of the entries engines wrote, a line each.
+const STORED: &str = "stored.log";
+/// From here on the next count of the folder begins a new one.
+const STORED_MAX: u64 = 1 << 20;
 
 /// A value ready to be written: tensors already exported to the host.
 #[derive(Clone, Debug)]
@@ -74,17 +82,34 @@ struct Said {
 pub(crate) struct DiskCache {
     dir: PathBuf,
     limit: AtomicU64,
-    /// Bytes of the entries, when they were last counted.
-    known: AtomicU64,
+    known: Mutex<Known>,
+    /// Held while the folder is looked through, and until what goes then is gone.
+    counting: Mutex<()>,
+    /// That the time of last use could not be set was said.
+    said: AtomicBool,
     write: Mutex<()>,
+    /// Looks through the whole folder.
+    #[cfg(test)]
+    pub walks: std::sync::atomic::AtomicUsize,
+    /// Entries read.
+    #[cfg(test)]
+    pub reads: std::sync::atomic::AtomicUsize,
 }
 
-/// The folder an entry is written in; it goes when the entry was not finished.
+/// What is known of the size of all entries.
+#[derive(Default)]
+struct Known {
+    bytes: u64,
+    /// How much of `stored.log` is in it; none before the first count.
+    seen: Option<u64>,
+}
+
+/// The folder an entry is written in, beside the one it replaces; it goes in the end.
 struct Unfinished(PathBuf);
 
 impl Drop for Unfinished {
     fn drop(&mut self) {
-        let _ = graft_types::fs_util::remove_dir_all(&self.0);
+        let _ = fs_util::remove_dir_all(&self.0);
     }
 }
 
@@ -115,8 +140,14 @@ impl DiskCache {
         Self {
             dir,
             limit: AtomicU64::new(limit),
-            known: AtomicU64::new(0),
+            known: Mutex::default(),
+            counting: Mutex::default(),
+            said: AtomicBool::new(false),
             write: Mutex::new(()),
+            #[cfg(test)]
+            walks: Default::default(),
+            #[cfg(test)]
+            reads: Default::default(),
         }
     }
 
@@ -129,9 +160,19 @@ impl DiskCache {
         bytes < self.limit.load(Ordering::Relaxed)
     }
 
-    /// The size when it was last counted.
+    /// The size as far as it is known without a look at the disk.
     pub fn known(&self) -> u64 {
-        self.known.load(Ordering::Relaxed)
+        crate::lock(&self.known).bytes
+    }
+
+    /// An entry of this key is there; whether it can be read is not looked at.
+    pub fn has(&self, key: &CacheKey) -> bool {
+        self.entry_dir(key).join(ENTRY).is_file()
+    }
+
+    /// Removes the entry of `key`.
+    pub fn remove(&self, key: &CacheKey) {
+        let _ = fs_util::remove_dir_all(&self.entry_dir(key));
     }
 
     /// Removes what engines that ended left half written: `<dir>/tmp/<key>-<pid>`. `held`: an engine of that process
@@ -149,7 +190,7 @@ impl DiskCache {
                 pid.parse::<u32>().ok()
             });
             if owner.is_some_and(|pid| !held(pid)) {
-                let _ = graft_types::fs_util::remove_dir_all(&e.path());
+                let _ = fs_util::remove_dir_all(&e.path());
             }
         }
     }
@@ -167,8 +208,28 @@ impl DiskCache {
         ports: Vec<(PortName, Item, Ident)>,
         warnings: Vec<String>,
     ) -> io::Result<u64> {
+        self.put(key, ports, warnings, false)
+    }
+
+    /// As [`Self::store`], in the place of the entry that is there.
+    pub fn replace(
+        &self,
+        key: &CacheKey,
+        ports: Vec<(PortName, Item, Ident)>,
+        warnings: Vec<String>,
+    ) -> io::Result<u64> {
+        self.put(key, ports, warnings, true)
+    }
+
+    fn put(
+        &self,
+        key: &CacheKey,
+        ports: Vec<(PortName, Item, Ident)>,
+        warnings: Vec<String>,
+        again: bool,
+    ) -> io::Result<u64> {
         let _g = crate::lock(&self.write);
-        if self.entry_dir(key).join(ENTRY).is_file() {
+        if !again && self.has(key) {
             return Ok(0);
         }
         let need: u64 = ports.iter().map(|(_, item, _)| item.bytes()).sum();
@@ -176,17 +237,91 @@ impl DiskCache {
         if !self.takes(need) {
             return Ok(0);
         }
-        self.evict(limit - need);
+        self.shrink(limit - need);
         let size = match self.write(key, ports.clone(), warnings.clone()) {
             Err(e) if e.kind() == io::ErrorKind::StorageFull => {
-                self.evict(self.known().saturating_sub(need.max(1)));
+                let known = self.usage().1;
+                self.evict(known.saturating_sub(need.max(1)));
                 self.write(key, ports, warnings)
             }
             written => written,
         }?;
-        self.known.fetch_add(size, Ordering::Relaxed);
-        self.evict(limit); // its text and headers count too
+        self.tell(size);
+        self.shrink(limit); // its text and headers count too
         Ok(size)
+    }
+
+    /// At most `most` bytes: looks through the folder only when there are more as far as is known.
+    fn shrink(&self, most: u64) {
+        if self.learn() > most {
+            self.evict(most);
+        }
+    }
+
+    fn told(&self) -> u64 {
+        let told = std::fs::metadata(self.dir.join(STORED));
+        told.map_or(0, |m| m.len())
+    }
+
+    /// Adds an entry that is in its place now, for every engine on this folder. In this order one that counts meanwhile
+    /// may count it twice, but never misses it.
+    fn tell(&self, size: u64) {
+        let told = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.dir.join(STORED))
+            .and_then(|mut f| f.write_all(format!("{size}\n").as_bytes()));
+        if told.is_err() {
+            crate::lock(&self.known).seen = None;
+        }
+    }
+
+    /// The known size with what any engine stored since; counted when that cannot be told.
+    fn learn(&self) -> u64 {
+        let told = self.told();
+        {
+            let mut known = crate::lock(&self.known);
+            match known.seen {
+                Some(seen) if seen == told => return known.bytes,
+                Some(seen) if seen < told => {
+                    if let Ok((bytes, upto)) = self.since(seen) {
+                        known.bytes += bytes;
+                        known.seen = Some(upto);
+                        return known.bytes;
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.usage().1
+    }
+
+    /// The sizes told from `seen` on, and how far they go: a line that is being written is for the next time.
+    fn since(&self, seen: u64) -> io::Result<(u64, u64)> {
+        let mut file = std::fs::File::open(self.dir.join(STORED))?;
+        file.seek(SeekFrom::Start(seen))?;
+        let mut text = String::new();
+        file.read_to_string(&mut text)?;
+        let whole = text.rfind('\n').map_or(0, |at| at + 1);
+        let mut bytes = 0;
+        for line in text[..whole].lines() {
+            bytes += line.parse::<u64>().map_err(io::Error::other)?;
+        }
+        Ok((bytes, seen + whole as u64))
+    }
+
+    /// Looks through the folder and keeps what it finds as the known size. Called with `counting` held.
+    fn count(&self) -> Vec<(PathBuf, u64, SystemTime)> {
+        let mut told = self.told();
+        if told > STORED_MAX && std::fs::remove_file(self.dir.join(STORED)).is_ok() {
+            told = 0;
+        }
+        let entries = self.entries();
+        *crate::lock(&self.known) = Known {
+            bytes: entries.iter().map(|(_, b, _)| b).sum(),
+            seen: Some(told),
+        };
+        entries
     }
 
     fn write(
@@ -196,13 +331,14 @@ impl DiskCache {
         warnings: Vec<String>,
     ) -> io::Result<u64> {
         let final_dir = self.entry_dir(key);
-        let tmp = self
+        let work = self
             .dir
             .join("tmp")
             .join(format!("{key}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = std::fs::remove_dir_all(&work);
+        let (tmp, old) = (work.join("new"), work.join("old"));
         std::fs::create_dir_all(&tmp)?;
-        let unfinished = Unfinished(tmp.clone());
+        let _unfinished = Unfinished(work);
         let mut files = 0usize;
         let mut size = 0u64;
         let mut entry = Entry {
@@ -219,17 +355,27 @@ impl DiskCache {
         std::fs::write(tmp.join(ENTRY), text)?;
         std::fs::create_dir_all(final_dir.parent().expect("entry dirs have a parent"))?;
         // Retried on Windows: a folder cannot be renamed while a scanner reads a file just written in it.
-        graft_types::fs_util::rename(&tmp, &final_dir)?;
-        std::mem::forget(unfinished);
+        let replaces = final_dir.exists();
+        if replaces {
+            fs_util::rename(&final_dir, &old)?;
+        }
+        if let Err(e) = fs_util::rename(&tmp, &final_dir) {
+            if replaces {
+                let _ = std::fs::rename(&old, &final_dir);
+            }
+            return Err(e);
+        }
         Ok(size)
     }
 
     /// Reads an entry back; `None` when absent or unreadable (a damaged entry is removed).
     pub fn load(&self, key: &CacheKey) -> Option<BTreeMap<PortName, Value>> {
         let dir = self.entry_dir(key);
-        let text = std::fs::read(dir.join(ENTRY)).ok()?;
-        let read = || -> io::Result<BTreeMap<PortName, Value>> {
-            let entry: Entry = serde_json::from_slice(&text)?;
+        let mut text = std::fs::read(dir.join(ENTRY)).ok()?;
+        #[cfg(test)]
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        let read = |text: &[u8]| -> io::Result<BTreeMap<PortName, Value>> {
+            let entry: Entry = serde_json::from_slice(text)?;
             if entry.format != FORMAT {
                 return Err(io::Error::other("old cache format"));
             }
@@ -239,17 +385,33 @@ impl DiskCache {
                 .map(|(p, (s, id))| Ok((p, from_stored(&dir, s, &id)?)))
                 .collect()
         };
-        match read() {
-            Ok(v) => {
-                let _ = std::fs::File::open(dir.join(ENTRY))
-                    .and_then(|f| f.set_modified(SystemTime::now()));
-                Some(v)
-            }
-            Err(e) => {
+        loop {
+            let e = match read(&text) {
+                Ok(v) => {
+                    self.used(&dir.join(ENTRY));
+                    return Some(v);
+                }
+                Err(e) => e,
+            };
+            // Another one took its place while it was read: that one counts.
+            let now = std::fs::read(dir.join(ENTRY)).ok()?;
+            if now == text {
                 tracing::warn!(target: "graft::cache", "dropping disk cache entry {key}: {e}");
-                let _ = std::fs::remove_dir_all(&dir);
-                None
+                self.remove(key);
+                return None;
             }
+            text = now;
+        }
+    }
+
+    /// Notes that an entry was used now. Windows sets a file's time only through a handle that may write.
+    fn used(&self, entry: &Path) {
+        let file = std::fs::OpenOptions::new().write(true).open(entry);
+        if let Err(e) = file.and_then(|f| f.set_modified(SystemTime::now()))
+            && !self.said.swap(true, Ordering::Relaxed)
+        {
+            tracing::warn!(target: "graft::cache",
+                "the time a disk cache entry was last used cannot be set, so the oldest go first, not the least used: {e}");
         }
     }
 
@@ -264,6 +426,8 @@ impl DiskCache {
 
     /// Entries (key folder, bytes, last use), oldest first.
     fn entries(&self) -> Vec<(PathBuf, u64, SystemTime)> {
+        #[cfg(test)]
+        self.walks.fetch_add(1, Ordering::SeqCst);
         let mut out = Vec::new();
         let Ok(shards) = std::fs::read_dir(&self.dir) else {
             return out;
@@ -300,7 +464,8 @@ impl DiskCache {
     /// Deletes the least recently used entries until at most `most` bytes are left; gives the bytes that went. One
     /// that cannot be deleted now stays until the next time.
     fn evict(&self, most: u64) -> u64 {
-        let entries = self.entries();
+        let _alone = crate::lock(&self.counting);
+        let entries = self.count();
         let before: u64 = entries.iter().map(|(_, b, _)| b).sum();
         let mut total = before;
         for (path, bytes, _) in entries {
@@ -308,11 +473,12 @@ impl DiskCache {
                 break;
             }
             // Retried on Windows, where an entry another reader has open cannot be deleted at once.
-            if graft_types::fs_util::remove_dir_all(&path).is_ok() {
+            if fs_util::remove_dir_all(&path).is_ok() {
                 total -= bytes;
             }
         }
-        self.known.store(total, Ordering::Relaxed);
+        // What others stored meanwhile may be in it by now.
+        crate::lock(&self.known).bytes -= before - total;
         before - total
     }
 
@@ -331,10 +497,9 @@ impl DiskCache {
 
     /// Entries and total bytes on disk (for the demo transcript and the UI).
     pub fn usage(&self) -> (usize, u64) {
-        let e = self.entries();
-        let bytes = e.iter().map(|(_, b, _)| b).sum();
-        self.known.store(bytes, Ordering::Relaxed);
-        (e.len(), bytes)
+        let _alone = crate::lock(&self.counting);
+        let e = self.count();
+        (e.len(), e.iter().map(|(_, b, _)| b).sum())
     }
 }
 
@@ -349,12 +514,13 @@ fn to_stored(dir: &Path, item: Item, files: &mut usize, size: &mut u64) -> io::R
             HostData::Bundle(b) => {
                 *files += 1;
                 let file = format!("t{files}.safetensors");
-                *size += safetensors::write(&dir.join(&file), b)?;
+                let (bytes, sha256) = safetensors::write(&dir.join(&file), b)?;
+                *size += bytes;
                 Stored::Bundle {
                     file,
                     ty: h.ty.clone(),
                     meta: h.meta.clone(),
-                    sha256: b.digest(),
+                    sha256,
                 }
             }
             HostData::Plain(repr) => Stored::Desc {
@@ -397,8 +563,8 @@ fn from_stored(dir: &Path, s: Stored, id: &str) -> io::Result<Value> {
             meta,
             sha256,
         } => {
-            let bundle = safetensors::read(&dir.join(&file))?;
-            if bundle.digest() != sha256 {
+            let (bundle, digest) = safetensors::read(&dir.join(&file))?;
+            if digest != sha256 {
                 return Err(io::Error::other(format!("{file}: content hash changed")));
             }
             Val::Host(Arc::new(HostValue {
@@ -416,6 +582,10 @@ fn from_stored(dir: &Path, s: Stored, id: &str) -> io::Result<Value> {
     };
     Ok(Value { v, id })
 }
+
+#[cfg(test)]
+#[path = "disk_tests.rs"]
+mod cost_tests;
 
 #[cfg(test)]
 mod tests {

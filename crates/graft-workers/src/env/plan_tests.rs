@@ -658,3 +658,29 @@ fn what_a_build_found_out_counts_until_something_changes() {
     );
     assert_eq!(shared(&dir.plan_with(&none)), ["graft.core acme.depth"]);
 }
+
+/// uv links the files of an environment to those in its cache where the disk can: they take no space of their own.
+#[tokio::test]
+async fn an_environment_needs_room_of_its_own_only_where_it_cannot_share_the_cache() {
+    let data = std::env::temp_dir().join(format!("graft-shared-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    std::fs::create_dir_all(&data).unwrap();
+    let plan = async |link: fn(&Path, &Path) -> std::io::Result<()>| {
+        let mut manager =
+            crate::env::EnvManager::new(crate::env::UvLocator::default(), data.clone());
+        manager.link = link;
+        manager.plan(&checkout_plugins());
+        manager.setup_plan(false, None).await
+    };
+    let shared = plan(|from, to| std::fs::hard_link(from, to)).await;
+    let apart = plan(|_, _| Err(std::io::ErrorKind::CrossesDevices.into())).await;
+    let bytes = |key| shared.step(key).map_or(0, |s| s.bytes);
+    let installed = bytes(crate::env::StepKey::Torch) + bytes(crate::env::StepKey::Packages);
+    assert!(installed > 0);
+    assert_eq!(shared.disk_needed, shared.download_bytes * 2 + (2 << 30));
+    assert_eq!(apart.disk_needed, shared.disk_needed + installed * 2);
+    // Nothing of the trial is left.
+    let left: Vec<_> = std::fs::read_dir(&data).unwrap().flatten().collect();
+    assert!(left.is_empty(), "{left:?}");
+    std::fs::remove_dir_all(&data).unwrap();
+}

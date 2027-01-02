@@ -22,13 +22,18 @@ pub mod runs;
 pub mod runtime;
 mod sched;
 mod session;
+mod shared;
 pub mod step;
 pub mod storage;
 mod turns;
 mod value;
 
 #[cfg(test)]
+mod keep_tests;
+#[cfg(test)]
 mod region_tests;
+#[cfg(test)]
+mod shared_tests;
 
 pub use holding::Holding;
 pub use jobs::*;

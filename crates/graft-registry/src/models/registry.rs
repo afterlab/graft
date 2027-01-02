@@ -7,8 +7,8 @@ use super::{
     detect_folder::detect_folder,
     detect_plugin::{PluginModelRule, rules_fingerprint},
     hash::{
-        Background, Go, HashJob, HashProgress, HashReport, HashState, hash_file_while,
-        hash_folder_while,
+        Background, Go, HELD_LOOK, HashJob, HashProgress, HashReport, HashState, Looks,
+        hash_file_while, hash_folder_while,
     },
     header::{read_gguf_header, read_safetensors_header},
     hint::folder_hint,
@@ -25,9 +25,16 @@ use std::{
     sync::{
         Arc, Mutex, RwLock,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        mpsc::{self, RecvTimeoutError},
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
+
+/// How often a model folder that is not there is looked for.
+const LOOK_EVERY: Duration = Duration::from_secs(30);
+
+/// While files are hashed the index is written at most this often.
+const SAVE_EVERY: Duration = Duration::from_secs(5);
 
 /// Cheap to clone: every clone shares the same index.
 #[derive(Clone)]
@@ -40,12 +47,20 @@ pub(super) struct Inner {
     roots: RwLock<Vec<ModelRoot>>,
     index_path: PathBuf,
     pub(super) state: RwLock<State>,
-    save_lock: Mutex<()>,
+    /// One write of the index at a time; when the last one was.
+    save_lock: Mutex<Option<Instant>>,
+    /// Hashes are known that the index on disk does not have yet.
+    unsaved: AtomicBool,
     /// One scan at a time: one that looked at the folders earlier must not have the last word.
     scanning: Mutex<()>,
     /// Called once by the next scan, between its look at the folders and its result.
     #[cfg(test)]
     looked: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Every file or folder read for its hash, and how often the index was written.
+    #[cfg(test)]
+    pub(super) reads: Mutex<Vec<PathBuf>>,
+    #[cfg(test)]
+    pub(super) writes: AtomicUsize,
     /// Set by [`ModelRegistry::close`]: the index is not written any more.
     closed: AtomicBool,
     hashing: Background,
@@ -54,6 +69,8 @@ pub(super) struct Inner {
 #[derive(Default)]
 pub(super) struct State {
     pub(super) entries: BTreeMap<PathBuf, ModelEntry>,
+    /// The hashes of files that are not there at the moment.
+    gone: index::Gone,
     /// The index was written under older detection rules: detect every file again on the next scan.
     redetect: bool,
     /// Detection rules of the loaded plugins ([`ModelRegistry::set_plugin_rules`]).
@@ -89,13 +106,16 @@ impl ModelRegistry {
             );
         }
         // Entries of a folder that is no longer a root are gone at once, before any scan.
+        let (ours, others): (Vec<_>, Vec<_>) = loaded
+            .entries
+            .into_iter()
+            .partition(|e| roots.iter().any(|r| e.path.starts_with(&r.path)));
+        let mut gone = loaded.gone;
+        let now = SystemTime::now();
+        others.iter().for_each(|e| gone.keep(e, now));
         let state = State {
-            entries: loaded
-                .entries
-                .into_iter()
-                .filter(|e| roots.iter().any(|r| e.path.starts_with(&r.path)))
-                .map(|e| (e.path.clone(), e))
-                .collect(),
+            entries: ours.into_iter().map(|e| (e.path.clone(), e)).collect(),
+            gone,
             redetect: !loaded.detection_current,
             rules: Arc::default(),
             detected_rules: loaded.plugin_rules,
@@ -107,10 +127,15 @@ impl ModelRegistry {
                 roots: RwLock::new(roots),
                 index_path,
                 state: RwLock::new(state),
-                save_lock: Mutex::new(()),
+                save_lock: Mutex::new(None),
+                unsaved: AtomicBool::new(false),
                 scanning: Mutex::new(()),
                 #[cfg(test)]
                 looked: Mutex::default(),
+                #[cfg(test)]
+                reads: Mutex::default(),
+                #[cfg(test)]
+                writes: AtomicUsize::new(0),
                 closed: AtomicBool::new(false),
                 hashing: Background::default(),
             }),
@@ -239,6 +264,18 @@ impl ModelRegistry {
                     entry.sha256 = cur.sha256.clone();
                 }
             }
+            let now = SystemTime::now();
+            let s = &mut *s;
+            for e in s.entries.values() {
+                if !next.contains_key(&e.path) {
+                    s.gone.keep(e, now);
+                }
+            }
+            // A file that is back as it was is not read again.
+            for (path, entry) in next.iter_mut().filter(|(_, e)| e.sha256.is_none()) {
+                entry.sha256 = s.gone.take(path, entry.size, entry.mtime_ns);
+            }
+            s.gone.trim(now);
             report.pending_hash = next.values().filter(|e| e.sha256.is_none()).count();
             s.entries = next;
             s.redetect = false;
@@ -456,7 +493,7 @@ impl ModelRegistry {
     }
 
     /// Hashes every file that has no hash yet on `threads` threads, smallest first, persisting the
-    /// index after each file. Returns an empty report when another run is already active.
+    /// index every few seconds and at the end. Returns an empty report when another run is already active.
     pub fn hash_pending(
         &self,
         threads: usize,
@@ -464,7 +501,7 @@ impl ModelRegistry {
         progress: &(dyn Fn(HashProgress) + Sync),
     ) -> HashReport {
         let go = || !cancel.load(Ordering::Relaxed);
-        self.hash_while(threads, &go, progress)
+        self.hash_while(threads, &go, progress, false)
     }
 
     fn hash_while(
@@ -472,6 +509,8 @@ impl ModelRegistry {
         threads: usize,
         go: &(dyn Fn() -> bool + Sync),
         progress: &(dyn Fn(HashProgress) + Sync),
+        // Leave a file that is still being written until it rests.
+        rested: bool,
     ) -> HashReport {
         let now = &self.inner.hashing;
         if now.running.swap(true, Ordering::AcqRel) {
@@ -479,12 +518,47 @@ impl ModelRegistry {
         }
         let _guard = Guard(&now.running);
         let (mut all, mut tried) = (HashReport::default(), HashSet::new());
+        let mut looks = Looks::default();
         // Files that came while it worked, or while it was held for hours, are done too.
         loop {
             let mut todo = self.unhashed();
-            todo.retain(|e| tried.insert((e.path.clone(), e.size, e.mtime_ns)));
-            if todo.is_empty() || all.cancelled {
-                return all;
+            todo.retain(|e| !tried.contains(&(e.path.clone(), e.size, e.mtime_ns)));
+            let mut wait: Option<Duration> = None;
+            if rested {
+                todo.retain(|e| {
+                    // One that is no longer as it was scanned is still moving: the next scan brings it.
+                    if walk::stamp(&e.path) != Some((e.size, e.mtime_ns)) {
+                        return false;
+                    }
+                    let left = looks.rests_in(&e.path, (e.size, e.mtime_ns));
+                    if !left.is_zero() {
+                        wait = Some(wait.map_or(left, |w| w.min(left)));
+                    }
+                    left.is_zero()
+                });
+            }
+            tried.extend(todo.iter().map(|e| (e.path.clone(), e.size, e.mtime_ns)));
+            if all.cancelled {
+                break;
+            }
+            if todo.is_empty() {
+                let Some(wait) = wait else {
+                    break;
+                };
+                // Without a look at the files meanwhile: a model folder is walked whole for one.
+                let until = Instant::now() + wait;
+                loop {
+                    if !go() {
+                        all.cancelled = true;
+                        break;
+                    }
+                    let left = until.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        break;
+                    }
+                    std::thread::sleep(left.min(HELD_LOOK));
+                }
+                continue;
             }
             let one = self.hash_these(todo, threads, go, progress);
             all.hashed += one.hashed;
@@ -493,6 +567,9 @@ impl ModelRegistry {
             all.elapsed += one.elapsed;
             all.cancelled = one.cancelled;
         }
+        // The index is only a cache: a failed write loses a hash, not data.
+        let _ = self.save_what_is_left();
+        all
     }
 
     fn hash_these(
@@ -522,6 +599,12 @@ impl ModelRegistry {
                             reading.fetch_add(read, Ordering::Relaxed);
                             go()
                         };
+                        #[cfg(test)]
+                        self.inner
+                            .reads
+                            .lock()
+                            .expect("reads")
+                            .push(entry.path.clone());
                         let hash = self.hash_entry(entry, &piece);
                         reading.fetch_sub(own.into_inner(), Ordering::Relaxed);
                         let hash = match hash {
@@ -538,8 +621,7 @@ impl ModelRegistry {
                         }
                         bytes.fetch_add(entry.size as usize, Ordering::Relaxed);
                         let n = done.fetch_add(1, Ordering::Relaxed) + 1;
-                        // The index is only a cache: a failed write loses a hash, not data.
-                        let _ = self.save();
+                        let _ = self.save_now_and_then();
                         progress(HashProgress {
                             done: n,
                             total,
@@ -574,7 +656,7 @@ impl ModelRegistry {
             .spawn(move || {
                 let go = || reg.inner.hashing.go(&flag);
                 match go() {
-                    true => reg.hash_while(threads, &go, &on_progress),
+                    true => reg.hash_while(threads, &go, &on_progress, true),
                     false => HashReport::default(),
                 }
             })
@@ -586,58 +668,181 @@ impl ModelRegistry {
         self.save()
     }
 
-    /// Waits for an index write that is under way and stops later ones. Called when the engine ends: the
-    /// hashing thread of a scan is detached, and a process that exits while it writes leaves its temporary
-    /// file (`model-index.json.tmp-<pid>-<n>`) behind. What was hashed since the last write is only a cache.
+    /// Writes what was hashed since the last write, waits for a write that is under way and stops later ones. Called when
+    /// the engine ends: the hashing thread of a scan is detached, and a process that exits while it writes leaves its
+    /// temporary file (`model-index.json.tmp-<pid>-<n>`) behind.
     pub fn close(&self) {
+        let _ = self.save_what_is_left();
         let _serial = self.inner.save_lock.lock().expect("index lock");
         self.inner.closed.store(true, Ordering::Release);
     }
 
     fn save(&self) -> io::Result<()> {
-        let _serial = self.inner.save_lock.lock().expect("index lock");
+        let mut last = self.inner.save_lock.lock().expect("index lock");
+        self.write_index(&mut last)
+    }
+
+    /// After a hash: written if the last write is some time ago, else left for later.
+    fn save_now_and_then(&self) -> io::Result<()> {
+        let mut last = self.inner.save_lock.lock().expect("index lock");
+        if last.is_some_and(|at| at.elapsed() < SAVE_EVERY) {
+            self.inner.unsaved.store(true, Ordering::Release);
+            return Ok(());
+        }
+        self.write_index(&mut last)
+    }
+
+    fn save_what_is_left(&self) -> io::Result<()> {
+        let mut last = self.inner.save_lock.lock().expect("index lock");
+        match self.inner.unsaved.load(Ordering::Acquire) {
+            true => self.write_index(&mut last),
+            false => Ok(()),
+        }
+    }
+
+    /// With the save lock held.
+    fn write_index(&self, last: &mut Option<Instant>) -> io::Result<()> {
         if self.inner.closed.load(Ordering::Acquire) {
             return Ok(());
         }
-        let (entries, rules) = {
+        *last = Some(Instant::now());
+        self.inner.unsaved.store(false, Ordering::Release);
+        let (entries, gone, rules) = {
             let s = self.inner.state.read().expect("registry state");
             (
                 s.entries.values().cloned().collect(),
+                s.gone.clone(),
                 s.detected_rules.clone(),
             )
         };
-        index::save(&self.inner.index_path, entries, DETECT_VERSION, rules)
+        #[cfg(test)]
+        self.inner.writes.fetch_add(1, Ordering::Relaxed);
+        index::save(&self.inner.index_path, entries, gone, DETECT_VERSION, rules)
     }
 
     /// Watches the roots: after changes settle for `debounce`, rescans, starts hashing new files and
-    /// reports the scan. Dropping the watcher stops it.
+    /// reports the scan. A root that is not there, or goes away, is looked for every 30 s, and scanned and watched once it
+    /// is there. Dropping the watcher stops it.
     pub fn watch(
         &self,
         debounce: Duration,
         on_update: impl Fn(ScanReport) + Send + 'static,
     ) -> Result<ModelWatcher, RegistryError> {
-        let paths: Vec<PathBuf> = self
-            .roots()
-            .iter()
-            .map(|r| r.path.clone())
-            .filter(|p| p.is_dir())
-            .collect();
+        self.watch_looking(debounce, LOOK_EVERY, on_update)
+    }
+
+    fn watch_looking(
+        &self,
+        debounce: Duration,
+        look_every: Duration,
+        on_update: impl Fn(ScanReport) + Send + 'static,
+    ) -> Result<ModelWatcher, RegistryError> {
+        let roots: Vec<PathBuf> = self.roots().into_iter().map(|r| r.path).collect();
+        let mut places: Vec<Place> = roots.iter().cloned().map(Place::new).collect();
         let reg = self.clone();
-        let roots = paths.clone();
         let ours = move |path: &Path| is_model_path(&roots, path);
-        let inner = FolderWatcher::start(&paths, debounce, ours, move |_changed| {
+        let mut watcher = FolderWatcher::start(&[], debounce, ours, move |_changed| {
             if let Ok(report) = reg.scan() {
                 drop(reg.start_hashing(2, |_| {}));
                 on_update(report);
             }
         })?;
-        Ok(ModelWatcher { _watcher: inner })
+        // What is there now is the scan of whoever starts this.
+        for place in &mut places {
+            place.look(&mut watcher);
+        }
+        let watcher = Arc::new(Mutex::new(watcher));
+        let (stop, stopped) = mpsc::channel::<()>();
+        let weak = Arc::downgrade(&watcher);
+        std::thread::Builder::new()
+            .name("graft-model-folders".into())
+            .spawn(move || {
+                while stopped.recv_timeout(look_every) == Err(RecvTimeoutError::Timeout) {
+                    let Some(watcher) = weak.upgrade() else {
+                        return;
+                    };
+                    for place in &mut places {
+                        let mut watcher = watcher.lock().expect("model watcher");
+                        if place.look(&mut watcher) {
+                            watcher.changed(&place.path);
+                        }
+                    }
+                }
+            })
+            .map_err(RegistryError::Io)?;
+        Ok(ModelWatcher {
+            _watcher: watcher,
+            _stop: stop,
+        })
     }
 }
 
 /// Keeps the watcher alive.
 pub struct ModelWatcher {
-    _watcher: FolderWatcher,
+    _watcher: Arc<Mutex<FolderWatcher>>,
+    /// Ends the thread that looks for missing folders. Nobody waits for it: a network drive may not answer for long.
+    _stop: mpsc::Sender<()>,
+}
+
+/// A model folder that is watched while it is there.
+struct Place {
+    path: PathBuf,
+    /// Which folder was there at the last look: another drive under the same path is another one.
+    seen: Option<(u64, u64)>,
+    warned: bool,
+}
+
+impl Place {
+    fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            seen: None,
+            warned: false,
+        }
+    }
+
+    /// Watches the folder if it is there and nobody does. True when it is another one than at the last look, or changes
+    /// may have been missed.
+    fn look(&mut self, watcher: &mut FolderWatcher) -> bool {
+        let now = folder_id(&self.path);
+        let heard = watcher.hears(&self.path);
+        if now == self.seen && (heard || now.is_none()) {
+            return false;
+        }
+        watcher.leave(&self.path);
+        let new = now.is_some() && (now != self.seen || !self.warned);
+        self.seen = now;
+        if now.is_none() {
+            return false;
+        }
+        match watcher.add(&self.path) {
+            Ok(()) => std::mem::take(&mut self.warned) || new,
+            Err(e) => {
+                // What the watcher took of it before it failed.
+                watcher.leave(&self.path);
+                if !std::mem::replace(&mut self.warned, true) {
+                    tracing::warn!("a model folder is not watched: {e}");
+                }
+                new
+            }
+        }
+    }
+}
+
+/// Which folder is at `path`: its drive and its number there, or where the system does not tell those when it was made.
+fn folder_id(path: &Path) -> Option<(u64, u64)> {
+    let meta = std::fs::metadata(path).ok().filter(|m| m.is_dir())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Some((meta.dev(), meta.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        let made = meta.created().ok();
+        let since = made.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok());
+        Some((since.map_or(0, |d| d.as_nanos() as u64), 0))
+    }
 }
 
 /// Model files, and anything else that is not hidden: a model folder changes through its `config.json`,
@@ -718,6 +923,18 @@ impl ModelTypes for ModelRegistry {
         ModelRegistry::declared_at(self, node, port, model).map(|d| d.as_ref())
     }
 }
+
+#[cfg(test)]
+#[path = "away_tests.rs"]
+mod away_tests;
+
+#[cfg(test)]
+#[path = "rest_tests.rs"]
+mod rest_tests;
+
+#[cfg(test)]
+#[path = "work_tests.rs"]
+mod work_tests;
 
 #[cfg(test)]
 mod tests {

@@ -371,6 +371,7 @@ fn plan(node: &str, env: &str, device: Device, model_bytes: u64) -> Plan {
         coercions: BTreeMap::new(),
         output_types: BTreeMap::new(),
         key: None,
+        hash: graft_compile::CacheKey([0; 32]),
         exec: ExecTarget::Worker {
             env: env.into(),
             kind: WorkerKind::Python,

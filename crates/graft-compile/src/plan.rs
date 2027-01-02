@@ -100,6 +100,9 @@ pub struct PlanNode {
     pub output_types: BTreeMap<PortName, Type>,
     /// `None` for side-effect nodes, `cache: none` and everything that reads from them.
     pub key: Option<CacheKey>,
+    /// What the key is made of (its code, its settings, the model files, everything before it), also where the result may not
+    /// be cached. Inside a region it knows the region's parameters by name only: see [`Region::sources`].
+    pub hash: CacheKey,
     pub exec: ExecTarget,
     pub resources: ResolvedResources,
     pub effect: Option<IdempotencyKey>,
@@ -148,6 +151,8 @@ pub struct Region {
     /// Body parameter → outer value. A `Map` zips the parameters named in `over` (length 1
     /// broadcasts) and passes the others whole to every element.
     pub bindings: BTreeMap<PortName, PlanInput>,
+    /// For each binding the hash of what gives its value.
+    pub sources: BTreeMap<PortName, CacheKey>,
 }
 
 #[derive(Clone, Debug)]

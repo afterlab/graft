@@ -50,7 +50,7 @@ pub use cfg_scale::{counts_cfg_from_0, raise_given};
 pub use constant::*;
 pub use diag::*;
 pub use doc::*;
-pub use elsewhere::Chosen;
+pub use elsewhere::{Chosen, last_part, names_for_sharing, value_for_sharing};
 pub use files::{FileSite, file_sites, name_inputs_in_full, rewrite_in_place, rewrite_ops};
 pub use fitting::{Fitting, SamplingValues, model_settings};
 pub use flow::{FlowKind, flow_body, flow_ports};

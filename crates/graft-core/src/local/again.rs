@@ -19,7 +19,7 @@ use graft_graph::{GraphDoc, Hold, Origin};
 use graft_types::PortName;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
     time::Duration,
@@ -195,13 +195,65 @@ fn seed_state(seeds: &BTreeMap<String, u64>) -> Option<Arc<JsonSeedState>> {
     (!seeds.is_empty()).then(|| Arc::new(JsonSeedState::of_run(seeds)))
 }
 
+/// Failed and cancelled runs that are still kept for Run Again and Bring Back.
+#[derive(Default)]
+pub(crate) struct Ended {
+    jobs: Vec<JobId>,
+    /// How many ended since the list was looked through.
+    since: usize,
+    /// Those the window can bring back, whatever the session has forgotten.
+    may_return: HashSet<JobId>,
+}
+
+/// The list is looked through once for this many runs that end without success.
+const LOOK_EVERY: usize = 64;
+
+impl Ended {
+    /// A run failed or was cancelled. Now and then, those that nothing can name any more leave `runs`: the session has
+    /// forgotten them, no next start has them and the window cannot bring them back.
+    pub(super) fn add(
+        &mut self,
+        job: JobId,
+        runtime: &graft_engine::Runtime,
+        journal: &super::journal::Journal,
+        runs: &Runs,
+    ) {
+        self.jobs.push(job);
+        self.since += 1;
+        if self.since < LOOK_EVERY {
+            return;
+        }
+        self.since = 0;
+        let mut runs = lock(runs);
+        self.jobs.retain(|job| {
+            let named = runtime.knows(job) || journal.is_open(job) || self.may_return.contains(job);
+            if !named {
+                runs.remove(job);
+            }
+            named
+        });
+    }
+}
+
 impl LocalEngine {
     fn kept_dir(&self) -> PathBuf {
         self.config.ui_folder().join("runs-again")
     }
 
-    /// Cancels these jobs together: no job of the list starts because the one before it was cancelled first.
+    /// A run failed or was cancelled.
+    pub(super) fn ended_badly(&self, job: JobId) {
+        lock(&self.ended).add(job, &self.runtime, &self.journal, &self.runs);
+    }
+
+    /// Cancels these jobs together: no job of the list starts because the one before it was cancelled first. For the
+    /// window, which can bring them back.
     pub fn cancel_runs(&self, jobs: &[JobId]) {
+        lock(&self.ended).may_return.extend(jobs.iter().cloned());
+        self.cancel_for_good(jobs);
+    }
+
+    /// The same for who cannot ask for them again: an agent, the command line.
+    pub(super) fn cancel_for_good(&self, jobs: &[JobId]) {
         // At once, so that Graft closing the next moment does not bring them back.
         self.journal.let_go(jobs);
         self.runtime.cancel_all(jobs);
@@ -256,6 +308,7 @@ impl LocalEngine {
     /// Stops these jobs and holds their runs until they are resumed (`bring_back`) or given up, also when Graft is closed
     /// or crashes meanwhile.
     pub fn hold_runs(&self, jobs: &[JobId]) {
+        lock(&self.ended).may_return.extend(jobs.iter().cloned());
         self.journal.hold(jobs);
         self.runtime.stop_all(jobs);
         self.sync_open();
@@ -281,8 +334,14 @@ impl LocalEngine {
     pub fn let_go(&self, jobs: &[JobId]) {
         self.journal.let_go(jobs);
         self.runtime.give_up_seeds(jobs);
-        let mut runs = lock(&self.runs);
-        jobs.iter().for_each(|j| drop(runs.remove(j)));
+        {
+            let mut runs = lock(&self.runs);
+            jobs.iter().for_each(|j| drop(runs.remove(j)));
+        }
+        let mut ended = lock(&self.ended);
+        jobs.iter().for_each(|j| {
+            ended.may_return.remove(j);
+        });
     }
 
     /// Makes held runs of an earlier session ready for `bring_back`: reads their workflow, checks that it can run now and
@@ -338,6 +397,12 @@ impl LocalEngine {
             let take = |old: &JobId| Some((old.clone(), JobId::fresh(), runs.remove(old)?));
             jobs.iter().filter_map(take).collect()
         };
+        {
+            let mut ended = lock(&self.ended);
+            for (old, _, _) in &taken {
+                ended.may_return.remove(old);
+            }
+        }
         let back: Vec<(JobId, JobId)> = (taken.iter())
             .map(|(old, new, _)| (old.clone(), new.clone()))
             .collect();

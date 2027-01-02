@@ -61,6 +61,20 @@ pub(crate) fn node_key(
     CacheKey(*h.finalize().as_bytes())
 }
 
+/// The hash of each of these inputs by itself.
+pub(crate) fn sources<'a>(
+    ins: impl IntoIterator<Item = (&'a PortName, &'a KeyIn)>,
+) -> BTreeMap<PortName, CacheKey> {
+    let hash = |port: &PortName, from: &KeyIn| {
+        let mut h = blake3::Hasher::new();
+        inputs(&mut h, &BTreeMap::from([(port.clone(), from.clone())]));
+        CacheKey(*h.finalize().as_bytes())
+    };
+    let ins = ins.into_iter();
+    ins.map(|(port, from)| (port.clone(), hash(port, from)))
+        .collect()
+}
+
 /// A region node: its kind and settings, the digest of each body, and its outer inputs.
 pub(crate) fn region_key(
     type_id: &str,

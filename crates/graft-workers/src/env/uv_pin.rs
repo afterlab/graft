@@ -147,7 +147,7 @@ pub(crate) fn fetch_uv(
         let detail = format!("{what}: {e}");
         failure::failure(failure::classify(&detail), detail, bin)
     };
-    let staging = bin.join(".download");
+    let staging = staging(bin);
     fs::create_dir_all(&staging).map_err(|e| io("creating the download folder", e))?;
     let part = staging.join(format!("{UV_VERSION}-{}.part", archive.file));
     let on_bytes = |done: u64| progress(done, archive.size);
@@ -189,10 +189,20 @@ pub(crate) fn fetch_uv(
     )
     .map_err(|e| io("writing the uv version file", e))?;
     // Retried: on Windows a scanner may still be reading the archive that just arrived.
-    if let Err(e) = graft_types::fs_util::remove_dir_all(&staging) {
+    if let Err(e) = fetched_all(bin) {
         tracing::warn!("{}: {e}", staging.display());
     }
     Ok(exe)
+}
+
+/// Where the download of uv lies while it comes.
+pub(super) fn staging(bin: &Path) -> PathBuf {
+    bin.join(".download-uv")
+}
+
+/// Removes that folder, once what came is in its place.
+pub(super) fn fetched_all(bin: &Path) -> std::io::Result<()> {
+    graft_types::fs_util::remove_dir_all(&staging(bin))
 }
 
 /// Extracts the `uv` executable (only it) and moves it into place atomically.

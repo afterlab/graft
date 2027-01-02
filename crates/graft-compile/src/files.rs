@@ -20,6 +20,9 @@ pub struct InputDir {
     /// Files of the library of assets, which the workflow names by what they are.
     library: Mutex<BTreeSet<PathBuf>>,
     watch: Arc<OnceLock<Watch>>,
+    /// Stands in front of every read of a file for its hash.
+    #[cfg(test)]
+    reading: Arc<OnceLock<Watch>>,
 }
 
 /// Told of each file before the disk is asked about it.
@@ -28,8 +31,11 @@ pub type Watch = Box<dyn Fn(&Path) + Send + Sync>;
 /// The hash of a file that somebody has already and that never changes, by its path.
 pub type KnownHashes = Arc<dyn Fn(&Path) -> Option<Sha256> + Send + Sync>;
 
-/// Hash per file with the size and modification time it was taken at; shared by [`InputDir::at`].
-type Seen = Arc<Mutex<HashMap<PathBuf, (u64, Option<SystemTime>, Sha256)>>>;
+/// Hash per file with the size and modification time it was taken at; shared by [`InputDir::at`]. Each file has a lock of
+/// its own, held while it is read.
+type Seen = Arc<Mutex<HashMap<PathBuf, Arc<Mutex<Option<Hashed>>>>>>;
+
+type Hashed = (u64, Option<SystemTime>, Sha256);
 
 impl InputDir {
     /// `root`: the document's input folder, which relative paths are read from.
@@ -41,6 +47,8 @@ impl InputDir {
             reach: None,
             library: Mutex::default(),
             watch: Arc::default(),
+            #[cfg(test)]
+            reading: Arc::default(),
         }
     }
 
@@ -107,6 +115,8 @@ impl InputDir {
             reach: None,
             library: Mutex::default(),
             watch: self.watch.clone(),
+            #[cfg(test)]
+            reading: self.reading.clone(),
         }
     }
 
@@ -141,17 +151,25 @@ impl InputDir {
             return Ok(sha);
         }
         let stamp = (meta.len(), meta.modified().ok());
-        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((len, mtime, sha)) = seen.get(&path)
+        let slot = {
+            let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+            seen.entry(path.clone()).or_default().clone()
+        };
+        let mut seen = slot.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((len, mtime, sha)) = &*seen
             && (*len, *mtime) == stamp
             && stamp.1.is_some()
         {
             return Ok(sha.clone());
         }
+        #[cfg(test)]
+        if let Some(reading) = self.reading.get() {
+            reading(&path);
+        }
         let sha = graft_types::fs_util::sha256_file(&path, None)
             .map(Sha256::new)
             .map_err(|e| e.to_string())?;
-        seen.insert(path, (stamp.0, stamp.1, sha.clone()));
+        *seen = Some((stamp.0, stamp.1, sha.clone()));
         Ok(sha)
     }
 }
@@ -181,6 +199,58 @@ mod tests {
         // One that is gone is missing, whoever knew it.
         std::fs::remove_file(dir.join("known.png")).unwrap();
         assert!(hash(&files, "known.png").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_large_file_being_read_holds_up_nobody_else() {
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            mpsc,
+        };
+        let dir = std::env::temp_dir().join(format!("graft-hashing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["small.png", "large.png"] {
+            std::fs::write(dir.join(name), name).unwrap();
+        }
+        let files = Arc::new(InputDir::new(&dir));
+        let file = |name: &str| -> FileRef {
+            serde_json::from_value(serde_json::json!({"path": name})).unwrap()
+        };
+        files.hash_of(&file("small.png")).unwrap();
+        let (started, starts) = mpsc::channel();
+        let (go, wait) = mpsc::channel::<()>();
+        let (wait, reads) = (Mutex::new(wait), Arc::new(AtomicUsize::new(0)));
+        let count = reads.clone();
+        let _ = files.reading.set(Box::new(move |_| {
+            count.fetch_add(1, Ordering::SeqCst);
+            started.send(()).unwrap();
+            let _ = wait.lock().unwrap().recv();
+        }));
+        let ask = |name: &'static str| {
+            let (files, file) = (files.clone(), file(name));
+            let (done, answer) = mpsc::channel();
+            std::thread::spawn(move || done.send(files.hash_of(&file).is_ok()));
+            answer
+        };
+        let first = ask("large.png");
+        starts.recv().unwrap();
+        let soon = std::time::Duration::from_secs(5);
+        assert_eq!(
+            ask("small.png").recv_timeout(soon),
+            Ok(true),
+            "the known one"
+        );
+        let second = ask("large.png");
+        // It waits for the first, and does not read.
+        assert!(
+            starts
+                .recv_timeout(std::time::Duration::from_millis(200))
+                .is_err()
+        );
+        drop(go);
+        assert!(first.recv_timeout(soon).unwrap() && second.recv_timeout(soon).unwrap());
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

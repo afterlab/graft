@@ -196,8 +196,8 @@ fn sink(
         .rev()
         .collect::<String>();
     Ok(Some(SinkCtx {
-        manifest_json: serde_json::to_string(&*crate::lock(&job.manifest)).unwrap_or_default(),
-        graph_json: job.graph_json.clone(),
+        manifest_json: job.shared.manifest(&crate::lock(&job.manifest)),
+        graph_json: job.shared.graph_json.clone(),
         output_dir: dir.to_string_lossy().into_owned(),
         filename_prefix: format!("{safe}-{short}"),
         model_roots: job.rt.model_roots(),

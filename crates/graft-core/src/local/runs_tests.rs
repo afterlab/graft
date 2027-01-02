@@ -590,3 +590,30 @@ async fn an_older_yes_to_a_side_effect_does_not_cover_a_site() {
         .unwrap();
     assert!(grant.covers(&kind));
 }
+
+/// Failed and cancelled runs leave the list of what can be run again once nothing can name them.
+#[tokio::test(flavor = "multi_thread")]
+async fn runs_nobody_can_ask_for_are_not_kept() {
+    let home = Home::new("forgotten", true);
+    home.engine.pause_queue(false);
+    let mut jobs = home.queue("one", 600, Origin::Ui).await;
+    jobs.extend(home.queue("two", 600, Origin::Ui).await);
+    for job in &jobs {
+        home.engine.cancel(job.clone()).await.unwrap();
+    }
+    home.until("the list is short", |e| lock(&e.runs).len() <= 1_064)
+        .await;
+
+    // Those the window cancelled can all be brought back.
+    let mut jobs = home.queue("three", 600, Origin::Ui).await;
+    jobs.extend(home.queue("four", 600, Origin::Ui).await);
+    home.engine.cancel_runs(&jobs);
+    home.until("the queue is empty", |e| {
+        e.runtime
+            .snapshot(jobs.last().unwrap())
+            .is_none_or(|s| s.status == JobStatus::Cancelled)
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(home.engine.bring_back(&jobs).len(), jobs.len());
+}

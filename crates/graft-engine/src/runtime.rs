@@ -163,6 +163,8 @@ pub(crate) struct Inner {
     /// When results were last dropped because the system ran low on memory.
     relieved: Mutex<Option<Instant>>,
     pub disk: DiskCache,
+    /// Hashes of input files that pictures name.
+    pub hashes: graft_compile::InputDir,
     /// The session's temporary files, the space left on the disk and whether the queue waits for it.
     pub storage: Storage,
     /// The pause somebody made (`pause`), or one for a fault (`fault`).
@@ -466,6 +468,7 @@ impl Runtime {
             asked_pause: Mutex::default(),
             last_failure: Mutex::default(),
             ledger: EffectsLedger::open(config.ledger_path.clone()),
+            hashes: graft_compile::InputDir::new(PathBuf::new()),
             records: Arc::new(crate::Records::open(
                 config.records_dir.clone(),
                 config.details_file,
@@ -808,6 +811,11 @@ impl Runtime {
         crate::lock(&self.inner.jobs)
             .get(job)
             .and_then(|s| crate::lock(&s.manifest).clone())
+    }
+
+    /// Whether a job of this session can still be named.
+    pub fn knows(&self, job: &JobId) -> bool {
+        crate::lock(&self.inner.jobs).contains_key(job)
     }
 
     /// What made each output (`crate::records::details`).

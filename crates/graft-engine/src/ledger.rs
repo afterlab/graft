@@ -2,7 +2,12 @@
 //! (or a retried job) never repeats an effect. Persisted as JSON lines next to the cache.
 
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, io::Write, path::PathBuf, sync::Mutex};
+use std::{
+    collections::{BTreeMap, HashMap},
+    io::Write,
+    path::PathBuf,
+    sync::{Arc, Mutex, Weak},
+};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LedgerEntry {
@@ -19,6 +24,8 @@ pub struct LedgerEntry {
 pub(crate) struct EffectsLedger {
     path: PathBuf,
     entries: Mutex<BTreeMap<String, LedgerEntry>>,
+    /// The keys runs look at or send now.
+    turns: Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>,
 }
 
 impl EffectsLedger {
@@ -32,7 +39,20 @@ impl EffectsLedger {
         Self {
             path,
             entries: Mutex::new(entries),
+            turns: Mutex::default(),
         }
+    }
+
+    /// Held from the look at `key` until its effect is recorded or did not happen.
+    pub fn turn(&self, key: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut turns = crate::lock(&self.turns);
+        turns.retain(|_, turn| turn.strong_count() > 0);
+        let known = turns.get(key).and_then(Weak::upgrade);
+        known.unwrap_or_else(|| {
+            let turn = Arc::default();
+            turns.insert(key.to_owned(), Arc::downgrade(&turn));
+            turn
+        })
     }
 
     pub fn get(&self, key: &str) -> Option<LedgerEntry> {
