@@ -396,7 +396,7 @@ fn killed_at_any_moment() {
         }
         // From the moment the runs are queued to some runs later. Each round waits longer: how many runs a computer makes
         // in this time is its own business, and in the end all of them are made.
-        let longer = 1 + turn as u64 / 7;
+        let longer = 1 << (turn / 7);
         let after = [0, 3, 11, 1, 27, 7, 45][turn % 7] * longer;
         std::thread::sleep(Duration::from_millis(after));
         if let Some(end) = child.try_wait().unwrap() {
