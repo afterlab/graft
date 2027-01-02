@@ -7,8 +7,8 @@ use super::{
     detect_folder::detect_folder,
     detect_plugin::{PluginModelRule, rules_fingerprint},
     hash::{
-        Background, Go, HashJob, HashProgress, HashReport, HashState, hash_file_while,
-        hash_folder_while,
+        Background, Go, HELD_LOOK, HashJob, HashProgress, HashReport, HashState, Looks,
+        hash_file_while, hash_folder_while,
     },
     header::{read_gguf_header, read_safetensors_header},
     hint::folder_hint,
@@ -33,6 +33,9 @@ use std::{
 /// How often a model folder that is not there is looked for.
 const LOOK_EVERY: Duration = Duration::from_secs(30);
 
+/// While files are hashed the index is written at most this often.
+const SAVE_EVERY: Duration = Duration::from_secs(5);
+
 /// Cheap to clone: every clone shares the same index.
 #[derive(Clone)]
 pub struct ModelRegistry {
@@ -44,12 +47,20 @@ pub(super) struct Inner {
     roots: RwLock<Vec<ModelRoot>>,
     index_path: PathBuf,
     pub(super) state: RwLock<State>,
-    save_lock: Mutex<()>,
+    /// One write of the index at a time; when the last one was.
+    save_lock: Mutex<Option<Instant>>,
+    /// Hashes are known that the index on disk does not have yet.
+    unsaved: AtomicBool,
     /// One scan at a time: one that looked at the folders earlier must not have the last word.
     scanning: Mutex<()>,
     /// Called once by the next scan, between its look at the folders and its result.
     #[cfg(test)]
     looked: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Every file or folder read for its hash, and how often the index was written.
+    #[cfg(test)]
+    pub(super) reads: Mutex<Vec<PathBuf>>,
+    #[cfg(test)]
+    pub(super) writes: AtomicUsize,
     /// Set by [`ModelRegistry::close`]: the index is not written any more.
     closed: AtomicBool,
     hashing: Background,
@@ -116,10 +127,15 @@ impl ModelRegistry {
                 roots: RwLock::new(roots),
                 index_path,
                 state: RwLock::new(state),
-                save_lock: Mutex::new(()),
+                save_lock: Mutex::new(None),
+                unsaved: AtomicBool::new(false),
                 scanning: Mutex::new(()),
                 #[cfg(test)]
                 looked: Mutex::default(),
+                #[cfg(test)]
+                reads: Mutex::default(),
+                #[cfg(test)]
+                writes: AtomicUsize::new(0),
                 closed: AtomicBool::new(false),
                 hashing: Background::default(),
             }),
@@ -477,7 +493,7 @@ impl ModelRegistry {
     }
 
     /// Hashes every file that has no hash yet on `threads` threads, smallest first, persisting the
-    /// index after each file. Returns an empty report when another run is already active.
+    /// index every few seconds and at the end. Returns an empty report when another run is already active.
     pub fn hash_pending(
         &self,
         threads: usize,
@@ -485,7 +501,7 @@ impl ModelRegistry {
         progress: &(dyn Fn(HashProgress) + Sync),
     ) -> HashReport {
         let go = || !cancel.load(Ordering::Relaxed);
-        self.hash_while(threads, &go, progress)
+        self.hash_while(threads, &go, progress, false)
     }
 
     fn hash_while(
@@ -493,6 +509,8 @@ impl ModelRegistry {
         threads: usize,
         go: &(dyn Fn() -> bool + Sync),
         progress: &(dyn Fn(HashProgress) + Sync),
+        // Leave a file that is still being written until it rests.
+        rested: bool,
     ) -> HashReport {
         let now = &self.inner.hashing;
         if now.running.swap(true, Ordering::AcqRel) {
@@ -500,12 +518,47 @@ impl ModelRegistry {
         }
         let _guard = Guard(&now.running);
         let (mut all, mut tried) = (HashReport::default(), HashSet::new());
+        let mut looks = Looks::default();
         // Files that came while it worked, or while it was held for hours, are done too.
         loop {
             let mut todo = self.unhashed();
-            todo.retain(|e| tried.insert((e.path.clone(), e.size, e.mtime_ns)));
-            if todo.is_empty() || all.cancelled {
-                return all;
+            todo.retain(|e| !tried.contains(&(e.path.clone(), e.size, e.mtime_ns)));
+            let mut wait: Option<Duration> = None;
+            if rested {
+                todo.retain(|e| {
+                    // One that is no longer as it was scanned is still moving: the next scan brings it.
+                    if walk::stamp(&e.path) != Some((e.size, e.mtime_ns)) {
+                        return false;
+                    }
+                    let left = looks.rests_in(&e.path, (e.size, e.mtime_ns));
+                    if !left.is_zero() {
+                        wait = Some(wait.map_or(left, |w| w.min(left)));
+                    }
+                    left.is_zero()
+                });
+            }
+            tried.extend(todo.iter().map(|e| (e.path.clone(), e.size, e.mtime_ns)));
+            if all.cancelled {
+                break;
+            }
+            if todo.is_empty() {
+                let Some(wait) = wait else {
+                    break;
+                };
+                // Without a look at the files meanwhile: a model folder is walked whole for one.
+                let until = Instant::now() + wait;
+                loop {
+                    if !go() {
+                        all.cancelled = true;
+                        break;
+                    }
+                    let left = until.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        break;
+                    }
+                    std::thread::sleep(left.min(HELD_LOOK));
+                }
+                continue;
             }
             let one = self.hash_these(todo, threads, go, progress);
             all.hashed += one.hashed;
@@ -514,6 +567,9 @@ impl ModelRegistry {
             all.elapsed += one.elapsed;
             all.cancelled = one.cancelled;
         }
+        // The index is only a cache: a failed write loses a hash, not data.
+        let _ = self.save_what_is_left();
+        all
     }
 
     fn hash_these(
@@ -543,6 +599,12 @@ impl ModelRegistry {
                             reading.fetch_add(read, Ordering::Relaxed);
                             go()
                         };
+                        #[cfg(test)]
+                        self.inner
+                            .reads
+                            .lock()
+                            .expect("reads")
+                            .push(entry.path.clone());
                         let hash = self.hash_entry(entry, &piece);
                         reading.fetch_sub(own.into_inner(), Ordering::Relaxed);
                         let hash = match hash {
@@ -559,8 +621,7 @@ impl ModelRegistry {
                         }
                         bytes.fetch_add(entry.size as usize, Ordering::Relaxed);
                         let n = done.fetch_add(1, Ordering::Relaxed) + 1;
-                        // The index is only a cache: a failed write loses a hash, not data.
-                        let _ = self.save();
+                        let _ = self.save_now_and_then();
                         progress(HashProgress {
                             done: n,
                             total,
@@ -595,7 +656,7 @@ impl ModelRegistry {
             .spawn(move || {
                 let go = || reg.inner.hashing.go(&flag);
                 match go() {
-                    true => reg.hash_while(threads, &go, &on_progress),
+                    true => reg.hash_while(threads, &go, &on_progress, true),
                     false => HashReport::default(),
                 }
             })
@@ -607,19 +668,45 @@ impl ModelRegistry {
         self.save()
     }
 
-    /// Waits for an index write that is under way and stops later ones. Called when the engine ends: the
-    /// hashing thread of a scan is detached, and a process that exits while it writes leaves its temporary
-    /// file (`model-index.json.tmp-<pid>-<n>`) behind. What was hashed since the last write is only a cache.
+    /// Writes what was hashed since the last write, waits for a write that is under way and stops later ones. Called when
+    /// the engine ends: the hashing thread of a scan is detached, and a process that exits while it writes leaves its
+    /// temporary file (`model-index.json.tmp-<pid>-<n>`) behind.
     pub fn close(&self) {
+        let _ = self.save_what_is_left();
         let _serial = self.inner.save_lock.lock().expect("index lock");
         self.inner.closed.store(true, Ordering::Release);
     }
 
     fn save(&self) -> io::Result<()> {
-        let _serial = self.inner.save_lock.lock().expect("index lock");
+        let mut last = self.inner.save_lock.lock().expect("index lock");
+        self.write_index(&mut last)
+    }
+
+    /// After a hash: written if the last write is some time ago, else left for later.
+    fn save_now_and_then(&self) -> io::Result<()> {
+        let mut last = self.inner.save_lock.lock().expect("index lock");
+        if last.is_some_and(|at| at.elapsed() < SAVE_EVERY) {
+            self.inner.unsaved.store(true, Ordering::Release);
+            return Ok(());
+        }
+        self.write_index(&mut last)
+    }
+
+    fn save_what_is_left(&self) -> io::Result<()> {
+        let mut last = self.inner.save_lock.lock().expect("index lock");
+        match self.inner.unsaved.load(Ordering::Acquire) {
+            true => self.write_index(&mut last),
+            false => Ok(()),
+        }
+    }
+
+    /// With the save lock held.
+    fn write_index(&self, last: &mut Option<Instant>) -> io::Result<()> {
         if self.inner.closed.load(Ordering::Acquire) {
             return Ok(());
         }
+        *last = Some(Instant::now());
+        self.inner.unsaved.store(false, Ordering::Release);
         let (entries, gone, rules) = {
             let s = self.inner.state.read().expect("registry state");
             (
@@ -628,6 +715,8 @@ impl ModelRegistry {
                 s.detected_rules.clone(),
             )
         };
+        #[cfg(test)]
+        self.inner.writes.fetch_add(1, Ordering::Relaxed);
         index::save(&self.inner.index_path, entries, gone, DETECT_VERSION, rules)
     }
 
@@ -838,6 +927,14 @@ impl ModelTypes for ModelRegistry {
 #[cfg(test)]
 #[path = "away_tests.rs"]
 mod away_tests;
+
+#[cfg(test)]
+#[path = "rest_tests.rs"]
+mod rest_tests;
+
+#[cfg(test)]
+#[path = "work_tests.rs"]
+mod work_tests;
 
 #[cfg(test)]
 mod tests {

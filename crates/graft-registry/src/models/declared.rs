@@ -107,6 +107,22 @@ fn checked(models: Vec<(PluginName, DeclaredModel)>) -> (Vec<DeclaredEntry>, Vec
     (list, refused)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often this thread asked the disk whether a model is there.
+    pub(super) static ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn asked() {
+    #[cfg(test)]
+    ASKED.with(|n| n.set(n.get() + 1));
+}
+
+fn there(path: &std::path::Path) -> bool {
+    asked();
+    path.exists()
+}
+
 /// Whether an entry without a hash is a declared single file by its name and size.
 fn looks_like(e: &ModelEntry, d: &DeclaredEntry) -> bool {
     fn file(name: &str) -> &str {
@@ -166,30 +182,32 @@ impl ModelRegistry {
     /// A file under that name that is cut or known to be another one does not count either, nor a folder without all its files.
     pub fn installed(&self, d: &DeclaredEntry) -> Option<ModelEntry> {
         let s = self.inner.state.read().expect("registry state");
-        let here = |e: &&ModelEntry| e.is_folder() == d.model.folder && e.path.exists();
+        let here = |e: &&ModelEntry| e.is_folder() == d.model.folder && there(&e.path);
         let whole = |e: &&ModelEntry| match d.model.folder {
             true => (d.model.files.iter()).all(|f| {
                 let path = f
                     .path
                     .split('/')
                     .fold(e.path.clone(), |p, part| p.join(part));
+                asked();
                 path.metadata().is_ok_and(|m| m.len() == f.size)
             }),
             false => {
                 e.size == d.model.total_bytes() && e.sha256.as_ref().is_none_or(|h| *h == d.digest)
             }
         };
+        // The disk is asked last: it is slow, and may be a network drive.
         let by_hash = s
             .entries
             .values()
-            .filter(here)
-            .find(|e| e.sha256.as_ref() == Some(&d.digest));
+            .filter(|e| e.sha256.as_ref() == Some(&d.digest))
+            .find(here);
         by_hash
             .or_else(|| {
-                let mut named = s.entries.values().filter(here).filter(|e| e.name == d.name);
-                named.find(whole)
+                let named = s.entries.values().filter(|e| e.name == d.name);
+                named.filter(here).find(whole)
             })
-            .or_else(|| s.entries.values().filter(here).find(|e| looks_like(e, d)))
+            .or_else(|| s.entries.values().filter(|e| looks_like(e, d)).find(here))
             .cloned()
     }
 

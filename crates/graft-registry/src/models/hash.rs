@@ -2,14 +2,15 @@
 
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashMap,
     io,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread::JoinHandle,
-    time::Duration,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 /// Lower-case hex SHA-256 of a file. Returns `ErrorKind::Interrupted` when `cancel` is set.
@@ -44,7 +45,34 @@ impl Background {
     }
 }
 
-const HELD_LOOK: Duration = Duration::from_millis(100);
+pub(super) const HELD_LOOK: Duration = Duration::from_millis(100);
+
+/// A file rests when it has the same size and time at two looks this far apart, and that time is this old. One that is
+/// being written is not read: it would be read whole at every scan of it.
+const LOOK_APART: Duration = Duration::from_secs(1);
+const RESTS_AFTER: Duration = Duration::from_secs(3);
+
+/// What the background hashing has seen of the files it did not read yet: their size and time, and since when.
+#[derive(Default)]
+pub(super) struct Looks(HashMap<PathBuf, ((u64, u128), Instant)>);
+
+impl Looks {
+    /// How long until the file at `path`, which now has this size and time, may be read.
+    pub fn rests_in(&mut self, path: &Path, stamp: (u64, u128)) -> Duration {
+        let first = (stamp, Instant::now());
+        let seen = self.0.entry(path.to_path_buf()).or_insert(first);
+        if seen.0 != stamp {
+            *seen = first;
+        }
+        let since = seen.1.elapsed();
+        let written = UNIX_EPOCH + Duration::from_nanos(u64::try_from(stamp.1).unwrap_or(u64::MAX));
+        // A drive whose clock is ahead gives times that are not old yet: then ours says how long it has been so.
+        let age = SystemTime::now().duration_since(written).unwrap_or(since);
+        LOOK_APART
+            .saturating_sub(since)
+            .max(RESTS_AFTER.saturating_sub(age))
+    }
+}
 
 /// How far the hashing of the model folders is (`ModelRegistry::hash_state`).
 #[derive(
