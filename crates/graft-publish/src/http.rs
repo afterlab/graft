@@ -114,26 +114,47 @@ pub fn join_url(address: &str, path: &str) -> Result<String, String> {
 pub fn target(url: &str) -> Result<(http::Uri, String, Option<u16>), String> {
     let uri: http::Uri = url
         .parse()
-        .map_err(|_| format!("{url} is not a web address"))?;
+        .map_err(|_| format!("{} is not a web address", bare(url)))?;
     match uri.scheme_str() {
         Some("http") | Some("https") => {}
-        _ => return Err(format!("{url} is not an http:// or https:// address")),
+        _ => {
+            return Err(format!(
+                "{} is not an http:// or https:// address",
+                bare(url)
+            ));
+        }
     }
     let host = uri
         .host()
         .filter(|h| !h.is_empty())
-        .ok_or_else(|| format!("{url} has no host"))?
+        .ok_or_else(|| format!("{} has no host", bare(url)))?
         .to_owned();
     let port = uri.port_u16();
     Ok((uri, host, port))
 }
 
-/// The address without its query, for messages.
+/// An address as messages name it: without a user, a password, a query or a fragment. For any text, also one that is no
+/// address: everything up to the last `@` goes.
+fn bare(url: &str) -> String {
+    let url = url.split(['?', '#']).next().unwrap_or_default();
+    let (scheme, rest) = match url.split_once("://") {
+        Some((scheme, rest)) => (Some(scheme), rest),
+        None => (None, url),
+    };
+    let rest = rest.rsplit('@').next().unwrap_or_default();
+    match scheme {
+        Some(scheme) => format!("{scheme}://{rest}"),
+        None => rest.to_owned(),
+    }
+}
+
+/// The host, port and path of an address, for messages.
 fn shown(uri: &http::Uri) -> String {
+    let authority = uri.authority().map(|a| a.as_str()).unwrap_or_default();
     format!(
         "{}://{}{}",
         uri.scheme_str().unwrap_or("https"),
-        uri.authority().map(|a| a.as_str()).unwrap_or_default(),
+        authority.rsplit('@').next().unwrap_or_default(),
         uri.path()
     )
 }
@@ -572,7 +593,7 @@ pub fn perform(
                 let why = if (300..400).contains(&a.status) {
                     format!(
                         "a redirect to {}, which Graft does not follow",
-                        a.location.as_deref().unwrap_or("another address")
+                        a.location.as_deref().map_or("another address".into(), bare)
                     )
                 } else {
                     server_message(&a)

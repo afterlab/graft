@@ -493,3 +493,57 @@ fn files_go_in_form_bodies_only() {
     assert!(err.contains("set Body to form"), "{err}");
     assert_eq!(server.count(), 0);
 }
+
+/// An address can hold a user, a password and a token in its query; what is said about the request names the host and
+/// the port only.
+#[test]
+fn messages_about_a_request_hold_no_password_and_no_query() {
+    let server = Server::start(|seen, _| match seen.path.split('?').next().unwrap() {
+        "/slow" => Reply::json(200, "{}").delayed(Duration::from_secs(3)),
+        "/away" => Reply::json(302, "{}").header(
+            "Location",
+            "https://ann:letmein@elsewhere.example/x?ticket=abc123",
+        ),
+        _ => Reply::json(400, r#"{"error":"no"}"#),
+    });
+    let closed = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let at = |scheme: &str, host: String, path: &str| {
+        format!("{scheme}://bob:hunter2@{host}{path}?token=s3cr3t")
+    };
+    let here = format!("127.0.0.1:{}", server.port);
+    let cases = [
+        at("http", here.clone(), "/refused-by-server"),
+        at("http", here.clone(), "/slow"),
+        at("http", here.clone(), "/away"),
+        at("http", format!("127.0.0.1:{closed}"), "/closed"),
+        at("http", "no-such-host.invalid".into(), "/x"),
+        at("ftp", here.clone(), "/x"),
+        at("http", String::new(), "/x"),
+        at("http", "a b".into(), "/x"),
+        "bob:hunter2@host/x?token=s3cr3t".to_owned(),
+    ];
+    let run = Run::new("address");
+    for url in cases {
+        for stop in ["stop", "continue"] {
+            let got = run.run(&[
+                ("url", s(&url)),
+                ("method", s("GET")),
+                ("body", s("none")),
+                ("timeout", ConstValue::Int(1)),
+                ("on_error", s(stop)),
+            ]);
+            let said = match got {
+                Err(e) => e.to_string(),
+                Ok(outputs) => format!("{outputs:?}"),
+            };
+            let activity = run.activity.lock().unwrap().join("\n");
+            for secret in ["bob", "hunter2", "s3cr3t", "letmein", "abc123"] {
+                assert!(!said.contains(secret), "{url} ({stop}): {said}");
+                assert!(!activity.contains(secret), "{url} ({stop}): {activity}");
+            }
+        }
+    }
+}
