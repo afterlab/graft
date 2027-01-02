@@ -209,7 +209,11 @@ impl Shell {
 
         let approvals = cx.new(|cx| ApprovalCenter::new(bridge.clone(), cx));
         let setup = cx.new(|cx| SetupScreen::new(bridge.clone(), cx));
-        let updates = cx.new(crate::updates::Updates::new);
+        let data = store
+            .path()
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."));
+        let updates = cx.new(|cx| crate::updates::Updates::new(data, cx));
         let recent = RecentStore::in_dir(
             store
                 .path()
@@ -274,6 +278,9 @@ impl Shell {
                     crate::updates::UpdateNotice::Said(text) => this.tell(text.clone(), cx),
                     crate::updates::UpdateNotice::Failed(t) => {
                         this.ask_help("Could not check for updates", t.clone(), window, cx)
+                    }
+                    crate::updates::UpdateNotice::Ready(version) => {
+                        this.offer_restart(version, window, cx)
                     }
                 },
             ),
@@ -416,6 +423,9 @@ impl Shell {
         let (graph, bridge) = (shell.panels.graph().clone(), shell.bridge.clone());
         let widget = cx.new(|cx| crate::run_widget::RunWidget::new(&me, graph, bridge, window, cx));
         shell.run_widget = Some(widget.clone());
+        if let Some(version) = shell.updates.update(cx, |u, _| u.take_failed()) {
+            shell.say_update_failed(version, window, cx);
+        }
         let extent = widget.read(cx).extent();
         shell
             .panels

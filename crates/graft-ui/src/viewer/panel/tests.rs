@@ -863,3 +863,204 @@ fn a_clip_has_its_details_once_its_run_is_done(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!(job_of(&panel, "film.mp4", cx).as_deref(), Some("j1"));
 }
+
+/// The panel above a place that takes dropped files, as the canvas does.
+struct Dropper {
+    panel: Entity<OutputsPanel>,
+    dropped: std::rc::Rc<std::cell::RefCell<Vec<PathBuf>>>,
+}
+
+impl Render for Dropper {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        use gpui_kit::{ExternalPaths, InteractiveElement as _};
+        let dropped = self.dropped.clone();
+        let zone = div()
+            .debug_selector(|| "drop-zone".into())
+            .h(px(60.0))
+            .w_full()
+            .flex_none()
+            .on_drop(move |paths: &ExternalPaths, _, _| dropped.borrow_mut().extend_from_slice(paths.paths()));
+        div()
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().h(px(840.0)).flex_none().child(self.panel.clone()))
+            .child(zone)
+            .children(dialog::layer(window, cx))
+    }
+}
+
+/// With thousands chosen no list of files is made while the panel is drawn: one is made for a drag that begins. A drag,
+/// Keep and Delete are about the same files, and no output is looked for one by one.
+#[gpui_kit::test]
+fn thousands_chosen_cost_no_list_in_a_draw(cx: &mut TestAppContext) {
+    const MANY: usize = 5000;
+    let dir = Dir::new("many");
+    let first = dir.picture("0000.png", 8, 8, 0);
+    for n in 1..MANY {
+        std::fs::copy(&first, dir.0.join(format!("{n:04}.png"))).unwrap();
+    }
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::apply(cx);
+        crate::viewer::install_keys(cx);
+    });
+    opener::launched();
+    let (_feed, events) = async_channel::unbounded::<EngineEvent>();
+    let (outputs, dropped) = (dir.0.clone(), std::rc::Rc::<std::cell::RefCell<Vec<PathBuf>>>::default());
+    let into = dropped.clone();
+    let (window, cx) = cx.add_window_view(|_, cx| {
+        let bridge = cx.new(|cx| EngineBridge::new(None, Some(events), cx));
+        let panel = cx.new(|cx| OutputsPanel::with(ViewerOptions { outputs_dir: Some(outputs), ..Default::default() }, bridge, cx));
+        Dropper { panel, dropped: into }
+    });
+    let panel = window.read_with(cx, |w, _| w.panel.clone());
+    let cx: &mut VisualTestContext = cx;
+    cx.simulate_resize(size(px(420.0), px(900.0)));
+    settle(cx);
+    cx.update(|window, cx| {
+        let focus = panel.focus_handle(cx);
+        window.focus(&focus, cx);
+    });
+    cx.simulate_keystrokes("ctrl-a");
+    settle(cx);
+    let all = panel.update(cx, |p, _| {
+        assert_eq!(p.chosen.len(), MANY);
+        let targets = p.targets();
+        targets.iter().map(|id| p.items.iter().find(|i| i.id == *id).unwrap().path.clone()).collect::<Vec<_>>()
+    });
+    let counts = |cx: &mut VisualTestContext| panel.read_with(cx, |p, _| (p.counts.lists.get(), p.counts.lookups.get()));
+    let zero = |cx: &mut VisualTestContext| panel.read_with(cx, |p, _| (p.counts.lists.set(0), p.counts.lookups.set(0)));
+
+    zero(cx);
+    panel.update(cx, |_, cx| cx.notify());
+    settle(cx);
+    assert_eq!(counts(cx).0, 0, "lists of files made in a draw");
+
+    // A drag of one of them takes them all.
+    let name = panel.read_with(cx, |p, _| p.items[1].name.clone());
+    let from = tile(&panel, &name, cx);
+    let to = place("drop-zone".into(), cx).center();
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(point(from.x + px(20.0), from.y), Some(MouseButton::Left), Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert!(*dropped.borrow() == all, "{} files dropped, {MANY} chosen", dropped.borrow().len());
+    assert!(counts(cx).0 <= 1, "{} lists for one drag", counts(cx).0);
+    panel.read_with(cx, |p, _| assert_eq!(p.chosen.len(), MANY, "the drag changes no choice"));
+
+    // Keep is of the same files.
+    zero(cx);
+    panel.update(cx, |p, cx| p.mark(Some(OutputMark::Keep), cx));
+    settle(cx);
+    panel.read_with(cx, |p, _| assert!(p.items.iter().all(|i| i.mark == Some(OutputMark::Keep))));
+    assert!(counts(cx).1 < 100, "{} outputs looked up to mark", counts(cx).1);
+
+    // Delete asks about the same files, and takes their places from a map.
+    zero(cx);
+    let paths = panel.update(cx, |p, _| {
+        let ids = p.targets();
+        p.paths_of(&ids)
+    });
+    assert!(paths == all);
+    assert!(counts(cx).1 < 100, "{} outputs looked up for their files", counts(cx).1);
+    zero(cx);
+    cx.simulate_keystrokes("delete");
+    settle(cx);
+    assert_eq!(asked(cx).unwrap().0, format!("Delete {MANY} outputs?"));
+    assert!(counts(cx).1 < 100, "{} outputs looked up to ask", counts(cx).1);
+    answer("escape", cx);
+}
+
+/// A mouse move over the picture draws the panel again only when something shown follows the pointer.
+#[gpui_kit::test]
+fn a_move_of_the_mouse_draws_only_what_follows_it(cx: &mut TestAppContext) {
+    use crate::viewer::{overlay, scopes};
+    let _alone = overlay::ONE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = Dir::new("move").pictures(&["a.png", "b.png"]);
+    let (panel, _feed, cx) = open(&dir.0, cx);
+    let centre = panel.read_with(cx, |p, _| p.bounds.get().center());
+    let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+    let into = asked.clone();
+    let _watch = cx.update(|_, cx| cx.observe(&panel, move |_, _| into.set(into.get() + 1)));
+    let drawn = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        asked.get()
+    };
+    // Moves over the picture, and how often the panel asked to be drawn for them.
+    let moves = |held: Option<MouseButton>, cx: &mut VisualTestContext| {
+        cx.simulate_mouse_move(centre, held, Modifiers::default());
+        cx.run_until_parked();
+        let before = drawn(cx);
+        for n in 1..=5 {
+            cx.simulate_mouse_move(point(centre.x + px(n as f32 * 3.0), centre.y + px(2.0)), held, Modifiers::default());
+            cx.run_until_parked();
+        }
+        drawn(cx) - before
+    };
+    assert_eq!(moves(None, cx), 0, "nothing follows the pointer");
+
+    cx.simulate_mouse_down(centre, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert!(moves(Some(MouseButton::Left), cx) >= 5, "a picture being dragged");
+    cx.simulate_mouse_up(centre, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert_eq!(moves(None, cx), 0, "let go");
+
+    panel.update(cx, |p, cx| p.set_mode(ViewMode::Mask, cx));
+    settle(cx);
+    assert!(moves(None, cx) >= 5, "the ring of the brush");
+    panel.update(cx, |p, cx| p.set_mode(ViewMode::Single, cx));
+    settle(cx);
+
+    overlay::show(true);
+    scopes::set(scopes::Scopes { readout: true, ..Default::default() });
+    panel.update(cx, |_, cx| cx.notify());
+    settle(cx);
+    assert!(moves(None, cx) >= 5, "the readout of the pixel under the pointer");
+    // The other scopes are of the whole picture.
+    scopes::set(scopes::Scopes { histogram: true, ..Default::default() });
+    panel.update(cx, |_, cx| cx.notify());
+    settle(cx);
+    assert_eq!(moves(None, cx), 0, "a histogram does not follow the pointer");
+    scopes::set(scopes::Scopes::default());
+    overlay::show(false);
+}
+
+/// Undo of a delete or a move of many puts them back in one walk of the list, not one for each.
+#[gpui_kit::test]
+fn many_outputs_come_back_in_one_pass(cx: &mut TestAppContext) {
+    let dir = Dir::new("back").pictures(&["a.png", "z.png"]);
+    let (panel, _feed, cx) = open(&dir.0, cx);
+    let back: Vec<_> = panel.read_with(cx, |p, _| {
+        let pattern = p.items[1].clone();
+        (0..600)
+            .map(|n| {
+                let mut item = pattern.clone();
+                item.name = format!("{n:03}.png");
+                item.path = dir.0.join(&item.name);
+                item.thumb = Thumb::Absent;
+                (item.id, item.seq) = (1000 + n, pattern.seq + 1 + n as i64);
+                std::fs::write(&item.path, b"x").unwrap();
+                item
+            })
+            .collect()
+    });
+    let before = panel.read_with(cx, |p, _| p.counts.lookups.get());
+    panel.update(cx, |p, cx| p.put_back(back.clone(), cx));
+    let after = panel.read_with(cx, |p, _| p.counts.lookups.get());
+    assert!(after - before < 20, "{} look-ups for {} outputs", after - before, back.len());
+    // A second time they are there already: still one walk, and none twice.
+    panel.update(cx, |p, cx| p.put_back(back.clone(), cx));
+    let again = panel.read_with(cx, |p, _| p.counts.lookups.get());
+    assert!(again - after < 20, "{} look-ups", again - after);
+    let listed = names(&panel, cx);
+    assert_eq!(listed.len(), 602);
+    assert_eq!((listed[0].as_str(), listed[1].as_str(), listed[2].as_str(), listed[601].as_str()), ("a.png", "z.png", "000.png", "599.png"));
+    assert_eq!(selected(&panel, cx).as_deref(), Some("000.png"), "the first of them shows");
+}

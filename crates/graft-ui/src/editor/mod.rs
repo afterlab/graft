@@ -16,6 +16,24 @@ use graft_graph::*;
 use graft_types::*;
 use std::sync::Arc;
 
+/// How many times the whole edit history was copied on this thread (tests).
+#[cfg(test)]
+pub(crate) mod copies {
+    thread_local! {
+        pub(crate) static HISTORY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+}
+
+/// What the history list is made of.
+pub struct HistoryRows {
+    /// All the steps that can be undone.
+    pub total: usize,
+    /// The newest of them, oldest first: label and who made the edit.
+    pub done: Vec<(String, Origin)>,
+    /// What was undone, the next to be redone first.
+    pub undone: Vec<(String, Origin)>,
+}
+
 /// Gives each editor (each open workflow) a number that stays with it when its tab moves.
 static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
@@ -117,7 +135,30 @@ impl Editor {
         self.with(|s| s.is_dirty())
     }
 
+    /// The edit history as the list shows it, read where it is: the edits themselves are not copied.
+    pub fn history_rows(&self, most: usize) -> HistoryRows {
+        self.with(|s| {
+            let h = s.history();
+            let done = h.labels();
+            let first = done.len().saturating_sub(most);
+            let row = |label: &str, origin: &Origin| (label.to_owned(), origin.clone());
+            HistoryRows {
+                total: done.len(),
+                done: done[first..].iter().map(|(label, origin)| row(label, origin)).collect(),
+                undone: h.redo.iter().rev().map(|e| row(&e.label, &e.origin)).collect(),
+            }
+        })
+    }
+
+    /// How many steps there are to undo and to redo.
+    pub fn history_len(&self) -> (usize, usize) {
+        self.with(|s| (s.history().undo.len(), s.history().redo.len()))
+    }
+
+    /// A copy of the whole history, for the tests that compare it.
+    #[cfg(test)]
     pub fn history(&self) -> History {
+        copies::HISTORY.with(|c| c.set(c.get() + 1));
         self.with(|s| s.history().clone())
     }
 

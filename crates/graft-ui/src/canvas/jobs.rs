@@ -7,6 +7,7 @@ use gpui_kit::*;
 use graft_core::{EngineEvent, GraphSource};
 use graft_engine::{JobId, JobStatus, NodeRunState, RunEvent};
 use graft_graph::Origin;
+use graft_types::{Device, WorkerKind};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Instant;
@@ -35,6 +36,8 @@ pub(super) struct JobOwners {
     ended: VecDeque<(JobId, Option<u64>)>,
     /// The workflow of every job of this session that ended, for runs that are made again.
     was: HashMap<JobId, Option<u64>>,
+    /// The nodes that run now and use this PC's graphics card.
+    on_card: HashSet<(JobId, String)>,
 }
 
 /// Ended jobs whose node titles are still looked up (the Queue lists fewer).
@@ -285,6 +288,7 @@ impl CanvasView {
     pub fn on_run_event(&mut self, event: &RunEvent, image: Option<Arc<RenderImage>>, cx: &mut Context<Self>) {
         let Some(job) = job_of(event) else { return };
         let uid = self.run_owner(job, event);
+        self.note_card(job, uid, event, cx);
         let pending = matches!(event, RunEvent::JobStarted { .. }).then(|| {
             self.doc_of(uid).map(|d| match self.owners.targets.get(job) {
                 Some(targets) => runpaths::paths_to(&d, self.editor.catalog(), targets),
@@ -366,6 +370,35 @@ impl CanvasView {
         cx.notify();
     }
 
+    /// What moves steps back while a node that runs uses the graphics card, whichever workflow it is in.
+    fn note_card(&mut self, job: &JobId, uid: u64, event: &RunEvent, cx: &mut Context<Self>) {
+        match event {
+            RunEvent::NodeState { node, state: NodeRunState::Running { .. }, .. } | RunEvent::NodeProgress { node, .. } => {
+                let key = (job.clone(), node.clone());
+                if !self.owners.on_card.contains(&key) && self.uses_card(uid, node) {
+                    self.owners.on_card.insert(key);
+                }
+            }
+            RunEvent::NodeState { node, .. } => {
+                self.owners.on_card.remove(&(job.clone(), node.clone()));
+            }
+            RunEvent::JobFinished { .. } => self.owners.on_card.retain(|(j, _)| j != job),
+            _ => return,
+        }
+        crate::pace::set_run(!self.owners.on_card.is_empty(), cx);
+    }
+
+    /// Whether the node `path` of workflow `uid` computes on the graphics card. One nobody knows any more may.
+    fn uses_card(&self, uid: u64, path: &str) -> bool {
+        let Some(doc) = self.doc_of(uid) else { return true };
+        let spec = runpaths::resolve(&doc, path).and_then(|(_, _, node)| self.editor.catalog().resolve(&node.ty));
+        spec.is_none_or(|spec| match spec.resources.device {
+            Device::Gpu => true,
+            Device::Cpu => false,
+            Device::Any => spec.implementations.iter().any(|i| i.worker != WorkerKind::Rust),
+        })
+    }
+
     /// A job ended: the engine's run info for its nodes (what Free VRAM freed) goes to the node hover cards, and
     /// the seeds it used (read from its run manifest, off the UI thread) to the random seed fields.
     fn fetch_run_info(&mut self, job: JobId, uid: u64, cx: &mut Context<Self>) {
@@ -377,22 +410,29 @@ impl CanvasView {
         };
         crate::rt::call(cx, fetch, move |this, found, cx| {
             let Some((info, seeds)) = found else { return };
-            if info.is_empty() && seeds.is_empty() {
-                return;
+            if !info.is_empty() || !seeds.is_empty() {
+                this.take_run_info(uid, info, seeds, cx);
             }
-            if let Some((log, _)) = this.state_of(uid) {
-                for (path, info) in info {
-                    log.set_info(&path, info);
-                }
-                for (path, seed) in seeds {
-                    log.set_seed(&path, seed);
-                }
-            }
-            if uid == this.editor.uid() {
-                this.refresh(cx);
-            }
-            cx.notify();
         });
+    }
+
+    /// What a run of workflow `uid` told and the seeds it used, by node path.
+    pub(super) fn take_run_info(&mut self, uid: u64, info: impl IntoIterator<Item = (String, serde_json::Value)>, seeds: impl IntoIterator<Item = (String, u64)>, cx: &mut Context<Self>) {
+        if let Some((log, _)) = self.state_of(uid) {
+            for (path, info) in info {
+                log.set_info(&path, info);
+            }
+            for (path, seed) in seeds {
+                log.set_seed(&path, seed);
+            }
+        }
+        if uid == self.editor.uid() {
+            let shared = self.shared.graph.clone();
+            self.show_run_seeds(&mut shared.borrow_mut());
+            // The kit's field takes the seed from its row.
+            self.pending_rebind.get_or_insert_with(|| Box::new(Some));
+        }
+        cx.notify();
     }
 
     /// Engine events about documents: an agent's edit of a workflow's document highlights the nodes

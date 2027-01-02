@@ -9,7 +9,8 @@ the environment variable GRAFT_FRAME_LOG names a file). The load of an NVIDIA ca
 nvidia-smi is installed.
 
 gap: milliseconds from one frame to the next, while frames follow each other. work: what the window itself spent on a
-frame. A display at 60 Hz has a gap of 16.7, one at 144 Hz 6.9.
+frame. A display at 60 Hz has a gap of 16.7, one at 144 Hz 6.9. pace: about how many times a second what moves is drawn
+again, and why: free (nothing speaks against the full pace), run (a run uses the graphics card) or late (frames came late).
 """
 
 import os
@@ -21,8 +22,10 @@ import time
 from pathlib import Path
 
 
-def parse(line: str) -> dict[str, float]:
-    return {key: float(value) for key, value in (part.split("=", 1) for part in line.split())}
+def parse(line: str) -> dict:
+    """The numbers of a line, and the reason for the pace in words (a log of 0.1.6 has neither)."""
+    said = dict(part.split("=", 1) for part in line.split())
+    return {key: value if key == "reason" else float(value) for key, value in said.items()}
 
 
 def gpu_load() -> str:
@@ -38,15 +41,16 @@ def gpu_load() -> str:
     return " / ".join(f"{load.strip()} %" for load in said.splitlines() if load.strip())
 
 
-def row(second: dict[str, float], load: str) -> str:
+def row(second: dict, load: str) -> str:
+    pace = f"pace {second['pace']:.0f} ({second['reason']})" if "pace" in second else ""
     return (
         f"{second['t']:7.0f} s  {second['frames']:4.0f} frames  gap {second['gap_avg']:6.2f} avg "
         f"{second['gap_p95']:6.2f} p95 {second['gap_max']:6.2f} max  work {second['work_avg']:5.2f} avg "
-        f"{second['work_max']:6.2f} max  {load}"
+        f"{second['work_max']:6.2f} max  {pace}  {load}"
     ).rstrip()
 
 
-def summary(seconds: list[dict[str, float]]) -> str:
+def summary(seconds: list[dict]) -> str:
     """One line over the seconds in which the window drew more than now and then."""
     busy = [s for s in seconds if s["frames"] >= 10]
     if not busy:
@@ -64,9 +68,9 @@ def summary(seconds: list[dict[str, float]]) -> str:
     )
 
 
-def follow(command: list[str]) -> list[dict[str, float]]:
+def follow(command: list[str]) -> list[dict]:
     """Runs Graft and prints a row a second until it closes."""
-    seconds: list[dict[str, float]] = []
+    seconds: list[dict] = []
     with tempfile.TemporaryDirectory() as folder:
         log = Path(folder) / "frames.log"
         log.touch()

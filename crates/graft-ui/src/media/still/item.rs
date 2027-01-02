@@ -72,6 +72,9 @@ pub struct Item {
     pub bytes: u64,
     pub poster: Poster,
     pub full: Full,
+    /// The picture drawn here before, until the poster or the full view of this file is read: another result, or the
+    /// same one at another size.
+    pub stale: Option<Tex>,
 }
 
 impl Item {
@@ -83,6 +86,7 @@ impl Item {
             bytes,
             poster: Poster::Idle,
             full: Full::Idle,
+            stale: None,
         }
     }
 
@@ -96,7 +100,18 @@ impl Item {
         }
         match (&self.full, &self.poster) {
             (Full::Pic(t), _) | (_, Poster::Ready(t)) => Some(t.original),
-            _ => None,
+            _ => self.stale.as_ref().map(|t| t.original),
+        }
+    }
+
+    /// Takes the picture that is drawn, to keep it on screen while another one is read.
+    pub fn take_shown(&mut self) -> Option<Tex> {
+        if let Full::Pic(t) = std::mem::replace(&mut self.full, Full::Idle) {
+            return Some(t);
+        }
+        match std::mem::replace(&mut self.poster, Poster::Idle) {
+            Poster::Ready(t) => Some(t),
+            _ => self.stale.take(),
         }
     }
 
@@ -110,10 +125,7 @@ impl Item {
             Poster::Ready(t) => Some(t),
             _ => None,
         };
-        if prefer_poster {
-            poster.or(full)
-        } else {
-            full.or(poster)
-        }
+        let now = if prefer_poster { poster.or(full) } else { full.or(poster) };
+        now.or(self.stale.as_ref())
     }
 }

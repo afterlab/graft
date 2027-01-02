@@ -67,6 +67,7 @@ mod numeric;
 mod opener;
 #[cfg(test)]
 mod opener_tests;
+mod pace;
 mod pages;
 mod panels;
 #[allow(dead_code)]

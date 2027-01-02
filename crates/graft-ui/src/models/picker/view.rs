@@ -10,7 +10,7 @@ use gpui_kit::component::{Sizable as _, v_virtual_list};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_core::{DeclaredModelInfo, EngineEvent};
-use graft_registry::{ModelEntry, ModelQuery, ModelRegistry};
+use graft_registry::{ModelEntry, ModelQuery, ModelRegistry, sidecar};
 use graft_tokens as tk;
 use graft_types::{ArchId, fs_util::size_label};
 use std::{
@@ -136,7 +136,13 @@ pub struct ModelPicker {
     /// When a run used a file last.
     used: HashMap<PathBuf, u64>,
     /// The pictures beside the files.
-    pictures: HashMap<PathBuf, PathBuf>,
+    pub(super) pictures: HashMap<PathBuf, PathBuf>,
+    /// What stands beside each LoRA listed, read off the window's thread; no line drawn asks the disk.
+    pub(super) notes: HashMap<PathBuf, Arc<sidecar::ModelInfo>>,
+    /// Their trigger words and base models, which the search finds them by.
+    words: HashMap<PathBuf, String>,
+    /// Bumped by every reading of the notes; an older one that ends later is dropped.
+    notes_read: u64,
     /// Indices into `rows` that fit and match the search: the ones used last, then by name.
     pub(super) visible: Vec<usize>,
     recent: usize,
@@ -222,6 +228,9 @@ impl ModelPicker {
             declared: Vec::new(),
             used: HashMap::new(),
             pictures: HashMap::new(),
+            notes: HashMap::new(),
+            words: HashMap::new(),
+            notes_read: 0,
             visible: Vec::new(),
             recent: 0,
             offered: Vec::new(),
@@ -280,6 +289,52 @@ impl ModelPicker {
         (self.rows, self.declared) = (rows, declared);
         self.refilter(cx);
         self.keep_ring(ringed);
+        self.read_notes(cx);
+        cx.notify();
+    }
+
+    /// Reads the notes of the LoRAs listed, when the list opens and when the model folders changed. What was
+    /// read before stays until then.
+    fn read_notes(&mut self, cx: &mut Context<Self>) {
+        if !self.is_lora() {
+            return;
+        }
+        let rows = self.rows.iter().filter(|r| self.want.takes(r));
+        let paths: Vec<PathBuf> = rows.map(|r| r.entry.path.clone()).collect();
+        self.notes_read += 1;
+        let reading = self.notes_read;
+        cx.spawn(async move |this, cx| {
+            let read = async move {
+                let notes = sidecar::read_all(&paths);
+                paths.into_iter().zip(notes).collect::<HashMap<_, _>>()
+            };
+            let notes = cx.background_executor().spawn(read).await;
+            this.update(cx, |this, cx| {
+                if this.notes_read == reading {
+                    this.learn_notes(notes, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn learn_notes(
+        &mut self,
+        notes: HashMap<PathBuf, Arc<sidecar::ModelInfo>>,
+        cx: &mut Context<Self>,
+    ) {
+        let words = |(path, info): (&PathBuf, &Arc<sidecar::ModelInfo>)| {
+            (path.clone(), lora::search_words(info))
+        };
+        self.words = notes.iter().map(words).collect();
+        self.notes = notes;
+        // Only a search depends on them.
+        if !self.query.trim().is_empty() {
+            let ringed = self.ringed();
+            self.refilter(cx);
+            self.keep_ring(ringed);
+        }
         cx.notify();
     }
 
@@ -291,8 +346,14 @@ impl ModelPicker {
     fn refilter(&mut self, cx: &App) {
         let query = self.query.trim().to_lowercase();
         let found = |text: &str| query.split_whitespace().all(|w| text.contains(w));
+        let listed = |row: &Row| {
+            let words = self.words.get(&row.entry.path);
+            query
+                .split_whitespace()
+                .all(|w| row.search.contains(w) || words.is_some_and(|t| t.contains(w)))
+        };
         let mut all: Vec<usize> = (0..self.rows.len())
-            .filter(|i| self.want.takes(&self.rows[*i]) && found(&self.rows[*i].search))
+            .filter(|i| self.want.takes(&self.rows[*i]) && listed(&self.rows[*i]))
             .collect();
         // What Graft cannot load is shown, last, with its reason.
         all.sort_by_key(|i| self.rows[*i].unsupported());

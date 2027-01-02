@@ -1,6 +1,6 @@
 //! The rows of the picker of a LoRA input: each LoRA with the picture beside it, its base model and its trigger words
-//! (from the sidecars beside each file and its safetensors metadata, `graft_registry::sidecar`, cached per file), as a
-//! list or a grid. The search also finds trigger words (`search_words`).
+//! (from the sidecars beside each file and its safetensors metadata, which the picker reads off the window's thread), as
+//! a list or a grid. The search also finds trigger words (`search_words`).
 
 use gpui_kit::*;
 use graft_registry::sidecar;
@@ -30,11 +30,7 @@ struct LoraView {
 impl Global for LoraView {}
 
 /// Text the search box matches for a LoRA besides its name: its trigger words and base model.
-pub(crate) fn search_words(kind: &str, path: &Path) -> String {
-    if kind != "lora" {
-        return String::new();
-    }
-    let info = sidecar::read_cached(path);
+pub(super) fn search_words(info: &sidecar::ModelInfo) -> String {
     let mut words = info.trigger_words().join(" ");
     if let Some(b) = &info.base_model {
         words.push(' ');
@@ -57,10 +53,28 @@ pub(super) fn grid_height() -> Pixels {
     theme::px_size(tk::Size::ImageThumbnail) + theme::scaled(tk::library::TABLE_ROW)
 }
 
-/// The picture beside the file, else the icon of a LoRA.
-fn preview(path: &Path, side: f32, window: &mut Window, cx: &mut App) -> AnyElement {
-    let info = sidecar::read_cached(path);
-    installed::picture_or_kind(info.preview.as_deref(), "lora", side, window, cx)
+/// The picture beside the file, else the icon of a LoRA. Until the notes are read, the one the library knows.
+fn preview(
+    picker: &ModelPicker,
+    path: &Path,
+    side: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let picture = match picker.notes.get(path) {
+        Some(info) => info.preview.as_deref(),
+        None => picker.pictures.get(path).map(|p| p.as_path()),
+    };
+    installed::picture_or_kind(picture, "lora", side, window, cx)
+}
+
+/// The trigger words of a LoRA, none until its notes are read.
+fn trigger_words(picker: &ModelPicker, path: &Path) -> Vec<String> {
+    picker
+        .notes
+        .get(path)
+        .map(|info| info.trigger_words())
+        .unwrap_or_default()
 }
 
 pub(super) fn list_row(
@@ -70,10 +84,11 @@ pub(super) fn list_row(
     cx: &mut Context<ModelPicker>,
 ) -> Stateful<Div> {
     let row = &picker.rows[picker.visible[ix]];
-    let info = sidecar::read_cached(&row.entry.path);
-    let words = info.trigger_words();
+    let words = trigger_words(picker, &row.entry.path);
+    let read = picker.notes.contains_key(&row.entry.path);
     let tip = SharedString::from(match words.is_empty() {
-        true => format!("{}\nNo trigger words", row.entry.name),
+        true if read => format!("{}\nNo trigger words", row.entry.name),
+        true => row.entry.name.clone(),
         false => format!("{}\nTrigger words: {}", row.entry.name, words.join(", ")),
     });
     let line = match words.is_empty() {
@@ -82,7 +97,13 @@ pub(super) fn list_row(
     };
     let name = row.leaf.strip_suffix(".safetensors").unwrap_or(&row.leaf);
     let entry = row.entry.clone();
-    let picture = preview(&row.entry.path, tk::library::TILE_DOWNLOAD, window, cx);
+    let picture = preview(
+        picker,
+        &row.entry.path,
+        tk::library::TILE_DOWNLOAD,
+        window,
+        cx,
+    );
     picker
         .frame(ix, &row.leaf, picker.is_current(row))
         .size_full()
@@ -121,7 +142,7 @@ pub(super) fn grid_line(
     let mut cards = Vec::new();
     for ix in range {
         let row = &picker.rows[picker.visible[ix]];
-        let words = sidecar::read_cached(&row.entry.path).trigger_words();
+        let words = trigger_words(picker, &row.entry.path);
         let tip = SharedString::from(match words.is_empty() {
             true => row.entry.name.clone(),
             false => format!("{}\nTrigger words: {}", row.entry.name, words.join(", ")),
@@ -130,7 +151,7 @@ pub(super) fn grid_line(
         let arch = row.entry.detected.arch.as_ref();
         let arch = arch.map(|a| crate::models::arch_label(a.as_str()));
         let side = tk::size(tk::Size::ImageThumbnail);
-        let picture = preview(&row.entry.path, side, window, cx);
+        let picture = preview(picker, &row.entry.path, side, window, cx);
         let name = row.leaf.strip_suffix(".safetensors").unwrap_or(&row.leaf);
         cards.push(
             picker

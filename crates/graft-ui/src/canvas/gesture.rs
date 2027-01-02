@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 use super::controls::Key;
 use super::geometry;
-use super::hit::{Hit, sockets_of};
+use super::hit::{Hit, Hover, sockets_of};
 use super::model::{Side, Socket, Value};
 use super::project::is_fixed;
 use super::view::CanvasView;
@@ -146,9 +146,7 @@ impl CanvasView {
         match &mut self.gesture {
             Gesture::Idle => {
                 let hover = if over { self.hover_at(e.position, canvas) } else { Default::default() };
-                // A card with buttons waits for a pointer on its way to them, over nothing else.
-                let near = self.card_buttons.get() && self.card_rect.get().is_some_and(|r| r.dilate(px(tk::space(tk::Space::L))).contains(&e.position));
-                if self.hover.card.or(self.hover.info).is_some() && ((near && hover.node.is_none()) || (!over && self.card_hot.get())) {
+                if self.keeps_card(&self.hover, &hover, e.position, over) {
                     return;
                 }
                 if hover != self.hover {
@@ -186,6 +184,13 @@ impl CanvasView {
                 self.follow_edge(cx);
             }
         }
+    }
+
+    /// Whether the hover card of what the pointer rested on stays, with the pointer at `at` and `now` under it: a card with
+    /// buttons waits for a pointer on its way to them, over nothing else.
+    pub(super) fn keeps_card(&self, was: &Hover, now: &Hover, at: Point<Pixels>, over: bool) -> bool {
+        let near = self.card_buttons.get() && self.card_rect.get().is_some_and(|r| r.dilate(px(tk::space(tk::Space::L))).contains(&at));
+        was.card.or(was.info).is_some() && ((near && now.node.is_none()) || (!over && self.card_hot.get()))
     }
 
     pub(super) fn on_up(&mut self, e: &MouseUpEvent, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
@@ -319,23 +324,11 @@ impl CanvasView {
                 if snapping && let Some(anchor) = m.frames.first().map(|f| f.1.origin).or_else(|| m.nodes.first().map(|n| n.1)).or_else(|| m.reroutes.first().map(|r| r.1)) {
                     m.delta = super::snap::snapped_delta(anchor, m.delta);
                 }
-                let d = m.delta;
-                {
-                    let mut graph = self.shared.graph.borrow_mut();
-                    for (i, o) in &m.nodes {
-                        graph.nodes[*i as usize].pos = point(o.x + d.x, o.y + d.y);
-                    }
-                    for (i, o) in &m.reroutes {
-                        graph.reroutes[*i as usize].pos = point(o.x + d.x, o.y + d.y);
-                    }
-                    for (i, o) in &m.frames {
-                        graph.frames[*i as usize].bounds.origin = point(o.origin.x + d.x, o.origin.y + d.y);
-                    }
-                }
                 let lone = match (m.nodes.as_slice(), m.reroutes.is_empty() && m.frames.is_empty()) {
                     ([(ix, _)], true) => Some(*ix),
                     _ => None,
                 };
+                self.show_held();
                 let insert = lone.and_then(|ix| self.insert_target(ix, p));
                 if let Gesture::Move(m) = &mut self.gesture {
                     m.insert = insert;
@@ -349,20 +342,10 @@ impl CanvasView {
                     // The dragged corner (bottom right) lands on the grid.
                     r.delta = super::snap::snapped_delta(r.origin.bottom_right(), r.delta);
                 }
-                match r.target {
-                    ResizeTarget::Frame(f) => self.shared.graph.borrow_mut().frames[f as usize].bounds = resized(r),
-                    ResizeTarget::Node { ix, height } => {
-                        let mut graph = self.shared.graph.borrow_mut();
-                        let (max_w, max_h) = room(&graph, ix, r.origin);
-                        let node = &mut graph.nodes[ix as usize];
-                        node.width = node_size(node, r, false).0.min(max_w);
-                        if height {
-                            node.height = Some(node_size(node, r, true).1.min(max_h));
-                        }
-                        super::rows::relayout(node);
-                        drop(graph);
-                        self.reindex();
-                    }
+                let node = matches!(r.target, ResizeTarget::Node { .. });
+                self.show_held();
+                if node {
+                    self.reindex();
                 }
             }
             Gesture::Wire(w) => {
@@ -376,6 +359,38 @@ impl CanvasView {
             _ => return,
         }
         cx.notify();
+    }
+
+    /// Shows what a move or a resize has done so far: only the view-model has it until the drag ends.
+    pub(super) fn show_held(&self) {
+        let mut graph = self.shared.graph.borrow_mut();
+        match &self.gesture {
+            Gesture::Move(m) => {
+                let d = m.delta;
+                for (i, o) in &m.nodes {
+                    graph.nodes[*i as usize].pos = point(o.x + d.x, o.y + d.y);
+                }
+                for (i, o) in &m.reroutes {
+                    graph.reroutes[*i as usize].pos = point(o.x + d.x, o.y + d.y);
+                }
+                for (i, o) in &m.frames {
+                    graph.frames[*i as usize].bounds.origin = point(o.origin.x + d.x, o.origin.y + d.y);
+                }
+            }
+            Gesture::Resize(r) => match r.target {
+                ResizeTarget::Frame(f) => graph.frames[f as usize].bounds = resized(r),
+                ResizeTarget::Node { ix, height } => {
+                    let (max_w, max_h) = room(&graph, ix, r.origin);
+                    let node = &mut graph.nodes[ix as usize];
+                    node.width = node_size(node, r, false).0.min(max_w);
+                    if height {
+                        node.height = Some(node_size(node, r, true).1.min(max_h));
+                    }
+                    super::rows::relayout(node);
+                }
+            },
+            _ => {}
+        }
     }
 
     /// Where a dragged wire snaps: over a node, the "+" row it is held on, else its best-ranked compatible

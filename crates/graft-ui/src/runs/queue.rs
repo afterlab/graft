@@ -33,7 +33,7 @@ use crate::widgets::{ButtonKind, button, message, progress_bar, text_button};
 use crate::workflows::Folds;
 use crate::{popup, rows};
 
-/// Thumbnails kept before the next one clears the store.
+/// Thumbnails kept before the next one makes the oldest off screen go.
 const KEEP_THUMBS: usize = 300;
 
 pub struct QueuePanel {
@@ -70,8 +70,12 @@ pub struct QueuePanel {
     pub(super) details_scroll: super::details::DetailsScroll,
     /// The state of the jobs the last draw was asked for.
     seen: u64,
-    /// Small pictures of result files; none while one is read and for a file without one.
-    thumbs: HashMap<PathBuf, Option<Arc<RenderImage>>>,
+    /// Small pictures of result files; none while one is read and for a file without one. With each, when it was last
+    /// asked for, as counted by `asks`.
+    thumbs: HashMap<PathBuf, (u64, Option<Arc<RenderImage>>)>,
+    asks: u64,
+    /// `asks` when the last two draws began: what was asked for after the first of them is on screen.
+    drawn: (u64, u64),
     /// Previews of the listed jobs that made room for newer ones.
     pub(super) gone: HashSet<PathBuf>,
     _watch: Subscription,
@@ -133,6 +137,8 @@ impl QueuePanel {
             details_scroll: Default::default(),
             seen: 0,
             thumbs: HashMap::new(),
+            asks: 0,
+            drawn: (0, 0),
             gone: HashSet::new(),
             _watch: watch,
         };
@@ -217,12 +223,13 @@ impl QueuePanel {
     pub(crate) fn batches_changed(&mut self, cx: &mut Context<Self>) {
         let board = self.bridge.read(cx).board();
         let mut seen = HashSet::new();
+        let mut tags: HashMap<&str, PastBatch> = HashMap::new();
         for run in board.jobs().filter(|j| !j.live()) {
             let Some(tag) = run.batch else { continue };
             if !board.returned(&run.id) {
                 let mut of = PastBatch::new(tag, self.session);
                 of.key = self.key(tag.id);
-                self.history.tag(&run.id, of);
+                tags.insert(&run.id.0, of);
             }
             if seen.insert(tag.id)
                 && let Some(batch) = board.batch(tag.id)
@@ -230,6 +237,7 @@ impl QueuePanel {
                 self.history.put_batch(self.batch_of(batch, cx));
             }
         }
+        self.history.tag(tags);
         self.write_soon(cx);
     }
 
@@ -506,28 +514,44 @@ impl QueuePanel {
         if self.gone.contains(path) {
             return None;
         }
-        if let Some(thumb) = self.thumbs.get(path) {
+        self.asks += 1;
+        if let Some((asked, thumb)) = self.thumbs.get_mut(path) {
+            *asked = self.asks;
             return thumb.clone();
         }
         if self.thumbs.len() >= KEEP_THUMBS {
-            for image in self.thumbs.drain().filter_map(|(_, image)| image) {
-                cx.drop_image(image, None);
-            }
+            self.drop_old_thumbs(cx);
         }
-        self.thumbs.insert(path.to_owned(), None);
+        self.thumbs.insert(path.to_owned(), (self.asks, None));
         let path = path.to_owned();
         cx.spawn(async move |this, cx| {
             let file = path.clone();
             let read = async move { crate::viewer::thumb_of(file) };
             let image = cx.background_executor().spawn(read).await;
             this.update(cx, |panel, cx| {
-                panel.thumbs.insert(path, image);
-                cx.notify();
+                // One that made room meanwhile is read again when it is next asked for.
+                if let Some((_, thumb)) = panel.thumbs.get_mut(&path) {
+                    *thumb = image;
+                    cx.notify();
+                }
             })
             .ok();
         })
         .detach();
         None
+    }
+
+    /// Makes room for more small pictures: the ones off screen that were asked for longest ago go.
+    fn drop_old_thumbs(&mut self, cx: &mut Context<Self>) {
+        let off = self.thumbs.iter().filter(|(_, (asked, _))| *asked <= self.drawn.0);
+        let mut off: Vec<(u64, PathBuf)> = off.map(|(path, (asked, _))| (*asked, path.clone())).collect();
+        off.sort_unstable();
+        let going = self.thumbs.len().saturating_sub(KEEP_THUMBS * 3 / 4);
+        for (_, path) in off.into_iter().take(going) {
+            if let Some((_, Some(image))) = self.thumbs.remove(&path) {
+                cx.drop_image(image, None);
+            }
+        }
     }
 
     // ---- what is listed, and what is selected --------------------------------------------------
@@ -1371,6 +1395,7 @@ pub(crate) fn bring_back(id: &'static str, bridge: &EngineBridge) -> Stateful<Di
 
 impl Render for QueuePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.drawn = (self.drawn.1, self.asks);
         self.arrange(cx);
         let (width, view) = (self.width.clone(), cx.entity_id());
         // The layout follows the panel's own width: when it changed, draw once more with the new one.

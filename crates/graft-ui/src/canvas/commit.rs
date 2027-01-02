@@ -15,6 +15,7 @@ use std::rc::Rc;
 
 use super::controls::Key;
 use super::events::CanvasEvent;
+use super::follow::{Follow, keep_heights};
 use super::geometry;
 use super::gesture::Gesture;
 use super::index::GridIndex;
@@ -254,8 +255,8 @@ impl CanvasView {
     }
 
     pub(super) fn log_edit(&self, label: &str) {
-        let h = self.editor.history();
-        self.log(format_args!("edit \"{label}\" rev={} history={} redo={}", self.editor.revision(), h.undo.len(), h.redo.len()));
+        let (undo, redo) = self.editor.history_len();
+        self.log(format_args!("edit \"{label}\" rev={} history={undo} redo={redo}", self.editor.revision()));
     }
 
     pub(super) fn undo(&mut self, cx: &mut Context<Self>) {
@@ -398,16 +399,19 @@ impl CanvasView {
     }
 
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        {
+            self.projections += 1;
+        }
         self.editor.prune_tabs();
         self.actions.prompt.note_doc(&self.editor.doc());
         let same_scope = self.seen.1 == *self.editor.scope();
-        let old: Vec<(SharedString, Vec<SharedString>)> = if same_scope {
-            self.shared.graph.borrow().nodes.iter().map(|n| (n.id.clone(), n.inputs.iter().map(|r| r.port.name.clone()).collect())).collect()
-        } else {
-            Vec::new()
-        };
         if !same_scope {
             self.actions.numbers.forget();
+            self.hover = Default::default();
+            if !matches!(self.gesture, Gesture::Pan { .. }) {
+                self.gesture = Gesture::Idle;
+            }
         }
         let key = (self.editor.revision(), self.editor.scope().clone());
         if self.issue_cache.0 != key {
@@ -416,7 +420,8 @@ impl CanvasView {
         // Nodes that were not there before (added, pasted, duplicated, restored) go on top.
         if same_scope {
             let doc = self.editor.doc();
-            let before: HashSet<&str> = old.iter().map(|(id, _)| id.as_ref()).collect();
+            let shown = self.shared.graph.borrow();
+            let before: HashSet<&str> = shown.nodes.iter().map(|n| n.id.as_ref()).collect();
             let added: Vec<SharedString> = doc.scope_nodes(self.editor.scope()).into_iter().flat_map(|n| n.keys()).map(|id| SharedString::from(id.to_string())).filter(|id| !before.contains(id.as_ref() as &str)).collect();
             let fresh: HashSet<&SharedString> = added.iter().collect();
             self.raised.retain(|id| !fresh.contains(id));
@@ -429,26 +434,23 @@ impl CanvasView {
         self.show_run_seeds(&mut graph);
         self.name_rows(&mut graph, cx);
         project::show_coming(&mut graph, self.coming);
-        super::clearance::keep_clear(&mut graph);
-        let mut remap: HashMap<Key, Key> = HashMap::new();
-        for (oi, (id, ports)) in old.iter().enumerate() {
-            let Some(ni) = graph.find(id) else { continue };
-            for (op, name) in ports.iter().enumerate() {
-                if let Some(np) = graph.nodes[ni as usize].inputs.iter().position(|r| r.port.name == *name) {
-                    remap.insert((oi as u32, op as u16), (ni, np as u16));
-                }
-            }
+        if same_scope {
+            keep_heights(&self.shared.graph.borrow(), &mut graph);
         }
+        super::clearance::keep_clear(&mut graph);
+        let follow = if same_scope { Follow::new(&self.shared.graph.borrow(), &graph) } else { Follow::default() };
+        let was = std::mem::replace(&mut *self.shared.graph.borrow_mut(), graph);
+        self.follow(&follow, &was);
+        self.seen = (self.editor.revision(), self.editor.scope().clone());
+        self.sel = self.sel_view();
+        self.reindex();
+        self.follow_hover(&follow);
+        let remap = follow.rows();
         let next: Box<dyn Fn(Key) -> Option<Key>> = match self.pending_rebind.take() {
             Some(prev) => Box::new(move |k| prev(k).and_then(|k| remap.get(&k).copied())),
             None => Box::new(move |k| remap.get(&k).copied()),
         };
         self.pending_rebind = Some(next);
-        *self.shared.graph.borrow_mut() = graph;
-        self.seen = (self.editor.revision(), self.editor.scope().clone());
-        self.sel = self.sel_view();
-        self.hover = Default::default();
-        self.reindex();
         // An edit keeps the preview: the next one opens in a tab of its own.
         if self.editor.is_dirty() {
             self.keep_preview(self.editor.uid(), cx);

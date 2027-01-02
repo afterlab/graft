@@ -112,6 +112,9 @@ pub struct CanvasView {
     probed_focus: Option<Option<Key>>,
     /// The open option list of a select trigger, if any.
     pub(super) menu: Option<Menu>,
+    /// Menus that closed with no window at hand: the keyboard leaves them at the next frame.
+    pub(super) gone_menu: Option<Menu>,
+    pub(super) gone_context: Option<ContextMenu>,
     pub(super) editor: Editor,
     pub(super) sel: SelView,
     /// Revision and scope the view-model was projected from.
@@ -239,6 +242,12 @@ pub struct CanvasView {
     /// How often each still layer was drawn.
     #[cfg(test)]
     pub(super) drawn: [usize; 4],
+    /// How often the workflow was projected.
+    #[cfg(test)]
+    pub(super) projections: usize,
+    /// How often what moves was drawn.
+    #[cfg(test)]
+    pub(super) moves: usize,
     /// Up and Down in number fields.
     _number_keys: Subscription,
 }
@@ -381,6 +390,8 @@ impl CanvasView {
             raised: Vec::new(),
             probed_focus: None,
             menu: None,
+            gone_menu: None,
+            gone_context: None,
             editor,
             sel: SelView::default(),
             seen,
@@ -450,6 +461,10 @@ impl CanvasView {
             visibility: None,
             #[cfg(test)]
             drawn: [0; 4],
+            #[cfg(test)]
+            projections: 0,
+            #[cfg(test)]
+            moves: 0,
             _number_keys: number_keys,
         };
         let uid = view.editor.uid();

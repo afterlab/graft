@@ -32,7 +32,7 @@ Open. The model folders are on the Models page, and Open Logs is under Python an
 | `GRAFT_TORCH_INDEX` | force a PyTorch package index instead of the one matched to your driver |
 | `GRAFT_FFMPEG`, `GRAFT_FFPROBE` | ffmpeg and ffprobe binaries for the video and audio nodes |
 | `GRAFT_REDUCED_MOTION` | set to anything, nothing in the window moves by itself |
-| `GRAFT_FRAME_LOG` | write the frame times of the window to this file, one line a second (`-` for the terminal); `tools/frame_times.py` reads it |
+| `GRAFT_FRAME_LOG` | write the frame times of the window to this file, one line a second (`-` for the terminal), with the pace at which things move and why it is that (`free`, `run`: a run uses the graphics card, `late`: frames came late); `tools/frame_times.py` reads it |
 | `GRAFT_GIT_TIMEOUT` | seconds before a git operation of a plugin install gives up |
 
 ## Common problems

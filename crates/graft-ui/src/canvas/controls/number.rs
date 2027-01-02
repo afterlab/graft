@@ -45,6 +45,8 @@ pub(crate) struct Numbers {
     stops: RefCell<HashMap<Spot, FocusHandle>>,
     /// The number whose field Enter or Escape closed: it keeps the keyboard's place without opening again.
     rests: Cell<Option<Spot>>,
+    /// The stops whose row is gone, until the next frame.
+    gone: RefCell<Vec<FocusHandle>>,
 }
 
 impl Numbers {
@@ -89,6 +91,23 @@ impl Numbers {
             self.rests.set(None);
         }
         at.filter(|_| self.rests.get().is_none())
+    }
+
+    /// The cards have other numbers: each stop goes with its row, whose place now `row` gives.
+    pub fn follow(&self, row: impl Fn(Key) -> Option<Key>) {
+        let now = |spot: Spot| Some(Spot { key: row(spot.key)?, ..spot });
+        for (spot, stop) in self.stops.take() {
+            match now(spot) {
+                Some(spot) => drop(self.stops.borrow_mut().insert(spot, stop)),
+                None => self.gone.borrow_mut().push(stop),
+            }
+        }
+        self.rests.set(self.rests.get().and_then(now));
+    }
+
+    /// Whether the keyboard was left on a row that is gone.
+    pub fn left(&self, window: &Window) -> bool {
+        self.gone.take().iter().any(|stop| stop.is_focused(window))
     }
 
     /// Other cards are on screen.

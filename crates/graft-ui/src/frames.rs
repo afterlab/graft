@@ -1,11 +1,13 @@
 //! Frame times of the main window, for looking into stutter on a real PC. Off unless `GRAFT_FRAME_LOG` names a
 //! file ("-": standard error): then one line a second says how many frames were drawn, how far apart they were and
-//! what the UI thread spent on each. `tools/frame_times.py` runs Graft with it and sums the lines up.
+//! what the UI thread spent on each, and at what pace things move and why (`pace`). `tools/frame_times.py` runs Graft with it and sums the lines up.
 
 use gpui_kit::*;
 use std::io::Write;
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
+
+use crate::pace::Reason;
 
 const REPORT: Duration = Duration::from_secs(1);
 /// Two frames further apart than this had nothing to show in between: the gap is no stutter.
@@ -17,6 +19,7 @@ struct Seen {
     /// Between the starts of two frames, and from the start to the end of each (ms).
     gaps: Vec<f32>,
     work: Vec<f32>,
+    reason: Reason,
 }
 
 fn seen() -> Option<&'static Mutex<Seen>> {
@@ -39,11 +42,12 @@ fn seen() -> Option<&'static Mutex<Seen>> {
             let start = Instant::now();
             loop {
                 std::thread::sleep(REPORT);
-                let (gaps, work) = {
+                let (gaps, work, reason) = {
                     let mut s = seen.lock().unwrap_or_else(PoisonError::into_inner);
-                    (std::mem::take(&mut s.gaps), std::mem::take(&mut s.work))
+                    let gaps = std::mem::take(&mut s.gaps);
+                    (gaps, std::mem::take(&mut s.work), s.reason)
                 };
-                if writeln!(out, "{}", line(start.elapsed(), gaps, work))
+                if writeln!(out, "{}", line(start.elapsed(), gaps, work, reason))
                     .and_then(|()| out.flush())
                     .is_err()
                 {
@@ -64,7 +68,7 @@ fn at(values: &[f32], share: f32) -> f32 {
         .unwrap_or(0.0)
 }
 
-fn line(t: Duration, mut gaps: Vec<f32>, mut work: Vec<f32>) -> String {
+fn line(t: Duration, mut gaps: Vec<f32>, mut work: Vec<f32>, reason: Reason) -> String {
     let frames = work.len();
     gaps.sort_by(f32::total_cmp);
     work.sort_by(f32::total_cmp);
@@ -76,7 +80,7 @@ fn line(t: Duration, mut gaps: Vec<f32>, mut work: Vec<f32>) -> String {
         }
     };
     format!(
-        "t={:.1} frames={frames} gap_avg={:.2} gap_p95={:.2} gap_p99={:.2} gap_max={:.2} work_avg={:.2} work_p95={:.2} work_max={:.2}",
+        "t={:.1} frames={frames} gap_avg={:.2} gap_p95={:.2} gap_p99={:.2} gap_max={:.2} work_avg={:.2} work_p95={:.2} work_max={:.2} {}",
         t.as_secs_f32(),
         mean(&gaps),
         at(&gaps, 0.95),
@@ -84,8 +88,16 @@ fn line(t: Duration, mut gaps: Vec<f32>, mut work: Vec<f32>) -> String {
         at(&gaps, 1.0),
         mean(&work),
         at(&work, 0.95),
-        at(&work, 1.0)
+        at(&work, 1.0),
+        reason.words()
     )
+}
+
+/// What moves has another pace from now on.
+pub fn paced(reason: Reason) {
+    if let Some(seen) = seen() {
+        seen.lock().unwrap_or_else(PoisonError::into_inner).reason = reason;
+    }
 }
 
 /// The window starts a frame.
@@ -117,16 +129,29 @@ pub fn end() -> Option<impl IntoElement> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Duration, REPORT, line};
+    use super::{Duration, REPORT, Reason, line};
 
     #[test]
     fn a_line_says_how_far_apart_the_frames_were_and_what_they_cost() {
         let gaps = (1..=100).map(|i| i as f32).collect();
-        let said = line(Duration::from_millis(1500), gaps, vec![2.0, 4.0]);
+        let said = line(
+            Duration::from_millis(1500),
+            gaps,
+            vec![2.0, 4.0],
+            Reason::Free,
+        );
         assert_eq!(
             said,
-            "t=1.5 frames=2 gap_avg=50.50 gap_p95=95.00 gap_p99=99.00 gap_max=100.00 work_avg=3.00 work_p95=4.00 work_max=4.00"
+            "t=1.5 frames=2 gap_avg=50.50 gap_p95=95.00 gap_p99=99.00 gap_max=100.00 work_avg=3.00 work_p95=4.00 work_max=4.00 pace=60 reason=free"
         );
-        assert!(line(REPORT, Vec::new(), Vec::new()).contains("frames=0 gap_avg=0.00"));
+        assert!(
+            line(REPORT, Vec::new(), Vec::new(), Reason::Free).contains("frames=0 gap_avg=0.00")
+        );
+        for (reason, said) in [
+            (Reason::Run, "pace=30 reason=run"),
+            (Reason::Late, "pace=30 reason=late"),
+        ] {
+            assert!(line(REPORT, Vec::new(), Vec::new(), reason).ends_with(said));
+        }
     }
 }

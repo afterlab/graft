@@ -1,7 +1,8 @@
 //! The mark of "busy": a faint ring with a bright arc that turns once a second. It paints itself about the middle
 //! of its box, so it cannot wobble. It asks for the next picture only while it was just drawn where it can be
 //! seen: not in a hidden window, not scrolled out of sight, and not at all with reduced motion, where the arc
-//! stands. Only the view that holds it is drawn again; the views GPUI keeps stay as they are.
+//! stands. Only the view that holds it is drawn again; the views GPUI keeps stay as they are. Beside a run that uses the
+//! graphics card it turns at the slow pace (`pace`).
 
 use gpui_kit::*;
 use graft_tokens::activity as act;
@@ -86,6 +87,10 @@ fn go_on(window: &mut Window, cx: &mut App) {
             }
         });
         cx.default_global::<Turning>().hidden.insert(view, seen);
+        return;
+    }
+    if crate::pace::slow(cx) {
+        crate::pace::next_beat(view, cx);
         return;
     }
     if !cx.default_global::<Turning>().waiting.insert(view) {

@@ -19,7 +19,8 @@ use graft_types::{ArchId, fs_util};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
+    ffi::{OsStr, OsString},
     fs::{self, File},
     io::{self, Read},
     path::{Path, PathBuf},
@@ -165,7 +166,11 @@ pub struct UserEdits {
 
 /// `<dir>/<stem><suffix>` for a model file or folder.
 pub fn sidecar_path(model: &Path, suffix: &str) -> PathBuf {
-    let name = if model.is_dir() {
+    named(model, model.is_dir(), suffix)
+}
+
+fn named(model: &Path, folder: bool, suffix: &str) -> PathBuf {
+    let name = if folder {
         model.file_name()
     } else {
         model.file_stem()
@@ -186,30 +191,125 @@ pub fn civitai_sidecar(model: &Path) -> PathBuf {
     sidecar_path(model, ".civitai.info")
 }
 
-/// The preview image beside a model: `<stem>.preview.<ext>` first, then `<stem>.<ext>`.
-pub fn preview_path(model: &Path) -> Option<PathBuf> {
-    [".preview.", "."]
-        .iter()
-        .flat_map(|mid| {
+thread_local! {
+    static ASKED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How often this thread has asked the disk about a model or a file beside it. For tests.
+#[doc(hidden)]
+pub fn disk_questions() -> u64 {
+    ASKED.with(|n| n.get())
+}
+
+fn asked() {
+    ASKED.with(|n| n.set(n.get() + 1));
+}
+
+fn metadata(path: &Path) -> Option<fs::Metadata> {
+    asked();
+    fs::metadata(path).ok()
+}
+
+/// A file name as the file system compares it (Windows does not tell capitals apart).
+fn folded(name: &OsStr) -> OsString {
+    match cfg!(windows) {
+        true => name.to_string_lossy().to_lowercase().into(),
+        false => name.to_owned(),
+    }
+}
+
+/// The names in one folder, and which of them are folders.
+type Listing = HashMap<OsString, bool>;
+
+fn list(dir: &Path) -> Option<Listing> {
+    asked();
+    let entries = fs::read_dir(dir).ok()?;
+    let names = entries.map(|e| {
+        let e = e.ok()?;
+        let kind = e.file_type().ok()?;
+        let dir = match kind.is_symlink() {
+            true => metadata(&e.path()).is_some_and(|m| m.is_dir()),
+            false => kind.is_dir(),
+        };
+        Some((folded(&e.file_name()), dir))
+    });
+    // A listing that broke off says nothing about what is not in it.
+    names.collect()
+}
+
+/// A model and what stands around it, as far as that is known without asking for each name.
+struct Beside<'a> {
+    model: &'a Path,
+    folder: bool,
+    listing: Option<&'a Listing>,
+}
+
+impl<'a> Beside<'a> {
+    fn of(model: &'a Path, listing: Option<&'a Listing>) -> Self {
+        let name = model.file_name().map(folded);
+        let folder = match listing.zip(name) {
+            Some((l, name)) => l.get(&name).copied().unwrap_or(false),
+            None => metadata(model).is_some_and(|m| m.is_dir()),
+        };
+        Self {
+            model,
+            folder,
+            listing,
+        }
+    }
+
+    /// [`sidecar_path`], when a file of that name may be there.
+    fn file(&self, suffix: &str) -> Option<PathBuf> {
+        self.may(named(self.model, self.folder, suffix))
+    }
+
+    fn may(&self, path: PathBuf) -> Option<PathBuf> {
+        let there = self.listing.is_none_or(|l| {
+            path.file_name()
+                .is_some_and(|name| l.contains_key(&folded(name)))
+        });
+        there.then_some(path)
+    }
+
+    fn previews(&self) -> impl Iterator<Item = Option<PathBuf>> {
+        [".preview.", "."].iter().flat_map(move |mid| {
             PREVIEW_EXTENSIONS
                 .iter()
-                .map(move |ext| sidecar_path(model, &format!("{mid}{ext}")))
+                .map(move |ext| self.file(&format!("{mid}{ext}")))
         })
-        .find(|p| p.is_file())
+    }
+
+    fn preview(&self) -> Option<PathBuf> {
+        self.previews()
+            .flatten()
+            .find(|p| metadata(p).is_some_and(|m| m.is_file()))
+    }
+}
+
+/// The preview image beside a model: `<stem>.preview.<ext>` first, then `<stem>.<ext>`.
+pub fn preview_path(model: &Path) -> Option<PathBuf> {
+    Beside::of(model, None).preview()
 }
 
 /// Reads every sidecar and the safetensors metadata of a model. Missing or unreadable files count
 /// as empty; this never fails.
 pub fn read(model: &Path) -> ModelInfo {
+    read_beside(&Beside::of(model, None))
+}
+
+fn read_beside(beside: &Beside) -> ModelInfo {
+    let model = beside.model;
     let mut info = ModelInfo {
-        sidecar: user_sidecar(model),
-        preview: preview_path(model),
+        sidecar: named(model, beside.folder, ".json"),
+        preview: beside.preview(),
         ..Default::default()
     };
-    let user = read_object(&info.sidecar);
-    let civitai = read_object(&civitai_sidecar(model));
-    let manager = read_object(&sidecar_path(model, ".metadata.json"));
-    let meta = if is_safetensors(model) {
+    let object = |suffix| beside.file(suffix).and_then(|p| read_object(&p));
+    let user = object(".json");
+    let civitai = object(".civitai.info");
+    let manager = object(".metadata.json");
+    let meta = if !beside.folder && is_safetensors(model) {
+        asked();
         safetensors_metadata(model).unwrap_or_default()
     } else {
         BTreeMap::new()
@@ -306,24 +406,12 @@ pub fn read(model: &Path) -> ModelInfo {
 /// modification time of the model and of every sidecar it may have (absent files count too).
 type Stamp = Vec<Option<(u64, std::time::SystemTime)>>;
 
-fn stamp(model: &Path) -> Stamp {
-    let preview = [".preview.", "."].iter().flat_map(|mid| {
-        PREVIEW_EXTENSIONS
-            .iter()
-            .map(move |ext| sidecar_path(model, &format!("{mid}{ext}")))
-    });
-    std::iter::once(model.to_path_buf())
-        .chain([
-            user_sidecar(model),
-            civitai_sidecar(model),
-            sidecar_path(model, ".metadata.json"),
-        ])
-        .chain(preview)
-        .map(|p| {
-            fs::metadata(&p)
-                .ok()
-                .and_then(|m| Some((m.len(), m.modified().ok()?)))
-        })
+fn stamp(beside: &Beside) -> Stamp {
+    let sidecars = [".json", ".civitai.info", ".metadata.json"].map(|s| beside.file(s));
+    std::iter::once(Some(beside.model.to_path_buf()))
+        .chain(sidecars)
+        .chain(beside.previews())
+        .map(|p| metadata(&p?).and_then(|m| Some((m.len(), m.modified().ok()?))))
         .collect()
 }
 
@@ -340,13 +428,32 @@ fn cache() -> &'static Cache {
 /// cached entry costs a few `stat` calls. Saving, a Civitai lookup or another tool writing a
 /// sidecar changes its stamp, and the next call reads again.
 pub fn read_cached(model: &Path) -> std::sync::Arc<ModelInfo> {
-    let now = stamp(model);
+    cached(&Beside::of(model, None))
+}
+
+/// [`read_cached`] of many models, in their order, with one listing of each folder instead of a
+/// question for every name a sidecar might have.
+pub fn read_all(models: &[PathBuf]) -> Vec<std::sync::Arc<ModelInfo>> {
+    let mut folders: HashMap<&Path, Option<Listing>> = HashMap::new();
+    let read = models.iter().map(|model| {
+        let listing = model.parent().and_then(|dir| {
+            let listed = folders.entry(dir).or_insert_with(|| list(dir));
+            listed.as_ref()
+        });
+        cached(&Beside::of(model, listing))
+    });
+    read.collect()
+}
+
+fn cached(beside: &Beside) -> std::sync::Arc<ModelInfo> {
+    let model = beside.model;
+    let now = stamp(beside);
     if let Some((s, info)) = cache().lock().ok().and_then(|c| c.get(model).cloned())
         && s == now
     {
         return info;
     }
-    let info = std::sync::Arc::new(read(model));
+    let info = std::sync::Arc::new(read_beside(beside));
     if let Ok(mut c) = cache().lock() {
         c.insert(model.to_path_buf(), (now, info.clone()));
     }
@@ -826,6 +933,32 @@ mod tests {
             fs::read_to_string(dir.join("style.v2.json")).unwrap(),
             "[1]"
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn many_models_are_read_from_one_listing_of_their_folder() {
+        let dir = temp_dir("listing");
+        let models: Vec<PathBuf> = (0..50)
+            .map(|i| dir.join(format!("m{i}.safetensors")))
+            .collect();
+        for model in &models {
+            write_safetensors(model, &[("ss_output_name", "x")]);
+        }
+        fs::write(dir.join("m3.json"), r#"{"notes": "third"}"#).unwrap();
+        fs::write(dir.join("m4.preview.png"), b"x").unwrap();
+        let before = disk_questions();
+        let all = read_all(&models);
+        // The listing, then per model its own size and header, and what is there beside it.
+        let asked = disk_questions() - before;
+        assert!(asked <= 1 + 2 * 50 + 4, "{asked}");
+        assert_eq!(all[3].notes, "third");
+        assert_eq!(all[4].preview, Some(dir.join("m4.preview.png")));
+        assert_eq!(*all[5], read(&models[5]));
+        assert_eq!(*all[3], read(&models[3]));
+
+        fs::write(dir.join("m3.json"), r#"{"notes": "changed by hand"}"#).unwrap();
+        assert_eq!(read_all(&models)[3].notes, "changed by hand");
         let _ = fs::remove_dir_all(&dir);
     }
 

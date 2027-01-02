@@ -60,6 +60,16 @@ pub fn get() -> Scopes {
     *STATE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Whether something of the scopes is drawn where the pointer is: the others are of the whole picture.
+pub(super) fn follows_pointer() -> bool {
+    overlay::shown() && get().readout
+}
+
+#[cfg(test)]
+pub(super) fn set(scopes: Scopes) {
+    update(|s| *s = scopes);
+}
+
 fn update(f: impl FnOnce(&mut Scopes)) {
     f(&mut STATE.lock().unwrap_or_else(|e| e.into_inner()));
 }

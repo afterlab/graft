@@ -84,6 +84,7 @@ impl OutputsPanel {
         for id in &going {
             self.drop_pixels(*id, cx);
         }
+        self.grabbed = None;
         self.chosen.retain(|id| !going.contains(id));
         if self.chosen.len() < 2 {
             self.chosen.clear();

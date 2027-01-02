@@ -446,3 +446,47 @@ fn the_field_goes_with_its_card(cx: &mut TestAppContext) {
     assert_eq!(open_spot(&stage), None);
     assert_eq!(stage.view.read_with(stage.cx, |v, _| v.editor.scope().clone()), Scope::Root);
 }
+
+/// Where the keyboard rests goes with its card while somebody else edits the workflow, and back to the canvas when the card
+/// is gone or another workflow is on screen.
+#[gpui_kit::test]
+fn the_keyboard_rests_on_its_own_number(cx: &mut TestAppContext) {
+    let catalog = catalog();
+    let (ty, ports) = sliders(&catalog).into_iter().next().expect("a slider");
+    let port = ports[0].name.to_string();
+    let mut doc = one(&ty, json!({}));
+    let node = doc.nodes[&NodeId::new("n_node")].clone();
+    doc.nodes.clear();
+    for id in ["a", "b", "c"] {
+        doc.nodes.insert(NodeId::new(id), node.clone());
+    }
+    let mut stage = Stage::open(doc, Some(catalog), cx);
+    let rest = |stage: &mut Stage, node: &str| {
+        let s = show(stage, node, &port, 1.0);
+        stage.act(|v, window, cx| v.edit_number(Spot::slider((s.node, s.index)), window, cx));
+        keys(stage, "enter");
+        assert_eq!(open_spot(stage), None);
+    };
+    let gone = |stage: &mut Stage, id: &str| stage.act(|v, _, _| super::outside_tests::outside(v, json!([{"op": "remove_nodes", "scope": "root", "ids": [id]}])));
+    let on_canvas = |stage: &mut Stage| stage.act(|v, window, _| v.focus.is_focused(window));
+
+    rest(&mut stage, "b");
+    gone(&mut stage, "a");
+    assert_eq!(open_spot(&stage), None, "nothing opens by itself");
+    keys(&mut stage, "enter");
+    let b = stage.row("b", Side::Input, &port);
+    assert_eq!(open_spot(&stage), Some(Spot::slider((b.node, b.index))), "Enter opens the number the keyboard was on");
+    typed(&mut stage, "0.3");
+    keys(&mut stage, "enter");
+    assert_eq!(constant(&stage.doc(), "c", &port), None, "the other card keeps its number");
+
+    gone(&mut stage, "b");
+    assert!(on_canvas(&mut stage), "its card is gone: the canvas has the keyboard");
+    keys(&mut stage, "enter");
+    assert_eq!(open_spot(&stage), None);
+
+    rest(&mut stage, "c");
+    let same = stage.doc();
+    stage.act(|v, _, cx| v.open_workflow(same, None, cx));
+    assert!(on_canvas(&mut stage), "another workflow is on screen");
+}

@@ -1,6 +1,6 @@
 //! What moves on the canvas: the glow of running nodes, the data on the wires, the sweep of a progress bar without a
 //! step count, the fading mark of an agent's edit and the swelling ring of a refused Run. It is drawn in two passes,
-//! under and over the cards, at the display's own pace with every place computed from the clock. Only these two
+//! under and over the cards, at the display's own pace (or a slower one: `pace`) with every place computed from the clock. Only these two
 //! passes are redrawn while something moves (`layers`); with nothing moving in view, in a window nobody sees or
 //! with reduced motion no frame is asked for.
 
@@ -8,6 +8,7 @@ use gpui_kit::*;
 use graft_engine::RunEvent;
 use graft_tokens as tk;
 use graft_tokens::activity as act;
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use super::activity_paint;
@@ -21,6 +22,7 @@ use super::runpaths;
 use super::view::CanvasView;
 use super::viewport::{Lod, Viewport};
 use super::wires;
+use crate::pace;
 use crate::theme;
 
 /// When the moving parts are drawn again.
@@ -49,50 +51,61 @@ impl Next {
 pub struct Moving {
     canvas: WeakEntity<CanvasView>,
     alarm: Option<(Instant, Task<()>)>,
-    pace: Pace,
+    refreshes: Refreshes,
     /// The display was asked to tell of its next refresh.
     asked: bool,
+    /// A redraw that was asked for comes late after this moment.
+    wanted: Option<Instant>,
 }
 
 /// How many refreshes of the display one redraw of what moves stays: one up to 60 Hz and a little above, more on a faster
-/// display, so that it never takes much more than 60 redraws a second.
+/// display, so that it never takes much more than 60 redraws a second. `told` is the time between two refreshes where the
+/// system says it (X11 does not); else it is learned from the refreshes.
 #[derive(Default)]
-struct Pace {
+struct Refreshes {
     last: Option<Instant>,
-    /// Refreshes in a row that came fast enough to leave some out, and the longest time between two of them.
-    fast: u32,
-    refresh: Duration,
+    /// The times between the latest refreshes, [`Self::SURE`] at most.
+    gaps: VecDeque<Duration>,
+    /// The longest of them, when all came fast enough to leave some out.
+    learned: Option<Duration>,
     /// Refreshes since the last redraw, where the display tells of each one.
     left_out: u32,
 }
 
-impl Pace {
-    /// So many fast refreshes in a row are no accident, such as one that follows a late one closely.
-    const SURE: u32 = 8;
+impl Refreshes {
+    /// So many refreshes alike are no accident, such as a fast one that follows a late one closely.
+    const SURE: usize = 8;
 
-    /// Takes in the refresh at `now`, the next one after a redraw.
-    fn learn(&mut self, now: Instant) {
+    /// Takes in the refresh at `now`. It says nothing when the redraw before it was `held` back.
+    fn learn(&mut self, now: Instant, held: bool) {
         let gap = self.last.replace(now).map_or(Duration::MAX, |last| now - last);
-        if self.fast >= Self::SURE && gap < act::MOTION_PACE * 10 {
-            return;
+        if gap >= act::MOTION_PACE * 10 {
+            // After a rest the window can be on another display.
+            self.gaps.clear();
+            self.learned = None;
+        } else if !held {
+            self.gaps.truncate(Self::SURE - 1);
+            self.gaps.push_front(gap);
+            let fast = self.gaps.iter().filter(|gap| **gap <= act::MOTION_PACE / 2).count();
+            if self.gaps.len() == Self::SURE && (fast == 0 || fast == Self::SURE) {
+                self.learned = self.gaps.iter().max().copied().filter(|_| fast > 0);
+            }
         }
-        if gap <= act::MOTION_PACE / 2 {
-            self.fast += 1;
-            self.refresh = self.refresh.max(gap);
-        } else {
-            (self.fast, self.refresh) = (0, Duration::ZERO);
-        }
+    }
+
+    fn interval(&self, told: Option<Duration>) -> Option<Duration> {
+        told.or(self.learned).filter(|time| !time.is_zero())
     }
 
     /// How many refreshes one redraw stays.
-    fn stays(&self) -> u32 {
-        if self.fast < Self::SURE { 1 } else { act::MOTION_PACE.div_duration_f32(self.refresh) as u32 }
+    fn stays(&self, told: Option<Duration>) -> u32 {
+        self.interval(told).map_or(1, |time| (act::MOTION_PACE.div_duration_f32(time) as u32).max(1))
     }
 
     /// Whether to redraw at this refresh, where the display tells of each one.
-    fn due(&mut self) -> bool {
+    fn due(&mut self, told: Option<Duration>) -> bool {
         self.left_out += 1;
-        let due = self.left_out >= self.stays();
+        let due = self.left_out >= self.stays(told);
         if due {
             self.left_out = 0;
         }
@@ -102,7 +115,32 @@ impl Pace {
 
 impl Moving {
     pub fn new(canvas: WeakEntity<CanvasView>, _: &mut Context<Self>) -> Self {
-        Self { canvas, alarm: None, pace: Pace::default(), asked: false }
+        Self { canvas, alarm: None, refreshes: Refreshes::default(), asked: false, wanted: None }
+    }
+
+    /// The moving parts were drawn and go on: they are drawn again with one of the display's next refreshes, or at the next
+    /// beat of the slow pace.
+    fn go_on(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        if let Some(wanted) = self.wanted {
+            pace::seen(now > wanted, cx);
+        }
+        let wait = if pace::slow(cx) {
+            pace::next_beat(cx.entity_id(), cx)
+        } else {
+            self.ask(window, cx);
+            Duration::ZERO
+        };
+        // Half as long again as a frame takes at the full pace.
+        let frame = window.refresh_interval(cx).unwrap_or_default().max(act::MOTION_PACE);
+        self.wanted = Some(now + wait + frame * 3 / 2);
+    }
+
+    /// Nothing moves any more.
+    fn rest(&mut self, cx: &mut Context<Self>) {
+        if self.wanted.take().is_some() {
+            pace::rest(cx);
+        }
     }
 
     /// Redraws with one of the display's next refreshes.
@@ -116,12 +154,15 @@ impl Moving {
 
     fn refreshed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.asked = false;
-        self.pace.learn(Instant::now());
         // Wayland tells of a refresh only after a redraw: wait until the last one before the redraw has to be there.
-        let left_out = self.pace.stays() - 1;
-        if left_out > 0 && cx.compositor_name() == "Wayland" {
+        let waits = cx.compositor_name() == "Wayland";
+        let told = window.refresh_interval(cx);
+        let held = waits && self.refreshes.stays(told) > 1;
+        self.refreshes.learn(cx.background_executor().now(), held);
+        let left_out = self.refreshes.stays(told) - 1;
+        if let Some(time) = self.refreshes.interval(told).filter(|_| waits && left_out > 0) {
             self.asked = true;
-            let wait = self.pace.refresh * left_out;
+            let wait = time * left_out;
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(wait).await;
                 this.update(cx, |this, cx| {
@@ -131,7 +172,7 @@ impl Moving {
                 .ok();
             })
             .detach();
-        } else if self.pace.due() {
+        } else if self.refreshes.due(told) {
             cx.notify();
         } else {
             self.ask(window, cx);
@@ -271,6 +312,10 @@ impl CanvasView {
 
     fn paint_under_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.next = Next::Never;
+        #[cfg(test)]
+        {
+            self.moves += 1;
+        }
         let Some(canvas) = self.shared.bounds.get() else { return };
         let vp = self.viewport;
         if Lod::for_zoom(vp.zoom) == Lod::Silhouette {
@@ -419,9 +464,12 @@ impl CanvasView {
             self.next = Next::Never;
         }
         match self.next {
-            Next::Frame => self.live.update(cx, |live, cx| live.ask(window, cx)),
-            Next::At(at) => self.live.update(cx, |live, cx| live.wake_at(at, cx)),
-            Next::Never => {}
+            Next::Frame => self.live.update(cx, |live, cx| live.go_on(window, cx)),
+            Next::At(at) => self.live.update(cx, |live, cx| {
+                live.rest(cx);
+                live.wake_at(at, cx);
+            }),
+            Next::Never => self.live.update(cx, |live, cx| live.rest(cx)),
         }
     }
 }
@@ -435,44 +483,63 @@ pub fn lit_socket(window: &mut Window, c: Point<Pixels>, d: f32, ink: tk::Rgba) 
 
 #[cfg(test)]
 mod tests {
-    use super::Pace;
+    use super::Refreshes;
     use std::time::{Duration, Instant};
 
-    /// How many refreshes a redraw stays on a display at `hertz`.
-    fn stays(hertz: u32) -> u32 {
-        let (start, mut pace) = (Instant::now(), Pace::default());
-        (0..20).for_each(|i| pace.learn(start + Duration::from_secs(1) * i / hertz));
-        pace.stays()
+    /// Refreshes of a display at `hertz`, after the last one.
+    fn refresh(seen: &mut Refreshes, count: u32, hertz: u32) {
+        let from = seen.last.unwrap_or_else(Instant::now);
+        (1..=count).for_each(|i| seen.learn(from + Duration::from_secs(1) * i / hertz, false));
     }
 
     #[test]
     fn a_fast_display_leaves_refreshes_out() {
         for (hertz, expected) in [(30, 1), (60, 1), (75, 1), (90, 1), (120, 2), (144, 2), (165, 2), (240, 4)] {
-            assert_eq!(stays(hertz), expected, "{hertz} Hz");
+            let mut seen = Refreshes::default();
+            refresh(&mut seen, 20, hertz);
+            assert_eq!(seen.stays(None), expected, "{hertz} Hz");
+            assert_eq!(Refreshes::default().stays(Some(Duration::from_secs(1) / hertz)), expected, "{hertz} Hz, as the system says");
         }
     }
 
     #[test]
     fn a_redraw_comes_with_every_second_refresh_at_120_hertz() {
-        let mut pace = Pace { fast: Pace::SURE, refresh: Duration::from_micros(8_333), ..Pace::default() };
-        assert_eq!([0; 6].map(|_| pace.due()), [false, true, false, true, false, true]);
+        let mut seen = Refreshes::default();
+        refresh(&mut seen, 20, 120);
+        assert_eq!([0; 6].map(|_| seen.due(None)), [false, true, false, true, false, true]);
     }
 
     #[test]
     fn a_late_refresh_costs_no_other_one() {
-        let (start, mut pace) = (Instant::now(), Pace::default());
+        let (start, mut seen) = (Instant::now(), Refreshes::default());
         for ms in [0, 16, 33, 50, 75, 83, 100, 116, 141, 150, 166] {
-            pace.learn(start + Duration::from_millis(ms));
-            assert!(pace.due(), "{ms} ms");
+            seen.learn(start + Duration::from_millis(ms), false);
+            assert!(seen.due(None), "{ms} ms");
         }
     }
 
     #[test]
     fn another_display_is_learned_after_a_rest() {
-        let (start, mut pace) = (Instant::now(), Pace::default());
-        (0..20).for_each(|i| pace.learn(start + Duration::from_millis(8) * i));
-        assert_eq!(pace.stays(), 2);
-        pace.learn(start + Duration::from_secs(5));
-        assert_eq!(pace.stays(), 1);
+        let (start, mut seen) = (Instant::now(), Refreshes::default());
+        (0..20).for_each(|i| seen.learn(start + Duration::from_millis(8) * i, false));
+        assert_eq!(seen.stays(None), 2);
+        seen.learn(start + Duration::from_secs(5), false);
+        assert_eq!(seen.stays(None), 1);
+    }
+
+    #[test]
+    fn another_display_is_learned_while_things_move() {
+        let mut seen = Refreshes::default();
+        for (hertz, expected) in [(144, 2), (60, 1), (240, 4), (120, 2), (60, 1)] {
+            refresh(&mut seen, 10, hertz);
+            assert_eq!(seen.stays(None), expected, "{hertz} Hz");
+        }
+        // Late ones among them change nothing.
+        refresh(&mut seen, 10, 144);
+        for _ in 0..20 {
+            refresh(&mut seen, 1, 40);
+            refresh(&mut seen, 3, 144);
+            assert_eq!(seen.stays(None), 2);
+        }
     }
 }

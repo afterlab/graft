@@ -9,6 +9,33 @@
 use std::os::unix::process::CommandExt as _;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// How long an updater has to end for it to count as one that does not go: it waits for this process.
+const PATIENCE: Duration = Duration::from_secs(1);
+
+/// Parent, name and whether it still runs, from `/proc/<pid>/stat`.
+fn stat(pid: u32) -> Option<(u32, String, bool)> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // "pid (name) state parent ...", and the name may hold anything.
+    let (name, rest) = stat.split_once('(')?.1.rsplit_once(") ")?;
+    let mut rest = rest.split(' ');
+    // Z: ended, and not yet looked after.
+    let runs = !matches!(rest.next()?, "Z" | "X");
+    Some((rest.next()?.parse().ok()?, name.to_owned(), runs))
+}
+
+/// Whether the process still runs after [`PATIENCE`].
+pub(super) fn stays(pid: u32) -> bool {
+    let until = Instant::now() + PATIENCE;
+    while stat(pid).is_some_and(|(.., runs)| runs) {
+        if Instant::now() >= until {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
 
 /// The updater this process started and that still runs.
 pub(super) fn updater() -> Option<u32> {
@@ -16,11 +43,8 @@ pub(super) fn updater() -> Option<u32> {
     let processes = std::fs::read_dir("/proc").ok()?;
     processes.flatten().find_map(|entry| {
         let pid: u32 = entry.file_name().to_str()?.parse().ok()?;
-        let stat = std::fs::read_to_string(entry.path().join("stat")).ok()?;
-        // "pid (name) state parent ...", and the name may hold anything.
-        let (name, rest) = stat.split_once('(')?.1.rsplit_once(") ")?;
-        let parent: u32 = rest.split(' ').nth(1)?.parse().ok()?;
-        (name == "UpdateNix" && parent == me && pid != me).then_some(pid)
+        let (parent, name, runs) = stat(pid)?;
+        (name == "UpdateNix" && runs && parent == me && pid != me).then_some(pid)
     })
 }
 

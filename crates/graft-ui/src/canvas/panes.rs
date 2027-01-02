@@ -109,9 +109,7 @@ impl CanvasView {
         if !self.history_open {
             return None;
         }
-        let h = self.editor.history();
-        let done = h.labels();
-        let first = done.len().saturating_sub(tk::canvas::HISTORY_ROWS);
+        let h = self.editor.history_rows(tk::canvas::HISTORY_ROWS);
         let row = |id: usize, n: String, label: String, tag: &'static str, ink: ColorRole, undo: bool, steps: usize, cx: &mut Context<Self>| {
             div()
                 .id(ElementId::NamedInteger("history-row".into(), id as u64))
@@ -128,16 +126,15 @@ impl CanvasView {
                 .child(div().flex_1().min_w_0().truncate().type_role(TypeRole::Ui).text_color(theme::color(ink)).child(label))
                 .child(div().flex_none().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(tag))
         };
-        let total = done.len();
+        let (total, undone) = (h.total, h.undone.len());
         let mut rows: Vec<Stateful<Div>> = Vec::new();
-        for (i, (label, origin)) in done.iter().enumerate().skip(first) {
-            rows.push(row(i, (i + 1).to_string(), (*label).to_owned(), origin_tag(origin), ColorRole::Foreground, true, total - 1 - i, cx));
+        for (i, (label, origin)) in (total - h.done.len()..).zip(h.done) {
+            rows.push(row(i, (i + 1).to_string(), label, origin_tag(&origin), ColorRole::Foreground, true, total - 1 - i, cx));
         }
-        let redo: Vec<_> = h.redo.iter().rev().map(|e| (e.label.clone(), origin_tag(&e.origin))).collect();
-        for (j, (label, tag)) in redo.into_iter().enumerate() {
-            rows.push(row(total + j, "↺".into(), label, tag, ColorRole::Faint, false, j + 1, cx));
+        for (j, (label, origin)) in h.undone.into_iter().enumerate() {
+            rows.push(row(total + j, "↺".into(), label, origin_tag(&origin), ColorRole::Faint, false, j + 1, cx));
         }
-        let header = format!("History · {} done, {} undone", total, h.redo.len());
+        let header = format!("History · {total} done, {undone} undone");
         Some(
             div()
                 .absolute()
