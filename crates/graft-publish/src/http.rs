@@ -148,13 +148,18 @@ fn bare(url: &str) -> String {
     }
 }
 
-/// The host, port and path of an address, for messages.
-fn shown(uri: &http::Uri) -> String {
+/// Host and port, without a user and a password.
+pub(crate) fn site(uri: &http::Uri) -> &str {
     let authority = uri.authority().map(|a| a.as_str()).unwrap_or_default();
+    authority.rsplit('@').next().unwrap_or_default()
+}
+
+/// The host, port and path of an address: for messages, and for whom it is handed on to.
+pub(crate) fn shown(uri: &http::Uri) -> String {
     format!(
         "{}://{}{}",
         uri.scheme_str().unwrap_or("https"),
-        authority.rsplit('@').next().unwrap_or_default(),
+        site(uri),
         uri.path()
     )
 }

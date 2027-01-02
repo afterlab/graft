@@ -211,6 +211,47 @@ fn uploads_signed_path_style_without_acl_and_metadata() {
     assert!(out(&o, "address").starts_with("https://pub.example.com/"));
 }
 
+/// Somebody may hand on the address of a result: what the endpoint holds to sign in is not in it, and goes nowhere else.
+#[test]
+fn the_address_of_a_result_names_no_user_password_or_key_of_the_endpoint() {
+    let store: Store = Arc::default();
+    let server = fake_s3(store.clone(), 0);
+    let run = Run::new("address");
+    let host = server.url().replacen("http://", "", 1);
+    let plain = [
+        base(&server, run.file("a.png", &pictures::png())),
+        vec![("name", s("a.png")), ("replace", ConstValue::Bool(true))],
+    ]
+    .concat();
+    for endpoint in [
+        format!("http://ann:pass-word@{host}"),
+        format!("http://ann:pass-word@{host}/"),
+        format!("http://{host}?key=pass-word"),
+        format!("http://ann@{host}/?key=pass-word"),
+    ] {
+        let mut inputs = plain.clone();
+        inputs.retain(|(name, _)| *name != "endpoint");
+        inputs.push(("endpoint", s(&endpoint)));
+        let o = run.run(&inputs).unwrap();
+        assert_eq!(out(&o, "address"), format!("http://{host}/media/a.png"));
+        // The same endpoint, copied into the public address.
+        inputs.push(("public_url", s(&endpoint)));
+        let o = run.run(&inputs).unwrap();
+        assert_eq!(out(&o, "address"), format!("http://{host}/a.png"));
+    }
+    for seen in server.requests() {
+        let host_sent = seen.header("host").unwrap_or_default();
+        assert_eq!(
+            (seen.path.as_str(), host_sent),
+            ("/media/a.png", host.as_str())
+        );
+    }
+    // One that is no whole address stays as it was written.
+    let public = [plain, vec![("public_url", s("pub.example.com/x/"))]].concat();
+    let o = run.run(&public).unwrap();
+    assert_eq!(out(&o, "address"), "pub.example.com/x/a.png");
+}
+
 #[test]
 fn a_taken_name_gets_a_number_unless_replacing() {
     let store: Store = Arc::default();

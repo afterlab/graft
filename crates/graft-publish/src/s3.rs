@@ -365,10 +365,7 @@ pub fn upload(up: &Upload<'_>, env: &Env<'_>) -> Result<Uploaded, Stop> {
     }
     let t = Target {
         scheme: uri.scheme_str().unwrap_or("https").to_owned(),
-        authority: uri
-            .authority()
-            .map(|a| a.as_str().to_owned())
-            .unwrap_or_default(),
+        authority: h::site(&uri).to_owned(),
         host: host.clone(),
         base: uri.path().trim_end_matches('/').to_owned(),
     };
@@ -412,9 +409,21 @@ pub fn upload(up: &Upload<'_>, env: &Env<'_>) -> Result<Uploaded, Stop> {
     (env.report)(&format!("uploading {key}"));
     signer.put(&key, &payload, &sha, env)?;
     let encoded = sigv4::uri_encode(&key, true);
-    let address = match up.public_url.trim().trim_end_matches('/') {
-        "" => format!("{endpoint}/{}/{encoded}", sigv4::uri_encode(bucket, false)),
-        public => format!("{public}/{encoded}"),
+    let address = match up.public_url.trim() {
+        "" => {
+            let bucket = sigv4::uri_encode(bucket, false);
+            format!(
+                "{}://{}{}/{bucket}/{encoded}",
+                t.scheme, t.authority, t.base
+            )
+        }
+        public => {
+            let public = match h::target(public) {
+                Ok((uri, ..)) => h::shown(&uri),
+                Err(_) => public.to_owned(),
+            };
+            format!("{}/{encoded}", public.trim_end_matches('/'))
+        }
     };
     Ok(Uploaded { address, key })
 }
