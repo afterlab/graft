@@ -118,6 +118,7 @@ impl RegionData {
             kind,
             body,
             bindings,
+            sources: _,
         } = r;
         let (kind, otherwise) = match kind {
             RegionKind::Map { over } => (RKind::Map { over }, None),

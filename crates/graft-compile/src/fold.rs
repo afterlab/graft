@@ -6,7 +6,7 @@ use crate::check::Typed;
 use crate::flat::{Choice, DocRef, FIn, Flat, Idx};
 use crate::interp::interpret;
 use crate::prune::Tgt;
-use crate::{Ctx, ExecTarget, PlanInput, PlanNode, ResolvedResources, State};
+use crate::{CacheKey, Ctx, ExecTarget, PlanInput, PlanNode, ResolvedResources, State};
 use graft_graph::{FlowKind, Input, NodeMode, flow_body};
 use graft_types::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -342,6 +342,7 @@ fn probe(flat: &Flat, t: &Typed, i: Idx, inputs: &BTreeMap<PortName, ConstValue>
         coercions: BTreeMap::new(),
         output_types: t.outs[i].clone(),
         key: None,
+        hash: CacheKey([0; 32]),
         exec: ExecTarget::Rust {
             entry: rust_entry(&node.spec).unwrap_or_default().to_owned(),
         },

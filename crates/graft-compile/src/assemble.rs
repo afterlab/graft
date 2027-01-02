@@ -4,7 +4,7 @@
 
 use crate::check::Typed;
 use crate::flat::{FIn, Facts, Flat, Idx};
-use crate::hash::{KeyIn, body_digest, idempotency, node_key, region_key};
+use crate::hash::{KeyIn, body_digest, idempotency, node_key, region_key, sources};
 use crate::interp::interpret;
 use crate::maps::Groups;
 use crate::prune::Tgt;
@@ -430,6 +430,7 @@ impl<'b, 'a> Level<'b, 'a> {
             output_types,
             // A passthrough node (Free VRAM) runs every time, but its keys stay valid downstream.
             key: (cacheable && n.spec.cache != CachePolicy::Passthrough).then_some(hash),
+            hash,
             exec,
             resources: place::resources(self.cx, self.flat, self.t, i),
             effect,
@@ -499,6 +500,7 @@ impl<'b, 'a> Level<'b, 'a> {
         self.built.body.regions.push(Region {
             kind: RegionKind::Map { over },
             body,
+            sources: sources(&keys),
             bindings: bindings.clone(),
         });
         let node = PlanNode {
@@ -513,6 +515,7 @@ impl<'b, 'a> Level<'b, 'a> {
             coercions: BTreeMap::new(),
             output_types: out_types,
             key: ok.then_some(hash),
+            hash,
             exec: ExecTarget::Region(r),
             resources: ResolvedResources::default(),
             effect: None,
@@ -579,7 +582,7 @@ impl<'b, 'a> Level<'b, 'a> {
         let carried =
             |p: &PortName| !(kind == FlowKind::Retry && matches!(p.as_str(), "attempt" | "seed"));
         let params = compiled.first().map(|(_, p)| p.clone()).unwrap_or_default();
-        let bindings = inputs
+        let bindings: BTreeMap<PortName, PlanInput> = inputs
             .iter()
             .filter(|(p, _)| params.contains(p) && carried(p))
             .map(|(p, v)| (p.clone(), v.clone()))
@@ -633,6 +636,7 @@ impl<'b, 'a> Level<'b, 'a> {
         self.built.body.regions.push(Region {
             kind: region_kind,
             body: then,
+            sources: sources(keys.iter().filter(|(p, _)| bindings.contains_key(*p))),
             bindings,
         });
         let output_types = self.out_types(i);
@@ -648,6 +652,7 @@ impl<'b, 'a> Level<'b, 'a> {
             coercions,
             output_types,
             key: cacheable.then_some(hash),
+            hash,
             exec: ExecTarget::Region(r),
             resources: ResolvedResources::default(),
             effect: None,

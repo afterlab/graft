@@ -89,7 +89,7 @@ fn files_node() -> &'static graft_std::RustNode {
     &NODE
 }
 
-fn files_spec() -> NodeSpec {
+pub(crate) fn files_spec() -> NodeSpec {
     serde_json::from_value(json!({
         "id": "Files", "version": "1.0", "title": "", "category": "t", "inputs": [],
         "outputs": [{"name": "file", "ty": "File<application/octet-stream>"}],
@@ -113,6 +113,7 @@ pub(crate) fn node(path: &str, spec: NodeSpec, entry: &str, key: Option<u32>) ->
         coercions: BTreeMap::new(),
         output_types: BTreeMap::new(),
         key: key.map(|n| cache_key(path, n)),
+        hash: cache_key(path, key.unwrap_or_default()),
         exec: ExecTarget::Rust {
             entry: entry.into(),
         },
