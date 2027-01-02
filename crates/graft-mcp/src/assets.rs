@@ -63,6 +63,8 @@ pub struct Access {
     state: Mutex<State>,
     /// One question at a time, so that two calls at once do not ask the same.
     asking: tokio::sync::Mutex<()>,
+    /// What its list of recipe tools was made from.
+    recipes: Arc<crate::recipes::Known>,
 }
 
 #[derive(Debug, Default)]
@@ -105,7 +107,12 @@ impl Access {
             reader,
             state: Mutex::default(),
             asking: tokio::sync::Mutex::default(),
+            recipes: Arc::default(),
         }
+    }
+
+    pub(crate) fn recipes(&self) -> &Arc<crate::recipes::Known> {
+        &self.recipes
     }
 
     pub fn reader(&self) -> &Reader {

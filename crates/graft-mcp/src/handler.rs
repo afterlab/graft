@@ -43,7 +43,7 @@ impl GraftMcp {
                 .map(|t| &*t.name)
                 .eq(STATIC_TOOLS.iter().copied())
         );
-        let found = recipes::collect(&self.engine).await;
+        let found = recipes::collect(&self.engine, self.shared.assets.recipes()).await;
         let recipe_tools = recipes::definitions(&self.engine, &found).await;
         *self.shared.fingerprint.lock().expect("fingerprint lock") =
             recipes::fingerprint(&recipe_tools);
@@ -124,14 +124,16 @@ impl ServerHandler for GraftMcp {
         let engine = self.engine.clone();
         // Recipe tools only exist for the client's first tools/list; remember what it will see.
         let shared = self.shared.clone();
+        let known = shared.assets.recipes().clone();
         let fp = recipes::fingerprint(
-            &recipes::definitions(&engine, &recipes::collect(&engine).await).await,
+            &recipes::definitions(&engine, &recipes::collect(&engine, &known).await).await,
         );
         *shared.fingerprint.lock().expect("fingerprint lock") = fp;
         let handle = tokio::spawn(recipes::watch(
             engine,
             ctx.peer.clone(),
             shared.fingerprint.clone(),
+            known,
         ));
         shared.set_watcher(handle);
     }

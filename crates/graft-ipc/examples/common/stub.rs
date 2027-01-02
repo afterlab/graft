@@ -301,6 +301,7 @@ impl EngineApi for StubEngine {
                 revision: d.revision,
                 dirty: d.dirty,
                 active: i == 0,
+                recipe: None,
             })
             .collect())
     }

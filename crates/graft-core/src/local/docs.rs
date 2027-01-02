@@ -111,6 +111,7 @@ impl DocEntry {
             revision: self.session.revision(),
             dirty: self.session.is_dirty(),
             active,
+            recipe: Some((self.session.snapshot().meta.recipe.as_ref()).is_some_and(|r| r.publish)),
         }
     }
 }

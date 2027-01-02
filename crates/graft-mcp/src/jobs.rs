@@ -183,7 +183,7 @@ pub async fn job_status(c: &Call<'_>, a: Args) -> ToolResult {
 }
 
 /// Takes out the texts that are an asset's own and that the user does not want to be read; everything else is by path.
-async fn keep_back(c: &Call<'_>, jobs: &mut [graft_core::JobSnapshot]) {
+pub(crate) async fn keep_back(c: &Call<'_>, jobs: &mut [graft_core::JobSnapshot]) {
     for job in jobs {
         let texts = job.outputs.iter().filter(|o| o.text.is_some());
         let texts: Vec<graft_core::OutputRecord> = texts.cloned().collect();
