@@ -182,6 +182,101 @@ pub async fn anchor_folders(
     }
 }
 
+/// The files and folders a workflow names that are not in the folder its own file `path` is in, each once: a run from the
+/// command line reads them without a question. What the command itself sets is not among them, and what only the run
+/// makes up is not known here.
+pub async fn outside_files(
+    api: &dyn graft_core::EngineApi,
+    request: &graft_core::RunRequest,
+    path: &Path,
+) -> Vec<String> {
+    use graft_graph::Input;
+    use graft_types::{FileRef, Reach, reach};
+    let graft_core::GraphSource::Graph { graph, .. } = &request.source else {
+        return Vec::new();
+    };
+    let Some(dir) = std::path::absolute(path)
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+    else {
+        return Vec::new();
+    };
+    fn files(v: &serde_json::Value, out: &mut Vec<String>) {
+        match v {
+            serde_json::Value::Array(items) => items.iter().for_each(|v| files(v, out)),
+            serde_json::Value::Object(map) => {
+                // A model is named by its place in the library, not by a path.
+                out.extend(map.get("path").and_then(|p| p.as_str()).map(str::to_owned));
+            }
+            _ => {}
+        }
+    }
+    let mut named = Vec::new();
+    let root = graph
+        .nodes
+        .iter()
+        .map(|(id, n)| (Some(id), n, &graph.nodes));
+    let inner = graph.subgraphs.values();
+    let inner = inner.flat_map(|s| s.nodes.iter().map(|(_, n)| (None, n, &s.nodes)));
+    for (id, node, beside) in root.chain(inner) {
+        let spec = api.describe_node(node.ty.clone()).await.ok();
+        for (port, input) in &node.inputs {
+            let target = id.map(|id| format!("{}:{}", id.0, port.as_str()));
+            if request.set.iter().any(|(t, _)| Some(t) == target.as_ref()) {
+                continue;
+            }
+            let folder = spec.as_ref().is_some_and(|s| reach::reads_path(s, port));
+            let font = spec.as_ref().is_some_and(|s| reach::names_font(s, port));
+            let mut text = |v: &serde_json::Value| {
+                let text = v
+                    .as_str()
+                    .filter(|t| folder || (font && reach::font_path(t)));
+                let text = text.and_then(graft_types::folder::typed);
+                named.extend(text.map(|p| p.to_string_lossy().into_owned()));
+            };
+            match input {
+                Input::Const { value } => {
+                    text(value);
+                    files(value, &mut named);
+                }
+                // A text wired in: what the node it comes from holds.
+                Input::Link { from } => {
+                    let from = beside
+                        .get(&from.node)
+                        .into_iter()
+                        .flat_map(|n| n.inputs.values());
+                    for input in from {
+                        if let Input::Const { value } = input
+                            && value.as_str().is_some_and(FileRef::is_absolute_anywhere)
+                        {
+                            text(value);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let defaults = graph.subgraphs.values().flat_map(|s| &s.inputs);
+    defaults
+        .filter_map(|i| i.default.as_ref())
+        .for_each(|v| files(v, &mut named));
+    let assets = graph.assets.values().flat_map(|a| &a.files);
+    named.extend(assets.filter_map(|f| f.path.clone()));
+    let inside = Reach::new(Some(&dir), []);
+    let whole = named.iter().map(|p| {
+        FileRef {
+            path: p.clone(),
+            sha256: None,
+        }
+        .resolve_in(&dir)
+    });
+    let outside: std::collections::BTreeSet<String> = whole
+        .filter(|p| !inside.allows(p))
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    outside.into_iter().collect()
+}
+
 /// A relative folder text as the folder of that name inside `dir`.
 fn anchor_folder(value: &mut serde_json::Value, dir: &Path) {
     if let Some(text) = value.as_str()

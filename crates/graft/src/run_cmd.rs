@@ -73,7 +73,15 @@ pub async fn run(args: RunArgs) -> CliResult {
     }
     // What the run does not stop for (a changed bank or input file), from the pre-flight `graft validate` shares;
     // ports this command sets are left out, their values are not the file's.
-    if let Ok(found) = session.api.validate(request.source.clone()).await {
+    for file in graph_io::outside_files(&*session.api, &request, Path::new(&args.graph)).await {
+        eprintln!("reads outside the workflow's folder: {file}");
+    }
+    // The run reads every file the workflow names, so the look ahead is not at this workflow as the app knows it.
+    let ahead = match &request.source {
+        GraphSource::Graph { graph, .. } => GraphSource::graph(graph.clone().with_new_id()),
+        other => other.clone(),
+    };
+    if let Ok(found) = session.api.validate(ahead).await {
         let overridden = |d: &&graft_core::graph::Diagnostic| {
             request.set.iter().any(|(target, _)| {
                 d.node
